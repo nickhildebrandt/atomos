@@ -2220,6 +2220,8 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -4569,6 +4571,7 @@ dependencies = [
  "atomos-image",
  "atomos-image-names",
  "atomos-init",
+ "atomos-intake",
  "atomos-journal",
  "atomos-json",
  "atomos-kernel-modules",

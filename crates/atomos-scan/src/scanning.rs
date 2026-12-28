@@ -8,18 +8,21 @@
 //! the source packages and the crates they hold ([`packages`], [`crates`],
 //! [`crate::fetch::Keeper::feeds`]), what affects each image matched
 //! ([`matched`]), NVD's assessments of what was found taken
-//! ([`wanted`], [`crate::fetch::Keeper::assessments`]), and the report
-//! made of all of it ([`reported`]).
+//! ([`wanted`], [`crate::fetch::Keeper::assessments`]), Google's releases
+//! of Chromium taken where an image holds a browser ([`holds_a_browser`],
+//! [`crate::fetch::Keeper::releases`]), and the report made of all of it
+//! ([`reported`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_security_documents::cyclonedx::{self, Document};
 use atomos_security_documents::evidence::{Digest, Writer};
 
+use crate::browser;
 use crate::feeds::nvd::Assessment;
-use crate::fetch::{Feeds, Taken};
+use crate::fetch::{Feeds, Releases, Taken};
 use crate::finding::{Findings, Vulnerability};
-use crate::matching::{self, Subjects};
+use crate::matching::{self, Reason, Subjects, Unassessed};
 use crate::report::{Assessed, Counts, Described, Image, Report};
 use crate::supplied::{self, Found, Joined, Subject};
 
@@ -170,6 +173,16 @@ pub fn crates(scanned: &[Scanned]) -> BTreeSet<String> {
         .collect()
 }
 
+/// Whether any of `scanned` holds a browser ([`browser::held`]): what Google's
+/// listing of releases is taken for. A scan of images that hold none names
+/// no listing, and a scan made again from its report takes none.
+#[must_use]
+pub fn holds_a_browser(scanned: &[Scanned]) -> bool {
+    scanned
+        .iter()
+        .any(|one| !browser::held(&one.subjects.subjects).is_empty())
+}
+
 /// What affects each of `scanned`, by the tracker's and OSV's records of
 /// `feeds`: the findings of each, in its order -- its Debian packages'
 /// vulnerabilities, then its crates', and its crates' advisories of
@@ -216,14 +229,17 @@ pub fn wanted(found: &[Findings]) -> (BTreeSet<String>, BTreeSet<u16>) {
 }
 
 /// The report of `scanned`, each with what was `found` of it -- told what
-/// NVD's `assessments` and the rest of `feeds` say of it -- naming every
-/// feed taken: `feeds`' and NVD's `assessing`.
+/// NVD's `assessments` and the rest of `feeds` say of it, and how far each
+/// browser it holds is behind Google's `releases`, where they were taken --
+/// naming every feed taken: `feeds`', NVD's `assessing` and the releases'.
+/// A browser with no releases taken to hold it to is not assessed.
 #[must_use]
 pub fn reported(
     scanned: &[Scanned],
     found: Vec<Findings>,
     (assessments, assessing): (&BTreeMap<String, Vec<Assessment>>, &[Taken]),
     feeds: &Feeds,
+    releases: Option<&Releases>,
 ) -> Report {
     let images = scanned
         .iter()
@@ -240,6 +256,24 @@ pub fn reported(
                 &feeds.scores,
             );
             supplied::stated(&mut vulnerabilities, &one.supplied.statements);
+            let mut unassessed = one.subjects.unassessed.clone();
+            let mut browsers = Vec::new();
+            for (held, subject) in browser::held(&one.subjects.subjects) {
+                let lag = match releases {
+                    Some(releases) => fetched_on(&releases.taken)
+                        .ok_or_else(|| {
+                            not_held(subject, "the day its listing was fetched is unsaid")
+                        })
+                        .and_then(|day| {
+                            browser::lag(held, subject, &releases.listed, &vulnerabilities, day)
+                        }),
+                    None => Err(not_held(subject, "its maker's releases were not taken")),
+                };
+                match lag {
+                    Ok(lag) => browsers.push(lag),
+                    Err(not) => unassessed.push(not),
+                }
+            }
             Image {
                 bill_of_materials: one.named.clone(),
                 image: one.bill.subject.as_ref().map(|subject| Described {
@@ -258,8 +292,9 @@ pub fn reported(
                 counts: Counts::of(&vulnerabilities),
                 vulnerabilities,
                 maintenance,
-                unassessed: one.subjects.unassessed.clone(),
+                unassessed,
                 supplied: one.supplied.unassessed.clone(),
+                browsers,
             }
         })
         .collect();
@@ -268,8 +303,26 @@ pub fn reported(
             .taken
             .iter()
             .chain(assessing)
+            .chain(releases.map(|releases| &releases.taken))
             .map(|taken| taken.kept.clone())
             .collect(),
         images,
+    }
+}
+
+/// The day, in UTC, `taken` was fetched on: what a browser's lag is of.
+fn fetched_on(taken: &Taken) -> Option<jiff::civil::Date> {
+    let moment = crate::feeds::instant(&taken.kept.fetched)?;
+    let at = jiff::Timestamp::try_from(moment).ok()?;
+    Some(at.to_zoned_datetime(jiff::tz::TimeZone::UTC).date())
+}
+
+/// That the browser `subject` holds could not be held to its maker's
+/// releases, and `why`.
+fn not_held(subject: &matching::Subject, why: &str) -> Unassessed {
+    Unassessed {
+        component: subject.name.clone(),
+        reason: Reason::NoFeed,
+        why: format!("a browser whose maker's releases it is held to: {why}"),
     }
 }

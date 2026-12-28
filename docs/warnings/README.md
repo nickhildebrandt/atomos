@@ -226,6 +226,7 @@ Each held entry's own impact:
 | [`known-vulnerability`](known-vulnerability.md) | critical, as every urgent finding weighs |
 | [`vulnerable-package`](vulnerable-package.md) | high, where nothing weighed it; the step weighs it as its most severe vulnerability's rating on the machine, a weight `risk::judged` keeps |
 | [`software-against-principles`](software-against-principles.md) | medium |
+| [`browser-behind`](browser-behind.md) | high; critical where a release it lacks is due at once, as every urgent finding weighs |
 | [`processor-vulnerable`](processor-vulnerable.md) | high |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | high |
 
@@ -293,7 +294,7 @@ its findings are first known -- the configuration, which `validate` and
 assembles, so only the build can (none is held today); the finished image
 held to the advisory feeds, so only the software-advisory step can
 (`known-vulnerability`, `vulnerable-package`,
-`software-against-principles`, [decision
+`software-against-principles`, `browser-behind`, [decision
 0162](../decisions/0162-one-software-advisory-step.md)), and only where it
 assessed every image against today's feeds -- an
 acknowledgement of it changes nothing of the image, and the step alone runs
@@ -461,4 +462,6 @@ space of the identifiers here.
 | [`malicious-component`](malicious-component.md) | security | The image holds malicious code | refused | -- |
 | [`vulnerabilities-of-little-weight`](vulnerabilities-of-little-weight.md) | security | Vulnerabilities the image holds weigh little on this machine | information | -- |
 | [`component-unmaintained`](component-unmaintained.md) | security | A component of the image is unmaintained, or its maintainers give notice | information | -- |
+| [`browser-behind`](browser-behind.md) | security | The image's browser is behind its maker's newest release | held until acknowledged | browser's package, by its name and the version held -- `chromium 156.0.8078.159-1~deb13u1` |
+| [`browser-release-pending`](browser-release-pending.md) | security | The image's browser lacks a release the intake takes within its week | information | -- |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | security | A supplier's document holds part of the image from the advisory step | held until acknowledged | document, by the copy and where the configuration names it -- `/usr/local/bin/shop vendor/shop.cdx.json` |

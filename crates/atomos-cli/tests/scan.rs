@@ -53,6 +53,7 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
             nvd: published.url("/nvd"),
             kev: published.url("/kev.json"),
             epss: published.url("/epss/current.csv.gz"),
+            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
         },
     )
     .expect("a keeper");
@@ -428,6 +429,183 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_has_
     );
     assert_eq!(findings[1]["id"], "feeds-reproduced", "{findings}");
     assert_eq!(findings[1]["kind"], "information", "{findings}");
+}
+
+/// The browsers' section of `tables`, its rows' words in one line: each
+/// cell's lines as the table wraps them, joined.
+fn browsers_said(tables: &str) -> String {
+    tables
+        .lines()
+        .skip_while(|line| !line.contains("Browsers: behind their makers' newest release"))
+        .skip(1)
+        .take_while(|line| line.starts_with('\u{2502}'))
+        .flat_map(|line| line.trim_matches('\u{2502}').split_whitespace())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A bill of the image `kiosk` holding Debian's Chromium at `version`.
+fn kiosk_bill(version: &str) -> String {
+    format!(
+        "{{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"version\": 1, \
+         \"metadata\": {{\"component\": {{\"type\": \"operating-system\", \"bom-ref\": \"image\", \
+         \"name\": \"kiosk\"}}}}, \"components\": [{{\"type\": \"application\", \
+         \"bom-ref\": \"package-chromium\", \"name\": \"chromium\", \"version\": \"{version}\", \
+         \"purl\": \"pkg:deb/debian/chromium@{version}?arch=amd64&distro=trixie\", \
+         \"pedigree\": {{\"ancestors\": [{{\"type\": \"library\", \"name\": \"chromium\", \
+         \"version\": \"{version}\", \
+         \"purl\": \"pkg:deb/debian/chromium@{version}?arch=source&distro=trixie\", \
+         \"properties\": [{{\"name\": \"atomos:relation\", \"value\": \"source\"}}]}}]}}}}]}}"
+    )
+}
+
+/// A cache in `at` holding the feeds of Debian's Chromium, as a scan with
+/// the network leaves it: Google's listing among them, named by the report
+/// `feeds.json`, and left out of the report `without.json`; and the
+/// kiosk's bills beside, `old.cdx.json` of Debian's Chromium of 2026-12-22
+/// and `new.cdx.json` at Google's newest release.
+fn kept_with_and_without_releases(at: &Path) {
+    let published = Published::feeds(&fixtures());
+    let keeper = Keeper::open(
+        &at.join("cache").join("scan"),
+        &atomos_cache::usage::Usage::new(),
+        client(&published),
+        Addresses {
+            tracker: published.url("/tracker/data/json"),
+            osv: published.url("/osv"),
+            nvd: published.url("/nvd"),
+            kev: published.url("/kev.json"),
+            epss: published.url("/epss/current.csv.gz"),
+            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
+        },
+    )
+    .expect("a keeper");
+    let feeds = keeper
+        .feeds(
+            "Debian:13",
+            &BTreeSet::from(["chromium".to_owned()]),
+            &BTreeSet::new(),
+            &Taking::Live,
+        )
+        .expect("the feeds");
+    let named: Vec<Kept> = feeds.taken.into_iter().map(|taken| taken.kept).collect();
+    write_report(&at.join("without.json"), &named);
+    let releases = keeper.releases(&Taking::Live).expect("Google's releases");
+    let with: Vec<Kept> = named.into_iter().chain([releases.taken.kept]).collect();
+    write_report(&at.join("feeds.json"), &with);
+    for (bill, version) in [
+        ("old.cdx.json", "156.0.8078.159-1~deb13u1"),
+        ("new.cdx.json", "159.0.8154.112-1~deb13u1"),
+    ] {
+        std::fs::write(at.join(bill), kiosk_bill(version)).expect("a bill");
+    }
+}
+
+/// Verifies: REQ-SCAN-150, REQ-SCAN-148, REQ-SCAN-149. A scan of an image that
+/// holds Chromium takes Google's listing of its releases, names it among its
+/// feeds and says the browser in a section of its own -- behind, with its
+/// level, the milestones and days and the first release it lacks, or current --
+/// and the step holds the image back by `browser-behind`; a report whose feeds
+/// name no listing reproduces no scan of a browser (roadmap M4.257). Technique:
+/// end to end through the binary on the recorded listing, its days moved to end
+/// the day before. Oracle: the recorded listing -- 157.0.8103.38 the first
+/// release above 156.0.8078.159, 44 days before the newest, 159.0.8154.112,
+/// three milestones up.
+#[test]
+fn an_image_s_browser_is_said_against_google_s_newest_release_and_held_back_behind_it() {
+    let at = Workspace::new("scan-browser");
+    kept_with_and_without_releases(&at);
+    let scan = |report: &str, bill: &str, json: bool| {
+        let arguments = [
+            "scan",
+            "--feeds",
+            report,
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            bill,
+            "--json",
+        ];
+        scanned(&at, &arguments[..if json { 8 } else { 7 }])
+    };
+
+    let (code, answered, said) = scan("feeds.json", "old.cdx.json", true);
+    assert_eq!(code, Some(4), "{said}");
+    assert!(
+        said.contains("Take Google's releases of Chromium"),
+        "{said}"
+    );
+    let answered: atomos_json::Value = atomos_json::from_str(&answered).expect("JSON");
+    assert!(
+        answered["result"]["feeds"]
+            .as_array()
+            .expect("its feeds")
+            .iter()
+            .any(|feed| feed["feed"] == "google-chromium-releases"),
+        "{answered}"
+    );
+    let lag = &answered["result"]["images"][0]["browsers"][0];
+    let behind = &lag["behind"];
+    assert_eq!(
+        (
+            &lag["browser"],
+            &lag["version"],
+            &lag["newest"]["version"],
+            &behind["since"]["version"],
+            &behind["milestones"],
+            &behind["level"],
+        ),
+        (
+            &atomos_json::json!("Chromium"),
+            &atomos_json::json!("156.0.8078.159"),
+            &atomos_json::json!("159.0.8154.112"),
+            &atomos_json::json!("157.0.8103.38"),
+            &atomos_json::json!(3),
+            &atomos_json::json!("warning"),
+        ),
+        "{lag}"
+    );
+    let findings = answered["findings"].as_array().expect("findings");
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding["id"] == "browser-behind"),
+        "{findings:?}"
+    );
+    let day = |value: &atomos_json::Value| value.as_str().expect("a day").to_owned();
+    let (of, newest, since) = (
+        day(&lag["of"]),
+        day(&lag["newest"]["day"]),
+        day(&behind["since"]["day"]),
+    );
+    let (code, tables, said) = scan("feeds.json", "old.cdx.json", false);
+    assert_eq!(code, Some(4), "{said}");
+    assert_eq!(
+        browsers_said(&tables),
+        format!(
+            "Chromium 156.0.8078.159 warning on {of}: 3 milestones and {} days behind Google's \
+             Stable for Linux 159.0.8154.112 of {newest}, since 157.0.8103.38 of {since}",
+            behind["days"]
+        ),
+        "{tables}"
+    );
+
+    // At Google's newest: current, and nothing holds it back.
+    let (code, tables, said) = scan("feeds.json", "new.cdx.json", false);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(
+        browsers_said(&tables),
+        format!(
+            "Chromium 159.0.8154.112 current on {of}: Google's Stable for Linux 159.0.8154.112 \
+             of {newest}"
+        ),
+        "{tables}"
+    );
+
+    // Feeds that name no listing reproduce no scan of a browser.
+    let (code, _, said) = scan("without.json", "new.cdx.json", false);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("google-chromium-releases"), "{said}");
 }
 
 #[test]
