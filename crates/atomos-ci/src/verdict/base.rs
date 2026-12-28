@@ -1060,6 +1060,7 @@ impl<'a> Base<'a> {
             &self.place.tree(),
             &Scope::Crates(vec![krate.clone()]),
             self.left(),
+            None,
             &mut |line| said.push_str(line),
         )
         .map_err(|source| Unanswered::Unbuilt {
@@ -1289,6 +1290,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             root,
             &crate::flakes::Scope::Crates(vec!["atomos-seeded".to_owned()]),
             atomos_testkit::timeout::Timeout::Build.duration(),
+            None,
             &mut |_| {},
         )
         .expect("the change's tests built");
@@ -2141,6 +2143,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             directory: PathBuf::from(format!("/b/tree/crates/{krate}")),
             krate: krate.to_owned(),
             target: target.to_owned(),
+            environment: BTreeMap::new(),
         };
         let units = [
             unit("atomos-camera", "window-aa", "test/window"),

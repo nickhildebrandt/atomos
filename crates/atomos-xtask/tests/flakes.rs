@@ -190,6 +190,15 @@ const BOUNDED: &[Fixture] = &[
     ),
 ];
 
+/// The environment cargo started this test with: what the rounds start a
+/// fixture with, as they start a test program with what cargo started it
+/// with.
+fn cargo_s() -> BTreeMap<String, String> {
+    std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .collect()
+}
+
 /// The fixtures of `table` written in `directory`, a unit each.
 fn laid_out(directory: &Path, table: &[Fixture]) -> Vec<Unit> {
     table
@@ -202,6 +211,7 @@ fn laid_out(directory: &Path, table: &[Fixture]) -> Vec<Unit> {
                 directory: directory.to_path_buf(),
                 krate: "fixtures".to_owned(),
                 target: format!("test/{name}"),
+                environment: cargo_s(),
             }
         })
         .collect()
@@ -417,6 +427,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
         directory: directory.clone(),
         krate: "fixtures".to_owned(),
         target: "test/missing".to_owned(),
+        environment: cargo_s(),
     };
     let hung = one(
         &directory,
@@ -488,6 +499,7 @@ fn no_program_starts_once_the_budget_is_spent() {
                 directory: directory.clone(),
                 krate: "fixtures".to_owned(),
                 target: format!("test/{name}"),
+                environment: cargo_s(),
             }
         })
         .collect();
@@ -557,6 +569,7 @@ fn one(directory: &Path, name: &str, more: &str, status: u8) -> Unit {
         directory: directory.to_path_buf(),
         krate: "fixtures".to_owned(),
         target: format!("test/{name}"),
+        environment: cargo_s(),
     }
 }
 
@@ -623,13 +636,15 @@ const PROBE: &str = "#!/bin/bash\n\
     cat /proc/sys/net/ipv4/ip_local_port_range\n\
     grep '^CapEff:' /proc/self/status\n\
     echo \"$CARGO_MANIFEST_DIR $CARGO_PKG_NAME\"\n\
-    (exec 3<>/dev/tcp/127.0.0.1/9) 2>&1 | grep -o 'Connection refused\\|Network is unreachable'\n";
+    (exec 3<>/dev/tcp/127.0.0.1/9) 2>&1 | grep -o 'Connection refused\\|Network is unreachable'\n\
+    echo \"${ATOMOS_SYSROOT-unset} ${OUT_DIR-unset}\"\n";
 
 /// Verifies: REQ-CI-655, REQ-CI-660. Technique: scenario through the
 /// driver's own program. Oracle: what the program reads of itself -- the
-/// mask, the zone, the ports, no capability, cargo's variables kept, and
-/// the loopback up, which refuses a connection rather than being
-/// unreachable.
+/// mask, the zone, the ports, no capability, the environment it was
+/// started with handed on whole, cargo's variables and its
+/// configuration's among them, and the loopback up, which refuses a
+/// connection rather than being unreachable.
 #[test]
 fn a_program_starts_with_every_condition_of_its_round() {
     let root = tempfile::tempdir().expect("a directory of the test's own");
@@ -648,6 +663,8 @@ fn a_program_starts_with_every_condition_of_its_round() {
         .args([&probe])
         .env("CARGO_MANIFEST_DIR", root.path())
         .env("CARGO_PKG_NAME", "atomos-probe")
+        .env("ATOMOS_SYSROOT", root.path().join("sysroot"))
+        .env("OUT_DIR", root.path().join("out"))
         .timeout(Timeout::Start)
         .output()
         .expect("ran");
@@ -672,6 +689,17 @@ fn a_program_starts_with_every_condition_of_its_round() {
         "{text}"
     );
     assert_eq!(lines[5], "Connection refused", "{text}");
+    // Counted from the end: the shell may say the refused connection on
+    // more than one line.
+    assert_eq!(
+        lines.last().copied().unwrap_or_default(),
+        format!(
+            "{} {}",
+            root.path().join("sysroot").display(),
+            root.path().join("out").display()
+        ),
+        "{text}"
+    );
     // On the machine's network, the ports are the machine's.
     let machine = Run::new(PROGRAM)
         .args(["flakes", "enter", "--umask", "022", "--"])
@@ -688,20 +716,25 @@ fn a_program_starts_with_every_condition_of_its_round() {
         Some(vec!["40000", "40100"]),
         "{text}"
     );
-    // Named no condition and handed none of cargo's variables: the
-    // driver's fixed environment, and nothing of cargo's.
+    // Named no condition and handed none of cargo's variables: its own
+    // zone, and nothing of cargo's -- nothing fixed over what it was
+    // started with, and nothing added.
     let bare = Run::new(PROGRAM)
         .args(["flakes", "enter", "--"])
         .args([&probe])
+        .env("TZ", "Etc/GMT-3")
         .env_remove("CARGO_MANIFEST_DIR")
         .env_remove("CARGO_PKG_NAME")
+        .env_remove("ATOMOS_SYSROOT")
+        .env_remove("OUT_DIR")
         .timeout(Timeout::Start)
         .output()
         .expect("ran");
     let text = String::from_utf8_lossy(&bare.stdout);
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.get(1), Some(&"UTC"), "{text}");
+    assert_eq!(lines.get(1), Some(&"Etc/GMT-3"), "{text}");
     assert_eq!(lines.get(4), Some(&" "), "{text}");
+    assert_eq!(lines.last(), Some(&"unset unset"), "{text}");
 }
 
 /// A probe of what a program inherits, said a line each: its descriptors,
@@ -964,7 +997,10 @@ fn job_in(
         // None of a run's own: the stage that runs this test may be
         // asked for a seed or programs.
         .env_remove("ATOMOS_FLAKES_SEED")
-        .env_remove("ATOMOS_FLAKES_PROGRAMS");
+        .env_remove("ATOMOS_FLAKES_PROGRAMS")
+        // Nor a build script's directory the cargo that runs this test
+        // might have been given: cargo gives none to a test program.
+        .env_remove("OUT_DIR");
     let said = more
         .iter()
         .fold(said, |run, (name, value)| run.env(name, value))
@@ -1035,6 +1071,79 @@ fn the_job_repeats_the_tests_of_the_crates_a_change_touches() {
     assert_eq!(status, Some(1), "{log}");
     assert!(
         log.contains("ATOMOS_FLAKES_ROUNDS is \"none\", no count of rounds"),
+        "{log}"
+    );
+}
+
+/// Verifies: REQ-CI-655. Technique: scenario through the job on a
+/// workspace of the test's own, whose cargo configuration gives a
+/// relative value, a forced one over the caller's, a plain one and an
+/// unforced one the caller's outranks, and whose changed crates are one
+/// with a build script and one without. Oracle: cargo's own rules for
+/// what it gives a test program it runs (The Cargo Book, "Configuration",
+/// `[env]`), and no `OUT_DIR`, which cargo gives a build script and the
+/// compile alone (measured with cargo 1.101: none at run time, build
+/// script or none) -- each planted test holds that it was given what
+/// cargo gives it, and passes in every round.
+#[test]
+fn each_program_is_given_what_cargo_gives_it() {
+    let directory = planted_workspace();
+    let root = directory.path();
+    for (path, text) in [
+        (
+            ".cargo/config.toml",
+            "[env]\n\
+             PLANTED_RELATIVE = { value = \"data\", relative = true }\n\
+             PLANTED_FORCED = { value = \"the configuration's\", force = true }\n\
+             PLANTED_PLAIN = \"plain\"\n\
+             PLANTED_UNFORCED = \"the configuration's\"\n",
+        ),
+        (
+            "crates/atomos-alpha/build.rs",
+            "//! Builds.\nfn main() {}\n",
+        ),
+        (
+            "crates/atomos-alpha/src/lib.rs",
+            "//! A.\n#[cfg(test)]\nmod tests {\n    \
+             use std::path::Path;\n    \
+             #[test]\n    fn given() {\n        \
+             let root = Path::new(env!(\"CARGO_MANIFEST_DIR\")).parent().and_then(Path::parent).expect(\"the root\");\n        \
+             assert_eq!(std::env::var_os(\"PLANTED_RELATIVE\"), Some(root.join(\"data\").into_os_string()));\n        \
+             assert_eq!(std::env::var(\"PLANTED_FORCED\").as_deref(), Ok(\"the configuration's\"));\n        \
+             assert_eq!(std::env::var(\"PLANTED_PLAIN\").as_deref(), Ok(\"plain\"));\n        \
+             assert_eq!(std::env::var(\"PLANTED_UNFORCED\").as_deref(), Ok(\"the caller's\"));\n        \
+             assert_eq!(std::env::var_os(\"OUT_DIR\"), None);\n        \
+             assert!(!env!(\"OUT_DIR\").is_empty());\n    \
+             }\n}\n",
+        ),
+        (
+            "crates/atomos-beta/src/lib.rs",
+            "//! B.\n#[cfg(test)]\nmod tests {\n    \
+             #[test]\n    fn given() {\n        \
+             assert_eq!(std::env::var(\"PLANTED_PLAIN\").as_deref(), Ok(\"plain\"));\n        \
+             assert_eq!(std::env::var_os(\"OUT_DIR\"), None);\n    \
+             }\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+    let (status, log) = job_in(
+        root,
+        ("1,2", "2"),
+        &root.join("target"),
+        &[
+            ("PLANTED_FORCED", "the caller's"),
+            ("PLANTED_UNFORCED", "the caller's"),
+        ],
+    );
+    assert_eq!(status, Some(0), "{log}");
+    assert!(log.contains("flakes: 2 programs, "), "{log}");
+    assert!(
+        log.contains(
+            "round 2 of 2 (row 2: one thread, Pacific/Kiritimati (UTC+14), umask 002): 0 failure(s)"
+        ),
         "{log}"
     );
 }

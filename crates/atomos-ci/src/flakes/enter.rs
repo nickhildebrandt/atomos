@@ -7,11 +7,26 @@
 //! test program starts with every one of them and nothing else of the
 //! driver's.
 //!
-//! Nothing else means no descriptor but the standard streams, and no
-//! jobserver: the job that starts the rounds is handed the run's jobserver
-//! for the cargo it runs -- its two descriptors not closed on exec, and
-//! `CARGO_MAKEFLAGS`, `MAKEFLAGS` and `MFLAGS` naming them --, and every
-//! program it starts would inherit both. So every descriptor above the
+//! **Its environment is cargo's** ([`handed`]): the one this process was
+//! started with, which the rounds start it with -- the whole environment
+//! cargo starts the test program with, as cargo's runner noted it in the
+//! stage's build ([`super::built`], `cargo xtask programs record`): its
+//! crate's variables, the `[env]` of cargo's configuration, its build's
+//! library path -- and no `OUT_DIR`, which cargo gives a build script and
+//! the compile, never a test program it runs (measured with cargo 1.101,
+//! 2026-12-28). So the program is given what the affected and coverage
+//! stages give it, by the same recording, never a list of names rebuilt
+//! beside cargo: such a list gave it its crate's
+//! directory and name alone, and atomos-sysroot's tests, which read the
+//! sysroot `.cargo/config.toml` names, failed in every round and passed
+//! under cargo (foldtraint3's stage 2, 2026-12-28). Over it the round's
+//! zone, `TZ`; without it the jobserver's variables.
+//!
+//! Nothing else of the driver's means no descriptor but the standard
+//! streams, and no jobserver: the job that starts the rounds is handed the
+//! run's jobserver for the cargo it runs -- its two descriptors not closed
+//! on exec, and `CARGO_MAKEFLAGS`, `MAKEFLAGS` and `MFLAGS` naming them --,
+//! and every program it starts would inherit both. So every descriptor above the
 //! standard three is marked close-on-exec here (`close_range(2)`), last
 //! of the conditions, and the jobserver's variables are taken off what
 //! the program is started with. A test program given them held the
@@ -66,10 +81,6 @@ pub const UNENTERED: &str = "could not be started under the round's conditions";
 /// order the `jobserver` crate reads them: the run's, which a test program
 /// is never given (the module's documentation says why).
 pub const JOBSERVER: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
-
-/// The variables cargo sets for a test program it runs that a test reads:
-/// its crate's directory and name.
-pub const CARGO_TOLD: [&str; 2] = ["CARGO_MANIFEST_DIR", "CARGO_PKG_NAME"];
 
 /// Why a program could not be started under its round's conditions.
 #[derive(Debug, thiserror::Error)]
@@ -256,21 +267,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
     if let Err(error) = entered(&conditions) {
         return failed(&error);
     }
-    let mut becoming = Program::new(&file).args(&rest);
-    for name in JOBSERVER {
-        becoming = becoming.env_remove(name);
-    }
-    if let Some(zone) = &conditions.zone {
-        becoming = becoming.env("TZ", zone);
-    }
-    // What cargo tells a test program it runs, which a test reads, as the
-    // runner handed it: the fixed environment takes cargo's variables off
-    // what the driver's own program was started with.
-    for name in CARGO_TOLD {
-        if let Some(value) = std::env::var_os(name) {
-            becoming = becoming.env(name, value);
-        }
-    }
+    let becoming = Program::new(&file)
+        .args(&rest)
+        .environment(handed(std::env::vars_os(), conditions.zone.as_deref()));
     // The kernel's refusal names no file: the line names the program.
     let refused = becoming.replace_this_process();
     output.error(&format!(
@@ -279,6 +278,30 @@ pub fn main(arguments: &[String]) -> ExitCode {
         atomos_error::said(&refused)
     ));
     ExitCode::from(NOT_ENTERED)
+}
+
+/// What the test program is started with of `environment`, the one this
+/// process was started with -- cargo's, as the rounds hand it on (the
+/// module's documentation says why): every variable but the jobserver's,
+/// in its order, and `zone`, where the round names one, as `TZ` in place
+/// of its own.
+#[must_use]
+pub fn handed(
+    environment: impl IntoIterator<Item = (OsString, OsString)>,
+    zone: Option<&str>,
+) -> Vec<(OsString, OsString)> {
+    let mut handed: Vec<(OsString, OsString)> = environment
+        .into_iter()
+        .filter(|(name, _)| {
+            let jobserver = JOBSERVER.iter().any(|jobserver| *name == **jobserver);
+            let zoned = zone.is_some() && *name == "TZ";
+            !(jobserver || zoned)
+        })
+        .collect();
+    if let Some(zone) = zone {
+        handed.push((OsString::from("TZ"), OsString::from(zone)));
+    }
+    handed
 }
 
 /// The conditions set on this process, which has one thread: its group,
@@ -342,7 +365,7 @@ mod tests {
     use std::ffi::OsString;
     use std::path::PathBuf;
 
-    use super::{Conditions, ids};
+    use super::{Conditions, handed, ids};
 
     /// Verifies: REQ-CI-655, REQ-CI-660. Technique: round trip over every condition.
     /// Oracle: the words the runner hands are read back as the conditions
@@ -419,6 +442,54 @@ mod tests {
             read(&["--umask", "022"]),
             Err("no program named after --".to_owned())
         );
+    }
+
+    /// Verifies: REQ-CI-655, REQ-CI-6083. Technique: equivalence
+    /// partitioning over the variables -- cargo's own, those of its
+    /// configuration's `[env]`, its build's library path, the
+    /// jobserver's, the zone -- with a round's zone and without. Oracle:
+    /// specification -- the program is handed the environment it was
+    /// started with whole, in its order, less the jobserver's variables,
+    /// the round's zone in place of its own.
+    #[test]
+    fn the_program_is_handed_cargo_s_environment_less_the_jobserver_its_zone_the_round_s() {
+        let pairs = |pairs: &[(&str, &str)]| -> Vec<(OsString, OsString)> {
+            pairs
+                .iter()
+                .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+                .collect()
+        };
+        let cargo_s = pairs(&[
+            ("CARGO_MANIFEST_DIR", "/w/crates/atomos-sysroot"),
+            ("ATOMOS_SYSROOT", "/w/target/sysroot"),
+            ("TZ", "UTC"),
+            ("CARGO_MAKEFLAGS", "-j --jobserver-fds=4,5"),
+            ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+            ("MAKEFLAGS", "-j"),
+            ("MFLAGS", "-j"),
+            ("PATH", "/usr/bin"),
+        ]);
+        assert_eq!(
+            handed(cargo_s.clone(), Some("Pacific/Kiritimati")),
+            pairs(&[
+                ("CARGO_MANIFEST_DIR", "/w/crates/atomos-sysroot"),
+                ("ATOMOS_SYSROOT", "/w/target/sysroot"),
+                ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+                ("PATH", "/usr/bin"),
+                ("TZ", "Pacific/Kiritimati"),
+            ])
+        );
+        assert_eq!(
+            handed(cargo_s, None),
+            pairs(&[
+                ("CARGO_MANIFEST_DIR", "/w/crates/atomos-sysroot"),
+                ("ATOMOS_SYSROOT", "/w/target/sysroot"),
+                ("TZ", "UTC"),
+                ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+                ("PATH", "/usr/bin"),
+            ])
+        );
+        assert_eq!(handed(Vec::new(), None), Vec::new());
     }
 
     /// Verifies: REQ-CI-660. Technique: consistency with the kernel's own
