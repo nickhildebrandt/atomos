@@ -186,12 +186,15 @@ The session:
   ([measurement 0042](../measurements/0042-kiosk.md), Q-154).
 - **So a `/dev` of its own** holds what it may open, in the mount namespace
   the session's processes keep (Q-154): `PrivateDevices=yes` — the pseudo
-  devices and the GPUs' render nodes. No console, keyboard, mouse or
-  graphics card: the
+  devices and the GPUs' nodes. No console, keyboard or mouse: the
   compositor reads each device's numbers from `/sys` and takes the device
   from logind by them, so the one descriptor it holds is the one logind
-  hands over and takes back. Not the machine's disks, its memory, its kernel
-  log or anything else plugged in.
+  hands over and takes back. The GPUs' nodes are bound in — every card's
+  primary node, by which Mesa names the driver of the card logind hands
+  over and draws on it, and which no account of the kiosk's may open
+  ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+  rule 1), and every render node. Not the machine's disks, its memory, its
+  kernel log or anything else plugged in.
 - **The program's unit keeps its control group**, no session taking its
   processes to logind's scope, so its closed device policy holds them: no
   device at all, and the card's render node where `hardware` names a card —
@@ -429,7 +432,7 @@ in-memory image with a stand-in for the sandbox:
 | An application's kiosk installs every package the compositor runs on and none of the desktop's own — no toolkit, theme, sound or app library | The compositor alone, no shell, no app (the owner, 2026-12-22) |
 | The PAM service registers the session with logind and asks for no password | Nobody types into it |
 | The policy is JSON, with no comment on top, and takes away developer tools, downloads, the password manager, extensions, safe-browsing lookups, metrics, the camera, every device chooser, Cast, the way past a certificate warning and component updates | What a kiosk has no use for |
-| The kiosk's unit starts the compositor itself, its runtime directory the unit's, which systemd names to it, and PAM's runtime directory and bus taken out again, with `--kiosk` and nothing after it, as `atomos-kiosk-screen` and never the program's account, in a session on the first console, `notify`, watched for ten seconds, started again whatever ended it with a backoff and no start limit, its runtime directory its group's to enter and its umask the baseline's, Mesa's interpreting renderer and no shader cache on disk, wanting the program's unit; no input device or card bound in, even with a graphics driver, the GPUs' render nodes alone, no network, nothing of the browser's or of the program's state, no PID namespace of its own, no administrator's key and no blanking unless written | The compositor has the screen and starts nothing |
+| The kiosk's unit starts the compositor itself, its runtime directory the unit's, which systemd names to it, and PAM's runtime directory and bus taken out again, with `--kiosk` and nothing after it, as `atomos-kiosk-screen` and never the program's account, in a session on the first console, `notify`, watched for ten seconds, started again whatever ended it with a backoff and no start limit, its runtime directory its group's to enter and its umask the baseline's, Mesa's interpreting renderer and no shader cache on disk, wanting the program's unit; no input device bound in, every card's primary node and every render node bound in with or without a graphics driver, no network, nothing of the browser's or of the program's state, no PID namespace of its own, no administrator's key and no blanking unless written | The compositor has the screen and starts nothing |
 | A graphical kiosk makes the compositor's account, a service account with no home and no shell, and its group; the program's unit runs as the block's account in that group. A kiosk on the console makes none | Least privilege per program (§12b) |
 | The program's unit starts the browser — not Debian's wrapper, and without the time from Google — as the account, in the compositor's account's group, the first of a PID namespace of its own, bound to the compositor's unit and after it, told the compositor's socket, `simple`, started again with the same backoff and no start limit, with the browser's case, the page last; no session, console, input or card, no runtime directory of its own, the render node granted under the closed device policy only with a graphics driver, never the card's primary node, no `/dev` of its own taken away and handed back; never `--no-sandbox`, no `GALLIUM_DRIVER` | The program apart from the compositor |
 | The administrator's key and the blanking reach the compositor's command line as written, the duration in seconds, and each is an input of the step, so that a change of either is a change of the plan | What leads out, and how long the screen is lit |
@@ -479,7 +482,8 @@ back as itself and nothing else is read.
 | `kiosk:administrator-key` | L3 | Where `administrator_key` is written: the compositor, `atomos-kiosk-screen`'s, has the chord right after `--administrator-key` on its command line. Broken by stopping the kiosk |
 | `kiosk:blank-after` | L3 | Where `blank_after` is written: the compositor has the seconds right after `--blank-after`. Broken by stopping the kiosk |
 | `kiosk:kept` | L3 | `/var/lib/atomos-kiosk` is on a tmpfs of nine or ten percent of `MemTotal`, as the kernel answers for the file system the directory is on | What the kiosk keeps is bounded, and its own. Broken by remounting it at the size of the writable layer, 80 %, and mended at 10 % |
-| `kiosk:devices` | L3 | Inside the session's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; a text session's console there, and for one that draws no console -- its holder holds it (decision 0293, rule 2) -- and no `/dev/input` and no `/dev/dri/card0` either, which logind hands the compositor; and the program's unit beside it under a closed device policy whose grants, as systemd shows them, are exactly the clock's read-only one the baseline implies (`char-rtc r`, for `ProtectClock=`) and the render node of a card the hardware names, nothing else | What its processes can open, as they see it. Broken by a drop-in that binds the console in (`BindPaths=/dev/tty1`) where it draws, and with `PrivateDevices=no` on a text screen, and a restart |
+| `kiosk:devices` | L3 | Inside the session's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; a text session's console there, and for one that draws no console -- its holder holds it (decision 0293, rule 2) -- and no `/dev/input` either, which logind hands the compositor (its cards: `kiosk:cards`); and the program's unit beside it under a closed device policy whose grants, as systemd shows them, are exactly the clock's read-only one the baseline implies (`char-rtc r`, for `ProtectClock=`) and the render node of a card the hardware names, nothing else | What its processes can open, as they see it. Broken by a drop-in that binds the console in (`BindPaths=/dev/tty1`) where it draws, and with `PrivateDevices=no` on a text screen, and a restart |
+| `kiosk:cards` | L3 | Where it draws: inside the compositor's mount namespace, as the compositor runs -- its user, group and supplementary groups read from `/proc/<pid>/status` and set by `setpriv` -- every card's primary node there, one at least, refused for want of permission: it holds only the card logind hands it, though the nodes are there for Mesa to name the card's driver by (decision 0293, rule 1) | No group added to the compositor, by its unit or a drop-in, opens a card. Broken by a drop-in that adds `SupplementaryGroups=video`, which owns the cards, and a restart |
 | `kiosk:hardened` | L2 | `systemctl show` for every property of the baseline, compared whole, for each unit: the compositor's as the baseline is, the program's with a browser's three differences for a page and none for an application, and nothing else moved |
 
 The `kiosk:shows` script is run in the config crate's tests against a real
@@ -669,7 +673,9 @@ policy takes them away and there is no field to give them back.
 
 **What was there at boot is what it has** (Q-231). A keyboard, a mouse or a
 screen plugged in later is what logind says it is — the compositor takes
-each device from logind, and its own `/dev` holds none — but a kind of
+each device from logind; its own `/dev` holds no input device, and the
+cards' nodes there, which Mesa names the card's driver by, are refused to
+its account — but a kind of
 device that was not there when the kiosk started is not, and nothing
 restarts the kiosk to look again: changed hardware is a reboot. A kiosk
 that restarted whenever something was plugged in would be one a passer-by

@@ -59,10 +59,6 @@ pub(crate) const fn write(number: libc::Ioctl, size: usize) -> libc::Ioctl {
     (1 << 30) | ((size as libc::Ioctl) << 16) | (BASE << 8) | number
 }
 
-/// `DRM_IOCTL_GEM_CLOSE`.
-pub(crate) const GEM_CLOSE: libc::Ioctl = write(0x09, size_of::<GemClose>());
-/// `DRM_IOCTL_PRIME_FD_TO_HANDLE`.
-pub(crate) const PRIME_FD_TO_HANDLE: libc::Ioctl = read_write(0x2E, size_of::<PrimeHandle>());
 /// `DRM_IOCTL_GET_CAP`.
 pub(crate) const GET_CAP: libc::Ioctl = read_write(0x0C, size_of::<GetCap>());
 /// `DRM_IOCTL_CRTC_GET_SEQUENCE`.
@@ -324,25 +320,6 @@ pub(crate) struct CloseFramebuffer {
 #[derive(Debug, Default)]
 pub(crate) struct DestroyDumb {
     pub(crate) handle: u32,
-}
-
-/// `struct drm_gem_close`: the handle of a buffer object on this open of
-/// the device, given back.
-#[repr(C)]
-#[derive(Debug, Default)]
-pub(crate) struct GemClose {
-    pub(crate) handle: u32,
-    pub(crate) pad: u32,
-}
-
-/// `struct drm_prime_handle`: a DMA-BUF's descriptor, and the handle of the
-/// buffer object it is on this open of the device.
-#[repr(C)]
-#[derive(Debug, Default)]
-pub(crate) struct PrimeHandle {
-    pub(crate) handle: u32,
-    pub(crate) flags: u32,
-    pub(crate) fd: i32,
 }
 
 /// `struct drm_get_cap`: a capability of the device asked, and its value,
@@ -833,26 +810,6 @@ pub(crate) fn atomic(
     checked(unsafe { libc::ioctl(card.as_raw_fd(), ATOMIC, &raw mut request) }).map(drop)
 }
 
-/// `ioctl(DRM_IOCTL_PRIME_FD_TO_HANDLE)`: the handle on this open of the
-/// device of the buffer object the DMA-BUF `request` names is of, which
-/// the kernel writes into it.
-pub(crate) fn prime_fd_to_handle(
-    card: BorrowedFd<'_>,
-    request: &mut PrimeHandle,
-) -> Result<(), Errno> {
-    // SAFETY: SC-2; SC-4 -- a `struct drm_prime_handle` of integers,
-    // borrowed for the call and read after it; SC-7, the request it is
-    // defined with. Its descriptor is the caller's, borrowed for the call.
-    checked(unsafe {
-        libc::ioctl(
-            card.as_raw_fd(),
-            PRIME_FD_TO_HANDLE,
-            std::ptr::from_mut(request),
-        )
-    })
-    .map(drop)
-}
-
 /// `ioctl(DRM_IOCTL_MODE_CLOSEFB)`.
 pub(crate) fn close_framebuffer(card: BorrowedFd<'_>, framebuffer: u32) -> Result<(), Errno> {
     let mut request = CloseFramebuffer {
@@ -893,15 +850,6 @@ pub(crate) fn crtc_get_sequence(
         )
     })
     .map(drop)
-}
-
-/// `ioctl(DRM_IOCTL_GEM_CLOSE)`.
-pub(crate) fn gem_close(card: BorrowedFd<'_>, handle: u32) -> Result<(), Errno> {
-    let mut request = GemClose { handle, pad: 0 };
-    // SAFETY: SC-2; SC-4 -- a `struct drm_gem_close` of two integers,
-    // borrowed for the call, which the kernel only reads; SC-7, the request
-    // it is defined with.
-    checked(unsafe { libc::ioctl(card.as_raw_fd(), GEM_CLOSE, &raw mut request) }).map(drop)
 }
 
 /// `ioctl(DRM_IOCTL_MODE_CREATE_DUMB)`: a buffer of `width` by `height`

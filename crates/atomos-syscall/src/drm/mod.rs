@@ -48,7 +48,7 @@ mod atomic;
 mod formats;
 mod ids;
 
-use std::os::fd::{AsFd, AsRawFd as _, RawFd};
+use std::os::fd::AsFd;
 
 use atomos_syscall_process::Errno;
 
@@ -715,49 +715,6 @@ pub fn remove_framebuffer(card: impl AsFd, framebuffer: FramebufferId) -> Result
 /// before 6.8, which has no such request.
 pub fn close_framebuffer(card: impl AsFd, framebuffer: FramebufferId) -> Result<(), Errno> {
     raw::drm::close_framebuffer(card.as_fd(), framebuffer.0)
-}
-
-/// `DRM_IOCTL_PRIME_FD_TO_HANDLE`: the handle, on this open of the device,
-/// of the buffer object the DMA-BUF `buffer` shares -- a buffer another
-/// open of the same GPU, its render node, drew into, made a framebuffer of
-/// here ([`add_framebuffer`]). The handle is this open's to give back
-/// with [`close_buffer`], once: the kernel counts no references to it, and
-/// importing the same buffer again answers the same handle.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::BADF`] for a descriptor that is no
-/// DMA-BUF, [`Errno::INVAL`] for one of a device this one cannot share.
-pub fn import_buffer(card: impl AsFd, buffer: impl AsFd) -> Result<u32, Errno> {
-    let card = card.as_fd();
-    imported(buffer.as_fd().as_raw_fd(), |request| {
-        raw::drm::prime_fd_to_handle(card, request)
-    })
-}
-
-/// The handle `ask` imports the DMA-BUF `buffer` as: the request made of
-/// it, and the handle the kernel wrote into it.
-fn imported(
-    buffer: RawFd,
-    ask: impl FnOnce(&mut raw::drm::PrimeHandle) -> Result<(), Errno>,
-) -> Result<u32, Errno> {
-    let mut request = raw::drm::PrimeHandle {
-        fd: buffer,
-        ..raw::drm::PrimeHandle::default()
-    };
-    ask(&mut request)?;
-    Ok(request.handle)
-}
-
-/// `DRM_IOCTL_GEM_CLOSE`: the handle [`import_buffer`] answered, given
-/// back; the buffer itself lives on while anything else holds it.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::INVAL`] for a handle of no buffer
-/// object of this open of the device.
-pub fn close_buffer(card: impl AsFd, handle: u32) -> Result<(), Errno> {
-    raw::drm::gem_close(card.as_fd(), handle)
 }
 
 /// A capability of a DRM device, as [`get_capability`] asks it.
