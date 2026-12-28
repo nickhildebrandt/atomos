@@ -19,7 +19,7 @@ pub mod operations;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_archive_manager_model::path::EntryPath;
+use atomos_archive::name::Name;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::motion;
@@ -390,7 +390,7 @@ impl Window {
             .checked_sub(1)
             .and_then(|position| session.folders().item(position))
             .and_downcast::<Item>()
-            .map_or_else(EntryPath::root, |item| item.path());
+            .map_or_else(Name::root, |item| item.path());
         self.show_folder(&folder);
         if imp.split_view.is_collapsed() {
             imp.split_view.set_show_sidebar(false);
@@ -722,7 +722,7 @@ impl Window {
     }
 
     /// Shows the folder of the archive at `path`.
-    pub fn show_folder(&self, path: &EntryPath) {
+    pub fn show_folder(&self, path: &Name) {
         self.session().go_to(path);
         self.folders();
     }

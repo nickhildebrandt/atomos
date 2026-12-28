@@ -7,6 +7,10 @@
 //! writes archives and must decode none -- the Archive Manager's engine
 //! (decision 0114) -- depends on this one alone and cannot name a reader.
 //!
+//! - [`name`]: a member's name, checked once where it is read -- no `..`,
+//!   no absolute name, no zero byte, within its bounds -- for every reader
+//!   and extractor of either format (decision 0135 §7 as amended
+//!   2026-12-27).
 //! - [`tar`]: written as POSIX.1-2001's ustar, with a pax header before a
 //!   member only where ustar cannot hold what it is; the kinds of member
 //!   and the header's layout.
@@ -19,8 +23,28 @@
 //! order of a directory's listing: the same entries are the same bytes.
 //! Deflate, ZIP's method 8, is Debian's zlib through `flate2`, its encoder
 //! alone; the CRC-32 every entry is written with is `atomos-crc`'s.
+//!
+//! A member's name read as a release's archive holds it, below its one top
+//! directory, and one that climbs out refused:
+//!
+//! ```
+//! use atomos_archive::name::{Bounds, Form, Name, Refusal};
+//!
+//! let mut top = None;
+//! let read = |raw: &[u8], top: &mut Option<Name>| Name::read_below_top(raw, top);
+//! assert_eq!(read(b"glibc-2.44/", &mut top)?, Name::root());
+//! assert_eq!(read(b"glibc-2.44/elf/rtld.c", &mut top)?.to_string(), "elf/rtld.c");
+//! assert_eq!(read(b"glibc-2.44/../etc/passwd", &mut top), Err(Refusal::Parent));
+//! assert_eq!(read(b"/etc/passwd", &mut top), Err(Refusal::Absolute));
+//! assert_eq!(read(b"other/x", &mut top), Err(Refusal::Outside));
+//! // A name read as an extractor reads it, its leading `/` dropped.
+//! let layer = Name::read(b"/usr/bin/sh", Form::Normalised, Bounds::default())?;
+//! assert_eq!(layer.to_string(), "usr/bin/sh");
+//! # Ok::<(), Refusal>(())
+//! ```
 
 #![forbid(unsafe_code)]
 
+pub mod name;
 pub mod tar;
 pub mod zip;

@@ -14,8 +14,8 @@
 //! placeholder says to its translator what the placeholder stands for
 //! ([`note`]).
 
+use atomos_archive::name::Refusal;
 use atomos_archive_manager_model::error::Error;
-use atomos_archive_manager_model::path::Refusal;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
@@ -606,6 +606,7 @@ pub fn failure(error: &Error) -> String {
         Error::SingleFile { .. } => translated(SINGLE_FILE),
         Error::AddedToItself => translated(ADDED_TO_ITSELF),
         Error::InvalidName { name, refusal } => refused_name(name, *refusal),
+        Error::NotUtf8 { name } => filled(NAME_REFUSED, &[name]),
         Error::HasRefused { .. } => translated(HAS_REFUSED),
         Error::NameTaken { path: place } => filled(NAME_TAKEN, &[&place.file_name()]),
     }
@@ -626,10 +627,9 @@ mod tests {
     use std::io;
     use std::path::PathBuf;
 
-    use atomos_archive_manager_model::control::Limits;
+    use atomos_archive::name::{Bounds, Form, Name, Refusal};
     use atomos_archive_manager_model::error::Error;
     use atomos_archive_manager_model::format::by_name;
-    use atomos_archive_manager_model::path::{EntryPath, Refusal};
     use atomos_archive_manager_model::reading::{self, QUIET};
 
     use super::{
@@ -723,6 +723,19 @@ mod tests {
                 "You can\u{2019}t add an archive to itself.",
             ),
             (
+                Error::HasRefused { count: 2 },
+                "The archive holds entries whose names were refused, and is not changed.",
+            ),
+        ];
+        for (error, words) in worded {
+            assert_eq!(failure(&error), words, "{}", atomos_error::said(&error));
+        }
+    }
+
+    #[test]
+    fn every_failure_of_a_name_is_worded() {
+        let worded = [
+            (
                 Error::InvalidName {
                     name: String::new(),
                     refusal: Refusal::Empty,
@@ -730,12 +743,14 @@ mod tests {
                 "New name is void, please type a name.",
             ),
             (
-                Error::HasRefused { count: 2 },
-                "The archive holds entries whose names were refused, and is not changed.",
+                Error::NotUtf8 {
+                    name: "caf\u{fffd}".to_owned(),
+                },
+                "\u{201c}caf\u{fffd}\u{201d} cannot be a name in this archive.",
             ),
             (
                 Error::NameTaken {
-                    path: EntryPath::read(b"docs/notes.txt", &Limits::default())
+                    path: Name::read(b"docs/notes.txt", Form::Normalised, Bounds::default())
                         .unwrap_or_else(|refusal| panic!("{refusal:?}")),
                 },
                 "\u{201c}notes.txt\u{201d} is already in the archive.",
@@ -823,7 +838,9 @@ mod tests {
             Refusal::Nul,
             Refusal::TooLong,
             Refusal::TooDeep,
-            Refusal::Encoding,
+            Refusal::Absolute,
+            Refusal::NonCanonical,
+            Refusal::Outside,
         ] {
             assert_eq!(
                 refused_name("..", refusal),

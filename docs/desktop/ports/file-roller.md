@@ -43,7 +43,7 @@ documentation is right and this page is the record of what was planned.
 | fr-archive-libarchive.c (2358) | listing, extraction, writing via libarchive | model `reading/{tar,zip,single}.rs`, `destination.rs`, `extraction.rs`, `writing/{mod,sink}.rs` | in-process Rust crates (decision 0114) |
 | fr-command.c (3115), fr-process.c (1167), fr-command-*.c (20 files, 7,980), rar-utils.c, java-utils.c, fr-init.c (649) | archiver programs and their output parsers; MIME/back-end registry | model `format.rs` (`TYPES`, a static table) | dropped: rules R22.16, §3 (no external commands) |
 | fr-file-data.c (178) | one listed entry | model `entry.rs` (`Entry`, `EntryKind`, `Refused`) | |
-| glib-utils.c (1541), file-utils.c (752), gio-utils.c (1505) | path helpers, `sanitize_filename`, temporary folders, recursive enumeration | model `path.rs` (`EntryPath`), `naming.rs`, `sources.rs` (files to add), `destination.rs` | one component-wise reader of names (F5) |
+| glib-utils.c (1541), file-utils.c (752), gio-utils.c (1505) | path helpers, `sanitize_filename`, temporary folders, recursive enumeration | `atomos_archive::name` (`Name`, the one checked name of an archive's member, decision 0135 §7 as amended 2026-12-27), model `naming.rs`, `sources.rs` (files to add), `destination.rs` | one component-wise reader of names (F5) |
 | fr-error.c (121) | error domain | model `error.rs` (`Error`), program `messages.rs` | typed errors in the model, upstream's words in the program |
 | test-safe-path.c (84) | 10 assertions | model `tests/listing.rs` + `tests/fixtures/paths/rows.tsv` | all 10 rows |
 | fr-application.c (751), main.c (62) | `AdwApplication`, options, batch mode | program `application.rs`, `batch.rs` | `--service` dropped |
@@ -486,7 +486,9 @@ decided. Numbers in brackets are upstream issues.
    preview and no dragging out (D6).
 4. **F** `\` and `..` are not parts of names to upstream's
    `sanitize_filename` (`glib-utils.c:986-1012`): one reader of names,
-   `EntryPath::read`, for listing, extraction and opening; refused names are
+   `atomos_archive::name::Name::read`, for listing, extraction and opening
+   -- every extractor of atomos's alike (decision 0135 §7 as amended
+   2026-12-27); refused names are
    listed in a banner, never extracted (CVE-2019-16680, CVE-2013-4668 lineage).
 5. **F** Extracted files keep setuid, setgid, sticky and world-writable
    bits and ignore the umask (`:635-671`): `mode & 0o777`, owner read and
