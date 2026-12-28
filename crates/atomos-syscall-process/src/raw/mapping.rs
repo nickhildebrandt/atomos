@@ -82,7 +82,13 @@ pub fn map(length: usize, kind: Kind<'_>) -> Result<Mapping, Errno> {
             // untouchable, that this call was given by value, so that
             // nothing else maps, reads or writes there, and no memory but
             // its own is replaced. The protection and the sharing are
-            // constants, the one way secret memory is mapped.
+            // constants, the one way secret memory is mapped. SC-17 -- the
+            // file is secret memory because only Region makes a
+            // `Reservation` (`Reservation::new` is this crate's, and Region
+            // its one caller but the tests of this kind), and Region maps
+            // over one only the
+            // `memfd_secret(2)` file it made: the descriptor itself is not
+            // checked here.
             let laid = unsafe {
                 libc::mmap(
                     at,
