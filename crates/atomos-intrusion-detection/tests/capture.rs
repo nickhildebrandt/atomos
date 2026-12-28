@@ -57,7 +57,7 @@ use atomos_syscall_process::netdevice::{
     InterfaceFlags, interface_flags, name_to_index, set_interface_flags,
 };
 use atomos_testkit::card;
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::processes::ended_within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};

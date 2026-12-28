@@ -19,7 +19,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 
 #[expect(
     dead_code,

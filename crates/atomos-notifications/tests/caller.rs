@@ -185,14 +185,16 @@ fn another_user_s_process_or_a_sender_untold_is_nobody() {
         matches!(&gone, Err(Error::Untold { sender, .. }) if sender == ":1.4096"),
         "{gone:?}"
     );
-    // What a notification's call is answered by: nobody, said.
-    assert_eq!(
-        caller::told(&mut daemon, ":1.4096", own_uid(), &processes, PATIENCE),
-        None
+    // What a notification's call is answered by: nobody, and why, said.
+    let untold = caller::told(&mut daemon, ":1.4096", own_uid(), &processes, PATIENCE);
+    assert!(
+        matches!(&untold, Err(Error::Untold { sender, .. }) if sender == ":1.4096"),
+        "{untold:?}"
     );
     assert_eq!(
-        caller::told(&mut daemon, &name, own_uid(), &processes, PATIENCE),
-        Some(Caller::App("org.gnome.Maps".parse().expect("an app's id")))
+        caller::told(&mut daemon, &name, own_uid(), &processes, PATIENCE)
+            .map_err(|error| said(&error)),
+        Ok(Caller::App("org.gnome.Maps".parse().expect("an app's id")))
     );
     let unread = caller::of(
         &mut daemon,

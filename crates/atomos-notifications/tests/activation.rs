@@ -373,7 +373,7 @@ impl Served {
             &mut self.store,
             &call,
             Some(SHELL),
-            || Some(Caller::Host),
+            || Ok(Caller::Host),
             1_000,
             "0",
         )
