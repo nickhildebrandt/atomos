@@ -228,7 +228,7 @@ fn found_in_the_guest() -> Result<String, String> {
     let mut regulatory = Vec::new();
     kernel
         .asked(
-            nl80211::regulatory_domain()
+            &nl80211::regulatory_domain()
                 .map_err(|error| said(&error))?
                 .to(number),
             0,
