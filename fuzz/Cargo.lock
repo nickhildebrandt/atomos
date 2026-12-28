@@ -603,6 +603,7 @@ dependencies = [
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
+ "atomos-desktop-entry",
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2761,6 +2762,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-network-plan",
  "atomos-yaml",
