@@ -11,7 +11,9 @@ laid from recipes carries no tooling by construction, effective at stage B5)
 · **Amended by:** D-20261224-0545-5 (the owner, 2026-12-24 05:45: old
 technology looked for everywhere, speed beside security) and D-20261224-1427
 (the owner, 2026-12-24 14:27: the seven cache builders), carried by roadmap
-M15.102 on 2026-12-25: point 5, the linker's cache made in the build
+M15.102 on 2026-12-25: point 5, the linker's cache made in the build; and
+D-20261227-1526-2 (the owner, 2026-12-27 15:26: systemd's two cache
+builders), carried by M15.102 on 2026-12-27
 
 > **Superseded for the base 2026-12-23** by
 > [decision 0300](0300-the-exit-from-debian.md) (the owner, voice, 02:06,
@@ -33,6 +35,17 @@ the tree once the tooling is out, and the build lays the stamps that keep
 caches](../build/image-caches.md)); the stage lets the `ldconfig` trigger
 go for that reason, and man-db's index stays the one trigger whose work no
 image keeps. Point 5's text stays as the record of 2026-12-13.
+
+**Amended 2026-12-27 (D-20261227-1526-2; roadmap M15.102, the block
+cataloguetool):** the cache builders are nine. Beside the seven, the
+owner lets systemd's own two run at the build's end, confined and without
+a network like them, on the standing condition, as the register records
+it, that all of it works properly together: `journalctl
+--update-catalog`, which makes the journal's catalogue in place of the
+writer atomos had of its own, which goes, and `systemd-hwdb --usr
+--strict update`, which compiles udev's hardware database over the
+finished tree rather than leaving it as udev's package compiled it when it
+was installed.
 
 ## Context
 
