@@ -218,7 +218,7 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{Change, EXAMPLES, Probe, STUDIO, of};
+    use super::{Change, EXAMPLES, STUDIO, of};
 
     #[test]
     fn each_operation_writes_into_its_example_as_checked_out() {
