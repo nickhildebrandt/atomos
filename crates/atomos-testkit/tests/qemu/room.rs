@@ -3,7 +3,7 @@
 //! A run's room held to what its control group lets the build take (Q-308,
 //! the coordinator's ruling of 2026-12-25 on the review's finding 1): what
 //! only a machine whose control groups a test may set can show -- a test
-//! on the build machine asks its service manager for nothing, and is given
+//! on the build host asks its service manager for nothing, and is given
 //! no group of its own. A guest of Debian's kernel mounts the control
 //! groups' hierarchy, makes a group of a small `memory.max` and moves
 //! itself into it, as root, and asks whether a step that installs packages

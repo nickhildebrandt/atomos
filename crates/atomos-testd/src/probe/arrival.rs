@@ -5,7 +5,7 @@
 //! count from a machine that is on the network -- never from the moment the
 //! prober itself came up.
 //!
-//! A machine with a fixed address on a network the prober stands beside it
+//! A machine with a static address on a network the prober stands beside it
 //! on -- at an address of its own, or as a client of the router another
 //! machine of the project runs there -- is there once it answers for that
 //! address on the wire, as the kernel of a neighbour finds it: by ARP, which
@@ -73,7 +73,7 @@ pub(super) fn waited<'a>(
 /// it has taken the address it is handed; beyond a provider, once anything
 /// of its session arrived -- the provider puts nothing on the world's wire
 /// until the session carries something, and a machine asks the world for a
-/// name or the time within seconds of being on it; beside it at its fixed
+/// name or the time within seconds of being on it; beside it at its static
 /// address -- the prober at an address of its own, or a client of the
 /// router another machine runs there -- once it answers ARP for it
 /// ([`arping`]). Anywhere else, as a client the machine hands an address

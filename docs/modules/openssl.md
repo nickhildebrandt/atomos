@@ -124,7 +124,7 @@ lays `/usr/bin/openssl` there, and until then the claim is listed among the
 first image's claims that run a program it lacks (atomos-config's
 `claimed_programs`). Its script is held by the test
 `every_image_asks_its_openssl_what_a_program_that_says_nothing_offers`
-(atomos-config), run by the build machine's OpenSSL under the machine's file
+(atomos-config), run by the build host's OpenSSL under the machine's file
 and under `/dev/null`, as the breaker leaves it. Not yet asked on the booted machine: the hello's
 order as a resolver's server records it, and 00-declaredtls12's declared
 connection (roadmap M4.25's waits).

@@ -390,7 +390,7 @@ pub(super) const SYSTEM_CALLS: [(&str, u32); 375] = [
 ];
 
 /// Each call of [`SYSTEM_CALLS`] that came after Linux 6.6, and the release
-/// it came with: the calls a build machine at the floor (Q-308) lacks.
+/// it came with: the calls a build host at the floor (Q-308) lacks.
 /// Read from each release's `syscall_64.tbl` against 6.6's.
 pub(super) const SINCE: [(&str, (u32, u32)); 10] = [
     ("uretprobe", (6, 11)),

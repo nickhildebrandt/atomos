@@ -311,7 +311,7 @@ pub enum Counting {
     HandshakeBegunOrAnswered,
     /// Each flow once, at its first packet: the pods' tunnel between a
     /// cluster's members over UDP (decision 0148), which lets each member in
-    /// from its own fixed address alone. A datagram proves nothing of its
+    /// from its own static address alone. A datagram proves nothing of its
     /// sender's address, so somebody who sends in a member's name spends
     /// that member's ceiling of new flows; the tunnel between two members is
     /// one flow, which once running is never counted again.

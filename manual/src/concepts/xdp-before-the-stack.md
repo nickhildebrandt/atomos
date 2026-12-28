@@ -44,11 +44,11 @@ attaches the program only where it guards something the firewall cannot:
 - on every **VLAN of a port** the program runs on for one of those, so
   that the program knows the port carries it.
 
-On every other network -- a server's or a cluster member's at a fixed
-address, an uplink at a fixed address -- the firewall's early chain drops
+On every other network -- a server's or a cluster member's at a static
+address, an uplink at a static address -- the firewall's early chain drops
 the same frames for every packet, and no program is attached. The machine's
 decisions say which networks it left out. A card that carries a network the
-program runs on keeps it for every frame, though: an uplink at a fixed
+program runs on keeps it for every frame, though: an uplink at a static
 address untagged on the card a served VLAN is tagged on loses its receive
 offloads with it, and a virtual router's served networks always pay that
 cost.

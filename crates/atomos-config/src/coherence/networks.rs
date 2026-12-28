@@ -358,7 +358,7 @@ fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Err
                     network.address.value
                 ),
             }],
-            remedy: "give it a fixed address with a prefix length, such as 192.168.10.1/24; \
+            remedy: "give it a static address with a prefix length, such as 192.168.10.1/24; \
                      there is nobody else on this network to ask"
                 .to_owned(),
         }
@@ -414,7 +414,7 @@ fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), Er
     Ok(())
 }
 
-/// No two networks of the machine share an address: each fixed address's
+/// No two networks of the machine share an address: each static address's
 /// network -- a way out's router among its addresses (Q-275) -- and each
 /// written `range`, which a network somebody else runs numbers its leases
 /// from and, on a network that is no way out, its lease's table answers for

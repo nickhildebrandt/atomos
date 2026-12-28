@@ -327,7 +327,7 @@ D-20261224-0545):
   networks) asks the project's zones so: `forward-tls-upstream: yes`,
   `forward-addr: <address>@853#<name>`.
 - **A machine that names no resolvers and runs no network** but is on a
-  network a machine of its project runs -- at a fixed address or by DHCP --
+  network a machine of its project runs -- at a static address or by DHCP --
   and whose every network that tells it a resolver (by DHCP, or a fixed
   address the project's machine names) is the project's, runs a resolver
   of its own too (Q-053 as amended by the coordinator's decision of
@@ -642,7 +642,7 @@ have devices other than the project's machines (D-20261231-0725-3).
   serves among them, not the front's alone -- and Unbound reserves a buffer
   of its message size for each connection, which it touches only as a
   connection uses it. Measured on Unbound 1.26.3 (2026-12-29, the oracle's
-  environment on a build machine): 256 on each of three ports holds about
+  environment on a build host): 256 on each of three ports holds about
   4 MB more resident at rest than Unbound's default of 10 (17.3 MB against
   21.2 MB); its address space grows by the buffers' whole size, about
   48 MB more. The measurement's log is

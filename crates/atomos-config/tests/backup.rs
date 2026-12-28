@@ -311,8 +311,8 @@ fn the_settings_of_a_backup_no_pool_holds_are_refused() {
 
 #[test]
 fn a_class_s_data_no_hub_pulls_is_said_as_what_a_device_lost_takes() {
-    // The hub pulls `files`, and never `desks`, a class: its devices have no
-    // fixed address it reaches them at, and nothing else copies their pools
+    // The hub pulls `files`, and never `desks`, a class: its machines have no
+    // static address it reaches them at, and nothing else copies their pools
     // -- so a class's finding says what a device lost takes, the homes its
     // pools hold by their paths, and names no act (D-20261229-1348-3).
     let said = |people: &str, datasets: &str| {
@@ -347,8 +347,8 @@ fn a_class_s_data_no_hub_pulls_is_said_as_what_a_device_lost_takes() {
     let class = |among: &str| {
         format!(
             "it keeps the pool data, and nothing backs it up: a disk lost, a theft, a mistake or \
-             ransomware takes what is on it for good -- this is a class, whose devices no hub \
-             pulls, as they have no fixed address a hub reaches them at: nothing holds a copy of \
+             ransomware takes what is on it for good -- this is a class, whose machines no hub \
+             pulls, as they have no static address a hub reaches them at: nothing holds a copy of \
              a device's pools, and a device lost takes what they hold{among}"
         )
     };
@@ -391,7 +391,7 @@ fn a_class_s_data_no_hub_pulls_is_said_as_what_a_device_lost_takes() {
 fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
     let keeper = keeper();
     let files = files();
-    // A class holds no backups: it has no fixed address.
+    // A class holds no backups: it has no static address.
     let class = file("dhcp", "passphrase", false, "    holds: [backups]\n")
         .replace("    address: dhcp\n", "");
     assert_eq!(
@@ -428,7 +428,7 @@ fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
             "a pool its site's backup hub pulls, and not encrypted".to_owned()
         )
     );
-    // A machine the hub reaches on no network at a fixed address.
+    // A machine the hub reaches on no network at a static address.
     let away = files.replace("    address: 192.168.10.20\n", "");
     let unaddressed = away.replace(
         "  - network: lan\n",

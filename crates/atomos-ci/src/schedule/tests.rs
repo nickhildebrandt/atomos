@@ -307,7 +307,7 @@ fn every_job_is_named_once_and_found_by_its_name() {
     for place in [
         Place::GateMachines,
         Place::RouterVm,
-        Place::IdleBuildMachines,
+        Place::IdleBuildHosts,
         Place::LandingPool,
     ] {
         assert_eq!(place.machine(), None, "{place:?}");

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos cache`: where the build machine's cache stands, pruned now,
+//! `atomos cache`: where the build host's cache stands, pruned now,
 //! emptied, or a record kept elsewhere registered -- and what every command
 //! that fills the cache does at its end, registering what it used as its
 //! root and collecting what nothing reaches (the owner, 2026-12-15;
@@ -22,7 +22,7 @@ use atomos_quantity_notation::{Notation, Stored};
 
 use crate::command_line::arguments::{Kept, a_cache_size};
 
-/// The variable a build machine's operator caps the cache with, where the
+/// The variable a build host's operator caps the cache with, where the
 /// flag does not (Q-213).
 const VARIABLE: &str = "ATOMOS_CACHE_SIZE";
 
@@ -258,7 +258,7 @@ pub(crate) fn said(collected: Option<&Collected>) -> String {
         Some(cap) => {
             let (kept, capped) = compared(collected.kept.bytes, cap);
             format!(
-                "{kept} kept, {} the build machine's cap of {capped}",
+                "{kept} kept, {} the build host's cap of {capped}",
                 within(collected.kept.bytes, cap),
             )
         }
@@ -280,7 +280,7 @@ fn freed(collected: &Collected) -> String {
     let why: Vec<String> = [
         (collected.unreached, "nothing uses"),
         (collected.over_project, "over the project's cap"),
-        (collected.over_cap, "over the build machine's cap"),
+        (collected.over_cap, "over the build host's cap"),
     ]
     .into_iter()
     .filter(|(amount, _)| amount.entries > 0)
@@ -338,7 +338,7 @@ const GONE: Message = Message::counted(
     "the roots of %s records that are gone taken away",
 );
 
-/// How much the whole cache may keep, as the build machine's operator
+/// How much the whole cache may keep, as the build host's operator
 /// says: `--cache-size`, or [`VARIABLE`] where it said nothing; no cap
 /// where neither says (Q-213; the owner, 2026-12-15: without one,
 /// reachability alone decides).
@@ -399,11 +399,11 @@ fn registered_as(root: &Path, root_of: &Root, how: Registration) -> Result<(), E
     })
 }
 
-/// What a command's builds are bounded by: the build machine's cap on the
+/// What a command's builds are bounded by: the build host's cap on the
 /// whole cache, and their project's on what the project's roots alone reach.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Caps {
-    /// The build machine's operator's (Q-213).
+    /// The build host's operator's (Q-213).
     pub(crate) machine: Option<u64>,
     /// The project the builds are of, where they are one's.
     pub(crate) project: Option<Project>,
@@ -721,7 +721,7 @@ mod tests {
                 ..collected(amount(2, 1 << 20), none, none)
             })),
             "1.0\u{a0}MB freed: 2 entries nothing uses; 3.2\u{a0}GB kept, under the build \
-             machine's cap of 4.3\u{a0}GB; the root of a record that is gone taken away"
+             host's cap of 4.3\u{a0}GB; the root of a record that is gone taken away"
         );
         assert_eq!(
             said(Some(&Collected {
@@ -729,8 +729,8 @@ mod tests {
                 roots: 2,
                 ..collected(none, none, amount(1, 1 << 20))
             })),
-            "1.0\u{a0}MB freed: 1 entry over the build machine's cap; 3.2\u{a0}GB kept, over, by \
-             what running builds hold, the build machine's cap of 2.1\u{a0}GB; the roots of 2 \
+            "1.0\u{a0}MB freed: 1 entry over the build host's cap; 3.2\u{a0}GB kept, over, by \
+             what running builds hold, the build host's cap of 2.1\u{a0}GB; the roots of 2 \
              records that are gone taken away"
         );
         assert_eq!(
@@ -740,7 +740,7 @@ mod tests {
                 ..collected(amount(1, 1 << 20), amount(1, 1 << 20), amount(1, 1 << 20))
             })),
             "3.1\u{a0}MB freed: 1 entry nothing uses, 1 entry over the project's cap, 1 entry \
-             over the build machine's cap; the project's roots alone reach 1.1\u{a0}GB, under its \
+             over the build host's cap; the project's roots alone reach 1.1\u{a0}GB, under its \
              cap of 1.1\u{a0}GB; 3.2\u{a0}GB kept"
         );
         assert_eq!(

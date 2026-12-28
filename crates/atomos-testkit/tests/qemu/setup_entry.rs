@@ -387,7 +387,7 @@ pub(super) fn root_probing_the_entries(parts: &Parts, acts: &[Act]) -> Vec<u8> {
     }
     for (path, bytes) in &programs {
         // systemd's private library the build of the package's own, which
-        // systemd-bless-boot needs exactly; the rest the build machine's.
+        // systemd-bless-boot needs exactly; the rest the build host's.
         let bytes = if path == super::SHARED.1 {
             &parts.shared
         } else {

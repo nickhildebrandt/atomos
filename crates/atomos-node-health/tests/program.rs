@@ -60,7 +60,7 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
 /// The program as systemd starts it, told the socket to notify, its
 /// runtime directory and a watchdog of 200 ms: its first datagram says it
 /// is ready and its verdict, and with nothing due within half the
-/// watchdog's time -- a build machine's sensors are read each minute, a
+/// watchdog's time -- a build host's sensors are read each minute, a
 /// virtual one's never -- it says next that it rests. Alive before it, at
 /// each half its first round outlasted, where that round is slow: a loaded
 /// machine's, or one measured for coverage. The machine's own sysfs is

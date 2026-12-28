@@ -3,7 +3,7 @@
 A configuration names accounts it does not declare: a copied file belongs to
 `www-data`, a person joins `audio`, a file belongs to `postgres` because the
 configuration installs PostgreSQL. The check step has to know which names an
-image will have without building it, and without asking the build machine —
+image will have without building it, and without asking the build host —
 which is somebody else's Debian, or no Debian at all (Q-090). So atomos carries
 two lists of its own, in
 [`crates/atomos-config/data`](../../crates/atomos-config/data/):
@@ -112,8 +112,8 @@ what holds for those.
 ## When the release changes
 
 - An oracle in the `mechanism` stage holds the base-passwd copies against the
-  build machine's own, and the packages' list against the release the build
-  machine is: a list of an older release says to run the script again.
+  build host's own, and the packages' list against the release the build
+  host is: a list of an older release says to run the script again.
 - A build whose image is another release than the list says so as a warning:
   an account a package of the new release creates may be refused by the check
   step, and one it no longer creates let through to the build.
