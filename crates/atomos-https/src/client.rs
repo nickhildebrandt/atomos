@@ -223,6 +223,13 @@ impl Client {
         self.request(Bodied::Put, address)
     }
 
+    /// A `PATCH` of `address`: its body a change to what the address holds,
+    /// in the form its content type names (RFC 5789).
+    #[must_use]
+    pub fn patch(&self, address: &str) -> Request<'_, Bodied> {
+        self.request(Bodied::Patch, address)
+    }
+
     fn request<M>(&self, method: M, address: &str) -> Request<'_, M> {
         Request {
             client: self,
@@ -479,6 +486,8 @@ pub enum Bodied {
     Post,
     /// `PUT`.
     Put,
+    /// `PATCH`.
+    Patch,
 }
 
 /// A request of a [`Client`]'s, made by [`Request::call`] -- or, with its
@@ -654,6 +663,7 @@ impl Request<'_, Bodied> {
         match self.method {
             Bodied::Post => agent.post(&self.address),
             Bodied::Put => agent.put(&self.address),
+            Bodied::Patch => agent.patch(&self.address),
         }
     }
 }
@@ -1049,6 +1059,7 @@ mod tests {
             answer("200 OK", "", ""),
             answer("200 OK", "", ""),
             answer("200 OK", "", ""),
+            answer("200 OK", "", ""),
         ]);
         let client = Client::new(plain(policy::REGISTRY));
         client.get(&url).call(bound()).expect("asked");
@@ -1070,6 +1081,11 @@ mod tests {
             .put(&url)
             .send_from(&mut &b"over as read"[..], bound())
             .expect("written over as read");
+        client
+            .patch(&url)
+            .header("Content-Type", "application/merge-patch+json")
+            .send(b"{}", bound())
+            .expect("changed");
         let heard = server.join().expect("the server");
         assert!(
             heard[0].contains(&format!("\r\nuser-agent: {}\r\n", crate::USER_AGENT)),
@@ -1092,6 +1108,12 @@ mod tests {
         assert!(heard[3].ends_with("\r\n\r\nover"), "{heard:?}");
         assert!(heard[4].starts_with("PUT / HTTP/1.1\r\n"), "{heard:?}");
         assert!(heard[4].contains("\r\nc\r\nover as read\r\n"), "{heard:?}");
+        assert!(heard[5].starts_with("PATCH / HTTP/1.1\r\n"), "{heard:?}");
+        assert!(
+            heard[5].contains("\r\ncontent-type: application/merge-patch+json\r\n"),
+            "{heard:?}"
+        );
+        assert!(heard[5].ends_with("\r\n\r\n{}"), "{heard:?}");
     }
 
     /// The whole of a request ends at its deadline -- the one it states,

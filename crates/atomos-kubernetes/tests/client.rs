@@ -9,14 +9,17 @@
 //! read, one written over the version it names, a refusal read as the
 //! API's `Status`, and every answer bounded.
 
+use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener};
 use std::sync::mpsc::{self, Receiver};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::tls::{self, Server, Uninterrupted};
 use atomos_https::policy;
-use atomos_kubernetes::{Client, Error, MOST_ANSWERED};
+use atomos_kubernetes::object::{Name, Namespace};
+use atomos_kubernetes::secret::{self, Applied, Key};
+use atomos_kubernetes::{Client, Error, FIELD_MANAGER, MOST_ANSWERED};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root};
 
@@ -77,6 +80,17 @@ fn serve(
     clients: &str,
     answers: Vec<Option<(u16, Vec<u8>)>>,
 ) -> (SocketAddr, Receiver<Heard>) {
+    serve_saying(server, clients, "", answers)
+}
+
+/// [`serve`], each answer's head saying `said` too: header lines, each
+/// ending in CRLF.
+fn serve_saying(
+    server: &Issued,
+    clients: &str,
+    said: &'static str,
+    answers: Vec<Option<(u16, Vec<u8>)>>,
+) -> (SocketAddr, Receiver<Heard>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
     let address = listener.local_addr().expect("its port");
     let server = Server::presenting_and_asking(
@@ -106,7 +120,7 @@ fn serve(
             };
             let _ = write!(
                 stream,
-                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\n\
+                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\n{said}\
                  Content-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             );
@@ -236,9 +250,11 @@ fn a_refusal_is_read_as_the_api_s_status_or_known_by_its_code() {
     assert_eq!(redirected.to_string(), "the API server refused: HTTP 307");
 }
 
-/// Verifies: REQ-KUBERNETES-1. Technique: boundary -- an answer that never
-/// comes within the policy's deadline, a body one byte past
-/// [`MOST_ANSWERED`] and one exactly as long. Oracle: specification.
+/// Verifies: REQ-KUBERNETES-1, REQ-KUBERNETES-8. Technique: boundary -- an
+/// answer that never comes within the policy's deadline, a body one byte
+/// past [`MOST_ANSWERED`] and one exactly as long; the same bound on an
+/// apply's answer and on a refusal's body, which are read in place.
+/// Oracle: specification.
 #[test]
 fn an_answer_past_its_bound_in_time_or_size_is_none() {
     let authorities = authorities();
@@ -250,12 +266,31 @@ fn an_answer_past_its_bound_in_time_or_size_is_none() {
             None,
             Some((200, vec![b' '; longest + 1])),
             Some((200, vec![b' '; longest])),
+            Some((200, vec![b' '; longest + 1])),
+            Some((404, vec![b' '; longest + 1])),
         ],
     );
     let client = client(&authorities, address);
     assert!(matches!(client.get("/slow"), Err(Error::Unanswered(_))));
     assert!(matches!(client.get("/long"), Err(Error::Unread(_))));
     assert_eq!(client.get("/longest").expect("read").len(), longest);
+    let (namespace, name) = names();
+    let applied = Applied::new(
+        namespace.clone(),
+        name.clone(),
+        BTreeMap::new(),
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .expect("within the API's bound");
+    assert!(matches!(
+        client.apply_secret(&applied),
+        Err(Error::Unread(_))
+    ));
+    assert!(matches!(
+        client.delete_secret(&namespace, &name),
+        Err(Error::Unread(_))
+    ));
 }
 
 /// Verifies: REQ-KUBERNETES-1, REQ-KUBERNETES-7. Technique: partition --
@@ -335,4 +370,140 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
             format!("the policy of {program} would take plain HTTP or follow a redirect")
         );
     }
+}
+
+const SECRET: &[u8] = br#"{"kind":"Secret","apiVersion":"v1","metadata":{"name":"shop-secrets","namespace":"shop","resourceVersion":"812","labels":{"app.kubernetes.io/managed-by":"atomos"},"annotations":{"atomos.ts13.de/generation":"3"}},"data":{"token":"aHVudGVyMg=="},"type":"Opaque"}"#;
+
+fn names() -> (Namespace, Name) {
+    (
+        Namespace::read("shop").expect("a namespace"),
+        Name::read("shop-secrets").expect("a name"),
+    )
+}
+
+/// Verifies: REQ-KUBERNETES-8. Technique: scenario. Oracle: specification
+/// (Kubernetes' server-side apply: a `PATCH` of the type
+/// `application/apply-patch+yaml`, its manager named by `fieldManager`,
+/// `force` not asked; a `DELETE` of the object's path).
+#[test]
+fn a_secret_is_applied_as_atomos_never_forced_and_deleted_by_its_name() {
+    let authorities = authorities();
+    let (address, heard) = serve(
+        &authorities.server,
+        &authorities.clients,
+        vec![
+            Some((201, SECRET.to_vec())),
+            Some((200, SECRET.to_vec())),
+            Some((
+                404,
+                br#"{"kind":"Status","code":404,"reason":"NotFound"}"#.to_vec(),
+            )),
+            Some((200, LEASE.to_vec())),
+        ],
+    );
+    let client = client(&authorities, address);
+    let (namespace, name) = names();
+    let applied = Applied::new(
+        namespace.clone(),
+        name.clone(),
+        BTreeMap::from([(
+            "app.kubernetes.io/managed-by".to_owned(),
+            "atomos".to_owned(),
+        )]),
+        BTreeMap::from([("atomos.ts13.de/generation".to_owned(), "3".to_owned())]),
+        BTreeMap::from([(
+            Key::read("token").expect("a key"),
+            atomos_secret::bytes(b"hunter2"),
+        )]),
+    )
+    .expect("within the API's bound");
+    let secret = client.apply_secret(&applied).expect("applied");
+    assert_eq!(secret.name(), &name);
+    assert_eq!(
+        secret.keys().iter().map(Key::as_str).collect::<Vec<_>>(),
+        ["token"]
+    );
+    let request = heard
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("heard");
+    // The manager every apply of atomos's names, as the brief of M5.37
+    // states it.
+    assert_eq!(FIELD_MANAGER, "atomos");
+    assert!(
+        request.head.starts_with(&format!(
+            "PATCH /api/v1/namespaces/shop/secrets/shop-secrets?fieldManager={FIELD_MANAGER} \
+             HTTP/1.1\r\n"
+        )),
+        "{}",
+        request.head
+    );
+    assert!(
+        request
+            .head
+            .to_ascii_lowercase()
+            .contains("\r\ncontent-type: application/apply-patch+yaml\r\n"),
+        "{}",
+        request.head
+    );
+    assert_eq!(request.body, applied.body().expose_secret());
+    client.delete_secret(&namespace, &name).expect("deleted");
+    let request = heard
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("heard");
+    assert!(
+        request.head.starts_with(&format!(
+            "DELETE {} HTTP/1.1\r\n",
+            secret::path(&namespace, &name)
+        )),
+        "{}",
+        request.head
+    );
+    let absent = client
+        .delete_secret(&namespace, &name)
+        .expect_err("refused");
+    assert!(absent.absent(), "{absent:?}");
+    // An answer to an apply that is no Secret is said so.
+    let misread = client.apply_secret(&applied).expect_err("misread");
+    assert_eq!(misread.to_string(), "the API server's answer is no Secret");
+    assert!(matches!(misread, Error::Misread(_)));
+}
+
+/// Verifies: REQ-KUBERNETES-9. Technique: partition -- a refusal whose
+/// `Retry-After` and `Status` ask for a wait, one whose header alone asks,
+/// one that asks for none. Oracle: specification (Kubernetes' API
+/// conventions: a 429 and a 503 say the wait in `Retry-After`; RFC 9110
+/// 10.2.3).
+#[test]
+fn a_refusal_carries_the_wait_its_server_asks_for() {
+    let authorities = authorities();
+    let throttled = br#"{"kind":"Status","code":429,"reason":"TooManyRequests","details":{"retryAfterSeconds":5}}"#;
+    let (address, _heard) = serve_saying(
+        &authorities.server,
+        &authorities.clients,
+        "Retry-After: 2\r\n",
+        vec![
+            Some((429, throttled.to_vec())),
+            Some((503, b"<html>unavailable</html>".to_vec())),
+        ],
+    );
+    let client = client(&authorities, address);
+    let refused = client.get("/x").expect_err("refused");
+    assert_eq!(refused.retry_after(), Some(Duration::from_secs(2)));
+    assert_eq!(
+        refused.to_string(),
+        "the API server refused: HTTP 429 TooManyRequests (asked again after 2 s)"
+    );
+    let unavailable = client.get("/y").expect_err("refused");
+    assert_eq!(unavailable.retry_after(), Some(Duration::from_secs(2)));
+    let (address, _heard) = serve(
+        &authorities.server,
+        &authorities.clients,
+        vec![Some((429, throttled.to_vec())), Some((404, Vec::new()))],
+    );
+    let client = self::client(&authorities, address);
+    assert_eq!(
+        client.get("/x").expect_err("refused").retry_after(),
+        Some(Duration::from_secs(5))
+    );
+    assert_eq!(client.get("/y").expect_err("refused").retry_after(), None);
 }

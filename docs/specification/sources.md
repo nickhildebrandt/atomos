@@ -244,7 +244,7 @@ entered by the block that adds it.
 | [0369](../decisions/0369-the-exchange-rates-fetched-by-one-service-and-answered-without-network.md) | - | in force | REQ-RATES-1, REQ-RATES-2, REQ-RATES-3, REQ-RATES-4, REQ-RATES-5, REQ-RATES-6, REQ-RATES-7, REQ-RATES-8, REQ-RATES-9, REQ-RATES-10, REQ-RATES-11, REQ-RATES-12, REQ-RATES-13, REQ-RATES-14 |
 | [0371](../decisions/0371-the-image-store.md) | - | in force | REQ-SIGN-41, REQ-SIGN-43, REQ-SIGN-44; owed: CONTAINER, CLUSTER, FLEET, SCAN, TEST |
 | [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | - | in force | REQ-DEVICEPLUGIN-1, REQ-DEVICEPLUGIN-2, REQ-DEVICEPLUGIN-3, REQ-DEVICEPLUGIN-4, REQ-NAMESPACE-15 |
-| [0389](../decisions/0389-one-client-of-kubernetes-api.md) | - | in force | REQ-KUBERNETES-1, REQ-KUBERNETES-2, REQ-KUBERNETES-3, REQ-KUBERNETES-4, REQ-KUBERNETES-6, REQ-KUBERNETES-7 |
+| [0389](../decisions/0389-one-client-of-kubernetes-api.md) | - | in force | REQ-KUBERNETES-1, REQ-KUBERNETES-2, REQ-KUBERNETES-3, REQ-KUBERNETES-4, REQ-KUBERNETES-6, REQ-KUBERNETES-7, REQ-KUBERNETES-8, REQ-KUBERNETES-9 |
 | [0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md) | amended 2026-12-26 | in force | owed: CLUSTER, STORAGE, BACKUP |
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
@@ -1387,7 +1387,7 @@ entered by the block that adds it.
 | M5.34 | amended 2026-12-27 | superseded by [0311](../decisions/0311-no-plugins-and-no-webassembly.md), Q-709 | REQ-SIGN-43; owed: MODULE, BUILD, CONTAINER |
 | M5.35 | amended 2026-12-27 | in force | REQ-SIGN-41; owed: CONTAINER, DEP |
 | M5.36 | 2026-12-25 | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253; owed: CLUSTER |
-| M5.37 | 2026-12-20 | in force | owed: CLUSTER |
+| M5.37 | 2026-12-20 | in force | REQ-KUBERNETES-8; owed: CLUSTER |
 | M5.38 | 2026-12-20 | in force | owed: CLUSTER, OBSERVE, BACKUP |
 | M5.39 | 2026-12-20 | superseded by [0084](../decisions/0084-the-continuity-model.md) | owed: CLUSTER |
 | M5.40 | 2026-12-20 | superseded by [0063](../decisions/0063-one-machine-type.md) | owed: CLUSTER, STORAGE |

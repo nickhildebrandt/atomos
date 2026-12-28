@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod -- each a view of its own on the one reader, and an object written back whole as it was read"
+description = "The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod, a Secret -- each a view of its own on the one reader, an object written back whole as it was read, and a Secret written by server-side apply and deleted by name"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -22,6 +22,10 @@ atomos-cryptography = { workspace = true }
 atomos-https = { workspace = true }
 # Kubernetes' objects as JSON, read and written by the workspace's one JSON.
 atomos-json = { workspace = true }
+# A Secret's values, and every answer that holds them, kept and wiped as
+# every secret of atomos's is (decision 0156); the test client's
+# certificate and key held as a program's credential holds them.
+atomos-secret = { workspace = true }
 # A Lease's `renewTime` and `acquireTime` written, by the calendar every
 # moment is counted in (decision 0107).
 jiff = { workspace = true }
@@ -33,9 +37,6 @@ thiserror = { workspace = true }
 # The name of the test's program, which its user certificate is issued for
 # (decision 0319).
 atomos-namespace = { workspace = true }
-# The test client's certificate and key, held as a program's credential
-# holds them.
-atomos-secret = { workspace = true }
 # The tests' timeouts, and the configuration every property test runs by.
 atomos-testkit = { workspace = true }
 # The certificates of a test's API server and its client, issued as the

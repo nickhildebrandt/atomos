@@ -1435,6 +1435,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-https",
  "atomos-json",
+ "atomos-secret",
  "jiff",
  "serde",
  "thiserror",

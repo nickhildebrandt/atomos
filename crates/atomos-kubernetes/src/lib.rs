@@ -14,12 +14,20 @@
 //! ([`get`](Client::get) of a list's path), and an object written back
 //! whole over what the API holds ([`replace`](Client::replace), an HTTP
 //! `PUT` that names the version it replaces, the API's compare-and-swap).
+//! A Secret is written otherwise, by server-side apply
+//! ([`apply_secret`](Client::apply_secret), as [`FIELD_MANAGER`], never
+//! forced) with no read before it, and deleted by its name
+//! ([`delete_secret`](Client::delete_secret)); what the API answers of it
+//! is read without its values ([`secret`]) and wiped.
 //! A refusal is read as the API's `Status` ([`status`]), so that a conflict
 //! -- the version replaced is no longer the one the API holds -- is told
-//! from every other refusal. What it reads, it reads by one reader
+//! from every other refusal, with the wait the server asks for before the
+//! next request where it asks for one. What it reads, it reads by one reader
 //! ([`object::read`]), and each kind atomos uses is a view of its own on
 //! what was read ([`lease`], [`node`], [`pod`]), which writes the object
-//! back with every field it did not change as the API gave it.
+//! back with every field it did not change as the API gave it. An answer
+//! that is no JSON is refused by where it stops being JSON, never by what
+//! it holds ([`NotJson`]).
 //!
 //! Not `kube-rs` and `k8s-openapi`: both are asynchronous, which §14 rules
 //! out, and the latter compiles every kind of every API group in.
@@ -39,12 +47,17 @@ pub mod lease;
 pub mod node;
 pub mod object;
 pub mod pod;
+pub mod secret;
 pub mod status;
+
+use std::time::Duration;
 
 use atomos_cryptography::tls;
 use atomos_https::policy::{Policy, Scheme};
 use atomos_https::{Answer, Bound, Failure, Unread};
+use atomos_secret::Bytes;
 
+use crate::object::{Name, Namespace};
 use crate::status::Refusal;
 
 /// The most of an answer read: a list of every node or every pod of a
@@ -53,6 +66,45 @@ pub const MOST_ANSWERED: u64 = 4 << 20;
 
 /// The content type of everything written: the API's JSON.
 const JSON: &str = "application/json";
+
+/// The content type of a server-side apply: the object as its writer wants
+/// it, in YAML -- of which JSON is a part, and JSON is what is written.
+const APPLY: &str = "application/apply-patch+yaml";
+
+/// The name every apply of atomos's is made under, its field manager's
+/// (Kubernetes' server-side apply): the fields atomos sets are atomos's,
+/// and an apply never takes a field another manager holds -- `force` is
+/// never asked, so that such an apply is refused as a conflict.
+pub const FIELD_MANAGER: &str = "atomos";
+
+/// Where an answer stops being JSON, or JSON of the form it is read as,
+/// and of what kind its fault is -- never what it holds: the JSON reader's
+/// own message may quote the bytes it stopped at, and an answer of the API
+/// server's may hold a Secret's value (C-ERROR-8). The kind is said in
+/// `atomos-json`'s one wording ([`atomos_json::Error::fault`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the answer is no JSON of the form asked: {why}, at line {line}, column {column}")]
+pub struct NotJson {
+    /// The kind of fault, in words that name nothing read.
+    pub why: &'static str,
+    /// The line, from one.
+    pub line: usize,
+    /// The column, in characters, from one.
+    pub column: usize,
+}
+
+impl NotJson {
+    /// Where `error` was found and of what kind it is, and nothing else of
+    /// it.
+    #[must_use]
+    pub fn of(error: &atomos_json::Error) -> Self {
+        Self {
+            why: error.fault(),
+            line: error.line(),
+            column: error.column(),
+        }
+    }
+}
 
 /// Why a request had no answer the caller can use.
 #[derive(Debug, thiserror::Error)]
@@ -79,6 +131,9 @@ pub enum Error {
     /// The API server refused the request.
     #[error("the API server refused: {0}")]
     Refused(Refusal),
+    /// The API server answered a write with what is no Secret.
+    #[error("the API server's answer is no Secret")]
+    Misread(#[source] secret::Error),
 }
 
 impl Error {
@@ -93,6 +148,16 @@ impl Error {
     #[must_use]
     pub fn absent(&self) -> bool {
         matches!(self, Self::Refused(refusal) if refusal.code == 404)
+    }
+
+    /// How long the API server asked its client to wait before it asks
+    /// again, where it refused with such a wait ([`Refusal::retry_after`]).
+    #[must_use]
+    pub fn retry_after(&self) -> Option<Duration> {
+        match self {
+            Self::Refused(refusal) => refusal.retry_after,
+            _ => None,
+        }
     }
 }
 
@@ -150,7 +215,9 @@ impl Client {
                 .get(&format!("{}{path}", self.server))
                 .header("Accept", JSON)
                 .call(self.bound),
-        )
+        )?
+        .read()
+        .map_err(Error::Unread)
     }
 
     /// `body`, an object as the API writes it, written over the object at
@@ -169,22 +236,89 @@ impl Client {
                 .header("Accept", JSON)
                 .header("Content-Type", JSON)
                 .send(body, self.bound),
-        )
+        )?
+        .read()
+        .map_err(Error::Unread)
+    }
+
+    /// `applied` written by server-side apply (`PATCH` of the
+    /// type `application/apply-patch+yaml`, as [`FIELD_MANAGER`], `force` never): the Secret
+    /// made where there is none, or its fields atomos manages set to what
+    /// `applied` says, whatever the API held -- no read before it and no
+    /// version named. The Secret as the API then holds it, read without
+    /// its values; the answer, which holds them, is read in place in
+    /// atomos's one box of a secret ([`atomos_secret::whole`]) and wiped.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: no answer, an answer not read, a refusal -- a conflict
+    /// where another manager holds a field `applied` sets -- or an answer
+    /// that is no Secret ([`Error::Misread`]).
+    pub fn apply_secret(&self, applied: &secret::Applied) -> Result<secret::Secret, Error> {
+        let body = applied.body();
+        let answer = wiped(answered(
+            self.https
+                .patch(&format!(
+                    "{}{}?fieldManager={FIELD_MANAGER}",
+                    self.server,
+                    secret::path(applied.namespace(), applied.name())
+                ))
+                .header("Accept", JSON)
+                .header("Content-Type", APPLY)
+                .send(body.expose_secret(), self.bound),
+        )?)?;
+        secret::read(answer.expose_secret()).map_err(Error::Misread)
+    }
+
+    /// The Secret `name` in `namespace` deleted (`DELETE`). The answer --
+    /// the `Status` of its success, or the Secret as it was where a
+    /// finalizer still holds it, its values with it -- is read in place
+    /// and wiped unlooked at, as an apply's is.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: no answer, an answer not read, or a refusal -- one of an
+    /// absent Secret among them ([`Error::absent`]).
+    pub fn delete_secret(&self, namespace: &Namespace, name: &Name) -> Result<(), Error> {
+        wiped(answered(
+            self.https
+                .delete(&format!("{}{}", self.server, secret::path(namespace, name)))
+                .header("Accept", JSON)
+                .call(self.bound),
+        )?)
+        .map(drop)
     }
 }
 
-/// What `made` came to: the body of a success, else the refusal its body
-/// says -- by the status alone where the body is no `Status`.
-fn answered(made: Result<Answer, Failure>) -> Result<Vec<u8>, Error> {
+/// What `made` came to: the answer of a success, its body unread, else the
+/// refusal its body says -- by the status alone where the body is no
+/// `Status` -- with the wait its `Retry-After` asks for, where it asks for
+/// one. A refusal's body is read as a Secret's answer is ([`wiped`]): a
+/// refusal of a write may hold what was written.
+fn answered(made: Result<Answer, Failure>) -> Result<Answer, Error> {
     let answer = made.map_err(Error::Unanswered)?;
     let code = answer.status();
-    let body = answer.read().map_err(Error::Unread)?;
     if (200..300).contains(&code) {
-        return Ok(body);
+        return Ok(answer);
     }
-    Err(Error::Refused(
-        status::read(&body).unwrap_or_else(|_| Refusal::of_code(code)),
-    ))
+    let asked = answer.header("Retry-After").and_then(status::retry_after);
+    let body = wiped(answer)?;
+    let mut refusal = status::read(body.expose_secret()).unwrap_or_else(|_| Refusal::of_code(code));
+    refusal.retry_after = asked.or(refusal.retry_after);
+    Err(Error::Refused(refusal))
+}
+
+/// The body of `answer`, read in place in atomos's one box of a secret
+/// ([`atomos_secret::whole`]): every place it leaves as it grows wiped
+/// before it is freed, and the bytes wiped when the caller drops them --
+/// where a plain read leaves each smaller buffer it outgrew, the values in
+/// it, unwiped. What lies in the TLS and HTTP libraries' own buffers below
+/// it is theirs. Held to the answer's own bound by its reader
+/// ([`Answer::reader`]), which ends the read past it; the box asks for
+/// none of its own.
+fn wiped(answer: Answer) -> Result<Bytes, Error> {
+    atomos_secret::whole(&mut answer.reader(), usize::MAX)
+        .map_err(|error| Error::Unread(Unread::from(error)))
 }
 
 #[cfg(test)]
@@ -199,12 +333,14 @@ mod tests {
             code: 409,
             reason: "Conflict".to_owned(),
             message: String::new(),
+            retry_after: None,
         });
         assert!(conflict.conflict() && !conflict.absent());
         let absent = Error::Refused(Refusal::of_code(404));
         assert!(absent.absent() && !absent.conflict());
         let unanswered = Error::Unanswered(atomos_https::Failure::Other("gone"));
         assert!(!unanswered.absent() && !unanswered.conflict());
+        assert_eq!(unanswered.retry_after(), None);
     }
 
     /// Verifies: REQ-KUBERNETES-1. Technique: partition. Oracle: specification.
