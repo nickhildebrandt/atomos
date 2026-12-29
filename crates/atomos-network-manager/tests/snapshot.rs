@@ -12,7 +12,7 @@
 mod common;
 
 use std::fs::File;
-use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{Read as _, Write as _};
 use std::net::Ipv4Addr;
 use std::os::fd::OwnedFd;
 use std::os::linux::net::SocketAddrExt as _;
@@ -27,13 +27,13 @@ use atomos_network_manager::model::{
 use atomos_network_manager::profile::Owner;
 use atomos_network_manager::profile::layer::{Key, Layer, Retained, RetainedJoin};
 use atomos_network_manager::snapshot::{
-    Error, Kept, LONGEST, NAMES, Store, layers, read, sealed, taken_up,
+    Error, Kept, LONGEST, NAMES, Store, layers, read, taken_up,
 };
 use atomos_network_manager::transaction::Layers;
-use atomos_syscall::fs::{SealFlags, fcntl_add_seals, fcntl_get_seals};
+use atomos_syscall::fs::{SealFlags, fcntl_get_seals};
 use atomos_syscall::net::{RecvFlags, recvmsg};
 
-use common::{lineage, name, prefix};
+use common::{kept_memfd, lineage, name, prefix};
 
 /// A lease object of `network`.
 fn lease_object(network: &str, address: &str, router: Option<&str>) -> Object {
@@ -538,36 +538,18 @@ fn a_kept_link_without_its_carrier_has_none_and_one_of_another_type_is_refused()
     }
 }
 
-/// What `descriptor` holds, read from its start.
+/// What `descriptor` holds, read from where its offset stands, as systemd
+/// hands it back at the next start: its start, where the store leaves it.
 fn contents(descriptor: &OwnedFd) -> Vec<u8> {
     let mut file = File::from(descriptor.try_clone().expect("a descriptor"));
-    file.seek(SeekFrom::Start(0)).expect("rewound");
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).expect("read");
     bytes
 }
 
-#[test]
-fn a_sealed_memfd_holds_what_was_written_and_takes_no_change() {
-    let memfd = sealed(b"the model").expect("a memfd");
-    assert_eq!(
-        fcntl_get_seals(&memfd).expect("its seals"),
-        SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL
-    );
-    assert_eq!(contents(&memfd), b"the model");
-    let mut file = File::from(memfd.try_clone().expect("a descriptor"));
-    assert!(file.write_all(b"more").is_err(), "sealed against writing");
-    assert!(file.set_len(1).is_err(), "sealed against shrinking");
-    assert!(
-        fcntl_add_seals(&memfd, SealFlags::GROW).is_err(),
-        "sealed against further seals"
-    );
-    assert_eq!(contents(&memfd), b"the model");
-}
-
 /// A sealed memfd of `kept`.
 fn memfd_of(kept: &Kept) -> OwnedFd {
-    sealed(&kept.json()).expect("a memfd")
+    kept_memfd(&kept.json())
 }
 
 #[test]
@@ -621,7 +603,7 @@ fn of_the_two_kept_the_higher_generation_is_taken_up() {
 fn a_model_refused_beside_one_that_reads_leaves_that_one_taken_up_and_said() {
     // Beside one that does not read, the one that does is taken up.
     let inherited = vec![
-        (NAMES[0].to_owned(), sealed(b"{").expect("a memfd")),
+        (NAMES[0].to_owned(), kept_memfd(b"{")),
         (
             NAMES[1].to_owned(),
             memfd_of(&Kept::of(&whole(3), &Retained::default())),
@@ -640,7 +622,7 @@ fn a_model_refused_beside_one_that_reads_leaves_that_one_taken_up_and_said() {
 
 #[test]
 fn a_kept_model_that_cannot_be_read_is_refused() {
-    let malformed = sealed(b"{").expect("a memfd");
+    let malformed = kept_memfd(b"{");
     let error = taken_up(vec![(NAMES[0].to_owned(), malformed)]).expect_err("refused");
     assert!(
         matches!(error, Error::Malformed { .. }),
@@ -698,7 +680,11 @@ fn kept_in_turn(store: &mut Store, socket: &UnixDatagram, models: &[&[u8]]) -> V
         assert_eq!(contents(&descriptors[0]), *model);
         assert_eq!(
             fcntl_get_seals(&descriptors[0]).expect("its seals"),
-            SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL
+            SealFlags::WRITE
+                | SealFlags::GROW
+                | SealFlags::SHRINK
+                | SealFlags::SEAL
+                | SealFlags::EXEC
         );
         let (removed, none) = heard(socket);
         assert!(none.is_empty(), "{removed}");

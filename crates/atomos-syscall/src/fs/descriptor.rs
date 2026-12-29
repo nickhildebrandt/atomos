@@ -5,15 +5,15 @@
 //! `src/fs/memfd_create.rs`, `src/io/ioctl.rs`; the clone of a range, the map
 //! of extents and the console's requests are atomos's own.
 //!
-//! What is done to an open file through its descriptor: its status flags
-//! and seals, its offset, its blocks, the cache of its pages, a copy and a
+//! What is done to an open file through its descriptor: its status flags,
+//! its offset, its blocks, the cache of its pages, a copy and a
 //! clone of its contents, and a file in memory.
 
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SealFlags, SeekFrom};
+use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SeekFrom};
 use crate::path::Argument;
 use crate::raw;
 
@@ -35,26 +35,6 @@ pub fn fcntl_getfl(file: impl AsFd) -> Result<OFlags, Errno> {
 /// What the kernel answered.
 pub fn fcntl_setfl(file: impl AsFd, flags: OFlags) -> Result<(), Errno> {
     raw::fs::fcntl(file.as_fd(), libc::F_SETFL, flags.bits().cast_signed()).map(drop)
-}
-
-/// `fcntl(F_ADD_SEALS)`: seals added to a memory file.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::PERM`] where it is sealed against
-/// sealing.
-pub fn fcntl_add_seals(file: impl AsFd, seals: SealFlags) -> Result<(), Errno> {
-    raw::fs::fcntl(file.as_fd(), libc::F_ADD_SEALS, seals.bits().cast_signed()).map(drop)
-}
-
-/// `fcntl(F_GET_SEALS)`: the seals a file has.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::INVAL`] for a file that takes none.
-pub fn fcntl_get_seals(file: impl AsFd) -> Result<SealFlags, Errno> {
-    raw::fs::fcntl(file.as_fd(), libc::F_GET_SEALS, 0)
-        .map(|seals| SealFlags::from_bits_retain(seals.cast_unsigned()))
 }
 
 /// `ioctl(BLKSSZGET)`: a block device's logical block size, the unit I/O
@@ -299,9 +279,7 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::super::{
-        Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SealFlags, SeekFrom,
-    };
+    use super::super::{Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SeekFrom};
 
     fn temporary() -> (tempfile::TempDir, std::fs::File) {
         let directory = tempfile::tempdir().expect("a directory");
@@ -389,79 +367,10 @@ mod tests {
     }
 
     #[test]
-    fn a_memory_file_is_sealed_and_says_its_seals() {
-        let file = super::memfd_create("atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
-        assert_eq!(super::fcntl_get_seals(&file), Ok(SealFlags::empty()));
-        super::fcntl_add_seals(&file, SealFlags::SHRINK | SealFlags::GROW).expect("sealed");
-        assert_eq!(
-            super::fcntl_get_seals(&file),
-            Ok(SealFlags::SHRINK | SealFlags::GROW)
-        );
-        super::fcntl_add_seals(&file, SealFlags::SEAL).expect("sealed against sealing");
-        assert_eq!(
-            super::fcntl_add_seals(&file, SealFlags::WRITE),
-            Err(Errno::PERM)
-        );
-        // One made without sealing allowed is born sealed against it.
-        let unsealable = super::memfd_create(c"atomos-syscall", MemfdFlags::empty()).expect("made");
-        assert_eq!(super::fcntl_get_seals(&unsealable), Ok(SealFlags::SEAL));
+    fn a_memory_file_named_with_a_nul_is_refused_before_the_kernel_is_asked() {
         assert_eq!(
             super::memfd_create("a\0b", MemfdFlags::empty()).map(drop),
             Err(Errno::INVAL)
-        );
-    }
-
-    /// Technique: partition (each size seal alone), ported from rustix
-    /// 1.1.7's `tests/fs/seals.rs` `test_seals`. Oracle: specification --
-    /// `memfd_create(2)`: `F_SEAL_GROW` refuses a change that grows the file
-    /// and lets it shrink, `F_SEAL_SHRINK` refuses one that shrinks it, each
-    /// with `EPERM`, and neither keeps the bytes there from being written.
-    #[test]
-    fn each_size_seal_refuses_its_own_change_alone() {
-        use std::os::unix::fs::FileExt as _;
-
-        let refused = |result: std::io::Result<()>| result.map_err(|error| error.raw_os_error());
-        let file = super::memfd_create(c"atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
-        let mut written = std::fs::File::from(file);
-        written.write_all(b"Hello!\n").expect("written");
-        super::fcntl_add_seals(&written, SealFlags::GROW).expect("sealed");
-        assert_eq!(super::fcntl_get_seals(&written), Ok(SealFlags::GROW));
-        assert_eq!(
-            refused(written.write_all(b"World?\n")),
-            Err(Some(libc::EPERM))
-        );
-        written.set_len(1).expect("shrunk");
-        super::fcntl_add_seals(&written, SealFlags::SHRINK).expect("sealed");
-        assert_eq!(
-            super::fcntl_get_seals(&written),
-            Ok(SealFlags::GROW | SealFlags::SHRINK)
-        );
-        assert_eq!(refused(written.set_len(0)), Err(Some(libc::EPERM)));
-        written.write_all_at(b"h", 0).expect("written over");
-        let mut kept = [0_u8; 2];
-        assert_eq!(written.read_at(&mut kept, 0).expect("read"), 1);
-        assert_eq!(kept[0], b'h');
-    }
-
-    #[test]
-    fn a_memory_file_sealed_against_writing_keeps_what_it_holds() {
-        // What a service hands systemd to keep: written, then sealed
-        // whole, so that no holder of a copy can change it.
-        let file = super::memfd_create(c"atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
-        let mut written = std::fs::File::from(file);
-        written.write_all(b"kept").expect("written");
-        let whole = SealFlags::WRITE | SealFlags::SHRINK | SealFlags::GROW | SealFlags::SEAL;
-        super::fcntl_add_seals(&written, whole).expect("sealed");
-        assert_eq!(super::fcntl_get_seals(&written), Ok(whole));
-        assert_eq!(
-            written
-                .write_all(b"more")
-                .map_err(|error| error.raw_os_error()),
-            Err(Some(libc::EPERM))
-        );
-        assert_eq!(
-            written.set_len(1).map_err(|error| error.raw_os_error()),
-            Err(Some(libc::EPERM))
         );
     }
 
