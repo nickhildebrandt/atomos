@@ -337,7 +337,7 @@ mod tests {
                 keys: Some(keys),
             },
             UNIX_EPOCH + Duration::from_secs(seconds),
-            &Output::new(false),
+            &Output::kept(false).0,
         )?;
         Ok(std::fs::read_to_string(file).expect("written"))
     }

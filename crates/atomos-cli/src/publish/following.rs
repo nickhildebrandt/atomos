@@ -221,7 +221,7 @@ mod tests {
                     following: None,
                 },
                 link,
-                &Output::new(false),
+                &Output::kept(false).0,
             )
         }
     }
