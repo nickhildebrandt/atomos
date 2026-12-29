@@ -128,8 +128,6 @@ fn only_what_the_build_reads_is_held_and_the_rest_is_said() {
     selection.add("", "./gw.atomos.yaml", Reading::Followed);
     selection.add("", "files/motd", Reading::Itself);
     selection.add("files", "../site", Reading::Tree { dot_files: false });
-    selection.add("", "/etc/motd", Reading::Itself);
-    selection.add("files", "../../elsewhere", Reading::Itself);
     let survey = selection.survey(project.path()).expect("surveyed");
     assert_eq!(
         survey.held().collect::<Vec<_>>(),
@@ -141,10 +139,21 @@ fn only_what_the_build_reads_is_held_and_the_rest_is_said() {
             "site/index.html"
         ]
     );
-    assert_eq!(
-        survey.outside().collect::<Vec<_>>(),
-        ["/etc/motd", "files/../../elsewhere"]
-    );
+    // An input outside the project is refused, never noted: a
+    // configuration names files of the project alone (REQ-RESOURCE-84).
+    for (directory, from, named) in [
+        ("", "/etc/motd", "/etc/motd"),
+        ("files", "../../elsewhere", "files/../../elsewhere"),
+    ] {
+        let mut outside = selection.clone();
+        outside.add(directory, from, Reading::Itself);
+        let error = outside.survey(project.path()).expect_err("outside");
+        assert!(
+            matches!(&error, Error::Outside { path } if path == named),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
     assert_eq!(
         survey
             .unreferenced(project.path(), &["AGENTS.md"])
@@ -371,7 +380,8 @@ fn an_absolute_source_below_the_project_s_directory_is_the_project_s() {
     // one beside it that shares its name's beginning, and one climbing out
     // from below; oracle: the review's finding 6 -- a path is read by its
     // names, so one below the project's directory is one of the project's,
-    // and the note never says it is read from outside.
+    // and it is never refused as outside, while one beside it or climbing
+    // out is (REQ-RESOURCE-84).
     let project = directory();
     lay(
         project.path(),
@@ -384,17 +394,27 @@ fn an_absolute_source_below_the_project_s_directory_is_the_project_s() {
     let mut selection = Selection::new(withheld());
     selection.add("", &format!("{root}/files/motd"), Reading::Itself);
     selection.add(&format!("{root}/machines"), "issue", Reading::Itself);
-    selection.add("", &format!("{root}-beside/motd"), Reading::Itself);
-    selection.add("", &format!("{root}/files/../../away"), Reading::Itself);
     let survey = selection.survey(project.path()).expect("surveyed");
     assert_eq!(
         survey.held().collect::<Vec<_>>(),
         ["files/motd", "machines/issue"]
     );
-    assert_eq!(
-        survey.outside().collect::<Vec<_>>(),
-        [format!("{root}-beside/motd"), "files/../../away".to_owned()]
-    );
+    for (from, named) in [
+        (format!("{root}-beside/motd"), format!("{root}-beside/motd")),
+        (
+            format!("{root}/files/../../away"),
+            "files/../../away".to_owned(),
+        ),
+    ] {
+        let mut outside = selection.clone();
+        outside.add("", &from, Reading::Itself);
+        let error = outside.survey(project.path()).expect_err("outside");
+        assert!(
+            matches!(&error, Error::Outside { path } if *path == named),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
 }
 
 #[test]
@@ -423,7 +443,6 @@ fn a_link_on_the_way_is_held_and_followed_where_it_leads() {
     selection.add("", "shared/motd", Reading::Itself);
     selection.add("", "version", Reading::Followed);
     selection.add("", "shared", Reading::Tree { dot_files: false });
-    selection.add("", "away/hostname", Reading::Itself);
     selection.add("", "deep/../x", Reading::Itself);
     let survey = selection.survey(project.path()).expect("surveyed");
     assert_eq!(
@@ -441,7 +460,14 @@ fn a_link_on_the_way_is_held_and_followed_where_it_leads() {
             .collect::<Vec<_>>(),
         ["a", "a/b", "a/x", "deep"]
     );
-    assert_eq!(survey.outside().collect::<Vec<_>>(), ["away/hostname"]);
+    let mut away = selection.clone();
+    away.add("", "away/hostname", Reading::Itself);
+    let error = away.survey(project.path()).expect_err("led out");
+    assert!(
+        matches!(&error, Error::Outside { path } if path == "away/hostname"),
+        "{}",
+        atomos_error::said(&error)
+    );
     let mut looping = Selection::new(withheld());
     looping.add("", "loop", Reading::Followed);
     let error = looping.survey(project.path()).expect_err("a loop");

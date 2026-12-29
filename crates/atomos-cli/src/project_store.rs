@@ -140,22 +140,19 @@ fn never_unread(path: &str) -> bool {
 
 /// Said after a command that read every machine of the project
 /// `resolution` read: each file of its directory nothing the build reads
-/// is, and each source the build reads from outside the project, as a note
-/// -- a version holds what the build reads inside the project alone, so
-/// nothing is left out of one without a word (research `project-store.md`
-/// §6.2).
+/// is, as a note -- a version holds what the build reads alone, so nothing
+/// is left out of one without a word (research `project-store.md` §6.2). A
+/// source outside the project is no note: the configuration's check
+/// refuses it at its place (REQ-RESOURCE-84).
 pub(crate) fn unreferenced(resolution: &Arc<Resolution>, output: &Output) {
     let root = crate::program::directory_of(resolution.file());
     let listed = selection(resolution).and_then(|selection| {
-        let survey = selection.survey(root)?;
-        let outside: Vec<String> = survey.outside().map(str::to_owned).collect();
-        Ok((
-            survey.unreferenced(root, &[crate::init::AGENTS_FILE])?,
-            outside,
-        ))
+        Ok(selection
+            .survey(root)?
+            .unreferenced(root, &[crate::init::AGENTS_FILE])?)
     });
     let text = match listed {
-        Ok((unread, outside)) => {
+        Ok(unread) => {
             let them = |paths: &[String]| if paths.len() == 1 { "it" } else { "them" };
             let (settings, unread): (Vec<String>, Vec<String>) = unread
                 .into_iter()
@@ -168,14 +165,6 @@ pub(crate) fn unreferenced(resolution: &Arc<Resolution>, output: &Output) {
                      build reads alone, and leaves {} out",
                     unread.join(", "),
                     them(&unread)
-                ));
-            }
-            if !outside.is_empty() {
-                said.push(format!(
-                    "the build reads {} from outside the project: a version of the project \
-                     holds what is inside it alone, and leaves {} out",
-                    outside.join(", "),
-                    them(&outside)
                 ));
             }
             if !settings.is_empty() {
@@ -238,8 +227,9 @@ mod tests {
         // the check read. Technique: equivalence partitions over what a
         // project reads -- its file and a machine's in a directory of its
         // own, the lock list, a variable's file, a copy's source and its
-        // security document, a tree, a test's file, a source outside, an
-        // absolute source inside the project -- beside a file nothing reads
+        // security document, a tree, a test's file (a source outside, or
+        // one named by an absolute path, is refused before: REQ-RESOURCE-84)
+        // -- beside a file nothing reads
         // and every place kept beside the project's file but the lock list:
         // the ledger's replica, the admission register, the brake's
         // records, the vault, the keys (the review's finding 5). Oracle:
@@ -272,10 +262,7 @@ mod tests {
             &format!(
                 "{machine}files:\n  - from: motd\n    to: /etc/motd\n    \
                  security_documents:\n      - motd.vex.json\n  - from: site\n    to: \
-                 /srv/site\n    recursive: true\n    dot_files: false\n  - from: \
-                 /etc/hostname\n    to: /etc/copied\n    mode: \"0644\"\n  - from: \
-                 {}/machines/absolute.txt\n    to: /etc/absolute\n    mode: \"0644\"\n",
-                root.display()
+                 /srv/site\n    recursive: true\n    dot_files: false\n"
             ),
         );
         write(root, "RELEASE", "1");
@@ -285,7 +272,6 @@ mod tests {
         write(root, "machines/site/index.html", "<p>\n");
         write(root, "notes.txt", "mine\n");
         write(root, "AGENTS.md", "# Working on this atomos project\n");
-        write(root, "machines/absolute.txt", "here\n");
         write(root, "atomos.project.vault", "sealed\n");
         write(root, "atomos.project.keys/gw/db.key", "private\n");
         write(root, "atomos.project.brake/gw.ledger/0001", "record\n");
@@ -305,14 +291,12 @@ mod tests {
         let resolution = crate::reading::resolution(&project).expect("the project read");
         let selection = selection(&resolution).expect("a selection");
         let survey = selection.survey(root).expect("surveyed");
-        assert_eq!(survey.outside().collect::<Vec<_>>(), ["/etc/hostname"]);
         assert_eq!(
             survey.held().collect::<Vec<_>>(),
             [
                 "RELEASE",
                 "atomos.project.lock",
                 "atomos.project.yaml",
-                "machines/absolute.txt",
                 "machines/motd",
                 "machines/motd.vex.json",
                 "machines/runner.atomos.yaml",

@@ -9,8 +9,10 @@
 //! every file a test lays (`atomos_config::inputs`), each with how the build
 //! reads it ([`Reading`]). A [`Selection`] gathers them, each by its path in
 //! the project's directory; a source outside it -- an absolute path not
-//! below it, a path that climbs out -- is no part of a version, and is said so
-//! ([`Survey::outside`]). There is no ignore file to get wrong.
+//! below it, a path that climbs out, a link on the way that leads out -- is
+//! refused ([`Error::Outside`]), as the configuration's own check refuses it
+//! at its place first (REQ-RESOURCE-84). There is no ignore file to get
+//! wrong.
 //!
 //! [`Selection::survey`] reads each input with **the build's own reader of
 //! sources** (`atomos_modulekit::sources`), so that the version and the
@@ -18,7 +20,7 @@
 //! owner may execute it, a directory, a link as it is. It walks a path a
 //! name at a time and never through a link: a link on the way is held as a
 //! link, and the walk goes on where it leads, inside the project, or the
-//! input is outside it. A link a version holds leads to a place inside the
+//! input is refused. A link a version holds leads to a place inside the
 //! project, followed as the kernel follows it, through every link on the
 //! way (`atomos_config::links`, the rule the check step holds a copied link
 //! to as well), so that a version written out elsewhere means what it meant
@@ -124,6 +126,18 @@ pub enum Error {
         /// The path, in the project's directory.
         path: String,
     },
+    /// An input outside the project's directory: an absolute path not
+    /// below it, one whose `..` climbs out of it, or one a link on the way
+    /// leads out of it. A configuration names files of the project alone
+    /// (REQ-RESOURCE-84), and its check refuses such a source first.
+    #[error(
+        "{path} lies outside the project: a configuration names files of the project alone, and \
+         a version holds them"
+    )]
+    Outside {
+        /// The input, as it is named.
+        path: String,
+    },
     /// A link the build copies as a link, leading out of the project.
     #[error(
         "{path} is a link to {target:?}, which leads out of the project: a version holds a link \
@@ -201,9 +215,9 @@ impl Selection {
     /// it -- a path relative to the project's directory, empty for the
     /// project's own -- read as `reading`. An absolute one is taken by its
     /// path below the project's directory where it lies there, and is
-    /// outside the project otherwise; so is one whose `..` climbs out of it,
-    /// which the survey finds as the build's reader does: after the links on
-    /// its way.
+    /// refused by the survey otherwise; so is one whose `..` climbs out of
+    /// it, which the survey finds as the build's reader does: after the
+    /// links on its way.
     pub fn add(&mut self, directory: &str, from: &str, reading: Reading) {
         if from.starts_with('/') {
             self.absolute.insert((from.to_owned(), reading));
@@ -224,7 +238,6 @@ impl Selection {
         let sources = Sources::new(root);
         let mut survey = Survey {
             held: BTreeMap::new(),
-            outside: BTreeSet::new(),
             withheld: self.withheld.clone(),
         };
         // An absolute path is read by its names as written: below the
@@ -237,7 +250,7 @@ impl Selection {
                     inputs.insert((relative.to_string_lossy().into_owned(), *reading));
                 }
                 Err(_) => {
-                    survey.outside.insert(path.clone());
+                    return Err(Error::Outside { path: path.clone() });
                 }
             }
         }
@@ -268,8 +281,9 @@ impl Selection {
             let last = index + 1 == names.len();
             if *name == ".." {
                 if at.is_empty() {
-                    survey.outside.insert(path.to_owned());
-                    return Ok(());
+                    return Err(Error::Outside {
+                        path: path.to_owned(),
+                    });
                 }
                 at = at
                     .rsplit_once('/')
@@ -296,8 +310,9 @@ impl Selection {
                         if last && reading == Reading::Itself {
                             return Err(Error::LeadsOut { path: here, target });
                         }
-                        survey.outside.insert(path.to_owned());
-                        return Ok(());
+                        return Err(Error::Outside {
+                            path: path.to_owned(),
+                        });
                     }
                     let followed = joined(&joined(&at, &target), &names[index + 1..].join("/"));
                     survey.held.insert(here, Source::Symlink { target });
@@ -387,17 +402,10 @@ impl Selection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Survey {
     held: BTreeMap<String, Source>,
-    outside: BTreeSet<String>,
     withheld: BTreeSet<String>,
 }
 
 impl Survey {
-    /// Every input outside the project's directory, by how it is named:
-    /// what a version of the project does not hold.
-    pub fn outside(&self) -> impl Iterator<Item = &str> {
-        self.outside.iter().map(String::as_str)
-    }
-
     /// Every path the version holds, in their order: its files, its links
     /// and its directories.
     pub fn held(&self) -> impl Iterator<Item = &str> {
