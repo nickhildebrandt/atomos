@@ -788,6 +788,119 @@ messages! {
         finding: None,
     };
 
+    /// The session locked itself.
+    COMPOSITOR_SCREEN_LOCKED = Message {
+        id: 0xc627_d490_acb2_4c58_86e3_b6ff_cb81_5d17,
+        name: "compositor-screen-locked",
+        subject: "The screen locked",
+        explanation: "The compositor locked the session itself, for the \
+                      reason the entry says: logind asked, the machine is \
+                      about to sleep, the person pressed Super+L, the \
+                      compositor before this one left it locked, a lock \
+                      client locked it -- the session then holds the lock as \
+                      its own as well -- or an unlock came as the machine \
+                      went to sleep. From the next frame \
+                      on nothing of the session is drawn and no client of it \
+                      takes input; a sleep waits until a frame of the lock was \
+                      shown on every monitor.",
+        remedy: "Nothing; the person unlocks the session.",
+        finding: None,
+    };
+
+    /// The session unlocked.
+    COMPOSITOR_SCREEN_UNLOCKED = Message {
+        id: 0x5a8b_787c_ffa0_4cf9_ac5f_d809_dbbb_4498,
+        name: "compositor-screen-unlocked",
+        subject: "The screen unlocked",
+        explanation: "The person was authenticated, no lock screen's lock \
+                      holds the session any more, and the compositor holds an \
+                      inhibitor of sleep again, or logind refused one by its \
+                      policy: the session is drawn and takes input again from \
+                      the next frame on.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The session was asked to lock and has no lock.
+    COMPOSITOR_SCREEN_NOT_LOCKED = Message {
+        id: 0xefca_f808_77ca_4230_baf9_b779_60a4_6863,
+        name: "compositor-screen-not-locked",
+        subject: "The screen was not locked: the session has no lock screen",
+        explanation: "logind asked the session to lock, the machine is about \
+                      to sleep or the person pressed Super+L, as the entry \
+                      says, and the session has no lock screen: a kiosk's \
+                      session is never locked, the login screen has no \
+                      session to lock, and a desktop's screen cannot be \
+                      locked in this version yet -- its image grants no unit \
+                      the lock screen's role. The session is not locked, and \
+                      says so once, the first time it is asked.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The person was authenticated while a lock client's lock holds.
+    COMPOSITOR_UNLOCK_WAITS = Message {
+        id: 0x9aba_57b9_597e_4e5c_9593_5a90_aa7f_a314,
+        name: "compositor-unlock-waits",
+        subject: "The unlock waits for the lock screen's lock to let go",
+        explanation: "The person was authenticated, and a lock client's lock \
+                      still holds the session: the session stays locked, and \
+                      logind is still told it is, until that lock unlocks. A \
+                      lock taken meanwhile, or a sleep, gives the \
+                      authentication up.",
+        remedy: "Nothing; where the screen stays locked, the lock screen \
+                 did not unlock its lock: read its entries around this one.",
+        finding: None,
+    };
+
+    /// logind's word to unlock was refused.
+    COMPOSITOR_UNLOCK_REFUSED = Message {
+        id: 0x484f_e5b5_af9f_4e5f_9125_104f_e294_3ab6,
+        name: "compositor-unlock-refused",
+        subject: "logind's word to unlock the session was refused",
+        explanation: "logind asked the session to unlock (`loginctl \
+                      unlock-session`, or a program calling \
+                      `UnlockSession`), which logind lets every process of \
+                      the person's ask without a password. Only the person's \
+                      authentication unlocks the session: the compositor \
+                      refused, and the session stays as it is.",
+        remedy: "Nothing, where the person asked. Otherwise find the program \
+                 that asked: the entries of logind around this one name it.",
+        finding: None,
+    };
+
+    /// logind refused the compositor an inhibitor of sleep.
+    COMPOSITOR_SLEEP_NOT_DELAYED = Message {
+        id: 0xc18d_b49a_f435_41b9_9b42_c566_f6cf_ba21,
+        name: "compositor-sleep-not-delayed",
+        subject: "The compositor cannot delay sleep until the screen is locked",
+        explanation: "The compositor holds an inhibitor of sleep while its \
+                      session is in front and not shown locked, so that the \
+                      machine sleeps only once the lock is on the screen. \
+                      logind refused it, for the reason the entry says: a \
+                      machine that sleeps now may wake showing the session \
+                      for a moment, and an unlock goes ahead without it. It \
+                      is asked for again at the next change of the lock.",
+        remedy: "Read logind's entries around this one; where its policy \
+                 refuses the person `delay` inhibitors of sleep, report the \
+                 entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// logind refused to take whether the session is locked.
+    COMPOSITOR_LOCKED_HINT_NOT_TOLD = Message {
+        id: 0x2a84_8e58_1652_413a_a93f_f575_1e96_fce4,
+        name: "compositor-locked-hint-not-told",
+        subject: "logind was not told whether the session is locked",
+        explanation: "The compositor tells logind whether its session is \
+                      shown locked (`SetLockedHint`), which every program \
+                      asking logind reads. logind refused it, for the reason \
+                      the entry says: until the next change, what logind \
+                      says of the session's lock is not so.",
+        remedy: "Read logind's entries around this one.",
+        finding: None,
+    };
+
     /// The state directory the compositor was handed is not the person's.
     COMPOSITOR_STATE_NOT_HERS = Message {
         id: 0x43c6_5aeb_dc19_4ab2_8abd_bed7_26bf_6a30,
