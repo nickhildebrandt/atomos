@@ -58,7 +58,6 @@ pub mod tables;
 pub mod watch;
 
 use std::ffi::OsString;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -373,21 +372,14 @@ pub fn recorded(results: &Path, campaign: &Campaign) -> Result<(), Failure> {
 /// there is none: the continuous jobs' records -- the fuzzing campaigns',
 /// the mutation job's parts -- and the gate's record of the mutation
 /// stage's verdicts ([`crate::mutation::recorded`]), each a line of its
-/// own.
+/// own, by the CI's one way to add to a record of its own
+/// ([`crate::evidence::appended`]).
 ///
 /// # Errors
 ///
 /// What the file system answered.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the CI's own records, appended a line at a time on the build hosts: no state of a machine, in no image (§5d rule 52)"
-)]
 pub fn appended(path: &Path, line: &str) -> Result<(), std::io::Error> {
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .and_then(|mut file| file.write_all(line.as_bytes()))
+    crate::evidence::appended(path, crate::evidence::Absent::Made, line)
 }
 
 /// The revision `HEAD` of the checkout at `root` names, abbreviated to

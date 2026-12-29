@@ -162,7 +162,28 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
         "",
     ),
     ("contract", "check_toolchain", "toolchain", ""),
+    // Slice CI-6 (M0.87): the docbuild stage's checks, each a job of the
+    // driver's own (atomos_ci::docbuild), no rule.
+    ("docbuild", "check_documented_examples", "examples", ""),
+    (
+        "docbuild",
+        "check_documented_transcripts",
+        "transcripts",
+        "",
+    ),
+    ("docbuild", "check_manual", "manual", ""),
+    ("docbuild", "check_manual_in_a_browser", "manual", ""),
+    ("docbuild", "check_revision_statement", "revision", ""),
+    ("docbuild", "check_version_identity", "identity", ""),
 ];
+
+/// The skips of a stage the driver's own jobs run whole now, each with the
+/// stage: the shell's `skip`, which judged a check's skip by
+/// `ci/skips-allowed.tsv`, is the driver's judging of its jobs' skips by
+/// the same list ([`atomos_ci::skips::judged`]), which the shell keeps for
+/// the stages it still runs. Slice CI-6 (M0.87): the docbuild, the
+/// affected and the mechanism stages.
+const JUDGED: &[&str] = &["docbuild", "affected", "mechanism"];
 
 /// The checks of the shell a slice replaced by a construction rather than
 /// a job (decision 0259 \u{a7}14, the owner's 2026-12-21 rule: construction
@@ -412,6 +433,20 @@ fn written(sets: &BTreeMap<String, BTreeSet<String>>) -> String {
     said
 }
 
+/// That ci/legacy.sh, whose functions are `defined`, has a stage's
+/// function for every stage the driver plans a job of the shell for,
+/// `shell`, and none for a stage whose jobs are the driver's alone.
+fn stages_agree(defined: &BTreeMap<String, Vec<String>>, shell: &[Stage]) {
+    for stage in Stage::ALL {
+        assert_eq!(
+            defined.contains_key(&format!("stage_{}", stage.word())),
+            shell.contains(&stage),
+            "ci/legacy.sh's stage_{} and the driver's jobs disagree",
+            stage.word()
+        );
+    }
+}
+
 /// Verifies: REQ-CI-42. Technique: exhaustive. Oracle: specification.
 /// Every check the shell ran is run by a stage, a ported one by its rule
 /// and no longer by the shell.
@@ -423,14 +458,7 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
     // function, and a stage whose jobs are the driver's alone has none.
     let defined = functions(&script);
     let shell = of_the_shell();
-    for stage in Stage::ALL {
-        assert_eq!(
-            defined.contains_key(&format!("stage_{}", stage.word())),
-            shell.contains(&stage),
-            "ci/legacy.sh's stage_{} and the driver's jobs disagree",
-            stage.word()
-        );
-    }
+    stages_agree(&defined, &shell);
     // Each check ported is run by its stage's job, the rule that holds it
     // one of that job's set, and the shell no longer has it.
     for (stage, check, job, id) in PORTED {
@@ -463,6 +491,14 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
         sets.get_mut(stage.word())
             .expect("a stage")
             .insert((*check).to_owned());
+    }
+    // Each stage whose skips the driver judges runs no job of the shell's.
+    for stage in JUDGED {
+        let parsed: Stage = stage.parse().expect("a stage");
+        assert!(!shell.contains(&parsed), "{stage} is still the shell's");
+        sets.get_mut(*stage)
+            .expect("a stage")
+            .insert("skip".to_owned());
     }
     // Each check the driver runs itself is the driver's, and the shell no
     // longer has it.
@@ -905,86 +941,6 @@ fn bashed(body: &str, place: &std::path::Path, environment: &[(&str, String)]) -
     String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
-/// Verifies: REQ-PDF-247. Technique: scenario, on `network_steps` and
-/// `pdf_corpus_laid` as they stand, beside a driver of the test's own: its
-/// network suite one target of a crate that reads the PDF corpus and one
-/// of a crate that does not, its readers said or refused, its lay
-/// answering a store. Oracle: the suite's definition (CONTRIBUTING §5d
-/// rule 33; review corpuslaid 6) -- where the driver cannot say the
-/// corpus's readers the suite fails, saying so, and runs nothing, never a
-/// reader on the machine's network without its corpus; where it can, the
-/// corpus is laid once by the driver's job, told the history, the tier it
-/// is kept under and the run's tier, and only the reader's step is handed
-/// its place, in a network of its own.
-#[test]
-fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_unsaid() {
-    let place = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
-    let driver = place.path().join("driver");
-    let store = place.path().join("store");
-    std::fs::create_dir(&store).expect("made");
-    atomos_testkit::executable::write(
-        &driver,
-        format!(
-            "#!/bin/sh\n\
-             case \"$1 $2\" in\n\
-             'suites network') printf 'reads\\tnetwork\\tcorpus\\nplain\\tnetwork\\twire\\n' ;;\n\
-             'pdf-corpus readers') [ -e '{refuse}' ] && exit 1; echo reads ;;\n\
-             'pdf-corpus lay') printf '%s\\n' \"$*\" >>'{asked}'; echo '{store}' ;;\n\
-             esac\n",
-            refuse = place.path().join("refuse").display(),
-            asked = place.path().join("asked").display(),
-            store = store.display(),
-        ),
-        0o755,
-    );
-    let body = format!(
-        "fail() {{ echo \"FAIL $1\"; }}\naction() {{ :; }}\nskip() {{ echo \"SKIP $1\"; }}\n\
-         timeout() {{ return 0; }}\ntest_step_record() {{ echo \"STEP $*\"; }}\n\
-         PDF_CORPUS=\"\"\n{}network_steps; echo \"returned $?\"",
-        defined(&["in_list", "network_steps", "pdf_corpus_laid"])
-    );
-    let environment = [
-        ("ATOMOS_CI_DRIVER", driver.display().to_string()),
-        ("REPO_ROOT", place.path().display().to_string()),
-        ("TIMES", "/history".to_owned()),
-        ("KEPT", "release".to_owned()),
-        ("TIER", "release".to_owned()),
-    ];
-    let said = bashed(&body, place.path(), &environment);
-    let steps: Vec<&str> = said
-        .lines()
-        .filter(|line| line.starts_with("STEP "))
-        .collect();
-    assert_eq!(
-        steps,
-        [
-            format!(
-                "STEP 1 reads's tests over the network they ran no test env ATOMOS_PDF_CORPUS={} \
-                 cargo test -p reads --features network --test corpus",
-                store.display()
-            ),
-            "STEP --machine-network 1 plain's tests over the network they ran no test cargo \
-             test -p plain --features network --test wire"
-                .to_owned(),
-        ],
-        "{said}"
-    );
-    assert!(said.ends_with("returned 0\n"), "{said}");
-    assert_eq!(
-        std::fs::read_to_string(place.path().join("asked")).expect("laid"),
-        "pdf-corpus lay /history/pdf-corpus.tsv release release\n"
-    );
-    std::fs::write(place.path().join("refuse"), "").expect("written");
-    let said = bashed(&body, place.path(), &environment);
-    assert_eq!(
-        said,
-        "FAIL the crates whose tests read the PDF corpus could not be read; the driver said why \
-         above\nreturned 1\n"
-    );
-}
-
 /// Verifies: REQ-PDF-247. Technique: scenario, on `target_directory` as it
 /// stands beside a Cargo of the test's own, and inspection of the script.
 /// Oracle: review corpuslaid 7 -- the target directory is read in one
@@ -995,14 +951,14 @@ fn the_target_directory_is_read_in_one_place_that_fails_where_cargo_cannot_say_i
     let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
     assert_eq!(script.matches("[\"target_directory\"]").count(), 1);
     let bodies = bodies(&script);
-    for user in ["check_manual", "oracle_environment"] {
-        assert!(
-            bodies[user]
-                .iter()
-                .any(|line| line.contains("target=\"$(target_directory)\"")),
-            "{user} reads the target directory itself"
-        );
-    }
+    // The manual's check, which read it too, is the driver's own since
+    // slice CI-6 (atomos_ci::docbuild::manual).
+    assert!(
+        bodies["oracle_environment"]
+            .iter()
+            .any(|line| line.contains("target=\"$(target_directory)\"")),
+        "oracle_environment reads the target directory itself"
+    );
     let place = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");

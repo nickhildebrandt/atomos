@@ -932,6 +932,96 @@ fn the_sanitizers_targets_check_is_a_job_of_the_driver_s_own() {
     );
 }
 
+/// Verifies: REQ-CI-6161. Technique: scenario -- a job of the docbuild
+/// stage started as the run starts it, in a directory of no manual.
+/// Oracle: the stage's jobs are the driver's own (decision 0200, slice
+/// CI-6): the manual's job runs, and fails naming the book it lacks,
+/// rather than being refused as no job of the driver's own.
+#[test]
+fn a_job_of_the_docbuild_stage_is_the_driver_s_own() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let within = super::Within::of(|name| match name {
+        "ATOMOS_CI_TIER" => Some("feature".into()),
+        "ATOMOS_CI_STRICT" => Some("0".into()),
+        "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+        "ATOMOS_CI_HISTORY" => Some("/history".into()),
+        "ATOMOS_CI_DRIVER" => Some("/driver".into()),
+        _ => None,
+    })
+    .expect("within a run");
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let (outcome, counted) = super::ran(
+        &plan::Work::Docbuild(crate::docbuild::Job::Manual),
+        directory.path(),
+        log,
+        &within,
+    );
+    assert!(
+        matches!(&outcome, Outcome::Failed(why) if why.starts_with("manual/book.toml is not there")),
+        "{outcome:?}"
+    );
+    assert_eq!(counted, None);
+}
+
+/// Verifies: REQ-CI-6156. Technique: scenario -- the mechanism stage's
+/// job started as the run starts it, in a directory of no workspace.
+/// Oracle: the stage's tests are a job of the driver's own (slice CI-6's
+/// piece 6b): it runs, and fails said in its log, rather than being
+/// refused as no job of the driver's own.
+#[test]
+fn the_mechanism_stage_s_tests_are_a_job_of_the_driver_s_own() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let run = directory.path().join("run");
+    std::fs::create_dir_all(&run).expect("the run's directory");
+    let run_said = run.display().to_string();
+    let within = super::Within::of(|name| match name {
+        "ATOMOS_CI_TIER" => Some("release".into()),
+        "ATOMOS_CI_STRICT" => Some("0".into()),
+        "ATOMOS_CI_RUN" => Some(run_said.clone().into()),
+        "ATOMOS_CI_HISTORY" => Some("/history".into()),
+        "ATOMOS_CI_DRIVER" => Some("/driver".into()),
+        _ => None,
+    })
+    .expect("within a run");
+    let path = directory.path().join("log");
+    let log = std::fs::File::create(&path).expect("made");
+    let (outcome, counted) = super::ran(
+        &plan::Work::Tests { affected: false },
+        directory.path(),
+        log,
+        &within,
+    );
+    assert!(matches!(&outcome, Outcome::Failed(_)), "{outcome:?}");
+    let said = std::fs::read_to_string(&path).expect("its log");
+    assert!(said.contains("  FAIL  "), "{said}");
+    assert_eq!(counted, None);
+}
+
+/// Verifies: REQ-CI-6159. Technique: boundary -- a run whose tree has no
+/// name. Oracle: decision 0275 F4 (a): a tree without a name is shared by
+/// no run, so that nothing is taken over, even where it was asked, and no
+/// fingerprint is written.
+#[test]
+fn a_run_of_no_tree_s_name_takes_nothing_over_and_keeps_no_fingerprint() {
+    let (output, _kept) = Output::kept(false);
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let plan = planned(&Asked {
+        stages: vec![Stage::Clippy],
+        ..Asked::default()
+    });
+    let taken = super::taken_over(
+        &plan,
+        (directory.path(), directory.path()),
+        crate::history::UNSAID,
+        &[],
+        true,
+        &output,
+    )
+    .expect("nothing to write");
+    assert!(taken.is_empty(), "{taken:?}");
+    assert!(!directory.path().join(crate::takeover::FILE).exists());
+}
+
 // Requirement: a job of the driver's own whose stage counts its work says
 // how much it did where its run asks (roadmap M0.440), and fails where it
 // cannot, as one whose skips cannot be said does. Technique: partition (a
@@ -1047,6 +1137,31 @@ fn the_command_line_reads_as_the_script_read_it() {
             tier: Some(Tier::Feature),
             ..Asked::default()
         }))
+    );
+    assert_eq!(
+        read(&["--take-over", "--tier", "feature"]),
+        Ok(Command::Run(Asked {
+            keep_going: true,
+            take_over: true,
+            tier: Some(Tier::Feature),
+            ..Asked::default()
+        }))
+    );
+    // A landing's gate takes nothing over: the release tier, the effect
+    // stage, alone or beside another (the review of 6b, finding 6).
+    for words in [
+        &["--take-over", "--tier", "release"][..],
+        &["--tier", "release", "--take-over", "contract"],
+        &["--take-over", "effect"],
+        &["--take-over", "clippy", "effect"],
+        &["--take-over", "--plan", "--part", "1/2", "effect"],
+    ] {
+        assert_eq!(read(words), Err(Misused::TakenOver), "{words:?}");
+    }
+    assert_eq!(
+        atomos_error::said(&Misused::TakenOver),
+        "--take-over takes nothing over in a landing's gate: the release tier and the effect \
+         stage run whole"
     );
     assert_eq!(
         read(&["--plan", "contract", "clippy"]),
