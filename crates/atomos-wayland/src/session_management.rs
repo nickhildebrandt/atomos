@@ -54,10 +54,11 @@ use atomos_wayland_protocols::xdg_session_management::server::xdg_toplevel_sessi
     self, XdgToplevelSessionV1,
 };
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::XdgToplevel;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::locking::locked;
 use crate::quota;
@@ -241,7 +242,10 @@ impl SessionData {
 
 impl<D> GlobalDispatch<XdgSessionManagerV1, (), D> for SessionManagementState
 where
-    D: GlobalDispatch<XdgSessionManagerV1, ()> + Dispatch<XdgSessionManagerV1, ()> + 'static,
+    D: GlobalDispatch<XdgSessionManagerV1, ()>
+        + Dispatch<XdgSessionManagerV1, ()>
+        + Make<XdgSessionManagerV1, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -250,45 +254,59 @@ where
         resource: New<XdgSessionManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<XdgSessionManagerV1, (), D> for SessionManagementState
 where
-    D: Dispatch<XdgSessionManagerV1, ()>
-        + Dispatch<XdgSessionV1, SessionData>
-        + SessionManagementHandler
-        + 'static,
+    D: Dispatch<XdgSessionManagerV1, ()> + 'static,
 {
     fn request(
-        state: &mut D,
-        client: &Client,
-        manager: &XdgSessionManagerV1,
+        _state: &mut D,
+        _client: &Client,
+        _manager: &XdgSessionManagerV1,
         request: xdg_session_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        let xdg_session_manager_v1::Request::GetSession {
+        match request {
+            // Destroy: the sessions it made live on.
+            xdg_session_manager_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<XdgSessionManagerV1, (), D> for SessionManagementState
+where
+    D: Dispatch<XdgSessionV1, SessionData> + Make<XdgSessionV1, SessionData> + SessionManagementHandler + 'static,
+{
+    fn make(
+        state: &mut D,
+        client: &Client,
+        manager: &XdgSessionManagerV1,
+        making: xdg_session_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let xdg_session_manager_v1::Making::GetSession {
             id,
             reason,
             session_id,
-        } = request
-        else {
-            // Destroy: the sessions it made live on.
-            return;
-        };
+        } = making;
         let session_id = session_id.map(String::from);
         // Every reason is answered alike: a window is given back all of
         // its layout, whatever brought its program back.
         if !matches!(reason, WEnum::Value(_)) {
-            manager.post_error(
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
                 xdg_session_manager_v1::Error::InvalidReason,
                 "the reason is none of launch, recover and session_restore",
             );
-            return;
         }
         let used = session_id.as_ref().and_then(|asked| {
             state
@@ -303,11 +321,12 @@ where
                 .client()
                 .is_some_and(|holder| holder.id() == client.id())
             {
-                manager.post_error(
+                return data_init.refuse_on(
+                    id,
+                    &manager.id(),
                     xdg_session_manager_v1::Error::InUse,
                     "the session is in use by this client already",
                 );
-                return;
             }
             object.replaced();
             data.end();
@@ -322,7 +341,7 @@ where
             id: known.or_else(|| state.new_session_id()),
             inner: Arc::new(Mutex::new(SessionInner::default())),
         };
-        let session = data_init.init(id, data.clone());
+        let (session, taken) = data_init.init(id, data.clone());
         // An id the wire cannot carry -- one with a NUL, which neither the
         // compositor's ids nor a client's, read from the wire, hold -- is
         // none.
@@ -333,7 +352,7 @@ where
         else {
             // No id could be made: the session is inert, and nothing is
             // told it.
-            return;
+            return taken;
         };
         if restored {
             session.restored();
@@ -344,33 +363,30 @@ where
             .session_management_state()
             .in_use
             .push((made, session, data));
+        taken
     }
 }
 
 impl<D> Dispatch<XdgSessionV1, SessionData, D> for SessionManagementState
 where
-    D: Dispatch<XdgSessionV1, SessionData>
-        + Dispatch<XdgToplevelSessionV1, ToplevelSessionData>
-        + SessionManagementHandler
-        + 'static,
+    D: Dispatch<XdgSessionV1, SessionData> + SessionManagementHandler + 'static,
 {
     fn request(
         state: &mut D,
         _client: &Client,
-        session: &XdgSessionV1,
+        _session: &XdgSessionV1,
         request: xdg_session_v1::Request,
         data: &SessionData,
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        let (id, toplevel, name, restoring) = match request {
-            xdg_session_v1::Request::Destroy => return,
+        match request {
+            xdg_session_v1::Request::Destroy => {}
             xdg_session_v1::Request::Remove => {
                 if let Some(session) = data.live_id() {
                     state.session_removed(session);
                 }
                 data.end();
-                return;
             }
             xdg_session_v1::Request::RemoveToplevel { name } => {
                 let name = String::from(name);
@@ -384,16 +400,43 @@ where
                     });
                     state.window_removed(session, &name);
                 }
-                return;
             }
-            xdg_session_v1::Request::AddToplevel { id, toplevel, name } => {
+        }
+    }
+
+    fn destroyed(state: &mut D, _client: ClientId, session: &XdgSessionV1, data: &SessionData) {
+        // Its use ends with it, whatever ended it: destroyed, removed, or
+        // its client gone.
+        data.end();
+        state
+            .session_management_state()
+            .in_use
+            .retain(|(_, held, _)| held != session);
+    }
+}
+
+impl<D> Make<XdgSessionV1, SessionData, D> for SessionManagementState
+where
+    D: Dispatch<XdgToplevelSessionV1, ToplevelSessionData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        session: &XdgSessionV1,
+        making: xdg_session_v1::Making,
+        data: &SessionData,
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let (id, toplevel, name, restoring) = match making {
+            xdg_session_v1::Making::AddToplevel { id, toplevel, name } => {
                 (id, toplevel, String::from(name), false)
             }
-            xdg_session_v1::Request::RestoreToplevel { id, toplevel, name } => {
+            xdg_session_v1::Making::RestoreToplevel { id, toplevel, name } => {
                 (id, toplevel, String::from(name), true)
             }
         };
-        let object = data_init.init(
+        let (object, taken) = data_init.init(
             id,
             ToplevelSessionData {
                 toplevel: toplevel.clone(),
@@ -402,22 +445,22 @@ where
             },
         );
         let Some(session_id) = data.live_id() else {
-            return;
+            return taken;
         };
         if !is_name(&name) {
             refuse_name(session);
-            return;
+            return taken;
         }
         if with_window(&toplevel, |state| state.named.is_some()) == Some(true) {
             session.post_error(
                 xdg_session_v1::Error::AlreadyAdded,
                 "the window is named in a session already",
             );
-            return;
+            return taken;
         }
         if data.holds(session_id, &name, None) {
             refuse_name_in_use(session);
-            return;
+            return taken;
         }
         let mapped = toplevel
             .data::<ToplevelData>()
@@ -427,7 +470,7 @@ where
                 xdg_session_v1::Error::AlreadyMapped,
                 "a window is restored before its first commit",
             );
-            return;
+            return taken;
         }
         let named = Named {
             session: session_id.to_owned(),
@@ -442,16 +485,7 @@ where
         let mut inner = locked(&data.inner);
         inner.windows.retain(Resource::is_alive);
         inner.windows.push(toplevel);
-    }
-
-    fn destroyed(state: &mut D, _client: ClientId, session: &XdgSessionV1, data: &SessionData) {
-        // Its use ends with it, whatever ended it: destroyed, removed, or
-        // its client gone.
-        data.end();
-        state
-            .session_management_state()
-            .in_use
-            .retain(|(_, held, _)| held != session);
+        taken
     }
 }
 
@@ -520,9 +554,11 @@ where
 #[macro_export]
 macro_rules! delegate_session_management {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1: ()] => $crate::session_management::SessionManagementState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1: ()] => $crate::session_management::SessionManagementState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_v1::XdgSessionV1: $crate::session_management::SessionData] => $crate::session_management::SessionManagementState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_toplevel_session_v1::XdgToplevelSessionV1: $crate::session_management::ToplevelSessionData] => $crate::session_management::SessionManagementState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1: ()] => $crate::session_management::SessionManagementState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1: ()] => $crate::session_management::SessionManagementState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1: ()] => $crate::session_management::SessionManagementState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_v1::XdgSessionV1: $crate::session_management::SessionData] => $crate::session_management::SessionManagementState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_session_v1::XdgSessionV1: $crate::session_management::SessionData] => $crate::session_management::SessionManagementState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_session_management::server::xdg_toplevel_session_v1::XdgToplevelSessionV1: $crate::session_management::ToplevelSessionData] => $crate::session_management::SessionManagementState);
     };
 }
