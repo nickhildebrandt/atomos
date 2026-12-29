@@ -45,8 +45,8 @@
 //!     stopped whenever it goes -- and started again whenever the interface
 //!     appears anew, which its device upholds. Its stop takes the network's
 //!     statement and entries away, but those its bond's cards' units keep:
-//!     on a card no bond holds, or that a bond is taking -- the sockets of
-//!     those cards are on its command line. On a bond it attaches to the bond's
+//!     on every card there, where the bond's cards have units -- its
+//!     command line says so (`carded`). On a bond it attaches to the bond's
 //!     cards, natively where the card's driver can: the kernel hands the
 //!     bond a frame its card has taken in, its VLAN tag taken off already.
 //!   - `atomos-ingress-card@<network>-<number>.service`, one for each card
@@ -61,7 +61,8 @@
 //!     what it made taken away. Each network on the bond is ordered after
 //!     its cards'.
 //!   - `atomos-ingress-assessment.service` assesses the boot, once every
-//!     network's unit and Kea had their start: as the account, with no
+//!     network's unit and Kea, and every card's unit queued, had their
+//!     start: as the account, with no
 //!     capability, reading what the kernel runs. A network whose interface
 //!     is there and that the program does not protect is a fault of the
 //!     image, and so is a VLAN or a bond NetworkManager did not make on a
@@ -588,7 +589,7 @@ pub fn units(attachments: &[Attachment], cards: &[String]) -> Result<Vec<Service
     for socket in cards {
         out.push(carding(socket, attachments)?);
     }
-    out.push(assessing(attachments));
+    out.push(assessing(attachments, cards));
     if !served.is_empty() {
         out.push(clients(&served));
     }
@@ -661,9 +662,10 @@ fn loader(wanted: Vec<String>) -> Service {
 /// they start with it, the network is stated, and its Kea started, only
 /// once each card's start has ended -- judged, or failed and to be started
 /// again; `After=` orders the starts and waits for no run that is to come.
-/// Those cards are told it as it starts and as it stops, by their sockets,
-/// so that it leaves what their units judge on them, and nothing on
-/// another card. A failed start fails the unit and leaves its Kea
+/// Where any of them is among its sockets, it is told so as it starts and
+/// as it stops ([`network_words`], `carded`), and leaves its entries on
+/// every card there to the cards' units -- a card the bond let go among
+/// them, until it goes. A failed start fails the unit and leaves its Kea
 /// unstarted.
 fn attaching(attachment: &Attachment, attachments: &[Attachment], cards: &[String]) -> Service {
     let interface = &attachment.interface;
@@ -803,8 +805,13 @@ fn card_device_of(attachments: &[Attachment], socket: &str) -> Result<String, Er
 }
 
 /// The unit that assesses the boot (`atomos-ingress assess`): once every
-/// network's unit -- each wanted -- and its Kea had their start, as the account that owns
-/// the pins, with no capability, in the machine's network namespace with
+/// network's unit -- each wanted -- and its Kea had their start, and each
+/// unit of a bond's card of `cards` the start queued with it -- not a start
+/// again after a run that found no card, which nothing orders: a card that
+/// appears late and meets its bond's taking is unjudged until that start,
+/// and the assessment can fail then (decision 0086, amended 2026-12-29) --,
+/// as the account
+/// that owns the pins, with no capability, in the machine's network namespace with
 /// no address family -- reading what the kernel runs on each interface,
 /// with the `bpf` call that opens a pinned table and reads it
 /// ([`Exception::PacketFilterTable`]). A oneshot that stays active: its
@@ -812,7 +819,7 @@ fn card_device_of(attachments: &[Attachment], socket: &str) -> Result<String, Er
 /// at every boot; a check of `boot-complete.target`, which a version on
 /// trial waits for ([`ASSESSMENT_CHECKED`]), ordered before it by the
 /// check's drop-in.
-fn assessing(attachments: &[Attachment]) -> Service {
+fn assessing(attachments: &[Attachment], cards: &[String]) -> Service {
     let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
     let mut arguments = vec!["assess"];
     arguments.extend(said.iter().map(String::as_str));
@@ -831,6 +838,16 @@ fn assessing(attachments: &[Attachment]) -> Service {
             after.push(atomos_config::expectations::kea_unit(&attachment.interface));
         }
     }
+    // Each card's unit too, not wanted: its device upholds it where the card
+    // is there. A card whose device came after its networks' units had run
+    // is ordered after by nothing else, and its unit's start, queued as the
+    // device came, ends before the table is read.
+    after.extend(
+        cards
+            .iter()
+            .filter_map(|socket| card_name(attachments, socket))
+            .map(|card| card_instance(&card)),
+    );
     let mut service = pinned(ProgramManifest {
         kind: Kind::Standing,
         restart: Restart::Never,
@@ -1487,7 +1504,7 @@ mod tests {
 
     /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
     #[test]
-    fn each_network_on_a_bond_is_ordered_after_its_cards_units_and_told_their_sockets() {
+    fn each_network_on_a_bond_is_ordered_after_its_cards_units_and_told_they_are_there() {
         let workshop = Workshop::default();
         let (done, image) = ran(
             Some(&workshop),
@@ -1498,9 +1515,9 @@ mod tests {
             String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
                 .into_owned()
         };
-        // Each network on the bond after its cards' units, and told them as
-        // it starts and stops, so that it leaves what they judge; one on no
-        // bond after none, and told none.
+        // Each network on the bond after its cards' units, and told they
+        // are there as it starts and stops, so that it leaves what they
+        // judge; one on no bond after none, and told nothing beside.
         for (attachment, network) in TRUNK.split_whitespace().zip(["trunk", "guests"]) {
             let attaching = text(&format!(
                 "/etc/systemd/system/atomos-ingress@{network}.service"
@@ -1510,13 +1527,9 @@ mod tests {
                     "\nAfter=atomos-ingress.service sys-subsystem-net-devices-{network}.device \
                      atomos-ingress-card@trunk-1.service atomos-ingress-card@trunk-2.service\n"
                 ),
+                format!("\nExecStart=/usr/lib/atomos/atomos-ingress attach {attachment} carded\n"),
                 format!(
-                    "\nExecStart=/usr/lib/atomos/atomos-ingress attach {attachment} \
-                     {TRUNK_CARDS}\n"
-                ),
-                format!(
-                    "\nExecStopPost=/usr/lib/atomos/atomos-ingress detach {attachment} \
-                     {TRUNK_CARDS}\n"
+                    "\nExecStopPost=/usr/lib/atomos/atomos-ingress detach {attachment} carded\n"
                 ),
             ] {
                 assert!(attaching.contains(&line), "{line:?} in:\n{attaching}");
@@ -1591,6 +1604,25 @@ mod tests {
         assert!(!card.contains("StartLimitIntervalSec="), "{card}");
         let loader = text("/etc/systemd/system/atomos-ingress.service");
         assert!(!loader.contains("atomos-ingress-card@"), "{loader}");
+        // The boot's assessment reads the table once each card's start
+        // queued with it has ended, as well as each network's: ordered
+        // after them, and wanting none, which their devices uphold.
+        let assessing = text("/etc/systemd/system/atomos-ingress-assessment.service");
+        assert!(
+            assessing.contains(
+                "\nAfter=atomos-ingress.service atomos-ingress@lan.service \
+                 atomos-ingress@trunk.service atomos-ingress@guests.service \
+                 atomos-ingress-card@trunk-1.service atomos-ingress-card@trunk-2.service\n"
+            ),
+            "{assessing}"
+        );
+        assert!(
+            assessing.contains(
+                "\nWants=atomos-ingress@lan.service atomos-ingress@trunk.service \
+                 atomos-ingress@guests.service\n"
+            ),
+            "{assessing}"
+        );
         for name in ["trunk-1", "trunk-2"] {
             let upholding =
                 text(&atomos_ingress_definition::units::card_upholding(name).expect("a name"));

@@ -293,8 +293,8 @@ fn unlinked(config: &Config, name: &str) -> String {
 /// The network of `attachment` judged as another VLAN's: its unit started
 /// again with the attachment naming the VLAN after `vlan`, so that a frame
 /// tagged `vlan` finds no entry of the network's -- judged as the port's
-/// untagged network's, or as nobody's -- told the same `cards` as the
-/// unit is. Mended by the drop-in taken away and the unit started again.
+/// untagged network's, or as nobody's -- told of `cards` what the unit is
+/// told ([`network_words`]). Mended by the drop-in taken away and the unit started again.
 fn misjudged(attachment: &Attachment, vlan: u16, cards: &[String]) -> Breaker {
     let mut moved = attachment.clone();
     moved.vlan = Some(vlan % 4094 + 1);
@@ -698,7 +698,7 @@ fn on_a_bond(config: &Config, name: &str) -> bool {
 /// serves it -- and a flood reaches Kea unlimited. An unlimited starvation
 /// leaves the pool empty: the mend forgets the network's Kea's leases,
 /// every file of them by its name, and starts both again. The unit is told
-/// the same `cards` as it is.
+/// of `cards` what it is told ([`network_words`]).
 fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breaker {
     let lifted = attachments
         .iter()
