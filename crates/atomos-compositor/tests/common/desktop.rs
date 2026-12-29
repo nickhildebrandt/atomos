@@ -4,6 +4,7 @@
 //! window management's record of one.
 
 use atomos_compositor::desktop::{Before, FrameTime};
+use atomos_compositor::session::Screen;
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
@@ -38,6 +39,15 @@ pub(crate) fn held<'a>(
         .iter()
         .find(|held| held.part.is_none() && held.toplevel.wl_surface().id().protocol_id() == id)
         .expect("the window held")
+}
+
+/// Waits until a frame shows every change made so far, and nothing
+/// moves any more.
+pub(crate) fn settled<S: Screen>(world: &mut World<S>) {
+    world.until_session(
+        |session| !session.desktop().is_damaged() && !session.desktop().is_animating(),
+        "the frame drawn",
+    );
 }
 
 /// The compositor's id of the surface of the application's `window`.

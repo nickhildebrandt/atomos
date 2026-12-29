@@ -19,11 +19,13 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
+use atomos_compositor::capture::{self, Asked};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::questions::{INTERFACE, LIMIT};
 use atomos_compositor::session::{Session, watch_questions};
 use atomos_compositor::time::now_us;
+use atomos_display_scale::Scale;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
@@ -48,6 +50,7 @@ use proptest::prelude::*;
 use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 use wayland_client::protocol::wl_seat;
 
+use common::captures::{SCREEN, capture_refused, drawn_by, pixel_of, taken_picture};
 use common::desktop::active;
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind_until, seat, system_bus};
 use common::world::{Guest, Window, World, drawn, heard_by, id, near, surface_location};
@@ -1257,6 +1260,111 @@ fn the_focused_application_is_told_by_its_process_s_pidfd() {
     );
 }
 
+/// Verifies: REQ-COMPOSITOR-6. Technique: state-transition. Oracle: specification.
+///
+/// Roadmap M22.83 ("no capture while the session is locked or a trusted
+/// prompt is up, refused as such"); the study trusteddialog, section 4.3
+/// point 4 (refused, not blurred).
+/// States: a question shown (refused, as such); none (taken, the
+/// application's window in it); locked with a question shown above the
+/// lock screen (refused for the lock).
+#[test]
+fn a_capture_is_refused_while_a_question_shows_and_taken_once_it_went() {
+    let mut world = World::new(60_000);
+    // Centred: its middle is the screen's, at 160, 120.
+    let app = world.shown(100, 80, RED);
+    let mut daemon = Daemon::attended(&mut world);
+    let stream = daemon.open(&mut world, "q1");
+    let (mut dialog, window) = question(&mut world, stream);
+    drawn(&mut world, &app.surface);
+    assert!(world.session.desktop().is_prompting());
+    let asked = Asked {
+        area: None,
+        cursor: false,
+    };
+    assert_eq!(
+        capture_refused(&mut world, asked),
+        Err("a question of the protected dialog is shown".to_owned())
+    );
+    world.as_guest(&mut dialog, |world| {
+        window.surface.attach(None, 0, 0);
+        window.surface.commit();
+        world.pump();
+    });
+    drawn(&mut world, &app.surface);
+    assert!(!world.session.desktop().is_prompting());
+    let now = world.now_us();
+    let picture = taken_picture(&mut world, asked, now);
+    assert_eq!(pixel_of(&picture, 160, 120), RED_READ);
+    // Locked, and a question asked then shown above the lock screen: the
+    // lock is the reason.
+    let mut locker = world.shell(ShellRole::Lock);
+    world.as_guest(&mut locker, |world| {
+        let _lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+    });
+    let stream = daemon.open(&mut world, "q2");
+    let (_dialog, _window) = question(&mut world, stream);
+    assert!(world.session.desktop().is_prompting());
+    assert_eq!(
+        capture_refused(&mut world, asked),
+        Err("the session is locked".to_owned())
+    );
+}
+
+/// Verifies: REQ-COMPOSITOR-5. Technique: metamorphic. Oracle: invariant.
+///
+/// Noninterference: what a capture draws does not depend on what a surface
+/// of a trusted role shows (roadmap M22.83; the study trusteddialog,
+/// section 4.3 point 4: a stream running while a question shows shows the
+/// dimmed frame without the question and without the badge).
+/// Two scenes alike but for the protected dialog and the pointer -- its
+/// question small and blue without a badge, the pointer on it; then larger
+/// and green with its badge in the top bar's region, the pointer elsewhere
+/// on it -- give the same capture, asked with the pointer: the
+/// application's window, every output dimmed and the top bar's region,
+/// nothing of the dialog and no pointer. The person sees the dialog and the
+/// pointer in both.
+#[test]
+fn what_a_capture_draws_while_a_question_shows_holds_nothing_of_the_question_or_its_badge() {
+    let mut world = World::new(60_000);
+    let app = world.shown(100, 80, RED);
+    let mut daemon = Daemon::attended(&mut world);
+    let stream = daemon.open(&mut world, "q1");
+    let (mut dialog, window) = question(&mut world, stream);
+    world.point(130.0, 120.0);
+    drawn(&mut world, &app.surface);
+    assert_eq!(world.pixel(160, 136), BLUE_READ, "the question seen");
+    assert!(
+        world.session.desktop().cursor(Scale::ONE).is_some(),
+        "the theme's pointer seen over the question"
+    );
+    let small = capture::elements(world.session.desktop(), &SCREEN, true);
+    let small = drawn_by(&small);
+    world.as_guest(&mut dialog, |world| {
+        world.show(&window.surface, QUESTION.0 + 40, QUESTION.1 + 30, GREEN);
+        let _badge = badge(world, &window, MAGENTA);
+    });
+    world.point(190.0, 150.0);
+    drawn(&mut world, &app.surface);
+    assert_eq!(
+        world.pixel(160, 136),
+        GREEN_READ,
+        "the larger question seen"
+    );
+    assert_eq!(world.pixel(160, 16), MAGENTA_READ, "the badge seen");
+    let large = capture::elements(world.session.desktop(), &SCREEN, true);
+    let large = drawn_by(&large);
+    assert_eq!(large, small);
+    // What it draws: the application's window, every output dimmed, and
+    // the top bar's region; neither the question, nor its badge, nor the
+    // pointer that points at them.
+    assert_eq!(large.len(), 3, "{large:?}");
+    assert!(large[0].starts_with("texture "), "{large:?}");
+    assert!(large[1].starts_with("fill "), "{large:?}");
+    assert!(large[2].starts_with("fill "), "{large:?}");
+}
+
 /// One event of the property below.
 #[derive(Debug, Clone, Copy)]
 enum Step {
@@ -1279,14 +1387,19 @@ proptest! {
     // keep it among the window tests' durations rather than a parser's.
     #![proptest_config(atomos_testkit::properties::with_cases(12))]
 
-    /// Verifies: R22.36, R18.6. Technique: property. Oracle: invariant.
+    /// Verifies: R22.36, R18.6, REQ-COMPOSITOR-6. Technique: property.
+    /// Oracle: invariant.
     ///
     /// Roadmap M22.227. Over interleavings of questions asked and
     /// ended, the lock, and the session leaving the front and returning: a
     /// question shows exactly where it was asked in front after the last
     /// lock or leaving and not ended; every one open at a lock is told
     /// cancelled as locked, every one open at a leaving as switched; and
-    /// every one asked away is refused, its connection closed.
+    /// every one asked away is refused, its connection closed. Roadmap
+    /// M22.83: in every state a capture's admission (`capture::admitted`)
+    /// refuses it while the session is locked, else while a question
+    /// shows, and admits it otherwise -- away from the front, the session
+    /// refuses it before it asks.
     #[test]
     fn no_question_outlives_a_lock_or_the_front(steps in prop::collection::vec(
         prop_oneof![
@@ -1364,6 +1477,19 @@ proptest! {
             }
             world.pump();
             prop_assert_eq!(world.session.desktop().is_prompting(), !open.is_empty());
+            // A capture asked now is refused for the lock first, then for a
+            // question shown, and admitted otherwise (REQ-COMPOSITOR-6).
+            let expected = if locker.is_some() {
+                Err("the session is locked".to_owned())
+            } else if open.is_empty() {
+                Ok(())
+            } else {
+                Err("a question of the protected dialog is shown".to_owned())
+            };
+            prop_assert_eq!(
+                capture::admitted(world.session.desktop()).map_err(|refused| atomos_error::said(&refused)),
+                expected
+            );
         }
         let calls = daemon.calls(&mut world);
         let told: Vec<(String, String)> = calls
