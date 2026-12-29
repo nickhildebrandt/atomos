@@ -1916,6 +1916,8 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
             } = Socket::of(ANYONE);
             bound.send(path).expect("the path told");
             let deadline = Instant::now() + Timeout::Answer.duration();
+            // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+            // thread ends and reads nothing the test wrote before setting it.
             while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
                 server.serve(&model, &plan).expect("the socket looked at");
                 server.flush();
@@ -1936,6 +1938,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         "de.ts13.atomos.NetworkManager.Configured",
         r#"{"networks":["lan"]}"#,
     ]);
+    // Ordering: Relaxed -- the stop flag publishes no data; the join below synchronises.
     stop.store(true, Ordering::Relaxed);
     // A connection, which wakes the server's wait to see the stop.
     drop(UnixStream::connect(&path).expect("a connection that wakes the server"));
@@ -1999,6 +2002,7 @@ fn systemd_s_varlinkctl_reads_a_snapshot_at_its_bound() {
             } = socket;
             bound.send(path).expect("the path told");
             let deadline = Instant::now() + Timeout::Answer.duration() * 4;
+            // Ordering: Relaxed -- a stop flag that is only polled; nothing is read through it.
             while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
                 server.serve(&model, &plan).expect("the socket looked at");
                 server.flush();
@@ -2017,6 +2021,7 @@ fn systemd_s_varlinkctl_reads_a_snapshot_at_its_bound() {
         "de.ts13.atomos.NetworkManager.Snapshot",
         r#"{"full":true}"#,
     ]);
+    // Ordering: Relaxed -- the stop flag publishes no data; the join below synchronises.
     stop.store(true, Ordering::Relaxed);
     drop(UnixStream::connect(&path).expect("a connection that wakes the server"));
     serving.join().expect("served");
