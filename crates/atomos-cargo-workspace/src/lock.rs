@@ -12,11 +12,22 @@
 //! address are refused, with the line where there is one: every name and
 //! version a reader gets makes one folder and one address -- no `/`, no
 //! `..` -- which the image programs' build lays and fetches the crates by.
+//!
+//! A source, a checksum and a dependency are held to what Cargo writes of
+//! them too: a source an address and a checksum a digest, each one word of
+//! ASCII's visible characters but the quote and the backslash, and a
+//! dependency a name, a version and a source in parentheses as
+//! [`Lock::resolve`] reads them, each of its words the same. So every
+//! string a reader gets is written in TOML as it is, with no escape, and a
+//! package's [`Package::pinned`] line is one line of four words: a string
+//! TOML reads from an escape -- a control character, white space -- is
+//! refused by its line, never read past.
 
-use toml::de::DeValue;
+use toml::Spanned;
+use toml::de::{DeTable, DeValue};
 
 use crate::Error;
-use crate::document::{Read, has_header, header_tables, strings};
+use crate::document::{Read, has_header, header_tables};
 
 /// A package the lock pins.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -66,9 +77,12 @@ impl Lock {
         let mut parts = dependency.splitn(3, ' ');
         let name = parts.next()?;
         let version = parts.next();
-        let source = parts
-            .next()
-            .map(|source| source.trim_start_matches('(').trim_end_matches(')'));
+        let source = parts.next().map(|source| {
+            source
+                .strip_prefix('(')
+                .and_then(|source| source.strip_suffix(')'))
+                .unwrap_or(source)
+        });
         let mut fitting = self.packages.iter().enumerate().filter(|(_, package)| {
             package.name == name
                 && version.is_none_or(|version| package.version == version)
@@ -85,8 +99,9 @@ impl Lock {
 ///
 /// [`Error::Unparsed`] for a text TOML does not read; [`Error::Line`] for
 /// a table other than `[[package]]`, a key of a package whose value is not
-/// the string or the array of strings it must be, and a package without its
-/// name or version;
+/// the string or the array of strings it must be, a source, a checksum or a
+/// dependency in no form Cargo writes, and a package without its name or
+/// version;
 /// [`Error::Unversioned`] and [`Error::Version`] for a lock that says no
 /// version of its form or one other than 3 and 4; [`Error::Unnamed`] for a
 /// package whose name or version holds what no crate's does.
@@ -131,58 +146,93 @@ pub fn read(text: &str) -> Result<Lock, Error> {
             text.get(version.span()).unwrap_or_default().to_owned(),
         ));
     }
-    let mut lock = Lock::default();
-    for (table, fields) in packages.into_iter().flatten() {
-        let mut package = Package::default();
-        for (key, value) in fields {
-            let wrong = || {
-                Error::at(
-                    text,
-                    key.span().start,
-                    "a package's key whose value is of another kind",
-                )
-            };
-            let value = value.get_ref();
-            match key.get_ref().as_ref() {
-                "name" => value
-                    .as_str()
-                    .ok_or_else(wrong)?
-                    .clone_into(&mut package.name),
-                "version" => value
-                    .as_str()
-                    .ok_or_else(wrong)?
-                    .clone_into(&mut package.version),
-                "source" => package.source = Some(value.as_str().ok_or_else(wrong)?.to_owned()),
-                "checksum" => {
-                    package.checksum = Some(value.as_str().ok_or_else(wrong)?.to_owned());
-                }
-                "dependencies" => {
-                    package.dependencies = strings(value)
-                        .ok_or_else(wrong)?
-                        .into_iter()
-                        .map(str::to_owned)
-                        .collect();
-                }
-                _ => {}
-            }
-        }
-        if package.name.is_empty() || package.version.is_empty() {
-            return Err(Error::at(
-                text,
-                table.span().start,
-                "a package without its name or version",
-            ));
-        }
-        if !is_named(&package.name, &package.version) {
-            return Err(Error::Unnamed {
-                name: package.name,
-                version: package.version,
-            });
-        }
-        lock.packages.push(package);
-    }
-    Ok(lock)
+    let packages = packages.into_iter().flatten();
+    Ok(Lock {
+        packages: packages
+            .map(|(table, fields)| package(text, table, fields))
+            .collect::<Result<_, _>>()?,
+    })
 }
+
+/// The package `fields`, a `[[package]]` table at `table` of `text`, says.
+///
+/// # Errors
+///
+/// As [`read`]'s, of one package.
+fn package(
+    text: &str,
+    table: &Spanned<DeValue<'_>>,
+    fields: &DeTable<'_>,
+) -> Result<Package, Error> {
+    let mut package = Package::default();
+    for (key, value) in fields {
+        let wrong = || {
+            Error::at(
+                text,
+                key.span().start,
+                "a package's key whose value is of another kind",
+            )
+        };
+        // A string held to the form Cargo writes it in, `fits`, or refused
+        // by the line it is on, `at`.
+        let held = |said: &str, fits: fn(&str) -> bool, at: usize| {
+            if fits(said) {
+                Ok(said.to_owned())
+            } else {
+                Err(Error::at(text, at, UNWRITTEN))
+            }
+        };
+        let at = value.span().start;
+        let value = value.get_ref();
+        match key.get_ref().as_ref() {
+            "name" => value
+                .as_str()
+                .ok_or_else(wrong)?
+                .clone_into(&mut package.name),
+            "version" => value
+                .as_str()
+                .ok_or_else(wrong)?
+                .clone_into(&mut package.version),
+            "source" => {
+                package.source = Some(held(value.as_str().ok_or_else(wrong)?, is_word, at)?);
+            }
+            "checksum" => {
+                package.checksum = Some(held(value.as_str().ok_or_else(wrong)?, is_word, at)?);
+            }
+            "dependencies" => {
+                let DeValue::Array(named) = value else {
+                    return Err(wrong());
+                };
+                package.dependencies = named
+                    .iter()
+                    .map(|dependency| {
+                        let said = dependency.get_ref().as_str().ok_or_else(wrong)?;
+                        held(said, is_dependency, dependency.span().start)
+                    })
+                    .collect::<Result<_, _>>()?;
+            }
+            _ => {}
+        }
+    }
+    if package.name.is_empty() || package.version.is_empty() {
+        return Err(Error::at(
+            text,
+            table.span().start,
+            "a package without its name or version",
+        ));
+    }
+    if !is_named(&package.name, &package.version) {
+        return Err(Error::Unnamed {
+            name: package.name,
+            version: package.version,
+        });
+    }
+    Ok(package)
+}
+
+/// What a source, a checksum or a dependency in no form Cargo writes is
+/// refused as.
+const UNWRITTEN: &str = "a source, a checksum or a dependency in no form Cargo writes";
 
 /// Whether `name` and `version` are a crate's name and version, as a folder
 /// and an address are made of them: nothing empty, no part of a path.
@@ -191,6 +241,36 @@ fn is_named(name: &str, version: &str) -> bool {
         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
         && version.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-' || byte == b'+'
+        })
+}
+
+/// Whether `said` is one word as Cargo writes a source -- an address -- and
+/// a checksum -- a digest -- in a lock: ASCII's visible characters but the
+/// quote and the backslash, at least one, so that TOML writes it as it is.
+fn is_word(said: &str) -> bool {
+    !said.is_empty()
+        && said
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'"' && byte != b'\\')
+}
+
+/// Whether `said` is a dependency as Cargo names one in a lock: `name`,
+/// `name version` where two versions are locked, or `name version
+/// (source)` where two sources are -- a single space between, the name and
+/// the version a crate's, the source one word.
+fn is_dependency(said: &str) -> bool {
+    let mut words = said.splitn(3, ' ');
+    let name = words.next().unwrap_or_default();
+    let version = words.next();
+    let source = words.next();
+    !name.is_empty()
+        && version.is_none_or(|version| !version.is_empty())
+        && is_named(name, version.unwrap_or_default())
+        && source.is_none_or(|source| {
+            source
+                .strip_prefix('(')
+                .and_then(|source| source.strip_suffix(')'))
+                .is_some_and(is_word)
         })
 }
 
@@ -342,6 +422,11 @@ mod tests {
                 "a package's key whose value is of another kind",
             ),
             (
+                "version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\ndependencies = \"b\"\n",
+                5,
+                "a package's key whose value is of another kind",
+            ),
+            (
                 "version = 4\n[[package]]\nsource = [\"a\"]\n",
                 3,
                 "a package's key whose value is of another kind",
@@ -473,6 +558,146 @@ mod tests {
              and '_', a version ASCII letters, digits, '.', '-' and '+', so that each names one \
              folder and one address"
         );
+    }
+
+    /// Verifies: M0.611. Technique: partition. Oracle: specification.
+    ///
+    /// Every string a reader of the lock gets is written in TOML as it is,
+    /// and a package's pinned line is one line of four words (decision
+    /// 0159). The classes: a source, a checksum and a dependency -- each
+    /// form Cargo writes, and each way to depart from it: a control
+    /// character, white space, a quote, a backslash, a letter beyond ASCII,
+    /// nothing, and a dependency's words apart, missing or more -- with the
+    /// fuzz target `read_cargo_lock`'s first crash (2026-12-29), a source
+    /// TOML reads from the escape `\e`. The specification is Cargo's lock,
+    /// version 4: a source an address, a checksum a digest, a dependency
+    /// `name`, `name version` or `name version (source)`; anything else
+    /// refused by its line.
+    #[test]
+    fn a_source_a_checksum_and_a_dependency_are_held_to_what_cargo_writes() {
+        let package = |key: &str, value: &str| {
+            format!("version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\n{key} = {value}\n")
+        };
+        for (key, value) in [
+            (
+                "source",
+                "\"git+https://example.org/a.git?rev=1#0a1b(x)~%20\"",
+            ),
+            ("source", "\"registry+https://example.org/index\""),
+            ("checksum", "\"0123456789abcdef\""),
+            (
+                "dependencies",
+                "[\"b\", \"b_c-d 1.0.0-rc.1+x\", \"b 1 (sparse+https://e.org/)\"]",
+            ),
+        ] {
+            let text = package(key, value);
+            assert_eq!(read(&text).map(|lock| lock.packages.len()), Ok(1), "{text}");
+        }
+        for (key, value) in [
+            ("source", "\"\\egistry+https://example.org/index\""),
+            ("source", "\"a\\u0000\""),
+            ("source", "\"a b\""),
+            ("source", "\"a\\tb\""),
+            ("source", "\"\""),
+            ("source", "\"a\\\"b\""),
+            ("source", "\"a\\\\b\""),
+            ("source", "\"caf\\u00e9\""),
+            ("checksum", "\"40c48f\\b284\""),
+            ("checksum", "\"a\\nb\""),
+            ("checksum", "\"\""),
+            ("dependencies", "[\"b\\e\"]"),
+            ("dependencies", "[\"\"]"),
+            ("dependencies", "[\"b  1\"]"),
+            ("dependencies", "[\"b \"]"),
+            ("dependencies", "[\" b\"]"),
+            ("dependencies", "[\"b/c\"]"),
+            ("dependencies", "[\"b 1/2\"]"),
+            ("dependencies", "[\"b 1 x\"]"),
+            ("dependencies", "[\"b 1 (x\"]"),
+            ("dependencies", "[\"b 1 x)\"]"),
+            ("dependencies", "[\"b 1 ()\"]"),
+            ("dependencies", "[\"b 1 (x y)\"]"),
+            ("dependencies", "[\"b 1 (x) y\"]"),
+        ] {
+            let text = package(key, value);
+            assert_eq!(
+                read(&text),
+                Err(Error::Line {
+                    line: 5,
+                    text: text.lines().nth(4).unwrap_or_default().to_owned(),
+                    form: "a source, a checksum or a dependency in no form Cargo writes",
+                }),
+                "{text}"
+            );
+        }
+        // A dependency is refused by the line it is on, the array's other
+        // lines read.
+        let text = "version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\n\
+                    dependencies = [\n \"b\",\n \"c\\u0007\",\n]\n";
+        assert_eq!(read(text).map_err(|error| error.line()), Err(Some(7)));
+        assert_eq!(
+            read(text).map_err(|error| error.to_string()),
+            Err(
+                "line 7, \" \\\"c\\\\u0007\\\",\", is a source, a checksum or a dependency in no \
+                 form Cargo writes, which the reading of what a crate links does not know"
+                    .to_owned()
+            )
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: M0.611. Technique: property. Oracle: invariant.
+        ///
+        /// What a lock reads, written again as Cargo writes a lock -- each
+        /// string as it is, with no escape -- reads as the same lock, and
+        /// its pinned line is four words (decision 0159; the fuzz target
+        /// `read_cargo_lock`). The inputs: a source, a checksum and a
+        /// dependency of any characters, and ones of Cargo's own alphabet,
+        /// each written in TOML's escapes; a lock read is written back
+        /// unescaped and read as itself, and every lock of Cargo's alphabet
+        /// is read.
+        #[test]
+        fn a_lock_read_is_written_back_unescaped_as_itself(
+            any in proptest::array::uniform3("(?s).{0,6}"),
+            word in "[!#-\\[\\]-~]{1,12}",
+        ) {
+            let escaped = |said: &str| -> String {
+                let mut written = String::from('"');
+                for character in said.chars() {
+                    // Writing into a String cannot fail.
+                    let _ = write!(written, "\\U{:08X}", u32::from(character));
+                }
+                written + "\""
+            };
+            let lock = |[source, checksum, dependency]: [&str; 3]| {
+                format!(
+                    "version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\nsource = {}\n\
+                     checksum = {}\ndependencies = [{}]\n",
+                    escaped(source),
+                    escaped(checksum),
+                    escaped(dependency),
+                )
+            };
+            let dependency = format!("a 1 ({word})");
+            let cargo = read(&lock([&word, &word, &dependency]));
+            proptest::prop_assert!(cargo.is_ok(), "{:?}", cargo);
+            for read_once in [cargo, read(&lock([&any[0], &any[1], &any[2]]))] {
+                let Ok(read_once) = read_once else {
+                    continue;
+                };
+                let package = &read_once.packages[0];
+                let again = format!(
+                    "version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\nsource = \"{}\"\n\
+                     checksum = \"{}\"\ndependencies = [\"{}\"]\n",
+                    package.source.as_deref().unwrap_or_default(),
+                    package.checksum.as_deref().unwrap_or_default(),
+                    package.dependencies.join("\", \""),
+                );
+                proptest::prop_assert_eq!(read(&again), Ok(read_once.clone()));
+                proptest::prop_assert_eq!(package.pinned().split(' ').count(), 4);
+            }
+        }
     }
 
     proptest::proptest! {
