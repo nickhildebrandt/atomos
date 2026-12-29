@@ -31,7 +31,7 @@ use std::time::SystemTime;
 use atomos_cryptography::signature::Namespace;
 use atomos_ledger::key::{self, Refused, Signer, Verifier};
 
-use crate::index::{Entry, Index};
+use crate::index::{Component, Entry, Index, Pack};
 use crate::timestamp::{Named, Timestamp};
 use crate::verify::{self, Unverified};
 use crate::{Word, seconds};
@@ -136,11 +136,15 @@ impl Kept {
     }
 }
 
-/// A request to sign the index of the line kept: its recipes.
+/// A request to sign the index of the line kept: its recipes, and the
+/// packs the release publishes of its components (decision 0306), which
+/// change nothing of the index's date, its expiry or this signing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignIndex {
     /// The line's recipes, by name.
     pub recipes: BTreeMap<Word, Entry>,
+    /// The release's packs, by component.
+    pub packs: BTreeMap<Component, Pack>,
 }
 
 /// A request to stamp the newest index of the line kept.
@@ -249,6 +253,7 @@ impl SignIndex {
             version,
             now.saturating_add(INDEX_LIFETIME),
             self.recipes,
+            self.packs,
         )
         .ok_or(Declined::Empty)?;
         if let Some(last) = last
