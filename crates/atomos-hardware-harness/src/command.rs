@@ -131,6 +131,15 @@ pub enum Claim {
     /// Each app of the kit, alone in the person's session on the GPU,
     /// holds no more memory than its budget.
     AppMemory,
+    /// Each app of the kit, alone in the person's session on the GPU,
+    /// started cold and warm: where its start's time goes, phase by phase.
+    AppStarts,
+    /// The same starts with Mesa's shader cache off for them: what its
+    /// shaders cost an app's start each time.
+    AppStartsUncached,
+    /// Five apps of the kit opened by their names through the overview's
+    /// search: what the search started before Return.
+    AppSearches,
     /// How long the base's start takes while a fork bomb fills the
     /// workload ([`crate::claims::storm`]).
     Storm,
@@ -145,7 +154,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 36] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -176,6 +185,9 @@ impl Claim {
         Self::IdleBlanked,
         Self::AttackSurface,
         Self::AppMemory,
+        Self::AppStarts,
+        Self::AppStartsUncached,
+        Self::AppSearches,
         Self::Storm,
         Self::SealOpening,
         Self::RestoreRate,
@@ -215,6 +227,9 @@ impl Claim {
             Self::IdleBlanked => "idle-blanked",
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
+            Self::AppStarts => crate::claims::app_starts::CLAIM,
+            Self::AppStartsUncached => crate::claims::app_starts::CLAIM_UNCACHED,
+            Self::AppSearches => crate::claims::app_searches::CLAIM,
             Self::Storm => crate::claims::storm::CLAIM,
             Self::SealOpening => crate::claims::opening::CLAIM,
             Self::RestoreRate => crate::claims::restore::CLAIM,
@@ -255,6 +270,8 @@ impl Claim {
             Self::TpmParameters => &["largest-rsa"],
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
+            Self::AppStarts | Self::AppStartsUncached => &["wall-longest"],
+            Self::AppSearches => &["frame-longest"],
             Self::Storm => &["start-longest"],
             Self::SealOpening => &["restarts"],
             Self::RestoreRate => &["read-per-gibibyte"],
@@ -320,6 +337,14 @@ pub enum Asked {
     },
     /// The claims and the captures, a line each.
     List,
+    /// What the claims' runs that are gone left in the tracefs of the
+    /// machine under `root` -- `/` where none is given -- taken away: the
+    /// unit that runs a claim asks it once it stopped, whatever stopped it
+    /// ([`crate::claims::app_starts::swept`]).
+    Sweep {
+        /// The root the machine's files are under, where one was given.
+        root: Option<PathBuf>,
+    },
     /// The script `capture gestures` records, for the seconds given.
     Script {
         /// Its numbers: the seconds the recording takes.
@@ -392,6 +417,9 @@ pub enum Error {
     /// A second claim was named: a run asks one.
     #[error("a run asks one claim, and {0} is a second")]
     Second(String),
+    /// `sweep` was given more than a root.
+    #[error("sweep takes nothing but --root and a directory, and was given {0}")]
+    Swept(String),
     /// A sleep shorter than its alarm can be trusted to wake.
     #[error(
         "{claim} takes --seconds of at least {least}, and was given {given}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
@@ -406,14 +434,29 @@ pub enum Error {
     },
 }
 
+/// `sweep`, where the command line asks it: alone, or with a root.
+fn sweep(words: &[String]) -> Option<Result<Asked, Error>> {
+    let (first, rest) = words.split_first()?;
+    if first != "sweep" {
+        return None;
+    }
+    Some(match rest {
+        [] => Ok(Asked::Sweep { root: None }),
+        [option, directory] if option == "--root" => Ok(Asked::Sweep {
+            root: Some(PathBuf::from(directory)),
+        }),
+        [other, ..] => Err(Error::Swept(other.clone())),
+    })
+}
+
 /// The command line after the program's name, read.
 ///
 /// # Errors
 ///
 /// [`Error`] where it does not read.
 pub fn read(words: &[String]) -> Result<Asked, Error> {
-    if let Some(bomb) = bombed(words) {
-        return Ok(bomb);
+    if let Some(asked) = bombed(words).map(Ok).or_else(|| sweep(words)) {
+        return asked;
     }
     let mut claim: Option<Claim> = None;
     let mut topic: Option<Topic> = None;
@@ -611,6 +654,29 @@ pub fn listed(output: &mut impl Write, errors: &mut impl Write) -> u8 {
     }
 }
 
+/// What the claims' runs that are gone left in `machine`'s tracefs taken
+/// away, and said to `errors`: the status the program ends with, 0, or 1
+/// where it was not taken away.
+pub fn swept(machine: &crate::machine::Machine, errors: &mut impl Write) -> u8 {
+    use crate::claims::app_starts;
+    let (said, status) = match app_starts::swept(machine, &app_starts::Kernel) {
+        Ok(runs) => (
+            format!("what app-starts' gone runs {runs:?} left in tracefs is taken away"),
+            0,
+        ),
+        Err(error) => (
+            format!(
+                "what app-starts' gone runs left in tracefs was not taken away: {}",
+                atomos_error::said(&error)
+            ),
+            1,
+        ),
+    };
+    // Standard error is the unit's journal: the last place left to say it.
+    let _ = writeln!(errors, "atomos-hardware-harness: {said}");
+    status
+}
+
 /// `record` answered: said to the journal listening at `journal_socket`
 /// first, so that the machine keeps it whatever becomes of the program's
 /// output, then written to `output` as its JSON line. What could not be
@@ -651,7 +717,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Asked, Claim, Error, Settings, answered, listed, read, scripted};
+    use super::{Asked, Claim, Error, Settings, answered, listed, read, scripted, swept};
     use crate::record::{Record, Verdict};
 
     fn words(line: &str) -> Vec<String> {
@@ -677,6 +743,39 @@ mod tests {
         );
     }
 
+    /// Verifies: `sweep` takes away what a gone run of `app-starts` left in
+    /// tracefs and says so, or says why not and ends 1. Technique:
+    /// partition (left, unreadable). Oracle: specification -- the
+    /// coordinator's finding on the test laptop, 2026-12-29.
+    #[test]
+    fn a_sweep_takes_away_what_a_gone_run_left_and_says_so() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = crate::machine::Machine::under(directory.path());
+        let events = machine.path(crate::claims::app_starts::KPROBE_EVENTS);
+        std::fs::create_dir_all(events.parent().expect("a parent")).expect("laid out");
+        std::fs::write(
+            &events,
+            "p:atomos_harness_starts_4141/start_send __x64_sys_sendmsg fd=+112(%di):s32\n",
+        )
+        .expect("written");
+        let mut errors = Vec::new();
+        assert_eq!(swept(&machine, &mut errors), 0);
+        assert_eq!(
+            String::from_utf8(errors).expect("text"),
+            "atomos-hardware-harness: what app-starts' gone runs [4141] left in tracefs is taken \
+             away\n"
+        );
+        std::fs::remove_file(&events).expect("removed");
+        std::fs::create_dir(&events).expect("refusing");
+        let mut errors = Vec::new();
+        assert_eq!(swept(&machine, &mut errors), 1);
+        assert!(
+            String::from_utf8(errors)
+                .expect("text")
+                .starts_with("atomos-hardware-harness: what app-starts' gone runs left in tracefs was not taken away: ")
+        );
+    }
+
     #[test]
     fn every_claim_is_asked_by_its_word() {
         for claim in Claim::ALL {
@@ -690,6 +789,17 @@ mod tests {
             );
         }
         assert_eq!(read(&words("list")), Ok(Asked::List));
+        assert_eq!(read(&words("sweep")), Ok(Asked::Sweep { root: None }));
+        assert_eq!(
+            read(&words("sweep --root /m")),
+            Ok(Asked::Sweep {
+                root: Some(PathBuf::from("/m"))
+            })
+        );
+        assert_eq!(
+            read(&words("sweep --samples 3")),
+            Err(Error::Swept("--samples".to_owned()))
+        );
     }
 
     #[test]
