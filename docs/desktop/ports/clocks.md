@@ -38,7 +38,7 @@ planned.
 | Upstream file (lines) | Content | Rust target | Notes |
 |---|---|---|---|
 | src/main.vala (30) | `setlocale`, `textdomain`, application name | app `main.rs`, `application::run` | no `setlocale`, no `textdomain` (R9.1) |
-| src/application.vala (177) | `Clocks.Application`: `--version`, `app.stop-alarm`/`snooze-alarm`/`add-location`, search provider and Shell world clocks on D-Bus, notification list, accelerators | app `application.rs` | D-Bus services dropped (§8); `app.add-location` dropped with them |
+| src/application.vala (177) | `Clocks.Application`: `--version`, `app.stop-alarm`/`snooze-alarm`/`add-location`, search provider and Shell world clocks on D-Bus, notification list, accelerators | app `application.rs`, model `command_line.rs` (the tree) | D-Bus services dropped (§8); `app.add-location` dropped with them |
 | src/window.vala (367) | window: panels, `set-page`, navigation, standalone and ringing subpages, help, about, window state | app `window/` | help and about from the kit (R23.11, R23.12), the window's size from the compositor (R23.13); the face written when it changes (F12) |
 | src/header-bar.vala (68), data/ui/header-bar.ui | header bar with the "new" button and the view switcher | app `window.ui` | folded into the window's template: the bar's two properties were the window's |
 | src/clock.vala (38) | `PanelId`, `Clock` interface (`button_mode`, `new_label`, `activate_new`, `escape_pressed`) | app `panel.rs` | a Rust enum over the four faces (R6.3: no GObject interface of our own) |
@@ -249,6 +249,28 @@ files ring the sound chooser's previews through, and the alarm service's
 2026-12-25, measurement 0347), with the types that write GLib's unlocked
 table of value transformations as they are first used, so that no
 streaming thread of GStreamer's writes it beside GTK (measurement 0345).
+The alarm service shows the Clocks by D-Bus activation
+(`atomos-activation`), never by a command line.
+
+The tree is declared in the model, `atomos-clocks-model`'s `command_line`
+(`COMMAND_LINE`, D-20261223-0659-4), and is what the program will read its
+words by, as GNU's `getopt_long` reads them and before the toolkit sees
+any, once the own application library takes the hand-over to the first
+instance (uiapplication1); until then GLib reads the command line as
+above. The tree says `atomos-clocks [OPTION]...`: no option of the Clocks'
+own and no operand, so that every launch it takes is an activation, which
+shows the window. `--help` is written from the tree, in English as every
+atomos command line's help (CLI-074); `--version` prints `atomos-clocks`
+and the version and exits 0; a word the tree does not take is refused on
+standard error in GNU's words, with status 2. Its unit tests read each
+word through it.
+
+What the tree changes, and why: the version is GNU's `--version` alone, as
+in every program of atomos, and the app's `-v` is refused; none of
+GApplication's own options is taken. The unit's `--gapplication-service`
+is read by GLib until uiapplication1 (decision 0239 as amended
+2026-12-25); which word the tree takes for it is open (the coordinator
+asked, 2026-12-27).
 
 ## 6. Tests
 

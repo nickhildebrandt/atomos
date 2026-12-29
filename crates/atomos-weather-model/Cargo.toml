@@ -29,6 +29,9 @@ source = "git+https://gitlab.gnome.org/GNOME/libgweather"
 version = "4.4.4"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The forecast service's interface, de.ts13.atomos.Forecasts: its reply and
 # its errors read, and the form of MET's symbols, by the one definition the
 # service writes (§5d rule 4; Apache, which this GPL engine may link).
