@@ -18,7 +18,9 @@ a guest of atomos's cluster is stateless; Ceph dropped; classical fencing
 removed), recorded in
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
 (2026-12-25: the VM sets; this record's PIN and confidential-VM
-paragraphs restated there)
+paragraphs restated there) · **Amended by:** roadmap M3.99 (2026-12-29,
+the coordinator's ruling 10 of 2026-12-27, coretech-r21: the planned
+host service named `atomos-workload-secrets`)
 
 > **Superseded 2026-12-20** (reconciliation R-44; the owner's voice
 > decisions of 2026-12-18 and 2026-12-20, the high-availability research
@@ -43,6 +45,16 @@ paragraphs restated there)
 >   the service, and the member returns with its node or is rebuilt after
 >   `out-of-service`. This amends Q-435 and F49.4.
 > - Q-434 and Q-435 carry the same marks.
+
+> **Amended 2026-12-29** (roadmap M3.99; the coordinator's ruling 10 of
+> 2026-12-27, coretech-r21): **the planned host service is named
+> `atomos-workload-secrets`** -- its crate, unit and binary -- for what it
+> does: a workload's Secrets in the cluster (Q-396). The name
+> `atomos-secrets` stood one letter from `atomos-secret`, the crate of
+> decision 0156's one secret type, and beside `atomos-secret-service` and
+> `atomos-secret-patterns`; no crate, unit or binary of it was ever made.
+> Where this record says `atomos-secrets`, read `atomos-workload-secrets`;
+> nothing else changes, and the record stays superseded.
 
 ## Context
 
