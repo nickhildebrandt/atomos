@@ -183,7 +183,7 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         ),
     ] {
         let service = Service::declared(ProgramManifest {
-            netlink: true,
+            families: vec![atomos_program_manifest::AddressFamily::Netlink],
             ..plain().reaching(network)
         });
         let rendered = directives(&unit_of(&service));
@@ -1481,7 +1481,7 @@ fn every_shape() -> Vec<Service> {
                 ("secret".to_owned(), "/run/atomos-keyring/give".to_owned()),
                 ("other".to_owned(), "/etc/credstore/100%".to_owned()),
             ],
-            netlink: true,
+            families: vec![atomos_program_manifest::AddressFamily::Netlink],
             ..program("given").reaching(Network::Internet)
         }),
     ];
