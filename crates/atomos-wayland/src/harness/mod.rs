@@ -41,8 +41,8 @@ use crate::output::{Identity, Mode, Output, State};
 use crate::primary_selection::PrimarySelectionState;
 use crate::retained::{Retained, RetainedHandler};
 use crate::seat::{
-    CursorImage, Gesture, GestureUpdate, KeymapFile, PointerGesturesState, Repeat, SeatHandler,
-    SeatState,
+    CursorImage, Gesture, GestureUpdate, Hold, KeymapFile, PointerConstraintsState,
+    PointerGesturesState, RelativeMotion, RelativePointerState, Repeat, SeatHandler, SeatState,
 };
 use crate::security_context::{SecurityContext, SecurityContextState};
 use crate::selection::SelectionHandler;
@@ -91,11 +91,15 @@ pub enum Act {
     /// cancelled every other time --, one step each time, to the surface
     /// with the pointer's focus, if one has it.
     Gesture,
+    /// A device moves the pointer a step over the surface with its focus:
+    /// told to its client as relative motion, and as motion where no lock
+    /// holds the pointer, held to a confinement's region where one does.
+    Motion,
 }
 
 impl Act {
     /// Every act, in the order the input's byte picks them by.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Configure,
         Self::Present,
         Self::Dismiss,
@@ -106,6 +110,7 @@ impl Act {
         Self::CancelDrag,
         Self::Sensitive,
         Self::Gesture,
+        Self::Motion,
     ];
 }
 
@@ -164,6 +169,12 @@ pub struct Harness {
     /// How many steps of gestures were made: which the next
     /// [`Act::Gesture`] makes.
     pub gesture_steps: u32,
+    /// How many motions were made: how far the next [`Act::Motion`]
+    /// moves.
+    pub motions: u32,
+    /// Where on the surface with the pointer's focus the pointer is, as
+    /// the harness put it.
+    pub pointer_at: (f64, f64),
     /// Each surface told paced, its content updates waiting or its fifo
     /// barrier standing, until a frame finds it neither.
     pub paced: Vec<WlSurface>,
@@ -223,6 +234,8 @@ impl Harness {
             serials.clone(),
         );
         let _ = PointerGesturesState::new::<Self>(handle, &seat);
+        let _ = PointerConstraintsState::new::<Self>(handle, &seat);
+        let _ = RelativePointerState::new::<Self>(handle, &seat);
         let _ = crate::fifo::FifoState::new::<Self>(handle);
         let _ = crate::commit_timing::CommitTimingState::new::<Self>(handle);
         let _ = crate::tearing_control::TearingControlState::new::<Self>(handle);
@@ -249,6 +262,8 @@ impl Harness {
             drag_moves: 0,
             sensitive_field: false,
             gesture_steps: 0,
+            motions: 0,
+            pointer_at: (1.0, 1.0),
             paced: Vec::new(),
             toplevel_tag: ToplevelTagState::new::<Self>(handle),
             sessions: SessionManagementState::default(),
@@ -281,6 +296,7 @@ impl Harness {
             Act::Focus => {
                 if let Some(surface) = self.surfaces.iter().rev().find(|s| s.is_alive()) {
                     self.seat.set_keyboard_focus(Some(surface));
+                    self.pointer_at = (1.0, 1.0);
                     self.seat.set_pointer_focus(Some((surface, 1.0, 1.0)), 0);
                 }
             }
@@ -302,7 +318,32 @@ impl Harness {
             Act::CancelDrag => self.seat.cancel_drag(),
             Act::Sensitive => self.sensitive_field = !self.sensitive_field,
             Act::Gesture => self.gesture_step(),
+            Act::Motion => self.motion(),
         }
+    }
+
+    /// The motion [`Act::Motion`] makes: a step of up to three pixels each
+    /// way, changing with each, as the compositor makes it of a device's --
+    /// the pointer left where a lock holds it and held to a confinement's
+    /// region --, and told as relative motion.
+    fn motion(&mut self) {
+        let step = self.motions;
+        self.motions = step.wrapping_add(1);
+        let (dx, dy) = (f64::from(step % 7) - 3.0, f64::from(step % 5) - 2.0);
+        self.seat.relative_motion(RelativeMotion {
+            time_us: u64::from(step) * 1000,
+            dx,
+            dy,
+            dx_unaccelerated: dx,
+            dy_unaccelerated: dy,
+        });
+        if self.seat.pointer_hold() != Hold::Locked {
+            let (moved_x, moved_y) = self.seat.confined_motion(dx, dy);
+            self.pointer_at = (self.pointer_at.0 + moved_x, self.pointer_at.1 + moved_y);
+            self.seat
+                .pointer_motion(step, self.pointer_at.0, self.pointer_at.1);
+        }
+        self.seat.relative_motion_end();
     }
 
     /// The next step of the gestures [`Act::Gesture`] makes: of every
@@ -487,6 +528,13 @@ impl SeatHandler for Harness {
     fn cursor_image(&mut self, image: CursorImage) {
         let _ = image;
     }
+
+    /// The pointer put where the lock's client said, and its client told,
+    /// as a compositor puts it.
+    fn unlocked_at(&mut self, _surface: &WlSurface, at: (f64, f64)) {
+        self.pointer_at = at;
+        self.seat.pointer_motion(self.motions, at.0, at.1);
+    }
 }
 
 /// Granted for the latest serial alone, as a compositor grants a selection
@@ -545,6 +593,8 @@ crate::delegate_data_control!(Harness);
 crate::delegate_clipboard_history!(Harness);
 crate::delegate_seat!(Harness);
 crate::delegate_pointer_gestures!(Harness);
+crate::delegate_pointer_constraints!(Harness);
+crate::delegate_relative_pointer!(Harness);
 crate::delegate_activation!(Harness);
 crate::delegate_presentation!(Harness);
 crate::delegate_viewporter!(Harness);

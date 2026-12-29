@@ -283,7 +283,7 @@ fn side_tree(
 /// expected: a file whose variants are near each other's size, or whose
 /// messages are few, does not set them off.
 fn allowances(interface: &Interface) -> TokenStream {
-    if interface.requests.len() > 1 || interface.events.len() > 1 {
+    let mut allowed = if interface.requests.len() > 1 || interface.events.len() > 1 {
         quote! {
             #![allow(
                 clippy::large_enum_variant,
@@ -296,7 +296,56 @@ fn allowances(interface: &Interface) -> TokenStream {
         }
     } else {
         TokenStream::new()
+    };
+    if letter_apart(interface) {
+        allowed.extend(quote! {
+            #![allow(
+                clippy::similar_names,
+                reason = "the protocol names the arguments, two of a message a letter apart"
+            )]
+        });
     }
+    allowed
+}
+
+/// Whether two arguments of one of `interface`'s messages are named a
+/// letter apart inside their names ([`inside_a_letter_apart`]):
+/// relative-pointer's `dx_unaccel` and `dy_unaccel`, which Clippy's
+/// `similar_names` takes for a slip of the pen wherever the generated code
+/// binds them. Allowed, not expected, where they are.
+fn letter_apart(interface: &Interface) -> bool {
+    interface
+        .requests
+        .iter()
+        .chain(&interface.events)
+        .any(|message| {
+            message.arguments.iter().enumerate().any(|(index, one)| {
+                message
+                    .arguments
+                    .iter()
+                    .skip(index + 1)
+                    .any(|other| inside_a_letter_apart(&one.name, &other.name))
+            })
+        })
+}
+
+/// Whether `one` and `other`, three letters long or more, differ in one
+/// letter alone, and not in their last: `dx_unaccel` and `dy_unaccel`.
+/// Names a last letter apart, `hotspot_x` and `hotspot_y`, and shorter
+/// ones, `dx` and `dy`, Clippy's `similar_names` lets pass, as the
+/// generated code of `wl_pointer` shows.
+fn inside_a_letter_apart(one: &str, other: &str) -> bool {
+    let differing: Vec<usize> = one
+        .bytes()
+        .zip(other.bytes())
+        .enumerate()
+        .filter(|(_, (mine, theirs))| mine != theirs)
+        .map(|(index, _)| index)
+        .collect();
+    one.len() == other.len()
+        && one.len() >= 3
+        && differing.len() == 1
+        && differing != [one.len() - 1]
 }
 
 /// An interface's summary, as a sentence of documentation.
@@ -630,8 +679,53 @@ mod tests {
 
     use quote::quote;
 
-    use super::{blank_between, file, spaced};
+    use super::{allowances, blank_between, file, inside_a_letter_apart, spaced};
     use crate::{Error, Tree};
+
+    /// Verifies: M22.373. Technique: equivalence partitioning. Oracle:
+    /// Clippy's `similar_names` on the generated code -- it flags
+    /// relative-pointer's `dx_unaccel` and `dy_unaccel`, and lets
+    /// `wl_pointer`'s `hotspot_x` and `hotspot_y` pass.
+    #[test]
+    fn names_a_letter_apart_inside_are_told_from_the_rest() {
+        assert!(inside_a_letter_apart("dx_unaccel", "dy_unaccel"));
+        for (one, other) in [
+            ("hotspot_x", "hotspot_y"),
+            ("dx", "dy"),
+            ("width", "height"),
+            ("surface", "surface"),
+            ("serial", "serials"),
+            ("sx_a", "sy_b"),
+        ] {
+            assert!(!inside_a_letter_apart(one, other), "{one} {other}");
+        }
+    }
+
+    /// Verifies: M22.373. Technique: equivalence partitioning. Oracle:
+    /// Clippy's `similar_names` on the generated code.
+    ///
+    /// An interface whose message has two arguments a letter apart inside
+    /// their names allows `similar_names`; one whose arguments are not, does
+    /// not.
+    #[test]
+    fn an_interface_with_arguments_a_letter_apart_allows_similar_names() {
+        let allowed = |arguments: &str| {
+            let text = format!(
+                "<?xml version=\"1.0\"?>\n<protocol name=\"p\">\n\
+                 <interface name=\"i\" version=\"1\"><event name=\"e\">{arguments}</event></interface>\n\
+                 </protocol>\n"
+            );
+            let protocol = crate::read(&text, "p.xml").expect("the protocol read");
+            let interface = protocol.interfaces.first().expect("an interface");
+            allowances(interface).to_string().contains("similar_names")
+        };
+        assert!(allowed(
+            "<arg name=\"dx_unaccel\" type=\"fixed\"/><arg name=\"dy_unaccel\" type=\"fixed\"/>"
+        ));
+        assert!(!allowed(
+            "<arg name=\"hotspot_x\" type=\"int\"/><arg name=\"hotspot_y\" type=\"int\"/>"
+        ));
+    }
 
     #[test]
     fn tokens_that_are_no_rust_file_are_the_generator_s_fault_and_said() {
