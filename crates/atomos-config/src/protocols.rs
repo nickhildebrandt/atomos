@@ -42,6 +42,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_objects::NetworkControl;
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 use crate::schema::firewall::{Port, Protocol};
@@ -160,6 +161,14 @@ pub struct ApplicationProtocol {
     pub registered: &'static [Port],
     /// Whether the internet has any business reaching it.
     pub internet: Judgement,
+    /// The control a server of it takes of every network it answers on
+    /// (decision 0276 point 1, judged over the project's machines by
+    /// CD-F6 (a)): where its clients find a server by a broadcast or a
+    /// multicast that every server there answers, so that two on one
+    /// network serve its clients at once. None where a client asks only the
+    /// server it is told of -- DNS, NTP -- which is the network's only
+    /// where its DHCP names it.
+    pub network_control: Option<NetworkControl>,
 }
 
 impl ApplicationProtocol {
@@ -223,6 +232,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(80)]),
         registered: &[Port::tcp(80), Port::udp(80)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "https",
@@ -232,6 +242,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(443)]),
         registered: &[Port::tcp(443), Port::udp(443)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "http3",
@@ -241,6 +252,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::udp(443)]),
         registered: &[Port::udp(443)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "submission",
@@ -250,6 +262,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(587)]),
         registered: &[Port::tcp(587), Port::udp(587)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "submissions",
@@ -259,6 +272,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(465)]),
         registered: &[Port::tcp(465)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "imap",
@@ -268,6 +282,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(143)]),
         registered: &[Port::tcp(143)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "imaps",
@@ -277,6 +292,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(993)]),
         registered: &[Port::tcp(993)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "pop3",
@@ -286,6 +302,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(110)]),
         registered: &[Port::tcp(110), Port::udp(110)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "pop3s",
@@ -295,6 +312,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(995)]),
         registered: &[Port::tcp(995), Port::udp(995)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "smtp",
@@ -304,6 +322,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(25)]),
         registered: &[Port::tcp(25), Port::udp(25)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "sip",
@@ -313,6 +332,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::udp(5060), Port::tcp(5060)]),
         registered: &[Port::tcp(5060), Port::udp(5060)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "sips",
@@ -322,6 +342,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(5061)]),
         registered: &[Port::tcp(5061), Port::udp(5061)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "stun",
@@ -331,6 +352,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::udp(3478), Port::tcp(3478)]),
         registered: &[Port::tcp(3478), Port::udp(3478)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "stuns",
@@ -340,6 +362,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::udp(5349), Port::tcp(5349)]),
         registered: &[Port::tcp(5349), Port::udp(5349)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "ipsec",
@@ -354,6 +377,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
             Port::udp(4500),
         ],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "openvpn",
@@ -363,6 +387,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::udp(1194)]),
         registered: &[Port::tcp(1194), Port::udp(1194)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "wireguard",
@@ -372,6 +397,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::udp(51820)]),
         registered: &[Port::udp(51820)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "apns",
@@ -381,6 +407,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(5223)]),
         registered: &[Port::tcp(5223)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "fcm",
@@ -390,6 +417,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(5228)]),
         registered: &[Port::tcp(5228)],
         internet: Judgement::Ordinary,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "dns",
@@ -401,6 +429,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "DNS, which the internet uses to amplify floods at others with forged questions",
         ),
+        network_control: None,
     },
     ApplicationProtocol {
         name: "dhcp",
@@ -412,6 +441,9 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "DHCP, which hands out a network's addresses and has nobody to serve outside it",
         ),
+        // A client finds its server by a broadcast every server on the
+        // network answers (RFC 2131 section 4.1).
+        network_control: Some(NetworkControl::Dhcpv4),
     },
     ApplicationProtocol {
         name: "dhcpv6",
@@ -428,6 +460,9 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "DHCPv6, which hands out a network's addresses and has nobody to serve outside it",
         ),
+        // A client finds its server by a multicast every server on the
+        // link answers (RFC 8415 section 18.2.1).
+        network_control: Some(NetworkControl::Dhcpv6),
     },
     ApplicationProtocol {
         name: "ntp",
@@ -439,6 +474,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "a clock, which the internet uses to amplify floods at others with forged questions",
         ),
+        network_control: None,
     },
     ApplicationProtocol {
         name: "ntske",
@@ -450,6 +486,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "a clock's key establishment, which only the clients of the network's own clock need",
         ),
+        network_control: None,
     },
     ApplicationProtocol {
         name: "postgresql",
@@ -459,6 +496,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(5432)]),
         registered: &[Port::tcp(5432), Port::udp(5432)],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "mysql",
@@ -468,6 +506,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(3306)]),
         registered: &[Port::tcp(3306), Port::udp(3306)],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "tds",
@@ -477,6 +516,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(1433)]),
         registered: &[Port::tcp(1433), Port::udp(1433)],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "oracle",
@@ -492,6 +532,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
             Port::udp(2484),
         ],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "mongodb",
@@ -501,6 +542,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(27017)]),
         registered: &[Port::tcp(27017)],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "cql",
@@ -510,6 +552,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(9042)]),
         registered: &[Port::tcp(9042)],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "couchdb",
@@ -519,6 +562,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(5984)]),
         registered: &[Port::tcp(5984), Port::udp(5984)],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "redis",
@@ -528,6 +572,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(6379)]),
         registered: &[Port::tcp(6379)],
         internet: DATABASE,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "memcache",
@@ -539,6 +584,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "a cache, which the internet uses to amplify floods at others with forged questions",
         ),
+        network_control: None,
     },
     ApplicationProtocol {
         name: "ssh",
@@ -548,6 +594,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(22)]),
         registered: &[Port::tcp(22), Port::udp(22)],
         internet: ADMINISTRATION,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "rdp",
@@ -557,6 +604,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(3389)]),
         registered: &[Port::tcp(3389), Port::udp(3389)],
         internet: ADMINISTRATION,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "rfb",
@@ -566,6 +614,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(5900)]),
         registered: &[Port::tcp(5900), Port::udp(5900)],
         internet: ADMINISTRATION,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "administration",
@@ -575,6 +624,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Unassigned(Protocol::Tcp),
         registered: &[],
         internet: ADMINISTRATION,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "telnet",
@@ -586,6 +636,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "a login in the clear, whose every password anybody on the way reads",
         ),
+        network_control: None,
     },
     ApplicationProtocol {
         name: "msrpc",
@@ -595,6 +646,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(135)]),
         registered: &[Port::tcp(135), Port::udp(135)],
         internet: WINDOWS_SHARING,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "profile",
@@ -607,6 +659,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
             "a naming system long out of use, whose port lies among those of Windows's sharing, \
              which worms try as one",
         ),
+        network_control: None,
     },
     ApplicationProtocol {
         name: "netbios",
@@ -623,6 +676,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
             Port::udp(139),
         ],
         internet: WINDOWS_SHARING,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "smb",
@@ -632,6 +686,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         assignment: Assignment::Ports(&[Port::tcp(445)]),
         registered: &[Port::tcp(445), Port::udp(445)],
         internet: WINDOWS_SHARING,
+        network_control: None,
     },
     ApplicationProtocol {
         name: "snmp",
@@ -644,6 +699,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
             "SNMP, which tells whoever asks how the machine is built and amplifies floods at \
              others",
         ),
+        network_control: None,
     },
     ApplicationProtocol {
         name: "snmptrap",
@@ -655,6 +711,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         internet: Judgement::NoBusiness(
             "SNMP's notifications, which only the network's own devices send",
         ),
+        network_control: None,
     },
 ];
 
@@ -971,6 +1028,8 @@ impl<'de> Deserialize<'de> for Spoken {
 
 #[cfg(test)]
 mod tests {
+    use atomos_objects::NetworkControl;
+
     use super::{
         ApplicationProtocol, Assignment, CATALOGUE, Family, Judgement, Spoken, UNLISTED, Unspoken,
         named,
@@ -1396,6 +1455,28 @@ mod tests {
                 "cache",
                 "administration",
                 "legacy_lan"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-66. Technique: exhaustive over the catalogue.
+    /// Oracle: specification (RFC 2131 section 4.1, a client's DISCOVER
+    /// broadcast that every server answers; RFC 8415 section 18.2.1, a
+    /// client's SOLICIT to the multicast of every server; every other
+    /// protocol of the catalogue is asked of the server a client is told
+    /// of) -- DHCP's and `DHCPv6`'s servers take their network's control, and
+    /// no other protocol's.
+    #[test]
+    fn only_the_protocols_a_client_finds_by_broadcast_take_their_network_s_control() {
+        let controlled: Vec<(&str, NetworkControl)> = CATALOGUE
+            .iter()
+            .filter_map(|protocol| Some((protocol.name, protocol.network_control?)))
+            .collect();
+        assert_eq!(
+            controlled,
+            [
+                ("dhcp", NetworkControl::Dhcpv4),
+                ("dhcpv6", NetworkControl::Dhcpv6)
             ]
         );
     }
