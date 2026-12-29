@@ -27,7 +27,7 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
   12  deps/machete              1 core, 0.50 GiB; the release tier runs it
                                 cargo machete over the crates and the fuzz targets, the driver's own program: cargo xtask job deps/machete
   13  deps/derived              1 core, 0.50 GiB; the release tier runs it
-                                the files derived where a tree is put together held to their derivation, byte for byte, the driver's own program: cargo xtask job deps/derived
+                                the files derived where a tree is put together and the page of the dependency tables held to what writes them, byte for byte, the driver's own program: cargo xtask job deps/derived
   14  deps/binding              1 core, 0.50 GiB; the release tier runs it
                                 the C libraries' bindings generated again and compared byte for byte, the driver's own program: cargo xtask job deps/binding
   15  secrets/scan              1 core, 0.50 GiB; the release tier runs it
