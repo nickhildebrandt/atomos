@@ -16,7 +16,16 @@
 # mechanism, coverage, flakes, budgets and mutation, whose baseline and
 # mutants run them, and sanitizers), `by-hand` for none: a tool of a
 # measurement done by hand, which ci/host-setup.sh run for every row
-# installs and no preflight asks for -- comma-separated, and why.
+# installs and no preflight asks for -- comma-separated; the file that uses
+# it (`used by`): the file that starts the program, reads the device or
+# checks the setting, or, for a tool of a measurement done by hand, the
+# measurement's record -- the path alone where it names the row's name, or
+# with the word it names in parentheses, the program a package brings, so that
+# the lists' rule C-LISTS-3 finds a row whose last user went (the owner's
+# weekly sweep, D-20261225-0926-6): a record is the user of a by-hand row
+# alone, a row a stage needs names the code or the script that uses it, and
+# ci/host-setup.sh, which sets up every row, is a row's user only by a
+# program it starts itself -- and why.
 # Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
@@ -26,144 +35,143 @@
 # run of them checks it; README's build and package, `--for package`.
 # Data: each row is a tool a machine needs and the stages that need it.
 # kind: data
-# columns:	kind	name	version	stages	why
-toolchain	rust	-	all	the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone
-package	git	-	all	the tree, its index and its history are read through Git
-package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
-package	curl	-	all	Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
-package	build-essential	-	all	the C compiler and linker every Rust program is linked by, the driver's own among them
-package	coreutils	-	bench	df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
-package	pkg-config	-	compile	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
-package	libssl-dev	-	all	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, the driver's own among its dependents since it takes every SHA-256 there (decision 0200, amended 2026-12-29), and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)
+# columns:	kind	name	version	stages	used by	why
+# subjects:	used by: user of name
+toolchain	rust	-	all	crates/atomos-ci/src/tools/mod.rs (rustc)	the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone
+package	git	-	all	crates/atomos-ci/src/affected.rs	the tree, its index and its history are read through Git
+package	python3	-	all	crates/atomos-ci/src/affected.rs	the stages not yet ported run their checks in Python (ci/*.py)
+package	curl	-	all	crates/atomos-ci/src/password_lists.rs	Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
+package	build-essential	-	all	crates/atomos-sysroot/tests/link.rs (cc)	the C compiler and linker every Rust program is linked by, the driver's own among them
+package	coreutils	-	bench	crates/atomos-ci/src/bench/mod.rs (df)	df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
+package	pkg-config	-	compile	crates/atomos-base-line/tests/keys.rs	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
+package	libssl-dev	-	all	crates/atomos-openssl/src/raw/ffi.rs (ssl)	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, the driver's own among its dependents since it takes every SHA-256 there (decision 0200, amended 2026-12-29), and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)
 # The libraries the workspace links, each Debian's (CONTRIBUTING section 3);
 # those the programs of a release link, for the effect, package and bench
 # stages too, which build them -- the Desktop's with the release.
-package	libgtk-4-dev	-	workspace,effect,package,measurements,bench	GTK 4, which the atomos Desktop is built on (decision 0104)
-package	libadwaita-1-dev	-	workspace,effect,package,measurements,bench	libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104)
-package	libgtksourceview-5-dev	-	workspace,effect,package,measurements,bench	GtkSourceView, the Calculator's display (decision 0104)
-package	libvte-2.91-gtk4-dev	-	workspace,effect,package,measurements,bench	VTE, the Console's terminal (roadmap M22.24)
-package	libpam0g-dev	-	compile,deps	Linux-PAM, which atomos-pam links for the login daemon alone, the one program that authenticates through it (DQ-12, decision 0039), and whose headers atomos-pam's binding is generated from again in the deps stage (decision 0261)
-package	libmpfr-dev	-	workspace,effect,package,measurements,bench	MPFR, the Calculator's floating-point numbers (decision 0131)
-package	libmpc-dev	-	workspace,effect,package,measurements,bench	MPC, the Calculator's complex numbers (decision 0131)
-package	libgmp-dev	-	workspace,effect,package,measurements,bench	GMP, the Calculator's integers and fractions (decision 0131)
-package	libgiac-dev	-	workspace	Giac, the computer algebra the Calculator's algebra is computed by in a helper process, which atomos-giac links and its tests ask (decision 0204)
-package	libtss2-dev	-	compile	the TPM Software Stack, ESAPI with its loader of TCTIs, its system API and marshalling, which atomos-cryptography's module tpm links through tss-esapi, found by pkg-config, for the device signer a release ships and the keyring every image carries (decision 0074 as amended 2026-12-23)
-package	libegl-dev	-	workspace,effect,package,measurements,bench	EGL, which the compositor draws through (decision 0113)
-package	libgles-dev	-	workspace,effect,package,measurements,bench	GLES, which the compositor draws with (decision 0113)
-package	libgbm-dev	-	workspace,effect,package,measurements,bench	GBM, the compositor's scanout buffers (decision 0113)
-package	libinput-dev	-	workspace,effect,package,measurements,bench	libinput, the compositor's keyboards, mice and touchpads (block D-3)
-package	libudev-dev	-	workspace,effect,package,measurements,bench	libudev, the seat's devices the compositor reads through libinput (block D-3)
-package	libxkbcommon-dev	-	workspace,effect,package,measurements,bench	xkbcommon, the compositor's keymaps (block D-3)
-package	liblzma-dev	-	compile	liblzma, the one LZMA (decision 0039)
-package	libzstd-dev	-	compile	libzstd, which images and the cache are compressed with (decision 0039)
-package	zlib1g-dev	-	compile	zlib, deflate for DB-IP's database and the Archive Manager (decision 0039)
-package	libbz2-dev	-	compile	libbz2, the Archive Manager's .bz2 (decision 0114) and a recipe's release compressed by bzip2, which the engine's runner unpacks (roadmap M24.4)
-package	libjemalloc-dev	-	compile	jemalloc, the allocator atomos links (decision 0039)
-package	libgstreamer1.0-dev	-	workspace,effect,package,measurements,bench	GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111)
-package	libgstreamer-plugins-base1.0-dev	-	workspace,effect,package,measurements,bench	GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111)
+package	libgtk-4-dev	-	workspace,effect,package,measurements,bench	Cargo.toml (gtk4)	GTK 4, which the atomos Desktop is built on (decision 0104)
+package	libadwaita-1-dev	-	workspace,effect,package,measurements,bench	Cargo.toml (libadwaita)	libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104)
+package	libgtksourceview-5-dev	-	workspace,effect,package,measurements,bench	crates/atomos-calculator/Cargo.toml (sourceview5)	GtkSourceView, the Calculator's display (decision 0104)
+package	libvte-2.91-gtk4-dev	-	workspace,effect,package,measurements,bench	crates/atomos-console/Cargo.toml (vte4)	VTE, the Console's terminal (roadmap M22.24)
+package	libpam0g-dev	-	compile,deps	crates/atomos-pam/src/raw/ffi.rs (pam)	Linux-PAM, which atomos-pam links for the login daemon alone, the one program that authenticates through it (DQ-12, decision 0039), and whose headers atomos-pam's binding is generated from again in the deps stage (decision 0261)
+package	libmpfr-dev	-	workspace,effect,package,measurements,bench	crates/atomos-multiprecision/src/raw.rs (mpfr)	MPFR, the Calculator's floating-point numbers (decision 0131)
+package	libmpc-dev	-	workspace,effect,package,measurements,bench	crates/atomos-multiprecision/src/raw.rs (mpc)	MPC, the Calculator's complex numbers (decision 0131)
+package	libgmp-dev	-	workspace,effect,package,measurements,bench	crates/atomos-multiprecision/src/raw.rs (gmp)	GMP, the Calculator's integers and fractions (decision 0131)
+package	libgiac-dev	-	workspace	crates/atomos-giac/src/raw.rs (giac)	Giac, the computer algebra the Calculator's algebra is computed by in a helper process, which atomos-giac links and its tests ask (decision 0204)
+package	libtss2-dev	-	compile	crates/atomos-cryptography/Cargo.toml (tss-esapi)	the TPM Software Stack, ESAPI with its loader of TCTIs, its system API and marshalling, which atomos-cryptography's module tpm links through tss-esapi, found by pkg-config, for the device signer a release ships and the keyring every image carries (decision 0074 as amended 2026-12-23)
+package	libegl-dev	-	workspace,effect,package,measurements,bench	crates/atomos-graphics/src/raw.rs (EGL)	EGL, which the compositor draws through (decision 0113)
+package	libgles-dev	-	workspace,effect,package,measurements,bench	crates/atomos-graphics/src/raw.rs (GLESv2)	GLES, which the compositor draws with (decision 0113)
+package	libgbm-dev	-	workspace,effect,package,measurements,bench	crates/atomos-graphics/src/raw.rs (gbm)	GBM, the compositor's scanout buffers (decision 0113)
+package	libinput-dev	-	workspace,effect,package,measurements,bench	crates/atomos-compositor/src/input/libinput.rs (libinput)	libinput, the compositor's keyboards, mice and touchpads (block D-3)
+package	libudev-dev	-	workspace,effect,package,measurements,bench	crates/atomos-compositor/src/input/libinput.rs (udev)	libudev, the seat's devices the compositor reads through libinput (block D-3)
+package	libxkbcommon-dev	-	workspace,effect,package,measurements,bench	crates/atomos-compositor/Cargo.toml (xkbcommon)	xkbcommon, the compositor's keymaps (block D-3)
+package	liblzma-dev	-	compile	crates/atomos-archive-decoder/Cargo.toml (liblzma)	liblzma, the one LZMA (decision 0039)
+package	libzstd-dev	-	compile	crates/atomos-archive-decoder/Cargo.toml (zstd)	libzstd, which images and the cache are compressed with (decision 0039)
+package	zlib1g-dev	-	compile	crates/atomos-archive-decoder/src/lib.rs (zlib)	zlib, deflate for DB-IP's database and the Archive Manager (decision 0039)
+package	libbz2-dev	-	compile	crates/atomos-archive-decoder/Cargo.toml (bzip2)	libbz2, the Archive Manager's .bz2 (decision 0114) and a recipe's release compressed by bzip2, which the engine's runner unpacks (roadmap M24.4)
+package	libjemalloc-dev	-	compile	crates/atomos-cli/build.rs (jemalloc)	jemalloc, the allocator atomos links (decision 0039)
+package	libgstreamer1.0-dev	-	workspace,effect,package,measurements,bench	crates/atomos-sound-recorder/Cargo.toml (gstreamer)	GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111)
+package	libgstreamer-plugins-base1.0-dev	-	workspace,effect,package,measurements,bench	crates/atomos-sound-recorder/Cargo.toml (gstreamer-pbutils)	GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111)
 # What the tests of crates run or read on the machine itself.
-package	uidmap	-	tests,effect,measurements,bench	newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4)
-package	libegl-mesa0	-	tests	Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113)
-package	libgl1-mesa-dri	-	tests	Mesa's drivers, llvmpipe among them (decision 0113)
-package	libclang1-19	-	deps,tests	libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261)
-package	libclang-common-19-dev	-	tests	clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113)
-package	libasan8	-	tests	GCC's address sanitiser, which atomos-zfs's test of the buffer nvlist_pack allocates preloads, so that the free of that foreign buffer is held to the allocator (ZF-6)
-package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run under (decision 0113) and which, with its vgdb, counts what a long-running program keeps of repeated work (atomos_testkit::retained)
-package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled from (block D-3)
-package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
-package	libwayland-server0	-	tests	libwayland-server, the reference the differential test of atomos-wayland-server loads (tests/wire_refusals; the coordinator's ruling of 2026-12-27)
-package	locales	-	tests	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9); and glibc's locale sources, /usr/share/i18n/locales, which the host's localedef compiles in atomos-textdomain's tests/conventions.rs
-package	systemd	-	tests	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
-package	systemd-boot-efi	-	tests	systemd's own UEFI stub, /usr/lib/systemd/boot/efi/linuxx64.efi.stub, the PE image GNU objdump reads beside the one PE reader -- Debian's stub, a UKI made on it and that UKI signed (ci/oracles.tsv, atomos-image)
-package	nftables	-	tests	nft --check, the oracle of the rulesets atomos writes; of priority important
-package	gpgv	-	tests	gpgv, one of the two verifiers that check the archive's signature elsewhere, which atomos-engine's own check is held to beside sqv (Q-083); of priority important
-package	dbus-daemon	-	tests	the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165); the differential tests of atomos-bus ask Debian's pinned (decision 0077)
-package	dbus-bin	-	tests	dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165)
-package	strace	-	tests	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165); the test kit's waits measured with it -- strace's fault injection holding back listen(2) for atomos-testkit's accepting.rs, `strace -f` widening the race of executable.rs's builds (measurement 0170) -- and 06-eventloopsound's count of system calls (archreview-r27); and the gate's runner's tests make the kernel refuse a system call of the driver with it (`-e inject`), each failure the runner tells apart (atomos-xtask's tests/programs.rs)
-package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
-package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
-package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
-package	libglib2.0-bin	-	tests,effect,package,measurements,bench	glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask release programs` gathers (decision 0104)
-package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
-package	libgweather-4-common	-	tests	libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206)
-package	python3-jinja2	-	tests	Jinja2, the oracle of atomos-jinja's templates (decision 0030)
-package	bubblewrap	-	tests	bwrap, the container the print service is reached from at libcups's default path, as a person's development environment reaches it (decision 0249)
-package	cups-ipp-utils	-	tests	ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76), and ippeveps, libcups's reader of the printers' raster formats, the oracle of atomos-printer-raster's streams (roadmap M12.119); a test tool of the build machines alone, nothing of it in an image
-package	cups-client	-	tests	lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image
-package	linux-libc-dev	-	tests	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157), and atomos-syscall-process's tests its error numbers' names
-package	gnome-calculator	-	tests	GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106)
-package	gstreamer1.0-plugins-base	-	tests	Vorbis, Opus, Ogg's muxer, the sound's converters and playbin3, which the Sound Recorder's tests record and play with (decision 0111; its recording graph made element by element, decision 0296 point 6)
-package	gstreamer1.0-plugins-good	-	tests	FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111)
-package	gstreamer1.0-pulseaudio	-	tests	the PulseAudio protocol's source, which records on the image as on the host (decision 0111)
-package	gstreamer1.0-gtk4	-	tests	GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223)
-package	gstreamer1.0-pipewire	-	tests	PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223)
-package	dosfstools	-	tests	mkfs.fat and fsck.fat, which a test of atomos-init's FAT32 asks about a rename cut short; the oracles ask Debian's pinned (decision 0077)
-package	mtools	-	tests	mtype, with which a test of atomos-init's FAT32 reads back a rename cut short; the oracles ask Debian's pinned (decision 0077)
-package	gstreamer1.0-plugins-bad	-	tests	SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330)
-package	gstreamer1.0-libav	-	tests	FFmpeg's AAC encoder, the sound of H.264's MP4, which the Camera's tests record (decision 0330)
-package	pipewire	-	tests	PipeWire's daemon, pw-link, pw-cli, pw-record, pw-dump and pw-metadata, which the Camera's window test of the PipeWire path, the Settings' Sound tests, the settings daemon's test of the sound server, the Sound Recorder's window test of the socket-started server and atomos-pipewire's daemon tests start on a runtime directory of their own -- the Settings', the settings daemon's and the Sound Recorder's with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; atomos-pipewire's with two sockets of their own, its oracle group (pipewire, pw-dump, pw-cli, pw-metadata) reading back the registry, the permissions it set and the default a policy set (decision 0332) --; pw-config, which merges the media module's clock into PipeWire's own configuration for atomos-modules' oracle (measurement 0447); its user units are masked where the setup brings it and on every gate host (decision 0223, setting pipewire-session)
-package	qemu-utils	-	tests,readme	qemu-img, which reads back the disk images atomos writes, and makes the disks of the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh)
-package	squashfs-tools	-	tests,effect	unsquashfs and mksquashfs, the host's: atomos-image's tests/squashfs.rs reads back and writes squashfs images with them, and atomos-cli's acceptance tests (disclosure.rs, record.rs, reproducible.rs, vaulted.rs, qemu/signer.rs) read a file out of an image's root, as the effect stage's host check asks (ci/legacy.sh)
-package	btrfs-progs	-	effect	mkfs.btrfs and btrfs, the host's: atomos-cli's tests/qemu/vm_target.rs makes the filesystem a test machine mounts (through tests/acceptance/vm.rs), and the effect stage's host check asks for both, the pool a machine leaves checked with btrfs (ci/legacy.sh)
-package	xorriso	-	readme	the NoCloud seed of the Debian 13 cloud machine the README's and the slots' install run on (ci/cloud-machine.sh)
-package	efibootmgr	-	tests	efibootdump, which reads back the firmware's boot entry atomos writes beside another system (decision 0061)
+package	uidmap	-	tests,effect,measurements,bench	crates/atomos-engine/src/sandbox/subordinate.rs (newuidmap)	newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4)
+package	libegl-mesa0	-	tests	crates/atomos-graphics/src/display.rs (EGL_PLATFORM_SURFACELESS_MESA)	Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113)
+package	libgl1-mesa-dri	-	tests	crates/atomos-compositor/tests/session.rs (llvmpipe)	Mesa's drivers, llvmpipe among them (decision 0113)
+package	libclang1-19	-	deps,tests	crates/atomos-ci/src/binding/generator.rs (libclang)	libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261)
+package	libclang-common-19-dev	-	tests	crates/atomos-syscall/src/raw/bpf.rs (stddef.h)	clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113)
+package	libasan8	-	tests	crates/atomos-zfs/src/raw/mod.rs (libasan)	GCC's address sanitiser, which atomos-zfs's test of the buffer nvlist_pack allocates preloads, so that the free of that foreign buffer is held to the allocator (ZF-6)
+package	valgrind	-	tests	crates/atomos-testkit/src/retained/mod.rs	memcheck, which the graphics crate's foreign calls run under (decision 0113) and which, with its vgdb, counts what a long-running program keeps of repeated work (atomos_testkit::retained)
+package	xkb-data	-	tests	crates/atomos-compositor/src/input/layout.rs (xkb)	XKB's data, which the compositor's keymaps are compiled from (block D-3)
+package	weston	-	tests	crates/atomos-desktop-testkit/src/display.rs	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
+package	libwayland-server0	-	tests	crates/atomos-wayland/tests/wire_refusals/libwayland.rs (libwayland-server)	libwayland-server, the reference the differential test of atomos-wayland-server loads (tests/wire_refusals; the coordinator's ruling of 2026-12-27)
+package	locales	-	tests	crates/atomos-textdomain/tests/conventions.rs (localedef)	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9); and glibc's locale sources, /usr/share/i18n/locales, which the host's localedef compiles in atomos-textdomain's tests/conventions.rs
+package	systemd	-	tests	crates/atomos-modules/tests/power.rs (systemd-analyze)	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
+package	systemd-boot-efi	-	tests	crates/atomos-image/tests/pe.rs (linuxx64.efi.stub)	systemd's own UEFI stub, /usr/lib/systemd/boot/efi/linuxx64.efi.stub, the PE image GNU objdump reads beside the one PE reader -- Debian's stub, a UKI made on it and that UKI signed (ci/oracles.tsv, atomos-image)
+package	nftables	-	tests	crates/atomos-modules/tests/firewall.rs (nft)	nft --check, the oracle of the rulesets atomos writes; of priority important
+package	gpgv	-	tests	crates/atomos-engine/tests/openpgp.rs	gpgv, one of the two verifiers that check the archive's signature elsewhere, which atomos-engine's own check is held to beside sqv (Q-083); of priority important
+package	dbus-daemon	-	tests	crates/atomos-bus/tests/common/reference.rs	the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165); the differential tests of atomos-bus ask Debian's pinned (decision 0077)
+package	dbus-bin	-	tests	crates/atomos-config/data/program-behaviour.py (dbus-monitor)	dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165)
+package	strace	-	tests	crates/atomos-xtask/tests/programs.rs	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165); the test kit's waits measured with it -- strace's fault injection holding back listen(2) for atomos-testkit's accepting.rs, `strace -f` widening the race of executable.rs's builds (measurement 0170) -- and 06-eventloopsound's count of system calls (archreview-r27); and the gate's runner's tests make the kernel refuse a system call of the driver with it (`-e inject`), each failure the runner tells apart (atomos-xtask's tests/programs.rs)
+package	fonts-dejavu-core	-	tests	crates/atomos-desktop-testkit/src/display.rs (dejavu)	the one font family the UI tests' reference pictures are drawn in (decision 0104)
+package	adwaita-icon-theme	-	tests	crates/atomos-compositor/src/cursor.rs (Adwaita)	the icons the UI tests' reference pictures show (decision 0104)
+package	gettext	-	tests	crates/atomos-gettext/tests/mo.rs (msgfmt)	msgfmt, the oracle of atomos-gettext (decision 0105)
+package	libglib2.0-bin	-	tests,effect,package,measurements,bench	crates/atomos-ci/src/release/programs.rs (glib-compile-schemas)	glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask release programs` gathers (decision 0104)
+package	libxml2-utils	-	tests	crates/atomos-cli/src/testing/record/junit.rs (xmllint)	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
+package	libgweather-4-common	-	tests	crates/atomos-places/tests/oracle.rs (Locations.xml)	libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206)
+package	python3-jinja2	-	tests	crates/atomos-jinja/tests/jinja2.rs (jinja2)	Jinja2, the oracle of atomos-jinja's templates (decision 0030)
+package	bubblewrap	-	tests	crates/atomos-printd/tests/libcups.rs (bwrap)	bwrap, the container the print service is reached from at libcups's default path, as a person's development environment reaches it (decision 0249)
+package	cups-ipp-utils	-	tests	crates/atomos-printd/tests/ipptool.rs (ipptool)	ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76), and ippeveps, libcups's reader of the printers' raster formats, the oracle of atomos-printer-raster's streams (roadmap M12.119); a test tool of the build machines alone, nothing of it in an image
+package	cups-client	-	tests	crates/atomos-printd/tests/libcups.rs (lpstat)	lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image
+package	linux-libc-dev	-	tests	crates/atomos-syscall-process/src/errno.rs	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157), and atomos-syscall-process's tests its error numbers' names
+package	gnome-calculator	-	tests	crates/atomos-calculator-model/tests/oracle.rs	GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106)
+package	gstreamer1.0-plugins-base	-	tests	crates/atomos-sound-recorder/src/player/mod.rs (playbin3)	Vorbis, Opus, Ogg's muxer, the sound's converters and playbin3, which the Sound Recorder's tests record and play with (decision 0111; its recording graph made element by element, decision 0296 point 6)
+package	gstreamer1.0-plugins-good	-	tests	crates/atomos-sound-recorder-model/src/profile.rs (flacenc)	FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111)
+package	gstreamer1.0-pulseaudio	-	tests	crates/atomos-sound-recorder/src/devices.rs (pulsesrc)	the PulseAudio protocol's source, which records on the image as on the host (decision 0111)
+package	gstreamer1.0-gtk4	-	tests	crates/atomos-camera/src/pipeline/mod.rs (gtk4paintablesink)	GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223)
+package	gstreamer1.0-pipewire	-	tests	crates/atomos-camera/tests/held_frame.rs (pipewiresrc)	PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223)
+package	dosfstools	-	tests	crates/atomos-fat/tests/edit.rs (mkfs.fat)	mkfs.fat and fsck.fat, which a test of atomos-init's FAT32 asks about a rename cut short; the oracles ask Debian's pinned (decision 0077)
+package	mtools	-	tests	crates/atomos-fat/tests/edit.rs (mtype)	mtype, with which a test of atomos-init's FAT32 reads back a rename cut short; the oracles ask Debian's pinned (decision 0077)
+package	gstreamer1.0-plugins-bad	-	tests	crates/atomos-camera/tests/window/capture.rs (av1parse)	SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330)
+package	gstreamer1.0-libav	-	tests	crates/atomos-encoding/src/encoder.rs (avenc_aac)	FFmpeg's AAC encoder, the sound of H.264's MP4, which the Camera's tests record (decision 0330)
+package	pipewire	-	tests	crates/atomos-pipewire/tests/daemon.rs (pw-dump)	PipeWire's daemon, pw-link, pw-cli, pw-record, pw-dump and pw-metadata, which the Camera's window test of the PipeWire path, the Settings' Sound tests, the settings daemon's test of the sound server, the Sound Recorder's window test of the socket-started server and atomos-pipewire's daemon tests start on a runtime directory of their own -- the Settings', the settings daemon's and the Sound Recorder's with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; atomos-pipewire's with two sockets of their own, its oracle group (pipewire, pw-dump, pw-cli, pw-metadata) reading back the registry, the permissions it set and the default a policy set (decision 0332) --; pw-config, which merges the media module's clock into PipeWire's own configuration for atomos-modules' oracle (measurement 0447); its user units are masked where the setup brings it and on every gate host (decision 0223, setting pipewire-session)
+package	qemu-utils	-	tests,readme	crates/atomos-cli/tests/acceptance/vaulted.rs (qemu-img)	qemu-img, which reads back the disk images atomos writes, and makes the disks of the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh)
+package	squashfs-tools	-	tests,effect	crates/atomos-image/tests/squashfs.rs (unsquashfs)	unsquashfs and mksquashfs, the host's: atomos-image's tests/squashfs.rs reads back and writes squashfs images with them, and atomos-cli's acceptance tests (disclosure.rs, record.rs, reproducible.rs, vaulted.rs, qemu/signer.rs) read a file out of an image's root, as the effect stage's host check asks (ci/legacy.sh)
+package	btrfs-progs	-	effect	crates/atomos-cli/tests/qemu/vm_target.rs (mkfs.btrfs)	mkfs.btrfs and btrfs, the host's: atomos-cli's tests/qemu/vm_target.rs makes the filesystem a test machine mounts (through tests/acceptance/vm.rs), and the effect stage's host check asks for both, the pool a machine leaves checked with btrfs (ci/legacy.sh)
+package	xorriso	-	readme	ci/cloud-machine.sh	the NoCloud seed of the Debian 13 cloud machine the README's and the slots' install run on (ci/cloud-machine.sh)
+package	efibootmgr	-	tests	crates/atomos-image/src/load_option.rs (efibootdump)	efibootdump, which reads back the firmware's boot entry atomos writes beside another system (decision 0061)
 # The tools of measurements done by hand, which no stage runs: installed
 # with every row, asked for by no preflight.
-package	iperf3	-	by-hand	the network's throughput, which measurements 0043, 0045 and 0097 take through the firewall and the flowtable
-package	conntrack	-	by-hand	the kernel's connection table, which measurements 0043, 0051 and 0097 read under floods
-package	linux-perf	-	by-hand	perf, whose record measurement 0123 reads where a test spends its processor (with the setting perf-events)
-package	hyperfine	-	by-hand	the wall times of the Settings' sound client measurement 0172 takes
-package	sbsigntool	-	tests	sbverify, which checks a UKI atomos signs for Secure Boot as firmware checks it (Q-137)
-package	openssh-client	-	effect,readme	ssh and ssh-keygen: the acceptance tests' connection to a machine under test, the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh, ci/cloud-machine.sh), and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
-package	ssh-audit	-	tests	the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182)
-package	bind9-utils	-	tests	dnssec-verify, BIND's own check of the zone the prober serves, signed for the run (Q-151)
-package	bind9-dnsutils	-	tests	dig, delv and nsupdate, the resolver's oracles and BIND's update client, which atomos-dyndns's signed updates and the prober's zone server are held to (decision 0038, Q-135)
-package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
-package	python3-virt-firmware	-	tests,effect	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3)
-package	nmap	-	tests	the prober's own nmap, whose arguments atomos-testd's oracle holds to what answers on a machine
-package	ethtool	-	mechanism,flakes	ethtool, what a virtual card's features are held to as atomos-network-manager reads them through ethtool's netlink family
-package	python3-mpmath	-	mechanism,flakes	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
-package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
-package	ovmf	-	tests,effect,measurements,readme,bench	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
-package	chromium	-	docbuild	the browser the manual's width, colours and diagrams are checked in (Q-503); the kiosk module's oracle asks Debian's pinned (decision 0077)
-package	swtpm	-	tests,effect,measurements,readme,bench	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
-package	swtpm-tools	-	tests,effect,measurements,readme,bench	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
-package	tpm2-tools	-	effect,mechanism,flakes	what an acceptance test seeds a machine's TPM with before the machine first starts, and what atomos-tpm's and atomos-device-signer's oracles ask a TPM of; the pinned groups ask Debian's pinned (decision 0077)
-package	openssl	-	tests,bench	OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
-package	socat	-	tests,effect,measurements	the relay of a machine's connection to the test's update server (decision 0067)
-package	busybox-static	-	tests	the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it
-package	publicsuffix	-	tests	the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137)
-package	acl	-	tests,effect,measurements,bench	setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh
-package	qemu-system-x86	-	effect,measurements,readme,bench	the hypervisor every acceptance test starts its machines on (section 15.9)
-package	dbus-user-session	-	effect,measurements	the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups)
+package	iperf3	-	by-hand	docs/measurements/0043-firewall.md	the network's throughput, which measurements 0043, 0045 and 0097 take through the firewall and the flowtable
+package	conntrack	-	by-hand	docs/measurements/0353-web-traffic-at-the-ingress.md	the kernel's connection table, which measurements 0043, 0051 and 0097 read under floods
+package	linux-perf	-	by-hand	docs/measurements/0123-a-close-is-not-the-moment-and-a-timeout-is-the-program-s.md (perf)	perf, whose record measurement 0123 reads where a test spends its processor (with the setting perf-events)
+package	hyperfine	-	by-hand	docs/measurements/0172-the-settings-sound-client.md	the wall times of the Settings' sound client measurement 0172 takes
+package	sbsigntool	-	tests	crates/atomos-engine/tests/secure_boot.rs (sbverify)	sbverify, which checks a UKI atomos signs for Secure Boot as firmware checks it (Q-137)
+package	openssh-client	-	effect,readme	crates/atomos-cli/tests/acceptance/login.rs (ssh-keygen)	ssh and ssh-keygen: the acceptance tests' connection to a machine under test, the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh, ci/cloud-machine.sh), and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
+package	ssh-audit	-	tests	crates/atomos-testd/src/ssh.rs	the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182)
+package	bind9-utils	-	tests	crates/atomos-engine/src/world.rs (dnssec-verify)	dnssec-verify, BIND's own check of the zone the prober serves, signed for the run (Q-151)
+package	bind9-dnsutils	-	tests	crates/atomos-testd/src/dns.rs (delv)	dig, delv and nsupdate, the resolver's oracles and BIND's update client, which atomos-dyndns's signed updates and the prober's zone server are held to (decision 0038, Q-135)
+package	wireguard-tools	-	tests	crates/atomos-modules/tests/wireguard.rs (wg)	wg, the WireGuard oracles' peer
+package	python3-virt-firmware	-	tests,effect	crates/atomos-testkit/tests/qemu/pcr7.rs	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3)
+package	nmap	-	tests	crates/atomos-testd/src/probe/ports.rs	the prober's own nmap, whose arguments atomos-testd's oracle holds to what answers on a machine
+package	ethtool	-	mechanism,flakes	crates/atomos-network-manager/tests/families.rs	ethtool, what a virtual card's features are held to as atomos-network-manager reads them through ethtool's netlink family
+package	python3-mpmath	-	mechanism,flakes	crates/atomos-multiprecision/tests/fixtures/rounding/make-fixtures.py (mpmath)	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
+package	protobuf-compiler	-	tests	crates/atomos-node/tests/protoc.rs (protoc)	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
+package	ovmf	-	tests,effect,measurements,readme,bench	crates/atomos-qemu/src/lib.rs (OVMF)	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
+package	chromium	-	docbuild	ci/manual-layout.py	the browser the manual's width, colours and diagrams are checked in (Q-503); the kiosk module's oracle asks Debian's pinned (decision 0077)
+package	swtpm	-	tests,effect,measurements,readme,bench	crates/atomos-qemu/src/tpm.rs	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
+package	swtpm-tools	-	tests,effect,measurements,readme,bench	crates/atomos-qemu/src/tpm.rs (swtpm_setup)	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
+package	tpm2-tools	-	effect,mechanism,flakes	crates/atomos-cli/src/testing/qemu/tests.rs (tpm2_getcap)	what an acceptance test seeds a machine's TPM with before the machine first starts, and what atomos-tpm's and atomos-device-signer's oracles ask a TPM of; the pinned groups ask Debian's pinned (decision 0077)
+package	openssl	-	tests,bench	crates/atomos-ci/src/release/sign.rs	OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
+package	busybox-static	-	tests	crates/atomos-engine/tests/sandbox.rs (busybox)	the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it
+package	publicsuffix	-	tests	crates/atomos-publicsuffix/src/lib.rs	the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137)
+package	acl	-	tests,effect,measurements,bench	ci/host-setup.sh (setfacl)	setfacl, which gives the person udmabuf in ci/host-setup.sh
+package	qemu-system-x86	-	effect,measurements,readme,bench	crates/atomos-qemu/src/machine/mod.rs (qemu-system-x86_64)	the hypervisor every acceptance test starts its machines on (section 15.9)
+package	dbus-user-session	-	effect,measurements	ci/legacy.sh (XDG_RUNTIME_DIR/bus)	the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups)
 # What a stage of its own needs.
-package	clang-19	-	deps,tests	clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it
-package	clang-tools-19	-	deps	c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261)
-package	graphviz	-	docbuild,coverage,effect,package,measurements,bench	dot, which draws the manual's diagrams, in docbuild and in the manual `cargo xtask release programs` builds beside the programs, which the package carries (decision 0087)
-package	util-linux	-	replay,tests,contract	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180), under whose memory-lock limit of nought atomos-syscall-process's and atomos-secret's tests run a program that is refused secret memory by name, and under whose limit of 64 KiB atomos-cli's tests/validate.rs runs a build that is refused before its first step; unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and unshare, which also starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained)
-package	e2fsprogs	-	tests	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
-package	iproute2	-	tests,contract	ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144), and the addresses and links of the network oracles' namespaces
-package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
-package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
-package	xz-utils	-	package	xz, which ci/package-check.sh reads the package's members with (decision 0069)
-package	diffoscope-minimal	-	package	diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release compare --evidence` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
-package	llvm	-	sanitizers	llvm-symbolizer, which both sanitizers' runtimes start to name a report's frames: without it a frame is a module and an offset, no function, and the planted breakers go unseen (measurement 0390)
-cargo	cargo-deny	0.20.2	deps,tests	licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it
-cargo	cargo-audit	0.22.2	deps	known vulnerabilities (CONTRIBUTING section 4)
-cargo	cargo-machete	0.9.2	deps	unused dependencies (CONTRIBUTING section 4)
-cargo	cargo-llvm-cov	0.9.1	coverage	every line's coverage (CONTRIBUTING section 7)
-cargo	bindgen-cli	0.73.2	deps,tests	bindgen, the version roadmap M4.94 pins: it generates the C libraries' bindings, atomos-openssl's and atomos-pam's, again in the deps stage, each held to the committed one byte for byte (decision 0261), and atomos-graphics' declarations of libgbm are held to it, generated from gbm.h in its test (decision 0113)
-cargo	cargo-afl	0.18.2	fuzz	the fuzz targets, built with AFL's instrumentation (decision 0059)
-cargo	cargo-mutants	27.1.0	mutation	the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059)
-cargo	cargo-deb	3.8.0	package	the release's Debian package (decision 0069)
-program	vale	3.31.0	docs,docbuild	the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package
-device	/dev/kvm	-	effect,measurements,readme,bench	every acceptance test's machines run under KVM (section 15.9)
-device	/dev/vhost-net	-	effect,measurements,bench	the virtual 10 GbE links between test machines are fast only with vhost-net
-device	/dev/udmabuf	-	tests	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)
-setting	subordinate-ids	-	tests,effect,measurements,bench	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)
-setting	dirty-ceiling	-	effect,measurements,bench	the data waiting to be written back bounded in bytes, vm.dirty_bytes 4 GiB and vm.dirty_background_bytes 1 GiB, where the kernel's default share of the free memory falls to nought as a tier's guests fill the host and holds every writer; the room for guests keeps the ceiling free (measurement 0501)
-setting	perf-events	-	by-hand	perf may profile the person's own processes, the kernel's own default, which Debian's 3 forbids: measurement 0123's perf record
-setting	pipewire-session	-	tests	on a gate host (ci/host-setup.sh --slots, its group lanes), PipeWire's session units masked wherever they are installed, so that no test leans on a session daemon -- the Camera's, the Settings' and the Sound Recorder's tests start their own (decisions 0223 and 0241) -- and a gate's verdict never depends on which host drew it (archreview-r27, R27-10)
-target	x86_64-unknown-linux-gnuasan	-	sanitizers	the standard library built with AddressSanitizer, distributed with the pinned stable release and built for with no unstable flag (measurement 0182; Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage
-target	x86_64-unknown-linux-gnutsan	-	sanitizers	the standard library built with ThreadSanitizer, distributed with the pinned stable release beside AddressSanitizer's (Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage
-memory	guests	-	effect,measurements,bench	the biggest single guest a tier boots, the Management Plane's machine of 16 GiB and its QEMU's own (Q-513), beside what the host keeps: data waiting to be written, 4 GiB with the setting dirty-ceiling; what the kernel holds and keeps free, 16 to 20 GiB on an idle build VM and 23 GiB after its build; and the build's working set, 20 GiB -- 63 GiB on a build VM after its build, which the preflight reckons from the machine's own kernel as it starts, and names both figures where the machine has less (measurement 0501)
+package	clang-19	-	deps,tests	crates/atomos-syscall/src/raw/bpf.rs	clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it
+package	clang-tools-19	-	deps	crates/atomos-ci/src/binding/generator.rs (c-index-test)	c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261)
+package	graphviz	-	docbuild,coverage,effect,package,measurements,bench	ci/manual-diagrams.sh (dot)	dot, which draws the manual's diagrams, in docbuild and in the manual `cargo xtask release programs` builds beside the programs, which the package carries (decision 0087)
+package	util-linux	-	replay,tests,contract	crates/atomos-ci/src/replay.rs (prlimit)	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180), under whose memory-lock limit of nought atomos-syscall-process's and atomos-secret's tests run a program that is refused secret memory by name, and under whose limit of 64 KiB atomos-cli's tests/validate.rs runs a build that is refused before its first step; unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and unshare, which also starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained)
+package	e2fsprogs	-	tests	crates/atomos-ci/src/shares.rs (debugfs)	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
+package	iproute2	-	tests,contract	crates/atomos-ci/src/programs/network.rs (ip)	ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144), and the addresses and links of the network oracles' namespaces
+package	dpkg-dev	-	package	ci/release-package.sh (dpkg-shlibdeps)	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
+package	mmdebstrap	-	package	ci/package-check.sh	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
+package	xz-utils	-	package	ci/package-check.sh (xz)	xz, which ci/package-check.sh reads the package's members with (decision 0069)
+package	diffoscope-minimal	-	package	crates/atomos-ci/src/release/evidence.rs (diffoscope)	diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release compare --evidence` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
+package	llvm	-	sanitizers	crates/atomos-ci/src/sanitizers/mod.rs (llvm-symbolizer)	llvm-symbolizer, which both sanitizers' runtimes start to name a report's frames: without it a frame is a module and an offset, no function, and the planted breakers go unseen (measurement 0390)
+cargo	cargo-deny	0.20.2	deps,tests	crates/atomos-ci/src/deps/mod.rs (deny)	licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it
+cargo	cargo-audit	0.22.2	deps	crates/atomos-ci/src/deps/mod.rs (audit)	known vulnerabilities (CONTRIBUTING section 4)
+cargo	cargo-machete	0.9.2	deps	crates/atomos-ci/src/deps/mod.rs (machete)	unused dependencies (CONTRIBUTING section 4)
+cargo	cargo-llvm-cov	0.9.1	coverage	ci/legacy.sh (llvm-cov)	every line's coverage (CONTRIBUTING section 7)
+cargo	bindgen-cli	0.73.2	deps,tests	crates/atomos-graphics/tests/libgbm_header.rs (bindgen)	bindgen, the version roadmap M4.94 pins: it generates the C libraries' bindings, atomos-openssl's and atomos-pam's, again in the deps stage, each held to the committed one byte for byte (decision 0261), and atomos-graphics' declarations of libgbm are held to it, generated from gbm.h in its test (decision 0113)
+cargo	cargo-afl	0.18.2	fuzz	crates/atomos-ci/src/continuous/programs.rs (afl)	the fuzz targets, built with AFL's instrumentation (decision 0059)
+cargo	cargo-mutants	27.1.0	mutation	ci/legacy.sh (mutants)	the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059)
+cargo	cargo-deb	3.8.0	package	ci/release-package.sh (deb)	the release's Debian package (decision 0069)
+program	vale	3.31.0	docs,docbuild	crates/atomos-ci/src/style.rs	the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package
+device	/dev/kvm	-	effect,measurements,readme,bench	crates/atomos-engine/src/host.rs (kvm)	every acceptance test's machines run under KVM (section 15.9)
+device	/dev/udmabuf	-	tests	crates/atomos-compositor/tests/dmabuf.rs	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)
+setting	subordinate-ids	-	tests,effect,measurements,bench	crates/atomos-ci/src/tools/mod.rs	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)
+setting	dirty-ceiling	-	effect,measurements,bench	crates/atomos-ci/src/tools/mod.rs	the data waiting to be written back bounded in bytes, vm.dirty_bytes 4 GiB and vm.dirty_background_bytes 1 GiB, where the kernel's default share of the free memory falls to nought as a tier's guests fill the host and holds every writer; the room for guests keeps the ceiling free (measurement 0501)
+setting	perf-events	-	by-hand	docs/measurements/0123-a-close-is-not-the-moment-and-a-timeout-is-the-program-s.md (perf)	perf may profile the person's own processes, the kernel's own default, which Debian's 3 forbids: measurement 0123's perf record
+setting	pipewire-session	-	tests	crates/atomos-ci/src/tools/mod.rs	on a gate host (ci/host-setup.sh --slots, its group lanes), PipeWire's session units masked wherever they are installed, so that no test leans on a session daemon -- the Camera's, the Settings' and the Sound Recorder's tests start their own (decisions 0223 and 0241) -- and a gate's verdict never depends on which host drew it (archreview-r27, R27-10)
+target	x86_64-unknown-linux-gnuasan	-	sanitizers	crates/atomos-ci/src/sanitizers/selection.rs	the standard library built with AddressSanitizer, distributed with the pinned stable release and built for with no unstable flag (measurement 0182; Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage
+target	x86_64-unknown-linux-gnutsan	-	sanitizers	crates/atomos-ci/src/sanitizers/selection.rs	the standard library built with ThreadSanitizer, distributed with the pinned stable release beside AddressSanitizer's (Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage
+memory	guests	-	effect,measurements,bench	crates/atomos-ci/src/tools/mod.rs	the biggest single guest a tier boots, the Management Plane's machine of 16 GiB and its QEMU's own (Q-513), beside what the host keeps: data waiting to be written, 4 GiB with the setting dirty-ceiling; what the kernel holds and keeps free, 16 to 20 GiB on an idle build VM and 23 GiB after its build; and the build's working set, 20 GiB -- 63 GiB on a build VM after its build, which the preflight reckons from the machine's own kernel as it starts, and names both figures where the machine has less (measurement 0501)

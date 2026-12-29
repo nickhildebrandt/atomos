@@ -7,3 +7,4 @@
 # Exceptions: each row admits a file longer than rule 10 allows.
 # kind: exceptions
 # columns:	path	why
+# subjects:	path: path

@@ -119,7 +119,8 @@
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
 //!   ...` -- the router's finds brought back ([`crate::continuous`]), with
-//!   its own exit codes;
+//!   its own exit codes; `continuous strike` -- the survivors of code that
+//!   is gone struck from their table;
 //! - `cargo xtask bench --before <checkout> --candidate <checkout> --into
 //!   <directory> ...` -- atomos's builds and tests measured, two versions
 //!   in turn ([`crate::bench`]), with the CI's exit codes;
@@ -459,6 +460,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
     \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
     \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
+    \x20 continuous strike\n\
+    \x20                    the survivors of code that is gone struck from\n\
+    \x20                    ci/mutants-survived.tsv by the import's own rule, with no results\n\
     \x20 continuous watch <repository> <revision>\n\
     \x20                    each of the router's jobs' last good run from the table at the\n\
     \x20                    commit, one older than a day warned of (0 none warned of, 4 one or more)\n\

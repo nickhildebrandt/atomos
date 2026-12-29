@@ -16,6 +16,11 @@
 //!   0 nothing new was found, 4 something was -- each find said as an
 //!   error, as loudly as a red test -- 1 the import failed, 3 a usage
 //!   error;
+//! - `cargo xtask continuous strike` -- the survivors' rows of code that
+//!   is gone struck from `ci/mutants-survived.tsv` by the import's own
+//!   rule, with no results: what the commit that takes code away runs, so
+//!   that the lists' rule C-LISTS-3 finds no row of it; 0 written, 1 the
+//!   checkout or the table could not be read or written, 3 a usage error;
 //! - `cargo xtask continuous record <results> <target> <revision>
 //!   completed|failed` -- a campaign that ended, recorded in the results'
 //!   `fuzzing.tsv` ([`campaigns`]): what the fuzzing job's state is read
@@ -103,6 +108,8 @@ pub fn is_input_name(name: &str) -> bool {
 pub enum Command {
     /// The results directory imported into the checkout.
     Import(PathBuf),
+    /// The survivors of code that is gone struck from the checkout's table.
+    Strike,
     /// A campaign recorded in the results directory.
     Record {
         /// The results directory.
@@ -123,7 +130,7 @@ pub enum Command {
 pub enum Misused {
     /// Words of no command.
     #[error(
-        "continuous takes `import <results>`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
+        "continuous takes `import <results>`, `strike`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
     )]
     Words(String),
     /// A target that is no target's name.
@@ -143,6 +150,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["import", results] => Ok(Command::Import(PathBuf::from(results))),
+        ["strike"] => Ok(Command::Strike),
         ["record", results, target, revision, ended] => {
             let ended = match *ended {
                 "completed" => Ended::Completed,
@@ -242,6 +250,10 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
                 let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
                 imported(&root, &results, &cargo, output)
             }),
+        Command::Strike => std::env::current_dir()
+            .map_err(Failure::Here)
+            .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
+            .and_then(|root| struck(&root, output)),
         Command::Record {
             results,
             target,
@@ -334,6 +346,28 @@ fn checked_out(root: &Path) -> Result<(String, Vec<Landed>), Failure> {
     Ok((head, line))
 }
 
+/// The survivors' table of the checkout at `root` with its rows of code
+/// that is gone struck ([`import::strike`]), each file's said.
+///
+/// # Errors
+///
+/// The checkout's files or its table could not be read, or the table
+/// written.
+pub fn struck(root: &Path, output: &Output) -> Result<ExitCode, Failure> {
+    let repository = Repository::read(root, String::new(), &std::collections::BTreeSet::new())?;
+    let (rows, said) = import::strike(&repository);
+    import::write_survivors(root, &rows)?;
+    for line in &said {
+        output.note(line);
+    }
+    output.note(&format!(
+        "struck: {} survivor row(s) of code that is gone, {} left",
+        repository.survivors.len() - rows.len(),
+        rows.len()
+    ));
+    Ok(ExitCode::SUCCESS)
+}
+
 /// The import of `results` into the checkout at `root`, judged by its
 /// targets built with `cargo`.
 ///
@@ -418,15 +452,15 @@ mod tests {
 
     use super::{
         Command, FOUND, Failure, Misused, checked_out, imported, is_input_name, is_name,
-        is_revision, read_command, recorded,
+        is_revision, read_command, recorded, struck,
     };
     use crate::continuous::campaigns::{self, Campaign, Ended};
     use crate::continuous::tables::Second;
     use crate::process::Program;
 
     /// A list of the host's tools every machine has: `/dev/null`.
-    const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
-                         device\t/dev/null\t-\tall\tthe tests' one need\n";
+    const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+                         device\t/dev/null\t-\tall\tci/host-setup.sh\tthe tests' one need\n";
 
     /// A cargo that builds the one target `edit` as AFL's program: one
     /// that crashes on an input that says `crash`.
@@ -560,6 +594,11 @@ esac
         assert_eq!(
             read_command(&words("import")),
             Err(Misused::Words("import".to_owned()))
+        );
+        assert_eq!(read_command(&words("strike")), Ok(Command::Strike));
+        assert_eq!(
+            read_command(&words("strike /r")),
+            Err(Misused::Words("strike /r".to_owned()))
         );
         assert_eq!(
             read_command(&words("watch /r develop")),
@@ -773,5 +812,56 @@ esac
         );
         let second = imported(&root, &results, cargo.as_os_str(), &output).expect("imported");
         assert_eq!(status(second), status(ExitCode::SUCCESS));
+    }
+
+    /// Verifies: REQ-CI-6185. Technique: scenario on a checkout. Oracle:
+    /// the import's own rule in the table's header -- a survivor of a file
+    /// the checkout no longer has, or of a function its file no longer
+    /// names, is code that is gone. `strike` writes the table without those
+    /// rows and says each file's once, the rest of the table as it was; a
+    /// table out of its form is the import's error.
+    #[test]
+    fn strike_takes_the_survivors_of_code_that_is_gone_off_the_table() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let (output, kept) = Output::kept(false);
+        put(root, "fuzz/targets/edit.rs", "");
+        put(root, "fuzz/corpus/edit/a", "seed");
+        put(root, "crates/a/src/lib.rs", "fn kept() {}\n");
+        put(
+            root,
+            "ci/mutants-survived.tsv",
+            "crates/a/src/lib.rs\tdelete ! in kept\n",
+        );
+        let failure = struck(root, &output).expect_err("a table out of its form");
+        assert!(matches!(failure, Failure::Import(_)), "{}", said(&failure));
+        let header = super::tables::survivors::HEADER;
+        let kept_row =
+            "crates/a/src/lib.rs\treplace < with <= in kept\t1\t1:1\t2026-12-09\td3e45266\n";
+        put(
+            root,
+            "ci/mutants-survived.tsv",
+            &format!(
+                "{header}crates/a/src/lib.rs\treplace < with <= in gone\t1\t2:1\t2026-12-09\t\
+                 d3e45266\n{kept_row}crates/b/src/lib.rs\tdelete ! in f\t2\t1:1 2:1\t2026-12-09\t\
+                 d3e45266\n"
+            ),
+        );
+        let exit = struck(root, &output).expect("struck");
+        assert_eq!(format!("{exit:?}"), format!("{:?}", ExitCode::SUCCESS));
+        assert_eq!(
+            std::fs::read_to_string(root.join("ci/mutants-survived.tsv")).expect("written"),
+            format!("{header}{kept_row}")
+        );
+        let said = kept.status();
+        for line in [
+            "crates/a/src/lib.rs: 1 survivor(s) of code that is gone, no row: the file no longer \
+             names the function it was made in",
+            "crates/b/src/lib.rs: 1 survivor(s) of code that is gone, no row: the checkout no \
+             longer has the file",
+            "struck: 2 survivor row(s) of code that is gone, 1 left",
+        ] {
+            assert!(said.contains(line), "{line} in {said}");
+        }
     }
 }
