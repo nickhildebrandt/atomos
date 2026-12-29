@@ -2,10 +2,15 @@
 
 //! The commit-msg hook commits a tree whose product crates do not build
 //! (decisions 0059 and 0200): the tree the index holds, laid out apart,
-//! atomos-syscall, atomos-journal and atomos-cryptography broken in it, and
+//! atomos-syscall, atomos-journal and atomos-engine broken in it, and
 //! committed through the hook, which builds the driver from that very tree.
 //! The driver links none of the three, so the commit is made -- where it
-//! linked one, its build would fail and the hook with it.
+//! linked one, its build would fail and the hook with it. The one crate of
+//! the product it links, atomos-cryptography, and what that links, are no
+//! longer among them: the driver takes its SHA-256 there (the owner's
+//! ruling of 2026-12-27, decision 0200's amendment of 2026-12-29), so a
+//! tree whose cryptography does not build is not committed through the
+//! hook.
 //!
 //! The tree's build is kept under the tests' own target directory, so that
 //! a run after the first builds only what changed.
@@ -24,7 +29,7 @@ const WORKSPACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml")
 const BROKEN: [&str; 3] = [
     "crates/atomos-syscall/src/lib.rs",
     "crates/atomos-journal/src/lib.rs",
-    "crates/atomos-cryptography/src/lib.rs",
+    "crates/atomos-engine/src/lib.rs",
 ];
 
 /// What breaks a crate: a compile error at its root.

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The CRCs atomos's own code computes (§5d rule 28): one CRC-32 and one
-//! CRC-16; and its one FNV-1a.
+//! atomos's non-cryptographic checksums and hashes, each computed once
+//! (§5d rule 28): the CRCs its own code computes, one CRC-32 and one
+//! CRC-16; and its one FNV-1a. A checksum or a hash here finds a change,
+//! never an attacker: what must withstand one is a SHA-256
+//! (`atomos-cryptography`).
 //!
 //! A cyclic redundancy check divides the bytes, as a polynomial over the
 //! field of two elements, by a generator and keeps the remainder. Two
@@ -37,15 +40,16 @@
 //!
 //! ```
 //! // The check value of each catalogue: the CRC of the nine ASCII digits.
-//! assert_eq!(atomos_crc::IEEE.checksum(b"123456789"), 0xCBF4_3926);
-//! assert_eq!(atomos_crc::ITU_T.checksum(b"123456789"), 0x31C3);
+//! assert_eq!(atomos_checksum::IEEE.checksum(b"123456789"), 0xCBF4_3926);
+//! assert_eq!(atomos_checksum::ITU_T.checksum(b"123456789"), 0x31C3);
 //! ```
 //!
 //! **FNV-1a** ([`fnv`]), the workspace's one non-cryptographic hash beside
 //! the CRCs (roadmap M0.296): what a cache epoch is made of, and what a
-//! cache root's file, a USB device's mark and a QEMU test's directory are
-//! named by. A leaf on nothing, so that a service of the product names a
-//! thing by it without linking a reader of Cargo's files.
+//! cache root's file, a USB device's mark, a QEMU test's directory, the
+//! seed of the search for unsteady tests and the synthetic project's
+//! fingerprint are named by. A leaf on nothing, so that a service of the
+//! product names a thing by it without linking a reader of Cargo's files.
 
 #![forbid(unsafe_code)]
 
