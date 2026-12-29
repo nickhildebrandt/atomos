@@ -1134,23 +1134,42 @@ fn signed_by(
         .map(crate::facility::Recipes::signed_by)
 }
 
-/// Where the result of a step of `module` under `key` is kept, if anywhere:
-/// past the packages, under the archive's state as well; for a step that
-/// signs what it installs, under the key that signed it too -- a result
-/// signed with one key is never served to a build with another.
-fn stored_at(
-    cache: &Cache,
-    key: &crate::keys::Key,
+/// What the result of a step is kept under besides its key, from one step
+/// of a plan to the next.
+#[derive(Default)]
+struct Beyond {
+    /// From the first step that installs packages on, a result depends on
+    /// the archive as well as on its key: everything after it is built on
+    /// whatever that step installed (Q-082).
     past_packages: bool,
-    module: &dyn atomos_modulekit::module::Module,
-    supplies: Option<&Supplies<'_>>,
-) -> Option<crate::keys::Key> {
-    cache
-        .stored_under(key, past_packages)
-        .map(|stored| match signed_by(module, supplies) {
-            Some(signer) => stored.beyond(&signer),
-            None => stored,
-        })
+    /// The db key that signed what a step installed, from the first step
+    /// that signs on: a result signed with one key, and every result made
+    /// on a tree that holds what it signed, is never served to a build with
+    /// another. The chain of keys is the plan's, which no signer is part
+    /// of: without the signer from there on, a later step's result made
+    /// over one key's signatures was served to a build of the other's.
+    signed: Option<[u8; 32]>,
+}
+
+impl Beyond {
+    /// Where the result of `planned`, a step of `module`, is kept, if
+    /// anywhere, with what it is kept under besides its key taken up to it.
+    fn stored(
+        &mut self,
+        cache: &Cache,
+        planned: &Planned,
+        module: &dyn atomos_modulekit::module::Module,
+        supplies: Option<&Supplies<'_>>,
+    ) -> Option<crate::keys::Key> {
+        self.past_packages |= planned.installs;
+        self.signed = self.signed.or_else(|| signed_by(module, supplies));
+        cache
+            .stored_under(&planned.key, self.past_packages)
+            .map(|stored| match &self.signed {
+                Some(key) => stored.beyond(key),
+                None => stored,
+            })
+    }
 }
 
 /// The first step of `plan` that will run rather than come from `cache`,
@@ -1164,15 +1183,15 @@ pub fn first_to_run(
     cache: &Cache,
     supplies: Option<&Supplies<'_>>,
 ) -> usize {
-    let mut past_packages = false;
+    let mut beyond = Beyond::default();
     plan.steps
         .iter()
         .position(|planned| {
-            past_packages |= planned.installs;
             let Some(implementation) = registry.get(planned.module) else {
                 return true;
             };
-            !stored_at(cache, &planned.key, past_packages, implementation, supplies)
+            !beyond
+                .stored(cache, planned, implementation, supplies)
                 .is_some_and(|stored| cache.holds(&stored))
         })
         .unwrap_or(plan.steps.len())
@@ -1252,10 +1271,8 @@ pub fn watched(
     // changes start here.
     image.take_changes();
 
-    // From the first step that installs packages on, a result depends on the
-    // archive as well as on its key: everything after it is built on whatever
-    // that step installed (Q-082).
-    let mut past_packages = false;
+    // What a result is kept under besides its key.
+    let mut beyond = Beyond::default();
     // Whether a step that installs packages has run rather than come from the
     // cache -- its result was gone, or could not be kept. From then on nothing
     // comes from the cache: a result is what a step changed on the tree it ran
@@ -1275,7 +1292,6 @@ pub fn watched(
             installs,
         } = planned;
         let module = *module;
-        past_packages |= *installs;
 
         let Some(implementation) = registry.get(module) else {
             return Err(Error::Unknown {
@@ -1284,7 +1300,7 @@ pub fn watched(
                 module,
             });
         };
-        let stored = stored_at(cache, key, past_packages, implementation, supplies);
+        let stored = beyond.stored(cache, planned, implementation, supplies);
 
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
