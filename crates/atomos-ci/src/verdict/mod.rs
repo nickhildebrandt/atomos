@@ -398,13 +398,6 @@ impl Verdict {
     }
 }
 
-/// The day now, UTC, by the system's clock: the day jiff's calendar says
-/// it falls on (decision 0107), every rule's and verdict's today.
-#[must_use]
-pub fn today() -> Day {
-    Day::from(crate::toolchain::today())
-}
-
 /// A test job's outcome, `ended` as its program ended, once its tests are
 /// judged: failed by quarantined tests alone, its log having `found` them,
 /// or passed -- whole, or but for an allowed skip -- its log having found
