@@ -409,8 +409,9 @@ fn licence(name: &str, resolved: Option<&Resolved>, licences: &Licences) -> Stri
 
 /// The page of the dependency tables, `docs/dependencies.md`, as the
 /// locks, the manifests and the judgements of `tree` and `licences` write
-/// it: what `cargo xtask generate dependencies` writes, and what stage 2
-/// holds the page to. A dependency without a judgement is written as not
+/// it: what `cargo xtask generate dependencies` writes, and what the
+/// `deps` stage in stage 1 and the generator's check in stage 2 hold the
+/// page to. A dependency without a judgement is written as not
 /// judged.
 ///
 /// # Errors
