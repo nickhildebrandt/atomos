@@ -20,9 +20,9 @@
 //! itself again inside a network namespace, as `serve-dhcp` and `listen`; to
 //! be the world's resolvers, over UDP, TCP and TLS, as `serve-dns` ([`dns`]);
 //! and to be the provider the machine keeps its domain with, as
-//! `serve-update` and, behind socat's TLS, `serve-provider` ([`provider`]); and to be the server of a page the
-//! project's tests ask the machine for, behind socat's TLS again, as
-//! `serve-page` ([`page`]). To be the scanners of a person's network, it
+//! `serve-update` and `serve-provider`, over TLS it holds itself
+//! ([`provider`]); and to be the server of a page the project's tests ask
+//! the machine for, over its HTTPS again, as `serve-page` ([`page`]). To be the scanners of a person's network, it
 //! stands them up behind the machine, published by multicast DNS, as
 //! `serve-scanners`, and asks the machine's scan service about them as an
 //! app does, as `ask-scanner` ([`scanners`]). On a machine that joins a WLAN it stands
@@ -298,14 +298,14 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("listen") => listening(rest),
         Some("serve-dns") => answering(rest),
         Some("serve-update") => updating(rest),
-        Some("serve-provider") => {
-            let answered = provider::serve_request(rest, std::io::stdin(), std::io::stdout());
-            exited("serve-provider", answered)
-        }
-        Some("serve-page") => {
-            let answered = page::serve_request(rest, std::io::stdin(), std::io::stdout());
-            exited("serve-page", answered)
-        }
+        Some("serve-provider") => exited(
+            "serve-provider",
+            provider::serving(rest).map(provider::Https::serve),
+        ),
+        Some("serve-page") => exited(
+            "serve-page",
+            page::serving(rest).map(provider::Https::serve),
+        ),
         Some("ask-time") => asking_the_time(rest),
         // A clock of the machine's asked over NTS, as a device asks it.
         Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
@@ -434,8 +434,8 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     })
 }
 
-/// How a server the prober runs itself as for one request ended: what
-/// `what` could not do, said where socat leaves it.
+/// How a command the prober runs itself as ended: what `what` could not
+/// do, said on its standard error.
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -1034,8 +1034,8 @@ mod tests {
             words.iter().map(|word| (*word).to_owned()).collect()
         };
         // Each called without what it needs: said how it is called, and
-        // ended as a failure -- the servers of one request too, which say
-        // so before they read their standard input.
+        // ended as a failure -- the world's servers over HTTPS too, which
+        // say so before they bind.
         for command in [
             "serve-dhcp",
             "listen",
@@ -1190,7 +1190,7 @@ mod tests {
     }
 
     #[test]
-    fn a_server_for_one_request_exits_as_it_answered() {
+    fn a_command_the_prober_runs_exits_as_it_ended() {
         let exit = |code: std::process::ExitCode| format!("{code:?}");
         assert_eq!(
             exit(super::exited("serve-page", Ok(()))),

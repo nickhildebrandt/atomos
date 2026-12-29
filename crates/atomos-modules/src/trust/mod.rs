@@ -11,6 +11,13 @@
 //! Rust programs alike. Not a field: a machine of the project does not
 //! choose to trust the project.
 //!
+//! And the project's declared cryptographic exceptions (decision 0066 as
+//! amended, D-20261227-2253-12): each server or site its file names for
+//! what it allows below atomos's cryptography, acknowledged, written into
+//! the machine's file of them ([`EXCEPTIONS`]) for every client of the
+//! machine's to apply -- which server is asked how is what the machine
+//! trusts, as its authorities are. No file where the project declares none.
+//!
 //! The distribution's roots are those Debian's `ca-certificates` ships,
 //! installed through the package module, until atomos reads Mozilla's own
 //! list; the bundle and its links are this module's, written as the
@@ -23,6 +30,7 @@ use std::collections::BTreeMap;
 use atomos_config::project::Trust;
 use atomos_config::schema::Config;
 use atomos_cryptography::tls::trust::{Hashed, Unhashable, looked_up_by};
+use atomos_cryptography::tls::{EXCEPTIONS, Exceptions};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -39,6 +47,10 @@ pub const ID: ModuleId = ModuleId::new("trust");
 /// Debian's authorities: the distribution's roots, read from where it lays
 /// them ([`bundle::DISTRIBUTED`]).
 const PACKAGE: &str = "ca-certificates";
+
+/// The input of the step that writes the declared exceptions: the file, as
+/// [`Exceptions::written`] writes it.
+const EXCEPTED: &str = "exceptions";
 
 /// The module.
 #[derive(Debug)]
@@ -60,10 +72,11 @@ impl Module for TrustModule {
 
 impl Legacy for TrustModule {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        let mut steps: Vec<Step> = excepted(config).into_iter().collect();
         // A root not made is a warning of the configuration's, and nothing to
         // put in.
         let Some(root) = config.trust.as_ref().and_then(|trust| trust.root.as_ref()) else {
-            return Ok(Vec::new());
+            return Ok(steps);
         };
         // What the bundle is made of, the package's list of them and its
         // program's hooks, and the directory it is written in.
@@ -77,10 +90,23 @@ impl Legacy for TrustModule {
                 |step, directory| step.reads(Place::under(directory)),
             )
             .reads(Place::path(LIST));
-        Ok(vec![step.with("root", root).declared("trust", None)])
+        steps.push(step.with("root", root).declared("trust", None));
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if let Some(written) = step.inputs.get(EXCEPTED) {
+            return systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: EXCEPTIONS.to_owned(),
+                    contents: written.clone(),
+                    because: "the servers and sites the project names for an older key \
+                              exchange, acknowledged (cryptographic_exceptions)"
+                        .to_owned(),
+                },
+            );
+        }
         let root = step.inputs.get("root").ok_or_else(|| Error::Unsupported {
             module: ID,
             problem: "a step with no root in it, which the planner does not produce".to_owned(),
@@ -114,6 +140,27 @@ impl Legacy for TrustModule {
         let written = bundle::written(&roots).map_err(|unbundled| unsupported(&unbundled))?;
         laid(build.image, &written)
     }
+}
+
+/// The step that writes the project's declared exceptions into the
+/// machine's file of them, where it declares any: every machine of the
+/// project applies them all.
+fn excepted(config: &Config) -> Option<Step> {
+    if config.cryptographic_exceptions.is_empty() {
+        return None;
+    }
+    let declared = atomos_config::schema::cryptography::declared(&config.cryptographic_exceptions);
+    Some(
+        Step::new(
+            ID,
+            "Declare the project's cryptographic exceptions",
+            crate::limits::WRITES,
+        )
+        .reads_nothing()
+        .writes(Place::path(EXCEPTIONS))
+        .with(EXCEPTED, Exceptions::of(&declared).written())
+        .declared("cryptographic_exceptions", None),
+    )
 }
 
 /// The package's list of the distribution's roots it trusts, which its

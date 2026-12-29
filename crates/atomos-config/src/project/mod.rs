@@ -174,6 +174,13 @@ pub struct Project {
     /// 0282's layout, L4).
     #[serde(default)]
     pub allowances: Vec<crate::schema::dns::Allowance>,
+    /// The servers and sites named for what they allow below atomos's
+    /// cryptography -- each one host, acknowledged: no post-quantum key
+    /// exchange, or TLS 1.2 (decision 0066 as amended,
+    /// D-20261227-2253-12, Q-412). Every machine of the project applies
+    /// them all.
+    #[serde(default)]
+    pub cryptographic_exceptions: Vec<crate::schema::cryptography::CryptographicException>,
     /// Whose clocks the project trusts: the servers every machine of it
     /// that takes time from the internet keeps time from, over NTS -- a
     /// choice written where one does (Q-150, Q-518).
@@ -788,6 +795,13 @@ impl Project {
         let known: Vec<String> = self.machines.iter().map(Entry::known_as).collect();
         let machines: Vec<&str> = known.iter().map(String::as_str).collect();
         crate::schema::dns::validate_allowances(path, &self.allowances, &networks, &machines)?;
+        let time_servers: Vec<&str> = self
+            .time
+            .iter()
+            .flat_map(|time| time.value.servers.iter())
+            .map(|server| server.value.as_str())
+            .collect();
+        crate::schema::cryptography::validate(path, &self.cryptographic_exceptions, &time_servers)?;
         self.check_tests(path)
     }
 
@@ -1622,6 +1636,7 @@ fn assemble_one(
         location: project.location.clone(),
         proprietary: chosen.proprietary,
         telemetry: project.telemetry.clone(),
+        cryptographic_exceptions: project.cryptographic_exceptions.clone(),
         allowances: project.allowances.clone(),
         administrators: crate::schema::administrators::appointed(&project.administrators),
         brake: project.brake.clone(),
@@ -1956,6 +1971,27 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         for server in &time.value.servers {
             take(at(server), "time.servers", "time.servers");
         }
+    }
+    for exception in &config.cryptographic_exceptions {
+        if let Some(server) = &exception.server {
+            take(
+                at(server),
+                "cryptographic_exceptions.server",
+                "cryptographic_exceptions.server",
+            );
+        }
+        if let Some(served) = &exception.served {
+            take(
+                at(served),
+                "cryptographic_exceptions.served",
+                "cryptographic_exceptions.served",
+            );
+        }
+        take(
+            at(&exception.allows),
+            "cryptographic_exceptions.allows",
+            "cryptographic_exceptions.allows",
+        );
     }
     if let Some(published) = &config.published {
         take(published.at, "administrators", "administrators");

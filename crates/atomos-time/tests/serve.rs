@@ -203,6 +203,7 @@ impl World {
         exchange(
             &self.client(),
             "localhost",
+            false,
             self.key_exchange,
             Dates {
                 epoch: 0,
@@ -666,6 +667,7 @@ fn a_key_exchange_beyond_its_address_s_share_at_once_is_closed_at_once() {
     exchange(
         &world.client(),
         "localhost",
+        false,
         world.key_exchange,
         Dates {
             epoch: 0,

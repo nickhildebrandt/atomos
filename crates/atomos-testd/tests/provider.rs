@@ -5,14 +5,14 @@
 //! atomos-dyndns's own client, of the daemon's zone server over DNS over TLS
 //! (RFC 7858) with the world's certificate, with the terms `atomos test`
 //! hands it; and atomos-dyndns's dyndns2 update and its question for the
-//! address, over socat's TLS with the world's certificate, of the daemon
-//! behind it.
+//! address, of the daemon's HTTPS with the world's certificate, which it
+//! holds as a server of the outside speaks TLS.
 //!
 //! §7: what stands for the world is held to what the world's own tools say
 //! of it, or a provider that took anything would pass every claim.
 //!
-//! Marked `#[ignore]`, and run by the `mechanism` stage where `openssl`,
-//! `nsupdate`, `dig` and `socat` are.
+//! The test of BIND's tools is marked `#[ignore]`, and run by the
+//! `mechanism` stage where `openssl`, `nsupdate` and `dig` are.
 
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -95,7 +95,7 @@ fn record(at: &Path) -> String {
 
 /// The world's certificate for `host`, and its key, written apart into
 /// `at` under the names the prober writes them under for the provider's
-/// zone server, which reads them there.
+/// servers, which read them there.
 fn certified(at: &Path, host: &str) {
     let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[host.to_owned()])
         .expect("the world");
@@ -286,25 +286,16 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
 }
 
 #[test]
-#[ignore = "an oracle: needs socat, and the mechanism stage runs it"]
 #[expect(
     clippy::disallowed_methods,
     reason = "the program's request given the harness's bound (CONTRIBUTING.md §5d rule 38)"
 )]
-fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
+fn the_provider_takes_the_update_the_program_sends_over_its_https() {
     let temporary = workspace("dyndns2");
     let at = temporary.path();
     // The world's certificate for the loopback's address, as the world
     // serves its provider with one for the provider's name.
-    let world =
-        atomos_engine::world::signed(std::time::SystemTime::now(), &["127.0.0.1".to_owned()])
-            .expect("the world");
-    let key_at = world
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("a key");
-    std::fs::write(at.join("certificate.pem"), &world.clock[..key_at]).expect("written");
-    std::fs::write(at.join("key.pem"), &world.clock[key_at..]).expect("written");
+    certified(at, "127.0.0.1");
     let (port, _serving) = serving(|port| {
         terms(
             at,
@@ -319,20 +310,33 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
             "pass:word\n",
         );
         vec![
-            "socat".to_owned(),
-            format!(
-                "OPENSSL-LISTEN:{port},bind=127.0.0.1,reuseaddr,fork,cert={},key={},verify=0",
-                at.join("certificate.pem").display(),
-                at.join("key.pem").display()
-            ),
-            format!("EXEC:{DAEMON} serve-provider {} address", at.display()),
+            DAEMON.to_owned(),
+            "serve-provider".to_owned(),
+            format!("127.0.0.1:{port}"),
+            at.display().to_string(),
+            "address".to_owned(),
         ]
     });
     let authority = atomos_engine::world::authority().expect("the world's authority");
     let server = format!("https://127.0.0.1:{port}/nic/update");
-    let client = atomos_https::Client::trusting_only(
+    // The provider is a server of the world's, which speaks TLS as a server
+    // of the outside does: the program asks it as the world's servers are
+    // asked, by the authority the world names, for the highest key exchange
+    // or the middle one, and no exception (D-20261227-1555-8). Its
+    // certificate, which nothing here asks for, is the client's of that one
+    // constructor.
+    let (shown, key) =
+        atomos_cryptography::tls::NtsServer::self_certified("office.test").expect("credentials");
+    let certified = atomos_cryptography::tls::Certified::read(
+        shown.as_bytes(),
+        &atomos_secret::bytes(key.expose_secret().as_bytes()),
+    )
+    .expect("read");
+    let client = atomos_https::Client::trusting_authority_presenting(
         atomos_https::policy::DYNDNS.within(Timeout::Answer.duration()),
         &authority,
+        &certified,
+        &atomos_cryptography::tls::Exceptions::default(),
     )
     .expect("the world's authority trusted")
     .reaching(&server);

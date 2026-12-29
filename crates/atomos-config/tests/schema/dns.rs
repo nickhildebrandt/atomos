@@ -175,7 +175,6 @@ fn the_name_resolvers_atomos_knows_prove_follows_and_is_never_written() {
     for (upstream, name) in [
         ("[9.9.9.9, 149.112.112.112]", "dns.quad9.net"),
         ("[1.1.1.2, 1.0.0.2]", "security.cloudflare-dns.com"),
-        ("[86.54.11.1, 86.54.11.201]", "protective.joindns4.eu"),
         ("[8.8.8.8, 8.8.4.4]", "dns.google"),
     ] {
         let config = asking(upstream, "")
@@ -204,6 +203,42 @@ fn the_name_resolvers_atomos_knows_prove_follows_and_is_never_written() {
     // Two providers' resolvers prove no one name: written, or refused.
     let mixed = "[9.9.9.9, 1.1.1.1]";
     assert!(matches!(asking(mixed, ""), Err(Error::Invalid(_))));
+}
+
+#[test]
+fn a_resolver_without_a_post_quantum_exchange_is_refused_over_tls_with_why() {
+    // D-20261227-1555-8, the coordinator's ruling of 2026-12-28: DNS4EU's
+    // resolvers agree X25519 alone, which Unbound -- one TLS context for
+    // every resolver -- cannot except; written, they are refused at their
+    // line, named, with no exception advised. Asked in the clear, no key is
+    // agreed, and the weakening is acknowledged as its own.
+    for (upstream, more) in [
+        ("[86.54.11.1, 86.54.11.201]", ""),
+        ("[9.9.9.9, 86.54.11.100]", ""),
+        ("[192.0.2.53, 86.54.11.12]", "  tls_name: dns.example.net\n"),
+    ] {
+        let Err(Error::Invalid(refused)) = asking(upstream, more) else {
+            panic!("{upstream} taken");
+        };
+        assert_eq!(refused.field, "dns.upstream", "{upstream}");
+        assert!(
+            refused
+                .problem
+                .contains(".joindns4.eu, which agrees no post-quantum key exchange"),
+            "{refused}"
+        );
+        assert!(
+            refused.remedy.contains("no declared exception"),
+            "{refused}"
+        );
+        assert!(
+            !refused.remedy.contains("cryptographic_exceptions"),
+            "{refused}"
+        );
+    }
+    let clear = asking("[86.54.11.1, 86.54.11.201]", "  tls_name: none\n")
+        .unwrap_or_else(|error| panic!("in the clear: {}", atomos_error::said(&error)));
+    assert!(clear.dns.expect("a block").value.in_the_clear().is_some());
 }
 
 /// How the machine `config` asks upstream, as the build says it: what was

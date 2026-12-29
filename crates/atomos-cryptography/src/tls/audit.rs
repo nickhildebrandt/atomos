@@ -496,7 +496,7 @@ mod tests {
     use super::{
         Error, Key, KeyKind, Lifetime, Offer, Shown, SignedDigest, Version, handshake, shown,
     };
-    use crate::tls::Uninterrupted;
+    use crate::tls::{GROUPS, Uninterrupted};
 
     // A TLS server for a test to ask, from OpenSSL's own command: a root and
     // a server certificate it signs, made by `openssl req` and `openssl
@@ -821,6 +821,11 @@ mod tests {
     /// Set in the test run again, for the part of it that runs there.
     const AGAIN: &str = "ATOMOS_CRYPTOGRAPHY_TEST_AUDIT_AGAIN";
 
+    /// The middle level's share and X25519's, P-256 listed: an offer that a
+    /// server of a classical exchange alone, or of TLS 1.2, agrees too, as
+    /// an audit asks it whether it still takes what is weak.
+    const CLASSICAL_TOO: &str = "*X25519MLKEM768:*X25519:P-256";
+
     #[test]
     fn a_chain_is_verified_against_the_roots_given_and_nothing_the_machine_trusts() {
         // The server's root is one the machine trusts -- `SSL_CERT_FILE`
@@ -869,13 +874,14 @@ mod tests {
         let temporary = directory("group");
         let at = temporary.path();
         certificates(at, "site.test");
-        let met = |more: &[&str], versions: (Version, Version)| {
+        let met = |more: &[&str], versions: (Version, Version), groups| {
             let server = Server::start(at, more);
             let met = handshake(
                 connected(server.port()),
                 "site.test",
                 &Offer {
                     versions,
+                    groups: Some(groups),
                     ..Offer::tls13()
                 },
             )
@@ -883,22 +889,27 @@ mod tests {
             met.group().map(str::to_owned)
         };
         let tls13 = (Version::Tls13, Version::Tls13);
-        // OpenSSL's own server, which prefers the hybrid; and one that has
-        // only X25519.
-        assert_eq!(met(&[], tls13).as_deref(), Some("X25519MLKEM768"));
+        // OpenSSL's own server, which has the middle level but not the
+        // highest, asked as atomos's clients ask the world's: the middle
+        // level, its share sent.
+        assert_eq!(met(&[], tls13, GROUPS).as_deref(), Some("X25519MLKEM768"));
+        // One that has only X25519, asked in it as well.
         assert_eq!(
-            met(&["-groups", "X25519"], tls13).as_deref(),
+            met(&["-groups", "X25519"], tls13, CLASSICAL_TOO).as_deref(),
             Some("x25519")
         );
         // One with P-256 alone: no share of it was sent, so it asks again,
         // and the key is agreed in P-256 after the retry.
         assert_eq!(
-            met(&["-groups", "P-256"], tls13).as_deref(),
+            met(&["-groups", "P-256"], tls13, CLASSICAL_TOO).as_deref(),
             Some("secp256r1")
         );
         // TLS 1.2: its ephemeral exchange agrees in a curve too.
         let tls12 = (Version::Tls12, Version::Tls12);
-        assert_eq!(met(&["-tls1_2"], tls12).as_deref(), Some("x25519"));
+        assert_eq!(
+            met(&["-tls1_2"], tls12, CLASSICAL_TOO).as_deref(),
+            Some("x25519")
+        );
     }
 
     #[test]
@@ -934,6 +945,7 @@ mod tests {
                 "site.test",
                 &Offer {
                     versions,
+                    groups: Some(CLASSICAL_TOO),
                     ..Offer::tls13()
                 },
             )

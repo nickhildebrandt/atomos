@@ -20,6 +20,11 @@
 //! sources de.ts13.atomos.Brake de.ts13.atomos.FeedsSets
 //! ```
 //!
+//! A receiver outside the project's domain is named by its authority's
+//! file under the key `authority` instead of `root`: it is no server of
+//! atomos's, and asked as every such server is (decision 0066 as amended
+//! by D-20261227-1555-8).
+//!
 //! A line that is empty or begins with `#` is no setting: the build's
 //! header, as every file it writes into `/etc` carries one. A line ends at
 //! its line feed alone, as [`Settings::written`] ends it, and holds no
@@ -76,6 +81,12 @@ pub struct Settings {
     /// outside the domain and the project names its authority. An absolute
     /// path.
     pub root: String,
+    /// Whether `root` is the authority of a receiver outside the project's
+    /// domain -- a server that is not atomos's, asked as every such server
+    /// is, with the post-quantum exchange of the middle level as well --
+    /// rather than the project's root, whose receiver is asked as atomos's
+    /// machines ask each other: the key `authority` rather than `root`.
+    pub outside: bool,
     /// The directory journald keeps the journal in, [`PERSISTENT`] or
     /// [`VOLATILE`], the machine's ID's directory under it.
     pub journal: String,
@@ -159,6 +170,7 @@ impl Settings {
     /// missing or not as it must be.
     pub fn read(text: &str) -> Result<Self, Malformed> {
         let (mut to, mut root, mut journal, mut sources) = (None, None, None, None);
+        let mut outside = false;
         // Lines end at a line feed alone, as `written` ends them: `lines`
         // would take a carriage return before it for part of the end.
         for (number, line) in text.split_terminator('\n').enumerate() {
@@ -175,7 +187,10 @@ impl Settings {
                 .ok_or(Malformed::Unpaired { line: line_number })?;
             let place = match key {
                 "to" => &mut to,
-                "root" => &mut root,
+                "root" | "authority" => {
+                    outside = key == "authority";
+                    &mut root
+                }
                 "journal" => &mut journal,
                 "sources" => &mut sources,
                 other => {
@@ -223,6 +238,7 @@ impl Settings {
         Ok(Self {
             to,
             root,
+            outside,
             journal,
             sources: interfaces,
         })
@@ -233,7 +249,8 @@ impl Settings {
     pub fn written(&self) -> String {
         let mut text = String::new();
         let _ = writeln!(text, "to {}", self.to);
-        let _ = writeln!(text, "root {}", self.root);
+        let key = if self.outside { "authority" } else { "root" };
+        let _ = writeln!(text, "{key} {}", self.root);
         let _ = writeln!(text, "journal {}", self.journal);
         if !self.sources.is_empty() {
             let _ = writeln!(text, "sources {}", self.sources.join(" "));
@@ -270,6 +287,7 @@ mod tests {
             let settings = Settings {
                 to: "https://telemetry.example.org:4318/insert/opentelemetry/".to_owned(),
                 root: ROOT.to_owned(),
+                outside: false,
                 journal: journal.to_owned(),
                 sources: vec![
                     "de.ts13.atomos.Brake".to_owned(),
@@ -291,7 +309,19 @@ mod tests {
                 ..settings
             };
             assert!(!unsourced.written().contains("sources"));
-            assert_eq!(Settings::read(&unsourced.written()), Ok(unsourced));
+            assert_eq!(Settings::read(&unsourced.written()), Ok(unsourced.clone()));
+            // A receiver outside the domain: its authority, so named.
+            let outside = Settings {
+                root: "/etc/atomos/telemetry-authority.pem".to_owned(),
+                outside: true,
+                ..unsourced
+            };
+            assert!(
+                outside
+                    .written()
+                    .contains("\nauthority /etc/atomos/telemetry-authority.pem\n")
+            );
+            assert_eq!(Settings::read(&outside.written()), Ok(outside));
         }
         let read = Settings::read(
             "# Written by atomos: where atomos-node ships the journal to.\n\n\
@@ -340,6 +370,7 @@ mod tests {
         let written = Settings {
             to: "https://t.example\r\r".to_owned(),
             root: ROOT.to_owned(),
+            outside: false,
             journal: PERSISTENT.to_owned(),
             sources: Vec::new(),
         }
@@ -450,6 +481,24 @@ mod tests {
             assert_eq!(Settings::read(text), Err(refused.clone()), "{text:?}");
             assert_eq!(atomos_error::said(&refused), said);
         }
+    }
+
+    #[test]
+    fn a_receiver_named_by_its_root_and_by_an_outside_authority_at_once_is_refused() {
+        // One authority a receiver is taken by: the project's root, or the
+        // outside one the project names (decision 0122) -- never both.
+        let refused = Malformed::Twice {
+            line: 3,
+            key: "authority".to_owned(),
+        };
+        assert_eq!(
+            Settings::read("to https://a\nroot /r\nauthority /a"),
+            Err(refused.clone())
+        );
+        assert_eq!(
+            atomos_error::said(&refused),
+            "line 3: authority is said twice"
+        );
     }
 
     #[test]

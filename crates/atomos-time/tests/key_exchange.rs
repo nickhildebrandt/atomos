@@ -86,6 +86,7 @@ fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
     let agreed = exchange(
         &client,
         "localhost",
+        false,
         address,
         dates(),
         Timeout::Answer.duration(),
@@ -117,6 +118,37 @@ fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
     );
 }
 
+/// Requirement: the clock of a machine of the project -- `nearby` -- is
+/// asked as atomos's machines ask each other, in the highest post-quantum
+/// exchange alone, and agrees keys so (D-20261227-1555-8). Technique: the
+/// same exchange asked nearby. Oracle: the keys agreed, which the server
+/// drew too.
+#[test]
+fn a_nearby_clock_agrees_keys_in_the_highest_exchange() {
+    let server =
+        Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
+    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let (address, serving) = served(server, agreeing(None, None));
+    let agreed = exchange(
+        &client,
+        "localhost",
+        true,
+        address,
+        dates(),
+        Timeout::Answer.duration(),
+    )
+    .expect("agreed");
+    let servers = serving.join().expect("served").expect("the server's key");
+    let sealed = agreed
+        .client_to_server
+        .seal(b"nonce", b"header", b"request")
+        .expect("sealed");
+    assert_eq!(
+        servers.open(b"nonce", b"header", &sealed).expect("opened"),
+        b"request"
+    );
+}
+
 #[test]
 fn the_server_and_port_an_answer_names_are_where_the_time_is_asked() {
     let server =
@@ -126,6 +158,7 @@ fn the_server_and_port_an_answer_names_are_where_the_time_is_asked() {
     let agreed = exchange(
         &client,
         "localhost",
+        false,
         address,
         dates(),
         Timeout::Answer.duration(),
@@ -143,6 +176,7 @@ fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
     let error = exchange(
         &client,
         "localhost",
+        false,
         address,
         dates(),
         Timeout::Answer.duration(),
@@ -162,6 +196,7 @@ fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
     let error = exchange(
         &client,
         "elsewhere.example",
+        false,
         address,
         dates(),
         Timeout::Answer.duration(),
@@ -190,6 +225,7 @@ fn no_server_listening_is_said_as_no_connection() {
     let error = exchange(
         &client,
         "localhost",
+        false,
         address,
         dates(),
         Timeout::Answer.duration(),
@@ -352,6 +388,7 @@ fn a_connection_that_closes_is_no_server() {
     let error = exchange(
         &client,
         "localhost",
+        false,
         address,
         dates(),
         Timeout::Answer.duration(),

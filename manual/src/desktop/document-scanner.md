@@ -221,9 +221,10 @@ made itself, which no authority vouches for, so the service takes a
 scanner by its key, which only that device holds, and by your
 confirmation that the key is the one the scanner shows. A device that does
 not hold the confirmed key receives no request at all. The connection is
-TLS 1.3. Caveat: many scanners offer only TLS 1.2 or no encryption, and
-atomos cannot yet name such a scanner as an exception, so those scanners
-cannot be used yet.
+TLS 1.3, its key agreed by a post-quantum exchange, as with every server
+that is not atomos's. Caveat: many scanners offer only TLS 1.2 or no
+encryption, and few have a post-quantum exchange; atomos cannot yet name
+such a scanner as an exception, so those scanners cannot be used yet.
 
 **Lossless first.** Wherever a scanner offers PNG, which keeps every
 detail, the service asks for it; otherwise for TIFF, then for JPEG at the

@@ -507,7 +507,13 @@ know set.
   0066](0066-post-quantum-key-exchange.md), whose GnuTLS exception goes
   with chrony), on the certificate the keyring
   issues the unit at every start for its names (Q-263) -- as it issued
-  chrony's;
+  chrony's. **Amended 2026-12-28** (block highestexchange,
+  [decision 0066's amendment of 2026-12-28](0066-post-quantum-key-exchange.md#amendment-2026-12-28-block-highestexchange-the-highest-level-everywhere)): the server serves
+  `SecP384r1MLKEM1024:X25519MLKEM768` in one tuple and refuses a client
+  that offers no hybrid, unless the project's declared exception for its
+  name (`served:`) lets it in; atomos's client asks a server of the
+  world's `SecP384r1MLKEM1024:*X25519MLKEM768`, a `nearby` clock
+  `SecP384r1MLKEM1024` alone;
 - the request's records read by section 4.1: Next Protocol Negotiation,
   critical, naming NTPv4; the AEAD algorithms, the first of the client's
   the server has chosen (`AEAD_AES_SIV_CMAC_256`, which section 5.1 makes

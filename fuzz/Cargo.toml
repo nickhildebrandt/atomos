@@ -136,9 +136,10 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # what is on its way out as its one reader types it (`read_obsolete_list`,
 # CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
-# An object sealed in segments, opened (`read_sealed_object`); and the
-# binder of the link's pre-shared key, written by its fuzz targets' way past
-# it (`read_quic_handshake`), a harness no build of the main workspace
+# An object sealed in segments, opened (`read_sealed_object`); a machine's
+# declared cryptographic exceptions (`read_cryptographic_exceptions`); and
+# the binder of the link's pre-shared key, written by its fuzz targets' way
+# past it (`read_quic_handshake`), a harness no build of the main workspace
 # turns on (`fuzzing-only`, C-CRYPTO-3).
 atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
@@ -2781,3 +2782,7 @@ path = "targets/read_oscal_catalogue.rs"
 [[bin]]
 name = "pin_grundschutz_catalogue"
 path = "targets/pin_grundschutz_catalogue.rs"
+
+[[bin]]
+name = "read_cryptographic_exceptions"
+path = "targets/read_cryptographic_exceptions.rs"

@@ -87,8 +87,8 @@ is refused when the project is read, naming both lines.
 ### Over TLS
 
 Every resolver is asked over TLS on port 853, each proving its name against
-the machine's trust store: the name atomos knows for Quad9's, Cloudflare's,
-DNS4EU's and Google's addresses (`atomos_config::schema::dns::KNOWN`), said
+the machine's trust store: the name atomos knows for Quad9's, Cloudflare's
+and Google's addresses (`atomos_config::schema::dns::KNOWN`), said
 among the decisions and refused written; `dns.tls_name: <name>` for any other,
 required there. Only `tls_name: none` asks in the clear, on port 53, a
 weakening that holds the build until the project acknowledges it
@@ -98,12 +98,24 @@ trust store (`tls-cert-bundle`,
 <address>@853#<name>`. The cryptography standard's outbound default (O10)
 applies as to every client of atomos's: `tls-protocols: "TLSv1.3"` and the two
 256-bit suites, `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`. The key
-groups -- the hybrid `X25519MLKEM768` first
-([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- Unbound has no option for, so
+groups -- `SecP384r1MLKEM1024:*X25519MLKEM768`, the highest post-quantum
+exchange listed and the middle level's share sent, no classical group
+([decision 0066](../decisions/0066-post-quantum-key-exchange.md) as amended
+on 2026-12-28) -- Unbound has no option for, so
 `/etc/unbound/openssl.cnf` says them, and `MinProtocol` and the suites once
 more, to OpenSSL, which reads it for every context Unbound makes through
 `OPENSSL_CONF` in its unit. The groups are
 `atomos_cryptography::tls::GROUPS`, the policy's one list.
+
+Unbound makes one TLS context for every upstream, so a declared exception
+named for one server (`cryptographic_exceptions`) cannot apply to it: a
+resolver without a post-quantum exchange is refused. Quad9's, Cloudflare's
+and Google's agree `X25519MLKEM768`; DNS4EU's agree X25519 alone (measured
+2026-12-28), so they left the resolvers atomos knows, and a project that
+names one over TLS is refused when it is read, at its line, with why -- and
+no exception advised, as Unbound could apply none
+(`atomos_config::schema::dns::WITHOUT_POST_QUANTUM`). Quad9's are the
+European resolvers that have it.
 
 An oracle proves it against a resolver of its own over TLS
 (`unbound_asks_over_tls_as_the_build_says_or_not_at_all`): answered by one
@@ -428,7 +440,7 @@ What was decided:
 | --- | --- | --- |
 | Security | Validating, against `dns-root-data`'s static keys (Q-151, Q-191) | A forged answer is refused, for the machine and for every client it serves. Unbound refuses an unsigned answer where the zone above says it is signed, as dnsmasq's `dnssec-check-unsigned` did (Q-234) |
 | Security | `private-address` where every resolver is on the internet | As dnsmasq's `stop-dns-rebind` |
-| Security | TLS 1.3 alone, the 256-bit suites, the hybrid group first | The cryptography standard's outbound default (O10), as for every client of atomos's |
+| Security | TLS 1.3 alone, the 256-bit suites, the post-quantum groups alone, the highest first | The cryptography standard's outbound default (O10), as for every client of atomos's |
 | Privacy | `ede: yes`, `dns-error-reporting: no` | The reason for an answer goes to the client that asked, in the answer, and to nobody else (RFC 8914; RFC 9567's reports off) |
 | Stability | `ip-freebind` | Bound before the network's address is there, and still bound when it comes back (measurement 0058) |
 | Stability | `edns-buffer-size: 1232` | Unbound's default since 1.12, written so that no default moves it: an answer that would be fragmented is one a firewall may drop |

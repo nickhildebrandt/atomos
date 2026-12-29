@@ -21,11 +21,11 @@ licence:
   expression: GPL-2.0-only WITH Linux-syscall-note
   verified_in: [COPYING:3]
 source:
-  url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
+  url: https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
   sha256: 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
   size: 162733828
   signature:
-    url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.sign
+    url: https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.sign
     over: decompressed
     key:
       file: linux.asc

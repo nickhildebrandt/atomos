@@ -94,6 +94,16 @@ fn served(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// Whether the project declares an exception for the site `name`, which
+/// lets a client of a classical key agreement in (D-20261227-2253-12).
+fn excepted(config: &Config, name: &str) -> bool {
+    config
+        .cryptographic_exceptions
+        .iter()
+        .filter_map(crate::schema::cryptography::CryptographicException::named)
+        .any(|(site, server)| !server && site.value.eq_ignore_ascii_case(name))
+}
+
 /// Where this machine serves NTS (Q-263): on each network it runs, the port
 /// its keys are agreed on serves a certificate for its name there that the
 /// instance's root vouches for -- asked from that network, as a client there
@@ -145,6 +155,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         name: name.clone(),
                         port: NTS_KE,
                         speaks: Speaks::Nts,
+                        excepted: excepted(config, &name),
                     }),
                 },
                 // And the clock itself, served over NTS to a client there:

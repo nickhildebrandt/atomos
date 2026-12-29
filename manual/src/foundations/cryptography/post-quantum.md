@@ -124,7 +124,9 @@ a *hybrid*, built so that it is secure as long as either part is:
   An attacker has to break both to learn the keys. The TLS group
   *X25519MLKEM768* does this with X25519 and ML-KEM-768; it is the default
   of current browsers and of OpenSSL 3.5, and OpenSSH 10 combines the same
-  two algorithms by default for its own key exchange.
+  two algorithms by default for its own key exchange. The group
+  *SecP384r1MLKEM1024* combines P-384 with ML-KEM-1024, the highest
+  level of both.
 - **For signatures**, two signatures are made over the same message and
   both are required, either as two separate signatures or as one
   *composite* signature that cannot be split, as
@@ -152,12 +154,44 @@ a *hybrid*, built so that it is secure as long as either part is:
 
 ## Where atomos uses it
 
-- Every atomos client offers the hybrid X25519MLKEM768 first, then X25519,
-  then P-384 and P-256 for servers that have neither, and every server
-  atomos configures agrees the hybrid first wherever its software allows;
-  `atomos publish`, for one, connects to a machine with a key agreed this
-  way, as [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
-  explains.
+- The highest level is always asked for. Two atomos machines agree their
+  key in SecP384r1MLKEM1024 alone, under TLS 1.3 alone -- with one
+  exception: the members of a Kubernetes cluster, whose k3s speaks among
+  them as its own Go library chooses, agree X25519MLKEM768; `atomos publish`,
+  for one, connects to a machine with a key agreed this way, as
+  [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
+  explains. An atomos client asking a server that is not atomos's offers
+  SecP384r1MLKEM1024 and sends a share of X25519MLKEM768, so that a server
+  with the middle level answers in one round trip; an atomos server serving
+  the outside agrees either hybrid, whichever the visitor sent. No classical
+  group is offered or agreed, and TLS 1.2 is not spoken.
+- atomos does not fall back. A server or a visitor that offers no
+  post-quantum exchange is refused, and the refusal names it, what it
+  offered, and the field that would let it in: an exception in the
+  project's `cryptographic_exceptions`, named for that one server or site,
+  allowing a classical key agreement or TLS 1.2, and held until the project
+  acknowledges it. Such an exception is for a system a person chooses -- a
+  printer, a foreign storage service, a provider of their own.
+- What atomos itself fetches is not an exception. Some servers atomos
+  needs have no post-quantum exchange yet -- GitHub, where most of the
+  sources a build compiles are released, the download servers of GNU,
+  GnuPG and MPFR and SourceForge's mirrors, Docker Hub's and two other container registries, one
+  threat feed, and the public certificate authority that issues free
+  certificates by ACME. Each is approved in the product with what is
+  fetched there and what protects it -- for the sources and images a
+  pinned digest or signature, which an older key exchange does not weaken
+  -- and is asked with the least it needs: a classical key agreement after
+  the post-quantum groups, or TLS 1.2 for the two that speak nothing newer.
+  The list, each entry with its reason, is in the source's
+  `docs/downloads.md`. Time servers form a category of their own: none
+  of the public ones atomos recommends has a post-quantum exchange yet, so
+  every time server is asked with a classical key agreement after the
+  post-quantum groups, and a check run by atomos's CI says when the first
+  recommended one has one.
+- WireGuard tunnels, the site links among them, have no post-quantum
+  protection yet: their keys are agreed in X25519 alone. A preshared key
+  per pair of peers, mixed into the key, is planned to stand in for a
+  post-quantum exchange, which WireGuard does not have.
 - A release is signed by two keys, an Ed25519 key and an ML-DSA-87 key, and
   both signatures must verify, as [Verify a release](../../releases/verify-a-release.md)
   shows. The owner has decided that every atomos signature becomes the

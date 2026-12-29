@@ -2,13 +2,13 @@
 
 //! The provider a machine keeps its domain with, as the prober stands for it
 //! in a test (Q-135, Q-170): dyndns2's update and the address `address_from`
-//! asks for, each a request socat hands this daemon on its standard input
-//! once it holds the TLS -- with the world's certificate, which only a test
-//! image trusts -- and the zone's primary server, which takes an RFC 2136
-//! update signed with the key the test's copy of the vault holds (TSIG, RFC
-//! 8945), its MAC computed by OpenSSL, which this daemon links for its TLS
-//! checker, over DNS over TLS alone (RFC 7858), under the world's
-//! certificate again: a client that asks it in the clear is told nothing.
+//! asks for, over HTTPS this daemon serves itself ([`Https`]) -- with the
+//! world's certificate, which only a test image trusts -- and the zone's
+//! primary server, which takes an RFC 2136 update signed with the key the
+//! test's copy of the vault holds (TSIG, RFC 8945), its MAC computed by
+//! OpenSSL, which this daemon links for its TLS checker, over DNS over TLS
+//! alone (RFC 7858), under the world's certificate again: a client that
+//! asks it in the clear is told nothing.
 //!
 //! What the provider was told it keeps in one file, `record`: the addresses
 //! the domain is at, a line each -- what the claim that the record is kept
@@ -16,12 +16,12 @@
 
 use std::fmt::Write as _;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::path::Path;
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use atomos_cryptography::tls::{Server, Uninterrupted};
+use atomos_cryptography::tls::{Server, Stream, Uninterrupted};
 use atomos_dns::message::{
     self, CLASS_ANY, CLASS_IN, CLASS_NONE, Data, Flag, Flags, HEADER, Message, OPCODE_QUERY,
     OPCODE_UPDATE, Question, RCODE_FORMERR, RCODE_NOERROR, RCODE_NOTAUTH, RCODE_NOTIMP,
@@ -215,48 +215,158 @@ fn keep(directory: &Path, addresses: &[Ipv4Addr]) -> Result<(), std::io::Error> 
     )
 }
 
-/// `serve-provider <directory> [address]`: one request socat hands on
-/// `input`, from the address it names in `SOCAT_PEERADDR`, answered on
-/// `output` as [`https`] answers it -- with `address`, the address the
-/// request came from wherever else it asks.
+/// The TLS a request of one of the world's servers over HTTPS comes over.
+type Held = Stream<Uninterrupted<TcpStream>>;
+
+/// What answers such a request: read from and answered on the TLS it came
+/// over, from the IPv4 address it came from, where it came from one.
+type Answering = dyn Fn(&mut Held, Option<Ipv4Addr>) -> Result<(), std::io::Error> + Send + Sync;
+
+/// One of the world's servers over HTTPS -- its provider's ([`https`]) and
+/// its pages' ([`crate::page::answer`]) -- bound at its address and port:
+/// each connection on a thread of its own, held over the TLS every server
+/// of atomos's speaks to the outside
+/// (`atomos_cryptography::policy::TLS_SERVING`, D-20261227-1555-8) under
+/// the world's certificate, and its one request answered. A machine's
+/// client, which asks the outside for the highest key exchange or the
+/// middle one, is so served as a server that has them serves it.
+pub(crate) struct Https {
+    /// The address and port, as written.
+    at: String,
+    /// What it accepts on.
+    listener: TcpListener,
+    /// The TLS it holds with each client.
+    server: Arc<Server>,
+    /// What answers each request.
+    answer: Arc<Answering>,
+}
+
+impl Https {
+    /// Bound at `at`, presenting the world's certificate and its key the
+    /// prober wrote into `directory`, each request answered by `answer`.
+    ///
+    /// # Errors
+    ///
+    /// The certificate or its key could not be read, or the address could
+    /// not be had.
+    pub(crate) fn bound(
+        at: &str,
+        directory: &Path,
+        answer: impl Fn(&mut Held, Option<Ipv4Addr>) -> Result<(), std::io::Error>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Result<Self, String> {
+        let (certificate, key) = (
+            directory.join(crate::probe::CERTIFICATE),
+            directory.join(crate::probe::KEY),
+        );
+        let server = crate::dns::presented((&certificate, &key))?;
+        let listener = TcpListener::bind(at)
+            .map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
+        Ok(Self {
+            at: at.to_owned(),
+            listener,
+            server: Arc::new(server),
+            answer: Arc::new(answer),
+        })
+    }
+
+    /// Each connection accepted answered, until stopped, and one that was
+    /// not -- a handshake refused among them -- said in the journal with
+    /// why: one that could not be accepted waited out and said, as every
+    /// server of atomos's waits it out ([`atomos_journal::accepting`]).
+    pub(crate) fn serve(self) {
+        let Self {
+            at,
+            listener,
+            server,
+            answer,
+        } = self;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the accept loop's backoff (atomos_journal::accepting): a process out of \
+                      descriptors is let time pass before it accepts again, and nothing says \
+                      when a descriptor is closed"
+        )]
+        atomos_journal::accepting::serve(
+            listener.incoming(),
+            &at,
+            |stream| {
+                let (server, answer, at) = (Arc::clone(&server), Arc::clone(&answer), at.clone());
+                std::thread::spawn(move || {
+                    if let Err(why) = exchanged(stream, &server, &*answer) {
+                        crate::say(
+                            atomos_journal::Priority::Info,
+                            &format!(
+                                "{at}: a request is not answered: {}",
+                                atomos_error::said(&why)
+                            ),
+                        );
+                    }
+                });
+            },
+            std::thread::sleep,
+            crate::say,
+        );
+    }
+}
+
+/// The one request on `stream`, over the TLS `server` holds with it,
+/// answered by `answer` with the address it came from: TLS's closure after
+/// an answer written whole, never after one that failed (decision 0261,
+/// amended 2026-12-23).
+fn exchanged(stream: TcpStream, server: &Server, answer: &Answering) -> Result<(), std::io::Error> {
+    let peer = match stream.peer_addr()? {
+        SocketAddr::V4(peer) => Some(*peer.ip()),
+        SocketAddr::V6(_) => None,
+    };
+    let mut tls = server
+        .accept(Uninterrupted::new(stream, PATIENCE))
+        .map_err(std::io::Error::other)?;
+    answer(&mut tls, peer)?;
+    tls.close();
+    Ok(())
+}
+
+/// `serve-provider <address:port> <directory> [address]`: the provider's
+/// HTTPS at the address and port, under the world's certificate and its key
+/// the prober wrote into the directory -- dyndns2's update and, with
+/// `address`, the address a request came from wherever else it asks, as
+/// [`https`] answers them from the terms there.
 ///
 /// # Errors
 ///
-/// Other arguments, or a request that could not be answered.
-pub(crate) fn serve_request(
-    arguments: &[String],
-    input: impl Read,
-    output: impl Write,
-) -> Result<(), String> {
-    let (directory, address) = match arguments {
-        [directory] => (directory, false),
-        [directory, address] if address == "address" => (directory, true),
+/// Other arguments, or a server that could not be bound ([`Https::bound`]).
+pub(crate) fn serving(arguments: &[String]) -> Result<Https, String> {
+    let (at, directory, address) = match arguments {
+        [at, directory] => (at, directory, false),
+        [at, directory, address] if address == "address" => (at, directory, true),
         _ => {
             return Err(
-                "its arguments are the provider's directory and `address`, or not".to_owned(),
+                "its arguments are the address and port, the provider's directory and \
+                 `address`, or not"
+                    .to_owned(),
             );
         }
     };
-    let peer = std::env::var("SOCAT_PEERADDR")
-        .ok()
-        .and_then(|peer| peer.parse().ok());
-    https(Path::new(directory), address, peer, input, output)
-        .map_err(|error| atomos_error::said(&error))
+    let answered = PathBuf::from(directory);
+    Https::bound(at, Path::new(directory), move |stream, peer| {
+        https(&answered, address, peer, stream)
+    })
 }
 
-/// One request, read from `input` as socat hands it once it holds the TLS,
-/// answered on `output`: dyndns2's update where it is one, `address` where
-/// the provider says where a machine asks from -- `peer`, as socat names
-/// it -- and 404 otherwise.
+/// One request, read from `stream` once the TLS is held, answered on it:
+/// dyndns2's update where it is one, `address` where the provider says
+/// where a machine asks from -- `peer` -- and 404 otherwise.
 pub(crate) fn https(
     directory: &Path,
     address: bool,
     peer: Option<Ipv4Addr>,
-    mut input: impl Read,
-    mut output: impl Write,
+    mut stream: impl Read + Write,
 ) -> Result<(), std::io::Error> {
     // A head that does not read, or ends cut off, asks for nothing.
-    let request = match atomos_http::receive::<Request>(&mut input, &HEAD) {
+    let request = match atomos_http::receive::<Request>(&mut stream, &HEAD) {
         Err(Unreceived::Unread(error)) => return Err(error),
         read => read.ok().flatten(),
     };
@@ -265,12 +375,12 @@ pub(crate) fn https(
         .and_then(|text| Terms::read(&text).map_err(std::io::Error::other))?;
     let (status, body) = answered(request.as_ref(), &terms, address, peer, directory)?;
     write!(
-        output,
+        stream,
         "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{body}",
         body.len()
     )?;
-    output.flush()
+    stream.flush()
 }
 
 /// What `request` is answered with: dyndns2's return codes, as Dyn's Remote
@@ -688,7 +798,7 @@ fn mac(secret: &str, data: &[u8]) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::net::Ipv4Addr;
     use std::path::Path;
 
@@ -704,8 +814,8 @@ mod tests {
     use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature};
 
     use super::{
-        RECORD, Served, TERMS, Terms, Update, answer, conversation, conversing, https, mac, record,
-        serve, serve_request,
+        Https, RECORD, Served, TERMS, Terms, Update, answer, conversation, conversing, https, mac,
+        record, serve, serving,
     };
 
     /// The secret of the key `atomos test` hands the provider in these
@@ -871,23 +981,56 @@ mod tests {
         }
     }
 
-    /// `request`, as socat hands it, answered as the provider in `at`
-    /// answers it from `peer`.
+    /// `request` answered as the provider in `at` answers it from `peer`.
     fn asked(at: &Path, address: bool, request: &str) -> String {
-        let mut out = Vec::new();
+        let mut exchange = Exchange::of(request.as_bytes());
         https(
             at,
             address,
             Some(Ipv4Addr::new(203, 0, 113, 10)),
-            request.as_bytes(),
-            &mut out,
+            &mut exchange,
         )
         .expect("answered");
-        String::from_utf8(out).expect("text")
+        String::from_utf8(exchange.answered).expect("text")
+    }
+
+    /// A connection as a test holds it: what it is asked, read from
+    /// `asked`, and what it was answered.
+    pub(crate) struct Exchange<R> {
+        /// Where what it is asked is read.
+        pub(crate) asked: R,
+        /// What was written to it.
+        pub(crate) answered: Vec<u8>,
+    }
+
+    impl<'a> Exchange<&'a [u8]> {
+        /// A connection asked `asked`, answered nothing yet.
+        pub(crate) fn of(asked: &'a [u8]) -> Self {
+            Self {
+                asked,
+                answered: Vec::new(),
+            }
+        }
+    }
+
+    impl<R: std::io::Read> std::io::Read for Exchange<R> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.asked.read(buffer)
+        }
+    }
+
+    impl<R> std::io::Write for Exchange<R> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.answered.write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.answered.flush()
+        }
     }
 
     /// A request that cannot be read: its connection broken.
-    struct Broken;
+    pub(crate) struct Broken;
 
     impl std::io::Read for Broken {
         fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
@@ -898,15 +1041,83 @@ mod tests {
     #[test]
     fn a_request_the_provider_cannot_read_is_said_and_never_answered() {
         let temporary = workspace("broken");
-        let mut out = Vec::new();
-        let refused = https(temporary.path(), false, None, Broken, &mut out).expect_err("unread");
+        let mut broken = Exchange {
+            asked: Broken,
+            answered: Vec::new(),
+        };
+        let refused = https(temporary.path(), false, None, &mut broken).expect_err("unread");
         assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionReset);
-        assert_eq!(out, b"");
+        assert_eq!(broken.answered, b"");
+    }
+
+    /// The world's certificate for `host` and its key, written into `at`
+    /// as the prober writes them, and the world's authority, PEM.
+    pub(crate) fn certified(at: &Path, host: &str) -> String {
+        let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[host.to_owned()])
+            .expect("the world");
+        let key_at = world
+            .clock
+            .find("-----BEGIN PRIVATE KEY-----")
+            .expect("a key");
+        std::fs::write(at.join(crate::probe::CERTIFICATE), &world.clock[..key_at])
+            .expect("written");
+        std::fs::write(at.join(crate::probe::KEY), &world.clock[key_at..]).expect("written");
+        atomos_engine::world::authority().expect("the world's authority")
+    }
+
+    /// `request` asked of `server`, serving on a thread of its own, as a
+    /// machine's client asks a server of the outside for `host`, trusting
+    /// `authority` -- the highest key exchange or the middle one, and no
+    /// declared exception (D-20261227-1555-8) -- and what it was answered.
+    pub(crate) fn asked_over_tls(
+        server: Https,
+        (host, authority): (&str, &str),
+        request: &str,
+    ) -> String {
+        use std::io::{Read as _, Write as _};
+
+        use atomos_cryptography::tls::{Certified, Client, Exceptions, NtsServer};
+        use atomos_testkit::timeout::Timeout;
+
+        let at = server.listener.local_addr().expect("its address");
+        std::thread::spawn(move || server.serve());
+        // The client's own certificate, which nothing here asks for: that
+        // constructor's, a client of a server of the outside's.
+        let (shown, key) = NtsServer::self_certified("office.test").expect("credentials");
+        let certified = Certified::read(
+            shown.as_bytes(),
+            &atomos_secret::bytes(key.expose_secret().as_bytes()),
+        )
+        .expect("read");
+        let mut tls = Client::trusting_authority_presenting(
+            authority.as_bytes(),
+            &certified,
+            &Exceptions::default(),
+        )
+        .expect("a client")
+        .connect(
+            host,
+            atomos_cryptography::tls::Uninterrupted::new(
+                std::net::TcpStream::connect(at).expect("connected"),
+                Timeout::Answer.duration(),
+            ),
+        )
+        .expect("the world's TLS, at the highest exchange or the middle one");
+        tls.write_all(request.as_bytes()).expect("asked");
+        let mut answered = String::new();
+        tls.read_to_string(&mut answered).expect("answered");
+        answered
     }
 
     #[test]
-    fn the_provider_serves_a_request_from_its_directory_as_its_arguments_say() {
-        let temporary = workspace("serve");
+    fn the_provider_serves_its_https_as_a_server_of_the_outside_speaks_tls() {
+        // Requirement: the provider's dyndns2 update and its address are
+        // served over the TLS every server of atomos's speaks to the
+        // outside, which a machine's strict client reaches without an
+        // exception (D-20261227-1555-8); the address it answers is the one
+        // asked from, and a client that speaks no TLS is answered nothing.
+        // Technique: one connection per class; oracle: the answers.
+        let temporary = workspace("https");
         let at = temporary.path();
         let _ = handed(
             at,
@@ -914,36 +1125,96 @@ mod tests {
             "https://dyndns.example.net/nic/update",
             "pass:word",
         );
+        let authority = certified(at, "dyndns.example.net");
         let directory = at.display().to_string();
-        let mut out = Vec::new();
-        serve_request(
-            std::slice::from_ref(&directory),
-            "GET /elsewhere HTTP/1.1\r\n\r\n".as_bytes(),
-            &mut out,
-        )
-        .expect("answered");
-        assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 404 Not Found\r\n"));
-        let mut out = Vec::new();
-        serve_request(
-            &[directory.clone(), "address".to_owned()],
-            "GET / HTTP/1.1\r\n\r\n".as_bytes(),
-            &mut out,
-        )
-        .expect("answered");
+        let bound = |listening: &str| {
+            serving(&[
+                listening.to_owned(),
+                directory.clone(),
+                "address".to_owned(),
+            ])
+            .expect("bound")
+        };
+        let answered = asked_over_tls(
+            bound("127.0.0.1:0"),
+            ("dyndns.example.net", &authority),
+            "GET / HTTP/1.1\r\nHost: dyndns.example.net\r\n\r\n",
+        );
+        assert!(
+            answered.starts_with("HTTP/1.1 200 OK\r\n") && answered.ends_with("\r\n\r\n127.0.0.1"),
+            "{answered}"
+        );
+        // Asked from IPv6's loopback: no IPv4 address to answer with.
+        let answered = asked_over_tls(
+            bound("[::1]:0"),
+            ("dyndns.example.net", &authority),
+            "GET / HTTP/1.1\r\nHost: dyndns.example.net\r\n\r\n",
+        );
+        assert!(
+            answered.starts_with("HTTP/1.1 404 Not Found\r\n"),
+            "{answered}"
+        );
+        // A request in the clear: what a TLS server says to what is no
+        // handshake is an alert, if anything (RFC 8446 section 6).
+        let clear = bound("127.0.0.1:0");
+        let to = clear.listener.local_addr().expect("its address");
+        std::thread::spawn(move || clear.serve());
+        let mut client = atomos_cryptography::tls::Uninterrupted::new(
+            std::net::TcpStream::connect(to).expect("connected"),
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+        );
+        std::io::Write::write_all(&mut client, b"GET / HTTP/1.1\r\n\r\n").expect("asked");
+        let mut back = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut client, &mut back);
+        assert!(back.is_empty() || back.first() == Some(&21), "{back:?}");
+    }
+
+    #[test]
+    fn the_provider_is_bound_as_its_arguments_say() {
+        let temporary = workspace("serve");
+        let at = temporary.path();
+        let directory = at.display().to_string();
         for wrong in [
             Vec::new(),
-            vec![directory.clone(), "addresses".to_owned()],
-            vec![directory, "address".to_owned(), "more".to_owned()],
+            vec!["127.0.0.1:0".to_owned()],
+            vec![
+                "127.0.0.1:0".to_owned(),
+                directory.clone(),
+                "addresses".to_owned(),
+            ],
+            vec![
+                "127.0.0.1:0".to_owned(),
+                directory.clone(),
+                "address".to_owned(),
+                "more".to_owned(),
+            ],
         ] {
-            assert!(
-                serve_request(&wrong, &b""[..], Vec::new()).is_err(),
+            assert_eq!(
+                serving(&wrong).err().as_deref(),
+                Some(
+                    "its arguments are the address and port, the provider's directory and \
+                     `address`, or not"
+                ),
                 "{wrong:?}"
             );
         }
-        let gone = at.join("gone").display().to_string();
+        // No certificate the prober wrote.
+        let certificate = at.join(crate::probe::CERTIFICATE);
+        let why = serving(&["127.0.0.1:0".to_owned(), directory.clone()])
+            .err()
+            .unwrap_or_default();
         assert!(
-            serve_request(&[gone], &b""[..], Vec::new()).is_err(),
-            "no terms there"
+            why.starts_with(&format!("{}: ", certificate.display())),
+            "{why}"
+        );
+        let _ = certified(at, "dyndns.example.net");
+        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
+        let why = serving(&["192.0.2.1:443".to_owned(), directory])
+            .err()
+            .unwrap_or_default();
+        assert!(
+            why.starts_with("192.0.2.1:443: ") && why.ends_with("(os error 99)"),
+            "{why}"
         );
     }
 
@@ -1282,17 +1553,7 @@ mod tests {
             why.starts_with(&format!("{}: ", certificate.display())),
             "{why}"
         );
-        let world = atomos_engine::world::signed(
-            std::time::SystemTime::now(),
-            &["ns1.example.net".to_owned()],
-        )
-        .expect("the world");
-        let key_at = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("a key");
-        std::fs::write(&certificate, &world.clock[..key_at]).expect("written");
-        std::fs::write(at.join(crate::probe::KEY), &world.clock[key_at..]).expect("written");
+        let _ = certified(at, "ns1.example.net");
         // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
         let why = serve("192.0.2.1:853", at).expect_err("no address to bind");
         assert!(

@@ -306,6 +306,13 @@ entries! {
     /// take out, carry away, or put a copy in place of (Q-370).
     POOL_ON_EXTERNAL_DISKS = "pool-on-external-disks", Security, Held(Medium), Configuration, Some("pool"),
         "A pool's disks may be ones anybody can take out";
+    /// A server the project's machines ask, or a site they serve, named
+    /// in `cryptographic_exceptions` for an older key exchange or TLS 1.2
+    /// (decision 0066 as amended, D-20261227-2253-12, Q-412): what is sent
+    /// over it can be read once a quantum computer breaks the classical
+    /// curve, by whoever recorded it.
+    OLDER_CRYPTOGRAPHY_EXCEPTED = "older-cryptography-excepted", Security, Held(Medium), Configuration, Some("server or site, by its name -- `s3.storage.example.net`"),
+        "A server or a site is let in without a post-quantum key exchange";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, Held(Low), Configuration, None,
         "Names are passed on without their signatures checked";
@@ -881,8 +888,7 @@ fn said_where(
         .chain(unanswered)
         .map(|warning| {
             let named = acknowledgement(config, &warning);
-            let lapsed = named
-                .and_then(|acknowledged| acknowledged.lapse(warning.digest().as_deref(), today));
+            let lapsed = named.and_then(|acknowledged| lapsed(acknowledged, &warning, today));
             Said {
                 because: named
                     .filter(|_| lapsed.is_none())
@@ -892,6 +898,30 @@ fn said_where(
             }
         })
         .collect()
+}
+
+/// How many days at the most an acknowledgement of a declared
+/// cryptographic exception answers it for: a year, after which the
+/// exception is reviewed again or the build refuses it (Q-412).
+pub const EXCEPTION_REVIEWED_WITHIN: i64 = 365;
+
+/// Why `acknowledged` answers `warning` no more on `today`, if it does
+/// not: as every acknowledgement lapses
+/// ([`crate::schema::acknowledge::Acknowledgement::lapse`]), and, for a
+/// declared cryptographic exception's, without a last day within
+/// [`EXCEPTION_REVIEWED_WITHIN`] days.
+fn lapsed(
+    acknowledged: &crate::schema::acknowledge::Acknowledgement,
+    warning: &Warning,
+    today: atomos_vault::administrator::Day,
+) -> Option<crate::schema::acknowledge::Lapse> {
+    acknowledged
+        .lapse(warning.digest().as_deref(), today)
+        .or_else(|| {
+            (warning.id() == OLDER_CRYPTOGRAPHY_EXCEPTED.id)
+                .then(|| acknowledged.reviewed(today, EXCEPTION_REVIEWED_WITHIN))
+                .flatten()
+        })
 }
 
 /// A finding a project's acknowledgement may answer: its identifier and
@@ -945,8 +975,7 @@ pub fn said_of_the_project(
             if named.is_some() {
                 answered.insert((warning.id(), warning.subject.clone()));
             }
-            let lapsed = named
-                .and_then(|acknowledged| acknowledged.lapse(warning.digest().as_deref(), today));
+            let lapsed = named.and_then(|acknowledged| lapsed(acknowledged, &warning, today));
             Said {
                 because: named
                     .filter(|_| lapsed.is_none())

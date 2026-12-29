@@ -18,6 +18,14 @@ fuzzing-only = ["harness"]
 [package.metadata.atomos.origin]
 kind = "own"
 
+[[test]]
+# The check of the CI's that asks the public time servers atomos recommends
+# again, and fails the day one agrees a post-quantum exchange
+# (`approved::PUBLIC_TIME`): it asks the world, so it is built only with the
+# feature that says so.
+name = "public_time"
+required-features = ["network"]
+
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -64,6 +72,9 @@ audit = []
 # (`quic::harness`): `fuzzing-only` above, which no build of the workspace
 # turns on (C-CRYPTO-3).
 harness = []
+# The tests that ask servers of the world's (`tests/public_time.rs`): off by
+# default, so that an ordinary test run needs no network.
+network = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
 tpm = ["dep:tss-esapi"]
 

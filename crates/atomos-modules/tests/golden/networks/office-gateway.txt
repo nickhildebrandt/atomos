@@ -458,7 +458,7 @@ system_default = atomos_tls_defaults
 [atomos_tls_defaults]
 MinProtocol = TLSv1.3
 Ciphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256
-Groups = *X25519MLKEM768:*X25519:secp384r1:secp256r1
+Groups = SecP384r1MLKEM1024:*X25519MLKEM768
 == /etc/unbound/unbound.conf  file, 0644, 0:0
 # Written by atomos: dns.upstream, which is the operator's decision.
 # Changes here are replaced on the next build; change the configuration instead.

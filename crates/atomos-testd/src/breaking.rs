@@ -728,7 +728,7 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             refused(network, port)?
         }
         ("tls", [network, _, _, at] | [network, _, _, at, _])
-        | ("tls-audited", [network, _, _, _, at, _]) => {
+        | ("tls-audited", [network, _, _, at, _, _]) => {
             let at = at
                 .parse::<u16>()
                 .map_err(|_| format!("{at:?} is no port"))?;
@@ -2013,9 +2013,9 @@ mod tests {
                 "private",
                 "wiki.example",
                 "private",
-                "internal",
                 "443",
                 "page",
+                "strict",
             ],
             &["private", "private", "tcp/443", "5"],
         ];
@@ -2174,14 +2174,10 @@ mod tests {
             ),
             (
                 "tls-audited",
-                &[
-                    "office",
-                    "vault.example",
-                    "office",
-                    "internal",
-                    "4460",
-                    "nts",
-                ][..],
+                // As the claim writes it: the network, the name, the
+                // network whose address is audited, the port, what it
+                // speaks, and whether the project excepts the name.
+                &["office", "vault.example", "office", "4460", "nts", "strict"][..],
                 "tcp dport 4460 reject with tcp reset",
             ),
             ("clocked", &["office", "office"][..], "udp dport 123 drop"),

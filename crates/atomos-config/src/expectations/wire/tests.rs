@@ -1520,9 +1520,11 @@ fn a_tls_server_audited_is_its_network_its_name_where_its_port_and_what_it_speak
         name: "gw.office.example.com".to_owned(),
         port: 4460,
         speaks: crate::expectations::Speaks::Nts,
+        excepted: false,
     }))]);
     assert!(
-        written.ends_with("\ttls-audited\toffice\tgw.office.example.com\toffice\t4460\tnts\n"),
+        written
+            .ends_with("\ttls-audited\toffice\tgw.office.example.com\toffice\t4460\tnts\tstrict\n"),
         "{written}"
     );
 }
@@ -1796,6 +1798,7 @@ fn met_from_outside() -> Vec<Check> {
             name: String::new(),
             port: 4460,
             speaks: crate::expectations::Speaks::Nts,
+            excepted: true,
         }),
         Check::Latency {
             network: String::new(),

@@ -111,6 +111,35 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
 }
 
 #[test]
+fn the_clock_s_audit_is_told_whether_the_project_excepts_its_name() {
+    // D-20261227-2253-12: the auditor stands on a machine of its own, so the
+    // claim tells it whether the project's declared exception for the
+    // server's name lets a client of a classical key agreement in. An
+    // exception for a server of the world's of that name, or for another
+    // site, does not.
+    let audited = |exceptions: &str| {
+        let config = super::common::projects::on(&format!("{LAN}{exceptions}"), LAN_ROUTER)
+            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+        match check_of(
+            &atomos_config::expectations::derive(&config),
+            "time:nts_audited/lan",
+        ) {
+            Check::TlsAudited(server) => server.excepted,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(!audited(""));
+    assert!(audited(
+        "cryptographic_exceptions:\n  - served: gw.home.arpa\n    allows: classical_key_agreement\n"
+    ));
+    assert!(!audited(
+        "cryptographic_exceptions:\n  - server: gw.home.arpa\n    allows: \
+         classical_key_agreement\n  - served: time.home.arpa\n    allows: \
+         classical_key_agreement\n"
+    ));
+}
+
+#[test]
 fn the_server_is_issued_its_certificate_where_it_serves_nts() {
     // Q-263: on a network it runs, under the instance's domain, the port its
     // keys are agreed on serves a certificate for its name there, and the

@@ -502,6 +502,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `telemetry` | project | Where every machine's journal is received | |
 | `retention` | project | How long every machine keeps each class of data (decision 0160) | |
 | `workloads` | project | What the project's cluster runs | |
+| `cryptographic_exceptions` | project | A server the project's machines ask, or a name they serve, let in below atomos's cryptography is the project's judgement of that host, applied by every machine of it (decision 0066 as amended) | |
 | `database_clusters` | project | The cluster's databases, each declared once | |
 | `key_value_stores` | project | The cluster's key-value stores | |
 | `buckets` | project | The cluster's buckets | |

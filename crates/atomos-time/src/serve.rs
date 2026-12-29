@@ -399,7 +399,9 @@ pub fn sorted(handed: Vec<OwnedFd>) -> Result<Sockets, Error> {
 
 /// The key exchange's server of the certificate and key among the
 /// credentials in `directory` (`CREDENTIALS_DIRECTORY`), each read by the
-/// one reader of a credential, the key into a box that wipes it.
+/// one reader of a credential, the key into a box that wipes it -- serving
+/// as the machine's declared exception for its site allows, where one names
+/// it ([`tls::Exceptions::machine`]).
 ///
 /// # Errors
 ///
@@ -407,7 +409,13 @@ pub fn sorted(handed: Vec<OwnedFd>) -> Result<Sockets, Error> {
 pub fn credentialed(directory: Option<&Path>) -> Result<NtsServer, Error> {
     let certificate = credential::bytes(directory, CERTIFICATE)?;
     let key = credential::bytes(directory, KEY)?;
-    NtsServer::presenting(certificate.expose_secret(), key.expose_secret()).map_err(Error::Tls)
+    let exceptions = tls::Exceptions::machine().map_err(Error::Tls)?;
+    NtsServer::presenting_excepting(
+        certificate.expose_secret(),
+        key.expose_secret(),
+        &exceptions,
+    )
+    .map_err(Error::Tls)
 }
 
 /// `atomos-time serve`: the sockets `handed` sorted and served with the

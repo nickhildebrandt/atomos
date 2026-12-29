@@ -39,7 +39,7 @@ reached (§13) — and how it is built, step by step.
    address — the prober running the dyndns2 and the RFC 2136 servers there, as
    it runs the world's resolvers. *Built* (`dyndns:kept`,
    [the world's provider of the domain](../boot/testd.md#the-worlds-provider-of-the-domain)):
-   socat holding dyndns2's TLS in front of the daemon, the daemon the zone's
+   the daemon holding dyndns2's TLS itself (socat until 2026-12-28), the daemon the zone's
    primary server, each held to BIND's tools and the program's own clients;
    a test image trusting the world's authority for it alone (Q-169), and the
    prober handed the secret from the test's copy of the vault (Q-170).

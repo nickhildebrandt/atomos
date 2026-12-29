@@ -118,7 +118,10 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   of that profile, and no session resumption -- no session cache, no
   ticket -- so that every connection is judged whole. Mutual TLS is
   completed before the receiver reads one byte of what the connection
-  carries.
+  carries. **Amended 2026-12-28** (block highestexchange,
+  [decision 0066's amendment of 2026-12-28](0066-post-quantum-key-exchange.md#amendment-2026-12-28-block-highestexchange-the-highest-level-everywhere)): the receiver and the
+  administrator's client agree `SecP384r1MLKEM1024` alone, the policy's
+  `TLS_OWN` profile, between atomos's machines.
 - **The administrator's certificate is made for one connection.** `atomos
   publish` makes a P-384 key in memory and has the administrator's Ed25519
   key issue an X.509 certificate over it in the binary

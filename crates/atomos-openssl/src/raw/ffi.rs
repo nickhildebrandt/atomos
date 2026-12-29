@@ -332,6 +332,15 @@ pub type SSL_psk_use_session_cb_func = ::std::option::Option<
         sess: *mut *mut SSL_SESSION,
     ) -> ::std::os::raw::c_int,
 >;
+/// OpenSSL's `SSL_client_hello_cb_fn`, declared in `<openssl/ssl.h>`.
+pub type SSL_client_hello_cb_fn = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        s: *mut SSL,
+        al: *mut ::std::os::raw::c_int,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
 /// OpenSSL's `OTHERNAME`, declared in `<openssl/x509v3.h>`.
 pub type OTHERNAME = otherName_st;
 /// OpenSSL's `EDIPARTYNAME`, declared in `<openssl/x509v3.h>`.
@@ -854,8 +863,12 @@ pub const RSA_PKCS1_PADDING: i32 = 1;
 pub const X509_V_OK: i32 = 0;
 /// OpenSSL's `PEM_R_NO_START_LINE`, defined in `<openssl/pemerr.h>`.
 pub const PEM_R_NO_START_LINE: i32 = 108;
+/// OpenSSL's `SSL_R_NO_SUITABLE_KEY_SHARE`, defined in `<openssl/sslerr.h>`.
+pub const SSL_R_NO_SUITABLE_KEY_SHARE: i32 = 101;
 /// OpenSSL's `SSL_R_UNEXPECTED_EOF_WHILE_READING`, defined in `<openssl/sslerr.h>`.
 pub const SSL_R_UNEXPECTED_EOF_WHILE_READING: i32 = 294;
+/// OpenSSL's `SSL_R_UNSUPPORTED_PROTOCOL`, defined in `<openssl/sslerr.h>`.
+pub const SSL_R_UNSUPPORTED_PROTOCOL: i32 = 258;
 /// OpenSSL's `TLS1_VERSION`, defined in `<openssl/prov_ssl.h>`.
 pub const TLS1_VERSION: i32 = 769;
 /// OpenSSL's `TLS1_1_VERSION`, defined in `<openssl/prov_ssl.h>`.
@@ -876,6 +889,8 @@ pub const SSL_MODE_RELEASE_BUFFERS: i32 = 16;
 pub const SSL_SESS_CACHE_OFF: i32 = 0;
 /// OpenSSL's `OPENSSL_NPN_NEGOTIATED`, defined in `<openssl/ssl.h>`.
 pub const OPENSSL_NPN_NEGOTIATED: i32 = 1;
+/// OpenSSL's `TLSEXT_TYPE_server_name`, defined in `<openssl/tls1.h>`.
+pub const TLSEXT_TYPE_server_name: i32 = 0;
 /// OpenSSL's `TLSEXT_NAMETYPE_host_name`, defined in `<openssl/tls1.h>`.
 pub const TLSEXT_NAMETYPE_host_name: i32 = 0;
 /// OpenSSL's `SSL_TLSEXT_ERR_OK`, defined in `<openssl/tls1.h>`.
@@ -888,6 +903,10 @@ pub const SSL_VERIFY_NONE: i32 = 0;
 pub const SSL_VERIFY_PEER: i32 = 1;
 /// OpenSSL's `SSL_VERIFY_FAIL_IF_NO_PEER_CERT`, defined in `<openssl/ssl.h>`.
 pub const SSL_VERIFY_FAIL_IF_NO_PEER_CERT: i32 = 2;
+/// OpenSSL's `SSL_AD_REASON_OFFSET`, defined in `<openssl/ssl.h>`.
+pub const SSL_AD_REASON_OFFSET: i32 = 1000;
+/// OpenSSL's `SSL_AD_INTERNAL_ERROR`, defined in `<openssl/ssl.h>`.
+pub const SSL_AD_INTERNAL_ERROR: i32 = 80;
 /// OpenSSL's `SSL_ERROR_SSL`, defined in `<openssl/ssl.h>`.
 pub const SSL_ERROR_SSL: i32 = 1;
 /// OpenSSL's `SSL_ERROR_WANT_READ`, defined in `<openssl/ssl.h>`.
@@ -916,6 +935,10 @@ pub const SSL_CTRL_SET_VERIFY_CERT_STORE: i32 = 106;
 pub const SSL_CTRL_SET_MIN_PROTO_VERSION: i32 = 123;
 /// OpenSSL's `SSL_CTRL_SET_MAX_PROTO_VERSION`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_SET_MAX_PROTO_VERSION: i32 = 124;
+/// OpenSSL's `SSL_CLIENT_HELLO_SUCCESS`, defined in `<openssl/ssl.h>`.
+pub const SSL_CLIENT_HELLO_SUCCESS: i32 = 1;
+/// OpenSSL's `SSL_CLIENT_HELLO_ERROR`, defined in `<openssl/ssl.h>`.
+pub const SSL_CLIENT_HELLO_ERROR: i32 = 0;
 /// OpenSSL's `OPENSSL_INIT_LOAD_SSL_STRINGS`, defined in `<openssl/ssl.h>`.
 pub const OPENSSL_INIT_LOAD_SSL_STRINGS: i32 = 2097152;
 /// OpenSSL's `OSSL_RECORD_PROTECTION_LEVEL_NONE`, defined in `<openssl/ssl.h>`.
@@ -2589,6 +2612,19 @@ unsafe extern "C" {
     pub fn SSL_new(ctx: *mut SSL_CTX) -> *mut SSL;
     /// OpenSSL's `SSL_get0_param`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get0_param(ssl: *mut SSL) -> *mut X509_VERIFY_PARAM;
+    /// OpenSSL's `SSL_CTX_set_client_hello_cb`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_client_hello_cb(
+        c: *mut SSL_CTX,
+        cb: SSL_client_hello_cb_fn,
+        arg: *mut ::std::os::raw::c_void,
+    );
+    /// OpenSSL's `SSL_client_hello_get0_ext`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_client_hello_get0_ext(
+        s: *mut SSL,
+        type_: ::std::os::raw::c_uint,
+        out: *mut *const ::std::os::raw::c_uchar,
+        outlen: *mut usize,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_free`, declared in `<openssl/ssl.h>`.
     pub fn SSL_free(ssl: *mut SSL);
     /// OpenSSL's `SSL_accept`, declared in `<openssl/ssl.h>`.

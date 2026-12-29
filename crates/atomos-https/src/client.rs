@@ -15,6 +15,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
+use atomos_cryptography::approved::Need;
 use atomos_cryptography::tls;
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::NextTimeout;
@@ -119,10 +120,41 @@ impl Client {
         let reached = Reached::of(&policy);
         Ok(Self::of(
             policy,
-            crate::agent_trusting_only_presenting(
+            crate::agent_trusting_presenting(
                 configuration(&policy),
-                pem,
-                certified,
+                (pem, certified),
+                None,
+                Lookup::of(&policy),
+                reached.clone(),
+            )?,
+            reached,
+        ))
+    }
+
+    /// A client of `policy` for one server that is not atomos's, certified
+    /// by the authority `pem` holds alone, presenting `certified` to it:
+    /// the telemetry receiver outside the project's domain, by the
+    /// authority the project names (decision 0122). It is asked as every
+    /// server that is not atomos's is, as its declared exception in
+    /// `exceptions` allows where one names it
+    /// ([`tls::Client::trusting_authority_presenting`]).
+    ///
+    /// # Errors
+    ///
+    /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
+    pub fn trusting_authority_presenting(
+        policy: Policy,
+        pem: &str,
+        certified: &tls::Certified,
+        exceptions: &tls::Exceptions,
+    ) -> Result<Self, tls::Error> {
+        let reached = Reached::of(&policy);
+        Ok(Self::of(
+            policy,
+            crate::agent_trusting_presenting(
+                configuration(&policy),
+                (pem, certified),
+                Some(exceptions),
                 Lookup::of(&policy),
                 reached.clone(),
             )?,
@@ -251,6 +283,9 @@ impl Client {
 pub(crate) struct Reached {
     named: Option<&'static [&'static str]>,
     handed: Arc<RwLock<Vec<String>>>,
+    /// What atomos itself fetches from them, where anything
+    /// ([`Policy::need`]).
+    need: Option<Need>,
 }
 
 impl Reached {
@@ -262,6 +297,7 @@ impl Reached {
                 Reach::Any(_) => None,
             },
             handed: Arc::default(),
+            need: policy.need(),
         }
     }
 
@@ -272,7 +308,15 @@ impl Reached {
         Self {
             named: None,
             handed: Arc::default(),
+            need: None,
         }
+    }
+
+    /// What atomos itself fetches from them, where anything: its TLS
+    /// asks the servers approved for it as approved
+    /// ([`atomos_cryptography::tls::Client::machine_for`]).
+    pub(crate) const fn need(&self) -> Option<Need> {
+        self.need
     }
 
     /// Whether `host`, in lower case and without an IPv6 literal's
@@ -759,13 +803,17 @@ mod tests {
     use std::thread::JoinHandle;
     use std::time::Duration;
 
+    use atomos_cryptography::approved::Need;
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
     use ureq::unversioned::transport::NextTimeout;
 
-    use super::{Client, Lookup, Remembering, configuration, host_of, keeping};
-    use crate::policy::{self, Family, Idle, Scheme, Steps};
+    use super::{Client, Lookup, Reached, Remembering, configuration, host_of, keeping};
+    use crate::policy::{
+        self, ARCHIVE, FEEDS, Family, Idle, PLAIN_MIRROR, REGISTRY, Scheme, Steps,
+    };
+    use crate::tests::{Loopback, Server, certificates, config, directory};
     use crate::{Bound, Failure, Step};
 
     /// A bound every answer of these tests is read within.
@@ -838,6 +886,35 @@ mod tests {
     )]
     fn plain(policy: policy::Policy) -> policy::Policy {
         policy.plain("a test's server on the loopback")
+    }
+
+    /// Requirement: a client presenting the machine's certificate is made
+    /// by the roots it is handed alone -- atomos's own authority's, or the
+    /// outside one the project names (decision 0122) -- and none where
+    /// they hold no certificate. Technique: each constructor, with a root
+    /// and with none. Oracle: whether a client is made.
+    #[test]
+    fn a_client_presenting_a_certificate_is_made_by_the_roots_it_is_handed_alone() {
+        use atomos_cryptography::tls;
+
+        let (certificate, key) =
+            tls::NtsServer::self_certified("shipper.test").expect("credentials");
+        let certified = tls::Certified::read(
+            certificate.as_bytes(),
+            &atomos_secret::bytes(key.expose_secret().as_bytes()),
+        )
+        .expect("read");
+        let none = tls::Exceptions::none();
+        for pem in [certificate.as_str(), ""] {
+            assert_eq!(
+                Client::trusting_only_presenting(policy::NODE, pem, &certified).is_ok(),
+                !pem.is_empty()
+            );
+            assert_eq!(
+                Client::trusting_authority_presenting(policy::NODE, pem, &certified, &none).is_ok(),
+                !pem.is_empty()
+            );
+        }
     }
 
     /// A request to a host its program's policy names nowhere, and no
@@ -1311,5 +1388,50 @@ mod tests {
             Lookup::Remembered(_)
         ));
         assert!(matches!(Lookup::of(&policy::FEEDS), Lookup::Each(_)));
+    }
+
+    /// Requirement: a build's fetch -- the registry's and the archive's
+    /// policy, a plain mirror's too -- refused for what its server offered
+    /// is told where the machine that builds declares the exception, never
+    /// the project built's file; any other program's is told the project's
+    /// file (ruling 2 of 2026-12-28 on D-20261227-2253-12). Technique: an
+    /// agent of each policy's reach, the machine's store, asking a server
+    /// that speaks TLS 1.2 alone -- refused at its version, before its
+    /// certificate is read. Oracle: the refusal's words.
+    #[test]
+    fn a_build_s_fetch_is_refused_with_the_place_of_the_machine_that_builds() {
+        let temporary = directory("building");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::started(at, &["-tls1_2"]);
+        for (policy, building) in [
+            (REGISTRY, true),
+            (ARCHIVE, true),
+            (PLAIN_MIRROR, true),
+            (FEEDS, false),
+        ] {
+            assert_eq!(
+                policy.need() == Some(Need::Build),
+                building,
+                "{}",
+                policy.asks()
+            );
+            let why = crate::agent_resolving(config(), Loopback, Reached::of(&policy))
+                .get(&format!("https://registry.test:{}/", server.port))
+                .call()
+                .map(|_| ())
+                .map_err(|error| atomos_error::said(&error))
+                .expect_err("refused");
+            assert_eq!(
+                why.contains(
+                    "A build fetches as the machine it runs on, which agrees nothing older with \
+                     it but by a declared exception named for it there -- the line `server \
+                     registry.test tls_1_2` in its /etc/atomos/cryptographic-exceptions"
+                ),
+                building,
+                "{why}"
+            );
+            assert_eq!(why.contains("the project's file"), !building, "{why}");
+        }
     }
 }

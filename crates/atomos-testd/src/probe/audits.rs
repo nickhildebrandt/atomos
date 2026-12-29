@@ -61,12 +61,13 @@ impl Prober {
         };
         let found = match (target, tls_target(target)) {
             ("ssh", _) => ssh_found(&from.namespace, address),
+            // A site of the machine's reads no declared exception.
             (_, Some((name, port, how))) => tls_found(
                 &from.namespace,
                 (address, port),
                 name,
                 self.roots().ok().as_deref().map(Path::new),
-                how,
+                (how, "strict"),
             )
             .map(|counted| (!counted.is_empty()).then(|| counted.join("; "))),
             (_, None) => Err(format!("not asked: {target:?} is no TLS server's name")),
@@ -86,7 +87,7 @@ impl Prober {
         (network, on): (&str, &str),
         name: &str,
         port: &str,
-        how: &str,
+        how: (&str, &str),
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
         let Ok(port) = port.parse::<u16>() else {
@@ -186,13 +187,15 @@ const AUDITING: Duration = Duration::from_mins(3);
 /// What the TLS checker finds of the server for `name` at `at`, asked from
 /// inside `namespace` as a client meets it -- trusting `root`, the
 /// instance's, where the prober holds it; met as `how` says, `page`,
-/// `bare` or `nts` (Q-249): held where it found nothing.
+/// `bare` or `nts`, and `excepted` or `strict` as the project's declared
+/// exception for the name says (Q-249, D-20261227-2253-12): held where it
+/// found nothing.
 fn tls_audited(
     namespace: &str,
     at: (Ipv4Addr, u16),
     name: &str,
     root: Option<&Path>,
-    how: &str,
+    how: (&str, &str),
 ) -> Answer {
     match tls_found(namespace, at, name, root, how) {
         Ok(found) if found.is_empty() => Answer::Ok,
@@ -209,7 +212,7 @@ fn tls_found(
     (address, port): (Ipv4Addr, u16),
     name: &str,
     root: Option<&Path>,
-    how: &str,
+    (how, excepted): (&str, &str),
 ) -> Result<Vec<String>, String> {
     let program = itself()?;
     let (address, port) = (address.to_string(), port.to_string());
@@ -226,6 +229,7 @@ fn tls_found(
         name,
         &root,
         how,
+        excepted,
     ];
     let ran = output_within(&argv, AUDITING)?;
     checked_run(&ran, TLS_CHECKER)

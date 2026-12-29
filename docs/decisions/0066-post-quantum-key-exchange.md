@@ -15,7 +15,14 @@ exposed is encrypted") · Q-202, Q-204, Q-237, Q-249; extends
 [0040](0040-openssl-everywhere.md) · **Superseded in part by:**
 [0074](0074-the-cryptography-crate.md) · **Amended by:** the reconciliation
 of 2026-12-20 (the WireGuard preshared key decided 2026-12-13, M4.22;
-chrony's NTS exceptions leave with chrony, Q-632)
+chrony's NTS exceptions leave with chrony, Q-632); the owner's
+D-20261227-1555-8 and D-20261227-2253-12 of 2026-12-27 -- the highest
+level everywhere, anything older only by a named, acknowledged exception
+([amendment of 2026-12-28](#amendment-2026-12-28-block-highestexchange-the-highest-level-everywhere));
+the owner's answer of 2026-12-29 to he-1 -- what atomos itself fetches is
+approved in the product, no exception, and a category none of whose
+recommended servers has the strict level has a minimum of its own
+([amendment of 2026-12-29](#amendment-2026-12-29-block-highestexchange-what-atomos-itself-fetches-approved-in-the-product))
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. Its two rows below -- the NTS key exchange held to X25519 and the NTS client a named exception, both for GnuTLS without ML-KEM -- end: the time service's NTS client (`tls::NtsClient`) and server (`tls::NtsServer`) are OpenSSL's, offer and agree the hybrid X25519MLKEM768 first, and `time:nts_audited` holds the server to it as every TLS server of atomos's is held. The rows stay as the record of 2026-12-13; the one exception left outside OpenSSL is the kiosk's Chromium.
 
@@ -315,3 +322,154 @@ group and suite read back from OpenSSL; ends that allow `psk_ke` agreeing no
 group, which the profile's check refuses; a key not the project's failing
 its binder; a server answering with a certificate refused by the client;
 each departure from the profile a failure with its alert.
+
+## Amendment (2026-12-28, block highestexchange): the highest level everywhere
+
+The owner decided on 2026-12-27 (D-20261227-1555-8, D-20261227-2253-12;
+both amend [Q-411](../QUESTIONS.md#settled), and
+[Q-412](../QUESTIONS.md#settled) rules TLS 1.2): **the highest level is
+always asked for, everywhere.** Between atomos's machines that level alone;
+towards the outside the middle level as well. Anything older only by an
+exception named for one server or one site, acknowledged. Items 1 to 3 of
+the decision above are replaced, in
+[`atomos_cryptography::policy`](../../crates/atomos-cryptography/src/policy.rs)
+alone, which every client and server of atomos's reads
+(`tls::spoken`; `Peer::tls()`):
+
+| Who meets whom | Profile | Groups, as OpenSSL is told them | Versions and suites |
+| --- | --- | --- | --- |
+| atomos's machines with each other -- the receiver of a push and the administrator's client (`Receiver`, `Pinned`), a cluster's members, the telemetry receiver of the project's domain, the clock of a machine that runs a network this one is on (`nearby`), the site links (`LINK`, 2026-12-24) | `TLS_OWN` | `*SecP384r1MLKEM1024` -- that group alone, its share sent | TLS 1.3, `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256` |
+| A server of atomos's serving the outside -- `atomos-time serve`, a site | `TLS_SERVING` | `SecP384r1MLKEM1024:X25519MLKEM768` -- one tuple: a visitor that sent the middle level's share alone is served with it and never sent back for another; one that asks for the highest gets it | the same |
+| A client of atomos's asking a server that is not atomos's -- NTS servers, registries, the archive, DynDNS providers, the feeds, the forecasts, the location services, the outside telemetry receiver, a scanner | `TLS_FOREIGN` (`tls::GROUPS`) | `SecP384r1MLKEM1024:*X25519MLKEM768` -- the highest listed without a share, the middle level's sent: one round trip where the server has the middle level, which every server measured on 2026-12-28 that has a post-quantum exchange has | the same; no classical group, no TLS 1.2 |
+
+A peer that offers nothing its profile agrees is **refused, never answered
+by a fallback**: `tls::Error::Unoffered` says the server -- or the site a
+visitor asked for -- what it offered (TLS 1.2 or older alone, or none of
+the key exchanges asked of it, read from OpenSSL's own reason and alert:
+`atomos_openssl::ssl::Unshared`), and the field that would let it in.
+
+**The exception** is one form for both directions, the project's
+`cryptographic_exceptions`: `server: <host>` for a server the machines
+ask, `served: <name>` for a name they serve, and `allows:` --
+`classical_key_agreement` (X25519, P-384 or P-256 after the hybrids, under
+TLS 1.3 and its 256-bit suites) or `tls_1_2` (TLS 1.2 as well, ECDHE under
+a 256-bit AEAD suite: Q-412's declared exception, the same form -- for a
+server alone, as no server of atomos's speaks TLS 1.2: NTS's key exchange,
+today the one server of atomos's serving the outside that reads a site's
+exception, is TLS 1.3's alone, RFC 8915 section 3). One host each, by its
+name or, for a device reached by its address, its IPv4 address: no
+wildcard, network, machine or "every server". Each is
+held until the project acknowledges it for its name,
+[`older-cryptography-excepted`](../warnings/older-cryptography-excepted.md),
+whose finding says the cost in plain words. The build writes them into the
+machine's file, `/etc/atomos/cryptographic-exceptions`
+(`tls::Exceptions`, read and written by `atomos-cryptography` alone, its
+fuzz target `read_cryptographic_exceptions`), which every client of the
+machine's (`tls::Client::machine`, `tls::Device::new`) and the NTS
+server read: no program keeps a list of its own. A refusal under `handshake_failure` reads as no post-quantum exchange
+where the client asked strictly, and as TLS 1.2 alone where it offered the
+classical groups already -- a server that does not read TLS 1.3's offer of
+versions answers both the same -- so a second refusal names the next
+exception; an NTS peer of TLS 1.2 alone is refused with no exception named
+(`tls::Error::Unspoken`). Where no exception changes how this end asks -- a
+client of atomos's own machines, or a server that reads no site's
+exception (every one but the clock's key exchange) -- the refusal names
+none and says why (`tls::Error::Unexceptable`); and where the exception in
+force already allows what the peer lacked, no exception is named twice. EX-8 of the cryptography
+standard's register names them.
+
+**What atomos ships** was measured on 2026-12-28 (the block's report holds
+the table); since 2026-12-29 what of it is below the strict level is
+approved in the product, no exception: [the amendment of
+2026-12-29](#amendment-2026-12-29-block-highestexchange-what-atomos-itself-fetches-approved-in-the-product).
+
+**The test world** speaks as the outside should: socat, which held the TLS
+of the world's provider and its pages, sets P-256 as its only group (it
+calls `SSL_CTX_set_tmp_ecdh`, measured on 2026-12-28: every other group is
+answered `handshake_failure`) and has no option to say others, so
+`atomos-testd` holds that TLS itself, as `serve-provider` and `serve-page`,
+in `TLS_SERVING` -- a machine's strict client reaches the world's servers
+as it reaches a server of the outside that has the middle level, with no
+exception (the table's "test world's provider" row above is so replaced).
+
+**WireGuard** is to stand by its preshared key (M4.22, planned and not
+built: the cryptography standard's row for it is `Planned`): 32 random bytes
+per peer pair mixed into Noise IK's key, which a quantum computer breaking
+X25519 does not recover. Until M4.22 is built, **the site links and every
+other WireGuard tunnel have no post-quantum protection**: their keys are
+agreed in X25519 alone, and traffic recorded today is open to a quantum
+computer later. **SSH's** lists are the block `sshalgorithms`'s (roadmap
+M4.24), not this one's. **k3s** (EX-6) agrees `X25519MLKEM768` between a
+cluster's members, its Go `crypto/tls` told nothing of groups and
+preferring it; atomos's own clients of k3s and its etcd -- a member's
+cluster checks, `atomos-etcd`, `atomos-kubernetes` -- ask for
+`SecP384r1MLKEM1024` alone. The pinned k3s (v1.37.4+k3s1) is built with
+Go 1.26.12 and carries the group and its `tlssecpmlkem` switch (read from
+the release's binary on 2026-12-28), Go 1.26 enabling it by default; no
+handshake with a running k3s was made here, so a member's claim of its
+listeners now asks each for it, and a booted cluster proves it.
+
+The cost, measured on 2026-12-28 on a build machine (OpenSSL 3.5.10,
+`openssl s_client -msg` and `s_time` against `s_server` on the loopback, a
+P-384 certificate, `TLS_AES_256_GCM_SHA384`, no tickets; the block's report
+holds the runs): the foreign form's ClientHello is 1,472 bytes -- 3,141
+with both hybrids' shares, 1,919 with the highest's alone, 1,516 for the
+former `*X25519MLKEM768:*X25519` -- and agrees the middle level in one
+round trip with every server that has it; a server of the highest alone
+asks it once more (a second ClientHello of 1,921 bytes), which only a
+server of atomos's does, and atomos's clients ask those in the highest's
+form. A server's handshake costs 0.43 ms of a core in `X25519MLKEM768` and
+0.93 ms in `SecP384r1MLKEM1024` -- 2.2 times, as r95 measured; about 2,300
+and 1,080 handshakes a second for each core at full load -- and a client's
+0.77 ms and 1.30 ms. The [performance log](../planning/performance.md) has
+the row "TLS between atomos machines: SecP384r1MLKEM1024".
+
+## Amendment (2026-12-29, block highestexchange): what atomos itself fetches, approved in the product
+
+The owner's answer to he-1 (02:41 and 02:45): what atomos ships and needs
+itself is approved by atomos and is no exception -- no row in a project's
+file, no warning, nothing a person is asked about or could take out -- but
+a constant of the product where the connection is made, its reason beside
+it, in one registry the documentation is made from,
+[`atomos_cryptography::approved`](../../crates/atomos-cryptography/src/approved.rs)
+([its table](../downloads.md#what-atomos-approves-below-the-strict-key-exchange)).
+Every default server was measured on 2026-12-28 (the block's report holds
+the table), and those below the strict level are its entries, each with
+what atomos fetches there, what holds it and the measurement: for a
+build's fetches (`Need::Build`, the registry's and the archive's policies
+in `atomos-https`) github.com, codeload.github.com, ftp.gnu.org and
+gnupg.org (X25519 alone), SourceForge's download mirrors under
+dl.sourceforge.net, to which downloads.sourceforge.net redirects each
+request (X25519 alone, each of the ten measured on 2026-12-29: one entry
+for the domain, as the mirror is picked per request), www.mpfr.org and
+Docker Hub's blob CDN (TLS 1.2 alone), ghcr.io and quay.io (X25519 alone); for the threat feeds
+(`Need::Feeds`) URLhaus's API; for certificates of the public's trust
+(`Need::Certificates`) Let's Encrypt, which no client of atomos's asks
+yet. A client fetching for a need (`tls::Client::machine_for`) asks each
+server approved for it as approved, and as a declared exception of the
+machine's allows where that is less still; every other server strictly.
+Where the same publisher serves the same files from a host that agrees
+X25519MLKEM768, the base line fetches from there, the pinned digest the
+proof of what was fetched: the kernel's sources from www.kernel.org and
+GMP's from gmplib.org (the coordinator's ruling of 2026-12-28). DNS4EU
+leaves the defaults until it offers ML-KEM, and a project that names it is
+refused with the reason. A category in which none of the servers atomos
+recommends has the strict level has its own minimum, set in the product
+with the reason, the measurement and the date (`approved::PUBLIC_TIME`):
+the time servers asked by NTS -- a name does not tell a public one from
+another -- asked as `classical_key_agreement`, the post-quantum groups
+first still, by `tls::NtsClient`, which reads no exception any more, and
+an exception naming a time server, or a server atomos approves, is
+refused by `validate`; measured 2026-12-29, the six defaults and 19 more
+public NTS servers agree X25519 alone, two run by private persons agree
+SecP384r1MLKEM1024. A check of the CI's
+(`crates/atomos-cryptography/tests/public_time.rs`, behind `network`)
+asks the six again and fails the day the first agrees a post-quantum
+exchange: then the minimum rises. An exception stays what a person adds
+-- a printer, a foreign S3, a provider of their own -- with a reason and
+an end, shown, and theirs to take out (decision 7 of the coordinator's
+rulings); atomos's services among each other have no exception at all.
+What atomos's own CI fetches by atomos's clients -- a build's sources and
+images -- is what a project's build fetches, which the registry covers, so
+the CI's configuration holds no exception of its own today; its scripts'
+own downloads (apt, rustup, cargo, curl) are not made by atomos's TLS.

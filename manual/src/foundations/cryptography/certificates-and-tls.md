@@ -164,8 +164,9 @@ no forward secrecy, CBC suites with padding oracles, old hashes.
 - The two members of a router pair share their DHCP leases over TLS with
   certificates of atomos's CA, as [Router pairs](../../concepts/router-pairs.md)
   describes, together with what of a pair is still planned.
-- atomos's TLS clients refuse anything below TLS 1.2, and agree their keys
-  in the hybrid of X25519 and ML-KEM first, as
+- atomos's TLS clients speak TLS 1.3 alone and agree their keys in a
+  post-quantum hybrid alone, with no classical group, unless the project
+  declares an exception named for one server, as
   [Post-quantum cryptography](post-quantum.md) explains.
 
 ## Specifications

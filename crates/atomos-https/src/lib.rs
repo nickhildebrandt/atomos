@@ -101,6 +101,7 @@ use std::io::{Read as _, Write as _};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::approved::Need;
 use atomos_cryptography::tls;
 use ureq::unversioned::resolver::{DefaultResolver, Resolver};
 use ureq::unversioned::transport::{
@@ -296,7 +297,10 @@ fn agent_over_tcp(
             liveness: None,
             still,
         }
-        .chain(TlsConnector::default()),
+        .chain(TlsConnector {
+            need: reached.need(),
+            ..TlsConnector::default()
+        }),
         Confined {
             reached,
             asked: through,
@@ -362,21 +366,33 @@ fn agent_trusting_only(
 /// authority issued -- the project's telemetry receiver, taken by the
 /// project's root alone (decision 0122, item 7), and a world a test stands
 /// up itself. Its servers are atomos's own: a connection ends only with
-/// TLS's closure, as for [`agent_trusting_only`].
+/// TLS's closure, as for [`agent_trusting_only`]. With `outside`, the one
+/// server is not atomos's -- the telemetry receiver outside the project's
+/// domain, by the authority the project names for it (decision 0122) --
+/// and is asked as every foreign server is, as its declared exception
+/// there allows where one names it
+/// ([`tls::Client::trusting_authority_presenting`]); its end is read as
+/// atomos's own servers' are, the receiver chosen for atomos to ship to.
 ///
 /// # Errors
 ///
 /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
-fn agent_trusting_only_presenting(
+fn agent_trusting_presenting(
     config: Configuration,
-    pem: &str,
-    certified: &tls::Certified,
+    (pem, certified): (&str, &tls::Certified),
+    outside: Option<&tls::Exceptions>,
     resolver: impl Resolver,
     reached: Reached,
 ) -> Result<ureq::Agent, tls::Error> {
+    let client = match outside {
+        None => tls::Client::trusting_only_presenting(pem.as_bytes(), certified)?,
+        Some(exceptions) => {
+            tls::Client::trusting_authority_presenting(pem.as_bytes(), certified, exceptions)?
+        }
+    };
     Ok(agent_connecting(
         config,
-        tls::Client::trusting_only_presenting(pem.as_bytes(), certified)?,
+        client,
         Confined {
             reached,
             asked: resolver,
@@ -399,8 +415,8 @@ fn agent_connecting(
         finished(config),
         TcpConnector::default().chain(TlsConnector {
             client: OnceLock::from(client),
-            device: None,
             servers: Servers::Own,
+            ..TlsConnector::default()
         }),
         resolver,
     )
@@ -440,9 +456,8 @@ fn agent_for_device(
                 .max_idle_connections_per_host(0),
         ),
         device_connector().chain(TlsConnector {
-            client: OnceLock::new(),
             device: Some((OnceLock::new(), confirmed)),
-            servers: Servers::Others,
+            ..TlsConnector::default()
         }),
         Confined {
             reached,
@@ -476,6 +491,9 @@ pub(crate) struct TlsConnector {
     /// Whose servers the connections reach, as the agent's constructor
     /// says by the trust it gives them: how a connection's end is read.
     servers: Servers,
+    /// What atomos itself fetches by it, where anything: its machine's
+    /// client is made for that need ([`tls::Client::machine_for`]).
+    need: Option<Need>,
 }
 
 /// Whose servers an agent's TLS connections reach, which its constructor
@@ -500,7 +518,10 @@ impl TlsConnector {
         if let Some(made) = self.client.get() {
             return Ok(made);
         }
-        let made = tls::Client::machine().map_err(said)?;
+        let made = self
+            .need
+            .map_or_else(tls::Client::machine, tls::Client::machine_for)
+            .map_err(said)?;
         Ok(self.client.get_or_init(|| made))
     }
 
@@ -734,7 +755,7 @@ mod tests {
     /// A root, and a server certificate it signs for `name`, in `at`, by
     /// OpenSSL's own command: the reference the agent is held to, as
     /// atomos-cryptography's tests hold its client.
-    fn certificates(at: &Path, name: &str) {
+    pub(crate) fn certificates(at: &Path, name: &str) {
         let key = [
             "-newkey",
             "ec",
@@ -789,18 +810,25 @@ mod tests {
 
     /// `openssl s_server` with `server.crt`, answering a page, on the port it
     /// says it listens on -- killed when it goes.
-    struct Server {
+    pub(crate) struct Server {
         child: Child,
-        port: u16,
+        pub(crate) port: u16,
     }
 
     impl Server {
+        /// OpenSSL's server of `at`'s certificate, told the groups a server
+        /// of atomos's serves: its defaults lack the highest level, which a
+        /// client trusting one root alone asks for, as atomos's machines
+        /// ask each other (D-20261227-1555-8).
         fn start(at: &Path) -> Self {
-            Self::started(at, &[])
+            Self::started(
+                at,
+                &["-groups", atomos_cryptography::policy::TLS_SERVING.groups],
+            )
         }
 
         /// The same, with `more` arguments.
-        fn started(at: &Path, more: &[&str]) -> Self {
+        pub(crate) fn started(at: &Path, more: &[&str]) -> Self {
             let mut child = atomos_testkit::run::command("openssl")
                 .args(["s_server", "-accept", "127.0.0.1:0", "-cert", "server.crt"])
                 .args(["-key", "server.key", "-www"])
@@ -844,12 +872,12 @@ mod tests {
     }
 
     /// What the tests' agents are configured with: an answer's patience.
-    fn config() -> super::Configuration {
+    pub(crate) fn config() -> super::Configuration {
         ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()))
     }
 
     /// A directory of the test's own, gone when the test is.
-    fn directory(name: &str) -> tempfile::TempDir {
+    pub(crate) fn directory(name: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
             .prefix(&format!("atomos-https-{name}-"))
             .tempdir()
@@ -889,7 +917,7 @@ mod tests {
 
     /// Every name at the loopback.
     #[derive(Debug)]
-    struct Loopback;
+    pub(crate) struct Loopback;
 
     impl ureq::unversioned::resolver::Resolver for Loopback {
         #[expect(
@@ -1100,7 +1128,15 @@ mod tests {
         certificates(at, "registry.test");
         // No session tickets: nothing waits on the connection once its
         // handshake is made, until the request is sent.
-        let server = Server::started(at, &["-num_tickets", "0"]);
+        let server = Server::started(
+            at,
+            &[
+                "-num_tickets",
+                "0",
+                "-groups",
+                atomos_cryptography::policy::TLS_SERVING.groups,
+            ],
+        );
         let root = std::fs::read(at.join("root.crt")).expect("the root");
         let noting = Noting::default();
         let noted = std::sync::Arc::clone(&noting.noted);
@@ -1130,7 +1166,8 @@ mod tests {
     fn the_step_says_nothing_of_itself_and_tls_s_refusal_is_said_as_its() {
         assert_eq!(
             format!("{:?}", TlsConnector::default()),
-            "TlsConnector { client: OnceLock(<uninit>), device: None, servers: Others }"
+            "TlsConnector { client: OnceLock(<uninit>), device: None, servers: Others, need: \
+             None }"
         );
         // A trust store that is not there is the error itself; any other is
         // said in its words.
@@ -1372,9 +1409,8 @@ mod tests {
         ureq::Agent::with_parts(
             super::finished(config()),
             super::TcpConnector::default().chain(TlsConnector {
-                client: OnceLock::new(),
                 device: Some((OnceLock::new(), Some(confirmed))),
-                servers: super::Servers::Others,
+                ..TlsConnector::default()
             }),
             super::Patient::default(),
         )
@@ -2849,36 +2885,45 @@ mod tests {
         certificates(at, "localhost");
         let certified = client_certificate(at);
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
-        let (port, serving) = asking_once(at);
-        let mut answer = super::agent_trusting_only_presenting(
-            config(),
-            &root,
-            &certified,
-            super::Patient::default(),
-            super::Reached::any(),
-        )
-        .expect("an agent")
-        .post(&format!("https://localhost:{port}/v1/logs"))
-        .send("a record")
-        .expect("answered");
-        assert_eq!(answer.status().as_u16(), 200);
-        assert_eq!(answer.body_mut().read_to_string().expect("its body"), "ok");
-        let heard = serving
-            .join()
-            .expect("the server's thread")
-            .expect("the agent admitted");
-        assert!(heard.starts_with("POST /v1/logs HTTP/1.1\r\n"), "{heard}");
-        assert!(heard.ends_with("\r\n\r\na record"), "{heard}");
+        // As atomos's own server, and as an outside one by the authority
+        // named for it (decision 0122) -- with no exception, and with one
+        // for another server, which changes nothing here.
+        let elsewhere = tls::Exceptions::of(&[atomos_cryptography::policy::DeclaredException {
+            named: atomos_cryptography::policy::Named::Server("elsewhere.test".to_owned()),
+            allows: atomos_cryptography::policy::Allowance::Tls12,
+        }]);
+        for outside in [None, Some(&tls::Exceptions::none()), Some(&elsewhere)] {
+            let (port, serving) = asking_once(at);
+            let mut answer = super::agent_trusting_presenting(
+                config(),
+                (&root, &certified),
+                outside,
+                super::Patient::default(),
+                super::Reached::any(),
+            )
+            .expect("an agent")
+            .post(&format!("https://localhost:{port}/v1/logs"))
+            .send("a record")
+            .expect("answered");
+            assert_eq!(answer.status().as_u16(), 200);
+            assert_eq!(answer.body_mut().read_to_string().expect("its body"), "ok");
+            let heard = serving
+                .join()
+                .expect("the server's thread")
+                .expect("the agent admitted");
+            assert!(heard.starts_with("POST /v1/logs HTTP/1.1\r\n"), "{heard}");
+            assert!(heard.ends_with("\r\n\r\na record"), "{heard}");
+        }
         // An agent presenting it that trusts another root than the
         // server's: the server is refused before anything is presented.
         let elsewhere = directory("presenting-elsewhere");
         certificates(elsewhere.path(), "localhost");
         let other = std::fs::read_to_string(elsewhere.path().join("root.crt")).expect("a root");
         let (port, serving) = asking_once(at);
-        let refused = super::agent_trusting_only_presenting(
+        let refused = super::agent_trusting_presenting(
             config(),
-            &other,
-            &certified,
+            (&other, &certified),
+            None,
             super::Patient::default(),
             super::Reached::any(),
         )
@@ -2893,10 +2938,10 @@ mod tests {
         );
         assert!(serving.join().expect("the server's thread").is_err());
         // No root given: no agent.
-        let none = super::agent_trusting_only_presenting(
+        let none = super::agent_trusting_presenting(
             config(),
-            "",
-            &certified,
+            ("", &certified),
+            Some(&tls::Exceptions::none()),
             super::Patient::default(),
             super::Reached::any(),
         )

@@ -1773,4 +1773,17 @@ mod tests {
             "a lone project's"
         );
     }
+
+    /// Verifies: the time servers atomos recommends are the ones its
+    /// category of time servers is measured by and the CI's check asks
+    /// again (`atomos_cryptography::approved::PUBLIC_TIME`), so that the
+    /// two never drift apart. Technique: comparison of the two constants.
+    /// Oracle: either list.
+    #[test]
+    fn the_recommended_time_servers_are_those_their_category_is_measured_by() {
+        assert_eq!(
+            atomos_cryptography::approved::PUBLIC_TIME.servers,
+            super::TIME_SERVERS
+        );
+    }
 }

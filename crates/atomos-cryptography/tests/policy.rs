@@ -91,6 +91,9 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     assert_eq!(
         held,
         [
+            Purpose::TlsServerKeyAgreement,
+            Purpose::TlsClientKeyAgreement,
+            Purpose::TlsVersionsAndSuites,
             Purpose::PppAuthentication,
             Purpose::LongLivedAead,
             Purpose::SealedObjects,
@@ -104,20 +107,13 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         ]
     );
     // What a planned row's code does today is said too, and is not the
-    // row's: the TLS client of TLS 1.2, the MAC with no floor for its key.
-    for purpose in [
-        Purpose::TlsClientKeyAgreement,
-        Purpose::TlsVersionsAndSuites,
-        Purpose::Mac,
-    ] {
-        let row = purpose.row();
-        let said = (row.primary.to_owned(), Some(row.parameters.to_owned()));
-        assert!(
-            matches!(row.status, Status::Planned { today: Some(today), .. }
-                if (today.primary(), today.parameters()) != said),
-            "{purpose:?}"
-        );
-    }
+    // row's: the MAC with no floor for its key.
+    let row = Purpose::Mac.row();
+    let said = (row.primary.to_owned(), Some(row.parameters.to_owned()));
+    assert!(
+        matches!(row.status, Status::Planned { today: Some(today), .. }
+        if (today.primary(), today.parameters()) != said)
+    );
     // HKDF is built as its row says, the P-384 scalar with it, and planned
     // for what is still done beside it: the vault's map of a key between
     // curves (item 3).
@@ -132,28 +128,24 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     };
     assert_eq!(today.primary(), row.primary);
     assert_eq!(today.parameters().as_deref(), Some(row.parameters));
+    // The TLS rows are held by the profiles each peer chooses (the owner,
+    // D-20261227-1555-8 and D-20261227-2253-12): their words, written out.
     assert_eq!(
-        Profile::TlsClient(&policy::TLS_CLIENT).primary(),
-        "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
-    );
-    assert!(matches!(
-        Purpose::TlsServerKeyAgreement.row().status,
-        Status::Planned {
-            today: Some(Profile::TlsServer(_)),
-            ..
-        }
-    ));
-    assert_eq!(
-        Profile::TlsServer(&policy::TLS_SERVER).primary(),
-        "TLS 1.3 alone, the groups SecP384r1MLKEM1024/X25519MLKEM768"
+        Profile::TlsServers.primary(),
+        "to atomos's machines SecP384r1MLKEM1024 alone; to the outside \
+         SecP384r1MLKEM1024:X25519MLKEM768 in one tuple, the share a visitor sent taken"
     );
     assert_eq!(
-        Profile::TlsServer(&policy::TLS_SERVER)
-            .parameters()
-            .as_deref(),
+        Profile::TlsClients.primary(),
+        "to atomos's machines SecP384r1MLKEM1024 alone, its share sent; to the world \
+         SecP384r1MLKEM1024:X25519MLKEM768, the share of the second sent"
+    );
+    assert_eq!(
+        Profile::TlsVersions.parameters().as_deref(),
         Some(
-            "TLS 1.3's suites TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; no classical \
-             group"
+            "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; only a declared exception's \
+             tls_1_2 for one server or site relaxes it, to TLS 1.2's \
+             ECDHE+AES256+AESGCM:ECDHE+CHACHA20"
         )
     );
     assert_eq!(
@@ -216,35 +208,6 @@ fn the_code_does_what_its_profile_says() {
     assert_eq!(Cost::CEILING, policy::PASSWORD.ceiling);
     assert!(password::Salt::new(&[0; policy::PASSWORD.salt - 1]).is_err());
     assert!(password::Salt::new(&[0; policy::PASSWORD.salt]).is_ok());
-    // The client's groups are the profile's, which every client is told.
-    assert_eq!(tls::GROUPS, policy::TLS_CLIENT.groups);
-    // The server's profile says the standard's rows, which stay planned --
-    // the receiver of pushed versions reads it, the product's other servers
-    // not yet: its groups, in its order, and its suites.
-    let server = policy::TLS_SERVER;
-    assert!(
-        Purpose::TlsServerKeyAgreement
-            .row()
-            .primary
-            .contains(&server.groups.replace('/', ":")),
-        "{server:?}"
-    );
-    assert!(
-        Purpose::TlsVersionsAndSuites
-            .row()
-            .parameters
-            .starts_with(server.tls13_suites),
-        "{server:?}"
-    );
-    for purpose in [
-        Purpose::TlsServerKeyAgreement,
-        Purpose::TlsVersionsAndSuites,
-    ] {
-        assert!(
-            matches!(purpose.row().status, Status::Planned { .. }),
-            "{purpose:?}"
-        );
-    }
     // A digest is its length.
     assert_eq!(digest::sha256(b"").len(), policy::Digest::Sha256.length());
     for (digest, name, length) in [
@@ -269,6 +232,96 @@ fn the_code_does_what_its_profile_says() {
     }
     assert_eq!(row.exception, Some(Exception::Ex5));
     assert!(Exception::Ex5.row().place.contains("S3's checksums"));
+}
+
+/// Verifies: decision 0066 as amended by D-20261227-1555-8 and
+/// D-20261227-2253-12. Technique: specification-based, each peer's profile
+/// and each allowance. Oracle: the decisions' groups, versions and suites.
+#[test]
+fn each_peer_is_asked_in_its_profile_and_an_exception_adds_only_what_it_allows() {
+    use policy::Allowance::{ClassicalKeyAgreement, Tls12};
+
+    // Each peer's profile is the one the policy names for it: the highest
+    // level alone between atomos machines, the highest and the middle to
+    // and from the outside, the classical groups and TLS 1.2 only where a
+    // declared exception allows them -- and TLS 1.2's suites never without
+    // it.
+    assert_eq!(tls::GROUPS, policy::TLS_FOREIGN.groups);
+    assert_eq!(policy::Peer::Own.tls(), &policy::TLS_OWN);
+    assert_eq!(policy::Peer::Visitor(None).tls(), &policy::TLS_SERVING);
+    assert_eq!(policy::Peer::Foreign(None).tls(), &policy::TLS_FOREIGN);
+    for profile in [policy::TLS_OWN, policy::TLS_SERVING, policy::TLS_FOREIGN] {
+        assert_eq!(profile.oldest, policy::TlsVersion::Tls13, "{profile:?}");
+        assert_eq!(profile.tls12_suites, None, "{profile:?}");
+        assert_eq!(profile.tls13_suites, policy::TLS13_SUITES, "{profile:?}");
+        assert!(!profile.groups.contains("X25519:"), "{profile:?}");
+        assert!(!profile.groups.contains("secp"), "{profile:?}");
+    }
+    assert_eq!(policy::TLS_OWN.groups, format!("*{}", policy::HIGHEST));
+    assert_eq!(
+        policy::TLS_SERVING.groups,
+        format!("{}:{}", policy::HIGHEST, policy::MIDDLE)
+    );
+    assert_eq!(
+        policy::TLS_FOREIGN.groups,
+        format!("{}:*{}", policy::HIGHEST, policy::MIDDLE)
+    );
+    // A declared exception adds the classical groups after the strict
+    // ones -- a tuple of their own for a server, so that its order holds --
+    // and TLS 1.2 by ECDHE where it allows that.
+    let classical = format!("{}:*{}", policy::TLS_FOREIGN.groups, policy::CLASSICAL);
+    let served = format!("{}/{}", policy::TLS_SERVING.groups, policy::CLASSICAL);
+    for (peer, groups, oldest, tls12_suites) in [
+        (
+            policy::Peer::Foreign(Some(ClassicalKeyAgreement)),
+            &classical,
+            policy::TlsVersion::Tls13,
+            None,
+        ),
+        (
+            policy::Peer::Foreign(Some(Tls12)),
+            &classical,
+            policy::TlsVersion::Tls12,
+            Some(policy::TLS12_SUITES),
+        ),
+        (
+            policy::Peer::Visitor(Some(ClassicalKeyAgreement)),
+            &served,
+            policy::TlsVersion::Tls13,
+            None,
+        ),
+        (
+            policy::Peer::Visitor(Some(Tls12)),
+            &served,
+            policy::TlsVersion::Tls12,
+            Some(policy::TLS12_SUITES),
+        ),
+    ] {
+        let profile = peer.tls();
+        assert_eq!(
+            (profile.groups, profile.oldest, profile.tls12_suites),
+            (groups.as_str(), oldest, tls12_suites),
+            "{peer:?}"
+        );
+        assert_eq!(profile.tls13_suites, policy::TLS13_SUITES, "{peer:?}");
+    }
+    // Each allowance is read back from its word, and its finding says what
+    // it costs in plain words: the recorded connection read once a quantum
+    // computer comes, and TLS 1.2's open handshake for TLS 1.2 alone.
+    for allowance in policy::Allowance::ALL {
+        assert_eq!(policy::Allowance::named(allowance.word()), Some(allowance));
+        assert!(
+            allowance.cost().contains("without a post-quantum exchange")
+                && allowance.cost().contains("once a quantum computer"),
+            "{allowance:?}"
+        );
+        assert_eq!(
+            allowance.cost().contains("TLS 1.2"),
+            allowance == Tls12,
+            "{allowance:?}"
+        );
+    }
+    assert_eq!(policy::Allowance::named("tls_1_3"), None);
 }
 
 #[test]

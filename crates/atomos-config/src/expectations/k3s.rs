@@ -139,19 +139,23 @@ for member in \"$0\" \"$@\"; do
   printf '%s\\n' \"$listed\" | grep -qx \"node/$member\" || { echo \"not a voter: $member\"; exit 1; }
 done";
 
-/// The listener at `$0`, port `$1`: TLS 1.3 with the hybrid group, its
-/// certificate the authority's at `$2` -- the client showing the
-/// certificate `$3` with its key `$4` where it is asked for one -- and TLS
-/// 1.2 refused, to a client that shows the same: refused for its version,
+/// The listener at `$0`, port `$1`: TLS 1.3 in each hybrid group asked
+/// alone -- the highest, which atomos's own clients of it ask for alone
+/// (decision 0066 as amended 2026-12-28), and the middle one, which k3s's
+/// members agree among themselves (EX-6) -- its certificate the
+/// authority's at `$2`, the client showing the certificate `$3` with its
+/// key `$4` where it is asked for one; and TLS 1.2 refused, to a client that shows the same: refused for its version,
 /// never for a certificate it lacks. Asked once the port is listened on,
 /// as k3s may be starting again -- after `k3s:below_the_base` killed it.
 const TLS: &str = "\
 for i in $(seq 45); do ss -H -l -t -n \"sport = :$1\" | grep -q . && break; sleep 2; done
 shown=; [ -n \"$3\" ] && shown=\"-cert $3 -key $4\"
-said=$(echo | timeout 20 openssl s_client -connect \"$0:$1\" -tls1_3 -groups X25519MLKEM768 \
+for group in SecP384r1MLKEM1024 X25519MLKEM768; do
+said=$(echo | timeout 20 openssl s_client -connect \"$0:$1\" -tls1_3 -groups $group \
 -CAfile \"$2\" $shown -no-CApath -no-CAstore -verify_return_error -brief 2>&1)
-case $said in *'Negotiated TLS1.3 group: X25519MLKEM768'*) ;; *) echo \"$said\"; exit 1 ;; esac
+case $said in *\"Negotiated TLS1.3 group: $group\"*) ;; *) echo \"$said\"; exit 1 ;; esac
 case $said in *'CONNECTION ESTABLISHED'*) ;; *) echo \"$said\"; exit 1 ;; esac
+done
 if echo | timeout 20 openssl s_client -connect \"$0:$1\" -tls1_2 $shown -no-CApath -no-CAstore \
 -brief >/dev/null 2>&1; then echo 'TLS 1.2 answered'; exit 1; fi";
 

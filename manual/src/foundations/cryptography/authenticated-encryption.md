@@ -166,9 +166,10 @@ How the nonce is chosen is therefore a design decision of its own:
 - A WireGuard tunnel encrypts every packet with ChaCha20-Poly1305, its
   counter as the nonce, as [Connect sites and devices with WireGuard](../../guides/networking/connect-with-wireguard.md)
   sets up.
-- atomos's TLS clients accept, where a server speaks only TLS 1.2, only
-  suites that agree their key by elliptic-curve Diffie-Hellman and encrypt
-  with AES-GCM or ChaCha20-Poly1305.
+- atomos's TLS clients speak TLS 1.3 with its 256-bit suites alone. Where
+  the project declares an exception for a server that speaks only TLS 1.2,
+  they accept only suites that agree their key by elliptic-curve
+  Diffie-Hellman and encrypt with AES-256-GCM or ChaCha20-Poly1305.
 - An encrypted ZFS dataset seals its blocks with an AEAD and keeps the tag
   with each block, which is what lets a backup carry them unread, as
   [Backups](../../concepts/backups.md) describes.
