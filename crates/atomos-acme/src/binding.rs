@@ -17,30 +17,43 @@
 //!
 //! The MAC is HMAC-SHA-256, `HS256` (RFC 7518 section 3.2): the policy's
 //! one MAC ([`atomos_cryptography::policy::MAC`]), which every ACME client
-//! that binds an account offers.
+//! that binds an account offers. The JWS is JOSE's
+//! ([`atomos_cryptography::jose`]): its MAC made by
+//! [`jose::mac`](atomos_cryptography::jose::mac) and checked by
+//! [`Jws::verified_by_mac`]; the header's members are ACME's.
 
-use atomos_cryptography::base64::decode_url;
+#[cfg(any(test, feature = "harness"))]
+use atomos_cryptography::jose;
+use atomos_cryptography::jose::{Algorithm, Jwk, Jws};
 use atomos_cryptography::mac;
+use atomos_cryptography::policy::Exception;
 use atomos_error::said;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+#[cfg(any(test, feature = "harness"))]
+use serde::Serialize;
 
 use crate::json;
-use crate::jws::Jws;
-use crate::key::Jwk;
 use crate::problem::{Kind, Problem};
 use crate::resource::Url;
 
-/// The binding's algorithm, as its header names it.
-const ALGORITHM: &str = "HS256";
-
-/// The binding's protected header (RFC 8555 section 7.3.4): the algorithm,
-/// the key's identifier and the URL of `newAccount`, and no nonce.
-#[derive(Debug, Serialize, Deserialize)]
+/// The binding's protected header (RFC 8555 section 7.3.4), as it is read:
+/// the algorithm, the key's identifier and the URL of `newAccount`, and no
+/// nonce.
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Header {
     alg: String,
     kid: String,
     url: String,
+}
+
+/// The binding's protected header's members beside `alg`, which JOSE
+/// writes, as [`bind`] writes them.
+#[cfg(any(test, feature = "harness"))]
+#[derive(Serialize)]
+struct Written<'a> {
+    kid: &'a str,
+    url: &'a str,
 }
 
 /// The binding of `account`, the account key, to the account outside ACME
@@ -49,27 +62,19 @@ struct Header {
 ///
 /// # Errors
 ///
-/// [`mac::Refused`], where OpenSSL would not MAC.
+/// [`jose::Unsigned`], where OpenSSL would not MAC.
 #[cfg(any(test, feature = "harness"))]
 pub fn bind(
     identifier: &str,
     key: &mac::Key,
     account: &Jwk,
     url: &Url,
-) -> Result<Jws, mac::Refused> {
-    let header = Header {
-        alg: ALGORITHM.to_owned(),
-        kid: identifier.to_owned(),
-        url: url.as_str().to_owned(),
+) -> Result<Jws, jose::Unsigned> {
+    let members = Written {
+        kid: identifier,
+        url: url.as_str(),
     };
-    let mut jws = Jws {
-        protected: atomos_cryptography::base64::encode_url(&json::write(&header)),
-        payload: atomos_cryptography::base64::encode_url(&json::write(account)),
-        signature: String::new(),
-    };
-    let tag: [u8; mac::LENGTH] = key.sign(&jws.signing_input())?;
-    jws.signature = atomos_cryptography::base64::encode_url(&tag);
-    Ok(jws)
+    jose::mac(key, &members, &json::write(account))
 }
 
 /// The identifier of the account outside ACME that `binding` binds
@@ -94,7 +99,8 @@ pub fn verify<'a>(
             format!("the external account binding {detail}"),
         )
     };
-    let header = decode_url(&binding.protected)
+    let header = binding
+        .header_bytes()
         .map_err(|_| malformed("has a header that is not base64url"))?;
     let header: Header = json::read_bytes("a binding's header", &header).map_err(|refused| {
         malformed(&format!(
@@ -104,15 +110,16 @@ pub fn verify<'a>(
     })?;
     // Said without the algorithm read, as every refusal of what a client
     // sent (C-SECRET-1).
-    if header.alg != ALGORITHM {
+    if header.alg != Algorithm::Hs256.word() {
         return Err(malformed("is MACed with another algorithm than HS256"));
     }
     if header.url != url.as_str() {
         return Err(malformed("names another URL than the request's"));
     }
-    let bound = decode_url(&binding.payload)
+    let bound = binding
+        .payload_bytes()
         .ok()
-        .and_then(|payload| json::read_bytes::<Jwk>("a binding's key", &payload).ok());
+        .and_then(|payload| Jwk::read_under(&payload, Exception::Ex3).ok());
     if bound.as_ref() != Some(account) {
         return Err(malformed("binds another key than the account's"));
     }
@@ -122,14 +129,7 @@ pub fn verify<'a>(
             "the external account binding names no account the CA knows",
         )
     })?;
-    let holds = decode_url(&binding.signature)
-        .ok()
-        .and_then(|tag| {
-            key.verify::<{ mac::LENGTH }>(&binding.signing_input(), &tag)
-                .ok()
-        })
-        .unwrap_or(false);
-    if holds {
+    if binding.verified_by_mac(key) {
         Ok(header.kid)
     } else {
         Err(Problem::new(
@@ -142,12 +142,11 @@ pub fn verify<'a>(
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::base64::encode_url;
+    use atomos_cryptography::jose::{Jws, Signer as _};
     use atomos_cryptography::mac;
 
     use super::{bind, verify};
     use crate::harness::Software;
-    use crate::jws::Jws;
-    use crate::jws::Signer as _;
     use crate::problem::Kind;
     use crate::resource::Url;
 
@@ -208,6 +207,21 @@ mod tests {
                 Kind::Unauthorized,
                 "the external account binding's MAC does not hold"
             )
+        );
+    }
+
+    /// Verifies: REQ-ACME-18. Technique: partition. Oracle: specification
+    /// (RFC 8555 section 7.3.4; decision 0385: an account key of ES256, on
+    /// P-256, which any client may make, is bound as one of P-384 is).
+    #[test]
+    fn a_binding_of_a_p256_account_key_verifies() {
+        let account = crate::key::tests::a3();
+        let secret = key(1);
+        let binding = bind("cluster-a", &secret, &account, &url()).expect("bound");
+        let known = |kid: &str| (kid == "cluster-a").then_some(&secret);
+        assert_eq!(
+            verify(&binding, &account, &url(), known),
+            Ok("cluster-a".to_owned())
         );
     }
 
