@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A TLS server as the policy's server profile says one speaks
-//! ([`policy::TLS_SERVER`]): what a test stands up for atomos's clients to
+//! A TLS server as atomos's servers speak to the outside
+//! ([`Peer::Visitor`], [`crate::policy::TLS_SERVING`]): what a test stands up for atomos's clients to
 //! ask -- a publisher of feeds, a registry -- under a certificate of its
 //! own, which the client is handed to trust ([`Client::trusting_only`]) and
 //! nothing else trusts.
@@ -30,21 +30,22 @@ use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::ssl::{
     SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
-    SslVersion, Unagreed, select_next_proto,
+    Unagreed, select_next_proto,
 };
 use atomos_openssl::x509::extension::SubjectAlternativeName;
 use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
 
-use super::{Error, Fingerprint, Stream, roots, unmade};
-use crate::policy;
+use super::{Error, Fingerprint, Stream, roots, spoken, unmade};
+use crate::policy::Peer;
 
 /// How long a [`Server`]'s certificate is valid, in days from when it is
 /// made: a day, which no test outlives.
 const VALID_DAYS: u32 = 1;
 
-/// A TLS server under a certificate of its own for one name: TLS 1.3 alone,
-/// the key agreed in [`policy::TLS_SERVER`]'s hybrid groups alone, under
-/// its 256-bit suites, each in the server's order of preference. The
+/// A TLS server under a certificate of its own for one name, speaking as
+/// atomos's servers speak to the outside ([`crate::policy::TLS_SERVING`]): TLS 1.3
+/// alone, the highest post-quantum exchange and the middle one, under the
+/// 256-bit suites. The
 /// certificate's key is ECDSA P-384, and it signs itself with SHA-384: the
 /// classical half of the standard's composite signature, which TLS's
 /// certificates cannot carry yet.
@@ -52,6 +53,8 @@ pub struct Server {
     acceptor: SslAcceptor,
     certificate: String,
     fingerprint: Fingerprint,
+    /// The name its certificate is for, which a refusal names.
+    site: Option<String>,
 }
 
 impl fmt::Debug for Server {
@@ -91,7 +94,7 @@ impl Server {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
             let certificate = certified(name, &key)?;
-            let mut acceptor = acceptor(&certificate, &key)?;
+            let mut acceptor = acceptor(&certificate, &key, Peer::Visitor(None))?;
             if let Some(list) = list {
                 acceptor.set_alpn_select_callback(move |_, offered| {
                     select_next_proto(&list, offered).ok_or(Unagreed::ALERT_FATAL)
@@ -101,6 +104,7 @@ impl Server {
                 acceptor: acceptor.build(),
                 certificate: String::from_utf8_lossy(&certificate.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&certificate.public_key()?.public_key_to_der()?),
+                site: site_of(&certificate),
             })
         })();
         made.map_err(unmade)
@@ -110,7 +114,8 @@ impl Server {
     /// any of the chain above it after -- under `key`, PEM: one for a world
     /// a test made the certificate of, by an authority the client is told
     /// to trust. Whatever the key -- the test world's is Ed25519 -- what
-    /// the server agrees is [`policy::TLS_SERVER`]'s, as every server's here.
+    /// the server agrees is [`crate::policy::TLS_SERVING`]'s, as every server's to
+    /// the outside is.
     ///
     /// # Errors
     ///
@@ -149,7 +154,7 @@ impl Server {
             // is refused in OpenSSL's words; and every one after it.
             let own = X509::from_pem(certificate)?;
             let key = PKey::private_key_from_pem(key)?;
-            let mut acceptor = acceptor(&own, &key)?;
+            let mut acceptor = acceptor(&own, &key, Peer::Visitor(None))?;
             for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
                 acceptor.add_extra_chain_cert(above)?;
             }
@@ -163,6 +168,7 @@ impl Server {
                 acceptor: acceptor.build(),
                 certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&own.public_key()?.public_key_to_der()?),
+                site: site_of(&own),
             })
         })();
         made.map_err(unmade)
@@ -186,23 +192,26 @@ impl Server {
     ///
     /// # Errors
     ///
-    /// [`Error::Unaccepted`] where the handshake failed: the client offered
-    /// no version, group or suite of the server's, or spoke no TLS.
+    /// [`Error::Unoffered`] where the client offered an older version or
+    /// key exchange alone, [`Error::Unaccepted`] where the handshake failed
+    /// otherwise: no suite of the server's, or no TLS.
     pub fn accept<S: Read + Write>(&self, stream: S) -> Result<Stream<S>, Error> {
-        self.acceptor
-            .accept(stream)
-            .map(Stream)
-            .map_err(|error| Error::Unaccepted {
-                why: super::unmet(error),
-            })
+        self.acceptor.accept(stream).map(Stream).map_err(|error| {
+            super::unaccepted(
+                self.site.as_deref(),
+                error,
+                super::Asked::Fixed(super::NO_SITE_READ),
+            )
+        })
     }
 }
 
-/// OpenSSL's server as the policy's server profile says one speaks --
-/// TLS 1.3 alone, its groups and its suites, each in the server's order --
+/// OpenSSL's server as the profile of `peer` says one speaks -- its
+/// version, its groups and its suites, each in the server's order --
 /// showing `certificate` under `key`: Mozilla's modern profile only for
 /// what the policy does not say, and every choice the policy makes said
-/// over it. A [`Server`]'s, and a [`super::Receiver`]'s.
+/// over it. A [`Server`]'s, a [`super::Receiver`]'s, an
+/// [`super::NtsServer`]'s and an [`super::nonblocking::Acceptor`]'s.
 ///
 /// No session is resumed: no ticket is issued and none is cached. No
 /// client of atomos's resumes one, a resumed session shows no certificate
@@ -212,11 +221,10 @@ impl Server {
 pub(super) fn acceptor(
     certificate: &X509Ref,
     key: &PKeyRef<Private>,
+    peer: Peer,
 ) -> Result<SslAcceptorBuilder, atomos_openssl::error::ErrorStack> {
     let mut acceptor = SslAcceptor::mozilla_modern_v5(SslMethod::tls_server())?;
-    acceptor.set_min_proto_version(Some(SslVersion::TLS1_3))?;
-    acceptor.set_ciphersuites(policy::TLS_SERVER.tls13_suites)?;
-    acceptor.set_groups_list(policy::TLS_SERVER.groups)?;
+    spoken(&mut acceptor, peer.tls())?;
     acceptor.set_options(SslOptions::CIPHER_SERVER_PREFERENCE | SslOptions::NO_TICKET);
     acceptor.set_session_cache_mode(SslSessionCacheMode::OFF);
     acceptor.set_num_tickets(0)?;
@@ -224,6 +232,26 @@ pub(super) fn acceptor(
     acceptor.set_private_key(key)?;
     acceptor.check_private_key()?;
     Ok(acceptor)
+}
+
+/// The site `certificate` is for, as a refusal of its visitors names it:
+/// its first DNS name, else none.
+pub(super) fn site_of(certificate: &X509Ref) -> Option<String> {
+    sites_of(certificate).into_iter().next()
+}
+
+/// The sites `certificate` is for: its DNS names, in lower case, in its
+/// order -- each a site a visitor may ask for by name, whose declared
+/// exception an [`super::NtsServer`] serves it by.
+pub(super) fn sites_of(certificate: &X509Ref) -> Vec<String> {
+    certificate
+        .subject_alt_names()
+        .map_or_else(Vec::new, |names| {
+            names
+                .iter()
+                .filter_map(|name| name.dnsname().map(str::to_ascii_lowercase))
+                .collect()
+        })
 }
 
 /// A certificate for `name` that `key` signs, with SHA-384: version 3, its
@@ -342,7 +370,11 @@ mod tests {
         assert_eq!(offered_again(port, &at.join("policy.pem")), (false, false));
         assert_eq!(serving.join().expect("the server's thread"), [false]);
         super::super::tests::certificates(at, "localhost");
-        let control = super::super::tests::Server::start(at, &[]);
+        // OpenSSL's server told the groups a server of atomos's serves:
+        // its defaults lack the highest level, which the client trusting
+        // one root alone asks for, as atomos's machines ask each other.
+        let control =
+            super::super::tests::Server::start(at, &["-groups", crate::policy::TLS_SERVING.groups]);
         assert_eq!(
             offered_again(control.port(), &at.join("control.pem")),
             (true, true)
@@ -448,15 +480,32 @@ mod tests {
             ))
         );
         assert_eq!(server, Ok(()));
-        // Both hybrids offered: the server's first, SecP384r1MLKEM1024,
-        // whichever the client shared a key for and whatever its order --
-        // the server's preference, at the cost of a retry.
+        // The highest level asked for, whether its share or the middle
+        // level's comes first, or listed after a classical share: the
+        // highest, at the cost of a retry in the last.
+        for groups in [
+            "*X25519MLKEM768:*SecP384r1MLKEM1024",
+            "*SecP384r1MLKEM1024:*X25519MLKEM768",
+            "X25519:SecP384r1MLKEM1024",
+        ] {
+            let (client, _) = asked_by_openssl(|builder| {
+                builder.set_groups_list(groups).expect("groups");
+            });
+            assert_eq!(
+                client.expect("answered").0,
+                "SecP384r1MLKEM1024",
+                "{groups}"
+            );
+        }
+        // The middle level's share sent, the highest listed without one --
+        // atomos's own clients' offer to the world's servers: the middle
+        // level, the visitor never sent back for another (D-20261227-1555-8).
         let (client, _) = asked_by_openssl(|builder| {
             builder
-                .set_groups_list("X25519MLKEM768:SecP384r1MLKEM1024")
+                .set_groups_list(crate::policy::TLS_FOREIGN.groups)
                 .expect("groups");
         });
-        assert_eq!(client.expect("answered").0, "SecP384r1MLKEM1024");
+        assert_eq!(client.expect("answered").0, "X25519MLKEM768");
         // Every suite offered, AES-128 first: the server's first.
         let (client, _) = asked_by_openssl(|builder| {
             builder
@@ -467,7 +516,8 @@ mod tests {
         });
         assert_eq!(client.expect("answered").1, "TLS_AES_256_GCM_SHA384");
         // A classical group alone, TLS 1.2, or a 128-bit suite alone: no
-        // connection, and the server says why.
+        // connection, and the server says why -- the first two naming its
+        // site, and that this server reads no declared exception for it.
         let classical = |builder: &mut SslConnectorBuilder| {
             builder.set_groups_list("X25519:secp384r1").expect("groups");
         };
@@ -481,15 +531,29 @@ mod tests {
                 .set_ciphersuites("TLS_AES_128_GCM_SHA256")
                 .expect("suites");
         };
-        for (configure, what) in [
-            (&classical as &dyn Fn(&mut SslConnectorBuilder), "classical"),
-            (&old, "TLS 1.2"),
-            (&weak, "AES-128"),
+        for (configure, what, said) in [
+            (
+                &classical as &dyn Fn(&mut SslConnectorBuilder),
+                "classical",
+                "TLS with a visitor of localhost: it offered none of the key exchanges served",
+            ),
+            (
+                &old,
+                "TLS 1.2",
+                "TLS with a visitor of localhost: it speaks TLS 1.2 or older alone",
+            ),
+            (&weak, "AES-128", "TLS with a client: "),
         ] {
             let (client, server) = asked_by_openssl(configure);
             assert!(client.is_err(), "{what}: {client:?}");
             let why = server.expect_err("refused");
-            assert!(why.starts_with("TLS with a client: "), "{what}: {why}");
+            assert!(why.starts_with(said), "{what}: {why}");
+            assert!(!why.contains("cryptographic_exceptions"), "{what}: {why}");
+            assert_eq!(
+                why.ends_with(super::super::NO_SITE_READ),
+                what != "AES-128",
+                "{what}: {why}"
+            );
         }
     }
 
@@ -752,6 +816,19 @@ mod tests {
         );
         let (server, server_root) = asking(&pem(&[&root]));
         let client = Client::trusting_only_presenting(&server_root, &certified).expect("a client");
+        let (answer, server_said) = asked_by(server, &client);
+        assert_eq!(answer.as_deref(), Ok(&b"answered"[..]), "{server_said:?}");
+        assert_eq!(server_said, Ok(()));
+        // The same, by a client of an outside authority -- the telemetry
+        // receiver outside the project's domain (decision 0122) -- which
+        // asks as every foreign server is asked.
+        let (server, server_root) = asking(&pem(&[&root]));
+        let client = Client::trusting_authority_presenting(
+            &server_root,
+            &certified,
+            &crate::tls::Exceptions::none(),
+        )
+        .expect("a client");
         let (answer, server_said) = asked_by(server, &client);
         assert_eq!(answer.as_deref(), Ok(&b"answered"[..]), "{server_said:?}");
         assert_eq!(server_said, Ok(()));

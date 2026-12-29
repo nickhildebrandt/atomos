@@ -2446,9 +2446,9 @@ mod tests {
                 "private",
                 "wiki.example",
                 "private",
-                "internal",
                 "443",
                 "page",
+                "strict",
             ],
             &["private", "private", "tcp/443", "5"],
         ];

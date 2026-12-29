@@ -12,7 +12,7 @@ forwards goes to the resolvers in `dns.upstream` on port 53, unencrypted
 
 Nothing else asks in the clear. Over TLS is atomos's standard: where every
 resolver `dns.upstream` names is one atomos knows -- Quad9's, Cloudflare's,
-DNS4EU's, Google's -- the name their certificates prove follows from their
+Google's -- the name their certificates prove follows from their
 addresses; for any other resolver the file writes that name, or `validate`
 refuses it ([M3.55](../planning/roadmap.md), decision 0100). A file that
 writes `tls_name: none` weakens the machine on purpose, and is held on every

@@ -212,6 +212,9 @@ struct Asked {
 struct Server {
     /// Its name.
     name: String,
+    /// Whether it is the clock of a machine of the project's that runs a
+    /// network this one is on, asked as atomos's machines ask each other.
+    nearby: bool,
     /// Its operator, as written in the status record; none where it is
     /// not known.
     operator: Option<String>,
@@ -371,6 +374,7 @@ impl Synchroniser {
                     .map(|zone| *counted.entry(zone).or_insert(next));
                 Server {
                     name: server.name.clone(),
+                    nearby: server.nearby,
                     operator: zone,
                     counted,
                     standing: Standing::Waiting(started),
@@ -558,6 +562,7 @@ impl Synchroniser {
     /// The key exchange of server `index`, on a thread of its own.
     fn exchange(&self, index: usize) {
         let name = self.servers[index].name.clone();
+        let nearby = self.servers[index].nearby;
         let client = Arc::clone(&self.client);
         let resolvers = self.resolvers.now();
         let port = self.key_exchange;
@@ -567,7 +572,7 @@ impl Synchroniser {
             unsynchronised: !self.set,
         };
         std::thread::spawn(move || {
-            let result = exchanged(&client, &name, &resolvers, port, dates);
+            let result = exchanged(&client, &name, nearby, &resolvers, port, dates);
             let _ = done.send((index, result));
         });
     }
@@ -1080,9 +1085,10 @@ fn connected(address: SocketAddr) -> Result<(UdpSocket, IpAddr), std::io::Error>
     Ok((socket, local))
 }
 
-/// The key exchange with `name` on `port`: its addresses asked of
-/// `resolvers`, each tried in turn, and the NTP server's address it
-/// agreed.
+/// The key exchange with `name` on `port` -- a `nearby` one asked as
+/// atomos's machines ask each other ([`key_exchange::exchange`]): its
+/// addresses asked of `resolvers`, each tried in turn, and the NTP server's
+/// address it agreed.
 ///
 /// # Errors
 ///
@@ -1091,6 +1097,7 @@ fn connected(address: SocketAddr) -> Result<(UdpSocket, IpAddr), std::io::Error>
 pub fn exchanged(
     client: &NtsClient,
     name: &str,
+    nearby: bool,
     resolvers: &[SocketAddr],
     port: u16,
     dates: Dates,
@@ -1113,7 +1120,7 @@ pub fn exchanged(
     };
     for address in resolve(name, &mut identifiers)? {
         let at = SocketAddr::new(address, port);
-        match key_exchange::exchange(client, name, at, dates, EXCHANGED_WITHIN) {
+        match key_exchange::exchange(client, name, nearby, at, dates, EXCHANGED_WITHIN) {
             Ok(agreed) => {
                 // A name always has an address where it resolves at all.
                 let host: IpAddr = if agreed.server == name {

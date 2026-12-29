@@ -87,6 +87,30 @@ impl Client {
         Ok(Self::trusting(policy, client))
     }
 
+    /// A client of `policy` for one server that is not atomos's, certified
+    /// by the authority `pem` holds alone, presenting `certified` to it:
+    /// the telemetry receiver outside the project's domain, by the
+    /// authority the project names (decision 0122). It is asked as every
+    /// server that is not atomos's is, as its declared exception in
+    /// `exceptions` allows where one names it
+    /// ([`tls::Client::trusting_authority_presenting`]); its end is read as
+    /// atomos's own servers' are, the receiver chosen for atomos to ship to.
+    ///
+    /// # Errors
+    ///
+    /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
+    pub fn trusting_authority_presenting(
+        policy: Policy,
+        pem: &str,
+        certified: &tls::Certified,
+        exceptions: &tls::Exceptions,
+    ) -> Result<Self, tls::Error> {
+        let client =
+            tls::Client::trusting_authority_presenting(pem.as_bytes(), certified, exceptions)?
+                .offering(OFFERED)?;
+        Ok(Self::trusting(policy, client))
+    }
+
     /// A client of `policy` whose TLS is `client`'s, trusting the roots it
     /// was given alone.
     fn trusting(policy: Policy, client: tls::Client) -> Self {

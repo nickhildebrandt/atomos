@@ -547,7 +547,7 @@ pub fn sampler(
     root: &Path,
     out: &mut dyn atomos_journal::Journal,
     client: impl FnOnce(
-        &[u8],
+        (&[u8], bool),
         &atomos_cryptography::tls::Certified,
     ) -> Result<atomos_https::Client, atomos_cryptography::tls::Error>,
 ) -> Option<Sampler<Https>> {
@@ -564,7 +564,7 @@ pub fn sampler(
         .map_err(|error| refused(out, &error))
         .ok()?;
     let url = settings.metrics();
-    let client = client(&authority, &certified)
+    let client = client((&authority, settings.outside), &certified)
         .map_err(|error| refused(out, &crate::program::Error::Clientless(error)))
         .ok()?
         .reaching(&url);

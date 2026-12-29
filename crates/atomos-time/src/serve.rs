@@ -425,7 +425,9 @@ pub fn sorted(handed: Vec<OwnedFd>) -> Result<Sockets, Error> {
 /// one reader of a credential, the key into a box that wipes it -- none
 /// where the certificate was not given at this start: the keyring that
 /// issues it had no vault open, and systemd handed its unit's default
-/// ([`credential::NOT_GIVEN`], Q-499).
+/// ([`credential::NOT_GIVEN`], Q-499) -- serving as the machine's declared
+/// exception for its site allows, where one names it
+/// ([`tls::Exceptions::machine`]).
 ///
 /// # Errors
 ///
@@ -435,9 +437,14 @@ pub fn credentialed(directory: Option<&Path>) -> Result<Option<NtsServer>, Error
         return Ok(None);
     };
     let key = credential::bytes(directory, KEY)?;
-    NtsServer::presenting(certificate.expose_secret(), key.expose_secret())
-        .map(Some)
-        .map_err(Error::Tls)
+    let exceptions = tls::Exceptions::machine().map_err(Error::Tls)?;
+    NtsServer::presenting_excepting(
+        certificate.expose_secret(),
+        key.expose_secret(),
+        &exceptions,
+    )
+    .map(Some)
+    .map_err(Error::Tls)
 }
 
 /// `atomos-time serve`: the sockets `handed` sorted and served with the

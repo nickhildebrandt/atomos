@@ -30,8 +30,10 @@
 //! to port 853 over TLS 1.3 alone, which nobody on the way reads or
 //! changes, to resolvers that prove a name with their certificates -- one
 //! provider's pair answers as one name. The name is a fact of the
-//! resolvers: derived where atomos knows them ([`KNOWN`]: Quad9, Cloudflare,
-//! DNS4EU and Google, the owner's of 2026-12-15) and said; written as
+//! resolvers: derived where atomos knows them ([`KNOWN`]: Quad9, Cloudflare
+//! and Google, the owner's of 2026-12-15; DNS4EU's refused over TLS until
+//! they agree a post-quantum exchange, [`WITHOUT_POST_QUANTUM`]) and said;
+//! written as
 //! `tls_name` otherwise, which is then required. Asked in the clear is the
 //! deviation `tls_name: none`, a weakening acknowledged as
 //! [`crate::warnings::DNS_IN_THE_CLEAR`] -- a resolver of a network of
@@ -85,8 +87,8 @@ pub const RESOLVER_UNIT: &str = "unbound.service";
 /// The resolvers atomos knows, each address with the name its certificate
 /// proves over TLS, as each provider publishes them: Quad9's
 /// (<https://quad9.net/service/service-addresses-and-features/>),
-/// Cloudflare's (<https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-tls/>),
-/// DNS4EU's (<https://www.joindns4.eu/for-public>) and Google's
+/// Cloudflare's (<https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-tls/>)
+/// and Google's
 /// (<https://developers.google.com/speed/public-dns/docs/dns-over-tls>).
 /// Where every resolver a machine names is one of these, and all prove one
 /// name, `tls_name` follows and is not written.
@@ -103,6 +105,19 @@ pub const KNOWN: &[(&str, &str)] = &[
     ("1.0.0.2", "security.cloudflare-dns.com"),
     ("1.1.1.3", "family.cloudflare-dns.com"),
     ("1.0.0.3", "family.cloudflare-dns.com"),
+    ("8.8.8.8", "dns.google"),
+    ("8.8.4.4", "dns.google"),
+];
+
+/// The resolvers atomos knows that agree no post-quantum key exchange over
+/// TLS, each address with the name its certificate proves: DNS4EU's
+/// (<https://www.joindns4.eu/for-public>), which agree X25519 alone
+/// (measured 2026-12-28). Asked over TLS, each is refused where it is
+/// written, until it offers ML-KEM: atomos asks every server of the
+/// outside for a post-quantum exchange (D-20261227-1555-8), and Unbound
+/// holds one TLS context for every resolver, so no declared exception can
+/// let one of them in. Quad9's are the European resolvers that have it.
+pub const WITHOUT_POST_QUANTUM: &[(&str, &str)] = &[
     ("86.54.11.1", "protective.joindns4.eu"),
     ("86.54.11.201", "protective.joindns4.eu"),
     ("86.54.11.12", "child.joindns4.eu"),
@@ -113,8 +128,6 @@ pub const KNOWN: &[(&str, &str)] = &[
     ("86.54.11.211", "child-noads.joindns4.eu"),
     ("86.54.11.100", "unfiltered.joindns4.eu"),
     ("86.54.11.200", "unfiltered.joindns4.eu"),
-    ("8.8.8.8", "dns.google"),
-    ("8.8.4.4", "dns.google"),
 ];
 
 /// Where a machine asks about names (Q-053): a fact derived from its roles,
@@ -393,6 +406,7 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
     for resolver in &dns.upstream {
         validate_one(path, resolver)?;
     }
+    without_post_quantum(path, dns)?;
     proven(path, block)?;
     if let Some(dnssec) = dns.dnssec.as_ref().filter(|dnssec| dnssec.value) {
         return Err(crate::error::Invalid {
@@ -409,6 +423,43 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
         .at());
     }
     Ok(())
+}
+
+/// A resolver asked over TLS that agrees no post-quantum key exchange
+/// ([`WITHOUT_POST_QUANTUM`]), refused at its line with why: Unbound would
+/// be refused by it, and no exception can let it in.
+fn without_post_quantum(path: &str, dns: &Dns) -> Result<(), Error> {
+    if dns.in_the_clear().is_some() {
+        return Ok(());
+    }
+    let Some((resolver, name)) = dns.upstream.iter().find_map(|resolver| {
+        WITHOUT_POST_QUANTUM
+            .iter()
+            .find(|(address, _)| *address == resolver.value)
+            .map(|(_, name)| (resolver, *name))
+    }) else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(resolver),
+        field: "dns.upstream".to_owned(),
+        problem: format!(
+            "{} is the resolver {name}, which agrees no post-quantum key exchange over TLS \
+             (measured 2026-12-28)",
+            resolver.value
+        ),
+        expected: "resolvers that agree X25519MLKEM768 or better over TLS, such as Quad9's \
+                   9.9.9.9 and 149.112.112.112"
+            .to_owned(),
+        found: resolver.value.clone(),
+        remedy: "name another provider's resolvers, Quad9's in Europe: atomos asks every \
+                 resolver for a post-quantum key exchange and refuses one without \
+                 (D-20261227-1555-8), and Unbound asks every resolver in one TLS context, so \
+                 no declared exception can let one of them in"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// The name the resolvers prove over TLS, which every question is asked

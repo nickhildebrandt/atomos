@@ -1,0 +1,5 @@
+# Written by atomos: the servers and sites the project names for an older key exchange, acknowledged (cryptographic_exceptions).
+# Changes here are replaced on the next build; change the configuration instead.
+server dynupdate.no-ip.com tls_1_2
+server ptbtime1.ptb.de classical_key_agreement
+site time.example.org classical_key_agreement

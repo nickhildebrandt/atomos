@@ -14,8 +14,9 @@ use std::net::TcpStream;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::approved::Need;
 use atomos_cryptography::tls::{self, Uninterrupted};
-use atomos_http_agent::policy::{Family, Policy};
+use atomos_http_agent::policy::{self, Family, Policy};
 use atomos_http_agent::{
     Address, Connect, Connection, Failure, Forward, Servers, Step, Stream, Times,
 };
@@ -33,8 +34,10 @@ pub(crate) const OFFERED: &[&[u8]] = &[b"http/1.1"];
 /// What a client's TLS connections trust.
 #[derive(Debug)]
 pub(crate) enum Trust {
-    /// The machine's store, the client made at its first connection.
-    Machine(OnceLock<tls::Client>),
+    /// The machine's store, the client made at its first connection: for
+    /// what atomos itself fetches where it names that need, each server
+    /// approved for it asked as approved ([`tls::Client::machine_for`]).
+    Machine(OnceLock<tls::Client>, Option<Need>),
     /// The roots it was given, and nothing else: atomos's own servers.
     Roots(tls::Client),
     /// One device, by the key confirmed for it ([`tls::Device`]), the
@@ -47,7 +50,7 @@ impl Trust {
     fn servers(&self) -> Servers {
         match self {
             Self::Roots(_) => Servers::Own,
-            Self::Machine(_) | Self::Device(..) => Servers::Others,
+            Self::Machine(..) | Self::Device(..) => Servers::Others,
         }
     }
 
@@ -55,11 +58,12 @@ impl Trust {
     /// and taken where the server agreed it or nothing.
     fn secured(&self, host: &str, stream: Box<dyn Stream>) -> Result<Secured, Failure> {
         let secured = match self {
-            Self::Machine(made) => {
+            Self::Machine(made, need) => {
                 let client = if let Some(client) = made.get() {
                     client
                 } else {
-                    let client = tls::Client::machine()
+                    let client = need
+                        .map_or_else(tls::Client::machine, tls::Client::machine_for)
                         .and_then(|client| client.offering(OFFERED))
                         .map_err(refused)?;
                     made.get_or_init(|| client)
@@ -188,6 +192,15 @@ impl Stream for Secured {
     }
 }
 
+/// The need of the registry of servers atomos approves that a policy's
+/// need is: one each, the policy's word taken to the registry's.
+const fn approved(need: policy::Need) -> Need {
+    match need {
+        policy::Need::Build => Need::Build,
+        policy::Need::Feeds => Need::Feeds,
+    }
+}
+
 /// How a client's connections over the network are made.
 #[derive(Debug)]
 pub(crate) struct Network {
@@ -209,7 +222,7 @@ impl Network {
         Self {
             lookup: Addressing::of(policy),
             family: policy.family(),
-            trust: Trust::Machine(OnceLock::new()),
+            trust: Trust::Machine(OnceLock::new(), policy.need().map(approved)),
             proxies: Proxies::default(),
             liveness: None,
             still: None,

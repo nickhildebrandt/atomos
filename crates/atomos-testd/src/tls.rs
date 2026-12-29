@@ -16,13 +16,20 @@
 //!   eight bytes. The others are AEADs with a full tag.
 //! - Of the groups a key is agreed in, `ffdhe2048` is refused: it holds 112
 //!   bits, where everything else the machine chooses holds 128.
-//! - A client that offers the hybrid X25519MLKEM768 as atomos's clients do
-//!   agrees its key in it (decision 0066) -- as OpenSSL names the group the
-//!   session agreed -- and so does one that lists it but sends a share of
-//!   X25519 alone, which the server asks again for the hybrid's; one that
-//!   offers X25519 alone is still served. Every server is held to it, the
-//!   clock's key exchange among them: `atomos-time serve`'s is OpenSSL's, as
-//!   every other server of atomos's is.
+//! - A client that asks for the highest post-quantum exchange,
+//!   `SecP384r1MLKEM1024`, agrees its key in it; one that offers it listed
+//!   and sends the middle level's share, `X25519MLKEM768`, as atomos's clients ask
+//!   a server of the world's, is served the middle level and never asked
+//!   again; and one that lists the middle level but sends a share of X25519
+//!   alone is asked again for the middle level's (decision 0066 as amended
+//!   by D-20261227-1555-8) -- as OpenSSL names the group the session agreed.
+//!   One that offers X25519 alone is refused, but where the project's
+//!   declared exception for the name lets it in, which the claim says
+//!   (`excepted`, D-20261227-2253-12): the prober stands on a machine of
+//!   its own, whose file of exceptions is not the project's.
+//!   Every server is held to it, the clock's key exchange among them:
+//!   `atomos-time serve`'s is OpenSSL's, as every other server of atomos's
+//!   is.
 //! - A server is met as its clients meet it: the clock's key exchange with
 //!   `ntske/1` offered by ALPN at every handshake, and that protocol agreed
 //!   (RFC 8915 section 4).
@@ -78,22 +85,32 @@ const REFUSED_SUITES: [&str; 1] = ["TLS_AES_128_CCM_8_SHA256"];
 /// The groups a server is to refuse.
 const REFUSED_GROUPS: [&str; 1] = ["ffdhe2048"];
 
-/// The hybrid of X25519 and ML-KEM-768, as IANA names it: the group a client
-/// that offers it agrees its key in with a server of atomos's (decision
-/// 0066).
-const HYBRID: &str = "X25519MLKEM768";
+/// The highest post-quantum exchange, the hybrid of P-384 and ML-KEM-1024,
+/// as IANA names it: the group a client that asks for it agrees its key in
+/// with a server of atomos's (decision 0066 as amended by
+/// D-20261227-1555-8).
+const HIGHEST: &str = "SecP384r1MLKEM1024";
 
-/// The group the classical fallback of a client without the hybrid offers
-/// alone, which a server that agrees the hybrid still takes.
-const FALLBACK: &str = "x25519";
+/// The middle level, the hybrid of X25519 and ML-KEM-768: the group a
+/// client that sent its share alone agrees its key in, never asked again
+/// for the highest.
+const MIDDLE: &str = "X25519MLKEM768";
 
-/// The groups of a client that lists the hybrid first and sends a share of
-/// X25519 alone: a server that prefers the hybrid asks it again for the
-/// hybrid's share, rather than agreeing the classical key it was sent.
+/// The groups of a client that asks for the highest level, its share sent,
+/// the middle level listed after it.
+const ASKING_HIGHEST: &str = "SecP384r1MLKEM1024:X25519MLKEM768";
+
+/// The group a client without a post-quantum exchange offers alone, which
+/// a server of atomos's refuses but where a declared exception lets it in.
+const CLASSICAL: &str = "x25519";
+
+/// The groups of a client that lists the middle level first and sends a
+/// share of X25519 alone: a server of atomos's asks it again for the
+/// middle level's share, rather than agreeing the classical key it was sent.
 const LISTED_NOT_SHARED: &str = "X25519MLKEM768:*X25519";
 
 /// The usage `audit-tls` says when it is called otherwise.
-const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|nts>";
+const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|nts> <excepted|strict>";
 
 /// What NTS's key exchange is asked for by ALPN, as ALPN's list writes it:
 /// `ntske/1` after the byte of its length (RFC 8915 section 4).
@@ -143,7 +160,7 @@ impl Served {
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn audit(arguments: &[String]) -> ExitCode {
-    let [address, port, name, root, what] = arguments else {
+    let [address, port, name, root, what, excepted] = arguments else {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;
     };
@@ -151,12 +168,17 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
         eprintln!("audit-tls: {address}:{port} is no address and port");
         return ExitCode::FAILURE;
     };
-    let Some(served) = Served::written(what) else {
+    let (Some(served), Some(excepted)) = (Served::written(what), excepting(excepted)) else {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;
     };
     let root = (root != "-").then(|| Path::new(root.as_str()));
-    let found = findings(SocketAddrV4::new(address, port), name, root, served);
+    let found = findings(
+        SocketAddrV4::new(address, port),
+        name,
+        root,
+        (served, excepted),
+    );
     for finding in &found {
         println!("{finding}");
     }
@@ -167,9 +189,27 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
     }
 }
 
+/// Whether the project's declared exception for the name lets a client of a
+/// classical key agreement in, as the claim writes it: `excepted` or
+/// `strict`. The prober that audits stands on a machine of its own, whose
+/// file of exceptions is not the project's.
+fn excepting(word: &str) -> Option<bool> {
+    match word {
+        "excepted" => Some(true),
+        "strict" => Some(false),
+        _ => None,
+    }
+}
+
 /// Each finding of the server at `address` for `name`, trusting `root` where
-/// one is held, met as what it `served` says.
-fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Served) -> Vec<String> {
+/// one is held, met as what it `served` says, a classical client let in
+/// where `excepted`.
+fn findings(
+    address: SocketAddrV4,
+    name: &str,
+    root: Option<&Path>,
+    (served, excepted): (Served, bool),
+) -> Vec<String> {
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
         handshake(stream, name, offer).map_err(|error| said(&error))
@@ -189,7 +229,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
         // that follows is of what it agrees to.
         Err(why) => return vec![format!("TLS 1.3 is not agreed: {why}")],
     };
-    found.extend(group(&met, HYBRID));
+    found.extend(group(&met, MIDDLE));
     found.extend(certificate(&met, name));
     match served {
         Served::Page => found.extend(page(&mut met, name)),
@@ -239,27 +279,53 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
             found.push(format!("the group {group} is agreed"));
         }
     }
-    if offered(&Offer {
-        groups: Some(FALLBACK),
-        ..asked
-    })
-    .is_err()
-    {
-        found.push(format!(
-            "a client without the hybrid, offering {FALLBACK} alone, is refused"
-        ));
-    }
-    let said = "a client that lists the hybrid and shares a key of x25519 alone";
+    let said = "a client that asks for the highest level";
+    found.extend(
+        match offered(&Offer {
+            groups: Some(ASKING_HIGHEST),
+            ..asked
+        }) {
+            Ok(met) => group(&met, HIGHEST).map(|why| format!("{said}: {why}")),
+            Err(why) => Some(format!("{said} is refused: {why}")),
+        },
+    );
+    found.extend(classical(
+        offered(&Offer {
+            groups: Some(CLASSICAL),
+            ..asked
+        })
+        .is_ok(),
+        excepted,
+        name,
+    ));
+    let said = "a client that lists the middle level and shares a key of x25519 alone";
     found.extend(
         match offered(&Offer {
             groups: Some(LISTED_NOT_SHARED),
             ..asked
         }) {
-            Ok(met) => group(&met, HYBRID).map(|why| format!("{said}: {why}")),
+            Ok(met) => group(&met, MIDDLE).map(|why| format!("{said}: {why}")),
             Err(why) => Some(format!("{said} is refused: {why}")),
         },
     );
     found
+}
+
+/// What is wrong with a client of [`CLASSICAL`] alone having been `agreed`
+/// by the server of `name`, where the project's declared exception for it
+/// `excepts` it or not.
+fn classical(agreed: bool, excepts: bool, name: &str) -> Option<String> {
+    match (agreed, excepts) {
+        (true, false) => Some(format!(
+            "a client offering {CLASSICAL} alone is agreed, which only a declared exception for \
+             {name} allows"
+        )),
+        (false, true) => Some(format!(
+            "a client offering {CLASSICAL} alone is refused, where the declared exception for \
+             {name} lets it in"
+        )),
+        (true, true) | (false, false) => None,
+    }
 }
 
 /// What is wrong with the group `met` agreed its key in, where it is not
@@ -329,7 +395,10 @@ fn lifetime(certificate: &Shown) -> Option<String> {
 
 /// When the certificate the server at `address` serves for `name` ends, in
 /// seconds since the Unix epoch, for [`crate::horizon`] -- once it is
-/// verified to `roots` and the name, within its lifetime now.
+/// verified to `roots` and the name, within its lifetime now. The server is
+/// asked in TLS 1.2 too, and in the classical groups after the hybrids, as
+/// a declared exception would ask it: what is read is its certificate, and
+/// nothing is sent.
 pub(crate) fn ends(address: SocketAddrV4, name: &str, roots: &Path) -> Result<i64, String> {
     let stream = connected(address)?;
     let met = handshake(
@@ -337,6 +406,7 @@ pub(crate) fn ends(address: SocketAddrV4, name: &str, roots: &Path) -> Result<i6
         name,
         &Offer {
             versions: (Version::Tls12, Version::Tls13),
+            groups: Some(atomos_cryptography::policy::TLS_FOREIGN_TLS12.groups),
             roots: Some(roots),
             ..Offer::tls13()
         },
@@ -714,29 +784,34 @@ mod tests {
         let temporary = directory("holds");
         let at = temporary.path();
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
-        // OpenSSL's own server takes ffdhe2048 unless told otherwise; the
-        // hybrid in a tuple of its own (OpenSSL 3.5), so that a client that
-        // lists it but shares X25519 is asked again for it.
-        let server = Server::start(at, &["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"]);
+        // OpenSSL's own server takes ffdhe2048 and X25519 unless told
+        // otherwise: told atomos's groups for serving, the two hybrids in
+        // one tuple (OpenSSL 3.5), the share a client sent taken.
+        let server = Server::start(at, &["-tls1_3", "-groups", SERVING]);
         // Its certificate its own root.
         let root = at.join("server.crt");
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), Served::Bare),
+            findings(server.at(), "site.test", Some(&root), (Served::Bare, false)),
             Vec::<String>::new()
         );
         // Unrooted, the same: what the prober does not hold is not asked.
         assert_eq!(
-            findings(server.at(), "site.test", None, Served::Bare),
+            findings(server.at(), "site.test", None, (Served::Bare, false)),
             Vec::<String>::new()
         );
         // As a page, its headers are asked: `s_server -www` answers in
         // HTTP/1.0 (`HTTP/1.0 200 ok`), which is read as none of 1.1.
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), Served::Page),
+            findings(server.at(), "site.test", Some(&root), (Served::Page, false)),
             ["the answer to / is in a version of HTTP other than 1.1"]
         );
         // Asked for another name.
-        let other = findings(server.at(), "other.test", Some(&root), Served::Bare);
+        let other = findings(
+            server.at(),
+            "other.test",
+            Some(&root),
+            (Served::Bare, false),
+        );
         assert!(
             other
                 .iter()
@@ -769,14 +844,14 @@ mod tests {
                 "-ciphersuites",
                 "TLS_AES_128_GCM_SHA256:TLS_AES_128_CCM_8_SHA256",
                 "-groups",
-                "X25519:ffdhe2048",
+                "X25519MLKEM768:X25519:ffdhe2048",
             ],
         );
         let found = findings(
             server.at(),
             "site.test",
             Some(&at.join("server.crt")),
-            Served::Bare,
+            (Served::Bare, false),
         );
         for expected in [
             "the certificate's key is RSA of 2048 bits",
@@ -785,6 +860,8 @@ mod tests {
             "TLS 1.2 is agreed",
             "the suite TLS_AES_128_CCM_8_SHA256 is agreed",
             "the group ffdhe2048 is agreed",
+            "a client offering x25519 alone is agreed, which only a declared exception for \
+             site.test allows",
         ] {
             assert!(
                 found.contains(&expected.to_owned()),
@@ -793,60 +870,78 @@ mod tests {
         }
     }
 
+    /// The groups a server of atomos's serves the outside in, as OpenSSL's
+    /// server is told them.
+    const SERVING: &str = atomos_cryptography::policy::TLS_SERVING.groups;
+
+    /// Requirement: a server is held to D-20261227-1555-8 -- the highest
+    /// level to a client that asks for it, the middle level to one that
+    /// sent its share alone, never sent back, a classical client refused.
+    /// Technique: equivalence partitions of OpenSSL's server, each told
+    /// groups that break one of it. Oracle: the group OpenSSL says the
+    /// session agreed.
     #[test]
-    fn a_server_without_the_hybrid_or_without_the_fallback_is_found_out() {
+    fn a_server_that_serves_the_levels_otherwise_is_found_out() {
         let temporary = directory("hybrid");
         let at = temporary.path();
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
         let root = at.join("server.crt");
-        let found = |groups: &str, served: Served| {
+        let found = |groups: &str| {
             let server = Server::start(at, &["-tls1_3", "-groups", groups]);
-            findings(server.at(), "site.test", Some(&root), served)
+            findings(server.at(), "site.test", Some(&root), (Served::Bare, false))
         };
-        // X25519 preferred to the hybrid it has, by the server's own order.
-        let unshared = "a client that lists the hybrid and shares a key of x25519 alone: ";
+        assert_eq!(found(SERVING), Vec::<String>::new());
+        // The middle level alone: a client that asks for the highest does
+        // not get it.
         assert_eq!(
-            found("X25519/X25519MLKEM768", Served::Bare),
+            found("X25519MLKEM768"),
             [
-                "the key is agreed in x25519, where X25519MLKEM768 is asked of it".to_owned(),
-                format!(
-                    "{unshared}the key is agreed in x25519, where X25519MLKEM768 is asked of it"
-                ),
+                "a client that asks for the highest level: the key is agreed in X25519MLKEM768, \
+                 where SecP384r1MLKEM1024 is asked of it"
             ]
         );
-        // The hybrid and X25519 as one choice: a client that shares X25519
-        // alone gets it, though it lists the hybrid.
+        // The highest preferred in a tuple of its own: a visitor that sent
+        // the middle level's share is sent back for the highest.
         assert_eq!(
-            found("X25519MLKEM768:X25519", Served::Bare),
-            [format!(
-                "{unshared}the key is agreed in x25519, where X25519MLKEM768 is asked of it"
-            )]
+            found("SecP384r1MLKEM1024/X25519MLKEM768"),
+            ["the key is agreed in SecP384r1MLKEM1024, where X25519MLKEM768 is asked of it"]
         );
-        // The hybrid alone: a client without it is turned away.
+        // X25519 beside the hybrids, in their tuple: a classical client is
+        // served, and one that lists the middle level but shares X25519
+        // gets X25519.
         assert_eq!(
-            found("X25519MLKEM768", Served::Bare),
-            ["a client without the hybrid, offering x25519 alone, is refused"]
+            found("SecP384r1MLKEM1024:X25519MLKEM768:X25519"),
+            [
+                "a client offering x25519 alone is agreed, which only a declared exception for \
+                 site.test allows",
+                "a client that lists the middle level and shares a key of x25519 alone: the key \
+                 is agreed in x25519, where X25519MLKEM768 is asked of it",
+            ]
+        );
+        // Where the project's exception lets a classical client in, the
+        // refusal of one is the finding.
+        assert_eq!(super::classical(true, true, "site.test"), None);
+        assert_eq!(
+            super::classical(false, true, "site.test").as_deref(),
+            Some(
+                "a client offering x25519 alone is refused, where the declared exception for \
+                 site.test lets it in"
+            )
         );
     }
 
     #[test]
     fn the_clock_s_key_exchange_is_met_with_ntske_1_and_held_to_agreeing_it() {
         // `atomos-time serve`'s key exchange, as OpenSSL's server stands for
-        // it: TLS 1.3, the hybrid first beside X25519, `ntske/1` agreed by
-        // ALPN (RFC 8915 section 4) -- measured on 2026-12-22 against the
-        // server itself, which agreed X25519MLKEM768 with atomos's groups,
-        // X25519 offered alone, and refused TLS 1.2 and ffdhe2048 -- held to
-        // all of it, and found nothing.
+        // it: TLS 1.3, atomos's groups for serving, `ntske/1` agreed by ALPN
+        // (RFC 8915 section 4) -- held to all of it, and found nothing.
         let temporary = directory("nts");
         let at = temporary.path();
         certificate(at, &EC, "DNS:clock.test", &["-days", "2"]);
         let root = at.join("server.crt");
         let found = |alpn: &[&str]| {
-            let server = Server::start(
-                at,
-                &[&["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"], alpn].concat(),
-            );
-            findings(server.at(), "clock.test", Some(&root), Served::Nts)
+            let server = Server::start(at, &[&["-tls1_3", "-groups", SERVING], alpn].concat());
+            findings(server.at(), "clock.test", Some(&root), (Served::Nts, false))
         };
         assert_eq!(found(&["-alpn", "ntske/1"]), Vec::<String>::new());
         // A server that speaks no protocol by ALPN: it completes the
@@ -877,12 +972,20 @@ mod tests {
             assert_eq!(served.protocols(), protocols);
         }
         assert_eq!(Served::written("ntp"), None);
+        // And let a classical client in as the claim says the project's
+        // declared exception does.
+        assert_eq!(super::excepting("excepted"), Some(true));
+        assert_eq!(super::excepting("strict"), Some(false));
+        assert_eq!(super::excepting("lenient"), None);
         // Told a way to meet it that is none, the checker says how it is
         // called and asks nothing.
-        let told = |what: &str| {
-            super::audit(&["127.0.0.1", "4460", "site.test", "-", what].map(str::to_owned))
+        let told = |what: &str, excepted: &str| {
+            super::audit(
+                &["127.0.0.1", "4460", "site.test", "-", what, excepted].map(str::to_owned),
+            )
         };
-        assert_eq!(told("ntp"), std::process::ExitCode::FAILURE);
+        assert_eq!(told("ntp", "strict"), std::process::ExitCode::FAILURE);
+        assert_eq!(told("nts", "lenient"), std::process::ExitCode::FAILURE);
     }
 
     #[test]
@@ -899,19 +1002,31 @@ mod tests {
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
         let root = at.join("server.crt");
         let found = |preface: &[u8]| {
-            let server = Server::start(at, &["-groups", "X25519MLKEM768/X25519:P-256"]);
+            // X25519 after the hybrids, in a tuple of its own, for TLS 1.2.
+            let server =
+                Server::start(at, &["-groups", "SecP384r1MLKEM1024:X25519MLKEM768/X25519"]);
             let relay = Prefaced::start(server.1, preface.to_vec());
             let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, relay.port());
-            findings(at, "site.test", Some(&root), Served::Bare)
+            findings(at, "site.test", Some(&root), (Served::Bare, false))
         };
-        // TLS 1.2 agreed is found, and nothing else is: the hybrid agreed
-        // from behind either, and from behind 80 KiB of `HelloRequest`s,
-        // which OpenSSL passes over too.
+        // TLS 1.2 agreed is found, and the classical group it agrees in,
+        // and nothing else is: the hybrids agreed from behind either, and
+        // from behind 80 KiB of `HelloRequest`s, which OpenSSL passes over
+        // too.
         let warning = [21, 3, 3, 0, 2, 1, 112];
         let request = [22, 3, 3, 0, 4, 0, 0, 0, 0];
         let flood = [&[22, 3, 3, 0x40, 0][..], &[0; 0x4000]].concat().repeat(5);
         for preface in [&warning[..], &request, &flood] {
-            assert_eq!(found(preface), ["TLS 1.2 is agreed"], "{:?}", &preface[..9]);
+            assert_eq!(
+                found(preface),
+                [
+                    "TLS 1.2 is agreed",
+                    "a client offering x25519 alone is agreed, which only a declared exception \
+                     for site.test allows"
+                ],
+                "{:?}",
+                &preface[..9]
+            );
         }
     }
 
@@ -946,6 +1061,11 @@ mod tests {
                 "site.test",
                 &Offer {
                     versions: (Version::Tls12, Version::Tls12),
+                    // TLS 1.2's exchange is in a classical curve alone;
+                    // P-256 listed after it, the curve of the certificate's
+                    // ECDSA key, which a server signs in only where the
+                    // client lists it (RFC 8422 5.1).
+                    groups: Some("X25519:P-256"),
                     ..Offer::tls13()
                 },
             )
@@ -957,9 +1077,25 @@ mod tests {
     #[test]
     fn a_server_that_is_not_there_is_said_to_agree_to_no_tls_1_3() {
         let (_held, nobody) = listening::refusing();
-        let found = findings(nobody, "site.test", None, Served::Page);
+        let found = findings(nobody, "site.test", None, (Served::Page, false));
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
+        // And as `audit-tls` is told it, which says the finding and fails.
+        let (address, port) = (nobody.ip().to_string(), nobody.port().to_string());
+        assert_eq!(
+            super::audit(
+                &[
+                    address.as_str(),
+                    port.as_str(),
+                    "site.test",
+                    "-",
+                    "page",
+                    "excepted"
+                ]
+                .map(str::to_owned)
+            ),
+            std::process::ExitCode::FAILURE
+        );
     }
 
     #[test]
@@ -974,7 +1110,7 @@ mod tests {
             std::net::SocketAddr::V6(at) => panic!("{at} is no IPv4 address"),
         };
         let started = std::time::Instant::now();
-        let found = findings(at, "site.test", None, Served::Page);
+        let found = findings(at, "site.test", None, (Served::Page, false));
         assert!(
             started.elapsed() < super::WITHIN * 3,
             "given up after {:?}",

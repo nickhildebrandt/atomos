@@ -330,8 +330,8 @@ pub(super) fn relayed(namespace: &str, addresses: &[Ipv4Addr]) -> Result<Vec<Str
 }
 
 /// The name a certificate is written apart under, in the directory of the
-/// server that presents it ([`certified_apart`]): what the provider's zone
-/// server reads beside its terms.
+/// server that presents it ([`certified_apart`]): what the provider's
+/// servers read beside its terms, and the world's pages' beside them.
 pub(crate) const CERTIFICATE: &str = "certificate.pem";
 
 /// The name the certificate's key is written apart under, beside it.
@@ -440,22 +440,16 @@ fn listened_at(
     Ok(places)
 }
 
-/// What socat is told to serve the world's pages at `place` with: holding
-/// the TLS with `certificate` and its `key`, and handing every request to
-/// the daemon at `myself`, which answers it from the pages `served` holds.
-fn page_server(
-    (address, port): (Ipv4Addr, u16),
-    (certificate, key): (&Path, &Path),
-    (myself, served): (&Path, &Path),
-) -> (String, String) {
-    (
-        format!(
-            "OPENSSL-LISTEN:{port},bind={address},reuseaddr,fork,cert={},key={},verify=0",
-            certificate.display(),
-            key.display()
-        ),
-        format!("EXEC:{} serve-page {}", myself.display(), served.display()),
-    )
+/// What the daemon at `myself` is told to serve the world's pages at
+/// `place` with: the directory the pages and the world's certificate and its
+/// key are written into, under which it holds the TLS itself.
+fn page_server((address, port): (Ipv4Addr, u16), myself: &Path, directory: &Path) -> [String; 4] {
+    [
+        myself.display().to_string(),
+        "serve-page".to_owned(),
+        format!("{address}:{port}"),
+        directory.display().to_string(),
+    ]
 }
 
 impl Prober {
@@ -540,10 +534,11 @@ impl Prober {
 
     /// The pages the project's tests ask the machine for (M1.7), on every
     /// side the prober is the world on, at the address the world's zone
-    /// gives each host or the one it is written as: socat holding the TLS
-    /// with the certificate the world's clock is served with, for every
-    /// address and port one listener, and this daemon answering behind it
-    /// each page its request names, as the test asks it to be answered.
+    /// gives each host or the one it is written as: this daemon holding the
+    /// TLS with the certificate the world's clock is served with, as a
+    /// server of the outside speaks it, for every address and port one
+    /// listener, and answering each page its request names, as the test
+    /// asks it to be answered.
     pub(super) fn paged(
         &mut self,
         pages: &[crate::page::Stood],
@@ -554,8 +549,8 @@ impl Prober {
         }
         let places = listened_at(pages, &the_world_s_zone()?)?;
         let directory = Path::new(RUN).join("pages");
-        let (certificate, key) = certified_apart(&directory, certified, "the world's pages")?;
-        let served = directory.join("pages");
+        certified_apart(&directory, certified, "the world's pages")?;
+        let served = directory.join(crate::page::PAGES);
         std::fs::write(
             &served,
             pages
@@ -569,10 +564,10 @@ impl Prober {
         for namespace in self.worlds() {
             for &(address, port) in &places {
                 on_the_loopback(&namespace, address)?;
-                let (listening, answering) =
-                    page_server((address, port), (&certificate, &key), (&myself, &served));
+                let [daemon, command, at, written] =
+                    page_server((address, port), &myself, &directory);
                 self.running.push(start(&[
-                    "ip", "netns", "exec", &namespace, "socat", &listening, &answering,
+                    "ip", "netns", "exec", &namespace, &daemon, &command, &at, &written,
                 ])?);
             }
         }
@@ -859,22 +854,15 @@ mod tests {
         assert_eq!(
             super::page_server(
                 (at, 8443),
-                (
-                    Path::new("/run/p/certificate.pem"),
-                    Path::new("/run/p/key.pem")
-                ),
-                (
-                    Path::new("/usr/bin/atomos-testd"),
-                    Path::new("/run/p/pages")
-                )
+                Path::new("/usr/bin/atomos-testd"),
+                Path::new("/run/p")
             ),
-            (
-                format!(
-                    "OPENSSL-LISTEN:8443,bind={at},reuseaddr,fork,cert=/run/p/certificate.pem,\
-                     key=/run/p/key.pem,verify=0"
-                ),
-                "EXEC:/usr/bin/atomos-testd serve-page /run/p/pages".to_owned()
-            )
+            [
+                "/usr/bin/atomos-testd".to_owned(),
+                "serve-page".to_owned(),
+                format!("{at}:8443"),
+                "/run/p".to_owned()
+            ]
         );
     }
 

@@ -7,16 +7,23 @@
 //! And a page the world serves in its server's stead (M1.7): a page the
 //! project's tests ask a machine for over HTTPS is out in the world, which
 //! the prober stands for, so it answers it as the test asks it to be
-//! answered -- behind socat, which holds the TLS with the certificate the
-//! world's clock is served with, a request at a time on the standard input.
-//! What is then asked is the machine's way to it: its resolver, its route
-//! out and its client's TLS.
+//! answered -- over the TLS this daemon holds itself
+//! ([`crate::provider::Https`]), with the certificate the world's clock is
+//! served with. What is then asked is the machine's way to it: its
+//! resolver, its route out and its client's TLS.
 
 use std::io::{Read, Write};
+use std::path::Path;
 
 use atomos_device_simulator::{Arrived, Came, Connection};
 use atomos_http::server as machine;
 use atomos_http::{Fields, Framing, Limits, MessageLimits, Request, Response, Scheme, StatusLine};
+
+use crate::provider::Https;
+
+/// The file of the world's pages, in the directory the prober writes them
+/// and the world's certificate into: a `page` line each.
+pub(crate) const PAGES: &str = "pages";
 
 /// What of a request is read: 8 KiB of its head at the most, and no body
 /// longer than a page's.
@@ -31,17 +38,16 @@ const LIMITS: MessageLimits = MessageLimits {
     interim: 0,
 };
 
-/// A request socat hands on one stream and its answer taken on another,
-/// as one connection: the first failure to read kept, to be said.
-struct Joined<R, W> {
-    input: R,
-    output: W,
+/// A request's connection, once its TLS is held: the first failure to
+/// read kept, to be said.
+struct Kept<S> {
+    stream: S,
     failed: Option<std::io::Error>,
 }
 
-impl<R: Read, W> Read for Joined<R, W> {
+impl<S: Read> Read for Kept<S> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        self.input.read(buffer).inspect_err(|error| {
+        self.stream.read(buffer).inspect_err(|error| {
             self.failed.get_or_insert_with(|| {
                 std::io::Error::new(error.kind(), atomos_error::said(error))
             });
@@ -49,18 +55,18 @@ impl<R: Read, W> Read for Joined<R, W> {
     }
 }
 
-impl<R, W: Write> Write for Joined<R, W> {
+impl<S: Write> Write for Kept<S> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.output.write(bytes)
+        self.stream.write(bytes)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        self.output.flush()
+        self.stream.flush()
     }
 }
 
-/// One request, read from `input` as socat hands it once it holds the TLS
-/// by atomos-http's server machine, and answered on `output` with what
+/// One request, read from `stream` once its TLS is held, by atomos-http's
+/// server machine, and answered on it with what
 /// `answer` makes of it -- a status and a body of plain text -- and the
 /// connection closed: a request the machine refuses (HTTP/1.0, no host, a
 /// head that does not read) answered as it refuses it, one cut off
@@ -71,13 +77,11 @@ impl<R, W: Write> Write for Joined<R, W> {
 /// Where the request could not be read, `answer` failed, or the answer
 /// could not be written.
 pub(crate) fn answered_once(
-    input: impl Read,
-    output: impl Write,
+    stream: impl Read + Write,
     answer: impl FnOnce(&Request) -> Result<(u16, String), std::io::Error>,
 ) -> Result<(), std::io::Error> {
-    let mut connection = Connection::new(Joined {
-        input,
-        output,
+    let mut connection = Connection::new(Kept {
+        stream,
         failed: None,
     });
     let Arrived {
@@ -87,9 +91,9 @@ pub(crate) fn answered_once(
     } = match connection.request(machine::Receiving::new(LIMITS, Scheme::Https)) {
         Came::Arrived(arrived) => *arrived,
         Came::Refused(refused) => {
-            let joined = connection.stream();
-            joined.write_all(&refused.answer())?;
-            return joined.flush();
+            let kept = connection.stream();
+            kept.write_all(&refused.answer())?;
+            return kept.flush();
         }
         Came::Ended => return connection.stream().failed.take().map_or(Ok(()), Err),
     };
@@ -112,9 +116,9 @@ pub(crate) fn answered_once(
             .finish(&Fields::default(), &mut out)
             .map_err(std::io::Error::other)?;
     }
-    let joined = connection.stream();
-    joined.write_all(&out)?;
-    joined.flush()
+    let kept = connection.stream();
+    kept.write_all(&out)?;
+    kept.flush()
 }
 
 /// A page's URL, read for where it is asked.
@@ -221,20 +225,16 @@ pub(crate) fn stood(text: &str) -> Result<Vec<Stood>, String> {
         .collect()
 }
 
-/// One request, read from `input` as socat hands it once it holds the TLS,
-/// answered on `output` ([`answered_once`]): the page among `pages` its
-/// request line and its `Host` name, with the status and the body it is to
-/// be answered with -- and 404 for anything else.
+/// One request, read from `stream` once the TLS is held, answered on it
+/// ([`answered_once`]): the page among `pages` its request line and its
+/// `Host` name, with the status and the body it is to be answered with --
+/// and 404 for anything else.
 ///
 /// # Errors
 ///
 /// Where the request could not be read or the answer written.
-pub(crate) fn answer(
-    pages: &[Stood],
-    input: impl Read,
-    output: impl Write,
-) -> Result<(), std::io::Error> {
-    answered_once(input, output, |request| {
+pub(crate) fn answer(pages: &[Stood], stream: impl Read + Write) -> Result<(), std::io::Error> {
+    answered_once(stream, |request| {
         let asked = if request.method() == "GET" {
             request.target()
         } else {
@@ -253,33 +253,34 @@ pub(crate) fn answer(
     })
 }
 
-/// `serve-page <pages>`: one request socat hands on `input`, answered on
-/// `output` with the page among the ones the file `pages` holds that it
-/// names, as [`answer`] answers it.
+/// `serve-page <address:port> <directory>`: the world's pages the file
+/// [`PAGES`] in the directory holds, served over HTTPS at the address and
+/// port under the world's certificate and its key the prober wrote beside
+/// it, each request as [`answer`] answers it.
 ///
 /// # Errors
 ///
-/// Other arguments, a file of pages that does not read, or a request that
-/// could not be answered.
-pub(crate) fn serve_request(
-    arguments: &[String],
-    input: impl Read,
-    output: impl Write,
-) -> Result<(), String> {
-    let [pages] = arguments else {
-        return Err("its one argument is the file of the world's pages".to_owned());
+/// Other arguments, a file of pages that does not read, or a server that
+/// could not be bound ([`Https::bound`]).
+pub(crate) fn serving(arguments: &[String]) -> Result<Https, String> {
+    let [at, directory] = arguments else {
+        return Err(
+            "its arguments are the address and port, and the directory of the world's pages"
+                .to_owned(),
+        );
     };
-    let pages = std::fs::read_to_string(pages)
-        .map_err(|error| format!("{pages}: {}", atomos_error::said(&error)))
+    let directory = Path::new(directory);
+    let written = directory.join(PAGES);
+    let pages = std::fs::read_to_string(&written)
+        .map_err(|error| format!("{}: {}", written.display(), atomos_error::said(&error)))
         .and_then(|text| stood(&text))?;
-    answer(&pages, input, output).map_err(|error| atomos_error::said(&error))
+    Https::bound(at, directory, move |stream, _| answer(&pages, stream))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read;
-
-    use super::{Page, Stood, answer, serve_request, stood};
+    use super::{PAGES, Page, Stood, answer, serving, stood};
+    use crate::provider::tests::{Broken, Exchange, asked_over_tls, certified};
 
     /// A page the world serves on 8443, its body with a tab and a backslash
     /// in it.
@@ -295,37 +296,76 @@ mod tests {
 
     /// What the world answers `request` with, serving [`status`].
     fn answered(request: &str) -> String {
-        let mut output = Vec::new();
-        answer(&[status()], request.as_bytes(), &mut output).expect("answered");
-        String::from_utf8(output).expect("text")
+        let mut exchange = Exchange::of(request.as_bytes());
+        answer(&[status()], &mut exchange).expect("answered");
+        String::from_utf8(exchange.answered).expect("text")
     }
 
     #[test]
-    fn the_world_serves_a_request_from_the_file_of_its_pages() {
+    fn the_world_serves_its_pages_as_a_server_of_the_outside_speaks_tls() {
+        // Requirement: the world's pages are served over the TLS every
+        // server of atomos's speaks to the outside, which a machine's
+        // strict client reaches without an exception (D-20261227-1555-8),
+        // from the file of pages the prober wrote. Technique: one request
+        // of the served page; oracle: its answer.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-pages-")
             .tempdir()
             .expect("a directory of the test's own");
-        let pages = temporary.path().join("pages");
-        std::fs::write(&pages, status().line()).expect("written");
-        let named = pages.display().to_string();
-        let mut out = Vec::new();
-        serve_request(
-            std::slice::from_ref(&named),
-            "GET /health?full=1 HTTP/1.1\r\nHost: status.example.net\r\n\r\n".as_bytes(),
-            &mut out,
-        )
-        .expect("answered");
-        assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 200 OK\r\n"));
-        assert!(serve_request(&[], &b""[..], Vec::new()).is_err());
-        assert!(serve_request(&[named.clone(), named], &b""[..], Vec::new()).is_err());
-        std::fs::write(&pages, "name\tstatus.example.net\t-\n").expect("written");
-        let named = pages.display().to_string();
-        assert!(serve_request(std::slice::from_ref(&named), &b""[..], Vec::new()).is_err());
-        std::fs::remove_file(&pages).expect("removed");
+        let at = temporary.path();
+        std::fs::write(at.join(PAGES), status().line()).expect("written");
+        let authority = certified(at, "status.example.net");
+        let server = serving(&["127.0.0.1:0".to_owned(), at.display().to_string()]).expect("bound");
+        let answer = asked_over_tls(
+            server,
+            ("status.example.net", &authority),
+            "GET /health?full=1 HTTP/1.1\r\nHost: status.example.net\r\n\r\n",
+        );
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+        assert!(answer.ends_with("\r\n\r\nall\twell\\"), "{answer}");
+    }
+
+    #[test]
+    fn the_world_s_pages_are_bound_as_their_arguments_and_their_file_say() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-pages-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let directory = at.display().to_string();
+        let pages = at.join(PAGES);
+        let why = |arguments: &[String]| serving(arguments).err().unwrap_or_default();
+        for wrong in [
+            Vec::new(),
+            vec![directory.clone()],
+            vec![
+                "127.0.0.1:0".to_owned(),
+                directory.clone(),
+                "more".to_owned(),
+            ],
+        ] {
+            assert_eq!(
+                why(&wrong),
+                "its arguments are the address and port, and the directory of the world's pages",
+                "{wrong:?}"
+            );
+        }
+        let told = ["127.0.0.1:0".to_owned(), directory];
         assert!(
-            serve_request(&[named], &b""[..], Vec::new()).is_err(),
+            why(&told).starts_with(&format!("{}: ", pages.display())),
             "no file"
+        );
+        std::fs::write(&pages, "name\tstatus.example.net\t-\n").expect("written");
+        assert!(why(&told).ends_with("is no page"), "{}", why(&told));
+        // The pages, and no certificate the prober wrote beside them.
+        std::fs::write(&pages, status().line()).expect("written");
+        assert!(
+            why(&told).starts_with(&format!(
+                "{}: ",
+                at.join(crate::probe::CERTIFICATE).display()
+            )),
+            "{}",
+            why(&told)
         );
     }
 
@@ -431,21 +471,15 @@ mod tests {
         assert_eq!(answered("GET /health?full=1 HTTP/1.1\r\n"), "");
     }
 
-    /// A request that cannot be read: its connection broken.
-    struct Broken;
-
-    impl Read for Broken {
-        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-            Err(std::io::ErrorKind::ConnectionReset.into())
-        }
-    }
-
     #[test]
     fn a_request_that_cannot_be_read_is_said_and_never_answered() {
-        let mut output = Vec::new();
-        let refused = answer(&[status()], Broken, &mut output).expect_err("unread");
+        let mut broken = Exchange {
+            asked: Broken,
+            answered: Vec::new(),
+        };
+        let refused = answer(&[status()], &mut broken).expect_err("unread");
         assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionReset);
-        assert_eq!(output, b"");
+        assert_eq!(broken.answered, b"");
     }
 
     #[test]

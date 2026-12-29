@@ -219,7 +219,11 @@ authenticated answer may still step the clock either way.
   time service, from two servers each of PTB, which keeps Germany's legal
   time, Netnod, which keeps Sweden's, and TimeNL, which carries the
   Netherlands', unless the project names others. Agreement is counted per
-  operator, so a single operator that lies finds no majority. The process
+  operator, so a single operator that lies finds no majority. None of
+  these six servers had a post-quantum key exchange when they were
+  measured on 2026-12-28, and atomos's clients ask for one, so each is
+  refused until the project declares and acknowledges an exception named
+  for it, or names other servers. The process
   that talks to the network holds no right to set the clock: it asks a
   second, small process that does, which steps the clock once a boot at
   most, only before the clock is first set, never before the image's date

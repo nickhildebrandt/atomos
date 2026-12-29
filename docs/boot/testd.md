@@ -167,7 +167,7 @@ unescaped is part of the field it is in.
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
-| `tls-audited` | network, the name, the network whose address is audited, the port, and which server it is, `nts`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it and X25519 with one that does not ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), `ntske/1` agreed by ALPN for `nts`, which every offer asks for as an NTS client does -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked |
+| `tls-audited` | network, the name, the network whose address is audited, the port, which server it is, `nts`, and whether the project declares an exception for the name, `excepted` or `strict` -- the prober, a machine of its own, holds none of the project's; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it as atomos's clients ask a server of the world's, in SecP384r1MLKEM1024 with one that asks for that, and a client of X25519 alone refused unless the project's declared exception for the name lets it in ([decision 0066](../decisions/0066-post-quantum-key-exchange.md) as amended on 2026-12-28), `ntske/1` agreed by ALPN for `nts`, which every offer asks for as an NTS client does -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `isolation-leak-said` | network, the provider's address there; the claim is that the machine, a client of that network whose provider keeps its clients apart (Q-492), says a device that reaches it directly there as an isolation leak (roadmap M5.74): with the observer's unit, `atomos-node-isolation.service`, active, the daemon has the provider's address resolved -- an empty datagram to its discard port, which says nothing in the clear -- and writes a neighbour of TEST-NET-1, `192.0.2.74`, under a locally administered hardware address, `02:00:5e:00:53:4a`, stale, on the network's card, as the kernel holds a device that asked for the machine's address; it holds where the journal of the unit's present run (`_SYSTEMD_INVOCATION_ID`) holds the catalogue's `isolation-leak` naming the network (`ATOMOS_NETWORK`), which `journalctl --catalog` explains with the catalogue's subject, "A device reaches this machine directly on a network kept apart" -- so that the image's compiled catalogue explains it too -- and takes the neighbour away again. Not said yet, it fails naming what the table holds, and is asked again in the daemon's next pass |
@@ -1779,17 +1779,19 @@ connection table is. Both are kept in the machines' consoles with the run.
 
 Every TLS server a machine runs -- the keys of its clock on 4460 -- is audited from a network it serves by the daemon's own checker
 (Q-249), run in the namespace it asks from as `audit-tls <address> <port>
-<name> <root|-> <page|bare|nts>` -- which server it is, said by
-the claim that knows, and never guessed from the port -- a finding a line
+<name> <root|-> <page|bare|nts> <excepted|strict>` -- which server it is,
+and whether the project excepts its name, said by the claim that knows, and
+never guessed from the port or read on the prober -- a finding a line
 and none where it found none.
 What it holds a server to is deliberately narrow:
 
 | Asked | Holds where |
 | --- | --- |
-| TLS 1.3, in OpenSSL's suites and the groups atomos's clients offer -- `*X25519MLKEM768:*X25519:secp384r1:secp256r1` | it is agreed, as OpenSSL alone says -- nothing more is asked of a server that does not speak it |
-| The group that key is agreed in, as OpenSSL names the group the session agreed ([decision 0066](../decisions/0066-post-quantum-key-exchange.md); [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md)'s second amendment) | it is the hybrid X25519MLKEM768, for every server -- the clock's key exchange among them, OpenSSL's as every other server of atomos's is. A key agreed in another group, or in none, is said so -- `the key is agreed in no group, where X25519MLKEM768 is asked of it` |
-| The hybrid listed and a share of X25519 alone sent | the hybrid is agreed all the same, after the server asks again: a server whose hybrid shares one choice with X25519 takes the classical share instead |
-| X25519 offered alone | it is agreed: a client without the hybrid is still served |
+| TLS 1.3, in OpenSSL's suites and the groups atomos's clients offer a server of the world's -- `tls::GROUPS`, `SecP384r1MLKEM1024:*X25519MLKEM768`, the highest listed and the middle level's share sent | it is agreed, as OpenSSL alone says -- nothing more is asked of a server that does not speak it |
+| The group that key is agreed in, as OpenSSL names the group the session agreed ([decision 0066](../decisions/0066-post-quantum-key-exchange.md) as amended on 2026-12-28; [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md)'s second amendment) | it is the middle level, X25519MLKEM768, for every server -- served with the share it was sent and never asked again; the clock's key exchange among them, OpenSSL's as every other server of atomos's is. A key agreed in another group, or in none, is said so -- `the key is agreed in no group, where X25519MLKEM768 is asked of it` |
+| `SecP384r1MLKEM1024:X25519MLKEM768`, the highest asked for with its share | the highest, SecP384r1MLKEM1024, is agreed |
+| The middle level listed and a share of X25519 alone sent -- `X25519MLKEM768:*X25519` | the middle level is agreed all the same, after the server asks again for its share, rather than the classical key it was sent |
+| X25519 offered alone | it is refused: a server of atomos's agrees no classical key. Where the project's declared exception for the name (`cryptographic_exceptions`, `served:`) lets it in -- `excepted`, as the claim says it: the server reads the exception from its machine's `/etc/atomos/cryptographic-exceptions`, which the prober's is not -- it is agreed, and refusing it is the finding |
 | TLS 1.2, 1.1 and 1.0, each offered alone, with OpenSSL's own groups | each is refused: forward secrecy and an AEAD come with 1.3, and no client atomos serves needs less |
 | `TLS_AES_128_CCM_8_SHA256` offered alone, with OpenSSL's own groups | it is refused: its tag is eight bytes. The other suites of TLS 1.3 are AEADs with a full tag |
 | `ffdhe2048` offered alone | it is refused: it holds 112 bits, where everything else the machine chooses holds 128 |
@@ -2101,10 +2103,12 @@ world's certificate names it as it names them.
   drop-in of its own over the program's unit, `SSL_CERT_DIR`, beside every
   authority the machine trusts; an image that ships trusts none of it
   (Q-169).
-- **dyndns2's update and `address_from`** are HTTPS: socat holds the TLS, with
-  the certificate the world's clock is served with, and runs the daemon,
-  `serve-provider`, for each request, handing it the request and the address
-  it came from. The update is taken from the account alone, answered as Dyn's
+- **dyndns2's update and `address_from`** are HTTPS: the daemon,
+  `serve-provider`, holds the TLS itself, with the certificate the world's
+  clock is served with, as every server of atomos's speaks it to the outside
+  -- the highest key exchange or the middle one, TLS 1.3 alone
+  (D-20261227-1555-8) -- so a machine's client reaches it without a declared
+  exception; each connection carries one request. The update is taken from the account alone, answered as Dyn's
   Remote Access API documents -- `good`, `nochg`, `badauth` (and 401),
   `nohost`, `notfqdn`, `dnserr` -- and without `myip`, the address it came
   from. `address_from`'s answer is the address it was asked from.
@@ -2133,11 +2137,11 @@ with `machine` naming the machine that asks) is out in the world, and the prober
 for its server, on every side it is the world on -- beyond the router a desk
 goes out by too -- at the address the world's zone gives its host, in
 `198.19.0.0/16` as the world's time servers stand, or the one it is written
-as. socat holds the TLS, with the certificate the world's clock is served
-with, which `atomos test` makes for the page's host as it makes it for theirs,
-one listener for every address and port; it runs the daemon, `serve-page`,
-for each request, which answers the page its request line and its `Host`
-name, from the world file's `page` lines the prober wrote for it, with the
+as. The daemon, `serve-page`, holds the TLS itself, as `serve-provider`
+does, with the certificate the world's clock is served with, which `atomos
+test` makes for the page's host as it makes it for theirs, one listener for
+every address and port; it answers each request with the page its request
+line and its `Host` name, from the world file's `page` lines the prober wrote for it, with the
 status the test asks for and the text it is to hold -- and 404 for anything
 else. What is asked is then the machine's way to the page: its resolver, its
 route out and its client's TLS. A page turned round is not served, and its

@@ -794,19 +794,34 @@ pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Optio
 /// The client both of `atomos-node`'s shippers send with, of their policy
 /// ([`atomos_http_agent::policy::NODE`]): it shows the receiver `certified` and
 /// takes the receiver by the one authority `root` holds, in PEM, and by
-/// none the machine's store holds besides (decision 0122, item 7). It
-/// reaches no host until handed one ([`atomos_https::Client::reaching`]).
+/// none the machine's store holds besides (decision 0122, item 7). A
+/// receiver under the project's domain, by the project's root, is asked as
+/// atomos's machines ask each other; one `outside` it, by the authority the
+/// project names, as every server that is not atomos's is -- as the
+/// machine's declared exception for it allows, where one names it
+/// (decision 0066 as amended by D-20261227-1555-8). It reaches no host
+/// until handed one ([`atomos_https::Client::reaching`]).
 ///
 /// # Errors
 ///
-/// [`tls::Error`] where `root` holds no certificate OpenSSL reads.
+/// [`tls::Error`] where `root` holds no certificate OpenSSL reads, or the
+/// machine's declared exceptions cannot be read.
 pub(crate) fn client(
-    root: &[u8],
+    (root, outside): (&[u8], bool),
     certified: &tls::Certified,
 ) -> Result<atomos_https::Client, tls::Error> {
+    let root = String::from_utf8_lossy(root);
+    if outside {
+        return atomos_https::Client::trusting_authority_presenting(
+            atomos_http_agent::policy::NODE,
+            &root,
+            certified,
+            &tls::Exceptions::machine()?,
+        );
+    }
     atomos_https::Client::trusting_only_presenting(
         atomos_http_agent::policy::NODE,
-        &String::from_utf8_lossy(root),
+        &root,
         certified,
     )
 }
@@ -842,7 +857,7 @@ pub fn shipper(
     } = started(context).map_err(|error| refused(out, error))?;
     let kept = state.join(CURSOR);
     let url = settings.logs();
-    let client = client(&root, &certified)
+    let client = client((&root, settings.outside), &certified)
         .map_err(|error| refused(out, Error::Clientless(error)))?
         .reaching(&url);
     let directory = Path::new(&settings.journal).join(&machine.id);
@@ -1584,10 +1599,16 @@ mod tests {
     /// A context whose every file is as the unit gives it, in `at`, for
     /// `project`, shipping to `to`.
     fn context_of(at: &Path, project: &Project, to: &str) -> Context {
+        context_keyed(at, project, to, "root")
+    }
+
+    /// [`context_of`], the authority named under `key`: `root` for the
+    /// project's, `authority` for one outside its domain.
+    fn context_keyed(at: &Path, project: &Project, to: &str, key: &str) -> Context {
         std::fs::write(
             at.join("telemetry"),
             format!(
-                "to {to}\nroot {}\njournal /var/log/journal\n",
+                "to {to}\n{key} {}\njournal /var/log/journal\n",
                 at.join("root.pem").display()
             ),
         )
@@ -1900,7 +1921,14 @@ mod tests {
             &[],
         )
         .written();
-        for (receiver, taken) in [(&project.receiver, true), (&elsewhere.receiver, false)] {
+        // The same, the authority named as one outside the project's
+        // domain: the receiver asked as a server that is not atomos's is.
+        for (receiver, taken, key) in [
+            (&project.receiver, true, "root"),
+            (&elsewhere.receiver, false, "root"),
+            (&project.receiver, true, "authority"),
+            (&elsewhere.receiver, false, "authority"),
+        ] {
             let temporary = tempfile::tempdir().expect("a directory");
             let received = Received::start(
                 receiver.certificate().as_bytes(),
@@ -1908,7 +1936,7 @@ mod tests {
                 project.root.as_bytes(),
             );
             let to = format!("https://localhost:{}", received.address().port());
-            let context = context_of(temporary.path(), &project, &to);
+            let context = context_keyed(temporary.path(), &project, &to, key);
             let (mut shipper, _) = shipper(&context, &mut Vec::new()).expect("a shipper");
             let outcome = shipper.receiver.sent(&body, 0);
             if taken {

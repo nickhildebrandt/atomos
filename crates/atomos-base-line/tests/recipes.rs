@@ -237,6 +237,41 @@ fn measured_switches(recipe: &Recipe) -> impl Iterator<Item = (&str, Measurement
         })
 }
 
+/// Requirement: a source whose publisher serves it from a host that agrees
+/// a post-quantum key exchange is fetched from there, as atomos asks every
+/// server of the outside (D-20261227-1555-8; the coordinator's ruling of
+/// 2026-12-28): kernel.org's from www.kernel.org, not from cdn.kernel.org
+/// (TLS 1.2 alone) or mirrors.edge.kernel.org (X25519 alone), and GMP's
+/// from gmplib.org, not from ftp.gnu.org (X25519 alone) -- the same files,
+/// as the pinned digest proves. Technique: every recipe's text, each host
+/// measured on 2026-12-28. Oracle: the measured hosts.
+#[test]
+fn a_source_is_fetched_where_its_publisher_agrees_a_post_quantum_exchange() {
+    const MOVED: [(&str, &str); 3] = [
+        ("https://cdn.kernel.org/pub/", "https://www.kernel.org/pub/"),
+        (
+            "https://mirrors.edge.kernel.org/pub/",
+            "https://www.kernel.org/pub/",
+        ),
+        (
+            "https://ftp.gnu.org/gnu/gmp/",
+            "https://gmplib.org/download/gmp/",
+        ),
+    ];
+    let [recipes, ..] = atomos_base_line::files();
+    for file in recipes {
+        let text =
+            std::fs::read_to_string(std::path::Path::new(HERE).join("data/recipes").join(&file))
+                .expect("the recipe");
+        for (classical, hybrid) in MOVED {
+            assert!(
+                !text.contains(classical),
+                "{file} fetches from {classical}, whose publisher serves it from {hybrid}"
+            );
+        }
+    }
+}
+
 /// Requirement: `read_recipe`'s seeds are the line's own recipes, so that
 /// the fuzzer starts from what the reader must take (CONTRIBUTING §7: a
 /// fuzz target for every parser). Technique: the corpus held to the data,

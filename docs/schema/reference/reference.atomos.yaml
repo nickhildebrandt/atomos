@@ -189,7 +189,7 @@ dns:
   upstream: [94.140.14.14, 94.140.15.15]
   # The name every resolver proves over TLS: port 853, TLS 1.3 alone,
   # checked against the machine's trust store. Follows where atomos knows
-  # every resolver -- Quad9's, Cloudflare's, DNS4EU's, Google's -- and is
+  # every resolver -- Quad9's, Cloudflare's, Google's -- and is
   # written then never; required otherwise. `none` asks in the clear, a
   # weakening acknowledged as dns-in-the-clear.
   tls_name: dns.adguard-dns.com

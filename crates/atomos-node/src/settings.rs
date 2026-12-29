@@ -20,6 +20,11 @@
 //! sources de.ts13.atomos.Brake de.ts13.atomos.FeedsSets
 //! ```
 //!
+//! A receiver outside the project's domain is named by its authority's
+//! file under the key `authority` instead of `root`: it is no server of
+//! atomos's, and asked as every such server is (decision 0066 as amended
+//! by D-20261227-1555-8).
+//!
 //! Each a line of [`atomos_setting_lines`]' form (decision 0367): a line
 //! that is empty or begins with `#` is no setting -- the build's header,
 //! as every file it writes into `/etc` carries one; a line ends at its line
@@ -72,6 +77,12 @@ pub struct Settings {
     /// outside the domain and the project names its authority. An absolute
     /// path.
     pub root: String,
+    /// Whether `root` is the authority of a receiver outside the project's
+    /// domain -- a server that is not atomos's, asked as every such server
+    /// is, with the post-quantum exchange of the middle level as well --
+    /// rather than the project's root, whose receiver is asked as atomos's
+    /// machines ask each other: the key `authority` rather than `root`.
+    pub outside: bool,
     /// The directory journald keeps the journal in, [`PERSISTENT`] or
     /// [`VOLATILE`], the machine's ID's directory under it.
     pub journal: String,
@@ -136,7 +147,22 @@ impl Settings {
     pub fn read(input: &[u8]) -> Result<Self, Malformed> {
         let mut lines = atomos_setting_lines::read(input)?;
         let to = lines.one("to")?.value.to_owned();
-        let root = lines.one("root")?.value.to_owned();
+        // One authority the receiver is taken by: the project's root, or
+        // the outside one the project names (decision 0122) -- never both.
+        let (root, outside) = match (lines.optional("root")?, lines.optional("authority")?) {
+            (Some(root), None) => (root.value.to_owned(), false),
+            (None, Some(authority)) => (authority.value.to_owned(), true),
+            (None, None) => {
+                return Err(atomos_setting_lines::Error::Missing { name: "root" }.into());
+            }
+            (Some(root), Some(authority)) => {
+                return Err(atomos_setting_lines::Error::Repeated {
+                    line: root.line.max(authority.line),
+                    name: "authority",
+                }
+                .into());
+            }
+        };
         let journal = lines.one("journal")?.value.to_owned();
         let sources = lines
             .optional("sources")?
@@ -170,6 +196,7 @@ impl Settings {
         Ok(Self {
             to,
             root,
+            outside,
             journal,
             sources: interfaces,
         })
@@ -188,7 +215,7 @@ impl Settings {
         let mut writer = atomos_setting_lines::Writer::default();
         writer
             .setting("to", &self.to)?
-            .setting("root", &self.root)?
+            .setting(if self.outside { "authority" } else { "root" }, &self.root)?
             .setting("journal", &self.journal)?;
         if !self.sources.is_empty() {
             writer.setting("sources", &self.sources.join(" "))?;
@@ -232,6 +259,7 @@ mod tests {
             let settings = Settings {
                 to: "https://telemetry.example.org:4318/insert/opentelemetry/".to_owned(),
                 root: ROOT.to_owned(),
+                outside: false,
                 journal: journal.to_owned(),
                 sources: vec![
                     "de.ts13.atomos.Brake".to_owned(),
@@ -255,7 +283,16 @@ mod tests {
             };
             let written = unsourced.written().expect("written");
             assert!(!written.contains("sources"));
-            assert_eq!(Settings::read(written.as_bytes()), Ok(unsourced));
+            assert_eq!(Settings::read(written.as_bytes()), Ok(unsourced.clone()));
+            // A receiver outside the domain: its authority, so named.
+            let outside = Settings {
+                root: "/etc/atomos/telemetry-authority.pem".to_owned(),
+                outside: true,
+                ..unsourced
+            };
+            let written = outside.written().expect("written");
+            assert!(written.contains("\nauthority /etc/atomos/telemetry-authority.pem\n"));
+            assert_eq!(Settings::read(written.as_bytes()), Ok(outside));
         }
         let read = Settings::read(
             b"# Written by atomos: where atomos-node ships the journal to.\n\n\
@@ -296,6 +333,7 @@ mod tests {
         let unwritable = Settings {
             to: "https://t.example\r\r".to_owned(),
             root: ROOT.to_owned(),
+            outside: false,
             journal: PERSISTENT.to_owned(),
             sources: Vec::new(),
         };
@@ -311,6 +349,7 @@ mod tests {
         let settings = |to: &str, root: &str, journal: &str| Settings {
             to: to.to_owned(),
             root: root.to_owned(),
+            outside: false,
             journal: journal.to_owned(),
             sources: Vec::new(),
         };
@@ -436,6 +475,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_receiver_named_by_its_root_and_by_an_outside_authority_at_once_is_refused() {
+        // One authority a receiver is taken by: the project's root, or the
+        // outside one the project names (decision 0122) -- never both.
+        let refused = Malformed::Lines(atomos_setting_lines::Error::Repeated {
+            line: 3,
+            name: "authority",
+        });
+        for text in [
+            "to https://a\nroot /r\nauthority /a\njournal /var/log/journal\n",
+            "to https://a\nauthority /a\nroot /r\njournal /var/log/journal\n",
+        ] {
+            assert_eq!(Settings::read(text.as_bytes()), Err(refused.clone()));
+        }
+        assert_eq!(atomos_error::said(&refused), "line 3 says authority again");
+        // Neither: the root is missing.
+        assert_eq!(
+            Settings::read(b"to https://a\njournal /var/log/journal\n"),
+            Err(Malformed::Lines(atomos_setting_lines::Error::Missing {
+                name: "root"
+            }))
+        );
+    }
+
     /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
     /// specification -- a provider that is no interface's name, or one
     /// named twice, is refused as the shipper's own; no value, or one that
@@ -488,10 +551,12 @@ mod tests {
             host in "[a-z0-9][-a-z0-9.:/@%]{0,40}",
             root in "/[^\\p{Cc} ]{0,40}",
             persistent in proptest::bool::ANY,
+            outside in proptest::bool::ANY,
         ) {
             let settings = Settings {
                 to: format!("https://{host}"),
                 root,
+                outside,
                 journal: if persistent { PERSISTENT } else { VOLATILE }.to_owned(),
                 sources: Vec::new(),
             };
@@ -513,7 +578,13 @@ mod tests {
                 PERSISTENT, VOLATILE, "/var/log", "", "/run/log/journal ",
             ]),
         ) {
-            let settings = Settings { to, root, journal: journal.to_owned(), sources: Vec::new() };
+            let settings = Settings {
+                to,
+                root,
+                outside: false,
+                journal: journal.to_owned(),
+                sources: Vec::new(),
+            };
             let by_hand = format!(
                 "to {}\nroot {}\njournal {}\n",
                 settings.to, settings.root, settings.journal

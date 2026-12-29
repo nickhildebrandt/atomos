@@ -199,6 +199,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     ));
     out.extend(sole_owner(config));
     out.extend(plane_on_the_perimeter(config));
+    out.extend(crate::schema::cryptography::raised(config));
     // The project's machines trust its own root, and it is not made: an
     // operational finding, which the build of a machine of it ends.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {

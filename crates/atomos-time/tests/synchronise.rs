@@ -389,6 +389,7 @@ fn an_answer_that_names_no_server_is_asked_at_the_exchange_s_own_address() {
     let (agreed, address) = atomos_time::synchronise::exchanged(
         &client,
         "localhost",
+        false,
         &[naming_the_loopback()],
         key_exchange,
         atomos_cryptography::tls::Dates {

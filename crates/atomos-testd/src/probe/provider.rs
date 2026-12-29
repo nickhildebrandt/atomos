@@ -18,8 +18,8 @@ impl Prober {
     /// the way out -- the machine's way to the internet -- at each
     /// host it is asked at, by the address the world's zone gives the name:
     /// dyndns2's update and the address `address_from` asks for over HTTPS,
-    /// socat holding the TLS with the certificate the world's clock is
-    /// served with, this daemon answering behind it; the zone's primary
+    /// this daemon holding the TLS with the certificate the world's clock is
+    /// served with, as a server of the outside speaks it; the zone's primary
     /// server for an RFC 2136 update, this daemon again, holding DNS over
     /// TLS (RFC 7858) under the same certificate, which it reads beside the
     /// terms. What it was told is kept in its directory, which the claim
@@ -72,32 +72,15 @@ impl Prober {
         // Written once, before any place's server starts: each reads them as
         // it starts, and a file written again under one already started
         // could be read empty or half.
-        let (certificate, key) = certified_apart(&directory, certified, "the world's provider")?;
+        certified_apart(&directory, certified, "the world's provider")?;
         for (address, port, update, asked) in places {
             on_the_loopback(&namespace, address)?;
-            let argv: Vec<String> = if update && rfc2136 {
-                vec![
-                    myself.clone(),
-                    "serve-update".to_owned(),
-                    format!("{address}:{port}"),
-                    directory.to_string_lossy().into_owned(),
-                ]
-            } else {
-                vec![
-                    "socat".to_owned(),
-                    format!(
-                        "OPENSSL-LISTEN:{port},bind={address},reuseaddr,fork,cert={},key={},\
-                         verify=0",
-                        certificate.display(),
-                        key.display()
-                    ),
-                    format!(
-                        "EXEC:{myself} serve-provider {}{}",
-                        directory.display(),
-                        if asked { " address" } else { "" }
-                    ),
-                ]
-            };
+            let argv = provider_server(
+                (address, port),
+                &myself,
+                &directory,
+                (update && rfc2136, asked),
+            );
             let mut within = vec!["ip", "netns", "exec", &namespace];
             within.extend(argv.iter().map(String::as_str));
             self.running.push(start(&within)?);
@@ -105,6 +88,35 @@ impl Prober {
         self.provided = Ok((directory, target));
         Ok(())
     }
+}
+
+/// What the daemon at `myself` is told to be the provider at `place` with,
+/// from the terms in `directory`: the zone's primary server where it takes
+/// an RFC 2136 update there, `zone_server`, and its HTTPS otherwise --
+/// answering where a machine asks from too, where `asked`. Both hold the TLS
+/// themselves, under the world's certificate and its key written beside the
+/// terms.
+fn provider_server(
+    (address, port): (Ipv4Addr, u16),
+    myself: &str,
+    directory: &Path,
+    (zone_server, asked): (bool, bool),
+) -> Vec<String> {
+    let command = if zone_server {
+        "serve-update"
+    } else {
+        "serve-provider"
+    };
+    let mut argv = vec![
+        myself.to_owned(),
+        command.to_owned(),
+        format!("{address}:{port}"),
+        directory.display().to_string(),
+    ];
+    if asked && !zone_server {
+        argv.push("address".to_owned());
+    }
+    argv
 }
 
 /// Whether the provider in `directory` holds `domain` at `target`, the
@@ -150,5 +162,52 @@ pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
                       record file's write, which inotify(7) reports"
         )]
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+    use std::path::Path;
+
+    #[test]
+    fn the_provider_is_its_zone_server_or_its_https_each_holding_its_tls_itself() {
+        let told = |kind| {
+            super::provider_server(
+                (Ipv4Addr::new(198, 19, 0, 7), 443),
+                "/usr/bin/atomos-testd",
+                Path::new("/run/p"),
+                kind,
+            )
+        };
+        let zone_server = [
+            "/usr/bin/atomos-testd",
+            "serve-update",
+            "198.19.0.7:443",
+            "/run/p",
+        ];
+        // The zone's server answers no address, even where one is asked
+        // at its place.
+        assert_eq!(told((true, true)), zone_server);
+        assert_eq!(told((true, false)), zone_server);
+        assert_eq!(
+            told((false, false)),
+            [
+                "/usr/bin/atomos-testd",
+                "serve-provider",
+                "198.19.0.7:443",
+                "/run/p"
+            ]
+        );
+        assert_eq!(
+            told((false, true)),
+            [
+                "/usr/bin/atomos-testd",
+                "serve-provider",
+                "198.19.0.7:443",
+                "/run/p",
+                "address"
+            ]
+        );
     }
 }

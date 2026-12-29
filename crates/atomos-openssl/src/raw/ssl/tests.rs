@@ -303,7 +303,7 @@ mod handshake {
         X509StoreBuilder, callbacks, catch_unwind, certificate, ffi, greeting, key, midway, pair,
         presenting, root, serving, trusting,
     };
-    use crate::ssl::SslMode;
+    use crate::ssl::{SslMode, Unshared};
     use crate::x509::X509VerifyResult;
 
     fn connector() -> SslConnector {
@@ -626,6 +626,66 @@ mod handshake {
     #[test]
     fn the_modern_server_refuses_a_client_of_tls_1_2() {
         assert_eq!(twelve(SslAcceptor::mozilla_modern_v5), None);
+    }
+
+    /// What each end of a handshake that failed says the two did not
+    /// share: a client of `groups` at TLS 1.3 at the least meeting a server
+    /// of the fixture's of `server_groups` at `server_newest` at the most.
+    fn unshared(
+        groups: &str,
+        server_groups: &str,
+        server_newest: SslVersion,
+    ) -> (Option<Unshared>, Option<Unshared>) {
+        let mut server = presenting();
+        server.set_groups_list(server_groups).expect("its groups");
+        server
+            .set_max_proto_version(Some(server_newest))
+            .expect("its version");
+        let (socket, serving_thread) = serving(server.build(), |_| ());
+        let mut client = trusting();
+        client.set_groups_list(groups).expect("the groups");
+        client
+            .set_min_proto_version(Some(SslVersion::TLS1_3))
+            .expect("the version");
+        let refused = Ssl::new(&client.build())
+            .expect("a session")
+            .connect(socket)
+            .expect_err("nothing in common");
+        let (_, client) = midway(refused).expect("the session was set up");
+        let Err(refused) = serving_thread.join().expect("the server") else {
+            panic!("the server's handshake completed");
+        };
+        let (_, server) = midway(refused).expect("the server's session was set up");
+        (client.error().unshared(), server.error().unshared())
+    }
+
+    #[test]
+    fn each_end_of_a_failed_handshake_says_what_the_two_did_not_share() {
+        // Oracle: RFC 8446 section 4.1.1 -- a server that finds no group in
+        // common ends with handshake_failure (40); and appendix D -- one that
+        // finds no version in common with protocol_version (70). The server
+        // says what it found missing, the client the alert it was sent.
+        assert_eq!(
+            unshared("X25519MLKEM768", "X25519", SslVersion::TLS1_3),
+            (Some(Unshared::Alert(40)), Some(Unshared::Group))
+        );
+        assert_eq!(
+            unshared("X25519MLKEM768:X25519", "X25519", SslVersion::TLS1_2),
+            (Some(Unshared::Alert(70)), Some(Unshared::Version))
+        );
+    }
+
+    #[test]
+    fn a_failure_that_is_no_refusal_of_the_peer_s_offer_says_nothing_unshared() {
+        let (socket, server) = pair();
+        drop(server);
+        let refused = Ssl::new(&trusting().build())
+            .expect("a session")
+            .connect(socket)
+            .expect_err("the server is gone");
+        let (_, midway) = midway(refused).expect("the session was set up");
+        assert_eq!(midway.error().unshared(), None);
+        assert_eq!(Error::Closed.unshared(), None);
     }
 
     #[test]
@@ -1333,6 +1393,229 @@ mod alpn {
         assert_eq!(read(b""), []);
         assert_eq!(read(b"\x02h2\x00\x02h3"), [(2, b"h2".to_vec())]);
         assert_eq!(read(b"\x02h2\x05cut"), [(2, b"h2".to_vec())]);
+    }
+}
+
+mod hello {
+    use std::sync::Mutex;
+
+    use super::{
+        AssertUnwindSafe, ErrorStack, ForeignType, Ssl, SslContext, SslContextBuilder, Unfinished,
+        callbacks, catch_unwind, ffi, pair, presenting, serving, thread, trusting,
+    };
+
+    /// A server agreeing X25519MLKEM768 alone, but `P-384` for a client
+    /// that asks for `classical.test`, its greeting noting each host name
+    /// it read.
+    fn greeting(read: &std::sync::Arc<Mutex<Vec<Option<String>>>>) -> SslContextBuilder {
+        let mut context = presenting();
+        context
+            .set_groups_list("X25519MLKEM768")
+            .expect("the server's groups");
+        let noted = std::sync::Arc::clone(read);
+        context.set_client_hello_callback(move |ssl| {
+            let name = ssl.client_hello_server_name().map(str::to_owned);
+            let classical = name.as_deref() == Some("classical.test");
+            noted.lock().expect("the notes").push(name);
+            if classical {
+                ssl.set_groups_list("P-384")?;
+            }
+            Ok(())
+        });
+        context
+    }
+
+    /// A client offering `groups` alone, asking for `name` where it is
+    /// given one, of a server of `context`: the group agreed and the host
+    /// name the server's session reads after its handshake, or the
+    /// client's error, said whole.
+    fn asked(
+        context: SslContext,
+        groups: &str,
+        name: Option<&str>,
+    ) -> Result<(Option<String>, Option<String>), String> {
+        let (socket, served) = serving(context, |stream| {
+            stream.ssl().client_hello_server_name().map(str::to_owned)
+        });
+        let mut client = trusting();
+        client.set_groups_list(groups).expect("the client's groups");
+        let mut ssl = Ssl::new(&client.build()).expect("a session");
+        if let Some(name) = name {
+            ssl.set_hostname(name).expect("the name");
+        }
+        let connected = ssl.connect(socket).map_err(|unfinished| match unfinished {
+            Unfinished::SetupFailure(stack) => stack.to_string(),
+            Unfinished::Failure(midway) | Unfinished::WouldBlock(midway) => {
+                atomos_error::said(midway.error())
+            }
+        });
+        let answered = served.join().expect("the server");
+        let stream = connected?;
+        let read_after = answered.map_err(|_| "the server's handshake".to_owned())?;
+        Ok((stream.ssl().group_name().map(str::to_owned), read_after))
+    }
+
+    #[test]
+    fn a_client_s_host_name_is_read_and_its_groups_set_for_it_alone() {
+        let read = std::sync::Arc::new(Mutex::new(Vec::new()));
+        // The name the exception is for: P-384 agreed, and nothing read
+        // once the handshake is over.
+        assert_eq!(
+            asked(greeting(&read).build(), "P-384", Some("classical.test")),
+            Ok((Some("secp384r1".to_owned()), None))
+        );
+        // Another name, and none: the server's own groups, which P-384 is
+        // not among.
+        for name in [Some("other.test"), None] {
+            let why = asked(greeting(&read).build(), "P-384", name).expect_err("refused");
+            assert!(why.contains("handshake failure"), "{name:?}: {why}");
+        }
+        assert_eq!(
+            asked(greeting(&read).build(), "X25519MLKEM768", None),
+            Ok((Some("X25519MLKEM768".to_owned()), None))
+        );
+        assert_eq!(
+            *read.lock().expect("the notes"),
+            [
+                Some("classical.test".to_owned()),
+                Some("other.test".to_owned()),
+                None,
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn a_greeting_s_failure_ends_the_handshake_with_internal_error_and_its_note_is_read_after() {
+        let index = Ssl::new_ex_index::<String>().expect("an index");
+        let mut context = presenting();
+        context.set_client_hello_callback(move |ssl| {
+            let name = ssl.client_hello_server_name().unwrap_or("none").to_owned();
+            ssl.set_ex_data(index, name)?;
+            ssl.set_groups_list("no-such-group")
+        });
+        let context = context.build();
+        let (socket, server) = pair();
+        let serving = thread::spawn(move || {
+            Ssl::new(&context)
+                .expect("a session")
+                .accept(server)
+                .err()
+                .and_then(|unfinished| {
+                    unfinished
+                        .midway()
+                        .and_then(|midway| midway.ssl().ex_data(index).cloned())
+                })
+        });
+        let mut ssl = Ssl::new(&trusting().build()).expect("a session");
+        ssl.set_hostname("noted.test").expect("the name");
+        let refused = ssl
+            .connect(socket)
+            .map(drop)
+            .map_err(|unfinished| match unfinished {
+                Unfinished::Failure(midway) => atomos_error::said(midway.error()),
+                _ => String::new(),
+            });
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|why| why.contains("internal error")),
+            "{refused:?}"
+        );
+        assert_eq!(
+            serving.join().expect("the server").as_deref(),
+            Some("noted.test")
+        );
+        // A session never set up left none to read.
+        let unset: Unfinished<std::os::unix::net::UnixStream> = Unfinished::from(ErrorStack::get());
+        assert!(unset.midway().is_none());
+    }
+
+    #[test]
+    fn a_greeting_s_panic_ends_the_handshake_and_resumes_in_the_server() {
+        let mut context = presenting();
+        context.set_client_hello_callback(|_| panic!("the greeting panics"));
+        let context = context.build();
+        let (socket, server) = pair();
+        let serving = thread::spawn(move || {
+            catch_unwind(AssertUnwindSafe(|| {
+                Ssl::new(&context)
+                    .expect("a session")
+                    .accept(server)
+                    .is_ok()
+            }))
+        });
+        assert!(
+            Ssl::new(&trusting().build())
+                .expect("a session")
+                .connect(socket)
+                .is_err()
+        );
+        let panic = serving
+            .join()
+            .expect("the thread")
+            .expect_err("the panic resumed");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&"the greeting panics"));
+    }
+
+    #[test]
+    fn a_context_whose_greeting_was_not_kept_refuses_every_hello() {
+        let context = presenting().build();
+        // SAFETY: OS-3, OS-8: the context is live and ours, the callback the
+        // crate's; no greeter is its argument, which is what is tested.
+        unsafe {
+            ffi::SSL_CTX_set_client_hello_cb(
+                context.as_ptr(),
+                Some(callbacks::client_hello),
+                std::ptr::null_mut(),
+            );
+        }
+        let why = asked(context, "X25519MLKEM768", None).expect_err("refused");
+        assert!(why.contains("internal error"), "{why}");
+    }
+
+    #[test]
+    fn a_greeting_not_kept_answers_an_error_and_internal_error_where_it_is_given_a_place() {
+        // OpenSSL hands a place for the alert; one it does not is left
+        // alone. With no greeter, the session is never read.
+        let mut alert = 0;
+        let answer =
+            callbacks::client_hello(std::ptr::null_mut(), &raw mut alert, std::ptr::null_mut());
+        assert_eq!(
+            (answer, alert),
+            (ffi::SSL_CLIENT_HELLO_ERROR, ffi::SSL_AD_INTERNAL_ERROR)
+        );
+        let answer = callbacks::client_hello(
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+        assert_eq!(answer, ffi::SSL_CLIENT_HELLO_ERROR);
+    }
+
+    #[test]
+    fn the_extension_s_list_is_read_for_its_first_host_name() {
+        let read = callbacks::server_name;
+        // RFC 6066 section 3: the list's length, then each entry's type,
+        // length and name.
+        assert_eq!(read(b"\x00\x09\x00\x00\x06a.test"), Some("a.test"));
+        // An entry of another type first is passed over.
+        assert_eq!(
+            read(b"\x00\x0d\x01\x00\x01x\x00\x00\x06a.test"),
+            Some("a.test")
+        );
+        for malformed in [
+            &b""[..],
+            b"\x00",
+            b"\x00\x0a\x00\x00\x06a.test",
+            b"\x00\x08\x00\x00\x06a.tes",
+            b"\x00\x03\x00\x00\x00",
+            b"\x00\x04\x01\x00\x01x",
+            b"\x00\x05\x00\x00\x02\xc3\xa9",
+            b"\x00\x01\x00",
+        ] {
+            assert_eq!(read(malformed), None, "{malformed:?}");
+        }
     }
 }
 

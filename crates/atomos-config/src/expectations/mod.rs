@@ -19,6 +19,7 @@ mod backup;
 mod base;
 pub mod blocklist;
 mod bus;
+mod cryptography;
 mod delivery;
 mod desktop;
 mod dns;
@@ -1427,6 +1428,12 @@ pub struct TlsFrom {
     pub port: u16,
     /// What it speaks once the handshake is made.
     pub speaks: Speaks,
+    /// Whether the project declares an exception for the name
+    /// (`cryptographic_exceptions`, `served:`), which lets a client of a
+    /// classical key agreement in (D-20261227-2253-12): the server reads it
+    /// from its machine's file, and the auditor, on a machine of its own, is
+    /// told it here.
+    pub excepted: bool,
 }
 
 /// What a TLS server speaks once its handshake is made, which decides how a
@@ -2362,6 +2369,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(networks::derive(config));
     out.extend(neighbours::derive(config));
     out.extend(trust::derive(config));
+    out.extend(cryptography::derive(config));
     out.extend(dns::derive(config));
     out.extend(time::derive(config));
     let country = config

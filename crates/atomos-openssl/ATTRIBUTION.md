@@ -198,6 +198,13 @@ Changed throughout:
   of the data, so a stream cut inside its last record read as complete
   without the bytes of that record. Only the peer's `close_notify` reads
   as the end now.
+- **What a handshake's two ends did not share** (block highestexchange,
+  2026-12-28). `Error::unshared` reads the session's errors for the alert
+  the peer ended the handshake with (`SSL_AD_REASON_OFFSET` and its
+  number), a version this end found none of its own in
+  (`SSL_R_UNSUPPORTED_PROTOCOL`), or a group a server found none of its
+  own in (`SSL_R_NO_SUITABLE_KEY_SHARE`), so that a refusal can say what
+  the peer lacked; rust-openssl leaves the reasons to its caller.
 - **Macros by path.** The declaring macros of `raw::foreign` and the
   DER and PEM macros of `raw::macros` are imported by path, not by
   `#[macro_use]`, and a declared type may be `pub(crate)`.
@@ -324,6 +331,26 @@ Added for atomos:
   Their tests: a PSS signature of the `openssl` command verified under its
   own digest, mask and salt alone, a key restricted to PSS told by its
   kind (`raw::sign::tests`), and the identifiers' names (`raw::nid::tests`).
+- For a server's declared exception chosen by the site a visitor asks for
+  (the time service's NTS key exchange, D-20261227-2253-12), taken from
+  rust-openssl 0.10.83 on 2026-12-28 and trimmed as the rest:
+  `SslContextBuilder::set_client_hello_callback`, `Ssl::new_ex_index`,
+  and `SslRef::{ex_data, set_ex_data}` made public; atomos's own,
+  `SslRef::client_hello_server_name` over `SSL_client_hello_get0_ext`
+  (the first `host_name` of RFC 6066 section 3's list),
+  `SslRef::set_groups_list` over `SSL_set1_groups_list`, and
+  `Unfinished::midway`, the session a failed handshake left. Changed from
+  upstream: the callback answers success or an error alone -- no retry,
+  since nothing here suspends a handshake -- and ends the handshake with
+  `internal_error`; it is kept in the context's extra data and reached
+  through the callback's argument, as the choice of a protocol is, and
+  its panic is caught at the boundary and resumed once the handshake has
+  returned (OS-8). The panic's slot of a session is the one the choice of
+  a protocol uses, renamed for both. Their tests: a client's host name
+  read and its groups set for it alone, none read without one or outside
+  the callback, a failure and a panic ending the handshake, a context
+  whose callback was not kept, and the extension's list read entry by
+  entry -- malformed, cut short, of another type -- (`raw::ssl::tests`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`

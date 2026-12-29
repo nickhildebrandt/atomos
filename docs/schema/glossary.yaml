@@ -132,6 +132,13 @@ keys:
     source: english
     not: [allowlist, whitelist, exceptions]
 
+  - word: allows
+    sense: What a declared cryptographic exception lets its server or served name in with, below atomos's cryptography -- `classical_key_agreement` or `tls_1_2`.
+    form: verb
+    shape: value
+    source: english
+    not: [permits, level, weak]
+
   - word: anonymous_aggregates
     sense: In the project's `retention`, how long counters and trends with no person in them are kept, a duration in whole days, `397d`.
     form: plural
@@ -384,6 +391,13 @@ keys:
     shape: value
     source: english
     not: [issued, since, date]
+
+  - word: cryptographic_exceptions
+    sense: The servers the project's machines ask, and the names they serve, each named alone and let in with what it allows below atomos's cryptography -- a key agreed without a post-quantum exchange, or TLS 1.2 -- every one acknowledged.
+    form: plural
+    shape: entries
+    source: english
+    not: [exceptions, weak_ciphers, legacy_tls, insecure]
 
   - word: database
     sense: The database a workload keeps its data in, by its name, one database serving one workload.
@@ -1591,6 +1605,20 @@ keys:
     source: english
     not: [logs, audit_log]
 
+  - word: served
+    sense: In a declared cryptographic exception, the one name a machine of the project serves that it is for, as its visitors ask for it.
+    form: participle
+    shape: value
+    source: english
+    not: [site, vhost, host]
+
+  - word: server
+    sense: In a declared cryptographic exception, the one server the project's machines ask that it is for, by its host name.
+    form: singular
+    shape: value
+    source: english
+    not: [host, peer, endpoint]
+
   - word: servers
     sense: The time servers the project's machines keep their clocks by, as names or IPv4 addresses, each asked over NTS (RFC 8915).
     form: plural
@@ -2180,6 +2208,13 @@ values:
     source: standard
     reference: RFC 1994
 
+  - value: classical_key_agreement
+    sense: A declared cryptographic exception's server or served name may agree its key in a classical group -- X25519, P-384 or P-256 -- after the post-quantum ones, under TLS 1.3 and its 256-bit suites.
+    form: singular
+    keys: [allows]
+    source: english
+    not: [classical, legacy, weak]
+
   - value: consumer
     sense: A machine joins a network that another machine, of the project or not, runs.
     form: singular
@@ -2375,6 +2410,14 @@ values:
     keys: [display]
     source: english
     not: [console, tty]
+
+  - value: tls_1_2
+    sense: A declared cryptographic exception's server may speak TLS 1.2 as well, its key agreed by ECDHE in a classical group under a 256-bit AEAD suite, where it speaks nothing newer.
+    form: singular
+    keys: [allows]
+    source: standard
+    reference: RFC 5246
+    not: [tls12, legacy_tls, old_tls]
 
   - value: together
     sense: Two workloads restored to one instant, the one their data was taken at together.

@@ -70,7 +70,10 @@ pub enum Error {
 
 /// The key exchange with the server `name` at `address`, the whole of it
 /// within `within` however the server trickles its answer, its certificate
-/// judged by `dates`.
+/// judged by `dates` -- a `nearby` one, the clock of a machine of the
+/// project, asked as atomos's machines ask each other, in the highest
+/// post-quantum exchange alone, and any other as a server of the world's is
+/// (decision 0066 as amended by D-20261227-1555-8).
 ///
 /// # Errors
 ///
@@ -78,6 +81,7 @@ pub enum Error {
 pub fn exchange(
     client: &NtsClient,
     name: &str,
+    nearby: bool,
     address: SocketAddr,
     dates: Dates,
     within: Duration,
@@ -86,7 +90,11 @@ pub fn exchange(
         .map_err(|source| Error::Unconnected { address, source })?;
     let mut bounded = Uninterrupted::new(stream, within);
     bounded.set_deadline(Some(Instant::now() + within));
-    let (mut tls, validity) = client.connect(name, bounded, dates)?;
+    let (mut tls, validity) = if nearby {
+        client.connect_own(name, bounded, dates)?
+    } else {
+        client.connect(name, bounded, dates)?
+    };
     let response = exchanged(&mut tls)?;
     let agreed = agreed(name, &tls, response, validity)?;
     tls.close();

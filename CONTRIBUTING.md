@@ -1198,21 +1198,35 @@ The owner's rule (2026-10-18), and not one to argue with:
   change only by a decision.
 - **What OpenSSL can do, OpenSSL does** (Q-205): PEM, base64, DER building
   blocks and digests are taken from it before anything is written here.
-- **A key is agreed post-quantum** (the owner, 2026-12-13, [decision
-  0066](docs/decisions/0066-post-quantum-key-exchange.md)): every TLS client
-  atomos runs, ships or writes a command for offers the hybrid
-  X25519MLKEM768 first and X25519 after it, from the one list
-  `atomos_cryptography::tls::GROUPS`, never a default -- `-groups` to `openssl
+- **A key is agreed post-quantum, at the highest level asked for** (the
+  owner, 2026-12-13, and as amended 2026-12-27, D-20261227-1555-8 and
+  D-20261227-2253-12; [decision
+  0066](docs/decisions/0066-post-quantum-key-exchange.md)). Three profiles,
+  said in `atomos_cryptography::policy` alone and applied by `tls::spoken`
+  alone, to every client and server of atomos's: `TLS_OWN` between atomos's
+  machines, `SecP384r1MLKEM1024` alone; `TLS_SERVING` for a server of
+  atomos's serving the outside, `SecP384r1MLKEM1024:X25519MLKEM768` in one
+  tuple, so a visitor that sent the middle level's share is served with it
+  and never sent back; and `TLS_FOREIGN`, `tls::GROUPS`, towards a server
+  that is not atomos's, `SecP384r1MLKEM1024:*X25519MLKEM768`. Each is TLS
+  1.3 alone with `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`, no
+  classical group. Every TLS client atomos runs, ships or writes a command
+  for takes its groups from these, never a default -- `-groups` to `openssl
   s_client`, `--curves` to curl, a test holding a script's text to the
-  constant; a client that cannot be told is a named exception in the
-  decision, with why. TLS 1.2, where a client takes it, agrees its key by
-  ECDHE alone. Every TLS server atomos configures agrees the hybrid wherever
-  its software can say so, in a tuple of its own ahead of the classical
-  groups, and is held by its claim to the group it agrees -- read from its
-  hello, which never decides whether a handshake was agreed -- where it
-  cannot, named in the decision with what it takes.
+  constant; a client or server that cannot be told is a named exception in
+  the decision, with why, and is held by its claim to the group it agrees
+  -- read from its hello, which never decides whether a handshake was
+  agreed. A peer offering nothing its profile agrees is refused, never
+  answered by a fallback: `tls::Error::Unoffered` names the server, or the
+  site a visitor asked for, what it offered, and the field to write. The
+  one way in for less is the project's `cryptographic_exceptions`, one host
+  each -- `server: <host>` or `served: <name>`, with `allows:
+  classical_key_agreement` or `tls_1_2` -- held until acknowledged
+  (`older-cryptography-excepted`) and read by every client of the machine
+  from `/etc/atomos/cryptographic-exceptions` (`tls::Exceptions`); no
+  program keeps a list of its own.
   The one link between two atomos devices, the link attestation (roadmap
-  M4.189), has a profile of its own beside `tls::GROUPS`: TLS 1.3
+  M4.189), has a profile of its own beside these: TLS 1.3
   in its external-PSK mode `psk_dhe_ke` alone, the PSK derived from the
   project's contact key, the group SecP384r1MLKEM1024 alone with
   TLS_AES_256_GCM_SHA384 alone, no certificate, no early data and no
@@ -1245,7 +1259,7 @@ and reader of every SSH key, signature, certificate and key file) and TLS
 client of atomos's own, and the TLS server a test stands up for those
 clients to ask. What it implements it reads from that data: the
 parameters are typed values (`policy::SEAL`, `OBJECT_SEAL`, `PASSWORD`,
-`KEY_DERIVATION`, `MAC`, `TLS_CLIENT`, `TLS_SERVER`) the modules
+`KEY_DERIVATION`, `MAC`, `TLS_OWN`, `TLS_SERVING`, `TLS_FOREIGN`) the modules
 take their constants
 from, a row is `Held` only with the profile its code reads, and its words
 are held to that profile's by a test. A crate asks it for a digest, a seal,
@@ -1365,7 +1379,8 @@ speaks TLS through another library than OpenSSL, against the first rule
 above: the kiosk's Chromium, on its bundled BoringSSL (decision 0066) --
 open for the owner's ruling. NTS is OpenSSL's on both sides (decision
 0207): its cipher, AES-SIV-CMAC (EX-5), and its key exchange's TLS 1.3,
-the hybrid first and `ntske/1` agreed, through `atomos_cryptography::nts`,
+the post-quantum hybrids alone (decision 0066 as amended on 2026-12-28)
+and `ntske/1` agreed, through `atomos_cryptography::nts`,
 `tls::NtsClient` and `tls::NtsServer`, for atomos's own time service,
 which serves time where chrony did.
 
@@ -7848,7 +7863,7 @@ asking is mandatory:
 | OpenTelemetry's metrics as `atomos-node` writes them ([decision 0324](docs/decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md)) | The same `protoc` over opentelemetry-proto v1.12.0's `metrics_service.proto` and `metrics.proto`, pinned by SHA-256 — every request decoded, encoded again to the same bytes, read without a schema to the same numbers |
 | KMS v2's messages as `atomos-kms` reads and writes them ([decision 0384](docs/decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md)) | Debian's `protoc` (`protobuf-compiler`), Google's C++ runtime, over Kubernetes' own `api.proto` of v1.37.4 pinned by SHA-256 — every response decoded to the fields the plugin wrote and encoded again to the same bytes, requests it encodes read as their text says, a field given twice read as its last as protoc reads it |
 | A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
-| The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
+| The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over the daemon's own TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
 | CBOR as `atomos-cbor` reads and writes it ([decision 0322](docs/decisions/0322-cbor-read-and-written-once.md)) | ciborium, a development dependency of the crate alone, reading every serialisation of generated values, bytes broken from them, and every input of one and two bytes and a spread of three, as the same value -- or refusing what the crate refuses as not well-formed -- each difference named in the test |
 | A project's dependencies as atomos lays them from its lock, in the form npm reads offline ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | Debian's npm and Node.js, pinned (decision 0077), installing a real project from the cache atomos laid and building it, in namespaces of their own whose network has no interface up: every package where the lock places it, and the build's answer the one its packages give |

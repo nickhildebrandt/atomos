@@ -861,6 +861,7 @@ fn check(check: &Check) -> Vec<String> {
             server.on.clone(),
             server.port.to_string(),
             server.speaks.written().to_owned(),
+            either(server.excepted, "excepted", "strict"),
         ],
         Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
         Check::LogsIn { network, account } => two("logs-in", network, account),

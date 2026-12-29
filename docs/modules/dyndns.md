@@ -94,6 +94,23 @@ Decided here and not offered:
   says wait (`dnserr`, `911`, or HTTP 429) is waited for, thirty minutes.
 - **HTTPS is checked against the machine's own certificates**, with no
   exception for a provider and no switch to turn it off.
+- **A provider is asked as every server that is not atomos's is**
+  ([decision 0066](../decisions/0066-post-quantum-key-exchange.md) as
+  amended on 2026-12-28): TLS 1.3, its 256-bit suites, the key agreed in
+  `SecP384r1MLKEM1024` or `X25519MLKEM768` and in no classical group. A
+  provider with a classical key exchange alone, or TLS 1.2 alone, is
+  refused, its refusal naming it and the field to write, unless the project
+  declares an exception named for it and acknowledges it
+  (`cryptographic_exceptions`, `server: <host>`, `allows:
+  classical_key_agreement` or `tls_1_2`;
+  [`older-cryptography-excepted`](../warnings/older-cryptography-excepted.md)).
+  Q-412's exception for a DynDNS provider is this one. Measured 2026-12-28:
+
+  | The provider's update host speaks | Providers |
+  | --- | --- |
+  | `X25519MLKEM768`: asked without an exception | dynv6, deSEC (`desec.io`, `dedyn.io`), Cloudflare's API, INWX, Namecheap |
+  | A classical key exchange alone: `classical_key_agreement` | Strato, FreeDNS (`afraid.org`), all-inkl (`kasserver`), ipv64, Dynu, `members.dyndns.org`, spdyn (P-384) |
+  | TLS 1.2 alone: `tls_1_2` | No-IP, Duck DNS, OVH, selfHOST |
 
 ## Prerequisites
 
@@ -187,8 +204,9 @@ held to BIND's `nsupdate -S` and `dig +tls` -- an update nsupdate signs taken
 and its answer signed so that nsupdate believes it, one another key signs
 refused as BADSIG, dig answered the address -- and to this
 program's own client, a name the key does not keep refused and an update
-signed an hour ago told the clocks are apart; its dyndns2 update over socat's
-TLS, with the world's certificate, to this program's own client: kept, then no
+signed an hour ago told the clocks are apart; its dyndns2 update over the
+daemon's own TLS, with the world's certificate, to this program's own client,
+which asks it as every server of the outside, with no exception: kept, then no
 change, another password and another name refused, and the address asked for
 the one asked from.
 

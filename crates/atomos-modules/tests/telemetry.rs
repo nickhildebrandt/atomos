@@ -104,6 +104,7 @@ fn what_the_build_writes_is_what_the_program_reads() {
             Settings {
                 to: "https://telemetry.office.example.com:4318".to_owned(),
                 root: Trust::FILE.to_owned(),
+                outside: false,
                 journal: journal.to_owned(),
                 sources: Vec::new(),
             }
@@ -145,6 +146,9 @@ fn a_receiver_outside_the_domain_is_taken_by_the_authority_the_project_names() {
     });
     assert_eq!(read.to, "https://logs.example.net:4318");
     assert_eq!(read.root, AUTHORITY);
+    // A server that is not atomos's, asked as every such server is
+    // (D-20261227-1555-8).
+    assert!(read.outside);
     assert_eq!(text(&image, AUTHORITY), authority);
     let under = common::build_case(IN_MEMORY, &Recording::default());
     assert!(under.read(AUTHORITY).is_none());

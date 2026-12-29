@@ -79,6 +79,12 @@ to what atomos calls and to OpenSSL 3.5, and `atomos-cryptography` is the
 only crate that links it; every row of the table above reaches OpenSSL
 through `atomos-cryptography` now.
 
+*Amended 2026-12-28 by [decision 0066's amendment of 2026-12-28](0066-post-quantum-key-exchange.md#amendment-2026-12-28-block-highestexchange-the-highest-level-everywhere) (block
+highestexchange):* the HTTPS row's TLS 1.2 and its hybrid first are gone:
+every client asking a server that is not atomos's speaks TLS 1.3 alone,
+`SecP384r1MLKEM1024:*X25519MLKEM768`, no classical group, and anything
+older only by a declared exception named for that server.
+
 ## The alternatives
 
 - **Keep `ring` and RustCrypto, link OpenSSL beside them**: two libraries.
