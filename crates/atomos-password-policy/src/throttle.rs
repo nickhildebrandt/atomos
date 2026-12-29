@@ -33,6 +33,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_accounts::name::Rule;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// The failures in a row that cost no wait.
@@ -153,7 +154,9 @@ pub fn read(text: &str) -> Option<Vec<(String, Run)>> {
         else {
             return None;
         };
-        let named = name == EVERY || is_account_name(name);
+        // A person's account, by Debian's rule, as the login daemon lists
+        // the persons: no space and no line break, which would end a field.
+        let named = name == EVERY || Rule::Person.admits(name);
         if !named || runs.iter().any(|(known, _)| known == name) {
             return None;
         }
@@ -164,19 +167,6 @@ pub fn read(text: &str) -> Option<Vec<(String, Run)>> {
         runs.push((name.to_owned(), run));
     }
     Some(runs)
-}
-
-/// Whether `account` is a name a person's account can have, and so one
-/// the file keeps: Debian's `NAME_REGEX`, `^[a-z][-a-z0-9_]*$`, at most 32
-/// bytes -- no space and no line break, which would end its field. The one
-/// rule: the login daemon reads the machine's persons by it too.
-#[must_use]
-pub fn is_account_name(account: &str) -> bool {
-    let mut bytes = account.bytes();
-    bytes.next().is_some_and(|first| first.is_ascii_lowercase())
-        && bytes
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte))
-        && account.len() <= 32
 }
 
 /// `runs` as the file holds them, which [`read`] reads back.
@@ -278,11 +268,12 @@ impl Throttle {
     /// # Errors
     ///
     /// [`Unkept`], where the failure could not be written, or `account` is
-    /// no account's name ([`is_account_name`]) -- a name the file could not
-    /// read back, which would make every account wait after the next
-    /// start: the attempt may not begin, and nothing is counted.
+    /// no name of a person's account (Debian's rule, [`Rule::Person`]) -- a
+    /// name the file could not read back, which would make every account
+    /// wait after the next start: the attempt may not begin, and nothing is
+    /// counted.
     pub fn begin(&mut self, account: &str, now: u64) -> Result<Place, Unkept> {
-        if !is_account_name(account) {
+        if !Rule::Person.admits(account) {
             return Err(Unkept {
                 path: self.path.clone(),
                 source: std::io::Error::new(
@@ -359,9 +350,7 @@ impl Throttle {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        FIRST_WAIT, FREE, LONGEST_WAIT, Place, QUIET, Throttle, Unread, is_account_name, read, wait,
-    };
+    use super::{FIRST_WAIT, FREE, LONGEST_WAIT, Place, QUIET, Throttle, Unread, read, wait};
 
     const NOW: u64 = 1_800_000_000;
 
@@ -587,22 +576,30 @@ mod tests {
     }
 
     #[test]
-    fn an_account_s_name_is_debian_s() {
-        for good in ["a", "anna-lena", "x_1", &"a".repeat(32)] {
-            assert!(is_account_name(good), "{good}");
+    fn the_file_keeps_the_names_of_a_person_s_account_by_debian_s_rule() {
+        // Debian's rule for a person's account: `nobody` and 32 bytes are
+        // one, `_apt` (a system account's) and 33 bytes are none.
+        let longest = "a".repeat(32);
+        for kept in ["nobody", "a", "anna-lena", "x_1", longest.as_str()] {
+            let line = format!("{kept} 2 100\n");
+            assert_eq!(
+                read(&line).map(|runs| runs.into_iter().map(|(name, _)| name).collect::<Vec<_>>()),
+                Some(vec![kept.to_owned()]),
+                "{kept}"
+            );
         }
-        for bad in [
-            "",
+        let longer = "a".repeat(33);
+        for unkept in [
+            "_apt",
             "1a",
             "-a",
             "A",
-            "a b",
             "a@b",
             "a.b",
-            &"a".repeat(33),
+            longer.as_str(),
             "\u{e4}",
         ] {
-            assert!(!is_account_name(bad), "{bad}");
+            assert_eq!(read(&format!("{unkept} 2 100\n")), None, "{unkept}");
         }
     }
 

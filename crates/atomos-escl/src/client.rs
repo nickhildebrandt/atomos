@@ -41,8 +41,9 @@
 //! when the ten minutes end: the client `atomos_https::Client::for_device`
 //! makes watches each connection by the kernel's probes, which a scanner
 //! that is only slow answers and one whose network is gone does not
-//! (roadmap M22.96). The read then fails, and the request is
-//! [`Error::Unreachable`].
+//! (roadmap M22.96). The read then fails: the request is
+//! [`Error::Unreachable`] where the head was awaited, and
+//! [`Error::Unread`] where the page was arriving.
 
 use std::io::{Read as _, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -51,7 +52,7 @@ use std::time::{Duration, Instant};
 
 use atomos_http::MediaType;
 use atomos_http_agent::policy::Steps;
-use atomos_http_agent::{Answer, Bound, Failure, Request, Step, Unread};
+use atomos_http_agent::{Answer, Bound, Failure, Request, Unread};
 
 use crate::Malformed;
 use crate::capabilities::{self, Capabilities, Input};
@@ -169,9 +170,6 @@ pub enum Error {
     /// A document that could not be read, or a job's address.
     #[error("the scanner's answer could not be read")]
     Malformed(#[from] Malformed),
-    /// A document longer than 1 MiB, or a page longer than 2 GiB.
-    #[error("the scanner's answer is longer than it may be")]
-    Oversized,
     /// A condition of the scanner's that stops the job.
     #[error("{0}")]
     Condition(Condition),
@@ -181,10 +179,12 @@ pub enum Error {
     /// The page could not be written where it goes.
     #[error("the page could not be written")]
     Sink(#[source] std::io::Error),
-    /// An answer whose body ended before the length it said, or whose
-    /// chunks were cut off.
-    #[error("the scanner's answer ended early")]
-    Truncated,
+    /// An answer whose body was not read whole: longer than 1 MiB for a
+    /// document or 2 GiB for a page, cut short, still arriving when its
+    /// time was over, or its connection failed -- as the one bounded read
+    /// says why.
+    #[error("the scanner's answer could not be read whole within its bound")]
+    Unread(#[source] Unread),
 }
 
 /// What one request came to: done, or to be made again.
@@ -319,7 +319,8 @@ impl Scanner {
     /// the condition its status then shows, busy where none --
     /// [`Error::Cancelled`] where `patience` was cancelled,
     /// [`Error::Sink`] where `sink` would not take the page,
-    /// [`Error::Truncated`] where the page ended early, and [`Error`] as
+    /// [`Error::Unread`] where the page could not be read whole
+    /// within its bound, and [`Error`] as
     /// [`Scanner::capabilities`] where the scanner could not be reached or
     /// answered another status.
     pub fn next(
@@ -401,7 +402,7 @@ impl Scanner {
                 .call(self.answered())
                 .map_err(Error::Unreachable)?;
             match answer.status() {
-                200 => answer.read().map(Attempt::Done).map_err(received),
+                200 => answer.read().map(Attempt::Done).map_err(Error::Unread),
                 503 => Ok(Attempt::Again),
                 status => Err(Error::Answered { status }),
             }
@@ -503,7 +504,7 @@ fn copied(response: Answer, sink: &mut dyn Write) -> Result<Page, Error> {
     loop {
         let read = reader
             .read(&mut buffer)
-            .map_err(|error| received(error.into()))?;
+            .map_err(|error| Error::Unread(error.into()))?;
         if read == 0 {
             return Ok(Page { format, bytes });
         }
@@ -512,30 +513,9 @@ fn copied(response: Answer, sink: &mut dyn Write) -> Result<Page, Error> {
     }
 }
 
-/// What a failure to read an answer's body is: one longer than its bound,
-/// one cut short -- before the end its framing says, or, over TLS, by a
-/// connection that ended without TLS's closure before it was whole -- one
-/// still arriving when its time was over, or late by the request's whole
-/// -- said as the step that took too long, the body's or the whole's -- a
-/// connection that failed, said as the client's failure of it, or a body
-/// whose framing broke, which ends it early too.
-fn received(unread: Unread) -> Error {
-    match unread {
-        Unread::Oversized { .. } => Error::Oversized,
-        Unread::Late { .. } => Error::Unreachable(Failure::Late(Step::Body)),
-        Unread::Broken(Failure::Late(step)) => Error::Unreachable(Failure::Late(step)),
-        Unread::Broken(Failure::Connection(error)) => {
-            Error::Unreachable(Failure::Connection(error))
-        }
-        Unread::CutShort | Unread::Broken(_) => Error::Truncated,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_http_agent::{Failure, Step, Unread};
-
-    use super::{Error, Job, named_host, received};
+    use super::{Job, named_host};
     use crate::quirks::Quirks;
 
     #[test]
@@ -557,41 +537,6 @@ mod tests {
         assert_eq!(taken.input, crate::capabilities::Input::Feeder);
         assert_eq!(taken.delivered.into_inner(), 2);
         assert_eq!(taken.arrived.into_inner().ok().flatten(), Some(arrived));
-    }
-
-    /// Partition: each way a body is not read, as the one bounded read
-    /// says it, is said as the scanner's error of its kind; the oracle is
-    /// the error's documented meaning.
-    #[test]
-    fn a_body_that_could_not_be_read_is_said_by_why() {
-        assert!(matches!(
-            received(Unread::Oversized { most: 1 }),
-            Error::Oversized
-        ));
-        assert!(matches!(received(Unread::CutShort), Error::Truncated));
-        assert!(matches!(
-            received(Unread::Late {
-                within: std::time::Duration::ZERO
-            }),
-            Error::Unreachable(Failure::Late(Step::Body))
-        ));
-        assert!(matches!(
-            received(Unread::Broken(Failure::Late(Step::Whole))),
-            Error::Unreachable(Failure::Late(Step::Whole))
-        ));
-        let gone = std::io::Error::new(std::io::ErrorKind::NotConnected, "gone");
-        let unreachable = received(Unread::Broken(Failure::Connection(gone)));
-        assert!(
-            matches!(&unreachable, Error::Unreachable(failure) if failure.device_gone()),
-            "{}",
-            atomos_error::said(&unreachable)
-        );
-        assert!(matches!(
-            received(Unread::Broken(Failure::Other(
-                "the server's answer is no HTTP"
-            ))),
-            Error::Truncated
-        ));
     }
 
     #[test]

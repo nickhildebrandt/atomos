@@ -700,7 +700,9 @@ fn read_or_make(at: &Path) -> Result<(String, bool), Error> {
         Ok(content) => read_id(file, &content),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let id = esp::fresh_machine_id(drawn()?);
-            let directory = at.join(esp::DIRECTORY);
+            // The ID's own directory, as [`esp::ID_FILE`] spells it: on
+            // FAT, [`esp::DIRECTORY`] in whichever case.
+            let directory = file.parent().unwrap_or(at).to_path_buf();
             std::fs::create_dir_all(&directory)
                 // The directory and its entry written out with the whole
                 // volume: the replacement syncs the directory it names the
@@ -1441,8 +1443,8 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        std::fs::create_dir_all(at.join(esp::DIRECTORY)).expect("made");
         let file = at.join(esp::ID_FILE);
+        std::fs::create_dir_all(file.parent().expect("its directory")).expect("made");
         let ours = "0123456789abcdef0123456789abcdef";
         assert_eq!(made(&file, ours).expect("made"), (ours.to_owned(), true));
         assert_eq!(
@@ -1492,12 +1494,14 @@ mod tests {
                 }
                 None => assert!(made, "{case}"),
             }
-            for entry in std::fs::read_dir(at.join(esp::DIRECTORY)).expect("listed") {
+            let directory = at.join(esp::ID_FILE);
+            let directory = directory.parent().expect("its directory");
+            for entry in std::fs::read_dir(directory).expect("listed") {
                 let name = entry.expect("an entry").file_name();
                 let name = name.to_string_lossy();
-                if name != "machine.id" {
+                if name != "MACHINE.ID" {
                     assert!(esp::staged(&name), "{case}: {name}");
-                    let left = std::fs::read(at.join(esp::DIRECTORY).join(&*name)).expect("read");
+                    let left = std::fs::read(directory.join(&*name)).expect("read");
                     assert!(esp::machine_id(&left).is_some(), "{case}: a whole ID");
                 }
             }
@@ -1509,8 +1513,9 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        std::fs::create_dir_all(at.join(esp::DIRECTORY)).expect("made");
-        std::fs::write(at.join(esp::ID_FILE), b"5").expect("cut after a byte");
+        let file = at.join(esp::ID_FILE);
+        std::fs::create_dir_all(file.parent().expect("its directory")).expect("made");
+        std::fs::write(&file, b"5").expect("cut after a byte");
         assert!(matches!(read_or_make(at), Err(Error::NotAnId { .. })));
     }
 

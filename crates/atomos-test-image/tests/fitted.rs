@@ -835,10 +835,8 @@ fn the_root_hash_on_a_test_image_s_line_is_the_system_image_s_own() {
     let expected = held(system).verity;
     let line = String::from_utf8(carried(&tested, Section::Cmdline).expect("a line").to_vec())
         .expect("text");
-    let root = line
-        .split(' ')
-        .find_map(|word| word.strip_prefix("roothash="))
-        .expect("a root hash");
+    let root =
+        atomos_image_names::parameter(&line, atomos_image_names::ROOT_HASH).expect("a root hash");
     assert_eq!(root, expected.root_hash(), "{line}");
     assert!(line.contains(&expected.cmdline()), "{line}");
     assert!(line.contains("systemd.gpt_auto=0"), "{line}");

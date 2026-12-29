@@ -299,14 +299,10 @@ fn declaration(line: &str) -> Result<Declaration, Error> {
     }
 }
 
-/// A name systemd's `valid_user_group_name` takes in its strict form.
+/// A name systemd's `valid_user_group_name` takes in its strict form, the
+/// rule `systemd-sysusers` declares accounts by.
 fn name(name: &str) -> Result<String, Error> {
-    let mut bytes = name.bytes();
-    let first = bytes
-        .next()
-        .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_');
-    let rest = bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
-    if first && rest && name.len() <= 31 {
+    if crate::name::Rule::Systemd.admits(name) {
         Ok(name.to_owned())
     } else {
         Err(Error::Name(name.to_owned()))
@@ -741,6 +737,10 @@ mod tests {
         assert_eq!(error("u a.b 1"), Error::Name("a.b".to_owned()));
         assert_eq!(error("m a 1x"), Error::Name("1x".to_owned()));
         assert_eq!(error("u a 1:b.c"), Error::Name("b.c".to_owned()));
+        // systemd's strict rule (`crate::name::Rule::Systemd`): Debian's
+        // `_apt` and `nobody` are names, 32 bytes are one too many.
+        assert!(read("u _apt 42").is_ok());
+        assert!(read("u nobody 65534").is_ok());
         let longest = "a".repeat(31);
         assert!(read(&format!("g {longest} 1")).is_ok());
         assert_eq!(

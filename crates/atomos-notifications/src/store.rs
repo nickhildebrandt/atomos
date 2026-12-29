@@ -524,11 +524,7 @@ fn bound(notification: &mut Notification) {
 
 /// `text` cut to at most `bytes`, at a character's boundary.
 pub fn cut(text: &mut String, bytes: usize) {
-    let mut end = text.len().min(bytes);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.truncate(end);
+    text.truncate(text.floor_char_boundary(bytes));
 }
 
 #[cfg(test)]
@@ -902,6 +898,23 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// A text cut to a bound keeps the longest beginning of it that is
+        /// whole characters within the bound. Technique: property, any
+        /// texts and bounds. Oracle: invariant.
+        #[test]
+        fn a_cut_keeps_the_longest_whole_characters_within_the_bound(
+            text in "\\PC{0,24}",
+            bytes in 0usize..64,
+        ) {
+            let mut kept = text.clone();
+            cut(&mut kept, bytes);
+            prop_assert!(text.starts_with(&kept));
+            prop_assert!(kept.len() <= bytes);
+            let next = text[kept.len()..].chars().next();
+            prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > bytes));
+        }
+
         #[test]
         fn bounding_twice_is_bounding_once(
             body in "(<[/]?[biu]>|&[#a-z0-9]{0,4};?|[<>&]|[a-z\u{e9}]{0,3}){0,2000}",

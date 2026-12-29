@@ -28,14 +28,16 @@
 //! **The partitions**, by each process's control group (the unified
 //! hierarchy's line of `/proc/<pid>/cgroup`): a person's slice --
 //! `/user.slice/user-<uid>.slice` for a user id from 1000 to 60513, the
-//! range decision 0122 counts people in -- is the session; every other
+//! range decision 0122 counts people in (systemd's rule,
+//! `atomos_accounts::person::Rule::Systemd`) -- is the session; every other
 //! group the system, a greeter's slice and root's logins among them; a
 //! process the kernel marks as its thread (`PF_KTHREAD`) the kernel's. The
 //! harness's own control group -- the transient unit it runs in -- is in
 //! none: what measures is never measured.
 
 use std::collections::BTreeMap;
-use std::ops::RangeInclusive;
+
+use atomos_accounts::person;
 
 use crate::machine::Machine;
 
@@ -44,9 +46,6 @@ pub const TICKS_PER_SECOND: u64 = 100;
 
 /// The flag the kernel marks its own threads with (`PF_KTHREAD`).
 pub const KERNEL_THREAD: u64 = 0x0020_0000;
-
-/// The user ids of people (decision 0122).
-pub const PEOPLE: RangeInclusive<u32> = 1_000..=60_513;
 
 /// Where the unified control group hierarchy is mounted.
 pub const CGROUP: &str = "/sys/fs/cgroup";
@@ -113,7 +112,7 @@ pub fn person_s(group: &str) -> bool {
         .and_then(|rest| rest.strip_prefix("/user-"))
         .and_then(|rest| rest.split_once(".slice").map(|(user, _)| user))
         .and_then(|user| user.parse::<u32>().ok())
-        .is_some_and(|user| PEOPLE.contains(&user))
+        .is_some_and(|user| person::Rule::Systemd.counts(user))
 }
 
 /// What `/proc/<pid>/stat` -- or a thread's -- says, of what is accounted.
@@ -517,6 +516,8 @@ mod tests {
             "/user.slice/user-120.slice/session-c1.scope",
             "/user.slice/user-0.slice/session-9.scope",
             "/user.slice/user-60514.slice",
+            // `nobody`'s: no person by systemd's rule (decision 0122).
+            "/user.slice/user-65534.slice",
             "/user.slice/user-x.slice",
             "/user.slice",
             "/system.slice/systemd-journald.service",

@@ -457,10 +457,12 @@ fn assess(watched: &Watched, before: &Files, release: &Files) -> (Vec<String>, O
     (touched, evidence)
 }
 
-/// `path: line`, the line cut to [`QUOTED`] characters, on one line.
+/// `path: line`, the line cut to [`QUOTED`] characters: kept as it is,
+/// and shown on one line, its controls escaped, where the item it is the
+/// evidence of is written or said.
 fn quoted(path: &str, line: &str) -> String {
     let cut: String = line.trim().chars().take(QUOTED).collect();
-    super::items::one_line(&format!("{path}: {cut}"))
+    format!("{path}: {cut}")
 }
 
 /// The lines `after` changed of `before` -- each file's, absent where it
@@ -499,7 +501,8 @@ fn marked_lines(before: Option<&File>, after: Option<&File>) -> Vec<String> {
 /// files it ends at: the crates' files that follow it and the names they
 /// changed, from the records' `## Files` and `## Names`, and upstream's diff
 /// from `base`, quoted -- what the item asks to be read, named where it
-/// lands.
+/// lands: kept as it is, and shown on one line, its controls escaped, where
+/// the item it is part of is written or said.
 fn mapped_to(watched: &Watched, base: &Files, release: &Files, touched: &[String]) -> String {
     let mut said = Vec::new();
     for path in touched {
@@ -533,7 +536,7 @@ fn mapped_to(watched: &Watched, base: &Files, release: &Files, touched: &[String
         }
         said.push(part);
     }
-    super::items::one_line(&said.join("; "))
+    said.join("; ")
 }
 
 /// The work a release `version` of `watched` that changes `touched` asks.

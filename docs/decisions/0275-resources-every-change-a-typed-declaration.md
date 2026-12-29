@@ -23,7 +23,9 @@ the realisers in a crate without input or output (below); the
 coordinator's ruling of 2026-12-28 on the review of M3.138 (finding 1) --
 a kind realised a set at a time, by instance -- and his ruling of the same
 day at its laying: one entry a kind in two forms, and a set's key, and
-the tree's one refusal of the kernel's directories (below)
+the tree's one refusal of the kernel's directories (below); the
+coordinator's ruling of 2026-12-28 on the review of block owncopies
+(finding 5) -- `atomos-objects` may depend on pure leaves (below)
 · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
@@ -442,3 +444,22 @@ file without the rest.
   read, at its line, by the tree's own answer (`KernelDirectory::holding`
   and `decides`, systemd's directories by theirs).
 
+## Amended 2026-12-28: the owned objects may link pure leaves
+
+The coordinator, 2026-12-28, ruling 5 (a) on the review of block
+owncopies (finding 5), by R104-10's rule for decisions about a crate's
+cut: `atomos-objects` stays pure, without input or output, and the "on
+nothing" of the amendment of 2026-12-25 is narrowed -- **it may depend on
+pure leaves**: crates that use no `std::fs`, `std::net` or `std::env`,
+link no libc and hold no `unsafe`. A grammar it shares with another
+reader is then held once, in such a leaf, and asked by both (CONTRIBUTING.md
+§5d rule 28), never copied into it.
+
+- **A bus name:** the D-Bus specification's grammar of one goes to a pure
+  leaf, `atomos-namespace` (`atomos_namespace::bus`), which the D-Bus
+  client (`atomos-dbus`) reads a name off the wire and a match rule's
+  namespace by, and `atomos-objects`' `BusName` a claimed well-known name.
+- **A package's name:** Debian Policy's characters are `atomos-debian`'s
+  (decision 0273), which `PackageName` asks; the copy in `atomos-objects`
+  goes.
+- The rest of the record stands unchanged.

@@ -1037,8 +1037,15 @@ fn a_uki_is_held_to_its_manifest_by_its_root_hash() {
         manifest,
     )
     .expect("its image, its command line first");
-    // Another root hash, or none: refused before its `.osrel` is read.
-    for cmdline in [rooted(&[0x77; 32]), "quiet".to_owned()] {
+    // Said twice, the root hash is the one PID 1 verifies by, the last
+    // (`atomos_image_names::parameter`).
+    let twice = format!("{} {}", rooted(&[0x77; 32]), rooted(&manifest.root_hash));
+    written::starts_its_system(&uki_saying(Some(&release), &twice), manifest)
+        .expect("its image, its root hash said last");
+    // Another root hash, said last or alone, or none: refused before its
+    // `.osrel` is read.
+    let other_last = format!("{} {}", rooted(&manifest.root_hash), rooted(&[0x77; 32]));
+    for cmdline in [rooted(&[0x77; 32]), other_last, "quiet".to_owned()] {
         let error = written::starts_its_system(&uki_saying(Some(&release), &cmdline), manifest)
             .expect_err("another system");
         assert!(

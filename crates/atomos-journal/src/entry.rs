@@ -390,10 +390,7 @@ fn cut(value: &str) -> Cow<'_, str> {
         return Cow::Borrowed(value);
     }
     let note = format!(" [cut: {} bytes in all]", value.len());
-    let mut end = LONGEST_VALUE - note.len();
-    while !value.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = value.floor_char_boundary(LONGEST_VALUE - note.len());
     Cow::Owned(format!("{}{note}", &value[..end]))
 }
 
@@ -714,6 +711,31 @@ mod tests {
             let fields = fields(&entry.native("atomos-test"));
             proptest::prop_assert_eq!(value(&fields, "MESSAGE"), Some(message.as_bytes()));
             proptest::prop_assert_eq!(value(&fields, "UNIT"), Some(own.as_bytes()));
+        }
+
+        /// A message longer than [`LONGEST_VALUE`] keeps the longest
+        /// beginning of it that is whole characters and leaves room for
+        /// the note of its length; one within the bound is kept whole.
+        /// Technique: property, messages about as long as the bound ending
+        /// in any characters. Oracle: invariant.
+        #[test]
+        fn a_long_message_keeps_the_longest_whole_characters_before_its_note(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            let message = format!("{}{tail}", "m".repeat(LONGEST_VALUE - short));
+            let made = cut(&message);
+            proptest::prop_assert!(made.len() <= LONGEST_VALUE);
+            if message.len() <= LONGEST_VALUE {
+                proptest::prop_assert_eq!(made, message.as_str());
+            } else {
+                let note = format!(" [cut: {} bytes in all]", message.len());
+                let kept = made.strip_suffix(note.as_str()).expect("the note");
+                let room = LONGEST_VALUE - note.len();
+                proptest::prop_assert!(message.starts_with(kept));
+                let next = message[kept.len()..].chars().next();
+                proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > room));
+            }
         }
     }
 

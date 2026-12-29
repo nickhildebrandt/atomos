@@ -1319,11 +1319,7 @@ pub fn job_number(uri: &str) -> Option<i32> {
 /// `text` held to IPP's longest text (RFC 8011 section 5.1.2), at a
 /// character's boundary.
 fn bounded(text: &str) -> String {
-    let mut end = text.len().min(atomos_ipp::ticket::LONGEST_NAME);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text[..end].to_owned()
+    text[..text.floor_char_boundary(atomos_ipp::ticket::LONGEST_NAME)].to_owned()
 }
 
 /// A new job's UUID, as `job-uuid` gives it: a `urn:uuid:` URI of a random
@@ -1896,6 +1892,24 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: RFC 8011 section 5.1.2 (text held to its longest, at a
+        /// character's boundary), the longest beginning of whole characters
+        /// kept. Technique: property based, texts about as long as the
+        /// bound ending in any characters. Oracle: invariant.
+        #[test]
+        fn a_text_keeps_the_longest_whole_characters_within_its_longest(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            let longest = atomos_ipp::ticket::LONGEST_NAME;
+            let text = format!("{}{tail}", "t".repeat(longest - short));
+            let kept = bounded(&text);
+            prop_assert!(text.starts_with(&kept));
+            prop_assert!(kept.len() <= longest);
+            let next = text[kept.len()..].chars().next();
+            prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > longest));
+        }
+
         /// Verifies: PWG 5101.1 section 5, for every size the names hold.
         /// Technique: property based. Oracle: the size written into the
         /// name, scaled.

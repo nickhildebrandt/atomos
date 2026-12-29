@@ -62,13 +62,7 @@ impl atomos_error::Sided for Error {
 
 /// What the answerer says of itself to `org.varlink.service.GetInfo`.
 fn info() -> Info {
-    Info {
-        vendor: "atomos".to_owned(),
-        product: "atomos-exchange-rates".to_owned(),
-        version: atomos_version::STATED.to_owned(),
-        url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-        interfaces: vec![DEFINITION],
-    }
+    Info::of("atomos-exchange-rates", &[DEFINITION])
 }
 
 /// The calls of `stream` answered from `cache`, by the clock `now` reads,

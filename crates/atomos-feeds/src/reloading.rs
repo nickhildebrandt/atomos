@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use atomos_dns::name::Name;
 use atomos_journal::Priority;
+use atomos_terminal_text::Foreign;
 use atomos_unbound_control::command::Command;
 use atomos_unbound_control::reply::Reply;
 
@@ -49,7 +50,7 @@ pub fn run(zones: &[Name], context: &Context, journal: &mut dyn atomos_journal::
             Ok(Reply::Said(text)) => say(
                 journal,
                 Priority::Notice,
-                format_args!("the resolver read {zone} again: {}", one_line(&text)),
+                format_args!("the resolver read {zone} again: {}", one_value(&text)),
             ),
             Ok(Reply::Refused(text)) => {
                 status = 2;
@@ -58,7 +59,7 @@ pub fn run(zones: &[Name], context: &Context, journal: &mut dyn atomos_journal::
                     Priority::Error,
                     format_args!(
                         "the resolver did not read {zone} again: {}",
-                        one_line(&text)
+                        one_value(&text)
                     ),
                 );
             }
@@ -78,10 +79,12 @@ pub fn run(zones: &[Name], context: &Context, journal: &mut dyn atomos_journal::
     status
 }
 
-/// What Unbound said, its lines joined by `; `: one journal line, whose
-/// priority no line of Unbound's can set.
-fn one_line(text: &str) -> String {
-    text.lines().collect::<Vec<_>>().join("; ")
+/// What Unbound said, its answer's last line feed -- the end its protocol
+/// gives every line -- left off, as one quoted value (§6b,
+/// `Foreign::quoted`): its lines and every control escaped, so that it is
+/// one journal line, whose priority no line of Unbound's can set.
+fn one_value(text: &str) -> String {
+    Foreign::new(text.strip_suffix('\n').unwrap_or(text).as_bytes()).quoted()
 }
 
 #[cfg(test)]
@@ -200,7 +203,7 @@ mod tests {
             said,
             "<6>atomos-feeds: the resolver read feodo.threats.atomos.ts13.de again\n\
              <5>atomos-feeds: the resolver read urlhaus.threats.atomos.ts13.de again: \
-             urlhaus.threats.atomos.ts13.de: ZONEMD verification successful; ok\n\
+             \"urlhaus.threats.atomos.ts13.de: ZONEMD verification successful\\nok\"\n\
              <6>atomos-feeds: the resolver read versions.threats.atomos.ts13.de again\n"
         );
     }
@@ -225,7 +228,7 @@ mod tests {
         assert_eq!(
             said,
             "<3>atomos-feeds: the resolver did not read feodo.threats.atomos.ts13.de again: \
-             error failed to read feodo.threats.atomos.ts13.de\n\
+             \"error failed to read feodo.threats.atomos.ts13.de\"\n\
              <6>atomos-feeds: the resolver read versions.threats.atomos.ts13.de again\n"
         );
     }

@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+use atomos_elf::dlopen::Priority;
 use atomos_graph::{Relation, Strength};
 use atomos_objects::Namespace;
 
@@ -113,17 +114,6 @@ pub enum Field {
     Provides,
     /// `Gstreamer-Elements` and its siblings.
     Gstreamer,
-}
-
-/// A `.note.dlopen` entry's priority (UAPI.12).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Priority {
-    /// `required`.
-    Required,
-    /// `recommended`.
-    Recommended,
-    /// `suggested`.
-    Suggested,
 }
 
 /// A node's kind, as the grammar reads it.
