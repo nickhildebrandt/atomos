@@ -116,3 +116,56 @@ Train R3's line counts 3,521 M with mends 2 and 3: above this bound, by
 its first commits' new proof of the firewall's reach and a plan derived
 twice (+1.05 G over its base); the bench's stage fails it there until
 that is mended or the owner grants it (C-BUDGETS-2).
+
+## Addendum (2026-12-30): which part of a count repeats
+
+A count is the sum of what every object of the process executes: `atomos`'s
+own code, the allocator (jemalloc), the C library's copies (`__memcpy`,
+`__memmove`) and the other libraries (OpenSSL's libcrypto among them). Of
+these only `atomos`'s own part repeats from run to run; the rest moves by
+one to two million instructions with the same program and the same input.
+So a rise of a few million in the total is judged by its own part: one
+there is the work the change added, one in the rest alone is the run's
+spread.
+
+**Input.** Two pairs, each the same program over the same reference:
+develop 246ed522347, built twice as a release builds it (`cargo xtask
+release programs`) on one host and counted after each build; and train
+T3's line f1c090e1f32 (pin `refs/lanes/foldtraint3-p1aon246-f1c090e1f3`),
+one build counted twice. With them, the second pair's build over the
+reference whose `time.servers` is set back from the line's seven servers
+of four operators to develop's six of three, counted twice between the
+others.
+
+**Hardware.** Two of the build VMs, atomos-build19 (the first pair) and
+atomos-build11 (the second), 64 logical processors each.
+
+**Command lines.** `cargo xtask bench --count-validate <tree> --into <dir>`,
+then `callgrind_annotate --threshold=99.95 <dir>/callgrind.out`, each
+function's count summed by the object it is in: `target/release/atomos` is
+the own part; `libjemalloc.so.2` the allocator; a function named
+`__memcpy*` or `__memmove*` the copies; every other object the libraries;
+what the threshold leaves out, about 1.36 M, is not listed.
+
+| Program | Run | Total | Own | Allocator | Libraries | Copies |
+| --- | --- | --- | --- | --- | --- | --- |
+| 246ed522347 | build 1 | 2,713,517,488 | 1,413,232,310 | 1,079,197,789 | 118,134,220 | 101,597,201 |
+| 246ed522347 | build 2 | 2,715,273,622 | 1,413,237,495 | 1,077,980,859 | 119,184,949 | 103,514,674 |
+| f1c090e1f32 | 1 | 2,720,602,105 | 1,416,744,374 | 1,079,905,437 | 119,614,607 | 102,978,427 |
+| f1c090e1f32 | 2 | 2,718,812,970 | 1,416,745,115 | 1,079,526,615 | 119,480,559 | 101,701,769 |
+| f1c090e1f32, six servers | 1 | 2,716,300,835 | 1,414,456,557 | 1,079,166,284 | 119,215,956 | 102,105,626 |
+| f1c090e1f32, six servers | 2 | 2,716,125,918 | 1,414,456,931 | 1,079,173,740 | 119,214,116 | 101,925,183 |
+
+**Reading.** The totals of one program lie 1.76 M and 1.79 M apart; its
+own part 5,185 instructions apart over two builds and 741 over one. The
+allocator's part moves by up to 1.22 M, the libraries' by 1.05 M, the
+copies' by 1.92 M: where the heap and the copies fall, not what is done.
+The line's seventh server and fourth operator are 2,288 k of own work in
+both rounds (2,287,817 and 2,288,184), `validate`'s checks of one more
+server; the totals alone said 4.30 M once and 2.69 M the other time. Over
+the 22 commits from 246ed522347 to f1c090e1f32 the own part rose by
+3.51 M, from two of them alone, each counted before and after it: that
+server (+2.30 M) and the update receiver's sockets on each named network,
+a new claim (+1.20 M); no other commit moved it by more than 40 k, while
+the totals of the two programs lie 3.54 M to 7.08 M apart by which runs
+are paired.
