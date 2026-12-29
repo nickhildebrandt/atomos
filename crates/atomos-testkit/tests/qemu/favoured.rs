@@ -21,10 +21,10 @@ use atomos_config::expectations::{
 };
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::{Parts, disk_guest, firmware, reported, uki_of, vm_disk};
+use super::{Parts, SMALL_GUEST_MEMORY, disk_guest, firmware, reported, uki_of, vm_disk};
 
 /// What PID 1 does: mounts the control group hierarchy where systemd
 /// mounts it, says whether that worked, and says its mount table, each
@@ -59,7 +59,7 @@ fn holds_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> bool {
         &firmware(at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(at)
         },
@@ -89,6 +89,7 @@ fn holds_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> bool {
 
 #[test]
 fn the_hierarchy_favours_dynamic_modifications_where_the_desktop_s_line_asks_it_and_not_without() {
+    let _machines = declared(Machines::of(1, SMALL_GUEST_MEMORY, machine::Display::None));
     let at = workspace();
     let parts = Parts::fetched();
 

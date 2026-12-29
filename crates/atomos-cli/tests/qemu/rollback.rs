@@ -16,12 +16,15 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use atomos_qemu::machine;
+use atomos_qemu::machine::{self, Display};
 use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
-use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self, Firmware, Machine, Machines, booted_from, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
@@ -50,6 +53,9 @@ const ON_TRIAL: &str = "This version of atomos cannot start: ";
 const NEXT: &str = "the machine starts again in a minute and, once this version's tries are used \
                     up, starts the version before.";
 
+/// The memory the trial's machine is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(2048);
+
 /// What marks the lines of the serial console the test judges by: each
 /// boot's start, Secure Boot's state, the kernel's command line, what
 /// atomos-init said of it, the restart, and the summary of the boot that
@@ -71,6 +77,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // image's own; a counted boot that departs from it is on trial, and
     // starts the machine again after a minute, nobody typing
     // (D-20261224-1352).
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::None));
     let at = workspace();
     let (disk, entry) = armed(&at);
     let started = Instant::now();
@@ -78,7 +85,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
         &with_secure_boot_off(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },

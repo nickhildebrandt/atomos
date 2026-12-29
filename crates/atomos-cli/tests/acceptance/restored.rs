@@ -111,9 +111,11 @@ const KEEPER_CARD: &str = "52:54:00:00:0b:02";
 const FILES_LAB_CARD: (&str, u8) = ("52:54:00:00:0b:14", 0x10);
 const FILES_ADMINISTERED_CARD: (&str, u8) = ("52:54:00:00:0b:15", 0x11);
 
-/// The memory each machine is given: `atomos test`'s own for a machine whose
-/// image names none, room for ZFS's cache beside what the daemon asks.
-const MEMORY: u64 = 3584;
+/// The memory each machine is given, in mebibytes: `atomos test`'s own for
+/// a machine whose image names none, room for ZFS's cache beside what the
+/// daemon asks -- what a test of them declares each at
+/// (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(3584);
 
 /// How many minutes before the site is built the first version of `files`
 /// is: each later build of it is the minute after the one before, and a
@@ -238,7 +240,7 @@ fn keeper_started(at: &Path, wires: &Path, own: &str) -> Machine {
         &enrolled_firmware(&at.join("keys"), at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(MEMORY),
+            memory: MEMORY,
             disks: vec![booted_from(&started_from(at))],
             cards: vec![card(KEEPER_CARD, Some(0x10), end(wires, KEEPER, FILES))],
             // Beside its passphrase, the image's key the stand-in for atomos
@@ -283,7 +285,7 @@ fn files_started(first: &Path, (run, wires): (&Path, &Path), disk: &Path, own: &
                         &enrolled_firmware(&first.join("keys"), run),
                         run,
                         &machine::Machine {
-                            memory: machine::mebibytes(MEMORY),
+                            memory: MEMORY,
                             disks: vec![booted_from(disk)],
                             cards: vec![
                                 card(

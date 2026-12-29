@@ -38,7 +38,8 @@ use std::time::{Duration, SystemTime};
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, SETTINGS, THIN_UNIT, mark_unit};
 use atomos_qemu::machine::{self, Moment};
 use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
+    self, Machine, Machines, asked, bench, booted_from, card, credential, described, enclosing,
+    plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -139,6 +140,12 @@ const KEEPER: Member = Member {
     address: 4,
     memory: 4096,
 };
+
+/// `member`, as each case starts it, one start at a time: each stopped and
+/// given back before the next starts.
+fn one_at_a_time(member: &Member) -> Machines {
+    Machines::of(1, machine::mebibytes(member.memory), machine::Display::None)
+}
 
 /// `member`'s address on `lab`.
 fn on_the_lab(member: &Member) -> machine::StaticAddress {
@@ -481,6 +488,7 @@ fn destroyed_nothing(said: &str, before: &[String], after: &[String], case: &str
 
 #[test]
 fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
+    let _machines = qemu::declared(one_at_a_time(&FILES));
     let at = workspace();
     let project = at.join("backed-up");
     let own = member_built(&project, &FILES);
@@ -544,6 +552,9 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+    // Its memory given back before the next start: a machine holds its
+    // reservation until it is dropped, not until it stops.
+    drop(machine);
 
     // Control: the next start, with a trusted time -- a boot judges anew,
     // nobody asked -- thins the middle snapshot, past keeping by its date.
@@ -583,6 +594,9 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+    // Its memory given back before the next start: a machine holds its
+    // reservation until it is dropped, not until it stops.
+    drop(machine);
 
     // (b) A start with the real-time clock ten years ahead and no time
     // source: nothing is trusted, nothing destroyed, said.
@@ -604,6 +618,7 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
 
 #[test]
 fn a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
+    let _machines = qemu::declared(one_at_a_time(&KEEPER));
     let at = workspace();
     let project = at.join("backed-up");
     let own = member_built(&project, &KEEPER);
@@ -631,6 +646,9 @@ fn a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+    // Its memory given back before the next start: a machine holds its
+    // reservation until it is dropped, not until it stops.
+    drop(machine);
 
     // Control: the next start, with a trusted time -- a boot judges anew --
     // thins what the jump held back: the earlier generation whole and the

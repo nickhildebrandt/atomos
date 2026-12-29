@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::expectations::{derive, traffic, wire};
 use atomos_qemu::machine::{self, Capture};
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{left_out_of, tail};
@@ -98,6 +98,10 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
     };
     on_wires_alone(&[&world_described, &router_described]);
 
+    // The world and the router beside it, as they are described.
+    let _machines = qemu::declared(
+        Machines::like(1, &world_described).and(Machines::like(1, &router_described)),
+    );
     let world = Machine::start(
         &enrolled_firmware(&world_at.join("keys"), &world_at),
         &world_at,

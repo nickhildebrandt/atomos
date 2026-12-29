@@ -5,11 +5,13 @@
 //! every one of them, reads the kernel's audit status, and names a line a
 //! program forged for nothing.
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::{reported, tail};
-use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};
+use crate::acceptance::login::{MEMORY, a_machine_to_log_in_to, logged_in_as};
 
 /// The claim asked.
 const NOTHING_DENIED: &str = "hardening:apparmor/nothing_denied";
@@ -39,6 +41,9 @@ fn the_daemon_s_answer(said: &str) -> String {
 /// kernel's).
 #[test]
 fn the_daemon_reads_the_kernel_s_records_and_names_a_forged_refusal_for_nothing() {
+    // Its gibibyte, which its build's record raises (`on_what_it_needs`):
+    // declared at no less than `atomos test` gives an image.
+    let _machines = qemu::declared(Machines::of(1, MEMORY.max(image_at_most()), Display::None));
     let at = workspace();
     let (mut machine, port, _) = a_machine_to_log_in_to(&at);
     let first = the_daemon_s_answer(&plain(&machine.said()));

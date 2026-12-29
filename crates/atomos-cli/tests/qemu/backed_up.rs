@@ -15,18 +15,27 @@ use atomos_config::schema::backup::{
     order_check_unit, order_fetch_unit, order_restart_unit, release_unit, restore_unit,
 };
 use atomos_modules::backup::programs::{CHECK_PROGRAM, RESTORE_PROGRAM, UNLOADED_FIRST};
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
+use crate::acceptance::atomos_test::{
+    atomos_test_told, broken_because, held_when_first_told, image_at_most, prober,
+};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 use crate::acceptance::restored::{
-    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, NEVER_TAKEN, POOL, Site, Stop, started_jobs,
+    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, MEMORY, NEVER_TAKEN, POOL, Site, Stop,
+    started_jobs,
 };
 use crate::acceptance::slots::starting;
 use crate::acceptance::stop_ends::{Ended, UnitStop};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::value_of;
+
+/// The memory the machine that runs the project's Management Plane is
+/// given: the plane's floor, which its image carries and `atomos test`
+/// raises it to (Q-513).
+const THE_PLANE_S: std::num::NonZeroU64 = crate::acceptance::atomos_test::PLANE;
 
 /// The restart's condition in a start that has nothing marked: checked, and
 /// not held.
@@ -37,6 +46,13 @@ const NOTHING_MARKED: Condition = Condition {
 
 #[test]
 fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
+    // The hub, which runs the plane, and the machine it pulls, held to no
+    // floor, each tested with the other beside it, and the prober.
+    let _machines = qemu::declared(
+        Machines::of(1, THE_PLANE_S, Display::None)
+            .and(Machines::of(1, image_at_most(), Display::None))
+            .and(prober()),
+    );
     // Q-454 on real ZFS and a real sshd at both ends: the project of a hub,
     // `keeper`, and the machine it pulls, `files`, its pool encrypted --
     // each tested with the other booted beside it, nothing standing for
@@ -145,6 +161,8 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
 #[test]
 fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside()
  {
+    // The site: the hub and `files` beside it, `files` never started anew.
+    let _machines = qemu::declared(Machines::of(2, MEMORY, Display::None));
     // Requirement: Q-300 and decision 0058 as amended (every release proves
     // the backups restorable), M10.31's scenario, M10.43. Technique: state
     // transition -- backed up, changed, ordered, fetched and checked,
@@ -228,6 +246,8 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
 #[test]
 fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then()
  {
+    // The site: the hub and `files` beside it, `files` never started anew.
+    let _machines = qemu::declared(Machines::of(2, MEMORY, Display::None));
     // Requirement: Q-300 -- a restore is put in place at the start after
     // its check, and taken up where a start cut short left it
     // (docs/modules/backup.md); a stop ends the restore's unit by SIGKILL
@@ -372,6 +392,10 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
 #[test]
 fn a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing()
  {
+    // The site: the hub and `files` -- and `files` started anew, whose memory
+    // is held as it starts while the one before it, powered off, is let go
+    // of only once it stands in its place: three at once.
+    let _machines = qemu::declared(Machines::of(3, MEMORY, Display::None));
     // Requirement: Q-454 as amended by Q-468 (the hub is keyless; the pool's
     // key is the installation's, D-20261224-0120), Q-300, M10.31's
     // scenario, M10.43; and 01-restoreorderboot's case, merged here: a
@@ -491,6 +515,10 @@ fn a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_c
 
 #[test]
 fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_changes_nothing() {
+    // The site: the hub and `files` -- and `files` started anew, whose memory
+    // is held as it starts while the one before it, powered off, is let go
+    // of only once it stands in its place: three at once.
+    let _machines = qemu::declared(Machines::of(3, MEMORY, Display::None));
     // Requirement: D-20261224-0120 (the key of a machine's pools is its
     // installation's own, made by atomos Setup, on every way its vault
     // opens), Q-454, Q-300; the coordinator's ruling of 2026-12-29: until
@@ -731,6 +759,8 @@ impl<'a> Checked<'a> {
 
 #[test]
 fn a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next() {
+    // The site: the hub and `files` beside it, `files` never started anew.
+    let _machines = qemu::declared(Machines::of(2, MEMORY, Display::None));
     // Requirement: a check of what a restore fetched never stays stopped by
     // one cut short (docs/modules/backup.md, "A key loaded while a check
     // reads"): its unit's stop is SIGKILL (its program is the first

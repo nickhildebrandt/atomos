@@ -14,11 +14,13 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machine, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
-use crate::acceptance::pooled::{as_root, booted_on_its_pool};
+use crate::acceptance::pooled::{ORDINARY, as_root, booted_on_its_pool};
 
 /// What the kernel says as `sysrq` makes it panic, on the console and in
 /// the record it leaves.
@@ -32,6 +34,14 @@ const IDENTIFIER: &str = "atomos-crash";
 
 #[test]
 fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off() {
+    // The pooled machine, its image held to no floor, raised to what its
+    // build's record says it needs: no more than an image whose UKI is half
+    // the ESP needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::None,
+    ));
     let at = workspace();
     let (machine, port, root, said) = booted_on_its_pool(&at);
     for claim in [

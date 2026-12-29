@@ -48,13 +48,13 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::variants::{Booting, Variant, booted};
 
-use acceptance::atomos_test::{atomos_test_told, release_tier};
+use acceptance::atomos_test::{atomos_test_told, image_at_most, prober, release_tier};
 use acceptance::booted::tail;
 use acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
-use common::variants::{booted_again, booted_by, prepared};
+use common::variants::{assembled, booted_again, booted_by, prepared};
 
 fn main() -> ExitCode {
     let booting = if release_tier() {
@@ -100,6 +100,7 @@ fn trial(variant: Variant) -> Trial {
 /// claim it makes held: a panic, which keeps the test's workspace, saying
 /// each claim that failed and the end of what `atomos test` said.
 fn holds_every_claim(variant: &Variant) {
+    let _machines = qemu::declared(its_machines(variant));
     let at = workspace();
     let configuration = prepared(
         &at.join(&variant.name),
@@ -141,4 +142,24 @@ fn holds_every_claim(variant: &Variant) {
         failed.join("\n"),
         tail(&said)
     );
+}
+
+/// The machines `atomos test` boots of `variant` at once, declared: its one
+/// machine -- given what `atomos test` gives an image nothing raises
+/// ([`image_at_most`]), or the floor its configuration holds it to where
+/// that is more, on a display where something shows on its screen, as
+/// `atomos test` reads both out of its world -- and the prober beside it
+/// ([`prober`]).
+fn its_machines(variant: &Variant) -> Machines {
+    let config = assembled(variant)
+        .unwrap_or_else(|why| panic!("{why}\n-- `{}` boots it again", booted_again(variant)));
+    let floor = atomos_config::requirements::floor(&config)
+        .memory
+        .div_ceil(1 << 20);
+    let memory = std::num::NonZeroU64::new(floor)
+        .map_or_else(image_at_most, |floor| floor.max(image_at_most()));
+    let display = atomos_qemu::machine::Display::for_screen(
+        !atomos_config::expectations::wire::Shown::by(&config).is_empty(),
+    );
+    Machines::of(1, memory, display).and(prober())
 }

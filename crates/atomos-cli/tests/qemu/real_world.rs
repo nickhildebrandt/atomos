@@ -22,7 +22,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{it_handed_over, reported, tail};
@@ -87,11 +87,10 @@ fn a_router_asks_the_real_quad9_over_tls() {
     router_building(&at, &project, &settings);
     let own = vault_secret(&project, "passphrase_router");
     let in_the_real_world = named(IN_THE_REAL_WORLD);
-    let router = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &the_router(&at, &own, user_network(), &in_the_real_world),
-    );
+    // On the floor its image carries, known once it is built.
+    let described = the_router(&at, &own, user_network(), &in_the_real_world);
+    let _machines = qemu::declared(Machines::like(1, &described));
+    let router = Machine::start(&enrolled_firmware(&at.join("keys"), &at), &at, &described);
     let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(
         said.contains("TESTD summary"),

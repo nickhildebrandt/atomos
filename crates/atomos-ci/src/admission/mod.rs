@@ -9,21 +9,41 @@
 //! -- the slowest first -- each with its deadline, and the runner starts
 //! them side by side, as many as the run's processors and memory allow:
 //!
-//! - **A test is admitted** by its estimate, the most it held or reserved
-//!   at once in its last five runs in the tier ([`needs`]), ten gibibytes
-//!   where it never ran ([`UNMEASURED`], measurement 0075), where that fits
-//!   beside the running tests -- the next in order that fits, where the
-//!   next does not; one at least.
+//! - **A test is admitted** by its need ([`need`]): the most it held or
+//!   reserved at once in its last five runs in the tier, and where it was
+//!   never measured, nothing of a figure -- where that fits beside the
+//!   running tests -- the next in order that fits, where the next does not;
+//!   one at least.
+//! - **A test's machines are declared** by the test, in its own code,
+//!   before the first starts (`atomos_testkit::qemu::declared`): what all
+//!   it starts at once are given, and their QEMUs' own, which the run's
+//!   broker grants once the run has room for it ([`broker`],
+//!   `atomos_qemu::reservation`) -- a declaration larger than the room is
+//!   refused then, naming the test, what it declared and the room, before
+//!   any machine of it starts. The test is counted at the largest of its
+//!   estimate, its declaration and its machines' reservations from then on
+//!   ([`ledger`]): what its machines are given is the least it holds, and
+//!   its history only ever raises that, never stands in for it.
 //! - **A machine is admitted** by what it is given: before QEMU starts, the
 //!   side that starts it reserves the whole memory the machine is given and
-//!   QEMU's own beside it at the run's broker ([`broker`],
-//!   `atomos_qemu::reservation`), holds it for as long as the machine lives,
-//!   and waits until the room is there -- `atomos test` the memory of every
-//!   machine of a boot in one request before the first of them starts, the
-//!   harness's `atomos_testkit::qemu::Machine` each machine's as it starts
-//!   it. A test is counted at the larger of its estimate and its machines'
-//!   reservations ([`ledger`]): what its machines are given is the least it
-//!   holds, and its history only ever raises that, never stands in for it.
+//!   QEMU's own beside it at the run's broker, holds it for as long as the
+//!   machine lives, and waits until the host has it free -- `atomos test`
+//!   the memory of every machine of a boot in one request before the first
+//!   of them starts, the harness's `atomos_testkit::qemu::Machine` each
+//!   machine's as it starts it. A machine of a test that declared none, or
+//!   one that would take its test past its declaration, is refused before
+//!   it starts, naming the test, what the machine needs and what was
+//!   declared.
+//! - **A test the run had to stop** has no verdict: where every running
+//!   test waits for memory only the run's own would free -- an estimate was
+//!   too low, of the machines or of the builds beside them -- the run ends
+//!   the test admitted last that holds a reservation or a declaration
+//!   ([`ledger::Ledger::refused`]). Its stop is said and counted as no
+//!   verdict, kept in what it said and in the run's records, and it starts
+//!   once more as a fresh run, in control groups of its own, admitted by
+//!   what it was measured at by then ([`need::measured_after`]); stopped a
+//!   second time it ends without a verdict. A test that ended by its own
+//!   failure is never run again: only one the run ended by its signal is.
 //!   Admitting by history alone let twenty-one tests start in 241.9 GiB
 //!   whose plane machines, at their 16 GiB floor (Q-513), wanted more than
 //!   that together (atomos-build17, 2026-12-24), and fourteen plane
@@ -103,7 +123,9 @@
 //! most tests that ran at once.
 
 pub mod broker;
+pub mod declarations;
 pub mod ledger;
+pub mod need;
 pub mod room;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -120,21 +142,15 @@ use atomos_output::Output;
 use atomos_syscall_process::control_group::Group;
 
 use crate::control_groups;
-use crate::history::{self, Fields};
+use crate::history;
 use crate::process::{Program, Started};
 use broker::{Broker, Event};
 use ledger::{Account, Free, Ledger, Refusal, Ticket};
+use need::Need;
 
 /// How often a test's memory is read and its deadline looked at: every two
 /// seconds, as the stage always measured its tests.
 pub const LOOK: Duration = Duration::from_secs(2);
-
-/// What a test never measured is estimated at, in mebibytes: ten
-/// gibibytes, a little above the heaviest of measurement 0075.
-pub const UNMEASURED: u64 = 10_240;
-
-/// How many of a test's last runs its estimate is drawn from.
-pub const WINDOW: usize = 5;
 
 /// The status a test ended at its deadline is written with: `timeout(1)`'s.
 pub const OVERRAN: i32 = 124;
@@ -200,34 +216,6 @@ const SEARCH_KINDS: [&str; 5] = ["native", "crate", "dependency", "framework", "
 /// `atomos_qemu::reservation` reads them: its socket, and the test's
 /// account at it.
 pub const BROKER: (&str, &str) = ("ATOMOS_MEMORY_BROKER", "ATOMOS_MEMORY_ACCOUNT");
-
-/// What a test needs, in mebibytes: the most it held or reserved at once in
-/// its last [`WINDOW`] measured runs in `tier`, as `history` keeps them --
-/// a time's columns, the mebibytes where the seconds are -- or
-/// [`UNMEASURED`] where it has none.
-#[must_use]
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a whole count of mebibytes at or above nought, as the stage writes it"
-)]
-pub fn needs(history: &[Fields<'_>], tier: &str, test: &str) -> u64 {
-    let measured: Vec<u64> = history
-        .iter()
-        .filter(|row| {
-            row.tier == tier.as_bytes()
-                && row.name == test.as_bytes()
-                && row.seconds >= 0.0
-                && row.seconds.fract() == 0.0
-        })
-        .map(|row| row.seconds as u64)
-        .collect();
-    measured[measured.len().saturating_sub(WINDOW)..]
-        .iter()
-        .copied()
-        .max()
-        .unwrap_or(UNMEASURED)
-}
 
 /// A test to run, and how long it may run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -334,6 +322,12 @@ impl Error {
 #[derive(Debug)]
 struct Running {
     name: String,
+    /// What it was admitted by.
+    need: Need,
+    /// Whether the run ended it while every running test waited for memory
+    /// only the run's own would free ([`Ledger::refused`]): stopped by the
+    /// run, not by itself.
+    cut: bool,
     started: Started,
     began: Instant,
     deadline: Duration,
@@ -412,6 +406,14 @@ struct Runner<'a> {
     events: Receiver<Event>,
     sender: Sender<Event>,
     ledger: Ledger,
+    /// The tests not yet started, in order, each with what it is admitted
+    /// by.
+    pending: VecDeque<(Test, Need)>,
+    /// The tests the run stopped once, by name: each runs once more, and
+    /// has no verdict where it is stopped again.
+    again: BTreeSet<String>,
+    /// How many runs of tests had no verdict: the run stopped them.
+    unjudged: usize,
     running: BTreeMap<Account, Running>,
     /// The requests waiting, each answered once granted or refused.
     answers: BTreeMap<Ticket, (Account, std::sync::Arc<UnixStream>)>,
@@ -427,8 +429,8 @@ struct Runner<'a> {
     most: usize,
 }
 
-/// `tests` run as `run` says, each admitted by `estimate`, what the run
-/// does said through `output`: the most that ran at once.
+/// `tests` run as `run` says, each admitted by what it `needs`, what the
+/// run does said through `output`: the most that ran at once.
 ///
 /// # Errors
 ///
@@ -438,7 +440,7 @@ struct Runner<'a> {
 pub fn run(
     run: &Run,
     tests: Vec<Test>,
-    estimate: impl Fn(&str) -> u64,
+    needs: impl Fn(&str) -> Need,
     output: &Output,
 ) -> Result<usize, Error> {
     let reading = run.host.read().map_err(Error::Room)?;
@@ -448,11 +450,11 @@ pub fn run(
     let (sender, events) = mpsc::channel();
     let broker = Broker::listening(run.sockets.as_deref(), sender.clone())
         .map_err(|source| Error::Broker { source })?;
-    let mut pending: VecDeque<(Test, u64)> = tests
+    let pending: VecDeque<(Test, Need)> = tests
         .into_iter()
         .map(|test| {
-            let needs = estimate(&test.name);
-            (test, needs)
+            let need = needs(&test.name);
+            (test, need)
         })
         .collect();
     if let Some(outgrown) = outgrown(run.host.name().as_deref(), room, &pending) {
@@ -465,6 +467,9 @@ pub fn run(
         events,
         sender,
         ledger: Ledger::new(room),
+        pending,
+        again: BTreeSet::new(),
+        unjudged: 0,
         running: BTreeMap::new(),
         answers: BTreeMap::new(),
         stuck: None,
@@ -476,17 +481,24 @@ pub fn run(
     let mut look = Instant::now() + LOOK;
     loop {
         while runner.running.len() < run.jobs.max(1) {
-            let Some((test, needs)) = pending
+            let Some((test, need)) = runner
+                .pending
                 .iter()
-                .position(|(_, needs)| runner.ledger.admits(*needs))
-                .and_then(|next| pending.remove(next))
+                .position(|(_, need)| runner.ledger.admits(need.estimate()))
+                .and_then(|next| runner.pending.remove(next))
             else {
                 break;
             };
-            runner.started(accounts, test, needs)?;
+            runner.started(accounts, test, need)?;
             accounts += 1;
         }
         if runner.running.is_empty() {
+            if runner.unjudged > 0 {
+                output.note(&format!(
+                    "{} run(s) of tests had no verdict: the run stopped them for room, as said above",
+                    runner.unjudged
+                ));
+            }
             return Ok(runner.most);
         }
         match runner
@@ -508,14 +520,22 @@ pub fn run(
 }
 
 impl Runner<'_> {
-    /// `test` started under `account`, admitted at `needs`; one whose
+    /// `test` started under `account`, admitted by `need`; one whose
     /// program could not be started is written as such, as a shell writes
-    /// a program it cannot run.
-    fn started(&mut self, account: Account, test: Test, needs: u64) -> Result<(), Error> {
+    /// a program it cannot run. One that runs once more says what it says
+    /// after what it said the first time, which says why it was stopped.
+    fn started(&mut self, account: Account, test: Test, need: Need) -> Result<(), Error> {
         let run = self.run;
+        let again = self.again.contains(&test.name);
         let log = run.results.join(format!("{}.log", test.name));
         let unwritten = |source| Error::Unwritten(test.name.clone(), log.clone(), source);
-        let file = File::create(&log).map_err(unwritten)?;
+        let file = File::options()
+            .write(true)
+            .create(true)
+            .append(again)
+            .truncate(!again)
+            .open(&log)
+            .map_err(unwritten)?;
         let mut arguments: Vec<String> = vec!["--exact".to_owned(), test.name.clone()];
         if run.ignored {
             arguments.extend(["--ignored".to_owned(), "--nocapture".to_owned()]);
@@ -527,11 +547,19 @@ impl Runner<'_> {
             .host
             .killed_for_memory()
             .map_err(|error| atomos_error::said(&error));
+        // A test that runs once more is born in groups of its own: those of
+        // its first run stay, emptied, until the scope ends
+        // (`control_groups::end`), and a group is made once.
+        let group = if again {
+            format!("{}@{account}", test.name)
+        } else {
+            test.name.clone()
+        };
         let program = match &run.scope {
             Some(scope) => Program::new(&run.driver)
                 .args(["control-groups", "exec"])
                 .arg(scope)
-                .args([test.name.as_str(), "--"])
+                .args([group.as_str(), "--"])
                 .arg(&run.binary)
                 .args(arguments),
             None => Program::new(&run.binary).args(arguments),
@@ -551,11 +579,11 @@ impl Runner<'_> {
         };
         let groups = run.scope.as_ref().map(|scope| {
             [control_groups::TESTS, control_groups::BUILDS]
-                .map(|group| scope.join(group).join(&test.name))
+                .map(|parent| scope.join(parent).join(&group))
         });
-        self.ledger.admit(account, needs);
+        self.ledger.admit(account, need.estimate());
         let ended = started.end_waiter();
-        let (sender, scope, name) = (self.sender.clone(), run.scope.clone(), test.name.clone());
+        let (sender, scope, name) = (self.sender.clone(), run.scope.clone(), group);
         std::thread::spawn(move || {
             ended();
             let at = Instant::now();
@@ -573,6 +601,8 @@ impl Runner<'_> {
             account,
             Running {
                 name: test.name,
+                need,
+                cut: false,
                 started,
                 began: Instant::now(),
                 deadline: test.deadline,
@@ -597,32 +627,32 @@ impl Runner<'_> {
                 ticket,
                 account,
                 mebibytes,
+                declares,
                 answer,
-            } => match self.ledger.ask(account, ticket, mebibytes) {
-                Ok(()) => {
-                    if let Some(running) = self.running.get_mut(&account) {
-                        running.asked(now);
+            } => {
+                let asked = if declares {
+                    self.ledger.declare(account, ticket, mebibytes)
+                } else if self.running.contains_key(&account)
+                    && self.ledger.declared(account).is_none()
+                {
+                    Err(Refusal::Undeclared)
+                } else {
+                    self.ledger.ask(account, ticket, mebibytes)
+                };
+                match asked {
+                    Ok(()) => {
+                        if let Some(running) = self.running.get_mut(&account) {
+                            running.asked(now);
+                        }
+                        self.answers.insert(ticket, (account, answer));
                     }
-                    self.answers.insert(ticket, (account, answer));
+                    Err(refusal) => self.refused(account, mebibytes, declares, refusal, &answer),
                 }
-                Err(Refusal::Unrun) => said(
-                    &answer,
-                    &broker::refused(&format!("no test of account {account} runs")),
-                ),
-                Err(Refusal::Larger { room }) => said(
-                    &answer,
-                    &broker::refused(&format!(
-                        "{mebibytes} MiB is more than the run's room of {room} MiB on {}, which \
-                         the run said as it started: the machine never fits there, and is not \
-                         waited for",
-                        on(self.run.host.name().as_deref()),
-                    )),
-                ),
-            },
+            }
             Event::Unread { said: line, answer } => said(
                 &answer,
                 &broker::refused(&format!(
-                    "{line:?} is no request: reserve <account> <mebibytes>"
+                    "{line:?} is no request: reserve or declare <account> <mebibytes>"
                 )),
             ),
             Event::Gone(ticket) => {
@@ -632,6 +662,51 @@ impl Runner<'_> {
             Event::Ended(account, at, emptied) => self.ended(account, at, emptied.as_deref())?,
         }
         Ok(())
+    }
+
+    /// The request of `account` for `mebibytes` -- a declaration where it
+    /// `declares` -- refused for `refusal`, answered on `answer`, and said
+    /// by the run too, by the test's name, before any machine it asked for
+    /// starts: its red is the host's or its declaration's, not its code's.
+    fn refused(
+        &self,
+        account: Account,
+        mebibytes: u64,
+        declares: bool,
+        refusal: Refusal,
+        answer: &UnixStream,
+    ) {
+        let host = on(self.run.host.name().as_deref());
+        let what = if declares {
+            format!(
+                "its machines, declared at {mebibytes} MiB, are refused before any of them starts"
+            )
+        } else {
+            format!("a machine of it, needing {mebibytes} MiB, is refused before it starts")
+        };
+        let why = match refusal {
+            Refusal::Unrun => format!("no test of account {account} runs"),
+            Refusal::Larger { room } => format!(
+                "{mebibytes} MiB is more than the run's room of {room} MiB on {host}, which the \
+                 run said as it started: it never fits there, and is not waited for"
+            ),
+            Refusal::Redeclared => {
+                format!("{mebibytes} MiB declared again: a test declares its machines once")
+            }
+            Refusal::Undeclared => format!(
+                "{mebibytes} MiB asked before its test declared its machines: a test declares \
+                 what they are given before the first starts (atomos_testkit::qemu::declared)"
+            ),
+            Refusal::Past { declared, reserved } => format!(
+                "{mebibytes} MiB would take its test's machines past the {declared} MiB it \
+                 declared, {reserved} MiB of them held or asked for already"
+            ),
+        };
+        said(answer, &broker::refused(&why));
+        if let Some(running) = self.running.get(&account) {
+            self.output
+                .error(&format!("{}: {what}: {why}", running.name));
+        }
     }
 
     /// The request of `ticket` waits no more: taken from those waiting.
@@ -672,8 +747,12 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// The requests the ledger refuses, answered, where this look and the
-    /// last found the run stuck on the same requests.
+    /// The test whose requests the ledger takes away where this look and
+    /// the last found the run stuck on the same requests ([`Ledger::refused`])
+    /// ended by the run -- its group killed, as at a deadline -- and marked
+    /// as stopped by the run ([`Running::cut`]); its requests are left
+    /// unanswered, so that nothing it is told ends it by a failure of its
+    /// own.
     fn unstuck(&mut self) {
         let now = Instant::now();
         let stuck = self.ledger.stuck().then(|| self.ledger.waiting());
@@ -682,17 +761,17 @@ impl Runner<'_> {
             return;
         }
         self.stuck = None;
-        let why = broker::refused(&format!(
-            "every running test waits for room in {} MiB, and no machine will end to free it: \
-             this test's machines are refused",
-            self.ledger.room()
-        ));
-        let refused = self.ledger.refused();
-        for answer in refused
-            .into_iter()
-            .filter_map(|ticket| self.unanswered(ticket, now))
-        {
-            said(&answer, &why);
+        for ticket in self.ledger.refused() {
+            let Some(account) = self.answers.get(&ticket).map(|(account, _)| *account) else {
+                continue;
+            };
+            self.unanswered(ticket, now);
+            if let Some(running) = self.running.get_mut(&account)
+                && !running.cut
+            {
+                running.cut = true;
+                running.started.kill();
+            }
         }
     }
 
@@ -760,7 +839,12 @@ impl Runner<'_> {
             self.output.error(&format!("{}: {emptied}", running.name));
         }
         let killed = killed(self.run, &running);
-        let spared = said_killed(self.run, &running.name, &killed, status, self.output)?;
+        // A test the run ended had no verdict: one that ended by its own
+        // failure first, by a status of its own, keeps it.
+        if running.cut && matches!(exit, crate::process::Exit::Signal(_)) {
+            return self.stopped(account, running, (exit.status(), reserved), &killed);
+        }
+        let spared = said_killed(self.run, &running.name, &killed, status, self.output, false)?;
         // The most a test held or reserved is its need only where nothing
         // of it was killed for memory: one killed half way held no more
         // than it had reached, and its machines not yet started reserved
@@ -775,47 +859,114 @@ impl Runner<'_> {
             waited.as_secs_f64()
         );
         written(self.run, &running.name, &done)?;
-        if status != 0
-            && let Some(records) = self.run.records()
-        {
-            let kept = records
-                .join(self.run.binary.file_name().unwrap_or_default())
-                .join(&running.name);
-            if let Err(error) = kept_in(&kept, &self.run.results, &running.name, &done) {
-                self.output.error(&format!(
-                    "what {} said could not be kept in {}: {}",
-                    running.name,
-                    kept.display(),
-                    atomos_error::said(&error)
-                ));
-            }
+        if status != 0 {
+            self.kept(&running.name, &running.name, &done);
         }
         Ok(())
     }
 }
 
+impl Runner<'_> {
+    /// `running`, the test of `account`, ended by the run as it was stuck
+    /// ([`Runner::unstuck`]) with `status`, its machines having reserved and
+    /// asked for `reserved` at once at most, the kernel's kills while it ran
+    /// `killed`: said and counted as
+    /// no verdict, after what it said, and its record kept under its name
+    /// and account in the run's records; the first time, it starts once
+    /// more as a fresh run, admitted by what it was measured at by then
+    /// ([`need::measured_after`]), and what the kernel killed meanwhile is
+    /// said after, as a note; the second, it ends so, without a verdict.
+    fn stopped(
+        &mut self,
+        account: Account,
+        running: Running,
+        (status, reserved): (i32, u64),
+        killed: &Killed,
+    ) -> Result<(), Error> {
+        self.unjudged += 1;
+        let held = running.peak.unwrap_or(0).max(reserved);
+        let once_more = self.again.insert(running.name.clone());
+        let what = format!(
+            "{CUT} -- every running test waited for memory only the run's own would free, and the \
+             run ended this one, admitted last of those that held a reservation or a declaration; \
+             it was admitted by {}, and held or reserved {held} MiB at once by then",
+            running.need.said()
+        );
+        if once_more {
+            let sentence = format!("{what}; it starts once more, admitted by that");
+            appended(self.run, &running.name, &sentence)?;
+            self.output.note(&format!("{}: {sentence}", running.name));
+            said_killed(self.run, &running.name, killed, status, self.output, true)?;
+            self.kept(
+                &running.name,
+                &format!("{}@{account}", running.name),
+                &format!("{status} 0 - 0\n"),
+            );
+            self.pending.push_front((
+                Test {
+                    name: running.name,
+                    deadline: running.deadline,
+                },
+                need::measured_after(running.need, held),
+            ));
+            return Ok(());
+        }
+        let sentence = format!("{what}; it was stopped so once before, and ends without a verdict");
+        appended(self.run, &running.name, &sentence)?;
+        self.output.error(&format!("{}: {sentence}", running.name));
+        said_killed(self.run, &running.name, killed, status, self.output, true)?;
+        let done = format!("{status} 0 - 0\n");
+        written(self.run, &running.name, &done)?;
+        self.kept(&running.name, &running.name, &done);
+        Ok(())
+    }
+
+    /// What `test` said and how it came out, `done`, kept in the run's
+    /// records under `name`, where the driver names them ([`kept_in`]); a
+    /// record that cannot be kept is said.
+    fn kept(&self, test: &str, name: &str, done: &str) {
+        let Some(records) = self.run.records() else {
+            return;
+        };
+        let kept = records
+            .join(self.run.binary.file_name().unwrap_or_default())
+            .join(name);
+        if let Err(error) = kept_in(&kept, &self.run.results, test, done) {
+            self.output.error(&format!(
+                "what {test} said could not be kept in {}: {}",
+                kept.display(),
+                atomos_error::said(&error)
+            ));
+        }
+    }
+}
+
 /// What a run on `host` with `room` mebibytes says as it starts where the
-/// largest estimate among its `tests` is more than the room: its room on
-/// the host by name is too small for that test, which runs alone, and a
+/// largest need measured among its `tests` is more than the room: its room
+/// on the host by name is too small for that test, which runs alone, and a
 /// machine of it larger than the room is refused -- said once, before the
-/// stage builds and refuses test after test. None where every estimate
-/// fits.
-fn outgrown(host: Option<&str>, room: u64, tests: &VecDeque<(Test, u64)>) -> Option<String> {
+/// stage builds and refuses test after test. None where every need
+/// measured fits; a test never measured is known by what it declares of its
+/// machines, refused as it declares where that is more than the room.
+fn outgrown(host: Option<&str>, room: u64, tests: &VecDeque<(Test, Need)>) -> Option<String> {
     let (largest, needs) = tests
         .iter()
+        .map(|(test, need)| (test, need.estimate()))
         .reduce(|largest, test| if test.1 > largest.1 { test } else { largest })?;
-    let over = tests.iter().filter(|(_, needs)| *needs > room).count();
-    (*needs > room).then(|| {
+    let over = tests
+        .iter()
+        .filter(|(_, need)| need.estimate() > room)
+        .count();
+    (needs > room).then(|| {
         format!(
             "the run's room on {}, {}, is too small for {over} of its {} test(s): the largest, {}, \
-             is estimated at {} -- the most it held or reserved at once in its last runs, ten \
-             gibibytes where it never ran; each runs alone, and a machine larger than the room \
-             is refused",
+             is estimated at {} -- the most it held or reserved at once in its last runs; each \
+             runs alone, and a machine larger than the room is refused",
             on(host),
             room::gibibytes(room),
             tests.len(),
             largest.name,
-            room::gibibytes_above(*needs)
+            room::gibibytes_above(needs)
         )
     })
 }
@@ -934,14 +1085,17 @@ fn killed(run: &Run, running: &Running) -> Killed {
 /// which its test reads as a machine that stopped answering. Where the test failed --
 /// `status`, how it came out, not nought -- the words [`NO_VERDICT`] begin
 /// what is said: the stage prints what the test said above its red. A
-/// count that cannot be read is said through `output`, and the test is
-/// not known to be spared.
+/// test the run `stopped` has had its no verdict said already ([`CUT`]):
+/// what the kernel killed is said after it, as a note. A count that
+/// cannot be read is said through `output`, and the test is not known to
+/// be spared.
 fn said_killed(
     run: &Run,
     test: &str,
     killed: &Killed,
     status: i32,
     output: &Output,
+    stopped: bool,
 ) -> Result<bool, Error> {
     let (own, (started, ended)) = match killed {
         Killed::Counted { own, window } => (*own, *window),
@@ -977,11 +1131,29 @@ fn said_killed(
          than hang; the most it held is not kept as its need",
         parts.join("; ")
     );
+    if stopped {
+        appended(run, test, &what)?;
+        output.note(&format!("{test}: {what}"));
+        return Ok(false);
+    }
     let sentence = if status == 0 {
         what
     } else {
         format!("{NO_VERDICT} -- {what}")
     };
+    appended(run, test, &sentence)?;
+    output.error(&format!("{test}: {sentence}"));
+    Ok(false)
+}
+
+/// The words that begin what is said of a test the run stopped for room,
+/// ended while every running test waited for memory only the run's own
+/// would free: how it came out says nothing of the code it tests.
+const CUT: &str = "no verdict: the run stopped it for room";
+
+/// `sentence` said after what `test` said, `<results>/<test>.log`, which
+/// the stage prints above its red.
+fn appended(run: &Run, test: &str, sentence: &str) -> Result<(), Error> {
     let log = run.results.join(format!("{test}.log"));
     std::fs::OpenOptions::new()
         .append(true)
@@ -990,9 +1162,7 @@ fn said_killed(
             use std::io::Write as _;
             writeln!(file, "{sentence}")
         })
-        .map_err(|source| Error::Unwritten(test.to_owned(), log, source))?;
-    output.error(&format!("{test}: {sentence}"));
-    Ok(false)
+        .map_err(|source| Error::Unwritten(test.to_owned(), log, source))
 }
 
 /// A failed `test`'s record kept in `kept`: what it said, in `results`, as
@@ -1035,7 +1205,7 @@ pub const USAGE: &str = "acceptance takes <memory> <tier> <jobs> <scope|-> <dire
 /// <binary> <results> [--ignored]`: the tests named on standard input run
 /// ([`run`]) in the room this process's own control group and the host
 /// leave ([`room`]), each estimated by the history of what it held in
-/// `<memory>` ([`needs`]); answers the most that ran at once.
+/// `<memory>` ([`need::needs`]); answers the most that ran at once.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let (asked, ignored) = match words.as_slice() {
@@ -1097,7 +1267,9 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             told,
         });
     let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-    match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test), output)) {
+    match run
+        .and_then(|run| self::run(&run, tests, |test| need::needs(&fields, tier, test), output))
+    {
         Ok(most) => {
             output.answer(&format!("{most}\n"));
             ExitCode::SUCCESS

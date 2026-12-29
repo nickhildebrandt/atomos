@@ -31,9 +31,10 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::uki::{self, Payload, Section};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::a_boot_of_atomos_test;
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{
     SIGNED_CONFIGURATION, around_with, built, enrolled_firmware, output, shipped, signed_as_built,
@@ -84,6 +85,7 @@ fn of_two_ukis_the_later_moment_built_by_the_earlier_release_is_the_one_systemd_
     // Technique: equivalence partition, the release and the moment ranked
     // against each other. Oracle: systemd-boot itself, by the command line
     // it handed the kernel.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -108,6 +110,7 @@ fn a_uki_named_later_whose_osrel_says_an_earlier_moment_is_not_the_one_systemd_b
     // ranks lower -- the copy's name the later, its `.osrel` the earlier
     // moment -- and the other starts. systemd-boot goes by the `.osrel`
     // before the name, so the ranking above is the moment's.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -136,6 +139,7 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_it_counts_its_boots() 
     // counts its boots or not (`boot_entry_compare`: the ID before the
     // count). Technique: equivalence partition, the counted one the later
     // name. Oracle: systemd-boot itself.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -159,6 +163,7 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_the_other_counts_none(
     // The partition beside the test above: the uncounted one the later
     // name, the image's own counting its boots -- the later name starts
     // again, so the count decides nothing between two names.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}+3.efi",
@@ -191,6 +196,7 @@ fn of_one_version_and_name_counted_and_uncounted_the_first_the_directory_lists_s
     // version that runs was cut short, and `atomos-init` makes one of it
     // by whichever started. Technique: equivalence partition, both orders
     // of the directory. Oracle: systemd-boot itself.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     for (copy_first, first) in [(false, "uncounted"), (true, "counted")] {
         let started = started_of(&Pair {
             own: Written {
@@ -219,6 +225,7 @@ fn of_one_version_one_with_no_tries_left_starts_after_the_uncounted_though_liste
     // boundary, no tries left; the spent one listed first and the later
     // name, so that the directory and the name each rank it first, and the
     // tries alone rank it last. Oracle: systemd-boot itself.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -249,6 +256,7 @@ fn atomos_test_of_a_disk_of_two_versions_tests_the_one_systemd_boot_starts() {
     // Oracle: the run passes only where the image that boots is its test
     // image -- the newer one's, the one systemd-boot starts -- whose daemon
     // answers its claims.
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     let at = workspace();
     let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(&at, &configuration.display().to_string(), false, None);

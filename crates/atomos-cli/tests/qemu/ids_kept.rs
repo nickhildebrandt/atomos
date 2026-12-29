@@ -8,7 +8,9 @@
 use std::path::Path;
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, asked, booted_from, card, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, asked, booted_from, card, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -19,6 +21,10 @@ use crate::acceptance::kept::with_ssh_forwarded;
 use crate::acceptance::login::{BOUNDED_CONFIGURATION, logged_in_as};
 use crate::acceptance::vm::{changed_in_its_project, filesystem, root_logs_in};
 use crate::common::fixtures::edited;
+
+/// The memory the machine is started with, at each start
+/// ([`started_with_its_home`]), in mebibytes: what the test declares it at.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(1024);
 
 /// ada's home, a filesystem of its own found by its label: what outlives
 /// every image the machine is built anew with.
@@ -37,6 +43,8 @@ const HOME_CLAIM: &str = "storage:home/home/ada";
 
 #[test]
 fn a_person_added_whose_name_leads_to_another_s_id_leaves_the_first_one_s_files_theirs() {
+    // Started twice, the first let go of before the second starts.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::None));
     let at = workspace();
     // Made by whoever makes it, and given to ada then.
     let home = filesystem(
@@ -142,7 +150,7 @@ fn started_with_its_home<T>(at: &Path, home: &Path, asked_of: impl FnOnce(u16, &
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-                memory: machine::mebibytes(1024),
+                memory: MEMORY,
                 disks: vec![
                     booted_from(&started_from(at)),
                     qemu::beside(home, Bus::Virtio, 0),

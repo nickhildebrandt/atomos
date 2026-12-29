@@ -5,10 +5,13 @@
 //! running machine; and a file where it is kept that is no ID, said and left
 //! as it is, the ESP let go so that nothing of the machine's is kept on it.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{Machines, declared, workspace};
 
 use super::drivers::{FOR_THE_ESP, FOR_THE_INITRAMFS, drivers_of};
-use super::{PROBE, Parts, boot, reported, root_of, slot_disk, the_shipped_init_starting, uki_of};
+use super::{
+    GUEST_MEMORY, PROBE, Parts, boot, machine, reported, root_of, slot_disk,
+    the_shipped_init_starting, uki_of,
+};
 
 #[test]
 fn an_esp_whose_machine_id_file_is_no_id_is_left_as_it_is_and_not_mounted_for_the_machine() {
@@ -22,6 +25,7 @@ fn an_esp_whose_machine_id_file_is_no_id_is_left_as_it_is_and_not_mounted_for_th
     // there has nothing at /efi, so that no pool is created and recorded
     // against an ID that changes at every boot (Q-370).
     const NOT_AN_ID: &[u8] = b"not a machine ID\n";
+    let _machines = declared(Machines::of(1, GUEST_MEMORY, machine::Display::None));
     let at = workspace();
     let parts = Parts::fetched();
     let wanted: Vec<&str> = FOR_THE_INITRAMFS

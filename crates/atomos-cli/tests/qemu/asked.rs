@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::{
     Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
@@ -18,6 +18,10 @@ use crate::{
     machine, plain, reported, root_logs_in, said_times, setup_credential, signing_keys,
     started_from, tail, vault_secret, with_ssh_forwarded,
 };
+
+/// The memory the asking machine is given, in mebibytes: what the test
+/// declares it at.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 
 /// The agent's unit, as the keyring module writes it.
 const AGENT: &str = "atomos-ask-password-serial.service";
@@ -127,6 +131,7 @@ fn a_timed_message(line: &str) -> bool {
 /// process.
 #[test]
 fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::None));
     let at = workspace();
     let configuration = kept_in_its_project(&at, |fixture| {
         edited(&fixture, "unlock: hypervisor", "unlock: passphrase")
@@ -145,7 +150,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
             &enrolled_firmware(&at.join("keys"), &at),
             &at,
             &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
                 // Nothing that opens its vault, which it asks for: the

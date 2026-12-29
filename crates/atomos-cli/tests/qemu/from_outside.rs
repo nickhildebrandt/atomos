@@ -6,7 +6,9 @@
 //! none of them, and the one atomos reads, the keyring's, still reaches it.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, booted_from, credential, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -14,6 +16,10 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{build_from, enrolled_firmware, signing_keys, started_from};
 use crate::acceptance::vm::{VM_CONFIGURATION, in_its_project};
+
+/// The memory the machine is started with, in mebibytes: what the test
+/// declares it at.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 
 /// Each credential of systemd's handed to the machine by SMBIOS, with the
 /// operator's test that holds where it changed nothing, in the
@@ -181,6 +187,7 @@ fn operator_tests_named() -> Vec<String> {
 /// start.
 #[test]
 fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::None));
     let at = workspace();
     in_its_project(&at, VM_CONFIGURATION);
     let configuration = at.join("runner.atomos.yaml");
@@ -206,7 +213,7 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![booted_from(&started_from(&at))],
             credentials: HANDED
                 .iter()

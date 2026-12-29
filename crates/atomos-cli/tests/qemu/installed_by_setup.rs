@@ -29,11 +29,14 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
-    Machine, booted_from, card, described, plain, serial_number, user_network, workspace,
+    self, Machine, Machines, booted_from, card, described, plain, serial_number, user_network,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
+use crate::acceptance::atomos_test::{
+    a_boot_of_atomos_test, atomos_test_told, shared_with_every_test,
+};
 use crate::acceptance::building::{
     Starting, around, enrolled_firmware, every_machine_keyed, machine_keys, shipped, signed_with,
 };
@@ -262,8 +265,18 @@ fn setup_s_targets_alone(said: &str) {
     assert_eq!(restarted.last(), Some(&"System Reboot"), "{targets:?}");
 }
 
+/// The machines of Setup's install onto the disk its settings name:
+/// Setup's, given the harness's memory, and `atomos test`'s boot of the
+/// disk it wrote beside it.
+fn setup_and_its_test() -> Machines {
+    Machines::of(1, qemu::MEMORY, machine::Display::None).and(a_boot_of_atomos_test())
+}
+
 #[test]
 fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() {
+    // The machine Setup ran on, ended but held until the test ends, beside
+    // the disk it wrote booted by `atomos test`.
+    let _machines = qemu::declared(setup_and_its_test());
     // Roadmap M8.29, decisions 0260 and 0133 as amended 2026-12-26: the
     // project's medium starts Setup by the machine's entry, and Setup's own
     // program, non-interactive, installs the image the machine started --
@@ -391,6 +404,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
 
 #[test]
 fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     // Roadmap M8.29's breaker: settings that name the disk Setup runs from
     // -- its ESP mounted, its slot held by the kernel's verity -- are
     // refused as in use before a byte is written. Technique: breaker, the
@@ -434,6 +448,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
 
 #[test]
 fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::None));
     // Decision 0133 as amended 2026-12-26 (the coordinator's ruling on the
     // review of mediumsetup, (a)): a medium never begins an installation by
     // itself -- its menu waits for a choice, which is the consent to write

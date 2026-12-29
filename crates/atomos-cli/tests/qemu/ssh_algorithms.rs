@@ -3,8 +3,10 @@
 //! The SSH algorithms a running machine agrees: the cryptography register's
 //! lists, each whole, and nothing else (roadmap M4.24).
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::login::{a_machine_to_log_in_to, client_options, logged_in_as};
 
 /// Verifies: REQ-SEC-253, REQ-LOGIN-97. Technique: partition. Oracle:
@@ -20,6 +22,13 @@ use crate::acceptance::login::{a_machine_to_log_in_to, client_options, logged_in
 #[test]
 fn a_machine_s_ssh_agrees_the_register_s_algorithms_alone() {
     let ssh = atomos_cryptography::policy::SSH;
+    // The machine to log in to, given what `a_machine_to_log_in_to` gives
+    // it, or what its image needs where that is more.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::login::MEMORY.max(image_at_most()),
+        Display::None,
+    ));
     let at = workspace();
     let (machine, port, key) = a_machine_to_log_in_to(&at);
     let (read, said) = logged_in_as("root", port, &at.join("keys/ssh-root"), "sshd -T");

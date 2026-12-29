@@ -18,6 +18,45 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
 use super::building::{every_machine_keyed, signing_keys};
 
+/// The most `atomos test` gives the machine of an image whose
+/// configuration sets no floor (`updates: hardware`) and whose build's
+/// record asks for no more, in mebibytes: what the system needs of a UKI
+/// half the ESP -- two fit it, the running version's and the next
+/// (`atomos_image::disk::ESP`) -- by the rule `atomos test` sizes the
+/// machine of an image by (`atomos_config::requirements::memory`). What a
+/// test whose boots `atomos test` starts declares the image's machine at,
+/// where neither raises it (`atomos_testkit::qemu::Machines`).
+pub(crate) fn image_at_most() -> std::num::NonZeroU64 {
+    let bytes = atomos_config::requirements::memory(atomos_image::disk::ESP / 2);
+    std::num::NonZeroU64::MIN.saturating_add((bytes >> 20).saturating_sub(1))
+}
+
+/// The memory `atomos test` gives the machine of a project's Management
+/// Plane at the least: the plane's floor (Q-513,
+/// [`atomos_config::requirements::PLANE_MEMORY`]), which its build's record
+/// holds it to.
+pub(crate) const PLANE: std::num::NonZeroU64 =
+    atomos_qemu::machine::mebibytes(atomos_config::requirements::PLANE_MEMORY >> 20);
+
+/// The prober's machine, which `atomos test` starts beside an image on a
+/// wire, as it gives it ([`atomos_test_world::PROBER_MEMORY`]), declared.
+pub(crate) fn prober() -> atomos_testkit::qemu::Machines {
+    atomos_testkit::qemu::Machines::of(
+        1,
+        atomos_test_world::PROBER_MEMORY,
+        atomos_qemu::machine::Display::None,
+    )
+}
+
+/// One machine of an image that `atomos test` boots as it sizes it where
+/// nothing raises it ([`image_at_most`]), and the prober beside it
+/// ([`prober`]), declared: what a test that boots one image by `atomos
+/// test` at a time declares.
+pub(crate) fn a_boot_of_atomos_test() -> atomos_testkit::qemu::Machines {
+    atomos_testkit::qemu::Machines::of(1, image_at_most(), atomos_qemu::machine::Display::None)
+        .and(prober())
+}
+
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
 /// the prober is built. What it printed, and whether it passed. A degraded

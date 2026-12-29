@@ -32,7 +32,9 @@ use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_qemu::machine::{self, Bus, Disk};
 use atomos_syscall::mount::{MountFlags, mount};
 use atomos_syscall::system::{ModuleFlags, RebootCommand, finit_module, reboot};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, serial_number, workspace};
+use atomos_testkit::qemu::{
+    Machine, Machines, booted_from, declared, described, plain, serial_number, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::measured_script;
@@ -220,6 +222,7 @@ fn every_disk_udev_names_by_a_serial_is_found_by_the_serial_its_record_writes() 
     if std::env::var_os(GUEST).is_some() {
         serial_paths_guest();
     }
+    let _machines = declared(Machines::of(1, super::GUEST_MEMORY, machine::Display::None));
     let at = workspace();
     let parts = Parts::fetched();
     let started = vm_disk(&at, &serial_paths_image(&parts), Vec::new());
@@ -246,7 +249,7 @@ fn every_disk_udev_names_by_a_serial_is_found_by_the_serial_its_record_writes() 
         &at,
         &machine::Machine {
             // The image holds this very test, as room.rs's does.
-            memory: machine::mebibytes(2048),
+            memory: super::GUEST_MEMORY,
             reboot: machine::Reboot::Ends,
             disks,
             ..described(&at)

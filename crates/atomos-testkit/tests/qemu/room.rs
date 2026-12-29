@@ -21,11 +21,11 @@ use atomos_image::initramfs::Initramfs;
 use atomos_qemu::machine;
 use atomos_syscall::mount::{MountFlags, mount};
 use atomos_syscall::system::{RebootCommand, reboot};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::measured_script;
-use super::{Parts, add_with_its_libraries, firmware, uki_of, vm_disk};
+use super::{GUEST_MEMORY, Parts, add_with_its_libraries, firmware, uki_of, vm_disk};
 
 /// Set in the guest's environment, by the kernel's command line: the test
 /// runs there as the guest's part.
@@ -50,6 +50,7 @@ const GROUP: &str = "build";
 /// build take; and runs once the limit is 256 MiB.
 #[test]
 fn a_run_s_room_is_held_to_what_its_control_group_lets_it_take() {
+    let _machines = declared(Machines::of(1, GUEST_MEMORY, machine::Display::None));
     if std::env::var_os(GUEST).is_some() {
         room_guest();
     }
@@ -68,7 +69,7 @@ fn a_run_s_room_is_held_to_what_its_control_group_lets_it_take() {
             // one time in two, 960 and more did there, and 1024 failed
             // twice in the looks of 2026-12-28: what the firmware takes
             // varies from boot to boot. Twice that is room.
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             reboot: machine::Reboot::Ends,
             disks: vec![booted_from(&disk)],
             ..described(&at)

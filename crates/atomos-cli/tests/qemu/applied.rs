@@ -31,16 +31,30 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::atomos_test::{
-    FIREWALL_ANSWERS, atomos_test_told, broken_and_mended, held_when_first_told,
+    FIREWALL_ANSWERS, atomos_test_told, broken_and_mended, held_when_first_told, image_at_most,
+    prober,
 };
 use crate::acceptance::projects::APPLIED;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 
+/// The memory the machine that runs the project's Management Plane is
+/// given: the plane's floor, which its image carries and `atomos test`
+/// raises it to (Q-513).
+const THE_PLANE_S: std::num::NonZeroU64 = crate::acceptance::atomos_test::PLANE;
+
 #[test]
 fn an_application_is_asked_as_its_people_ask_it_and_broken() {
+    // The router, which runs the plane, and the desk, held to no floor,
+    // each tested with the other beside it, and the prober.
+    let _machines = qemu::declared(
+        Machines::of(1, THE_PLANE_S, Display::None)
+            .and(Machines::of(1, image_at_most(), Display::None))
+            .and(prober()),
+    );
     let at = workspace();
     let project = at.join("applied");
     std::fs::create_dir_all(&project).expect("a directory for the project");

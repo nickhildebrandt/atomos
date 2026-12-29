@@ -8,14 +8,22 @@
 
 use atomos_config::coverage::record::{self, Connection};
 use atomos_config::schema::firewall::Port;
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::{SERVED_CONFIGURATION, atomos_test_told};
+use crate::acceptance::atomos_test::{SERVED_CONFIGURATION, atomos_test_told, prober};
 use crate::acceptance::vm::changed_in_its_project;
+
+/// The memory the machine that runs the project's Management Plane is
+/// given: the plane's floor, which its image carries and `atomos test`
+/// raises it to (Q-513).
+const THE_PLANE_S: std::num::NonZeroU64 = crate::acceptance::atomos_test::PLANE;
 
 #[test]
 fn a_run_records_the_port_a_project_s_test_connected_to_and_coverage_shows_it() {
+    // The served machine, which runs the plane, and the prober.
+    let _machines = qemu::declared(Machines::of(1, THE_PLANE_S, Display::None).and(prober()));
     // Decision 0277 §9 end to end: a machine with two services of its
     // operator's, a port each from its network, one asked by a test of the
     // project's that the prober asks. The run's record holds the one port

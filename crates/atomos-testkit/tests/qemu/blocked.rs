@@ -19,10 +19,10 @@
 use atomos_config::expectations::{KERNEL_COMMAND_LINE, blocklist};
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::{Parts, disk_guest, firmware, reported, uki_of, vm_disk};
+use super::{Parts, SMALL_GUEST_MEMORY, disk_guest, firmware, reported, uki_of, vm_disk};
 
 /// What PID 1 does: says the list the kernel was booted with, loads the
 /// blocked module and the control by hand, each with what `insmod` ended
@@ -82,7 +82,7 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
         &firmware(at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(at)
         },
@@ -99,6 +99,7 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
 
 #[test]
 fn a_blocked_module_is_refused_by_the_kernel_by_its_name_and_loads_where_the_line_leaves_it_out() {
+    let _machines = declared(Machines::of(1, SMALL_GUEST_MEMORY, machine::Display::None));
     let at = workspace();
     let parts = Parts::fetched();
 

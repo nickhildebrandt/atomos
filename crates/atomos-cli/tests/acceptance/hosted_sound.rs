@@ -1948,6 +1948,11 @@ fn bluetooth_s_enumerator_is_hosted_by_pipewire_s_own_daemon_with_no_session_man
     // Roadmap M22.619: the machine of `bluetooth.rs`, with two virtual
     // controllers, whose PipeWire holds BlueZ's enumerator itself once a
     // client asks it to -- no WirePlumber.
+    let _machines = atomos_testkit::qemu::declared(atomos_testkit::qemu::Machines::of(
+        1,
+        super::bluetooth::MEMORY,
+        machine::Display::None,
+    ));
     let at = workspace();
     let (mut machine, port, root, ada) = a_machine_with_bluetooth(&at);
     asked_with_controllers(port, &root);

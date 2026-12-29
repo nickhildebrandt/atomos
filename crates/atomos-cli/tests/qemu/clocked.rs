@@ -66,10 +66,12 @@ use atomos_journal::message::time::{
 };
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
+    self, Machine, Machines, asked, bench, booted_from, card, credential, described, enclosing,
+    plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
     build_from, built, built_answering, enrolled_firmware, installed_count, installed_with,
@@ -78,7 +80,7 @@ use crate::acceptance::building::{
 use crate::acceptance::entries;
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
-use crate::acceptance::pooled::{as_root, started_on_its_pool};
+use crate::acceptance::pooled::{ORDINARY, as_root, started_on_its_pool};
 use crate::acceptance::prober::{standing, the_prober_built};
 use crate::acceptance::reproducible::record_of;
 use crate::acceptance::shipped;
@@ -90,6 +92,33 @@ use said::{
     Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
     the_time_service_s,
 };
+
+/// The memory the saved machine is started with -- by its clock, or on
+/// trial ([`started_held`]) -- and the skewed one, in mebibytes: what the
+/// tests declare each at.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
+
+/// What a machine on trial ([`started_held`]) is given at most: [`MEMORY`]
+/// raised to what its build's record says it needs, no more than an image
+/// whose UKI is half the ESP needs.
+fn memory_on_trial() -> std::num::NonZeroU64 {
+    MEMORY.max(image_at_most())
+}
+
+/// The memory a desktop on trial is started with ([`started_held`]), in
+/// mebibytes, beside the screen it draws on.
+const A_DESKTOP_S_MEMORY: std::num::NonZeroU64 = machine::mebibytes(3072);
+
+/// The machines of a start beside the world: the machine, given
+/// [`MEMORY`], and the prober standing as its world
+/// ([`started_as_the_world`]).
+fn beside_the_world() -> Machines {
+    Machines::of(1, MEMORY, machine::Display::None).and(Machines::of(
+        1,
+        crate::acceptance::prober::MEMORY,
+        machine::Display::None,
+    ))
+}
 
 /// The words of the steerer's entry of each step it makes, as a console
 /// shows them -- the step follows, in nanoseconds: what a machine with no
@@ -1077,6 +1106,14 @@ fn monotonic_microseconds(line: &str) -> Option<u64> {
 
 #[test]
 fn a_machine_started_with_its_clock_days_ahead_is_stepped_back_once_and_slewed_after() {
+    // The pooled machine, its image held to no floor, raised to what its
+    // build's record says it needs: no more than an image whose UKI is half
+    // the ESP needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        machine::Display::None,
+    ));
     // Decision 0207 as amended 2026-12-22: the clock three days ahead at
     // the start, as a firmware or a person left it. The time service
     // steps it back once, before `time-sync.target`; the kernel marks it
@@ -1088,6 +1125,14 @@ fn a_machine_started_with_its_clock_days_ahead_is_stepped_back_once_and_slewed_a
 
 #[test]
 fn a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_slewed_after() {
+    // The pooled machine, its image held to no floor, raised to what its
+    // build's record says it needs: no more than an image whose UKI is half
+    // the ESP needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        machine::Display::None,
+    ));
     // The other way: a year behind, before the image's date, as a dead
     // battery leaves a clock (Q-244) -- and before the date systemd's own
     // build is stamped with, to which PID 1 advances it. Stepped forward
@@ -1104,6 +1149,14 @@ const ASKS_THE_CLOCK_UNSET: &str = "updates:clock_wait_unprivileged";
 
 #[test]
 fn a_claim_that_needs_the_clock_unset_leaves_it_where_it_found_it() {
+    // The pooled machine, its image held to no floor, raised to what its
+    // build's record says it needs: no more than an image whose UKI is half
+    // the ESP needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        machine::Display::None,
+    ));
     // Requirement (clockclaimstep, 2026-12-26): a claim leaves the
     // machine's clock as it found it. `updates:clock_wait_unprivileged`
     // needs the clock not set while it looks at the updater's wait for it;
@@ -1310,7 +1363,7 @@ fn saved_machine(
             &enrolled_firmware(&at.join("keys"), at),
             workspace,
             &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 identity: bench(at),
                 clock: Some(clock.clone()),
                 disks: vec![booted_from(&started_from(at))],
@@ -1447,7 +1500,7 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
     standing(
         prober_at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(1536),
+            memory: crate::acceptance::prober::MEMORY,
             disks: vec![booted_from(&started_from(prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(prober_at, 0, true))],
             handed: handed_to_its_prober(prober_at, configuration, ahead),
@@ -1755,6 +1808,7 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
 
 #[test]
 fn a_machine_whose_battery_died_an_hour_after_it_saved_the_time_is_raised_to_it_then_stepped() {
+    let _machines = qemu::declared(beside_the_world());
     // Decision 0207's addendum of 2026-12-22: the real-time clock dead, the
     // time last saved an hour before the true time. Raised to the time
     // saved, then one authenticated step of about an hour forward.
@@ -1763,6 +1817,7 @@ fn a_machine_whose_battery_died_an_hour_after_it_saved_the_time_is_raised_to_it_
 
 #[test]
 fn a_machine_whose_battery_died_91_days_after_it_saved_the_time_is_stepped_once() {
+    let _machines = qemu::declared(beside_the_world());
     // The same, the time saved 91 days before the true time: raised to it
     // where it lies after the image's date, then stepped forward by the
     // rest -- the boot's first lines written on a clock that far back and
@@ -1777,6 +1832,7 @@ fn a_machine_whose_battery_died_91_days_after_it_saved_the_time_is_stepped_once(
 
 #[test]
 fn a_machine_whose_saved_time_was_rolled_back_a_week_is_raised_no_further_then_stepped() {
+    let _machines = qemu::declared(beside_the_world());
     // The time saved rolled back, a week before the last authenticated
     // time, as an old copy of the file -- or one put back -- leaves it:
     // raised only to that earlier time, where it lies after the image's
@@ -1787,6 +1843,7 @@ fn a_machine_whose_saved_time_was_rolled_back_a_week_is_raised_no_further_then_s
 
 #[test]
 fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_once() {
+    let _machines = qemu::declared(beside_the_world());
     // A time saved a day ahead of the true one, as a clock that ran fast
     // before the power cut leaves it: raised to it -- a raise is bounded by
     // the image's dates, not by the truth, which it cannot know -- and
@@ -1812,6 +1869,7 @@ const COUNTED: &str = "od -An -tu8 --endian=big /run/atomos-update-floor/count |
 /// Verifies: REQ-UPDATE-243. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_start() {
+    let _machines = qemu::declared(beside_the_world());
     // The brief raiseunsaid, "clock late: raised, sentence gone", and the
     // review of 2026-12-26 (1) -- a machine that takes updates, whose clock
     // its world's time servers alone set, started with its cable to them
@@ -2029,7 +2087,7 @@ fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (
     let own = vault_secret(at, "passphrase_saved");
     with_ssh_forwarded(|network| {
         let mut started = machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: MEMORY,
             identity: if hidden {
                 bench(at)
             } else {
@@ -2049,7 +2107,7 @@ fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (
             ..described(at)
         };
         if desktop {
-            started.memory = machine::mebibytes(3072);
+            started.memory = A_DESKTOP_S_MEMORY;
             started.processors = std::num::NonZeroU32::new(2).expect("two");
             started.display = machine::Display::for_screen(true);
             started.sound = machine::Sound::Hda;
@@ -2313,6 +2371,8 @@ fn kept_and_raised(at: &Path, (version, before): (&str, &str), wire_at: usize, w
 #[test]
 fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_raises_its_minimum_later()
  {
+    // Started twice: the first, powered off, is held until the test ends.
+    let _machines = qemu::declared(Machines::of(2, memory_on_trial(), machine::Display::None));
     // Requirement: the brief trialoffline, and decision 0078 as amended
     // 2026-12-26 (REQ-UPDATE-230) -- a version on trial proves itself
     // without a clock: the check of the minimum, which needs the clock for
@@ -2360,6 +2420,7 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
 #[test]
 #[ignore = "a measurement: run it with --ignored when a version's trial offline is in question (decision 0078, amended 2026-12-26)"]
 fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
+    let _machines = qemu::declared(Machines::of(1, memory_on_trial(), machine::Display::None));
     // Requirement: the brief trialoffline -- a person whose laptop starts
     // offline three times, and stops it a minute after switching it on each
     // time, keeps the version on trial: the fourth start is the version's,
@@ -2413,6 +2474,11 @@ fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
 
 #[test]
 fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        A_DESKTOP_S_MEMORY,
+        machine::Display::for_screen(true),
+    ));
     // Requirement: the brief trialoffline, item 3, and decision 0078 as
     // amended 2026-12-26 (REQ-UPDATE-230) -- on a desktop, whose default
     // target is `graphical.target`, which `systemd-boot-check-no-failures`
@@ -2581,7 +2647,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             // A bench: the processor's flag that says a hypervisor runs it
             // off, and with it KVM's clock and the hypervisor's clock
             // (`ptp_kvm`), which a Linux guest looks for only behind it.
@@ -2663,6 +2729,7 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
 
 #[test]
 fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_agree() {
+    let _machines = qemu::declared(beside_the_world());
     // Decision 0207, narrowed 2026-12-22, end to end: the clock two months
     // ahead, past the end of every server's certificate, and the
     // hypervisor's clock off. Each server's certificate is taken as lapsed
@@ -2702,6 +2769,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
 
 #[test]
 fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_answers() {
+    let _machines = qemu::declared(beside_the_world());
     // The same clock, the same certificates, and one operator's servers
     // alone: a lapsed certificate counts only beside a second operator, so
     // nothing sets the clock -- the price decision 0207 states -- and the
@@ -2729,6 +2797,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_
 
 #[test]
 fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them() {
+    let _machines = qemu::declared(beside_the_world());
     // The bootstrap path, with the hypervisor's clock off: a year behind,
     // before every server's certificate began and before the image's date.
     // A certificate not valid yet is taken while the clock is not set, none

@@ -20,12 +20,12 @@ use std::path::Path;
 use atomos_image::initramfs::Initramfs;
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
 use atomos_image::uki::{self, Payload, Section};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported, signed,
-    slot_disk, the_shipped_init_starting, utf_16,
+    GUEST_MEMORY, LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported,
+    signed, slot_disk, the_shipped_init_starting, utf_16,
 };
 
 /// The probe a Setup test's system starts as its init, once the shipped
@@ -125,7 +125,7 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
         &firmware,
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(disk)],
             ..described(at)
         },
@@ -233,6 +233,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     // UKI, `@1`, as an `EV_IPL` event, and the stub the profile it started,
     // `1`, as an `EV_EVENT_TAG` event of its tag 0x13aed6db -- each UTF-16
     // with its nought, the records read out of the event log.
+    let _machines = declared(Machines::of(1, GUEST_MEMORY, machine::Display::None));
     let at = workspace();
     let parts = Parts::fetched();
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");

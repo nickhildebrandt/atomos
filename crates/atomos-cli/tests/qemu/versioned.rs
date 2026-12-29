@@ -11,7 +11,7 @@
 //! the UKI the machine started ([`atomos_update::release`]). Each boots a
 //! machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 use atomos_testkit::timeout::Timeout;
 use atomos_update::release::{Stated, root_hash};
 use atomos_update::report::Boot;
@@ -21,6 +21,7 @@ use crate::acceptance::slots::{Started, Update, held_with_the_updater, until_sai
 
 #[test]
 fn a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_states() {
+    let _machines = qemu::declared(super::flipped_as_updated());
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     // Oracle: the `.osrel` of the UKI the disk starts, signed with the
@@ -49,6 +50,7 @@ fn a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_st
 
 #[test]
 fn the_report_says_the_root_hash_of_the_signed_command_line_as_its_sandboxed_reporter_reads_it() {
+    let _machines = qemu::declared(super::flipped_as_updated());
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);

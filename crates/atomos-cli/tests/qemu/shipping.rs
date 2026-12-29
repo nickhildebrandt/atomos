@@ -11,6 +11,7 @@
 //! provider whose replies are no reading said as a finding, nothing of it
 //! shipped.
 
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,9 @@ use atomos_node::otlp::Value;
 use atomos_node::otlp::metrics::{self, Data, Number, Request};
 use atomos_node::sources::{NODE, SERVICE};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, booted_from, credential, described, plain, workspace,
+};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
@@ -34,6 +37,9 @@ use crate::acceptance::shipped::{
     certified_by_the_world, every_request_names_the_machine, nanoseconds, refused_within,
     shipped_card, shipper_said, shipping_built, taken_until,
 };
+
+/// The memory the shipping machine is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(2048);
 
 #[test]
 fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away() {
@@ -53,6 +59,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     // entry. Away, and the machine writes on meanwhile, and back on the
     // same port: every entry arrives, journald's numbers one run from the
     // first to the last in every sequence.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::None));
     let at = workspace();
     let (world, world_key) = certified_by_the_world();
     let elsewhere = another_project_s_root();
@@ -68,7 +75,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
             &enrolled_firmware(&at.join("keys"), &at),
             &at,
             &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![shipped_card(network)],
                 // Beside its passphrase, the image's key the stand-in for

@@ -22,7 +22,8 @@
 //! counter taken away stays missing, said (decision 0094, amended
 //! 2026-12-23 and 2026-12-26). Each boots a machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::booted::failed_as_told;
 use crate::acceptance::slots::{
@@ -37,6 +38,7 @@ use crate::acceptance::slots::{
 
 #[test]
 fn an_update_of_a_day_before_the_minimum_is_refused_though_newer_than_the_version_that_runs() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0078, stage 3, QA's gap (`acceptance::slots::below_the_minimum`).
     let at = workspace();
     let update = below_the_minimum(&at);
@@ -50,6 +52,7 @@ fn an_update_of_a_day_before_the_minimum_is_refused_though_newer_than_the_versio
 
 #[test]
 fn a_version_on_trial_below_the_minimum_is_never_marked_good_and_starts_again_at_once() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0078, stage 3: a check failed for good restarts it at once.
     let at = workspace();
     fell_back_below_the_minimum(&on_trial_below_the_minimum(&at));
@@ -57,6 +60,7 @@ fn a_version_on_trial_below_the_minimum_is_never_marked_good_and_starts_again_at
 
 #[test]
 fn an_older_uki_renamed_to_a_newer_version_is_held_to_its_own_on_trial_and_starts_again_at_once() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0078 as amended 2026-12-23, stage 3: the breaker of the
     // rename (`slots::on_trial_renamed_newer`). The version is the image's
     // own, in its signed `.osrel` and its verified root, below the minimum
@@ -68,6 +72,7 @@ fn an_older_uki_renamed_to_a_newer_version_is_held_to_its_own_on_trial_and_start
 #[test]
 fn an_older_uki_started_uncounted_under_an_irregular_name_says_its_own_version_and_fails_its_check()
 {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Review 3's breaker: `atomos_<new>+x.efi`, loader.conf's default,
     // started counting nothing.
     let at = workspace();
@@ -76,11 +81,13 @@ fn an_older_uki_started_uncounted_under_an_irregular_name_says_its_own_version_a
 
 #[test]
 fn a_check_that_fails_on_both_versions_leaves_the_machine_on_the_version_before_said() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     stayed_once_both_versions_failed(&workspace());
 }
 
 #[test]
 fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0078, stage 3: the cause the user sees, and no update.
     let at = workspace();
     let update = with_the_tpm_s_owner_elsewhere(&at);
@@ -108,6 +115,7 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
 
 #[test]
 fn a_counter_that_starts_ahead_of_the_clock_locks_no_update_out() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0078, "The residual risk", stage 3; the version installed
     // held to the record Setup wrote beside the counter (decision 0094,
     // amended 2026-12-26).
@@ -120,6 +128,7 @@ fn a_counter_that_starts_ahead_of_the_clock_locks_no_update_out() {
 
 #[test]
 fn beside_a_counter_ahead_a_version_on_trial_below_the_last_proven_is_never_marked_good() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0094, stage 3: the rollback the record beside the counter
     // holds against while the minimum is not enforced -- the record written
     // by a start of atomos's, under the Secure Boot state it measured.
@@ -130,6 +139,7 @@ fn beside_a_counter_ahead_a_version_on_trial_below_the_last_proven_is_never_mark
 
 #[test]
 fn a_version_chosen_from_the_boot_menu_below_the_last_proven_is_said_and_raises_nothing() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0094, stage 3, the review of 2026-12-16 (finding 5): a start
     // chosen by hand is uncounted, so only said, at the critical priority;
     // the raise never runs, and the record is today's version's still.
@@ -140,6 +150,7 @@ fn a_version_chosen_from_the_boot_menu_below_the_last_proven_is_said_and_raises_
 
 #[test]
 fn beside_a_counter_ahead_a_record_taken_away_holds_a_version_older_than_thirty_days_closed() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0094 as amended 2026-12-23, stage 3: the breaker of the
     // record, closed past the days a version's own moment admits it by.
     let at = workspace();
@@ -149,6 +160,7 @@ fn beside_a_counter_ahead_a_record_taken_away_holds_a_version_older_than_thirty_
 
 #[test]
 fn beside_a_counter_ahead_a_record_taken_away_admits_a_version_of_the_last_thirty_days_said() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0094 as amended 2026-12-23, stage 3: the breaker of the
     // refusal above -- a version within the thirty days passes, the record
     // lost said as a warning; as amended 2026-12-26, nothing at run time
@@ -160,6 +172,7 @@ fn beside_a_counter_ahead_a_record_taken_away_admits_a_version_of_the_last_thirt
 #[test]
 fn with_the_counter_and_the_record_taken_away_and_a_counter_ahead_an_older_version_is_held_closed()
 {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0094, the risk the coordinator decided on 2026-12-16: the
     // start that defines the counter again, ahead of the clock, once made
     // the record as none, and none let every version pass. As amended
@@ -172,6 +185,7 @@ fn with_the_counter_and_the_record_taken_away_and_a_counter_ahead_an_older_versi
 
 #[test]
 fn beside_a_counter_ahead_a_record_another_secure_boot_state_wrote_is_trusted_by_nothing() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0094, stage 3, the review of 2026-12-16 (finding 1): a record
     // written where PCR 7 is another's -- here by the host, which measured
     // nothing, as another system the firmware starts would -- lost, and a
@@ -183,6 +197,7 @@ fn beside_a_counter_ahead_a_record_another_secure_boot_state_wrote_is_trusted_by
 
 #[test]
 fn with_the_record_taken_away_beside_a_counter_ahead_an_update_is_still_taken_and_no_record_made() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     // Decision 0094, stage 3, the review of 2026-12-16 (finding 2): no lock
     // out -- the update an administrator signed for this machine passes and
     // is marked good. As amended 2026-12-26: nothing at run time defines

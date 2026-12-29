@@ -25,7 +25,8 @@ use std::time::Duration;
 use atomos_config::schema::vault::SEALED;
 use atomos_journal::message::test_setup::TEST_SETUP_KEPT_WRITTEN;
 use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machine, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{powered_off_at_once, tail};
@@ -103,6 +104,9 @@ fn opened_from_the_seal(said: &str, start: &str) {
 
 #[test]
 fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_every_start() {
+    // One machine at a time, as the harness describes it, each dropped
+    // before the next starts.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     let at = workspace();
     let sealed = sealed_by_its_tpm(&at);
     let firmware = the_firmware(&at, false);
@@ -427,6 +431,9 @@ const TAKEN: &str = "NetworkManager took the keyring, and asks it for its networ
 /// systemd's tmpfiles (decision 0327 as amended 2026-12-28).
 #[test]
 fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_later() {
+    // One machine at a time, as the harness describes it, each dropped
+    // before the next starts.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::None));
     let at = workspace();
     let first = at.join("first");
     let [earliest, _, _] = versions();

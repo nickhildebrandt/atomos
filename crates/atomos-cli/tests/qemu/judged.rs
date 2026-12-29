@@ -7,10 +7,12 @@
 //! bit or the kernel's own lines of the processor's flaws -- so a guest
 //! that runs the image says it.
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::{claim_held, reported, tail};
-use crate::acceptance::pooled::started_on_its_pool;
+use crate::acceptance::pooled::{ORDINARY, started_on_its_pool};
 
 /// Requirement: D-20261224-0220 (no false alarm, by construction) and the
 /// review of 2026-12-25 -- the processor's flaws a guest's kernel says are
@@ -26,6 +28,14 @@ use crate::acceptance::pooled::started_on_its_pool;
 /// (`a_virtual_machine_is_named_so_and_holds_no_finding_only_its_host_can_have`).
 #[test]
 fn a_virtual_machine_judges_itself_one_and_holds_no_finding_only_its_host_can_have() {
+    // The pooled machine's shape, which its build's record raises
+    // (`on_what_it_needs`): declared at no less than `atomos test` gives an
+    // image.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::None,
+    ));
     let at = workspace();
     let (_machine, _port, _root, said) = started_on_its_pool(&at, None);
     assert!(

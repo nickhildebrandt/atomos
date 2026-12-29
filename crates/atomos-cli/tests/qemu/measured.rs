@@ -10,10 +10,11 @@
 
 use atomos_code_coverage::lcov;
 use atomos_config::coverage::record::{self, Outcome, Share};
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::atomos_test_told;
+use crate::acceptance::atomos_test::{atomos_test_told, prober};
 use crate::acceptance::vm::changed_in_its_project;
 
 /// The machine whose services the run measures.
@@ -29,6 +30,11 @@ fn a_coverage_run_measures_a_node_service_s_request_path_and_says_why_of_the_oth
     // which atomos does not build. Oracle: greeter.js's own lines -- each
     // that the request ran counted, each it did not 0 -- and the sentences
     // decision 0277 §9 and docs/boot/testd.md give the others, never 0 %.
+    // The machine runs its project's plane: `atomos test` boots it on the
+    // plane's floor, beside the prober.
+    let _machines = qemu::declared(
+        Machines::of(1, crate::acceptance::atomos_test::PLANE, Display::None).and(prober()),
+    );
     let at = workspace();
     let configuration = changed_in_its_project(&at, MEASURED, |fixture| fixture);
     // The services' sources beside the machine's file, as its `files:`

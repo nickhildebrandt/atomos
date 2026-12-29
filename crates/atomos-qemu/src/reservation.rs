@@ -29,6 +29,15 @@
 //! `atomos test`, a test run by itself -- nothing is reserved, and the
 //! machines start at once.
 //!
+//! A test declares its machines first, before it starts any
+//! ([`Reservation::declared_by`]): what all of them it starts at once are
+//! given together, and their QEMUs' own, from what its own code gives them
+//! -- the memory of each and how many at once (`atomos_testkit::qemu`'s
+//! `Machines`). The broker admits the test's machines by that declaration
+//! before any of them starts, and refuses a machine whose reservation would
+//! take its test past it: what a test's machines need is never a guess of
+//! the run's, nor learnt by their running out of room.
+//!
 //! ## The protocol
 //!
 //! A reservation is one connection to the broker's Unix socket, a stream:
@@ -37,8 +46,9 @@
 //! `refused <why>` where it never can be. A granted reservation is held
 //! for as long as the connection is open; closing it -- the
 //! [`Reservation`] dropped, or the process ending however it ends -- gives
-//! the memory back. Its other side is the CI's driver
-//! (`atomos_ci::admission`).
+//! the memory back. A declaration is the same, its line `declare <account>
+//! <mebibytes>`, granted once the run has room for all of it, and held as
+//! long. Its other side is the CI's driver (`atomos_ci::admission`).
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::num::NonZeroU64;
@@ -78,8 +88,11 @@ pub const BROKER: &str = "ATOMOS_MEMORY_BROKER";
 /// under, at the broker [`BROKER`] names.
 pub const ACCOUNT: &str = "ATOMOS_MEMORY_ACCOUNT";
 
-/// The word a request starts with.
+/// The word a machine's request starts with.
 pub const RESERVE: &str = "reserve";
+
+/// The word a test's declaration of its machines starts with.
+pub const DECLARE: &str = "declare";
 
 /// The broker's answer to a request it granted.
 pub const GRANTED: &str = "granted";
@@ -108,7 +121,7 @@ pub enum Error {
         /// Its socket.
         broker: PathBuf,
     },
-    /// The broker refused the reservation.
+    /// The broker refused the reservation, or the declaration.
     #[error("the broker of the host's memory refused {mebibytes} MiB: {why}")]
     Refused {
         /// What was asked.
@@ -148,12 +161,28 @@ impl Reservation {
         mebibytes: u64,
         variable: impl Fn(&str) -> Option<std::ffi::OsString>,
     ) -> Result<Self, Error> {
-        let named = |name: &str| variable(name).filter(|value| !value.is_empty());
-        Self::taken(
-            mebibytes,
-            named(BROKER).map(PathBuf::from).as_deref(),
-            named(ACCOUNT).and_then(|account| account.into_string().ok()),
-        )
+        let (broker, account) = named(variable);
+        Self::taken(mebibytes, broker.as_deref(), account)
+    }
+
+    /// `mebibytes` -- what every machine a test starts at once is given
+    /// together, and their QEMUs' own ([`needed`]) -- declared at the
+    /// broker the environment's variables name, each read by `variable`,
+    /// as [`Reservation::named_by`] reads them, before the test starts any
+    /// of them: once the broker grants it, which is when its run has room
+    /// for all of it; at once and nothing declared where no broker is
+    /// named. Held until this is dropped; a machine whose reservation would
+    /// take the test past it is refused.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reservation::taken`].
+    pub fn declared_by(
+        mebibytes: u64,
+        variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, Error> {
+        let (broker, account) = named(variable);
+        Self::asked(DECLARE, mebibytes, broker.as_deref(), account)
     }
 
     /// `mebibytes` reserved at `broker` under `account`, waited for until
@@ -170,6 +199,18 @@ impl Reservation {
         broker: Option<&Path>,
         account: Option<String>,
     ) -> Result<Self, Error> {
+        Self::asked(RESERVE, mebibytes, broker, account)
+    }
+
+    /// `mebibytes` asked of `broker` under `account` by the request that
+    /// starts with `verb`, [`RESERVE`] or [`DECLARE`], as
+    /// [`Reservation::taken`] asks.
+    fn asked(
+        verb: &str,
+        mebibytes: u64,
+        broker: Option<&Path>,
+        account: Option<String>,
+    ) -> Result<Self, Error> {
         let Some(broker) = broker else {
             return Ok(Self { held: None });
         };
@@ -180,7 +221,7 @@ impl Reservation {
         };
         let mut stream = UnixStream::connect(broker).map_err(unreachable)?;
         stream
-            .write_all(format!("{RESERVE} {account} {mebibytes}\n").as_bytes())
+            .write_all(format!("{verb} {account} {mebibytes}\n").as_bytes())
             .map_err(unreachable)?;
         let mut answer = String::new();
         BufReader::new(&stream)
@@ -208,6 +249,34 @@ impl Reservation {
     pub fn held(&self) -> bool {
         self.held.is_some()
     }
+}
+
+impl Drop for Reservation {
+    /// The memory given back, and known to be before this returns: its side
+    /// of the connection ended, and the broker's end read, which the broker
+    /// closes only once it has taken the end in. So a machine started after
+    /// another's reservation is dropped asks after that one was given back,
+    /// in the broker's order too -- each connection is read on a thread of
+    /// its own there -- and is never counted beside it against its test's
+    /// declaration. A broker that is gone has nothing to wait for.
+    fn drop(&mut self) {
+        if let Some(held) = self.held.take() {
+            let _ = held.shutdown(std::net::Shutdown::Write);
+            let _ = std::io::copy(&mut &held, &mut std::io::sink());
+        }
+    }
+}
+
+/// The broker and the account `variable` names ([`BROKER`], [`ACCOUNT`]):
+/// one set empty names nothing, and an account that is no UTF-8 none.
+fn named(
+    variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> (Option<PathBuf>, Option<String>) {
+    let named = |name: &str| variable(name).filter(|value| !value.is_empty());
+    (
+        named(BROKER).map(PathBuf::from),
+        named(ACCOUNT).and_then(|account| account.into_string().ok()),
+    )
 }
 
 #[cfg(test)]
@@ -279,6 +348,39 @@ mod tests {
         assert_eq!(GRANTED, "granted");
     }
 
+    /// Verifies: REQ-CI-641. Technique: state transition (a reservation
+    /// dropped). Oracle: specification: its drop returns only once the
+    /// broker has taken in its end, so that the next request is read after.
+    #[test]
+    fn a_reservation_dropped_is_given_back_before_its_drop_returns() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("broker");
+        let listener = UnixListener::bind(&socket).expect("a socket of the test's own");
+        let taken_in = std::sync::Arc::new(AtomicBool::new(false));
+        let noted = std::sync::Arc::clone(&taken_in);
+        let broker = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("a reservation connects");
+            let mut reader = BufReader::new(&stream);
+            let mut request = String::new();
+            reader.read_line(&mut request).expect("a request");
+            (&stream).write_all(b"granted\n").expect("answered");
+            let mut rest = Vec::new();
+            reader.read_to_end(&mut rest).expect("its end");
+            // Taken in before the broker's end is closed.
+            noted.store(true, Ordering::SeqCst);
+            drop(stream);
+        });
+        let reservation =
+            Reservation::taken(64, Some(&socket), Some("2".to_owned())).expect("granted");
+        drop(reservation);
+        assert!(
+            taken_in.load(Ordering::SeqCst),
+            "given back before the drop returned"
+        );
+        broker.join().expect("the broker ran");
+    }
+
     /// Verifies: REQ-CI-641. Technique: partition. Oracle:
     /// specification: no broker named, nothing reserved.
     #[test]
@@ -295,10 +397,11 @@ mod tests {
     /// what the machines are given is what is reserved, under the account
     /// the environment names.
     #[test]
-    fn machines_reserve_what_they_are_given_under_the_account_their_environment_names() {
+    fn machines_reserve_and_tests_declare_what_they_are_given_under_the_account_their_environment_names()
+     {
         let directory = tempfile::tempdir().expect("a directory");
         let socket = directory.path().join("broker");
-        let broker = broker(&socket, "granted\n");
+        let reserving = broker(&socket, "granted\n");
         let reservation = Reservation::named_by(17_920, |name| match name {
             super::BROKER => Some(socket.clone().into_os_string()),
             super::ACCOUNT => Some(OsString::from("3")),
@@ -306,8 +409,26 @@ mod tests {
         })
         .expect("granted");
         drop(reservation);
-        let (request, _) = broker.join().expect("the broker ran");
+        let (request, _) = reserving.join().expect("the broker ran");
         assert_eq!(request, "reserve 3 17920\n");
+        let declaring_at = directory.path().join("declaring");
+        let declaring = broker(&declaring_at, "granted\n");
+        let declared = Reservation::declared_by(17_920, |name| match name {
+            super::BROKER => Some(declaring_at.clone().into_os_string()),
+            super::ACCOUNT => Some(OsString::from("3")),
+            _ => None,
+        })
+        .expect("granted");
+        assert!(declared.held());
+        drop(declared);
+        let (request, closed) = declaring.join().expect("the broker ran");
+        assert_eq!(
+            request, "declare 3 17920\n",
+            "a declaration by its own word"
+        );
+        assert!(closed, "held until it is dropped");
+        let none = Reservation::declared_by(17_920, |_| None).expect("none named");
+        assert!(!none.held(), "nothing declared where no broker is named");
         let unaccounted = Reservation::named_by(17_920, |name| {
             (name == super::BROKER).then(|| socket.clone().into_os_string())
         })

@@ -13,14 +13,17 @@ use std::path::Path;
 
 use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{Machine, beside, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{
+    Machine, Machines, beside, booted_from, declared, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::drivers::measured_script;
 use crate::{
-    BEFORE, LAPTOP, LOADER_VARIABLES, PROBE, PROJECT, Parts, STALE, THEIR_ESP, THEIRS, VERSION,
-    WHOLE, add_with_its_libraries, add_with_their_libraries, another_system_s_disk, disk_guest,
-    finished_builds, firmware, guid, reported, uki_of, utf_16, vm_disk, with_finished_builds,
+    BEFORE, GUEST_MEMORY, LAPTOP, LOADER_VARIABLES, PROBE, PROJECT, Parts, SMALL_GUEST_MEMORY,
+    STALE, THEIR_ESP, THEIRS, VERSION, WHOLE, add_with_its_libraries, add_with_their_libraries,
+    another_system_s_disk, disk_guest, finished_builds, firmware, guid, reported, uki_of, utf_16,
+    vm_disk, with_finished_builds,
 };
 
 /// The project the medium is written of: the laptop's, and a second
@@ -206,7 +209,7 @@ fn started_from_the_medium(
         &firmware,
         at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![machine::Disk {
                 format: machine::Format::Raw,
                 written: machine::Written::Discarded,
@@ -268,6 +271,13 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
     // Each medium then starts a machine's atomos Setup, presented in its
     // own sectors, chosen: the 512 one the laptop's, the 4096 one the
     // desk's.
+    let _machines = declared(
+        Machines::of(1, GUEST_MEMORY, machine::Display::None).or(Machines::of(
+            1,
+            SMALL_GUEST_MEMORY,
+            machine::Display::None,
+        )),
+    );
     let at = workspace();
     let parts = Parts::fetched();
     let uki = medium_guest_image(&parts);
@@ -280,7 +290,7 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![
                 booted_from(&disk),
                 beside(&small, Bus::Virtio, 0),
@@ -664,6 +674,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // keeps it -- read back there, first in the boot order, naming the disk
     // by the path OVMF's own entry for it names it by (decision 0102), and
     // starting atomos from the disk when the guest starts again.
+    let _machines = declared(Machines::of(1, GUEST_MEMORY, machine::Display::None));
     let at = workspace();
     let parts = Parts::fetched();
     let uki = beside_guest_image(&parts);
@@ -675,7 +686,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(&booted), beside(&disk, Bus::Virtio, 0)],
             ..described(&at)
         },

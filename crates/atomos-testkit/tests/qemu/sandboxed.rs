@@ -5,7 +5,7 @@
 //! kernel's own account of a held machine's process.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, described, workspace};
+use atomos_testkit::qemu::{MEMORY, Machine, Machines, declared, described, workspace};
 
 use super::firmware;
 
@@ -20,6 +20,7 @@ use super::firmware;
 /// guest's first instruction is never run unfiltered.
 #[test]
 fn a_machine_s_qemu_runs_under_its_own_system_call_filter() {
+    let _machines = declared(Machines::of(1, MEMORY, machine::Display::None));
     let at = workspace();
     let firmware = firmware(&at);
     let machine = Machine::start(

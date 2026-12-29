@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{it_handed_over, tail};
@@ -33,13 +33,12 @@ fn an_idle_router_s_health_watch_is_woken_as_its_hardware_asks() {
     let (project, settings) = the_router_s_project(&at);
     router_building(&at, &project, &settings);
     let own = vault_secret(&project, "passphrase_router");
-    let mut router = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        // The way out a wire nobody joins: nothing of the world reaches the
-        // router, and nothing it asks of the world is answered.
-        &the_router(&at, &own, wire(&at, 2, true), &[]),
-    );
+    // The way out a wire nobody joins: nothing of the world reaches the
+    // router, and nothing it asks of the world is answered. Declared as it
+    // is started, on what its floor and its build's record hold it to.
+    let described = the_router(&at, &own, wire(&at, 2, true), &[]);
+    let _machines = qemu::declared(Machines::like(1, &described));
+    let mut router = Machine::start(&enrolled_firmware(&at.join("keys"), &at), &at, &described);
     let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(
         said.contains("TESTD summary"),

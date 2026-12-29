@@ -13,10 +13,11 @@
 )]
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU64;
 use std::path::Path;
 
 use atomos_qemu::tpm_commands;
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::{
     Machine, Timeout, acceptance, booted_from, build_from, card, changed_in_its_project,
@@ -42,6 +43,8 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     // place, sealed to another image's policy key, or some weaker way:
     // refused by PID 1 before anything opens it, and a new key sealed in its
     // place.
+    // One machine at a time, each powered off before the next starts.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::None));
     let at = workspace();
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
@@ -259,6 +262,9 @@ const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed"];
 /// a policy measured past, which only a TPM measures.
 const WITHOUT_A_TPM: &[&str] = &["ssh:host_key_sealed", "ssh:sealed_moment_closed"];
 
+/// The memory each machine of the test is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(1024);
+
 /// The PCR the kernel's IMA measures into: Debian's kernel's
 /// `CONFIG_IMA_MEASURE_PCR_IDX`, 10, which nothing of systemd's extends.
 const IMA_PCR: u32 = 10;
@@ -278,7 +284,7 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -
             &enrolled_firmware(&at.join("keys"), at),
             &workspace,
             &machine::Machine {
-                memory: machine::mebibytes(1024),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 tpm: tpm.map(|directory| {

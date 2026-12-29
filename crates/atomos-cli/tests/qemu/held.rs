@@ -9,9 +9,11 @@
 //! fields the daemon reads to say what the manager said since a hold, as
 //! the image's systemd writes them.
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::tail;
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};
 
@@ -66,6 +68,9 @@ fn pulled_in() -> String {
 /// the claim.
 #[test]
 fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
+    // The machine to log in to, as its build's record raises it at most.
+    let raised = crate::acceptance::login::MEMORY.max(image_at_most());
+    let _machines = qemu::declared(Machines::of(1, raised, Display::None));
     let at = workspace();
     let (mut machine, port, _) = a_machine_to_log_in_to(&at);
     let root = at.join("keys/ssh-root");

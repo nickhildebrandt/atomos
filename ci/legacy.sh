@@ -6224,10 +6224,13 @@ delegated_scope() {
 # at a time at most, and only as many as the run's room holds, which the
 # driver reads from the run's own control group and the host
 # (atomos_ci::admission::room) -- each test admitted by the most it held or
-# reserved in `memory` before, the next that fits where the next in order
-# does not, one at least, and each machine it starts admitted by all it is
-# given and its QEMU's own, which it reserves at the driver before QEMU
-# starts and waits for room for. What each held, its time and
+# reserved in `memory` before, one never measured by what it declares of its
+# machines (atomos_ci::admission::need), the next that fits where the next in
+# order does not, one at least, its machines admitted by what the test
+# declares of them in its own code before the first starts, and each machine
+# it starts by all it is given and its QEMU's own, which it reserves at the
+# driver before QEMU starts and waits for room for. A test the driver had to
+# stop for room has no verdict, and runs once more. What each held, its time and
 # the time it waited for room are in `results`/<test>.done. MOST_AT_ONCE is
 # the most that ran together. With `--ignored` first, the tests are
 # ignored ones, a measurement's, and run as such.

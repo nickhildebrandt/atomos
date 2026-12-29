@@ -22,11 +22,12 @@
 //! (decision 0078, amended 2026-12-23), so its word tells only that the
 //! machine started.
 
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 
-use atomos_qemu::machine;
+use atomos_qemu::machine::{self, Display};
 use atomos_qemu::variables::{BOOT, LOADER};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
@@ -37,6 +38,9 @@ use crate::acceptance::slots::days_before;
 /// version itself.
 const TOLD: &str = "atomos-init: the version is ";
 
+/// The memory the machine is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(2048);
+
 /// Verifies: REQ-BOOT-207. Technique: scenario. Oracle: observation.
 #[test]
 fn a_version_on_trial_named_by_a_one_shot_is_the_one_systemd_boot_starts() {
@@ -44,6 +48,7 @@ fn a_version_on_trial_named_by_a_one_shot_is_the_one_systemd_boot_starts() {
     // a name on trial can be named to the boot loader -- the one-shot names the
     // older, counted version, which the order of names alone would start
     // after the newer, uncounted one.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::None));
     let at = workspace();
     let OneShotDisk {
         disk,
@@ -65,7 +70,7 @@ fn a_version_on_trial_named_by_a_one_shot_is_the_one_systemd_boot_starts() {
         &firmware,
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },

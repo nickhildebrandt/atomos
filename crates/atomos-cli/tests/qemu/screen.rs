@@ -5,9 +5,12 @@
 //! operator tests it, every claim about its screen held -- as the
 //! acceptance tests start a kiosk, with a VGA card.
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
-use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
+use crate::acceptance::atomos_test::{
+    atomos_test_told, held_when_first_told, image_at_most, prober,
+};
 use crate::acceptance::vm::changed_in_its_project;
 use crate::common::fixtures::{KIOSK_CONFIGURATION, office_left_to_the_settings};
 
@@ -27,6 +30,8 @@ fn the_lobby_s_kiosk_tested_by_atomos_test_holds_every_claim_of_its_screen() {
     // kiosk's claims (docs/modules/kiosk.md), each of which holds on a
     // machine with a screen; the image's world names the screen
     // (docs/boot/testd.md), which `atomos test` starts it with.
+    // The kiosk shows on its screen: `atomos test` gives it a VGA card.
+    let _machines = qemu::declared(Machines::of(1, image_at_most(), Display::Vga).and(prober()));
     let at = workspace();
     let project = at.join("lobby");
     let kiosk = changed_in_its_project(&project, KIOSK_CONFIGURATION, |text| {
