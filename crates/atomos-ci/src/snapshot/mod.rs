@@ -109,13 +109,24 @@ pub const TOOLCHAIN_FORM: u32 = 2;
 /// came out, `1.101.0 2026-12-24`.
 pub const STABLE: &str = "stable";
 
-/// Where Rust lists every manifest it published, each under the day it
-/// came out: a stable release's as `dist/<day>/channel-rust-<version>.toml`.
-pub const RELEASES: &str = "https://static.rust-lang.org/manifests.txt";
+/// Where Rust lists every manifest it published below its distribution
+/// server ([`toolchain::Sources::releases`]), each under the day it came
+/// out: a stable release's as `dist/<day>/channel-rust-<version>.toml`.
+pub const MANIFESTS: &str = "manifests.txt";
 
-/// How long a refresh may take: a clone of the advisory database, a few
-/// tens of megabytes.
+/// How long a refresh's program may take: a clone of the advisory
+/// database, a few tens of megabytes; the verifier's word on a manifest.
 pub const REFRESHING: Duration = Duration::from_secs(600);
+
+/// How long one fetch of the toolchain's snapshot may take, its body
+/// included: a release's manifest, under a mebibyte, its signature, or the
+/// list of Rust's manifests, a few megabytes -- two minutes each.
+pub const FETCHING: Duration = Duration::from_secs(120);
+
+/// The largest list of Rust's manifests taken: a few megabytes in
+/// December 2026, one line a manifest Rust ever published, and room for
+/// years of a release every six weeks and a nightly every day.
+const LARGEST_LIST: u64 = 64 << 20;
 
 /// A snapshot of the CI's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -779,13 +790,25 @@ pub enum Error {
         #[source]
         source: process::Error,
     },
-    /// The program that fetches it failed.
+    /// The program that fetches it failed, or the server refused it.
     #[error("{what} could not be fetched: {said}")]
     Refused {
         /// What was to be fetched.
         what: &'static str,
-        /// What the program said last.
+        /// What the program said last, or the server's answer.
         said: String,
+    },
+    /// A file of it was not fetched: the one fetch's failure
+    /// ([`crate::fetch`]).
+    #[error("{what} could not be fetched from {address}")]
+    Unfetched {
+        /// What was to be fetched.
+        what: &'static str,
+        /// Where from.
+        address: String,
+        /// Why.
+        #[source]
+        source: crate::fetch::Unfetched,
     },
     /// What was fetched is not what it must be.
     #[error("{0}")]
@@ -916,6 +939,36 @@ pub fn published_of(list: &str) -> Result<Vec<Stable>, Unchannelled> {
     Ok(listed)
 }
 
+/// Every stable release the list of Rust's manifests at `sources` names,
+/// with its day ([`published_of`]), the list fetched within
+/// [`LARGEST_LIST`].
+///
+/// # Errors
+///
+/// The list is not fetched, is answered otherwise than `200`, or names no
+/// stable release.
+fn stable_releases(sources: &toolchain::Sources) -> Result<Vec<Stable>, Error> {
+    let what = "the list of Rust's manifests";
+    let address = format!("{}/{MANIFESTS}", sources.releases);
+    let listed = crate::fetch::fetched(
+        &sources.client,
+        &crate::fetch::Fetch::new(&address, FETCHING, LARGEST_LIST),
+        crate::fetch::Body::Memory,
+    )
+    .map_err(|source| Error::Unfetched {
+        what,
+        address: address.clone(),
+        source,
+    })?;
+    if !listed.held() {
+        return Err(Error::Refused {
+            what,
+            said: format!("{address} was answered with HTTP status {}", listed.status),
+        });
+    }
+    Ok(published_of(&String::from_utf8_lossy(&listed.body))?)
+}
+
 /// `kind`'s snapshot fetched anew into `place`, then stamped at the moment
 /// it finished -- for the advisories, one refresh at a time, then the
 /// index entries of the crates adopted code follows, as `given` names them
@@ -984,28 +1037,7 @@ pub fn refresh(
             // that cannot believe the stable release takes no list and
             // stamps nothing ([`toolchain::refresh`]).
             let mut told = toolchain::refresh(place, sources)?;
-            let said = Program::new("curl")
-                .args([
-                    "--silent",
-                    "--show-error",
-                    "--fail",
-                    "--location",
-                    "--max-time",
-                    "120",
-                    RELEASES,
-                ])
-                .output(REFRESHING)
-                .map_err(|source| Error::Fetched {
-                    what: "the list of Rust's manifests",
-                    source,
-                })?;
-            if !said.exit.success() {
-                return Err(Error::Refused {
-                    what: "the list of Rust's manifests",
-                    said: last(&said.errors),
-                });
-            }
-            let releases = published_of(&String::from_utf8_lossy(&said.output))?;
+            let releases = stable_releases(sources)?;
             told.push(listed(place, &releases)?);
             Ok(told)
         }

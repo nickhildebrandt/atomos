@@ -31,8 +31,10 @@
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpStream};
 use std::os::fd::OwnedFd;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::{HEARD, Stopped};
 use atomos_http::client::Failed;
 use atomos_http_agent::{Bounded, Failure, Stream};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -142,13 +144,15 @@ pub(crate) fn tunnelled(
 
 /// A connection to the first of `addresses` that takes one by `deadline`,
 /// raced by Happy Eyeballs ([`raced`]), or as long as it takes where there
-/// is no deadline; or the last failure.
+/// is no deadline; or the last failure; or [`Stopped`] within [`HEARD`]
+/// once `stop` is set.
 pub(crate) fn opened(
     addresses: &[SocketAddr],
     deadline: Option<Instant>,
+    stop: Option<&AtomicBool>,
 ) -> Result<TcpStream, std::io::Error> {
     let within = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
-    raced(addresses, within, ATTEMPT_DELAY)
+    raced(addresses, within, ATTEMPT_DELAY, stop)
 }
 
 /// How long an attempt to connect is given alone before the next address's
@@ -205,16 +209,19 @@ fn begun(address: &SocketAddr) -> Result<OwnedFd, std::io::Error> {
 /// failed, and none given up while another is tried -- the first made, the
 /// earliest begun of those that answer together, is kept and the others
 /// closed. All of it within `within`, or as long as
-/// it takes where there is no bound; else the last failure.
+/// it takes where there is no bound; else the last failure. While `stop`
+/// is held no wait is longer than [`HEARD`], and once it is set the race
+/// ends, every attempt closed.
 ///
 /// # Errors
 ///
 /// No address taken in time, or the last failure where every address
-/// failed.
+/// failed; [`Stopped`], once `stop` is set.
 fn raced(
     addresses: &[SocketAddr],
     within: Option<Duration>,
     delay: Duration,
+    stop: Option<&AtomicBool>,
 ) -> Result<TcpStream, std::io::Error> {
     let deadline = within.map(|within| Instant::now() + within);
     let ordered = interleaved(addresses);
@@ -224,6 +231,9 @@ fn raced(
     let mut next = Instant::now();
     loop {
         let now = Instant::now();
+        if stop.is_some_and(|stop| stop.load(Ordering::SeqCst)) {
+            return Err(std::io::Error::other(Stopped));
+        }
         if deadline.is_some_and(|deadline| now >= deadline) {
             return Err(std::io::Error::new(
                 ErrorKind::TimedOut,
@@ -249,10 +259,14 @@ fn raced(
                 None => {}
             }
         }
-        let until = [untried.peek().map(|_| next), deadline]
-            .into_iter()
-            .flatten()
-            .min();
+        let until = [
+            untried.peek().map(|_| next),
+            deadline,
+            stop.map(|_| now + HEARD),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         let mut waited: Vec<PollFd<'_>> = racing
             .iter()
             .map(|socket| PollFd::new(socket, PollFlags::OUT))
@@ -385,6 +399,7 @@ mod tests {
             Some(Timeout::Answer.duration()),
             // Longer than the bound: waited for, it would fail the test.
             Timeout::Answer.duration() * 2,
+            None,
         )
         .expect("the third taken");
         assert_eq!(stream.peer_addr().expect("its peer").port(), port);
@@ -411,6 +426,7 @@ mod tests {
             &[silent, address(port)],
             Some(Timeout::Answer.duration()),
             ATTEMPT_DELAY,
+            None,
         )
         .expect("the second taken");
         assert!(
@@ -457,7 +473,7 @@ mod tests {
                     [one, two, three, four] => vec![*one, *three, *two, *four],
                     other => other.to_vec(),
                 };
-                let stream = raced(&ordered, Some(Duration::from_secs(10)), ATTEMPT_DELAY)
+                let stream = raced(&ordered, Some(Duration::from_secs(10)), ATTEMPT_DELAY, None)
                     .expect("connected");
                 runs.push(started.elapsed());
                 drop(stream);
@@ -484,21 +500,27 @@ mod tests {
         // deadline's timeout, not the refusal, said last.
         let (_listener, _filled, silent) = silent();
         let (_held, refusing) = refusing(SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 0)));
-        let waited = raced(&[silent, refusing], Some(ATTEMPT_DELAY * 3), ATTEMPT_DELAY)
-            .expect_err("never answered");
+        let waited = raced(
+            &[silent, refusing],
+            Some(ATTEMPT_DELAY * 3),
+            ATTEMPT_DELAY,
+            None,
+        )
+        .expect_err("never answered");
         assert_eq!(waited.kind(), ErrorKind::TimedOut);
         assert_eq!(waited.to_string(), "no address of 2 taken in time");
     }
 
     #[test]
     fn once_the_time_to_connect_has_passed_no_address_is_tried_or_waited_for() {
-        let late = raced(&[address(1)], Some(Duration::ZERO), ATTEMPT_DELAY).expect_err("too late");
+        let late =
+            raced(&[address(1)], Some(Duration::ZERO), ATTEMPT_DELAY, None).expect_err("too late");
         assert_eq!(late.kind(), ErrorKind::TimedOut);
         assert_eq!(late.to_string(), "no address of 1 taken in time");
         // One begun and never answered: given up at the deadline.
         let (_listener, _filled, silent) = silent();
         let given_up =
-            raced(&[silent], Some(ATTEMPT_DELAY), ATTEMPT_DELAY).expect_err("never answered");
+            raced(&[silent], Some(ATTEMPT_DELAY), ATTEMPT_DELAY, None).expect_err("never answered");
         assert_eq!(given_up.kind(), ErrorKind::TimedOut);
         assert_eq!(given_up.to_string(), "no address of 1 taken in time");
     }
@@ -507,16 +529,61 @@ mod tests {
     fn with_no_bound_each_address_takes_as_long_as_it_takes_and_the_last_failure_is_said() {
         let (_first, one) = refusing(address(0));
         let (_second, other) = refusing(address(0));
-        let failed = raced(&[one, other], None, ATTEMPT_DELAY).expect_err("none taken");
+        let failed = raced(&[one, other], None, ATTEMPT_DELAY, None).expect_err("none taken");
         assert_eq!(failed.kind(), ErrorKind::ConnectionRefused);
-        let none = raced(&[], None, ATTEMPT_DELAY).expect_err("no address");
+        let none = raced(&[], None, ATTEMPT_DELAY, None).expect_err("no address");
         assert_eq!(none.kind(), ErrorKind::AddrNotAvailable);
         assert_eq!(none.to_string(), "no address to connect to");
         // The kernel's own connect, with no bound: the listener takes it.
         let listener = TcpListener::bind(address(0)).expect("a port");
         let at = listener.local_addr().expect("its address");
-        let stream = opened(&[at], None).expect("taken with no bound");
+        let stream = opened(&[at], None, None).expect("taken with no bound");
         assert_eq!(stream.peer_addr().expect("its peer"), at);
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_race_heeds_its_stop_and_ends_once_it_is_set() {
+        // Requirement: a connection's step heeds its request's stop
+        // (decision 0200, amended 2026-12-29; the coordinator's ruling on
+        // cifetch, decision 1): while it is held the race goes on as it
+        // would, and once set none is begun or waited for. Technique: a
+        // stop held unset over a silent address and an answering one, then
+        // the same race with the stop set. Oracle: the answering one taken
+        // after the delay; then the stop's failure, and no connection
+        // made to the listener.
+        let (_listener, _filled, silent) = silent();
+        let answering = TcpListener::bind(address(0)).expect("a port");
+        let port = answering.local_addr().expect("its address").port();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let stream = raced(
+            &[silent, address(port)],
+            Some(Timeout::Answer.duration()),
+            ATTEMPT_DELAY,
+            Some(&stop),
+        )
+        .expect("the second taken");
+        assert_eq!(stream.peer_addr().expect("its peer").port(), port);
+        drop(answering.accept().expect("its connection"));
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let stopped = opened(&[address(port)], None, Some(&stop)).expect_err("stopped");
+        assert!(
+            stopped.get_ref().is_some_and(
+                <dyn std::error::Error + Send + Sync>::is::<atomos_cryptography::tls::Stopped>
+            ),
+            "{stopped:?}"
+        );
+        answering
+            .set_nonblocking(true)
+            .expect("a look that does not wait");
+        assert_eq!(
+            answering.accept().map(drop).map_err(|error| error.kind()),
+            Err(ErrorKind::WouldBlock),
+            "nothing was begun"
+        );
     }
 
     #[test]

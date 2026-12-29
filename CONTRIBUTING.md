@@ -173,7 +173,7 @@ fires, and the files `FORCED` lists with what a release forces in each: of
 the workspace's manifest its `rust-version` and its lints' levels, of the
 fuzz targets' manifest, a workspace of its own, its lints' levels alone
 (`MANIFEST_FORCED`), the locks written anew, the resolved features,
-Clippy's configuration, the coverage's gaps, the slots' stand-in -- and
+Clippy's configuration, the coverage's gaps -- and
 moves no package its locks pin, as `atomos-cargo-workspace` reads them (a
 dependency's update is a commit of its own, §4), so that it is reverted
 alone. Where it pins another release than its parent's, as the same reader
@@ -356,8 +356,10 @@ PAM):
   items there (§5d rule 11). The reason is that a commit may hold code
   that does not build ([decision 0059](docs/decisions/0059-the-test-strategy.md)),
   and the commit-msg hook builds the CI's driver from the tree it commits:
-  the driver needs these calls and must build while `atomos-syscall` does
-  not ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)). The same
+  the driver needed these calls and had to build while `atomos-syscall` did
+  not ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)) -- since
+  2026-12-29 the driver links `atomos-syscall` beneath the one HTTPS
+  client, and the move stands for one way of replacing a file. The same
   calls and the same `unsafe`, in one more place: a test of the crate holds
   the count of `unsafe` sites under both `raw` modules to the count before
   the move, and names each one the move added. The calls a file's
@@ -2237,7 +2239,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`, and `openat(2)`'s flags for a file to be judged by its descriptor before it is read, through no link at its name and without waiting; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`, and `openat(2)`'s flags for a file to be judged by its descriptor before it is read, through no link at its name and without waiting; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there when the CI's driver had to build while atomos-syscall did not -- it links atomos-syscall beneath the one HTTPS client since 2026-12-29 --, and so that it replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals, wakeups from other threads, and the file system's changes -- files, directories and the mount table watched -- waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
 | `atomos-serving` | The one serving core of atomos's socket services (D-20261226-2153) and the serving loop of the small ones (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per source -- a Unix socket's user as the kernel names it, a TCP peer's address prefix -- by typed caps in one census without a lock that atomos-reactor's threads share too, a service's own stop signals and its readiness told to the service manager |
@@ -4122,10 +4124,12 @@ inherited from the workspace, each by the crate it is:
   exception's `unsafe` (§3, [decision
   0125](docs/decisions/0125-atomos-syscall.md)). `atomos-syscall-process`,
   a process's own calls -- its error number, its signals, its children and
-  groups, its terminal -- depends on nothing of this project, so that the
-  CI's driver builds while `atomos-syscall` does not (decision 0200); a
-  crate that names one of its items depends on it and names it there (§5d
-  rule 11).
+  groups, its terminal -- depends on nothing of this project; it was moved
+  out so that the CI's driver built while `atomos-syscall` did not, which
+  the driver no longer does since it links `atomos-syscall` beneath the one
+  HTTPS client (decision 0200, amended 2026-12-29; REQ-CI-348): the split
+  stands, one place for each call. A crate that names one of its items
+  depends on it and names it there (§5d rule 11).
 - `atomos-archive` depends on `atomos-checksum` alone of this project, the one
   CRC-32 ([decision 0234](docs/decisions/0234-one-crc-32.md)), which every ZIP
   entry is written with. It is tar and ZIP written, and what a reader and a writer of either share -- a member's
@@ -4668,13 +4672,19 @@ inherited from the workspace, each by the crate it is:
   one reader of a host name's text, by which it reads the name a machine's
   key is made of (decision 0271), on `atomos-elf`, the one reader of
   ELF, which its preflight asks whether a program it needs linked
-  statically names a loader (roadmap M15.133), on `atomos-synthetic`,
-  the synthetic heavy user project its bench writes and measures, on
-  `atomos-checksum`, whose FNV-1a the search for unsteady tests draws
-  its seed by, and on `atomos-cryptography`, the one SHA-256 of
-  atomos's own code, by which it digests in its own process what it
-  once asked of coreutils' `sha256sum` (the owner, D-20261227-1526-10;
-  decision 0200's amendment of 2026-12-29); its
+  statically names a loader (roadmap M15.133), on `atomos-https`,
+  `atomos-http-agent` and `atomos-http`, the one HTTPS client, its driver
+  and its policies, and
+  HTTP/1.1's server machine, by which it fetches over the network -- the
+  toolchain's snapshot, the watch, the lists of compromised passwords --
+  and its bench's archive answers, each of its sockets read through
+  `atomos-cryptography`'s `Uninterrupted` (decision 0200, amended
+  2026-12-29), on `atomos-synthetic`, the synthetic heavy user project its
+  bench writes and measures, on `atomos-checksum`, whose FNV-1a the search
+  for unsteady tests draws its seed by, and on `atomos-cryptography`, the
+  one SHA-256 of atomos's own code, by which it digests in its own process
+  what it once asked of coreutils' `sha256sum` (the owner,
+  D-20261227-1526-10; decision 0200's amendment of 2026-12-29); its
   `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
@@ -4694,7 +4704,10 @@ inherited from the workspace, each by the crate it is:
   them but `atomos-cryptography`, with OpenSSL's binding and the box of
   secrets beneath it, links the product, so that the driver compiles in seconds after a
   change of it and builds while a product crate does not, as the commit-msg
-  hook needs (decisions 0059 and 0200); the test kit links
+  hook needs (decisions 0059 and 0200) -- but for the one HTTPS client,
+  which links the foundation beneath every program that asks the network
+  (`atomos-cryptography`, `atomos-syscall`), a cost decision 0200's
+  amendment of 2026-12-29 names; the test kit links
   `atomos-secret-patterns`, its records' redaction, `atomos-cli`'s tests,
   as a development dependency, read the table of budgets through
   `atomos-conformance` and plan the synthetic project, and product crates
@@ -5861,7 +5874,7 @@ it.
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root, reactor's `counts`, `sockets`
     and `steering` beside its engine at the root and its private rest,
-    http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
+    http's `client`, `server` and `forwarding` machines, its `multipart` reader and its `range` beside its messages
     at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
     base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
@@ -7500,9 +7513,11 @@ it ran left behind -- is taken by its descriptor while it lives
     `tempfile::TempDir` (rule 31), and `tempfile` is in no program an
     image ships ([decision 0052](docs/decisions/0052-tempfile.md)). The
     module is `atomos-syscall-process`'s, beneath `atomos-syscall`, so
-    that the CI's driver, which builds while `atomos-syscall` does not
-    ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)), replaces
-    and moves by it too. GIO's `g_file_replace`, measured on GLib 2.84.4,
+    that the CI's driver replaces and moves by it too -- placed there when
+    the driver had to build while `atomos-syscall` did not, which it no
+    longer does since it links `atomos-syscall` beneath the one HTTPS
+    client ([decision 0200](docs/decisions/0200-the-ci-in-rust.md), amended
+    2026-12-29). GIO's `g_file_replace`, measured on GLib 2.84.4,
     writes a new file in place unsynced and syncs no directory: the GLib
     programs' own state -- a session, a draft, a list of alarms, laps
     kept -- is replaced the one way too. Two writes stay GIO's until the
@@ -11223,8 +11238,9 @@ as authors, a checkable format is the only way to keep the history legible.
   is prose. A trailer joins the vocabulary with the rule that reads it.
 - **Every commit leaves stage 1 green** (§10). Stage 1 compiles nothing of
   the product -- only the CI's own driver, which the commit-msg hook builds
-  from the tree it commits and which builds while a product crate does not
-  (decisions 0059 and 0200) -- so a commit on a feature branch may hold
+  from the tree it commits and which builds while a product crate does not,
+  but for the one HTTPS client and what it links (decisions 0059 and 0200;
+  REQ-CI-348) -- so a commit on a feature branch may hold
   unfinished code; what may not be
   red is its form -- message, format, rules, dependencies, secrets, the
   documentation's structure. Stage 2 is what §7 means by no merge without a
