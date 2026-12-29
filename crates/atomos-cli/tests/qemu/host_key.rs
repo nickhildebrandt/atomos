@@ -145,17 +145,18 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
 
 /// The first start that said `first` made the device vault and said so,
 /// once; the start after it, which said `again`, opened it and said nothing
-/// of the kind (decision 0033; the owner, 2026-12-23 04:23: detect and
-/// warn). A warning, which the journal keeps and the keyring's own tests
-/// hold it to; the console shows its words.
+/// of the kind (decision 0033 as amended 2026-12-27: made once, as the
+/// pool's record plans it at its creation). Said at info, which the journal
+/// keeps and the keyring's own tests hold it to; the console shows its
+/// words.
 fn the_first_start_made_the_device_vault_and_said_so(first: &str, again: &str) {
     let made = |said: &str| {
         said.lines()
             .filter(|line| {
                 line.contains(
                     "[keyring-device-vault-made] the device vault at \
-                     /var/lib/atomos-keyring/vault/vault was not there, and a new one is \
-                     made, empty",
+                     /var/lib/atomos-keyring/vault/vault is made, empty: its pool's record \
+                     holds it planned and not yet made",
                 )
             })
             .count()

@@ -400,34 +400,161 @@ messages! {
         finding: None,
     };
 
-    /// The device vault is kept in memory, as its pool is not mounted.
+    /// The device vault is kept in memory, as the machine has no pool.
     KEYRING_DEVICE_VAULT_IN_MEMORY = Message {
         id: 0x1614_0508_7870_4f53_9a3c_a332_0079_ad56,
         name: "keyring-device-vault-in-memory",
-        subject: "The device vault is kept in memory, as its pool is not mounted",
+        subject: "The device vault is kept in memory, as the machine has no pool",
         explanation: "The machine keeps what it makes -- its SSH host key among it -- in \
-                      a device vault on a pool, and the pool is not mounted where the \
-                      entry names: what it makes now is kept in memory and is gone when \
-                      it stops, so that its SSH host key changes at the next start.",
-        remedy: "Read the entries of the pool's units, which say why it was not \
-                 mounted, mend that, and start the machine again.",
+                      a device vault on its first pool, and this machine has no pool: \
+                      what it makes is kept in memory and is gone when it stops, so \
+                      that its SSH host key changes at every start (Q-114). A machine \
+                      that has a pool never keeps it in memory: where the pool is not \
+                      open, the device vault is refused \
+                      (`keyring-device-vault-not-open`).",
+        remedy: "Nothing, where the machine is meant to keep nothing. Where it is to \
+                 keep its SSH host key, give it a pool in the configuration.",
         finding: None,
     };
 
-    /// The device vault was not there, and a new one was made.
+    /// The device vault was made, at the start its pool's record planned it.
     KEYRING_DEVICE_VAULT_MADE = Message {
         id: 0x18e7_0f2b_102d_4ee7_9e46_c020_23b1_3bb8,
         name: "keyring-device-vault-made",
-        subject: "The device vault was not there, and a new one was made",
-        explanation: "The keyring found no device vault in the file the entry names, \
-                      and made a new one, empty. On the machine's first start that is \
-                      as planned (decision 0033). A machine that has run before has \
-                      lost what it kept there -- its SSH host key, its router pair's \
-                      certificates -- and makes them anew; the keyring cannot tell the \
-                      two apart, so it says this at every start that makes one.",
-        remedy: "Nothing on a first start. On a machine that has run before, restore \
-                 the file the entry names from its backup, and start the machine \
-                 again.",
+        subject: "The device vault was made, empty, as its pool's record planned it",
+        explanation: "The keyring made the device vault in the file the entry names, \
+                      empty, because the record of what its pool was given (the user \
+                      property atomos:made of the pool's root) holds it planned and not \
+                      yet made: the start that created the pool, or a start after one \
+                      that ended before the device vault was made. It is made once: \
+                      once the record holds it made, a file that is not there is a \
+                      loss (`keyring-device-vault-lost`), never made again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The device vault is lost: its pool's record holds it made, and its
+    /// file is not there.
+    KEYRING_DEVICE_VAULT_LOST = Message {
+        id: 0x21b3_e936_0f60_4368_84df_4e55_9a3e_8667,
+        name: "keyring-device-vault-lost",
+        subject: "The device vault is lost, and no new one is made",
+        explanation: "The keyring keeps what the machine makes itself -- its SSH host \
+                      key, its router pair's certificates -- in the device vault, a \
+                      file on the first pool made once. The pool is open, and the file \
+                      the entry names is not there, though the pool's record says it \
+                      was made: what it kept is lost. No new one is made in its place \
+                      (D-20261225-0413-3): the SSH server and every unit that takes its \
+                      keys from the device vault, or hands it something to keep, is not \
+                      started, and everything else runs. The machine is reached at its \
+                      console.",
+        remedy: "Nothing of atomos brings it back yet: the site's backup hub keeps the \
+                 device vault's dataset, which atomos restore does not put back, and \
+                 a device vault is given up only by a person's act that says so, \
+                 which atomos does not have yet. Until then the machine serves no SSH, \
+                 and its administrators reach it at its console.",
+        finding: None,
+    };
+
+    /// The device vault is not open: its pool is not open where it is kept.
+    KEYRING_DEVICE_VAULT_NOT_OPEN = Message {
+        id: 0xad04_1c3b_f000_4d61_9796_0516_e71d_4936,
+        name: "keyring-device-vault-not-open",
+        subject: "The device vault is not open, as its pool is not open",
+        explanation: "The machine has a pool, and the directory the device vault is \
+                      kept in, which the entry names, is not on it at this start: the \
+                      pool was not imported, or the device vault's dataset not mounted. \
+                      Nothing the machine keeps there can be read, and no device vault \
+                      is kept in memory in its place: the SSH server and every unit \
+                      that takes its keys from the device vault, or hands it something \
+                      to keep, is not started, and everything else runs. Nothing is \
+                      lost by it. The machine is reached at its console.",
+        remedy: "Read the entries of the pool's units, which say why it was not \
+                 imported or mounted; bring the pool back -- its disks, its import, \
+                 the dataset's mount -- and start the machine again.",
+        finding: None,
+    };
+
+    /// The device vault, planned by its pool's record, could not be made at
+    /// this start.
+    KEYRING_DEVICE_VAULT_NOT_MADE = Message {
+        id: 0xa22b_af08_6322_465f_b181_2986_a6b7_381e,
+        name: "keyring-device-vault-not-made",
+        subject: "The device vault could not be made at this start",
+        explanation: "The record of what the pool was given holds the device vault \
+                      planned and not yet made, and the keyring could not make it in \
+                      the file the entry names: the entry says why -- the pool refused \
+                      the write, or a file was there already, which the keyring never \
+                      writes over. The SSH server and every unit that takes its keys \
+                      from the device vault, or hands it something to keep, is not \
+                      started, and everything else runs. Nothing was ever kept in it; \
+                      the record still holds it planned, so the next start makes it. \
+                      The machine is reached at its console.",
+        remedy: "Mend what the entry names -- a pool full or failing -- and start the \
+                 machine again. Where a file was there already, find what wrote it.",
+        finding: None,
+    };
+
+    /// The device vault is not known at this start: its pool's record was
+    /// not told.
+    KEYRING_DEVICE_VAULT_NOT_KNOWN = Message {
+        id: 0xf1ee_e79b_6013_4485_aaab_d42e_c7c5_688a,
+        name: "keyring-device-vault-not-known",
+        subject: "The device vault is not known at this start, as its pool's record was not told",
+        explanation: "The file the entry names is not there, and the machine's storage gave \
+                      no answer about it: atomos-device-vault-record.service, which reads \
+                      the device vault's entry in the record of what its pool was given and \
+                      tells the keyring, said nothing -- it did not run, ran out of time, \
+                      could not read the record or could not reach the keyring. Nothing is \
+                      made, and nothing is taken for lost: the SSH server and every unit \
+                      that takes its keys from the device vault, or hands it something to \
+                      keep, is not started, and everything else runs. The machine is \
+                      reached at its console.",
+        remedy: "Read the journal of atomos-device-vault-record.service at this start, \
+                 which says why, mend that, and start the machine again. Nothing is lost \
+                 by this alone: restore nothing over the device vault before it is known.",
+        finding: None,
+    };
+
+    /// The device vault's gate found the device vault kept.
+    KEYRING_DEVICE_VAULT_GATE_OPEN = Message {
+        id: 0xa9ac_e1b7_0401_48fe_9d91_10c4_5da3_8b5a,
+        name: "keyring-device-vault-gate-open",
+        subject: "The device vault is kept, and what takes from it starts",
+        explanation: "atomos-device-vault-kept.service asked the keyring whether it holds \
+                      the device vault open at this start, and it does: the SSH server and \
+                      what takes its keys from the device vault start after it.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The device vault's gate found the device vault refused.
+    KEYRING_DEVICE_VAULT_GATE_SHUT = Message {
+        id: 0xe3ae_4412_c4d3_4a72_bf33_344d_79a7_5615,
+        name: "keyring-device-vault-gate-shut",
+        subject: "The device vault is refused at this start, and nothing failed",
+        explanation: "atomos-device-vault-kept.service asked the keyring whether it holds \
+                      the device vault open at this start, and the keyring refused it, \
+                      saying why as its own entry (keyring-device-vault-lost, -not-open, \
+                      -not-made or -not-known). Nothing that takes from the device vault \
+                      starts -- the SSH server among it --, and the gate ends declaring its \
+                      success, so that a version on trial is not held to blame for the \
+                      machine's state. The machine is reached at its console.",
+        remedy: "Read the keyring's entry of this start that the entry names, and take \
+                 its way back.",
+        finding: None,
+    };
+
+    /// The device vault's gate had no answer from the keyring.
+    KEYRING_DEVICE_VAULT_GATE_UNANSWERED = Message {
+        id: 0x4b94_85bd_2191_4bba_b435_6f4b_512d_77fd,
+        name: "keyring-device-vault-gate-unanswered",
+        subject: "The keyring did not answer the device vault's gate",
+        explanation: "atomos-device-vault-kept.service asked the keyring whether it holds \
+                      the device vault open, and had no answer at its socket: the gate \
+                      fails, and nothing that takes from the device vault starts.",
+        remedy: "Read the keyring's entries of this start, which say why it does not \
+                 answer.",
         finding: None,
     };
 
@@ -739,6 +866,24 @@ messages! {
                       runs out, and fails.",
         remedy: "Mend why the vault did not open (the entries before say it), \
                  and restart atomos-keyring.service.",
+        finding: None,
+    };
+
+    /// The keyring's answering of the start's two units of the device vault
+    /// ended, for its loop's failure.
+    KEYRING_DECIDING_ENDED = Message {
+        id: 0xaebe_67f0_4b7d_4c69_9b7c_6f1c_821d_907d,
+        name: "keyring-deciding-ended",
+        subject: "The device vault's units are answered no more",
+        explanation: "At each start two units speak of the device vault on \
+                      the keyring's device socket: the one that tells it what \
+                      its pool's record says, and the gate that asks whether \
+                      it is kept. That answering ended: the loop that waits on \
+                      the socket failed, as the entry says. A unit that asks \
+                      now is told nothing; the gate says so, and what takes \
+                      from the device vault is not started.",
+        remedy: "Start the machine again, as the device vault is asked once a \
+                 start; where the answering ends again, the entry says why.",
         finding: None,
     };
 

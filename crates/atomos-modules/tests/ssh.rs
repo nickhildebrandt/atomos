@@ -1412,15 +1412,61 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     );
     // Given to the agent by the keyring, once the vault is open -- it
     // does not start without it (Q-499) -- and the unit that makes the key
-    // has run.
+    // has run, and only where the device vault that keeps it is open at
+    // this start (D-20261225-0413-3).
     let agent = text(&image, AGENT);
     for line in [
         "\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n",
-        "\nAfter=sshd-keygen.service\n",
+        "\nRequires=atomos-device-vault-kept.service\nAfter=sshd-keygen.service atomos-device-vault-kept.service\n",
+        "\nConditionPathIsDirectory=/run/atomos-keyring/kept\n",
         "\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n",
     ] {
         assert!(agent.contains(line), "{line:?}: {agent}");
     }
+}
+
+/// Verifies: D-20261225-0413-3. Technique: decision table over a machine
+/// whose device vault keeps the host key and one that seals it to its TPM.
+/// Oracle: systemd.unit(5) -- a unit whose condition fails is skipped, which
+/// fails nothing that requires it, as `boot-complete.target` requires the
+/// server -- and decision 0033 as amended 2026-12-27: where the device vault
+/// keeps the key, the unit that makes it, the agent and the server each
+/// start only where the keyring holds the device vault open, the agent and
+/// the maker after its gate, and none of it on a machine without one.
+#[test]
+fn the_server_its_agent_and_its_maker_start_only_where_the_device_vault_is_open() {
+    let open = "ConditionPathIsDirectory=/run/atomos-keyring/kept";
+    let gate = "atomos-device-vault-kept.service";
+    let kept = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
+    let made = text(&kept, MAKES);
+    for line in [
+        format!("Requires={gate}"),
+        format!("After={gate}"),
+        open.to_owned(),
+    ] {
+        assert!(made.lines().any(|held| held == line), "{line}: {made}");
+    }
+    let agent = text(&kept, AGENT);
+    assert!(agent.lines().any(|line| line == open), "{agent}");
+    assert!(
+        agent
+            .lines()
+            .any(|line| line.starts_with("Requires=") && line.contains(gate)),
+        "{agent}"
+    );
+    let server = text(&kept, "/etc/systemd/system/ssh.service.d/10-atomos.conf");
+    for line in [
+        "ConditionPathExists=",
+        "ConditionPathExists=!/etc/ssh/sshd_not_to_be_run",
+        open,
+    ] {
+        assert!(server.lines().any(|held| held == line), "{line}: {server}");
+    }
+    // Sealed to its TPM, no pool: the key is no device vault's.
+    let sealed = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    assert!(!sealed.exists("/etc/systemd/system/ssh.service.d/10-atomos.conf"));
+    assert!(!text(&sealed, AGENT).contains(open));
+    assert!(!text(&sealed, AGENT).contains(gate));
 }
 
 #[test]

@@ -21,6 +21,21 @@ units that make it and keep it:
   `path` ([Q-093](../QUESTIONS.md#settled)), held where the pool lost it;
 - **a unit that says the datasets each pool lost**,
   `atomos-pool-lost-<pool>.service`, without root;
+- **a unit that reads the device vault's record**, on the pool that keeps
+  it, `atomos-device-vault-record.service`: `atomos-pools vault <pool>
+  <dataset>`, after the keyring and before the device vault's gate, which
+  reads the record of what the pool was given -- the entry
+  `<pool>/atomos-keyring#vault`, which the pool's creation plans with the
+  pool's own -- and says one word to the keyring on its socket
+  `/run/atomos-keyring/device`, which its `/run` of its own shows it alone:
+  `make` where the entry is planned, recording it made once the keyring
+  answers it made or kept, and `lost` where it is made, found or absent on
+  a pool with a record; a record that cannot be read is said, and nothing
+  asked ([keyring](keyring.md), decision 0033 as amended 2026-12-27,
+  D-20261225-0413-3). Not Storage's case, which opens no socket: a case of
+  its own, `Root::DeviceVaultRecord` ([systemd-unit](systemd-unit.md)), in
+  the machine's user namespace, where ZFS answers; it fails only where the
+  keyring does not answer;
 - **ZFS loaded at boot**, its cache — the ARC — held to a share of the memory
   atomos derives, and its block cloning off;
 - **what looks after each pool**, and **`zed`**, confined, saying in the
@@ -720,7 +735,13 @@ anew, empty, where its data is given up, is not possible yet.
 
 A pool is created with its record (`data=made`), one of the root
 properties `zpool_create()` sets before it answers, so a pool atomos made
-carries one from its first import on. A pool that carries none -- received,
+carries one from its first import on. The pool that keeps the device vault
+is created with the device vault planned in it as well
+(`data=made data/atomos-keyring#vault=planned`, the creation's argument
+`<pool>/atomos-keyring#vault`, `Record::with_planned`): the one writer of a
+planned entry, so that a start cut anywhere after the creation finds it
+planned, and an entry absent on a pool with a record is a loss (decision
+0033 as amended 2026-12-27). A pool that carries none -- received,
 restored whole, or its property taken away by hand -- is said at the error
 level, and nothing on it is made: each dataset there is used as it is,
 none is guessed made or lost; its record is written once, from what is
