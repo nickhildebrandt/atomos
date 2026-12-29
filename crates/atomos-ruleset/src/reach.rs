@@ -161,7 +161,7 @@ pub fn answers(
     questions: &[Question],
 ) -> Result<Vec<Answer>, Unmodelled> {
     whole(ruleset)?;
-    let evaluation = Evaluation::new(ruleset, included, &boundaries(questions))?;
+    let evaluation = Evaluation::new(ruleset, included, &[], &boundaries(questions))?;
     Ok(answered(&evaluation, questions))
 }
 
