@@ -96,8 +96,8 @@
 //!   fails it in its last lines;
 //! - `cargo xtask fold rows|locks|numbers|derived <path>...`, the same as
 //!   Git's merge driver runs it (`--driver %O %A %B %P`), `fold check
-//!   --onto <stack> <commit>` and `fold check --base <base> <pin>` -- a
-//!   batch folded ([`crate::fold`]);
+//!   --onto <stack> <commit>` and `fold check --base <base> <pin> [--twin
+//!   <commit>=<twin>]...` -- a batch folded ([`crate::fold`]);
 //! - `cargo xtask derive [--check]` -- every file derived where a tree is
 //!   put together written again from the tree ([`crate::derive`]);
 //! - `cargo xtask restructure plan|apply|compare|paths|carry ...` -- the
@@ -444,9 +444,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    a batch folded: a conflicted index, lock, file of counts or derived\n\
     \x20                    file merged three ways, and the stack checked after a pick; with\n\
     \x20                    --driver <base> <ours> <theirs> <path>, the merge as Git's driver\n\
-    \x20 fold check --base <base> <pin>\n\
+    \x20 fold check --base <base> <pin> [--twin <commit>=<twin>]...\n\
     \x20                    every translation the base holds kept at the pin, where the pin's\n\
-    \x20                    template holds its message\n\
+    \x20                    template holds its message; and each commit named with its twin\n\
+    \x20                    judged as that twin's pick, every sentence of its tables' cells\n\
+    \x20                    standing in the base, ours or theirs\n\
     \x20 derive [--check]\n\
     \x20                    every file derived where a tree is put together written again from\n\
     \x20                    the tree; --check writes nothing and fails where a file differs\n\

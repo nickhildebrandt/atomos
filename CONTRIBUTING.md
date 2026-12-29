@@ -11992,10 +11992,13 @@ as authors, a checkable format is the only way to keep the history legible.
   conflict's hunks, and refuse a path whose two sides are not both there;
   and after every pick, whether Git stopped or not, `cargo xtask fold
   check` holds the stack: no line the block deleted kept, no line both
-  added standing twice, no translation either side held lost (roadmap
+  added standing twice, no sentence of a table's cell that no side wrote
+  (roadmap M3.355), no translation either side held lost (roadmap
   M3.342), the rules, the toolchain's pin, no debt of the lists past its
   day brought and one ended where the stack holds some (§10, "The calendar
   where work lands"), both locks current, the whole workspace compiled.
+  It takes no reason for a finding: a sentence a person writes on
+  purpose is a commit of its own after the pick, whose message says why.
   The same merges are **Git's own merge drivers** (decision 0252,
   amended 2026-12-28): `.gitattributes` is the one table
   of how each shared file is merged -- `merge=atomos-rows`,
@@ -12249,7 +12252,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask fold rows\|locks\|numbers\|derived <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds, as `.gitattributes` names its merge (§9, decision 0252); with `--driver %O %A %B %P`, the same merge as Git's merge driver runs it |
 | `cargo xtask derive [--check]` | every file `ci/generated.tsv` marks `derived:` written again from the tree, where a tree is put together (§9) |
 | `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |
-| `cargo xtask fold check --base <base> <pin>` | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342) |
+| `cargo xtask fold check --base <base> <pin> [--twin <commit>=<twin>]...` | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342); and each commit of the pin named with its twin judged as that twin's pick, every sentence of its row tables' cells standing whole in a side (roadmap M3.355) |
 | `cargo xtask bless [--ignored] <package> <test> [<filter>...]` | a test's golden files written again -- `--ignored`, an oracle's -- and every file it wrote listed with its object; `bless --verify <list>` holds them where they arrived |
 
 `ci/run-all.sh` is a shim that hands its arguments to `cargo xtask ci`
