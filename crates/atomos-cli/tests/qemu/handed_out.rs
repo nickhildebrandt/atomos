@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::common::fixtures::edited;
@@ -71,6 +71,8 @@ fn validated(project: &Path) -> (String, bool) {
 /// its own address with its name answered there.
 #[test]
 fn two_dhcp_servers_of_one_project_are_refused_and_with_one_left_out_it_boots() {
+    // Both machines' tests of `atomos test`, each beside the other.
+    let _machines = qemu::declared(crate::both_tests_of_a_router_and_its_neighbour());
     let at = workspace();
     let project = with_its_vault(
         NEIGHBOURS,

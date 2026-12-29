@@ -43,11 +43,14 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_config::schema::update::RESTARTER;
-use atomos_testkit::qemu::{Machine, Said, plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machine, Machines, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 use jiff::Timestamp;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::tail;
+use crate::acceptance::desktop;
 use crate::acceptance::desktop_updated::a_desktop_updated;
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::slots::{
@@ -672,6 +675,13 @@ fn a_version_written_whose_wait_does_not_run_is_said_so_with_its_last_words() {
     // `RuntimeDirectory=` removed as the unit stops) and the journal's own
     // lines, which the words are read from.
     use atomos_update::report::Waited;
+    // Its two runs at once, each a desktop's machine, raised to what its
+    // image needs (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        2,
+        desktop::MEMORY.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let update = a_desktop_updated(&at);
     let (at, update) = (&at, &update);
@@ -738,6 +748,13 @@ fn a_desktop_s_person_holding_an_inhibitor_is_restarted_only_once_it_is_let_go()
     // M4.9, the coordinator's ruling of 2027-01-01): the run as built is
     // seen confined by it as it waits, the start after claims it loaded
     // and enforcing, and a refusal of it on any run fails the test.
+    // Its five runs at once, each a desktop's machine, raised to what its
+    // image needs (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        5,
+        desktop::MEMORY.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let update = a_desktop_updated(&at);
     let runs = [

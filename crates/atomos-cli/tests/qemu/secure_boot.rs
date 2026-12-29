@@ -5,8 +5,8 @@
 //! the key's certificate enrolled, starts it; the same UKI with one byte of
 //! its initramfs changed is refused before a byte of it runs.
 
-use atomos_qemu::machine;
-use atomos_testkit::qemu::{self, Machine, booted_from, described, plain, workspace};
+use atomos_qemu::machine::{self, Display};
+use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
@@ -26,6 +26,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // its slot is outside the UKI, held by dm-verity to the root hash on the
     // signed command line (decision 0061), which reads a changed block there
     // as an error, or corrects it by its parity, and never as it was changed.
+    // Each of its three machines, one after another, given as much.
+    const GIVEN: std::num::NonZeroU64 = machine::mebibytes(2048);
+    let _machines = qemu::declared(Machines::of(1, GIVEN, Display::OF_A_MACHINE));
     let at = workspace();
     let keys = at.join("keys");
     signing_keys(&keys);
@@ -40,7 +43,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &enrolled_firmware(&at.join("keys"), &at),
         &shipped_at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: GIVEN,
             // The raw disk itself, as its hypervisor imports it (Q-427).
             disks: vec![machine::Disk {
                 format: machine::Format::Raw,
@@ -87,7 +90,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &enrolled_firmware(&at.join("keys"), &at),
         &tested_at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: GIVEN,
             disks: vec![booted_from(&started_from(&at))],
             ..described(&tested_at)
         },
@@ -121,7 +124,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &enrolled_firmware(&at.join("keys"), &at),
         &changed_at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: GIVEN,
             disks: vec![qemu::esp(&esp)],
             ..described(&changed_at)
         },

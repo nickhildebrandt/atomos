@@ -7,11 +7,13 @@
 //! (D-20261229-1348) -- stay theirs, and not the newcomer's, through
 //! the version that adds him, pushed the atomos way (decision 0098).
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::login::BOUNDED_CONFIGURATION;
+use crate::acceptance::pooled::ORDINARY;
 use crate::acceptance::slots::{
     Started, Update, held_with_the_updater, of_the_start, until_said, updated_on_a_pool,
 };
@@ -38,6 +40,12 @@ const NEWCOMER: &str = "  - name: aabdo\n    shell: /bin/bash\n    service: fals
 /// open to others.
 #[test]
 fn a_person_added_whose_name_leads_to_another_s_id_leaves_the_first_one_s_files_theirs() {
+    // One machine on its pool, restarted into the update pushed onto it.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     // The newcomer, as anybody would add them: refused, naming both and a
     // free id, before anything is built.
