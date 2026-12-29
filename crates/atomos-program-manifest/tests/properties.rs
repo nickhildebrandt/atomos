@@ -122,7 +122,10 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
             )| {
                 let mut program = ProgramManifest {
                     network,
-                    netlink,
+                    families: netlink
+                        .then_some(atomos_program_manifest::AddressFamily::Netlink)
+                        .into_iter()
+                        .collect(),
                     capabilities,
                     clock,
                     devices,

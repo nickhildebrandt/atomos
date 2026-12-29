@@ -124,7 +124,7 @@ pub fn power() -> Service {
         kind: Kind::Notify,
         user: User::Root(Root::Power),
         restart: Restart::OnFailure,
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         // No device of any kind: its knobs and batteries are sysfs files.
         private_devices: true,
         writable: WRITABLE
