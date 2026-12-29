@@ -87,6 +87,11 @@ atomos-kiosk-options = { workspace = true }
 # and the scale chosen for it, the set it makes and the configuration it is
 # shown in.
 atomos-monitor = { workspace = true }
+# The one reading of now (§5d rule 28): `CLOCK_MONOTONIC` in the kernel's
+# form, which a page flip is stamped with, read by a screen and a session
+# through one seam that a test moves; and the boot clock the wait for a
+# card is bounded by.
+atomos-monotonic = { workspace = true }
 # The desktop's one motion (decision 0257): the overview's move and a
 # capture's flash take its duration and its curves, as the apps' do, and
 # the motions apps' layers run are drawn by its table (atomos_motion_v1).

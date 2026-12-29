@@ -15,6 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A connection as a source of the one event loop, asked before each of the
+# loop's waits whether it holds a message read already
+# (`waiting::Source`): linked only by the programs that run the loop
+# (the `event-loop` feature).
+atomos-event-loop = { optional = true, workspace = true }
 # A name a program asks the bus for is atomos's own, built from its
 # namespace, or a standard's, by construction (decision 0319).
 atomos-namespace = { workspace = true }
@@ -42,6 +47,14 @@ proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [features]
+# `waiting`: a connection, or a client made of one, as a source of
+# atomos-event-loop that is dispatched without a wait while it holds a
+# message read already. A crate whose program runs no loop -- one that
+# waits by a connection's own `receive` -- does not turn it on; a build
+# that holds a looping program beside it has it on for both, as Cargo
+# unifies a build's features.
+event-loop = ["dep:atomos-event-loop"]
+
 # The fuzz targets' way in (`Connection::greeted_on`), a bus connection
 # greeted on a socket the target holds the other end of: no program
 # enables it.

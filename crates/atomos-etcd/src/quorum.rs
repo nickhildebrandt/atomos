@@ -186,7 +186,7 @@ mod tests {
     use std::sync::Mutex;
     use std::time::Duration;
 
-    use atomos_monotonic::{Clock as _, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use super::{
         Error, Etcd, LOOKED_AGAIN, Member, Members, Standing, kept_without_this, standing,
