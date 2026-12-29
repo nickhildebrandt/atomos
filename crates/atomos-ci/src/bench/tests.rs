@@ -855,7 +855,7 @@ fn measured_again_only_a_time_slower_in_both_passes_fails_and_an_unresolved_wall
             ["held", "slower"],
         ),
     ];
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     for ((slowed, was_unresolved), factors, came, words) in table {
         let mut rows = super::Rows::default();
         let first = super::Found {
@@ -915,7 +915,7 @@ fn a_wall_time_within_a_shift_accepted_for_this_release_is_resolved_against_it()
         made([1.0, 1.01, 0.99, 1.005, 0.995, 1.002]),
         made([0.88, 1.12, 0.90, 1.10, 0.92, 1.08].map(|wall| 1.1 * wall)),
     ];
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     for (accepted, came, word) in [
         (Some(0.15), super::Came::Held, "accepted"),
         (

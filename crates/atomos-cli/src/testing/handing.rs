@@ -865,7 +865,11 @@ mod tests {
         asked: &super::Asked<'_>,
         carried: &super::Carried,
     ) -> Result<Option<super::Shadow>, anyhow::Error> {
-        super::copied(asked, carried, ("gw", &atomos_output::Output::new(false)))
+        super::copied(
+            asked,
+            carried,
+            ("gw", &atomos_output::Output::kept(false).0),
+        )
     }
 
     /// What `copied` refused with, said; a copy where it was to refuse is
@@ -1014,6 +1018,7 @@ mod tests {
             &asking,
             "gw",
             &crate::vault::tests::wanted(&["pppoe-isp"]),
+            &atomos_output::Output::kept(false).0,
         )
         .expect("built");
         let vault = crate::vault::beside(&project);
@@ -1085,6 +1090,7 @@ mod tests {
             &asking,
             "gw",
             &crate::vault::tests::wanted(&["pppoe-isp"]),
+            &atomos_output::Output::kept(false).0,
         )
         .expect("built");
         let vault = crate::vault::beside(&project);

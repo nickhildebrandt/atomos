@@ -1327,7 +1327,7 @@ mod tests {
         // nothing beside it, a line that pulls a machine beside it. Oracle:
         // the step added only for the last, the route's first; and the wait
         // run in it or without one, the line the run's after either.
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let route = output.route("Test gw");
         let pulls_nothing = Arc::new(DaemonLine::default());
         let pulls = Arc::new(DaemonLine::default());

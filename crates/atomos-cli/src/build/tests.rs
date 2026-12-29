@@ -67,7 +67,7 @@ fn a_stated_compiler_is_named_whole_in_a_record() {
 /// (`build.space` refuses below 2 GiB, `build.memory` warns).
 #[test]
 fn a_build_is_refused_short_of_room_by_the_row_s_id_and_warned_of_the_rest() {
-    let output = atomos_output::Output::new(false);
+    let (output, kept) = atomos_output::Output::kept(false);
     let found = |free: u64| atomos_engine::host::Found {
         space: Some(("/cache".to_owned(), free)),
         memory: Some(1),
@@ -82,6 +82,17 @@ fn a_build_is_refused_short_of_room_by_the_row_s_id_and_warned_of_the_rest() {
         "{refused}"
     );
     super::started(&found(atomos_engine::host::LEAST_SPACE), &output).expect("warned only");
+    assert_eq!(
+        kept.status(),
+        "warning[build-machine-short]: build.space: the cache at /cache has 2.1\u{a0}GB \
+         free, and a first build of a project takes about 10\u{a0}GB -- free room on the \
+         cache's file system, or put the cache on another with --cache or XDG_CACHE_HOME\n\
+         warning[build-machine-short]: build.memory: 1\u{a0}B available, and a cold build \
+         peaks at 1.2\u{a0}GiB -- give the build more memory, or its control group a higher \
+         `memory.max`\n",
+        "{}",
+        kept.status()
+    );
 }
 
 /// Requirement: the engine's stages are steps of the build's route,
@@ -93,7 +104,7 @@ fn a_build_is_refused_short_of_room_by_the_row_s_id_and_warned_of_the_rest() {
 fn the_engine_s_stages_are_steps_of_the_route_from_its_first_on() {
     use atomos_engine::progress::{Ended, Progress as _};
 
-    let route = atomos_output::Output::new(false).route("Build gw");
+    let route = atomos_output::Output::kept(false).0.route("Build gw");
     let first = route.add("Derive build plan") + 1;
     for stage in ["Verify", "Read package indexes", "Check build sandbox"] {
         route.add(stage);
@@ -137,7 +148,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
     let file = directory.path().join("gw.atomos.yaml");
     std::fs::write(&file, "target: vm\n").expect("a configuration");
     atomos_config::recommended::write(&file).expect("its choices written");
-    let route = atomos_output::Output::new(false).route("Build gw");
+    let route = atomos_output::Output::kept(false).0.route("Build gw");
     let reading = crate::reading::Reading::on(&route);
     let place = crate::reading::Place::File(file);
     let (display, mut read) = crate::reading::checked(&place, &route, &reading).expect("it reads");
@@ -247,6 +258,7 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
         (&config, &material),
         &[],
         &std::collections::BTreeMap::new(),
+        &atomos_output::Output::kept(false).0,
     )
     .expect("kept");
     assert_eq!(
@@ -284,7 +296,8 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
             &blocked,
             (&config, &material),
             &[],
-            &std::collections::BTreeMap::new()
+            &std::collections::BTreeMap::new(),
+            &atomos_output::Output::kept(false).0
         )
         .expect_err("refused")
     );
@@ -1117,7 +1130,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
     let file = directory.path().join("gw.atomos.yaml");
     std::fs::write(&file, "target: vm\n").expect("a configuration");
     atomos_config::recommended::write(&file).expect("its choices written");
-    let route = atomos_output::Output::new(false).route("Build gw");
+    let route = atomos_output::Output::kept(false).0.route("Build gw");
     let reading = crate::reading::Reading::on(&route);
     let place = crate::reading::Place::File(file);
     let (display, mut read) = crate::reading::checked(&place, &route, &reading).expect("it reads");
@@ -1477,7 +1490,7 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
         std::fs::write(&file, format!("target: vm\nnetworks:\n{joined}")).expect("the machine");
         std::fs::write(&settings, wired).expect("the settings");
         atomos_config::recommended::write(directory.path()).expect("its choices written");
-        let route = atomos_output::Output::new(false).route("Build gw");
+        let route = atomos_output::Output::kept(false).0.route("Build gw");
         let reading = crate::reading::Reading::on(&route);
         let place = crate::reading::Place::Machine {
             project: crate::reading::resolution(&project).expect("the project reads"),
@@ -1614,7 +1627,7 @@ fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
     let command = crate::cache::Commanding::taken(Some(&cache), crate::cache::Caps::default())
         .expect("taken");
     let caching = crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
-    let route = atomos_output::Output::new(false).route("Build gw");
+    let route = atomos_output::Output::kept(false).0.route("Build gw");
     let steps = (
         route.add("Write build record and SBOM"),
         route.add("Move outputs into place"),
@@ -1656,7 +1669,7 @@ fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
 fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
     use atomos_output::Ended;
     use atomos_output::timeline::Timed;
-    let route = atomos_output::Output::new(false).route("Build gw");
+    let route = atomos_output::Output::kept(false).0.route("Build gw");
     let read = route.add_timed("Read configuration", Timed::phase("check"));
     let step = Timed {
         phase: "step",
@@ -1752,7 +1765,7 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
     // A build placed, each a build of its own; what it says of why its
     // steps ran, and what its record keeps of it.
     let placed = |mut built: Built| {
-        let route = atomos_output::Output::new(false).route("Build gw");
+        let route = atomos_output::Output::kept(false).0.route("Build gw");
         let read = route.add("Read configuration and resolve variables");
         let steps = (
             route.add("Write build record and SBOM"),
@@ -2440,7 +2453,7 @@ fn a_build_is_made_of_what_the_command_printed_and_never_of_its_stand_in() {
     );
     std::fs::write(&file, text).expect("its variable");
     let place = crate::reading::Place::File(file);
-    let route = atomos_output::Output::new(false).route("Build gw");
+    let route = atomos_output::Output::kept(false).0.route("Build gw");
     let (display, read) =
         crate::reading::checked(&place, &route, &crate::reading::Reading::on(&route))
             .expect("it reads");

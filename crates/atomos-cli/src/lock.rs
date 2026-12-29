@@ -245,8 +245,13 @@ fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking, Error> {
 /// # Errors
 ///
 /// Where it cannot be written, or was written meanwhile, naming it.
-pub(crate) fn write(path: &Path, read: Option<&str>, lock: &Lock) -> Result<(), Error> {
-    match replaced(path, read, lock) {
+pub(crate) fn write(
+    path: &Path,
+    read: Option<&str>,
+    lock: &Lock,
+    output: &Output,
+) -> Result<(), Error> {
+    match replaced(path, read, lock, output) {
         Err(error @ atomos_yaml_edit::Error::Changed { .. }) => {
             Err(Error::new(error).context(format!(
                 "the lock list {} was written by another command while this one ran -- a \
@@ -262,13 +267,21 @@ pub(crate) fn write(path: &Path, read: Option<&str>, lock: &Lock) -> Result<(), 
 /// `lock` written at `path`, held to `read`, the file's text as the command
 /// took it: [`atomos_yaml_edit::Error::Changed`] where another wrote it
 /// meanwhile, nothing written.
-fn replaced(path: &Path, read: Option<&str>, lock: &Lock) -> Result<(), atomos_yaml_edit::Error> {
-    crate::writing::replaced(&[atomos_yaml_edit::Replacement {
-        path: path.to_owned(),
-        before: read.map(str::to_owned),
-        after: Some(lock.text()),
-        mode: 0o644,
-    }])
+fn replaced(
+    path: &Path,
+    read: Option<&str>,
+    lock: &Lock,
+    output: &Output,
+) -> Result<(), atomos_yaml_edit::Error> {
+    crate::writing::replaced(
+        &[atomos_yaml_edit::Replacement {
+            path: path.to_owned(),
+            before: read.map(str::to_owned),
+            after: Some(lock.text()),
+            mode: 0o644,
+        }],
+        output,
+    )
 }
 
 /// How many times a build that keeps the lock list takes it again after
@@ -299,8 +312,15 @@ const MEETINGS: usize = 8;
 /// Where it cannot be read or written, or another command pinned what this
 /// build pinned at another value or moved the archive's state: the machines
 /// of one command hear the archive once ([`atomos_engine::actions`]).
-pub(crate) fn kept(taking: &Taking, image: &str, left: Option<&Lock>) -> Result<Changes, Error> {
-    kept_by(taking, (image, left), &replaced)
+pub(crate) fn kept(
+    taking: &Taking,
+    image: &str,
+    left: Option<&Lock>,
+    output: &Output,
+) -> Result<Changes, Error> {
+    kept_by(taking, (image, left), &|path, read, lock| {
+        replaced(path, read, lock, output)
+    })
 }
 
 /// What writes the lock list at a path, held to what was read there: the
@@ -489,7 +509,7 @@ pub(crate) fn updated(
     let Some((taking, path, step)) = planned else {
         return Ok(None);
     };
-    let changes = route.run(step, || kept(taking, image, left))?;
+    let changes = route.run(step, || kept(taking, image, left, route.output()))?;
     Ok((!changes.is_empty()).then(|| said(path, &changes)))
 }
 
@@ -892,7 +912,7 @@ fn concluded(
     if changes.is_empty() {
         return Ok(ExitCode::from(UNCHANGED));
     }
-    write(path, read, &raised)?;
+    write(path, read, &raised, output)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1166,7 +1186,13 @@ mod tests {
             "{refused}"
         );
         // There: taken as it is.
-        write(&path, None, &pinned_vim()).expect("written");
+        write(
+            &path,
+            None,
+            &pinned_vim(),
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("written");
         let held = taken(&machine(at), Taken::Held, false)
             .expect("taken")
             .expect("a lock list");
@@ -1227,7 +1253,13 @@ mod tests {
                 whose: Whose::Prober,
             }
         );
-        write(&path, None, &pinned_vim()).expect("written back");
+        write(
+            &path,
+            None,
+            &pinned_vim(),
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("written back");
         let taking = kept();
         assert_eq!(
             (taking.lock, taking.mode, taking.written_to),
@@ -1299,7 +1331,8 @@ mod tests {
             write(
                 &elsewhere.join("missing/atomos.project.lock"),
                 None,
-                &Lock::default()
+                &Lock::default(),
+                &atomos_output::Output::kept(false).0
             )
             .is_err()
         );
@@ -1307,6 +1340,7 @@ mod tests {
 
     #[test]
     fn a_build_that_keeps_the_lock_list_writes_it_back_only_when_it_changed() {
+        let output = atomos_output::Output::kept(false).0;
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
         let taking = Taking {
@@ -1317,10 +1351,10 @@ mod tests {
             whose: Whose::Project,
         };
         // As it was: nothing written.
-        write(&path, None, &pinned_vim()).expect("as the build began");
+        write(&path, None, &pinned_vim(), &output).expect("as the build began");
         let began = std::fs::read(&path).expect("read");
         assert!(
-            kept(&taking, "gw", Some(&pinned_vim()))
+            kept(&taking, "gw", Some(&pinned_vim()), &output)
                 .expect("kept")
                 .is_empty()
         );
@@ -1328,7 +1362,7 @@ mod tests {
         // A newer vim: written, and said.
         let mut left = pinned_vim();
         left.pin("gw", vec![vim("2:9.2", &[])]);
-        let changes = kept(&taking, "gw", Some(&left)).expect("kept");
+        let changes = kept(&taking, "gw", Some(&left), &output).expect("kept");
         assert_eq!(changes.upgraded.len(), 1);
         assert_eq!(
             read_from(&path, Whose::Project).expect("read"),
@@ -1341,7 +1375,7 @@ mod tests {
         other.pin("gw", vec![vim("2:9.3", &[])]);
         let said = format!(
             "{:#}",
-            kept(&taking, "gw", Some(&other)).expect_err("refused")
+            kept(&taking, "gw", Some(&other), &output).expect_err("refused")
         );
         assert!(
             said.contains("was written by another command while this build ran")
@@ -1360,20 +1394,20 @@ mod tests {
         );
         // Taken as it is now, it is written.
         let again = kept_at(path.clone(), Whose::Project).expect("taken again");
-        kept(&again, "gw", Some(&other)).expect("written");
+        kept(&again, "gw", Some(&other), &output).expect("written");
         let start = other.settled(&left);
         assert_eq!(
             read_from(&path, Whose::Project).expect("read"),
             Some(start.clone())
         );
         // Nothing to write where nothing was left, or nowhere to write it.
-        assert!(kept(&taking, "gw", None).expect("kept").is_empty());
+        assert!(kept(&taking, "gw", None, &output).expect("kept").is_empty());
         let held = Taking {
             written_to: None,
             ..taking
         };
         assert!(
-            kept(&held, "gw", Some(&Lock::default()))
+            kept(&held, "gw", Some(&Lock::default()), &output)
                 .expect("kept")
                 .is_empty()
         );
@@ -1381,16 +1415,17 @@ mod tests {
 
     #[test]
     fn two_machines_built_at_once_keep_both_their_pins_in_the_lock_list() {
+        let output = atomos_output::Output::kept(false).0;
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
-        write(&path, None, &pinned_vim()).expect("a list");
+        write(&path, None, &pinned_vim(), &output).expect("a list");
         // nas's build takes the list; gw's, beside it, writes a newer vim
         // for gw first.
         let nas_s = kept_at(path.clone(), Whose::Project).expect("taken");
         let gw_s = kept_at(path.clone(), Whose::Project).expect("taken");
         let mut gw_left = pinned_vim();
         gw_left.pin("gw", vec![vim("2:9.2", &[])]);
-        kept(&gw_s, "gw", Some(&gw_left)).expect("written");
+        kept(&gw_s, "gw", Some(&gw_left), &output).expect("written");
         // nas's ends after it: its pins are put in the list as gw's left
         // it, as had one run after the other -- and what it changed is
         // said as against the list it put them in.
@@ -1399,7 +1434,7 @@ mod tests {
             .expect("a list");
         let mut nas_left = pinned_vim();
         nas_left.pin("nas", vec![vim("2:9.1", &[])]);
-        let changes = kept(&nas_s, "nas", Some(&nas_left)).expect("put in");
+        let changes = kept(&nas_s, "nas", Some(&nas_left), &output).expect("put in");
         let now = read_from(&path, Whose::Project)
             .expect("read")
             .expect("a list");
@@ -1432,12 +1467,12 @@ mod tests {
         };
         let raised = Lock::of(vec![state(2)], now.packages().to_vec());
         let read = std::fs::read_to_string(&path).expect("the list");
-        write(&path, Some(&read), &raised).expect("raised");
+        write(&path, Some(&read), &raised, &output).expect("raised");
         let mut nas_left = Lock::of(vec![state(1)], now.packages().to_vec());
         nas_left.pin("nas", vec![vim("2:9.2", &[])]);
         let said = format!(
             "{:#}",
-            kept(&nas_s, "nas", Some(&nas_left)).expect_err("refused")
+            kept(&nas_s, "nas", Some(&nas_left), &output).expect_err("refused")
         );
         assert!(
             said.contains(
@@ -1457,14 +1492,14 @@ mod tests {
         let gw_left = raised
             .clone()
             .downloading(vec![dbip("dbip-city", "2026-11", "1", &["gw"])]);
-        kept(&gw_s, "gw", Some(&gw_left)).expect("written");
+        kept(&gw_s, "gw", Some(&gw_left), &output).expect("written");
         let nas_left =
             raised
                 .clone()
                 .downloading(vec![dbip("dbip-city", "2026-12", "2", &["nas"])]);
         let said = format!(
             "{:#}",
-            kept(&nas_s, "nas", Some(&nas_left)).expect_err("refused")
+            kept(&nas_s, "nas", Some(&nas_left), &output).expect_err("refused")
         );
         assert!(
             said.contains(&format!(
@@ -1584,12 +1619,28 @@ mod tests {
             left
         };
         let (gw, files) = (built("gw", "2:9.1"), built("files", "2:9.2"));
-        assert_eq!(kept(&taking, "gw", Some(&gw)).expect("kept").added.len(), 1);
         assert_eq!(
-            kept(&taking, "files", Some(&files))
-                .expect("kept")
-                .added
-                .len(),
+            kept(
+                &taking,
+                "gw",
+                Some(&gw),
+                &atomos_output::Output::kept(false).0
+            )
+            .expect("kept")
+            .added
+            .len(),
+            1
+        );
+        assert_eq!(
+            kept(
+                &taking,
+                "files",
+                Some(&files),
+                &atomos_output::Output::kept(false).0
+            )
+            .expect("kept")
+            .added
+            .len(),
             1
         );
         let both = read_from(&path, Whose::Project)
@@ -1639,16 +1690,33 @@ mod tests {
             left
         };
         // Two of the same state: each its own, the state once.
-        kept(&taking, "gw", Some(&of_state("gw", 1))).expect("kept");
-        kept(&taking, "files", Some(&of_state("files", 1))).expect("kept");
+        kept(
+            &taking,
+            "gw",
+            Some(&of_state("gw", 1)),
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("kept");
+        kept(
+            &taking,
+            "files",
+            Some(&of_state("files", 1)),
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("kept");
         let both = read_from(&path, Whose::Project).expect("read");
         let both = both.expect("written");
         assert_eq!(both.state(), of_state("gw", 1).state());
         assert_eq!(both.pinned_for("files").count(), 1);
         assert_eq!(both.pinned_for("gw").count(), 1);
-        let refused = kept(&taking, "laptop", Some(&of_state("laptop", 2)))
-            .expect_err("refused")
-            .to_string();
+        let refused = kept(
+            &taking,
+            "laptop",
+            Some(&of_state("laptop", 2)),
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect_err("refused")
+        .to_string();
         assert!(
             refused.contains("names another state of Debian's archive than laptop was built from"),
             "{refused}"
@@ -1880,7 +1948,7 @@ mod tests {
     fn a_lock_list_raised_is_written_and_one_that_did_not_change_exits_apart() {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         // Nothing changed: nothing written, and the exit says so.
         assert_eq!(
             concluded(&path, (None, &pinned_vim()), pinned_vim(), &output).expect("concluded"),
@@ -1916,7 +1984,7 @@ mod tests {
     fn a_build_that_keeps_the_lock_list_writes_it_back_as_a_step_of_its_route() {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let route = output.route("Build");
         let taking = Taking {
             at: path.clone(),
@@ -1925,7 +1993,13 @@ mod tests {
             mode: Mode::Kept,
             whose: Whose::Project,
         };
-        write(&path, None, &pinned_vim()).expect("as the build began");
+        write(
+            &path,
+            None,
+            &pinned_vim(),
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("as the build began");
         let held = Taking {
             written_to: None,
             ..taking.clone()
@@ -2005,7 +2079,7 @@ mod tests {
         let at = temporary.path();
         an_office(at);
         let update = updating(at, "cache");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let seen = std::cell::RefCell::new(Vec::new());
         let leaving = |left: Option<Lock>| {
             let seen = &seen;
@@ -2087,7 +2161,7 @@ mod tests {
         let temporary = directory();
         let at = temporary.path();
         an_office(at);
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let failing = |_: &Place,
                        (_, command): (&crate::program::Where<'_>, &crate::cache::Commanding),
                        _: crate::program::Inputs<'_>,

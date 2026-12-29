@@ -256,7 +256,7 @@ pub(crate) fn renew(
                 kept.expose_secret(),
                 0o600,
             )?;
-            let done = applied(&changes, RENEWAL);
+            let done = applied(&changes, RENEWAL, output);
             let cleared = taken_away(&renewing);
             done?;
             cleared?;
@@ -275,7 +275,7 @@ pub(crate) fn renew(
             let reading = format!("reading {}", renewing.display());
             let kept = std::fs::read_to_string(&renewing).context(reading)?;
             changes.extend(put_in_place(&held, &kept, &new.public()?)?);
-            applied(&changes, RENEWAL)?;
+            applied(&changes, RENEWAL, output)?;
             guard.wrote(&changes);
             taken_away(&renewing)?;
             crate::register::renewed(&mut guard, (&held.current, &new), output)?;
@@ -292,7 +292,7 @@ pub(crate) fn renew(
             let renewed = renewed(&guard, &read, &record, (&previous, &held.current))?;
             let changes = renewed.replacements();
             let next = renewed.next;
-            applied(&changes, RENEWAL)?;
+            applied(&changes, RENEWAL, output)?;
             guard.wrote(&changes);
             crate::register::renewed(&mut guard, (&previous, &held.current), output)?;
             said(

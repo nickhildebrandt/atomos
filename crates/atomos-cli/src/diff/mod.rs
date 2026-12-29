@@ -153,7 +153,7 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
         // Each waiting refusal is in its machine's member: none is said
         // beside the answer.
         let _ = reading::waiting();
-        atomos_output::answer(
+        output.answer(
             &envelope::written(&answered, &found(&now.reminders))
                 .context("writing the answer as JSON")?,
         );
@@ -189,7 +189,7 @@ fn waits_whole(error: &Error, json: bool, output: &Output) -> Result<(), Error> 
     // Each refusal is in the text the answer gives: none is said again.
     let _ = reading::waiting();
     if json {
-        atomos_output::answer(
+        output.answer(
             &envelope::written(
                 &Machines {
                     machines: Vec::new(),
