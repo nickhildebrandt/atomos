@@ -31,7 +31,7 @@ use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_gr
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::Said;
+use common::{Said, directory};
 
 /// The driver's program, as cargo built it for these tests.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
@@ -39,11 +39,6 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// The header of `ci/machine-bound.tsv`, which declares its columns: a list
 /// of no row is this alone.
 const MACHINE_BOUND: &str = "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n";
-
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
-}
 
 /// The environment a planted program is recorded with: its name, the
 /// path, and where an instrumented driver writes its counters.

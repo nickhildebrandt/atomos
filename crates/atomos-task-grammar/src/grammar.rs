@@ -920,6 +920,7 @@ pub static ROOT: Command = Command {
         &crate::recipes::RECIPES,
         &crate::release::RELEASE_INTERNAL,
         &crate::manual::SANDBOX,
+        &crate::selection::SELECTION,
         &SHARES,
         &SUITES,
         &crate::verdict::VERDICT,

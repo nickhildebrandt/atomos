@@ -850,6 +850,36 @@ cargo xtask __sandbox  hidden  posix-order  exits 0 1 3
     WORK (path)
     [COMMAND]...
 
+cargo xtask __selection  hidden
+
+cargo xtask __selection backtest  exits 0 1 3
+    --map=FILE (path)
+    --blocks=FILE (path)
+    --reach=FILE (path)
+    --reds=FILE (path)
+    one of --map
+    one of --blocks
+    one of --reach
+    one of --reds
+
+cargo xtask __selection measure  exits 0 1 3
+    --recording=FILE (path)
+    --targets=FILE (path)
+    --machine-bound=FILE (path)
+    --run=DIRECTORY (path)
+    --tools=DIRECTORY (path)
+    --jobs=COUNT (number)
+    --within=SECONDS (number)
+    --map=FILE (path)
+    one of --recording
+    one of --targets
+    one of --machine-bound
+    one of --run
+    one of --tools
+    one of --jobs
+    one of --within
+    one of --map
+
 cargo xtask __shares  hidden  exits 0 1 3
     SHARES (path)
     RUN (path)
