@@ -119,7 +119,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against     it serves private, admin, and its clients ask it  │
 │               the root's keys                                                                    │
 │ upstream      asked over TLS on port 853, as   every resolver `dns.upstream` names, from line    │
-│               dns.quad9.net                    59, is one atomos knows, and all prove that name  │
+│               dns.quad9.net                    63, is one atomos knows, and all prove that name  │
 │ threats       refused as the feeds list them:  this machine resolves upstream, and the project   │
 │               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 54 of its file)       │
 │               1.0, for any use)                                                                  │
@@ -206,10 +206,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                                packet socket sees a frame before the ruleset,    │
 │                                                and broadcast and multicast where this machine    │
 │                                                provides the network (decision 0086)              │
-│ built         uki                              `target: installation`, line 95: an installation  │
+│ built         uki                              `target: installation`, line 99: an installation  │
 │                                                boots its UKI, which the installer lays onto the  │
 │                                                machine's disks                                   │
-│ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 24, and atomos  │
+│ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 28, and atomos  │
 │                                                would write it otherwise                          │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
 │ Admission            22 not built (M5.72)                                                        │

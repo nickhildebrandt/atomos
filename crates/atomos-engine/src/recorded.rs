@@ -153,6 +153,8 @@ struct Whole {
     _hardware_configuration: IgnoredAny,
     #[serde(rename = "vault_entries")]
     _vault_entries: IgnoredAny,
+    #[serde(rename = "conflicts")]
+    _conflicts: IgnoredAny,
 }
 
 /// The container images a record names, as far as a build from it is held

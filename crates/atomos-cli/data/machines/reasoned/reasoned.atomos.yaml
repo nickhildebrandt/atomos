@@ -8,6 +8,12 @@
 
 target: vm
 
+acknowledge:
+  - warning: conflict-displacement
+    subject: path:/etc/motd
+    digest: 5456a00814eecda5b0df93687d8b277a9833721925ce6fd165b45c68612565cf
+    because: the machine greets with its own words, the file its build copies
+
 files:
   - from: ./motd
     to: /etc/motd

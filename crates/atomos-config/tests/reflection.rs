@@ -353,10 +353,13 @@ fn a_service_on_the_reflector_s_port_is_refused_naming_the_route_that_makes_it()
     else {
         panic!("a service on the reflector's port taken");
     };
-    assert_eq!(
-        refused.problem,
-        "the service echo answers on udp/5353, which the reflector's multicast DNS answers on \
-         already"
+    assert!(
+        refused.problem.starts_with(
+            "the service echo and the reflector's multicast DNS both claim \
+             listen:inet:host:udp/5353:[::]"
+        ),
+        "{}",
+        refused.problem
     );
     let related: Vec<(&str, &str)> = refused
         .related

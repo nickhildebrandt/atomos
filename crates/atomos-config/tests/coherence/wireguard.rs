@@ -362,7 +362,7 @@ fn an_access_is_reached_over_the_exposed_network_on_a_port_of_its_own() {
         GATEWAY,
     );
     assert!(
-        shared.problem.contains("both answer on port 51820"),
+        shared.problem.contains(" both claim listen:inet:") && shared.problem.contains("udp/51820"),
         "{shared:?}"
     );
     assert_eq!(shared.related.len(), 1, "both accesses named");
@@ -382,9 +382,11 @@ fn an_access_on_a_port_one_of_atomos_s_programs_answers_on_is_refused() {
     assert!(
         taken
             .problem
-            .starts_with("the access to \"vpn\" answers on udp/53, which"),
+            .starts_with("the WireGuard access of vpn and "),
         "{taken:?}"
     );
+    assert!(taken.problem.contains(" both claim listen:"), "{taken:?}");
+    assert!(taken.problem.contains("udp/53"), "{taken:?}");
     assert!(taken.primary.field.ends_with("wireguard.port"), "{taken:?}");
 }
 
@@ -408,11 +410,11 @@ fn a_service_on_the_port_an_access_answers_on_is_refused() {
         ),
     );
     assert!(
-        taken
-            .problem
-            .starts_with("the service beacon answers on udp/51821, which"),
+        taken.problem.contains("the service beacon")
+            && taken.problem.contains("the WireGuard access of "),
         "{taken:?}"
     );
+    assert!(taken.problem.contains("udp/51821"), "{taken:?}");
     assert_eq!(taken.related.len(), 1, "{taken:?}");
     // The access is the project's network: its name's line there.
     assert_eq!(
@@ -450,11 +452,12 @@ fn an_access_beside_two_services_on_one_port_leaves_the_services_refused() {
         ),
     );
     assert!(
-        taken
-            .problem
-            .starts_with("the service second answers on tcp/7000, which the service first"),
+        taken.problem.starts_with(
+            "the service first and the service second both claim listen:inet:host:tcp/7000:[::]"
+        ),
         "{taken:?}"
     );
+    assert_eq!(taken.primary.note, "second answers on tcp/7000 in it");
 }
 
 /// Verifies: REQ-NET-846 (attack-r7-1 item 1) -- each access's tunnel and what it
