@@ -40,10 +40,9 @@ use std::path::PathBuf;
 use atomos_syscall::uinput::{
     ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
     BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
-    Device, Event, KEY_ESCAPE, KEY_HOME, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META,
-    KEY_LEFT_SHIFT, KEY_RIGHT, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT,
-    MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y,
-    SWITCH_LID,
+    Device, Event, KEY_ESCAPE, KEY_HOME, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META, KEY_M, KEY_RIGHT,
+    Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID,
+    PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -255,15 +254,10 @@ pub fn lid_description() -> Description {
 /// The virtual keyboard.
 #[must_use]
 pub fn keyboard_description() -> Description {
-    let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_L).collect();
-    keys.extend([
-        KEY_LEFT_SHIFT,
-        KEY_LEFT_ALT,
-        KEY_HOME,
-        KEY_LEFT,
-        KEY_RIGHT,
-        KEY_LEFT_META,
-    ]);
+    // Every key from Escape to the bottom row's last letter: the letters
+    // the overview's search is typed with (crate::launcher) among them.
+    let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_M).collect();
+    keys.extend([KEY_LEFT_ALT, KEY_HOME, KEY_LEFT, KEY_RIGHT, KEY_LEFT_META]);
     Description {
         keys,
         ..described("atomos hardware harness keyboard", 4)
