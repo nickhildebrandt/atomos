@@ -632,15 +632,25 @@ impl Machine {
     }
 
     /// `reason` to start the machine again left in [`RESTART`], said as
-    /// `said`: what systemd starts it again for, once the unit that left it
-    /// ended, and for nothing else (decisions 0067 and 0098).
+    /// `said`, whole -- a reader finds it whole or not at all (§5d rule
+    /// 52): what systemd starts it again for, and for nothing else
+    /// (decisions 0067 and 0098) -- a writer's once the unit that left it
+    /// ended, the trial's as it is there (roadmap M9.103).
     ///
     /// # Errors
     ///
     /// [`Error::Write`] where it could not be left.
     pub fn restart_for(&self, reason: Restart, said: &str) -> Result<(), Error> {
+        use atomos_syscall_process::replacement::{Attributes, Existing, replace};
         let path = self.path(RESTART).join(reason.file());
-        std::fs::write(&path, format!("{said}\n")).map_err(|source| Error::Write { path, source })
+        // The mode a file is made with, less the unit's umask, as before.
+        replace(
+            &path,
+            Attributes::masked(0o666),
+            Existing::Replaced,
+            |mut written| std::io::Write::write_all(&mut written, format!("{said}\n").as_bytes()),
+        )
+        .map_err(|source| Error::Write { path, source })
     }
 
     /// The reasons to start the machine again left in [`RESTART`]: what the

@@ -14,7 +14,7 @@
 //!
 //! | Transition | Who | From | To |
 //! | --- | --- | --- | --- |
-//! | written | an update puts a version in place ([`Count::new_version`]), or ranks the running one below it ([`Count::fallback`]) | uncounted | `+3-0`, `+1` |
+//! | written | an update puts a version in place ([`Count::new_version`]), or ranks the running one below it ([`Count::fallback`]) | uncounted | `+3-0`, `+2` |
 //! | [`Count::started`], [`Named::started`] | systemd-boot, as it starts any entry of the file -- either profile | `+L-D` | `+(L-1)-(D+1)`, `L` no lower than nought |
 //! | blessed | `systemd-bless-boot good`, once `boot-complete.target` is reached | `+L-D` | uncounted |
 //! | [`Count::failed`] | `systemd-bless-boot bad`, which atomos never runs | `+L-D` | `+0-D`, `+0` where `D` is nought |
@@ -38,10 +38,10 @@
 //!   that had none, whose done count alone is taken back.
 //!
 //! The one name two states share is `+0-3`: the last try of a new version,
-//! or the version a new one fell back to, out of its one try and started
-//! twice more. It is read as the first, so the second is given one try --
+//! or the version a new one fell back to, out of its two tries and started
+//! once more. It is read as the first, so the second is given one try --
 //! the version that ran well before the update, whose one start then decides
-//! as its fallback boot did. A name systemd-boot's start leaves of no state
+//! as its fallback boots did. A name systemd-boot's start leaves of no state
 //! atomos writes is given back by the same rule, never with more tries than
 //! a version had before, or one.
 //!
@@ -56,12 +56,16 @@ use std::fmt;
 pub const TRIES: u32 = 3;
 
 /// How many tries the version that runs is given when a new one is put in
-/// place, ranked below it: one -- its fallback boot (decision 0067). Where
-/// that completes, it is marked good again; where it does not either, no
-/// version keeps a try, and the machine stays where it is rather than start
-/// again (`atomos-update trial`), never spending minutes of tries on a
-/// version that ran well for a fault that is the machine's.
-pub const FALLBACK_TRIES: u32 = 1;
+/// place, ranked below it: two -- its fallback boot, and one more (decision
+/// 0067, amended 2026-12-29). The fallback boot is the one meant to bring a
+/// person back, and the last way back: a single try is lost to a power cut,
+/// a hung device or systemd 257's early done (roadmap M9.101) in that very
+/// boot, so it has a second chance whatever systemd does, and keeps it after
+/// systemd 263. Where either completes, it is marked good again; where
+/// neither does, no version keeps a try, and the machine stays where it is
+/// rather than start again (`atomos-update trial`) -- at most one failed
+/// start more than with one try, never a bad old version tried for ever.
+pub const FALLBACK_TRIES: u32 = 2;
 
 /// The most either number of a count is, as systemd-boot reads one:
 /// C's `INT_MAX`, where it keeps them.
@@ -104,14 +108,14 @@ impl Count {
     }
 
     /// The count of the version a new one falls back to, as an update ranks
-    /// it below the new one: [`FALLBACK_TRIES`], `+1`.
+    /// it below the new one: [`FALLBACK_TRIES`], `+2`.
     #[must_use]
     pub const fn fallback() -> Self {
         Self::untried(FALLBACK_TRIES)
     }
 
     /// `left` tries and none done, spelled as atomos writes such a count: the
-    /// fallback's one try with nothing done written, `+1`, and any other
+    /// fallback's two tries with nothing done written, `+2`, and any other
     /// with its nought, `+3-0`.
     const fn untried(left: u32) -> Self {
         Self {
@@ -211,7 +215,7 @@ impl Count {
 }
 
 impl fmt::Display for Count {
-    /// The count as a file name carries it: `+3-0`, `+1`.
+    /// The count as a file name carries it: `+3-0`, `+2`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.done {
             Some(done) => write!(formatter, "+{}-{done}", self.left),
@@ -456,9 +460,9 @@ mod tests {
     }
 
     #[test]
-    fn atomos_writes_a_new_version_s_three_tries_and_a_fallback_s_one() {
+    fn atomos_writes_a_new_version_s_three_tries_and_a_fallback_s_two() {
         assert_eq!(Count::new_version().to_string(), "+3-0");
-        assert_eq!(Count::fallback().to_string(), "+1");
+        assert_eq!(Count::fallback().to_string(), "+2");
         assert_eq!(Count::new_version().left(), TRIES);
         assert_eq!(Count::fallback().left(), FALLBACK_TRIES);
         assert!(!Count::new_version().on_trial());
@@ -500,9 +504,10 @@ mod tests {
             ("+3-0", "+2-1"),
             ("+2-1", "+1-2"),
             ("+1-2", "+0-3"),
-            // The fallback's one try, and the fallback with none.
-            ("+1", "+0-1"),
-            ("+0-1", "+0-2"),
+            // The fallback's first try and its last; out of them, it is the
+            // one name two states share (below).
+            ("+2", "+1-1"),
+            ("+1-1", "+0-2"),
             // A new version out of tries.
             ("+0-3", "+0-4"),
             ("+0-4", "+0-5"),
@@ -519,7 +524,7 @@ mod tests {
 
     #[test]
     fn the_one_name_two_states_share_gives_the_fallback_one_try_never_more() {
-        // The fallback, out of its one try and started once more, then as
+        // The fallback, out of its two tries and started once more, then as
         // Setup: `+0-3`, which the last try of a new version leaves too.
         let fallback = count_of("x+0-2.efi");
         let back = fallback.started().given_back().expect("given back");

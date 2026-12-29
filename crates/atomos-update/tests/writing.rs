@@ -199,7 +199,7 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
         assert_eq!(
             on_the_esp(&machine),
             [
-                format!("atomos_{RUNNING}+1.efi"),
+                format!("atomos_{RUNNING}+2.efi"),
                 format!("atomos_{NEWER}+3-0.efi"),
             ]
         );
@@ -710,7 +710,7 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
 
 #[test]
 fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
-    // `floor read` found another program's index at the counter's handle,
+    // `floor check` found another program's index at the counter's handle,
     // or the TPM refused it: what it said is what the writer says, writing
     // nothing.
     let machine = Machine::new(Some(BEFORE));
@@ -1436,7 +1436,7 @@ fn a_running_uki_that_cannot_be_ranked_below_takes_the_new_one_away_and_clears_t
     // -- put there as the UKI is asked for, the last part, once the ESP was
     // read for the manifest's verdict: two names, which may share a chain.
     let machine = Machine::new(None);
-    let blocking = format!("efi/EFI/Linux/atomos_{RUNNING}+1.efi/kept");
+    let blocking = format!("efi/EFI/Linux/atomos_{RUNNING}+2.efi/kept");
     let asked = std::cell::Cell::new(0);
     let handing = Handing::seeing(Update::of(NEWER, &machine.key).served(&machine.key), || {
         asked.set(asked.get() + 1);
@@ -1478,7 +1478,7 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_
     written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
     let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+2.efi"))),
         Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
         Existing::Refused,
     )
@@ -1501,7 +1501,7 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_
     assert_eq!(
         on_the_esp(&machine),
         [
-            format!("atomos_{RUNNING}+1.efi"),
+            format!("atomos_{RUNNING}+2.efi"),
             format!("atomos_{NEWER}+3-0.efi"),
         ]
     );
@@ -1521,7 +1521,7 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_
     assert!(machine.slot_b() == slot_b, "slot B written again");
     // And an alias a cut power left beside: nothing is ranked.
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+2.efi"))),
         Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
         Existing::Refused,
     )

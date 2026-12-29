@@ -444,7 +444,7 @@ impl Esp {
     /// `+<left>-<done>` as it does -- and `systemd-bless-boot` has not
     /// marked good. While the version that runs is, nothing is written --
     /// the slot it would write is the one the machine falls back to. A count
-    /// with no boot on it ([`Count::on_trial`]) -- `+1`, the one
+    /// with no boot on it ([`Count::on_trial`]) -- `+2`, the one
     /// [`Self::ranked_below`] gives the version a new one falls back to, or
     /// `+3-0`, which atomos Setup gives back where its start was the
     /// version's first -- no boot started so.
@@ -461,7 +461,7 @@ impl Esp {
 
     /// The UKI of `version` -- the one that runs, which a new version falls
     /// back to -- given its fallback boot to count,
-    /// `atomos_<version>+1.efi` ([`Count::fallback`]), where it is marked
+    /// `atomos_<version>+2.efi` ([`Count::fallback`]), where it is marked
     /// good and so counts none, and the directory synced; nothing where it
     /// counts them already. Done once the new version is in place
     /// ([`Self::put_in_place`]), as systemd-boot 257 ranks an entry that
@@ -474,8 +474,9 @@ impl Esp {
     /// rename is redundant there, and kept until its removal is decided
     /// (decision 0067's ranking note). Among entries that count, the newest name is
     /// started first, and one with no tries left last: the new version three
-    /// times, then this one. Its fallback boot counts its one try, and
-    /// `systemd-bless-boot` marks it good again once it completes.
+    /// times, then this one, twice at most. Its fallback boot counts one of
+    /// its two tries, and `systemd-bless-boot` marks it good again once one
+    /// completes.
     ///
     /// Last, as a rename on FAT is two writes the disk may keep in either
     /// order: cut by a power cut between them, the new version's UKI is in
@@ -512,8 +513,8 @@ impl Esp {
     }
 
     /// [`Self::ranked_below`] undone where a write fails after it: the UKI
-    /// of `version` counting its one boot and none counted yet --
-    /// `atomos_<version>+1.efi` -- named again as one that counts none, and
+    /// of `version` counting its fallback boots and none counted yet --
+    /// `atomos_<version>+2.efi` -- named again as one that counts none, and
     /// the directory synced, so that its next start is no trial. Nothing
     /// where it is named otherwise.
     ///
@@ -563,7 +564,7 @@ impl Esp {
         Ok(names)
     }
 
-    /// Where the UKI of `version` is with `count` -- `+3-0`, `+1`, or none
+    /// Where the UKI of `version` is with `count` -- `+3-0`, `+2`, or none
     /// -- in its name.
     fn counted_as(&self, version: &str, count: Option<Count>) -> PathBuf {
         let name = disk::boot_image(version);
@@ -1439,7 +1440,7 @@ mod tests {
     }
 
     #[test]
-    fn the_version_that_runs_is_given_one_boot_to_count_below_a_new_one_and_back() {
+    fn the_version_that_runs_is_given_two_boots_to_count_below_a_new_one_and_back() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
@@ -1449,25 +1450,25 @@ mod tests {
         esp.ranked_below("20261201t0800z").expect("ranked");
         assert!(!esp.counts_none("20261201t0800z").expect("asked"));
         assert_eq!(
-            std::fs::read(linux.join("atomos_20261201t0800z+1.efi")).expect("counted"),
+            std::fs::read(linux.join("atomos_20261201t0800z+2.efi")).expect("counted"),
             b"MZ, good"
         );
         // Counting already, it is left as it is; and a version with no UKI
         // here is nothing to rank.
         esp.ranked_below("20261201t0800z").expect("as it was");
         esp.ranked_below("20261101t0800z").expect("nothing");
-        assert_eq!(names_in(&linux), ["atomos_20261201t0800z+1.efi"]);
+        assert_eq!(names_in(&linux), ["atomos_20261201t0800z+2.efi"]);
         // A write that failed after it gives its name back; and nothing
         // where it counted a boot since, or where its name is back already.
         esp.unranked("20261201t0800z").expect("given back");
         assert_eq!(names_in(&linux), ["atomos_20261201t0800z.efi"]);
         esp.unranked("20261201t0800z").expect("as it was");
-        std::fs::write(linux.join("atomos_20261101t0800z+0-1.efi"), b"MZ").expect("written");
+        std::fs::write(linux.join("atomos_20261101t0800z+1-1.efi"), b"MZ").expect("written");
         esp.unranked("20261101t0800z").expect("counted a boot");
-        assert!(linux.join("atomos_20261101t0800z+0-1.efi").exists());
+        assert!(linux.join("atomos_20261101t0800z+1-1.efi").exists());
         // Under both names -- a rename a power cut stopped, which a start
         // makes one: neither is touched.
-        std::fs::write(linux.join("atomos_20261201t0800z+1.efi"), b"MZ").expect("written");
+        std::fs::write(linux.join("atomos_20261201t0800z+2.efi"), b"MZ").expect("written");
         let twice = esp.ranked_below("20261201t0800z").expect_err("both names");
         assert!(
             matches!(twice, Error::Twice { .. }),
@@ -1483,8 +1484,8 @@ mod tests {
         assert_eq!(
             names_in(&linux),
             [
-                "atomos_20261101t0800z+0-1.efi",
-                "atomos_20261201t0800z+1.efi",
+                "atomos_20261101t0800z+1-1.efi",
+                "atomos_20261201t0800z+2.efi",
                 "atomos_20261201t0800z.efi"
             ]
         );
@@ -1505,7 +1506,7 @@ mod tests {
         );
         moved(
             Name::path(&linux.join("atomos_20261110t0800z.efi")),
-            Name::path(&linux.join("atomos_20261110t0800z+1.efi")),
+            Name::path(&linux.join("atomos_20261110t0800z+2.efi")),
             Existing::Refused,
         )
         .expect("renamed");
@@ -1566,16 +1567,20 @@ mod tests {
         assert_eq!(esp.trial(None).expect("read"), Trial::Uncounted);
         // The new version's last try, the version before ranked below it:
         // the machine starts again into the version before.
-        laid(&["atomos_2+0-3.efi", "atomos_1+1.efi"]);
+        laid(&["atomos_2+0-3.efi", "atomos_1+2.efi"]);
         assert_eq!(read("atomos_2+0-3.efi").expect("read"), Trial::Restarted);
-        // Its fallback boot, its one try counted: none left anywhere.
-        laid(&["atomos_2+0-3.efi", "atomos_1+0-1.efi"]);
-        assert_eq!(read("atomos_1+0-1.efi").expect("read"), Trial::Exhausted);
-        laid(&["atomos_2.efi", "atomos_1+1.efi"]);
+        // Its fallback boot struck -- a power cut, a hung device, systemd
+        // 257's early done: its second try kept, the machine starts again.
+        laid(&["atomos_2+0-3.efi", "atomos_1+1-1.efi"]);
+        assert_eq!(read("atomos_1+1-1.efi").expect("read"), Trial::Restarted);
+        // Struck twice, both its tries counted: none left anywhere.
+        laid(&["atomos_2+0-3.efi", "atomos_1+0-2.efi"]);
+        assert_eq!(read("atomos_1+0-2.efi").expect("read"), Trial::Exhausted);
+        laid(&["atomos_2.efi", "atomos_1+2.efi"]);
         assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Good);
         laid(&["atomos_2+0-1.efi"]);
         assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Bad);
-        laid(&["atomos_3+3-0.efi", "atomos_2+1.efi"]);
+        laid(&["atomos_3+3-0.efi", "atomos_2+2.efi"]);
         assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Renamed);
         // A name that carries no count: refused, the reader's reason said.
         let refused = read("atomos_2.efi").expect_err("no count");

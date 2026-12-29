@@ -1,6 +1,6 @@
 # 0283 -- atomos Setup gives back its boot-counting try
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: that Setup's start
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22: that Setup's start
 counts against no version on trial is the owner's (storage design §9.2,
 Q-370 as amended, the night of 2026-12-18); the state machine, the rule
 that gives the try back from the name alone and where it runs the
@@ -9,7 +9,10 @@ builder's, within it · **Amends:**
 "Setup started while a version is on trial takes its tries", closed),
 [0067](0067-atomos-writes-its-own-updates.md) (the count of a version's
 UKI read and written in one place) · **Paragraphs:** §5a, §7 · roadmap
-M8.32
+M8.32 · **Amended by:** [0067](0067-atomos-writes-its-own-updates.md)'s
+amendment of 2026-12-29: the fallback is given two tries, `+2`, where
+this text says `+1` and its one try; the shared name `+0-3` is the
+fallback out of its two tries, started once more
 
 ## Context
 

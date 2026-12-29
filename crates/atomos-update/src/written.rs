@@ -154,7 +154,7 @@ pub enum Newest {
     /// that runs counting no boots ([`Esp::counts_none`]): not ranked below
     /// it -- a power cut between the two last steps of a write, or a person
     /// who started the version before at the boot loader's menu once, which
-    /// counted off its one try and marked it good again. The writer ranks
+    /// counted off one of its tries and marked it good again. The writer ranks
     /// it, and the machine starts again into the new version, as after any
     /// write: a choice at the menu is that start's alone, and one that is
     /// to hold is `bootctl set-default` ([`Error::Pinned`]).

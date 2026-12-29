@@ -15,10 +15,10 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
     ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, ETCD_CREDENTIALS, FALLBACK,
-    FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT,
-    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN,
-    REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED,
-    TRIAL_WINDOW, pushed_at, writer,
+    FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT,
+    REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING,
+    REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED,
+    TRIAL_REASON, TRIAL_RESTART, TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -64,13 +64,18 @@ pub(super) fn services(pushed: bool, settable: bool, clustered: bool) -> Vec<Ser
         services.push(brake_clock());
         services.push(reporter(clustered));
         if clustered {
-            services.push(admission());
+            services.push(admission().with(TRIAL_RESTART, TRIAL_RESTARTED));
             services.push(renewal());
             services.push(rejoin());
         }
     }
-    services.push(fallback(pushed && clustered));
-    services.push(reboot());
+    services.push(fallback());
+    let reboot = reboot();
+    services.push(if pushed && clustered {
+        reboot
+    } else {
+        reboot.with(TRIAL_RESTART, TRIAL_RESTARTED)
+    });
     services.push(floor(settable));
     services.push(raise(settable));
     services.push(hardware());
@@ -87,6 +92,30 @@ pub(super) fn fallback_deadline() -> Deadline<'static> {
         after: &[KEYRING_UNIT],
         span: TRIAL_WINDOW,
         because: "a version on trial whose boot never completes runs out of tries (decision 0067)",
+    }
+}
+
+/// Why the unit the trial's reason starts is wanted by [`TRIAL_RESTART`]:
+/// [`REBOOT`], or on a server of a cluster that takes pushed versions
+/// [`ADMISSION`], which starts it on its own success (roadmap M9.103).
+const TRIAL_RESTARTED: &str = "a version on trial whose boot did not complete starts again once \
+                               the trial left its reason, never once its unit is counted done";
+
+/// The target the trial's reason reaches ([`TRIAL_RESTART`]), on every
+/// machine an administrator signs versions for: a path unit on
+/// [`TRIAL_REASON`], the file `atomos-update trial` leaves last, and a
+/// target that stays active once reached, so that it starts what it wants
+/// once, and again only as a reload starts the target anew
+/// (`systemd::Marked`, measurement 0415: an admission that refused is asked
+/// again then). The fallback's own state is never what starts the machine
+/// again: systemd 257 may count `atomos-update trial` as done while it
+/// still runs, and with `RemainAfterExit=no` kill it before its reason
+/// (roadmap M9.103).
+pub(super) const fn trial_restart() -> crate::systemd::Marked<'static> {
+    crate::systemd::Marked {
+        target: TRIAL_RESTART,
+        description: "A version on trial whose boot did not complete starts again",
+        file: TRIAL_REASON,
     }
 }
 
@@ -113,16 +142,22 @@ fn of_root(name: &str, description: &str) -> ProgramManifest {
 }
 
 /// The unit of `program`, which decides whether the machine starts again:
-/// where it does, it leaves its reason in [`RESTART`], its runtime
-/// directory, kept past its run, and once it succeeded systemd starts
-/// [`REBOOT`], which starts the machine again where a reason is there and
-/// is skipped by its condition where none is.
-fn deciding_a_restart(mut program: ProgramManifest) -> Service {
-    program.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
-    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
-    let mut service = Service::declared(program).in_layer(Layer::Agent);
+/// where it does, it leaves its reason in [`RESTART`] ([`leaving_a_reason`]),
+/// and once it succeeded systemd starts [`REBOOT`], which starts the
+/// machine again where a reason is there and is skipped by its condition
+/// where none is.
+fn deciding_a_restart(program: ProgramManifest) -> Service {
+    let mut service = Service::declared(leaving_a_reason(program)).in_layer(Layer::Agent);
     service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
     service
+}
+
+/// `program`, which leaves a reason to start the machine again in
+/// [`RESTART`], its runtime directory, kept past its run.
+fn leaving_a_reason(mut program: ProgramManifest) -> ProgramManifest {
+    program.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+    program
 }
 
 /// A command run by `/bin/sh`.
@@ -286,11 +321,12 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
 }
 
 /// The unit that starts the machine again where the updater decided it
-/// (decisions 0067 and 0098): each writer's and the fallback's
-/// `OnSuccess=`, running nothing -- systemd starts the machine again as it
-/// succeeds -- and started on a condition of systemd's alone, that a reason
-/// is in [`RESTART`]. A writer that refused, a version not on trial, leave
-/// none, and it is skipped.
+/// (decisions 0067 and 0098): each writer's `OnSuccess=`, and wanted by
+/// the target the trial's reason reaches ([`trial_restart`]), running
+/// nothing -- systemd starts the machine again as it succeeds -- and
+/// started on a condition of systemd's alone, that a reason is in
+/// [`RESTART`]. A writer that refused, a version not on trial, leave none,
+/// and it is skipped.
 fn reboot() -> Service {
     let mut program = of_root(
         name_of(REBOOT, ".service"),
@@ -484,11 +520,29 @@ fn asking_etcd(unit: &str, description: &str, mode: &str, stands: Option<&str>) 
 /// stops one holding the turn it would give back.
 const ADMISSION_TIME: &str = "6min";
 
+/// How often the admission may be started: five times within four
+/// minutes, one start of k3s (`atomos_etcd::turn::WITHIN`), the bound of
+/// its own wait. A reload starts the target the trial's reason reaches
+/// anew, and so an admission that refused (decision 0148, amended
+/// 2026-12-28); a storm of reloads meets this limit rather than ask the
+/// cluster's etcd, and take and give back its turn, at every one. At the
+/// limit systemd refuses the start (`start-limit-hit`) and does nothing
+/// more -- no `StartLimitAction=` -- so the admission is never given up
+/// while its reason stands: the first start asked after the four minutes,
+/// a reload's or a push's, asks again; the standing stays what the last ask
+/// left, which the report reads, and what it says in the journal one line
+/// a change (`atomos_update::quorum::admission`).
+const ADMISSION_STARTS: Starts = Starts::AtMost {
+    starts: 5,
+    seconds: 240,
+};
+
 /// The unit that admits a restart of a server of a site's cluster
 /// (roadmap M5.244; decision 0148, amended 2026-12-26): each writer's
-/// success, and the fallback's -- the trial's start again into the version
-/// before, which the machine decides alone, takes no second voter either --
-/// on systemd's condition that a reason to start the machine again is
+/// success, and wanted by the target the trial's reason reaches
+/// ([`trial_restart`]) -- the trial's start again into the version before,
+/// which the machine decides alone, takes no second voter either -- on
+/// systemd's condition that a reason to start the machine again is
 /// there; the reboot started on its own success alone -- where it is not
 /// admitted, it fails, and the machine stays. Ordered after nothing of the
 /// cluster's: a boot that hangs is started out of by the fallback, which a
@@ -511,6 +565,7 @@ fn admission() -> Service {
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
     service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
+    service.starts = ADMISSION_STARTS;
     service
 }
 
@@ -590,15 +645,22 @@ fn rejoin() -> Service {
 /// start again starts what has no try left, for ever, and the machine
 /// stays, said, the unit failed. Confined, reading the firmware's variable
 /// and the ESP itself (`atomos-update trial`), its decision the reason it
-/// leaves for [`REBOOT`] ([`deciding_a_restart`]). With
-/// `atomos-trial-generator` and its drop-in for a unit that stops the
-/// machine, a version that never completes a boot runs out of tries
-/// (decision 0067).
+/// leaves last ([`leaving_a_reason`], [`TRIAL_REASON`]), which reaches
+/// [`TRIAL_RESTART`] ([`trial_restart`]) and with it [`REBOOT`] -- or on a
+/// server of a site's cluster that takes pushed versions the admission
+/// first, as a writer's restart is ([`admission`]): a start again decided
+/// on the machine alone takes no second voter either (decision 0148,
+/// amended 2026-12-26). With `atomos-trial-generator` and its drop-in for a
+/// unit that stops the machine, a version that never completes a boot runs
+/// out of tries (decision 0067).
 ///
-/// On a server of a site's cluster that takes pushed versions,
-/// `clustered`, the restart is admitted first, as a writer's is ([`admission`]):
-/// a start again decided on the machine alone takes no second voter either
-/// (decision 0148, amended 2026-12-26).
+/// Active once it ran (`RemainAfterExit=yes`), and starting nothing by its
+/// own success: systemd 257 may count `atomos-update trial` as done while it
+/// still runs, and a oneshot that does not stay active is then stopped, the
+/// program killed before its reason (roadmap M9.103). A check's failure
+/// that starts it again finds it active after a run that ended well, and
+/// its first verdict stands; a run that failed leaves it failed, and the
+/// next failed check runs it again.
 ///
 /// Ordered after `sysinit.target` and `basic.target`, as systemd's default
 /// dependencies order a service, but requiring neither: a check that fails
@@ -609,19 +671,18 @@ fn rejoin() -> Service {
 /// again: the failed check started anew, failing and starting this unit
 /// again, until its start limit. A check's first verdict stands, and its
 /// one start is its only one.
-fn fallback(clustered: bool) -> Service {
-    let mut service = deciding_a_restart(
+fn fallback() -> Service {
+    let mut program = leaving_a_reason(
         of_root(
             FALLBACK,
             "Start a version on trial again whose boot did not complete",
         )
         .running(&[PROGRAM, "trial"]),
     );
+    program.kind = Kind::Standing;
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.early = true;
     service.after = vec!["sysinit.target".to_owned(), "basic.target".to_owned()];
-    if clustered {
-        service.then_starts = Some(name_of(ADMISSION, ".service").to_owned());
-    }
     service
 }
 
@@ -631,14 +692,17 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
     reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
 }
 
-/// The unit that reads the minimum version from the TPM (decision 0078):
-/// the counter and the record of the last version marked good beside it
-/// read through `atomos-tpm` (`atomos-update floor read`), each held to
-/// its Name, once -- defining, counting and writing nothing, as atomos
-/// Setup defined both and counted the counter -- and what it read, or why
-/// not, left for what comes after; then the version that runs held to it
-/// (`atomos-update floor held`), the clock waited for by the program itself
-/// where its verdict needs it and only there -- a version of an earlier day
+/// The unit that reads the minimum version from the TPM (decision 0078)
+/// and holds the version that runs to it, one command and one process
+/// (`atomos-update floor check`; roadmap M9.102): the pass an earlier run
+/// left taken away; the counter and the record of the last version marked
+/// good beside it read through `atomos-tpm`, each held to its Name, once --
+/// defining, counting and writing nothing, as atomos Setup defined both and
+/// counted the counter -- and what it read, or why not, left for what
+/// comes after; then the version that runs held to it, its pass left on a
+/// passing verdict alone, which `boot-complete.target` asserts (roadmap
+/// M9.101), the clock waited for by the program itself where its verdict
+/// needs it and only there -- a version of an earlier day
 /// than the minimum, two minutes at most
 /// ([`atomos_image::floor::CLOCK_PATIENCE`]), asked once where nothing can
 /// set it (`settable`, [`clock_said`]) -- so that a version of the
@@ -653,14 +717,14 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 fn floor(settable: bool) -> Service {
     let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM");
     program.kind = Kind::Standing;
-    program.commands = vec![
-        Command::of(&[PROGRAM, "floor", "read"]),
-        Command::of(&[PROGRAM, "floor", "held", clock_said(settable)]),
-    ];
+    program.commands = vec![Command::of(&[
+        PROGRAM,
+        "floor",
+        "check",
+        clock_said(settable),
+    ])];
     program.clock = ClockAccess::Read;
-    // Two minutes for the clock where a version below the minimum waits
-    // for it, and the TPM read once before.
-    program.limits.time = Some("5min".to_owned());
+    program.limits.time = Some(format!("{FLOOR_TIMEOUT}s"));
     Service::declared(program).in_layer(Layer::Agent).at_boot(
         Stage::MultiUser,
         "the version that runs is held to the minimum the TPM keeps at every start",
@@ -789,9 +853,10 @@ fn hardware() -> Service {
     service
 }
 
-/// The word that tells `atomos-update floor held` and `floor outstanding`
-/// whether something can set the machine's clock, as the configuration has
-/// it (`settable`, [`atomos_config::schema::time::settable`]):
+/// The word that tells `atomos-update floor check`, `floor held` and
+/// `floor outstanding` whether something can set the machine's clock, as
+/// the configuration has it (`settable`,
+/// [`atomos_config::schema::time::settable`]):
 /// [`atomos_image::floor::SETTABLE`] or [`atomos_image::floor::UNSETTABLE`].
 fn clock_said(settable: bool) -> &'static str {
     if settable {
@@ -831,7 +896,7 @@ mod tests {
         ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, ETCD_CREDENTIALS, FALLBACK,
         FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE,
         REBOOT, RECEIVER, RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER,
-        RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
+        RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, writer,
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
@@ -1511,7 +1576,13 @@ mod tests {
             assert_eq!(listed(&unit(&alone, &writer(slot)), "OnSuccess"), [REBOOT]);
             assert!(!listed(&unit(&alone, &writer(slot)), "After").contains(&REJOIN.to_owned()));
         }
-        assert_eq!(listed(&unit(&alone, FALLBACK), "OnSuccess"), [REBOOT]);
+        // The trial's start again started by its reason alone (roadmap
+        // M9.103): the reboot wanted by the target the reason reaches.
+        assert_eq!(
+            listed(&unit(&alone, FALLBACK), "OnSuccess"),
+            Vec::<String>::new()
+        );
+        assert_eq!(listed(&unit(&alone, REBOOT), "WantedBy"), [TRIAL_RESTART]);
         for name in [ADMISSION, RENEWAL, REJOIN] {
             assert!(alone.read(&format!("{DIRECTORY}/{name}")).is_none());
         }
@@ -1568,8 +1639,25 @@ mod tests {
         // The admission waits for nothing of the cluster's: the fallback of a
         // boot that hangs starts it too, and a rejoin waits for that boot.
         assert!(listed(&admission, "After").is_empty(), "{admission}");
-        // The trial's start again admitted as a writer's is.
-        assert_eq!(listed(&unit(&rootfs, FALLBACK), "OnSuccess"), [ADMISSION]);
+        // The trial's start again admitted as a writer's is, started by the
+        // trial's reason alone (roadmap M9.103): the admission wanted by the
+        // target the reason reaches, never the reboot itself.
+        assert_eq!(
+            listed(&unit(&rootfs, FALLBACK), "OnSuccess"),
+            Vec::<String>::new()
+        );
+        assert_eq!(listed(&admission, "WantedBy"), [TRIAL_RESTART]);
+        assert_eq!(
+            listed(&unit(&rootfs, REBOOT), "WantedBy"),
+            Vec::<String>::new()
+        );
+        // Asked again at every reload while its reason stands, bounded in
+        // rate: five starts within one start of k3s, and at the limit
+        // nothing given up -- no action, the next start after it asks again
+        // (decision 0148, the coordinator's ruling of 2026-12-29).
+        assert_eq!(listed(&admission, "StartLimitBurst"), ["5"]);
+        assert_eq!(listed(&admission, "StartLimitIntervalSec"), ["240"]);
+        assert!(!admission.contains("StartLimitAction"), "{admission}");
         // The turn renewed once k3s started, at every start, as the same
         // account and with the same credentials, keeping nothing past its
         // run.
@@ -1644,7 +1732,7 @@ mod tests {
     /// capability, run with `+`) -- whether the clock is set is asked by
     /// the time service's own wait, inside the sandbox of the unit that
     /// waits: the raise's typed, `atomos-time wait`, no shell around it, no
-    /// `+`; the minimum's check's in its own program, `floor held`, told
+    /// `+`; the minimum's check's in its own program, `floor check`, told
     /// whether anything can set the clock, as the configuration has it, so
     /// that it waits where its verdict needs the clock alone (decision 0078,
     /// as amended 2026-12-26); no mark left for another unit to read, and no
@@ -1698,7 +1786,7 @@ mod tests {
             let said = if settable { "settable" } else { "unsettable" };
             assert_eq!(
                 commands(&floor, "ExecStart").last(),
-                Some(&inside(words(&[PROGRAM, "floor", "held", said]))),
+                Some(&inside(words(&[PROGRAM, "floor", "check", said]))),
                 "{floor}"
             );
             assert!(
@@ -1765,6 +1853,53 @@ mod tests {
         assert!(!has(&pushed, "ProtectClock=yes"), "{pushed}");
     }
 
+    /// The trial's reason, left last, starts the reboot by itself (roadmap
+    /// M9.103), as `rootfs` has it written: a path unit on the reason
+    /// reaches a target that stays active once reached and wants the reboot
+    /// -- never `fallback`'s own success, which systemd 257 may count while
+    /// the trial runs.
+    fn started_by_its_reason(rootfs: &Rootfs, fallback: &str) {
+        assert_eq!(
+            listed(fallback, "OnSuccess"),
+            Vec::<String>::new(),
+            "{fallback}"
+        );
+        let path = text(
+            rootfs,
+            &format!("{DIRECTORY}/atomos-update-trial-restart.path"),
+        );
+        for line in [
+            format!("PathExists={TRIAL_REASON}"),
+            format!("Unit={TRIAL_RESTART}"),
+            "WantedBy=paths.target".to_owned(),
+        ] {
+            assert!(has(&path, &line), "{line}:\n{path}");
+        }
+        assert!(text(rootfs, &format!("{DIRECTORY}/{TRIAL_RESTART}")).contains("[Unit]\n"));
+        assert_eq!(
+            link(
+                rootfs,
+                &format!("{DIRECTORY}/paths.target.wants/atomos-update-trial-restart.path")
+            ),
+            Some(beside("atomos-update-trial-restart.path"))
+        );
+        assert_eq!(
+            link(
+                rootfs,
+                &format!("{DIRECTORY}/{TRIAL_RESTART}.wants/{REBOOT}")
+            ),
+            Some(beside(REBOOT))
+        );
+        assert_eq!(
+            TRIAL_REASON,
+            format!(
+                "{}/{}",
+                atomos_config::schema::update::RESTART,
+                atomos_update::machine::Restart::Trial.file()
+            )
+        );
+    }
+
     /// The fallback and its deadline.
     ///
     /// Requirement: decision 0067 -- a version on trial whose boot did not
@@ -1798,7 +1933,7 @@ mod tests {
             commands(&fallback, "ExecCondition").is_empty(),
             "{fallback}"
         );
-        assert_eq!(listed(&fallback, "OnSuccess"), [REBOOT]);
+        started_by_its_reason(&rootfs, &fallback);
         // Ordered as a service's default dependencies order it, and
         // requiring no target, so that starting it adds no target's wants
         // to the transaction: a check that failed before `sysinit.target`
@@ -1812,8 +1947,12 @@ mod tests {
         assert!(listed(&fallback, "Wants").is_empty(), "{fallback}");
         assert_eq!(listed(&fallback, "Conflicts"), ["shutdown.target"]);
         assert_eq!(listed(&fallback, "Before"), ["shutdown.target"]);
+        // Active once it ran, so that the trial runs to its end whatever
+        // systemd counted of it, and a second check's failure after a run
+        // that ended well finds its first verdict standing.
         for line in [
             "Type=oneshot",
+            "RemainAfterExit=yes",
             "RuntimeDirectory=atomos-update-restart",
             "RuntimeDirectoryPreserve=yes",
         ] {
@@ -2099,6 +2238,21 @@ mod tests {
                 .map(|entry| entry.mode),
             Some(0o644)
         );
+        // The target reached on the check's own pass, never on its unit's
+        // state alone (roadmap M9.101): the file the check leaves on a
+        // passing verdict, asserted by PID 1 as it starts the target.
+        let asserted = text(
+            &rootfs,
+            &format!("{DIRECTORY}/boot-complete.target.d/{FLOOR}.conf"),
+        );
+        let asserted: Vec<&str> = asserted
+            .lines()
+            .skip_while(|line| *line != "[Unit]")
+            .collect();
+        assert_eq!(
+            asserted,
+            ["[Unit]", "AssertPathExists=/run/atomos-update-floor/held"]
+        );
         let required = link(
             &rootfs,
             &format!("{DIRECTORY}/boot-complete.target.requires/{FLOOR}"),
@@ -2374,12 +2528,12 @@ mod tests {
     fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good() {
         let rootfs = written(true, true);
         let (floor, raise) = (unit(&rootfs, FLOOR), unit(&rootfs, RAISE));
+        // One command, one process from the TPM's read to the verdict
+        // (roadmap M9.102): no read of a command before it that systemd
+        // could count as done early.
         assert_eq!(
             commands(&floor, "ExecStart"),
-            [
-                inside(words(&[PROGRAM, "floor", "read"])),
-                inside(words(&[PROGRAM, "floor", "held", "settable"])),
-            ]
+            [inside(words(&[PROGRAM, "floor", "check", "settable"]))]
         );
         for (name, text) in [(FLOOR, &floor), (RAISE, &raise)] {
             assert_confined(name, text);
@@ -2412,7 +2566,7 @@ mod tests {
         for line in [
             "Type=oneshot",
             "RemainAfterExit=yes",
-            "TimeoutStartSec=5min",
+            "TimeoutStartSec=300s",
         ] {
             assert!(has(&floor, line), "{line}:\n{floor}");
         }
@@ -2646,8 +2800,8 @@ mod tests {
             assert_eq!(waited != &asks[path], asks_the_clock, "{path}");
         }
         assert_eq!(
-            commands(&unit(&asking, FLOOR), "ExecStart")[1],
-            inside(words(&[PROGRAM, "floor", "held", "unsettable"]))
+            commands(&unit(&asking, FLOOR), "ExecStart")[0],
+            inside(words(&[PROGRAM, "floor", "check", "unsettable"]))
         );
         assert_eq!(
             commands(&unit(&asking, RAISE), "ExecCondition")[1],

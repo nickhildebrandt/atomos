@@ -798,7 +798,7 @@ of the party that makes it:
 
 | Transition | Who | From | To |
 | --- | --- | --- | --- |
-| written | an update puts a version in place, or ranks the running one below it | uncounted | `+3-0`, `+1` |
+| written | an update puts a version in place, or ranks the running one below it | uncounted | `+3-0`, `+2` |
 | started | systemd-boot, as it starts either profile | `+L-D` | `+(L-1)-(D+1)`, `L` no lower than nought |
 | blessed | `systemd-bless-boot good` | `+L-D` | uncounted |
 | failed | `systemd-bless-boot bad`, which atomos never runs | `+L-D` | `+0-D`, `+0` where `D` is nought |
@@ -807,10 +807,10 @@ of the party that makes it:
 The give-back is worked out from the name alone: with tries left after the
 start, one more try and one fewer done; with none left, one try where the
 done count is a number of tries atomos gives a version -- three, or the
-fallback's one -- as a version reaches `+0-<tries>` at its last, and none
+fallback's two -- as a version reaches `+0-<tries>` at its last, and none
 otherwise. The one name two states share, `+0-3`, is read as a new
-version's last try, so the fallback out of its try and started twice more
-is given one; no give-back leaves more tries than a version had, or one.
+version's last try, so the fallback out of its two tries and started once
+more is given one; no give-back leaves more tries than a version had, or one.
 The variable is read as systemd's own programs read it, each `\` a `/`,
 by the one reader the ESP's repair uses too (`slot::counted_file`): the
 file is the name after the last separator, in the directory before it,

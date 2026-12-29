@@ -550,15 +550,17 @@ mod tests {
     fn a_try_is_left_where_a_uki_counts_none_or_has_tries_to_count() {
         let left = |names: &[&str]| a_try_left(&set(names));
         // The new version on its last try, and the version before ranked
-        // below it with its one: a restart starts the version before.
-        assert!(left(&["atomos_2+0-3.efi", "atomos_1+1.efi"]));
+        // below it with its two, or one of them: a restart starts the
+        // version before.
+        assert!(left(&["atomos_2+0-3.efi", "atomos_1+2.efi"]));
+        assert!(left(&["atomos_2+0-3.efi", "atomos_1+1-1.efi"]));
         assert!(left(&["atomos_2+2-1.efi"]));
         assert!(left(&["atomos_1.efi", "atomos_2+0-3.efi"]));
         // An alias, which systemd-boot starts counting none.
         assert!(left(&["ATOMOS~1.EFI", "atomos_2+0-3.efi"]));
         // Both versions out of tries, and the rest no version's UKI: a
         // restart starts the newest of them again.
-        assert!(!left(&["atomos_2+0-4.efi", "atomos_1+0-1.efi"]));
+        assert!(!left(&["atomos_2+0-4.efi", "atomos_1+0-2.efi"]));
         assert!(!left(&[
             "atomos_2+0-3.efi",
             "2.new",
@@ -670,7 +672,7 @@ mod tests {
         // A UKI's own name and the alias a cut power left beside it on its
         // chain: the alias goes, whatever counts -- the name says which
         // version it is. Two aliases: the first kept.
-        for kept in ["atomos_1+1.efi", "atomos_1.efi", "1.new", "1.doubled"] {
+        for kept in ["atomos_1+2.efi", "atomos_1.efi", "1.new", "1.doubled"] {
             assert_eq!(
                 forgotten(&set(&["ATOMOS~1.EFI", kept]), &none),
                 ["ATOMOS~1.EFI"]

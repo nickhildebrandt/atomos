@@ -44,6 +44,9 @@
 //! - What takes a pushed version (decision 0098) -- the writer, the
 //!   receiver, the units they need, and that nothing listens where no
 //!   receiver runs -- claims of its own ([`pushed`]).
+//! - That each act of the updater proves its own precondition, and that a
+//!   successor starts by its predecessor's result, never by its unit's
+//!   state (roadmap M9.100 to M9.103): claims of their own ([`results`]).
 //! - The wait for the clock, which holds no capability, a claim of its own
 //!   (`updates:clock_wait_unprivileged`, [`waiting`]): last, as it stops
 //!   the clock's keeper and starts it again.
@@ -63,6 +66,7 @@ use crate::schema::update::{
 };
 
 mod pushed;
+mod results;
 mod waiting;
 
 /// The velocity brake's fields, a class each: as a configuration writes
@@ -283,6 +287,9 @@ fn published_claims(
     claims.push(floored(origin.clone(), settable));
     claims.push(checks_ordered(origin.clone()));
     claims.push(checks_fall_back(origin.clone()));
+    claims.push(results::raise_proves_marked(origin.clone()));
+    claims.push(results::floor_passed(origin.clone()));
+    claims.push(results::trial_restarts_by_its_reason(origin.clone()));
     claims.push(recorded(origin.clone(), settable));
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
@@ -1038,7 +1045,7 @@ mod tests {
     /// directories, where the environment the claim runs in is laid over
     /// the machine's (decision 0077) -- never a directory of the person's
     /// the overlay does not cover.
-    fn first_on_the_path(programs: &Path) -> String {
+    pub(super) fn first_on_the_path(programs: &Path) -> String {
         format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", programs.display())
     }
 
@@ -2390,6 +2397,9 @@ esac
                 "updates:floor",
                 "updates:checks_ordered",
                 "updates:checks_fall_back",
+                "updates:raise_proves_marked",
+                "updates:floor_passed",
+                "updates:trial_restarts_by_its_reason",
                 "updates:recorded",
                 "updates:hardware",
                 "updates:hardware_secure_boot",
@@ -2442,7 +2452,7 @@ esac
             "{}",
             argv[2]
         );
-        assert_eq!(claims.len(), 26 + Class::ALL.len());
+        assert_eq!(claims.len(), 29 + Class::ALL.len());
     }
 
     #[test]
@@ -2482,7 +2492,7 @@ esac
         // and mended by what it held written back (the review of
         // 2026-12-16, finding 5).
         // And a claim for each class of the velocity brake after it.
-        assert_eq!(claims.len(), 26 + Class::ALL.len());
+        assert_eq!(claims.len(), 29 + Class::ALL.len());
         let recorded = claimed(&claims, "updates:recorded");
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {

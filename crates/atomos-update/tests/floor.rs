@@ -3,8 +3,8 @@
 //! The minimum version, the record of the last version marked good beside
 //! it and the velocity brake's ledger anchor held to a software TPM
 //! (decisions 0078, 0094 and 0097; roadmap M18.4): the program's modes as
-//! the units run them -- `floor read`, `floor held`, `floor record`, `floor
-//! raise`, `brake anchor` -- through `atomos-tpm`, on a TPM atomos Setup
+//! the units run them -- `floor check`, `floor record`, `floor raise`, `floor held`,
+//! `brake anchor` -- through `atomos-tpm`, on a TPM atomos Setup
 //! provisioned (`atomos_tpm::nv::lay`, the one call): read,
 //! recorded, raised and begun as asked, and never defined, taken away or
 //! lowered; what Setup did not define said, an index of another program's
@@ -25,8 +25,12 @@ use std::process::{Child, Output};
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
 use atomos_image::floor::{Floor, count};
 use atomos_ledger::anchor::{Anchor as _, Asked, Reading};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::tpm::{Emulator, Interposed, TPM_CC_NV_INCREMENT, TPM_RC_FAILURE};
+use atomos_testkit::tpm::{
+    Emulator, Interposed, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC, TPM_CC_NV_WRITE,
+    TPM_RC_FAILURE,
+};
 use atomos_tpm::nv::{self, Held};
 use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm_model::{Counter, NvIndex, Record};
@@ -37,6 +41,15 @@ use atomos_update::program::Context;
 use atomos_vault::administrator::Day;
 
 use common::{Machine, RUNNING, ran, today};
+
+/// Whether the check of the minimum left its pass on `machine`
+/// ([`atomos_image::floor::HELD`]).
+fn pass_left(machine: &Machine) -> bool {
+    Updater::under(machine.root())
+        .floor_directory()
+        .join(atomos_image::floor::HELD)
+        .is_file()
+}
 
 /// A software TPM of the test's own, on a socket in a directory: stopped
 /// when it is dropped.
@@ -175,6 +188,7 @@ fn on_the_emulator(machine: &Machine, emulator: &Emulator, today: Day) -> Contex
         tpm: Device::Emulator {
             port: emulator.port(),
         },
+        floor_read: atomos_update::program::read_the_tpm,
     }
 }
 
@@ -196,8 +210,15 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     let machine = Machine::new(None);
     let context = on_the_emulator(&machine, &emulator, today());
     let updater = Updater::under(machine.root());
-    // Read as Setup left it: the minimum and the record of its day.
-    assert_eq!(ran(&context, &["floor", "read"]), 0);
+    // Read by the check itself as Setup left it: the minimum and the
+    // record of its day, the version that runs held, its pass left.
+    assert_eq!(
+        ran(
+            &context,
+            &["floor", "check", atomos_image::floor::UNSETTABLE]
+        ),
+        0
+    );
     assert_eq!(
         updater.floor().expect("read"),
         Floor {
@@ -205,13 +226,7 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
         }
     );
     assert_eq!(updater.proven().expect("read"), Proven::Of(installed));
-    assert_eq!(
-        ran(
-            &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
-        ),
-        0
-    );
+    assert!(pass_left(&machine), "the check's pass is left");
     // Marked good: recorded, then raised, then held -- the raise's unit.
     assert_eq!(ran(&context, &["floor", "record"]), 0);
     assert_eq!(ran(&context, &["floor", "raise"]), 0);
@@ -264,6 +279,89 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
 }
 
+/// Verifies: REQ-TPM-22. Requirement: roadmap M9.100 -- a boot not marked
+/// good writes nothing to the TPM by the raise's steps, whatever their unit
+/// was taken to have judged: each reads the boot's assessment itself before
+/// it asks the TPM anything, as systemd 257 may count the raise's
+/// condition as passed while it still runs, and a counter once raised
+/// never comes down. Technique: state transition -- the version that runs
+/// on trial, then marked bad -- each step started as the unit starts it
+/// past its condition. Oracle: the TPM itself -- no command asked of it,
+/// and each index as Setup left it.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_boot_not_marked_good_records_and_raises_nothing_past_its_condition() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let installed = running().days_later(-3);
+    provisioned(&emulator, installed);
+    let policy = proven_policy(&emulator);
+    let machine = Machine::new(None);
+    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    let interposed = Interposed::before(&emulator);
+    let context = Context {
+        tpm: Device::Emulator {
+            port: interposed.port(),
+        },
+        ..on_the_emulator(&machine, &emulator, today())
+    };
+    // On trial, its tries left; then marked bad.
+    for (from, to) in [
+        (
+            format!("atomos_{RUNNING}.efi"),
+            format!("atomos_{RUNNING}+2-1.efi"),
+        ),
+        (
+            format!("atomos_{RUNNING}+2-1.efi"),
+            format!("atomos_{RUNNING}+0-1.efi"),
+        ),
+    ] {
+        moved(
+            Name::path(&linux(&from)),
+            Name::path(&linux(&to)),
+            Existing::Replaced,
+        )
+        .expect("counted");
+        machine.counted_in(Some(&format!("atomos_{RUNNING}+2-1.efi")));
+        assert_eq!(
+            ran(&context, &["marked-good"]),
+            1,
+            "{to}: the condition skips"
+        );
+        assert_eq!(ran(&context, &["floor", "record"]), 1, "{to}");
+        assert_eq!(ran(&context, &["floor", "raise"]), 1, "{to}");
+    }
+    assert_eq!(
+        interposed.asked_each([TPM_CC_NV_INCREMENT, TPM_CC_NV_WRITE, TPM_CC_NV_READ_PUBLIC]),
+        [0; 3],
+        "the TPM asked nothing"
+    );
+    let at = count(installed.number());
+    assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
+    assert_eq!(
+        holding(&emulator, NvIndex::Proven, &policy),
+        Held::Written(at)
+    );
+    // Marked good since -- its UKI under its name alone: both written.
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Existing::Replaced,
+    )
+    .expect("marked good");
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(ran(&context, &["floor", "raise"]), 0);
+    let raised = count(running().number());
+    assert_eq!(
+        holding(&emulator, NvIndex::Minimum, &[]),
+        Held::Written(raised)
+    );
+    assert_eq!(
+        holding(&emulator, NvIndex::Proven, &policy),
+        Held::Written(raised)
+    );
+}
+
 /// Verifies: REQ-TPM-22. Requirement: D-20261223-0423-2 and decision 0094
 /// as amended 2026-12-26 -- nothing at run time defines an index: one atomos
 /// Setup did not define is said, and the check fails closed. Technique:
@@ -277,17 +375,17 @@ fn what_setup_did_not_define_is_said_and_never_defined() {
     let machine = Machine::new(None);
     let context = on_the_emulator(&machine, &emulator, today());
     let updater = Updater::under(machine.root());
-    assert_eq!(ran(&context, &["floor", "read"]), 0);
-    let said = atomos_error::said(&updater.floor().expect_err("no minimum"));
-    assert!(said.contains("atomos Setup defines it"), "{said}");
-    assert_eq!(updater.proven().expect("read"), Proven::Lost(Lost::Absent));
     assert_eq!(
         ran(
             &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
+            &["floor", "check", atomos_image::floor::UNSETTABLE]
         ),
         1
     );
+    let said = atomos_error::said(&updater.floor().expect_err("no minimum"));
+    assert!(said.contains("atomos Setup defines it"), "{said}");
+    assert_eq!(updater.proven().expect("read"), Proven::Lost(Lost::Absent));
+    assert!(!pass_left(&machine), "a check that fails leaves no pass");
     assert_eq!(ran(&context, &["floor", "record"]), 0);
     assert_eq!(ran(&context, &["floor", "raise"]), 1);
     assert_eq!(ran(&context, &["brake", "anchor"]), 1);
@@ -345,16 +443,15 @@ fn an_index_of_another_program_s_at_atomos_s_handle_is_refused_and_left() {
     );
     let machine = Machine::new(None);
     let context = on_the_emulator(&machine, &emulator, today());
-    assert_eq!(ran(&context, &["floor", "read"]), 0);
-    let said = atomos_error::said(&Updater::under(machine.root()).floor().expect_err("refused"));
-    assert!(said.contains("another program defined it"), "{said}");
     assert_eq!(
         ran(
             &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
+            &["floor", "check", atomos_image::floor::UNSETTABLE]
         ),
         1
     );
+    let said = atomos_error::said(&Updater::under(machine.root()).floor().expect_err("refused"));
+    assert!(said.contains("another program defined it"), "{said}");
     assert_eq!(ran(&context, &["floor", "raise"]), 1);
     let listed = emulator.asked("tpm2_nvreadpublic", &[&minimum]);
     assert!(
@@ -379,7 +476,13 @@ fn the_record_after_a_secure_boot_change_is_left_as_it_is() {
     emulator.extend(7, b"dbx, appended by a firmware update");
     let machine = Machine::new(None);
     let context = on_the_emulator(&machine, &emulator, today());
-    assert_eq!(ran(&context, &["floor", "read"]), 0);
+    assert_eq!(
+        ran(
+            &context,
+            &["floor", "check", atomos_image::floor::UNSETTABLE]
+        ),
+        0
+    );
     assert_eq!(
         Updater::under(machine.root()).proven().expect("read"),
         Proven::Lost(Lost::Unbound)
@@ -723,13 +826,25 @@ fn a_unit_that_cannot_leave_what_it_read_fails_and_says_so() {
     let unleft = ran(&context, &["brake", "anchor"]);
     mode(&anchor, 0o755);
     assert_eq!(unleft, 1);
-    // The same of the minimum's reading.
-    assert_eq!(ran(&context, &["floor", "read"]), 0);
+    // The same of the minimum's reading, which the check makes itself: a
+    // check that cannot leave it fails, and passes nothing.
+    let held = ["floor", "check", atomos_image::floor::UNSETTABLE];
+    assert_eq!(ran(&context, &held), 0);
     let floor = Updater::under(machine.root()).floor_directory();
+    std::fs::remove_file(floor.join(atomos_image::floor::HELD)).expect("taken away");
     mode(&floor, 0o500);
-    let unleft = ran(&context, &["floor", "read"]);
+    let unleft = ran(&context, &held);
     mode(&floor, 0o755);
     assert_eq!(unleft, 1);
+    assert!(
+        !pass_left(&machine),
+        "a check that left nothing passes nothing"
+    );
+    // A pass an earlier run left that cannot be taken away: the check
+    // fails before it reads anything.
+    std::fs::create_dir_all(floor.join(atomos_image::floor::HELD).join("held")).expect("made");
+    assert_eq!(ran(&context, &held), 1);
+    std::fs::remove_dir_all(floor.join(atomos_image::floor::HELD)).expect("taken away");
     // No version the machine runs: nothing recorded, and never raised to.
     std::fs::remove_file(machine.path(atomos_update::release::FILE)).expect("taken away");
     assert_eq!(ran(&context, &["floor", "record"]), 0);

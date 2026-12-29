@@ -217,7 +217,9 @@ the version stays. A start that does not get there is retried:
 
 When the tries are used up, systemd-boot starts the previous version, which
 never stopped being there. The machine does not write the failed version
-again.
+again. The previous version has two tries of its own, so that a power cut
+in the one start meant to bring it back leaves a second; where both end
+too, the machine stays where it is and says so at the highest priority.
 
 atomos Setup, the installer every image carries, is a second entry of the
 same file: systemd-boot counts a start of Setup as a try of the version, as
@@ -232,8 +234,8 @@ none of its tries.
 
 The try is worked out from the name alone, as nothing else records the
 name before the start. One name is shared by two states: `+0-3` is both a
-new version's last try and the previous version, out of its own single try,
-started twice more. atomos reads it as the last try. The previous version
+new version's last try and the previous version, out of its own two tries,
+started once more. atomos reads it as the last try. The previous version
 then gets one try back; no version ever gets more tries than it had, or
 one.
 

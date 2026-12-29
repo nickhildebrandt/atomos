@@ -1387,14 +1387,14 @@ pub(crate) fn on_trial_below_the_minimum(at: &Path) -> Lowered {
 }
 
 /// [`on_trial_below_the_minimum`], and beside it on the ESP, ranked below
-/// it with its one fallback boot to count, `+1`, the same UKI's copy under
+/// it with its two fallback boots to count, `+2`, the same UKI's copy under
 /// the name of a version of three days before -- as the writer leaves the
 /// version before, here one whose image says the same older version and so
 /// fails the check too.
 fn on_trial_below_the_minimum_and_the_version_before(at: &Path) -> Lowered {
     let [_, _, today] = versions();
     let (lowered, before) = (days_before(&today, 2), days_before(&today, 3));
-    started_on_trial(at, &lowered, &[(&lowered, "+3"), (&before, "+1")])
+    started_on_trial(at, &lowered, &[(&lowered, "+3"), (&before, "+2")])
 }
 
 /// What the TPM of a machine of [`below_the_last_proven`] holds beside its
@@ -1848,7 +1848,7 @@ fn started_on_trial_held(
 
 /// The UKI of `version` on `disk`'s ESP -- the test's, with its parts --
 /// named as one systemd-boot counts the starts of, each of `named` a
-/// version and its count, `+3` or `+1`, as `atomos-update` names a version
+/// version and its count, `+3` or `+2`, as `atomos-update` names a version
 /// it wrote and the one it ranked below -- or none, as built, the start
 /// counted by nothing: the first by renaming it, where its name changes,
 /// each after by a copy of it. Renamed in place, as the writer renames the
@@ -1995,8 +1995,9 @@ pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> String {
 /// boot's assessment failing on the version on trial and on the version
 /// before -- each below the TPM's minimum, as a fault of the machine's own
 /// fails both ([`on_trial_below_the_minimum_and_the_version_before`]) --
-/// and what it said: the image started four times, the version on trial's
-/// three tries and the version before's one, each start ended by the check;
+/// and what it said: the image started five times, the version on trial's
+/// three tries and the version before's two (decision 0067, amended
+/// 2026-12-29), each start ended by the check;
 /// and there, no version keeping a try, the machine stays -- said by the
 /// trial's generator, which judges the boot since PID 1 no longer does, and
 /// by the unit that would start it again, at the highest priority -- and
@@ -2012,17 +2013,17 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let stays = "no version on the ESP has a try left";
     let below = format!("{version} runs, and this machine's TPM holds a minimum version of");
     let said = plain(&machine.waiting_for(
-        &format!("{verified:?} four times, {stays:?} twice after the last"),
+        &format!("{verified:?} five times, {stays:?} twice after the last"),
         Timeout::Scenario.duration(),
         |said| {
             let said = plain(said);
-            said.matches(&verified).count() >= 4
+            said.matches(&verified).count() >= 5
                 && after_the_last(&said, &verified).matches(stays).count() >= 2
         },
     ));
-    assert_eq!(said.matches(&verified).count(), 4, "{}", tail(&said));
-    // Each start held below the minimum: the three on trial, and the last,
-    // under the version before's name, as its own image says it.
+    assert_eq!(said.matches(&verified).count(), 5, "{}", tail(&said));
+    // Each start held below the minimum: the three on trial, and the last
+    // two, under the version before's name, as its own image says it.
     let starts = said.match_indices(&verified).map(|(at, _)| at).skip(1);
     let mut from = 0;
     for to in starts.chain([said.len()]) {
@@ -2044,13 +2045,13 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let after = plain(
         &machine
             .try_waiting_for(Timeout::Start.duration(), |said| {
-                plain(said).matches(&verified).count() > 4
+                plain(said).matches(&verified).count() > 5
             })
             .unwrap_or_else(|unheard| unheard.said),
     );
     let restarted = after_the_last(&after, stays);
     assert!(
-        after.matches(&verified).count() == 4 && !restarted.contains("reboot: Restarting system"),
+        after.matches(&verified).count() == 5 && !restarted.contains("reboot: Restarting system"),
         "started again with no try left:\n{}",
         tail(&after)
     );

@@ -13,7 +13,9 @@ policy of the API server's, which keeps every object written by hand out
 of a workload's namespace ([below](#a-workloads-objects-amended-2026-12-25));
 the driver of its control groups amended 2026-12-26 by the coordinator's
 ruling on [Q-706](../QUESTIONS.md) (k3s's own delegated group, measurement
-0408) · **Built on:** `feat/k3s-cluster`
+0408); the trial's admission started by the fallback's reason, not its
+success, amended 2026-12-28 by the block `earlydoneupdate` (roadmap
+M9.103, in the amendment of 2026-12-26 below) · **Built on:** `feat/k3s-cluster`
 (roadmap M5.1) · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)
 (Traefik not run until the cluster's images are built) · **Measurement:**
 [0136](../measurements/0136-a-k3s-server-s-memory.md),
@@ -898,8 +900,25 @@ saying the counts and what to do. Nothing is half done: the version stays
 written, never started, and the writer takes it again at the next push
 without writing it anew. **The trial's start again** into the version
 before -- a boot that did not complete, decided on the machine alone
-(decision 0067) -- is admitted the same way: the fallback's success
-starts the admission too, so that no restart of atomos's takes a second
+(decision 0067) -- is admitted the same way: the reason the fallback
+leaves starts the admission too (amended 2026-12-28, roadmap M9.103:
+through `atomos-update-trial-restart.target`, which a path unit on the
+reason reaches, never through the fallback's success, which systemd 257
+may count before the reason is left; a reload starts the target anew,
+and an admission that refused is asked again then -- the coordinator's
+word, 2026-12-28: an admission refused is asked again at every reload
+while its reason stands, so a failed trial leaves as soon as the quorum
+allows; bounded in rate, and one line in the journal a change, not one
+an ask -- built on the coordinator's ruling of 2026-12-29: the admission
+reads the standing it left, never the journal; a refusal there with no
+reason left since makes the run an ask again, which says no wait on the
+way and its end only where it is not the standing it found; and its unit
+starts at most five times within four minutes, one start of k3s
+(`StartLimitBurst=5`, `StartLimitIntervalSec=240`), a limit a storm of
+reloads meets, where systemd refuses the start and nothing is given up --
+no `StartLimitAction=`, the reason kept, and the first start after the
+four minutes, a reload's or a push's, asks again), so that no restart of
+atomos's takes a second
 voter (the review of 2026-12-26 found a trial started out of, after its
 turn lapsed and another server was admitted, the one restart nothing
 asked). At every start of the server, once k3s started,

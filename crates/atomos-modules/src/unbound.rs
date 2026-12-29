@@ -126,6 +126,7 @@ const PROGRAM: &str = "/usr/sbin/unbound";
 const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: UNIT,
     prerequisites: &[],
+    passed: None,
 };
 
 /// Its control program, Debian's: what its unit's reload asks it through,

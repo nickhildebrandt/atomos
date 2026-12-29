@@ -91,6 +91,7 @@ pub(crate) const UNIT: &str = atomos_config::schema::networks::BACKEND_UNIT;
 const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: UNIT,
     prerequisites: &[],
+    passed: None,
 };
 
 /// What makes `network-online.target` mean something: it waits until

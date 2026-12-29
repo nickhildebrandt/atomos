@@ -95,7 +95,7 @@ fn counts() -> impl Strategy<Value = Count> {
 }
 
 /// Every state atomos writes or systemd-boot's starts reach from one: a
-/// new version's three tries or the fallback's one, started any number of
+/// new version's three tries or the fallback's two, started any number of
 /// times, without `systemd-bless-boot bad`, which atomos never runs.
 fn reached() -> impl Strategy<Value = Count> {
     (
@@ -142,8 +142,8 @@ proptest! {
     ) {
         let back = before.started().given_back().expect("a start to give back");
         // The one name two states share (the module's rule): the fallback
-        // out of its try, started twice more, reads as a new version's last
-        // try, and is given one.
+        // out of its two tries, started once more, reads as a new version's
+        // last try, and is given one.
         if before.left() == 0 && before.done() + 1 == TRIES {
             prop_assert_eq!(back.left(), 1);
             prop_assert_eq!(back.done(), before.done());

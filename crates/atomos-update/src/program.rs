@@ -8,11 +8,11 @@
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update floor read` | `atomos-update-floor.service`, first | reads the TPM's counter of the minimum version and the record of the last version marked good beside it through `atomos-tpm`, each held to the Name atomos defines it with, and leaves what it read -- or why not -- in `/run/atomos-update-floor` for the units and programs that reach no TPM; defines, counts and writes nothing (atomos Setup defined both); 0, 1 where nothing could be left |
-//! | `atomos-update floor held <clock>` | `atomos-update-floor.service`, before `boot-complete.target`, once `floor read` read the TPM's counter -- and `atomos-update-raise.service` once it raised it; `<clock>` is `settable` or `unsettable`, as the configuration says whether anything can set the machine's clock | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, busy, an index missing or another program's -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day, and only then, the clock waited for -- two minutes at most where `settable`, asked once where `unsettable` -- and where its keeper did not set it: 1, said at the highest priority (decisions 0078 and 0094); every other verdict at once, no clock waited for (decision 0078, as amended 2026-12-26); 2 for a `<clock>` it does not know, said |
-//! | `atomos-update floor record` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set, before `floor raise` | writes the day of the version that runs into the TPM's record of the last version marked good, by its write policy, where it is of a later day than the record or the record holds none; a record missing, not read, another's, or of its shape under another write policy is never written, said as a warning; 0 always |
-//! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | counts the TPM's counter up to the day of the version that runs as its image says it, and leaves it read again for `floor held`; 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start -- or where the TPM refused |
-//! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
+//! | `atomos-update floor check <clock>` | `atomos-update-floor.service`, before `boot-complete.target`; `<clock>` is `settable` or `unsettable`, as the configuration says whether anything can set the machine's clock | takes away the pass an earlier run left (`held` in `/run/atomos-update-floor`) before it reads, 1 where it cannot, said; then reads the TPM's counter of the minimum version and the record of the last version marked good beside it through `atomos-tpm`, each held to the Name atomos defines it with, and leaves what it read -- or why not -- in `/run/atomos-update-floor` for the units and programs that reach no TPM, defining, counting and writing nothing in the TPM (atomos Setup defined both); 1 where nothing could be left; then says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, busy, an index missing or another program's -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day, and only then, the clock waited for -- two minutes at most where `settable`, asked once where `unsettable` -- and where its keeper did not set it: 1, said at the highest priority (decisions 0078 and 0094); every other verdict at once, no clock waited for (decision 0078, as amended 2026-12-26); 2 for a `<clock>` it does not know, said; its pass left on a passing verdict alone -- which `boot-complete.target` asserts -- and 1 where it could not be, said (roadmap M9.101) |
+//! | `atomos-update floor held <clock>` | `atomos-update-raise.service`, once it raised the minimum; `<clock>` as `floor check`'s | as `floor check`, but judges what `floor raise` left in `/run/atomos-update-floor`, reading no TPM again, and takes away and leaves no pass |
+//! | `atomos-update floor record` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set, before `floor raise` | reads the boot's assessment itself first, and writes nothing where the version that runs is not marked good, or that cannot be said, 1, said; then writes the day of the version that runs into the TPM's record of the last version marked good, by its write policy, where it is of a later day than the record or the record holds none; a record missing, not read, another's, or of its shape under another write policy is never written, said as a warning; 0 |
+//! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | reads the boot's assessment itself first, and counts nothing where the version that runs is not marked good, or that cannot be said, 1, said; then counts the TPM's counter up to the day of the version that runs as its image says it; 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start -- or where the TPM refused |
+//! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]), its last act, where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the reason starts the unit that starts the machine again by itself, as it is there -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
 //! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started, the restart into it not made, is taken so again, nothing written; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
 //! | `atomos-update admission` | `atomos-update-admission.service` on a server of a site's cluster, the writer's success, where it left a reason to start the machine again, as a user of the moment with k3s's client of etcd as its credentials and the loopback alone (roadmap M5.244) | says how the restart stands in `/run/atomos-update-admission/standing` as it goes; 0 where a version the administrator risked the quorum for is written, said as a warning, or where its restart is admitted ([`crate::quorum`]) -- the unit that starts the machine again started on its success; 1 where it is not within one start of k3s, the cluster's turn given back and the refusal said at the highest priority with the counts and what to do: the version stays laid, and the next push of it restarts the machine |
@@ -100,6 +100,16 @@ pub struct Context {
     /// The TPM the units that reach one ask: the kernel's resource manager
     /// on a machine, a test's own emulator in a test.
     pub tpm: Device,
+    /// How the check of the minimum reads the TPM, its context given:
+    /// [`read_the_tpm`] on a machine; in a test of the check's verdicts,
+    /// what the test stands in for the TPM with.
+    pub floor_read: fn(&Context) -> crate::kept::Read,
+}
+
+/// [`Context::floor_read`] on a machine: the minimum and the record beside
+/// it read from [`Context::tpm`] ([`crate::kept::read`]).
+pub fn read_the_tpm(context: &Context) -> crate::kept::Read {
+    crate::kept::read(context.tpm)
 }
 
 /// What the unit the process runs in held at most until now, read on the
@@ -133,6 +143,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         peak: own_peak,
         wait_for_the_clock,
         tpm: Device::Kernel,
+        floor_read: read_the_tpm,
     };
     run_with(
         arguments,
@@ -165,7 +176,9 @@ pub struct Mode {
     /// Whether it says, as it ends, what its unit held at most
     /// (measurement 0240, amended 2026-12-26): every mode a unit starts but
     /// the brake's metrics, which `atomos-node` asks for every minute, a
-    /// line each time for a part no measurement holds to a share.
+    /// line each time for a part no measurement holds to a share -- and the
+    /// trial, which says it itself before its last act, the reason that
+    /// starts the machine again at once.
     says_held: bool,
     /// What it runs, on the machine, in its context, with the words given,
     /// its standard input and its standard output.
@@ -231,16 +244,18 @@ pub const MODES: &[Mode] = &[
         run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
-        words: &["floor", "read"],
+        words: &["floor", "check", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
-        run: |machine, context, _, _, _| floor_read(machine, context),
+        run: |machine, context, given, _, _| floor_held(machine, context, given[0], Pass::Left),
     },
     Mode {
         words: &["floor", "held", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
-        run: |machine, context, given, _, _| floor_held(machine, context, given[0]),
+        run: |machine, context, given, _, _| {
+            floor_held(machine, context, given[0], Pass::Untouched)
+        },
     },
     Mode {
         words: &["floor", "record"],
@@ -269,8 +284,10 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["trial"],
         starter: Starter::Unit,
-        says_held: true,
-        run: |machine, _, _, _, _| trial(machine),
+        // Said by the trial itself, before the reason that starts the
+        // machine again at once.
+        says_held: false,
+        run: |machine, context, _, _, _| trial(machine, context),
     },
     Mode {
         words: &["admission"],
@@ -565,15 +582,48 @@ fn hardware(machine: &Machine) -> u8 {
 /// not read or write, said. Every reason earlier runs left is taken away
 /// first ([`Machine::restart_cleared`]), and where it cannot be, nothing is
 /// decided, 1.
-fn trial(machine: &Machine) -> u8 {
-    use atomos_init::esp::trial::Trial;
+///
+/// The reason is its last act: the machine is started again by the reason
+/// itself, as it is there (roadmap M9.103), not once this program ended --
+/// so what it says, what its unit held at most among it ([`said_held`]),
+/// is said before it is left.
+fn trial(machine: &Machine, context: &Context) -> u8 {
+    let decided = trial_decided(machine);
+    said_held((context.peak)(), &mut atomos_journal::Process);
+    let said = match decided {
+        Ok(Some(said)) => said,
+        Ok(None) => return 0,
+        Err(status) => return status,
+    };
+    match machine.restart_for(Restart::Trial, said) {
+        Ok(()) => 0,
+        Err(error) => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "{}, so the machine is not started again",
+                    atomos_error::said(&error)
+                ),
+            );
+            1
+        }
+    }
+}
 
+/// What [`trial`] decided, said: the reason it leaves where the machine is
+/// to start again, said as a warning; none where it is not; and the
+/// status it ends with where nothing is decided or the machine stays.
+fn trial_decided(machine: &Machine) -> Result<Option<&'static str>, u8> {
     use crate::esp::Esp;
     if let Err(error) = machine.restart_cleared() {
         say(Priority::Error, uncleared(&error));
-        return 1;
+        return Err(1);
     }
     let esp = Esp::at(&machine.path(crate::machine::ESP));
+    let passed = machine
+        .floor_directory()
+        .join(atomos_image::floor::HELD)
+        .is_file();
     let trial = machine
         .counted()
         .map_err(|error| atomos_error::said(&error))
@@ -581,42 +631,76 @@ fn trial(machine: &Machine) -> u8 {
             esp.trial(counted.as_ref())
                 .map_err(|error| atomos_error::said(&error))
         });
-    match trial {
+    let (lines, decision) = decided(trial, passed);
+    for (priority, line) in lines {
+        say(priority, line);
+    }
+    decision
+}
+
+/// What the trial says to a boot on trial that did not complete, where a
+/// version's UKI keeps a try: the machine starts again (decision 0067).
+const RESTARTED: &str = "the version that runs is on trial, and its boot did not complete: the \
+                         machine starts again, a try counted off";
+
+/// What the trial says, critical, where no version's UKI keeps a try -- the
+/// new version's three tries and the version before's two counted (decision
+/// 0067, amended 2026-12-29): the machine stays where it is.
+const EXHAUSTED: &str = "the version that runs is on trial, its boot did not complete, and no \
+                         version on the ESP has a try left: starting the machine again would \
+                         start this one again, or one no better, so it stays where it is, a unit \
+                         failed -- a person decides";
+
+/// What [`decided`] comes to: each line at its priority in the order
+/// said, then the reason to start the machine again, none, or the status
+/// the unit fails with.
+type Decided = (Vec<(Priority, String)>, Result<Option<&'static str>, u8>);
+
+/// What the trial says and decides of `trial` -- the boot's state as read,
+/// or why it was not -- where the check of the minimum left its pass or not
+/// (`passed`): each line at its priority in the order said, then the
+/// reason to start the machine again ([`RESTARTED`]), none, or the status
+/// the unit fails with. Pure, so that each state's lines are tested.
+fn decided(trial: Result<atomos_init::esp::trial::Trial, String>, passed: bool) -> Decided {
+    use atomos_init::esp::trial::Trial;
+    let mut lines = Vec::new();
+    if let (Ok(Trial::Restarted | Trial::Exhausted), Some(late)) = (&trial, passed_late(passed)) {
+        lines.push((Priority::Warning, late.to_owned()));
+    }
+    let decision = match trial {
         Ok(Trial::Restarted) => {
-            const SAID: &str = "the version that runs is on trial, and its boot did not \
-                                complete: the machine starts again, a try counted off";
-            if let Err(error) = machine.restart_for(Restart::Trial, SAID) {
-                say(
-                    Priority::Error,
-                    format_args!(
-                        "{}, so the machine is not started again",
-                        atomos_error::said(&error)
-                    ),
-                );
-                return 1;
-            }
-            say(Priority::Warning, SAID);
-            0
+            lines.push((Priority::Warning, RESTARTED.to_owned()));
+            Ok(Some(RESTARTED))
         }
-        Ok(Trial::Uncounted | Trial::Good | Trial::Bad | Trial::Renamed) => 0,
+        Ok(Trial::Uncounted | Trial::Good | Trial::Bad | Trial::Renamed) => Ok(None),
         Ok(Trial::Exhausted) => {
-            say(
-                Priority::Critical,
-                "the version that runs is on trial, its boot did not complete, and no version \
-                 on the ESP has a try left: starting the machine again would start this one \
-                 again, or one no better, so it stays where it is, a unit failed -- a person \
-                 decides",
-            );
-            1
+            lines.push((Priority::Critical, EXHAUSTED.to_owned()));
+            Err(1)
         }
         Err(why) => {
-            say(
+            lines.push((
                 Priority::Error,
-                format_args!("{why}, so the machine is not started again"),
-            );
-            1
+                format!("{why}, so the machine is not started again"),
+            ));
+            Err(1)
         }
-    }
+    };
+    (lines, decision)
+}
+
+/// What the trial says of a boot on trial that did not complete where the
+/// check of the minimum left its pass all the same (`passed`): the start
+/// systemd 257's early done struck, by its name -- the check counted done
+/// before its verdict, and `boot-complete.target` judged before the pass
+/// was there (roadmap M9.101, M24.79) -- unless another check failed it.
+/// Nothing where no pass is there.
+fn passed_late(passed: bool) -> Option<&'static str> {
+    passed.then_some(
+        "the check of the minimum passed, and its pass is there, yet the boot did not \
+         complete: where no other check failed, systemd counted the check done before its \
+         verdict and judged boot-complete.target's assertion before the pass was left (systemd \
+         257's early done, roadmap M9.101) -- the version is tried again",
+    )
 }
 
 /// `marked-good`: whether the version that runs is marked good -- on this
@@ -683,12 +767,17 @@ fn marked_good_judged(
         Some((
             Priority::Alert,
             format!(
-                "{why}: whether the version that runs is marked good is not known, so the \
-                 minimum is not raised"
+                "{why}: whether the version that runs is marked good is not known, so \
+                 {NOT_RAISED}"
             ),
         )),
     )
 }
+
+/// What the raise does not do where the version that runs is not known to
+/// be marked good: the end of what the condition says then, and of what
+/// `floor raise` says as it refuses.
+const NOT_RAISED: &str = "the minimum is not raised";
 
 /// What is said where the boot's identifier and the TPM's clock were not
 /// read, `why`.
@@ -1247,14 +1336,14 @@ fn settable_of(clock: &str, asked: &str) -> Option<bool> {
     }
 }
 
-/// `floor held <clock>`: the minimum version the TPM holds, said, and the
-/// version that runs held to it -- the check `boot-complete.target` waits
-/// for (decision 0078) -- by the clock, the day of the reading in which the
-/// kernel says it is set ([`Clocks::synchronised`], [`day_of_the_wall`]).
-/// The version that runs is the one its verified root says
-/// ([`Machine::version`]), and one that says none fails the check. The
-/// clock decides one verdict alone: a version of an
-/// earlier day than the minimum, below it or under a minimum ahead of the
+/// `floor check <clock>` and `floor held <clock>`: the minimum version the
+/// TPM holds, said, and the version that runs held to it -- the check
+/// `boot-complete.target` waits for (decision 0078) -- by the clock, the
+/// day of the reading in which the kernel says it is set
+/// ([`Clocks::synchronised`], [`day_of_the_wall`]). The version that runs
+/// is the one its verified root says ([`Machine::version`]), and one that
+/// says none fails the check. The clock decides one verdict alone: a
+/// version of an earlier day than the minimum, below it or under a minimum ahead of the
 /// clock ([`crate::floor::Error::Unsynchronised`]). There, and only there,
 /// the clock is waited for, two minutes at most
 /// ([`atomos_image::floor::CLOCK_PATIENCE`]), where `clock` says something
@@ -1268,10 +1357,46 @@ fn settable_of(clock: &str, asked: &str) -> Option<bool> {
 /// no record of the last version marked good, a version of the last thirty
 /// days passes, said as a warning that names why there is no record
 /// (decision 0094). A `clock` it does not know: 2, said.
-fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
+///
+/// Each run is one process from its first read to its verdict, as systemd
+/// 257 may count a command of a unit alone in its PID namespace as done
+/// while it still runs (roadmap M9.102). The boot's check, `floor check`
+/// ([`Pass::Left`]), first takes away the pass an earlier run left
+/// ([`crate::kept::unheld`]) -- 1 where it cannot, said -- reads the TPM
+/// itself ([`floor_read`]), and leaves its pass
+/// ([`atomos_image::floor::HELD`], [`passed`]) on a passing verdict alone,
+/// which `boot-complete.target` asserts (roadmap M9.101). The raise's
+/// `floor held` ([`Pass::Untouched`]) judges what its own `floor raise`
+/// left, reading no TPM again, and touches no pass.
+fn floor_held(machine: &Machine, context: &Context, clock: &str, pass: Pass) -> u8 {
+    // The pass an earlier run left taken away before anything is read, so
+    // that only this run's passing verdict leaves one.
+    let directory = machine.floor_directory();
+    let unheld = match pass {
+        Pass::Left => crate::kept::unheld(&directory),
+        Pass::Untouched => Ok(()),
+    };
+    if let Err(error) = unheld {
+        say(
+            Priority::Error,
+            format_args!(
+                "the pass an earlier check left in {} could not be taken away, so this check \
+                 passes nothing: {error}",
+                directory.display()
+            ),
+        );
+        return 1;
+    }
     let Some(settable) = settable_of(clock, "to hold the version that runs to the minimum") else {
         return 2;
     };
+    // The TPM read in this process, never by a command before it whose
+    // end systemd may count before it came -- by the boot's check; the
+    // raise's judges what its `floor raise` left, read once, and never
+    // risks a TPM busy now replacing it with a failure.
+    if pass == Pass::Left && floor_read(machine, context) != 0 {
+        return 1;
+    }
     let held = || -> Result<(atomos_image::floor::Floor, String), crate::machine::Error> {
         Ok((machine.floor()?, machine.version()?))
     };
@@ -1319,7 +1444,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
                      runs, as its image says"
                 ),
             );
-            0
+            passed(&directory, &running, pass)
         }
         Ok(Minimum::Ahead { day, tomorrow }) => {
             say(Priority::Critical, Ahead { day, tomorrow });
@@ -1338,7 +1463,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
                     ),
                 );
             }
-            0
+            passed(&directory, &running, pass)
         }
         Err(
             error @ (crate::floor::Error::Unsynchronised { .. }
@@ -1358,22 +1483,55 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
     }
 }
 
-/// `floor read`: the minimum version's counter and the record of the last
-/// version marked good beside it read from the TPM, each held to the Name
-/// atomos defines it with ([`Kept`]) -- and what was read, or why not, left in [`atomos_image::floor::DIRECTORY`]
-/// for `floor held`, the writer and the reporter, which reach no TPM
+/// Whether a run of the check of the minimum is the boot's check, whose
+/// pass `boot-complete.target` asserts (roadmap M9.101).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    /// `floor check`, `atomos-update-floor.service`'s: the pass an earlier
+    /// run left taken away first, and left again on a passing verdict.
+    Left,
+    /// `floor held`, the raise's after it counted: what `floor raise` left
+    /// judged, no TPM read again, and no pass taken away or left, so that
+    /// the boot's check alone says whether it passed.
+    Untouched,
+}
+
+/// What [`floor_held`] passes with, the version that runs, `running`, held
+/// to the minimum: 0, and where its run is the boot's check (`pass`), its
+/// pass left in `directory` ([`crate::kept::held`]) -- 1 where it could not
+/// be, said: a pass not left is none, and `boot-complete.target` is not
+/// reached.
+fn passed(directory: &Path, running: &str, pass: Pass) -> u8 {
+    if pass == Pass::Untouched {
+        return 0;
+    }
+    match crate::kept::held(directory, running) {
+        Ok(()) => 0,
+        Err(error) => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "{running} is held to the minimum, and its pass could not be left in {}, \
+                     so the boot is not marked good on it: {error}",
+                    directory.display()
+                ),
+            );
+            1
+        }
+    }
+}
+
+/// The TPM read by [`floor_held`] before it judges: the minimum version's
+/// counter and the record of the last version marked good beside it, each
+/// held to the Name atomos defines it with ([`Kept`]) -- and what was read,
+/// or why not, left in [`atomos_image::floor::DIRECTORY`] for the check
+/// itself, the writer and the reporter, which reach no TPM
 /// ([`crate::kept::left`]). Nothing is defined, counted or written: atomos
 /// Setup defined both and counted the counter as it installed the machine.
-/// 0 where it left what it read -- a refusal among it, which `floor held`
+/// 0 where it left what it read -- a refusal among it, which the check
 /// says and fails on; 1 where nothing could be left.
 fn floor_read(machine: &Machine, context: &Context) -> u8 {
-    let (minimum, proven) = match Kept::open(context.tpm) {
-        Ok(mut kept) => (kept.minimum(), kept.proven()),
-        Err(error) => {
-            let said = atomos_error::said(&error);
-            (Err(error), Err(Unkept::Unopened(said)))
-        }
-    };
+    let (minimum, proven) = (context.floor_read)(context);
     left_floor(machine, &minimum, &proven)
 }
 
@@ -1410,10 +1568,15 @@ fn left_floor(
 /// is ahead of the clock (decision 0094). Never written where it was not
 /// read, is another program's index, is missing -- atomos Setup defines it
 /// -- or is of its shape under another write policy, which is never taken
-/// away (D-20261223-0423-2). Ends well, so that the raise goes on; a
-/// record not written -- a TPM busy among the causes -- is said as a
-/// warning, and the next start writes it.
+/// away (D-20261223-0423-2). Nothing is written where the version that
+/// runs is not marked good, as the boot's assessment says it, read by this
+/// step itself before it writes ([`unmarked`]): 1, said. Ends well
+/// otherwise, so that the raise goes on; a record not written -- a TPM busy
+/// among the causes -- is said as a warning, and the next start writes it.
 fn floor_record(machine: &Machine, context: &Context) -> u8 {
+    if let Some(status) = unmarked(marked_good_read(machine), "the record is not written") {
+        return status;
+    }
     let today = context.today;
     let running = match machine.version() {
         Ok(version) => version,
@@ -1470,6 +1633,48 @@ fn floor_record(machine: &Machine, context: &Context) -> u8 {
         ),
     }
     0
+}
+
+/// What a step of the raise that writes the TPM ends with before it writes,
+/// where the boot's assessment it read itself, `read` ([`marked_good_read`]),
+/// does not say the version that runs is marked good: 1, and the line said
+/// -- that the version is on trial or marked bad, and so `unwritten`, or
+/// why the assessment was not read; none where it is marked good, and the
+/// step goes on. The raise's condition reads the same and skips the unit
+/// first; each step reads it again in its own process, as systemd 257 may
+/// count a command of a unit alone in its PID namespace as done while it
+/// still runs and start the next (roadmap M9.100): a minimum raised for a
+/// version on trial would never come down, and hold the version before it
+/// out for good.
+fn unmarked(read: (u8, Option<(Priority, String)>), unwritten: &str) -> Option<u8> {
+    let (priority, line) = unmarked_said(read, unwritten)?;
+    say(priority, line);
+    Some(1)
+}
+
+/// What [`unmarked`] says, at which priority: none where `read` says the
+/// version that runs is marked good.
+fn unmarked_said(
+    read: (u8, Option<(Priority, String)>),
+    unwritten: &str,
+) -> Option<(Priority, String)> {
+    match read {
+        (0, _) => None,
+        // The condition's own alert, naming what this step did not write.
+        (_, Some((priority, said))) => Some((
+            priority,
+            said.strip_suffix(NOT_RAISED)
+                .map_or_else(|| said.clone(), |why| format!("{why}{unwritten}")),
+        )),
+        (_, None) => Some((
+            Priority::Error,
+            format!(
+                "the version that runs is on trial or marked bad, as the boot's assessment says \
+                 it, so {unwritten}: the raise's condition, which skips it then, was taken as \
+                 passed before it ended"
+            ),
+        )),
+    }
 }
 
 /// `floor outstanding <clock>`: after every pass of the raise's unit,
@@ -1538,14 +1743,20 @@ fn unrecorded_since(error: &Unkept) -> &'static str {
 }
 
 /// `floor raise`: the TPM's counter raised so that the minimum version is
-/// the day of the version that runs, marked good ([`Kept::raise`]) -- the
-/// count the TPM holds at the end, as it answered the raise -- and left
-/// with the record read again for `floor held` ([`crate::kept::left`]). 0; 1 where it is
-/// raised to none: for an image that says no version, one of no day, one
-/// built after tomorrow, or a minimum ahead of the clock -- said at the
-/// highest priority, the unit failed on every start -- or the TPM refused,
-/// or was busy: the next start counts on.
+/// the day of the version that runs, marked good ([`Kept::raise`]), as the
+/// boot's assessment says it, read by this step itself before it counts
+/// ([`unmarked`]) -- the count the TPM holds at the end, as it answered the
+/// raise -- and left with the record read again, by this step itself
+/// ([`crate::kept::left`]). 0; 1 where the version that runs is not marked good, or
+/// that cannot be said, said; 1 where it is raised to none: for an image
+/// that says no version, one of no day, one built after tomorrow, or a
+/// minimum ahead of the clock -- said at the highest priority, the unit
+/// failed on every start -- or the TPM refused, or was busy: the next start
+/// counts on.
 fn floor_raise(machine: &Machine, context: &Context) -> u8 {
+    if let Some(status) = unmarked(marked_good_read(machine), NOT_RAISED) {
+        return status;
+    }
     let today = context.today;
     let running = match machine.version() {
         Ok(running) => running,
@@ -1934,8 +2145,9 @@ mod tests {
     use atomos_journal::{Priority, Recording};
 
     use super::{
-        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
-        passed_said, restart_by_word, said_held, started_by, unconnected,
+        EXHAUSTED, MODES, Mode, NOT_RAISED, RESTARTED, Starter, Unbraked, blocked_said, decided,
+        marked_good_judged, outstanding_judged, passed_late, passed_said, restart_by_word,
+        said_held, started_by, unconnected, unmarked_said,
     };
     use crate::braked::{Blocked, Kept, Passed};
     use crate::machine::Restart;
@@ -2020,15 +2232,18 @@ mod tests {
     /// specification.
     ///
     /// Every rule of who starts a mode: a unit's says what its unit held
-    /// at most, but the brake's metrics, which a reader asks for every
-    /// minute; udev's and a person's say none.
+    /// at most as it ends, but the brake's metrics, which a reader asks for
+    /// every minute, and the trial, which says it itself before its last
+    /// act (roadmap M9.103; the program's test of the trial counts it);
+    /// udev's and a person's say none.
     #[test]
     fn every_mode_a_unit_starts_but_the_brake_s_metrics_says_what_its_unit_held() {
         for mode in MODES {
             let metrics = mode.words() == ["brake", "metrics"];
+            let trial = mode.words() == ["trial"];
             assert_eq!(
                 mode.says_held,
-                mode.starter() == Starter::Unit && !metrics,
+                mode.starter() == Starter::Unit && !metrics && !trial,
                 "{:?}",
                 mode.words()
             );
@@ -2286,6 +2501,164 @@ mod tests {
             )
         );
         assert_eq!(Priority::Alert.to_string(), "<1>");
+    }
+
+    /// Requirement: roadmap M9.100 -- each step of the raise that writes the
+    /// TPM goes on only where the boot's assessment it read itself says the
+    /// version that runs is marked good -- never on trial, never marked bad,
+    /// never where that cannot be said -- whatever the raise's condition was
+    /// taken to say: systemd 257 may count the condition as passed while it
+    /// still runs. Technique: equivalence partitioning over every state of
+    /// the boot on trial and its two faults, the assessment read as the
+    /// condition reads it. Oracle: decision 0078 -- the minimum is raised to
+    /// the version marked good alone; and the condition's own verdict,
+    /// `marked_good_judged`'s status.
+    #[test]
+    fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked_good() {
+        use atomos_init::esp::trial::Trial;
+        let counted = atomos_init::slot::CountedFile {
+            directory: "/EFI/Linux".to_owned(),
+            name: "atomos_2+2-1.efi".to_owned(),
+        };
+        let unwritten = "the record is not written";
+        for trial in [
+            Trial::Good,
+            Trial::Uncounted,
+            Trial::Restarted,
+            Trial::Exhausted,
+            Trial::Bad,
+            Trial::Renamed,
+        ] {
+            let read = marked_good_judged(Ok((trial, Some(counted.clone()))));
+            let said = unmarked_said(read.clone(), unwritten);
+            // It goes on exactly where the condition would.
+            assert_eq!(said.is_none(), read.0 == 0, "{trial:?}");
+            let Some((priority, line)) = said else {
+                assert!(matches!(trial, Trial::Good | Trial::Uncounted), "{trial:?}");
+                continue;
+            };
+            if matches!(trial, Trial::Renamed) {
+                // The condition's own alert, naming what this step did not
+                // write.
+                let (condition, said) = read.1.clone().expect("the condition's alert");
+                assert_eq!(priority, condition);
+                assert_eq!(line, said.replace(NOT_RAISED, unwritten));
+            } else {
+                assert_eq!(priority, Priority::Error, "{trial:?}");
+                assert_eq!(
+                    line,
+                    "the version that runs is on trial or marked bad, as the boot's \
+                     assessment says it, so the record is not written: the raise's \
+                     condition, which skips it then, was taken as passed before it ended"
+                );
+            }
+        }
+        // The assessment not read: its own alert said, naming what this
+        // step did not write, nothing written.
+        let unread = marked_good_judged(Err("reading the variable".to_owned()));
+        assert_eq!(
+            unmarked_said(unread.clone(), unwritten),
+            Some((
+                Priority::Alert,
+                "reading the variable: whether the version that runs is marked good is not \
+                 known, so the record is not written"
+                    .to_owned()
+            )),
+            "unread"
+        );
+        assert_eq!(
+            unmarked_said(unread.clone(), NOT_RAISED),
+            unread.1.clone(),
+            "unread, the raise's"
+        );
+        assert_eq!(
+            unread.1.map(|(priority, _)| priority),
+            Some(Priority::Alert)
+        );
+    }
+
+    /// Requirement: roadmap M9.101 -- a start the early done struck is said
+    /// by its name where the check's pass is there, and nothing is said
+    /// where it is not. Technique: both partitions. Oracle: the brief's
+    /// Watch line as the coordinator ruled it on 2026-12-28.
+    /// Requirement: decision 0067 as amended on 2026-12-29 -- a boot on
+    /// trial that did not complete starts the machine again while a
+    /// version keeps a try, and where none does -- the version before
+    /// struck on both its tries -- stays, saying the critical line; the
+    /// early done's line comes first wherever the pass is there. Technique:
+    /// decision table over every state and the pass. Oracle: the decision
+    /// and the coordinator's ruling of 2026-12-29.
+    #[test]
+    fn each_state_of_a_trial_is_said_and_decided_as_its_row() {
+        use atomos_init::esp::trial::Trial;
+        let late = passed_late(true).expect("said").to_owned();
+        for passed in [false, true] {
+            let first = passed.then(|| (Priority::Warning, late.clone()));
+            let (lines, decision) = decided(Ok(Trial::Restarted), passed);
+            let restarted: Vec<_> = first
+                .iter()
+                .cloned()
+                .chain([(Priority::Warning, RESTARTED.to_owned())])
+                .collect();
+            assert_eq!((lines, decision), (restarted, Ok(Some(RESTARTED))));
+            let (lines, decision) = decided(Ok(Trial::Exhausted), passed);
+            let exhausted: Vec<_> = first
+                .iter()
+                .cloned()
+                .chain([(Priority::Critical, EXHAUSTED.to_owned())])
+                .collect();
+            assert_eq!((lines, decision), (exhausted, Err(1)));
+            for quiet in [Trial::Uncounted, Trial::Good, Trial::Bad, Trial::Renamed] {
+                assert_eq!(decided(Ok(quiet), passed), (Vec::new(), Ok(None)));
+            }
+            assert_eq!(
+                decided(Err("unread".to_owned()), passed),
+                (
+                    vec![(
+                        Priority::Error,
+                        "unread, so the machine is not started again".to_owned()
+                    )],
+                    Err(1)
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_start_the_early_done_struck_is_said_by_its_name() {
+        let said = passed_late(true).expect("said");
+        assert!(said.contains("systemd 257's early done"), "{said}");
+        assert!(said.contains("tried again"), "{said}");
+        assert_eq!(passed_late(false), None);
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Requirement: roadmap M9.100 -- whatever a step of the raise is
+        /// handed as its own read of the boot's assessment, it goes on only
+        /// for the status 0 the assessment gives a version marked good, and
+        /// says a line wherever it stops. Technique: property over every
+        /// status and line. Oracle: systemd.service(5) -- the status 0 the
+        /// condition passes on, and no other.
+        #[test]
+        fn a_step_of_the_raise_goes_on_for_a_version_marked_good_alone(
+            status in proptest::num::u8::ANY,
+            line in proptest::option::of("[a-z ]{0,20}"),
+        ) {
+            let said = line.map(|line| (Priority::Alert, line));
+            let stopped = unmarked_said((status, said.clone()), "the minimum is not raised");
+            proptest::prop_assert_eq!(stopped.is_none(), status == 0);
+            if status != 0 {
+                if let Some(said) = said {
+                    proptest::prop_assert_eq!(stopped, Some(said));
+                } else {
+                    let refused = stopped
+                        .is_some_and(|(_, line)| line.contains("so the minimum is not raised"));
+                    proptest::prop_assert!(refused);
+                }
+            }
+        }
     }
 
     /// Requirement: the brief raiseunsaid -- a raise of the minimum the

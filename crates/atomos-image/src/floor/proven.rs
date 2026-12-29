@@ -26,7 +26,7 @@
 //! (roadmap M4.64): with the owner's authorization empty, any system would
 //! satisfy it.
 //!
-//! **Read at a start** by `atomos-update floor read`, held to its Name --
+//! **Read at a start** by `atomos-update floor check`, held to its Name --
 //! the handle, the attributes and the policy of the PCR 7 this start
 //! measured -- and left in [`super::DIRECTORY`] for the units that reach no
 //! TPM: its value ([`VALUE`]), or the mark of why it holds none a version

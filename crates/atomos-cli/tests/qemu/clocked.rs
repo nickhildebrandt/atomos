@@ -1905,7 +1905,7 @@ const A_DESKTOP: &str =
 /// that version's day ([`installed_with`]), and its version laid on trial
 /// as the writer leaves an update it wrote: its UKI counted with three
 /// tries, and, where `before`, a copy of it named as the version before
-/// the writer ranked below it, with one try -- the entry systemd-boot
+/// the writer ranked below it, with two tries -- the entry systemd-boot
 /// starts once the version on trial has spent its tries. Answers the
 /// version.
 fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, bool)) -> String {
@@ -1924,7 +1924,7 @@ fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, boo
     installed_with(at, configuration, &earlier);
     let mut named = vec![(version.as_str(), "+3")];
     if before {
-        named.push((earlier.as_str(), "+1"));
+        named.push((earlier.as_str(), "+2"));
     }
     crate::acceptance::slots::counted(&started_from(at), &version, &named);
     version
@@ -2002,7 +2002,7 @@ fn said_of_the_start(port: u16, root: &Path) -> Vec<String> {
 }
 
 /// How the minimum's check says its verdict on a version of the minimum's
-/// day, the last line it says (`atomos-update floor held`): the minimum in
+/// day, the last line it says (`atomos-update floor check`): the minimum in
 /// force, and the version that runs.
 const THE_CHECK_S_VERDICT: &str = "the minimum version this machine's TPM holds is of";
 
@@ -2181,7 +2181,7 @@ fn kept_and_raised(at: &Path, (version, before): (&str, &str), wire_at: usize, w
         [
             "clean".to_owned(),
             atomos_image::floor::count(built.number()).to_string(),
-            format!("atomos_{before}+1.efi"),
+            format!("atomos_{before}+2.efi"),
             format!("atomos_{version}.efi")
         ],
         "after {what}: uncounted, the minimum raised to {built}, the version before \

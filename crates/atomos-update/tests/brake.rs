@@ -1483,6 +1483,7 @@ fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
         peak: common::held,
         wait_for_the_clock: common::never_waited,
         tpm: device,
+        floor_read: atomos_update::program::read_the_tpm,
     };
     let left = || {
         let directory = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));

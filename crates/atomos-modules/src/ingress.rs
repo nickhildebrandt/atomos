@@ -140,6 +140,7 @@ use crate::systemfile::{self, SystemFile};
 const LOAD_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: UNIT,
     prerequisites: &[],
+    passed: None,
 };
 
 /// Every network protected, as a check of the boot's assessment (Q-383):
@@ -153,6 +154,7 @@ const LOAD_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 const ASSESSMENT_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: ASSESSMENT,
     prerequisites: &[],
+    passed: None,
 };
 
 /// The drop-ins that leave a VLAN tag in the frame: one beside each link
@@ -306,8 +308,8 @@ impl Legacy for Ingress {
             .flat_map(systemd::written_by)
             .chain(systemd::written_at_boot(PINS))
             .chain(
-                [UNIT, ASSESSMENT]
-                    .into_iter()
+                [LOAD_CHECKED, ASSESSMENT_CHECKED]
+                    .iter()
                     .flat_map(systemd::made_a_boot_check),
             )
             .chain(
