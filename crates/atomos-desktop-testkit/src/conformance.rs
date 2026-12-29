@@ -21,6 +21,8 @@
 //!   none of its templates or code giving one of its own;
 //! - its [`activation`]: its desktop entry and its application as every
 //!   launcher reaches them on the bus;
+//! - its [`command_line`]: every start line of its desktop entry and its
+//!   D-Bus service files read by its tree;
 //! - its window at the smallest size, 360 by 294, with nothing GTK warns
 //!   of, without and with work shown in its operations indicator, and its
 //!   [`sidebar`] there, collapsed;
@@ -40,14 +42,14 @@
 
 use std::path::Path;
 
-use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::{LOCALE_DIRECTORY, Program};
 use atomos_desktop_kit::{shortcuts, translation};
+use atomos_layout::{Breakpoint, MINIMUM_SIZE};
 use gtk::prelude::*;
 
 use crate::{
-    activation, keys, label, layout, location, manual, menu, motion, operations, properties,
-    pseudolocale, sidebar, translations, utility_pane,
+    activation, command_line, keys, label, layout, location, manual, menu, motion, operations,
+    properties, pseudolocale, sidebar, translations, utility_pane,
 };
 
 /// What breaks the rulebook in the app `program` describes: `application`
@@ -84,7 +86,7 @@ pub fn violations<W: IsA<gtk::Window>>(
     found.extend(keys::violations(application, &table));
     found.extend(layout::conditions(
         &crate_directory.join("data/ui"),
-        &CONDITIONS,
+        &Breakpoint::ALL,
     ));
     found.extend(layout::coded(&crate_directory.join("src")));
     found.extend(manual::missing(
@@ -106,11 +108,17 @@ pub fn violations<W: IsA<gtk::Window>>(
         application.as_ref().upcast_ref::<gtk::gio::Application>(),
         crate_directory,
     ));
-    found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
+    found.extend(command_line::unread(program.command_line, crate_directory));
+    found.extend(command_line::unserved(program.command_line));
+    found.extend(layout::fits(
+        window,
+        MINIMUM_SIZE.width,
+        MINIMUM_SIZE.height,
+    ));
     found.extend(operations::fits_while_working(
         window,
-        MINIMUM_WIDTH,
-        MINIMUM_HEIGHT,
+        MINIMUM_SIZE.width,
+        MINIMUM_SIZE.height,
     ));
     found.extend(sidebar::violations(window, true));
     found.extend(properties::violations(window));
@@ -167,7 +175,7 @@ pub fn every_language<W: IsA<gtk::Window>, F: Fn() -> W>(
         }
         for (view, made) in views {
             let window = made();
-            for broken in layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT) {
+            for broken in layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height) {
                 let said = format!("{language}, {view}: {}", without_addresses(&broken));
                 if !found.contains(&said) {
                     found.push(said);

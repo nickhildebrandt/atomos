@@ -178,3 +178,18 @@ key file and command by both (`atomos-desktop-testkit`'s
   arguments, and the three departures GLib's answer beside this crate's.
 - The fuzz targets `read_key_file` and `read_exec_line`.
 - Each former reader's tests, run through the leaf.
+
+## Amended 2026-12-27: the trash's records are the one trash's
+
+*Block kitone (archreview-r45 F2-3), carried to train X by the
+coordinator's ruling of 2026-12-27.* The portal's and Files' readers and
+writers of a trash's information file are one: `atomos-trash`, the
+desktop's one trash (decision 0227, amended 2026-12-26), whose `info`
+module reads and writes the file through `keyfile` alone and keeps only
+what the Trash Specification 1.0 says beyond a key file -- the first
+group `[Trash Info]`, `Path` percent-encoded and `DeletionDate` to the
+second, each once and without a locale, a key missing or given twice
+refused. The portal and Files' model no longer depend on this crate;
+`atomos-trash` does. Its tests hold the former readers' cases (REQ-SEC-18)
+and the portal's record written by the one writer (REQ-SEC-19), and its
+fuzz target `read_trash_info` writes what it read again through it.

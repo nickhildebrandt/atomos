@@ -1,0 +1,50 @@
+# The text stack's libraries (CONTRIBUTING.md §6b, decision 0397): every package
+# atomos-text is built or tested with, everything beneath it in Cargo.lock, and
+# whether it carries tables of Unicode of its own. A row, apart by tabs: the
+# package; none, tables, or `tables, development only` where no interface lets a
+# test reach every table it reads; the tests of crates/atomos-text/tests/
+# character_database.rs that hold every property it reads to the tree's Unicode
+# Character Database over every code point, apart by spaces, or - where it has
+# none; why. Held by C-UNICODE-2 (the deps stage): a library of the stack missing
+# from the list, a row of none, a test that is not there and a library of
+# unreached tables a crate is built with are refused, so that a new dependency
+# with tables of its own waits until its comparison is total.
+# kind: data
+# columns:	package	kind	tests	why
+bitflags	none	-	sets of flags, beneath the font reader
+bytemuck	none	-	casts between plain data, beneath the font reader
+bytemuck_derive	none	-	its derive
+displaydoc	none	-	ICU4X's derive of Display
+foldhash	none	-	a hash, beneath the font reader
+font-types	none	-	OpenType's scalar types; a font's character map is the font's, no table of Unicode
+harfrust	tables, development only	harfrust_gives_every_code_point_the_tree_s_script every_library_gives_every_code_point_the_tree_s_combining_class every_library_decomposes_every_code_point_as_the_tree_does every_library_composes_every_code_point_as_the_tree_does	the shaper: its scripts, combining classes, decompositions and compositions are held; its general categories, mirrors, emoji, vertical orientation and its shapers' categories are private, which no interface lets a test reach -- a development dependency until the shaping block (02-uishaping) reaches them
+icu_collections	none	-	ICU4X's code point tries: the shape of its data, no data of their own
+icu_locale_core	none	-	locale identifiers, no property of a character
+icu_properties	none	-	ICU4X's properties: its code, whose data is icu_properties_data's
+icu_properties_data	tables	icu4x_gives_every_code_point_the_tree_s_value_of_each_enumerated_property icu4x_gives_every_code_point_the_tree_s_scripts_brackets_and_mirrors icu4x_gives_every_code_point_the_tree_s_emoji_properties every_library_gives_every_code_point_the_tree_s_combining_class the_algorithm_s_data_source_gives_every_character_the_tree_s_class the_algorithm_s_data_source_pairs_every_bracket_as_the_tree_does	ICU4X's compiled data, every property atomos reads of it held
+icu_provider	none	-	ICU4X's interface to its data
+litemap	none	-	a sorted map
+once_cell	none	-	a value made once
+potential_utf	none	-	text that may be UTF-8 or UTF-16, no property of a character
+proc-macro2	none	-	the compiler's tokens; identifiers it reads by unicode-ident's tables
+quote	none	-	tokens written by procedural macros
+read-fonts	none	-	OpenType's tables read; a font's character map is the font's, no table of Unicode
+smallvec	none	-	a vector held inline
+stable_deref_trait	none	-	a marker trait
+syn	none	-	Rust's syntax; identifiers it reads by unicode-ident's tables
+synstructure	none	-	derives' helpers
+tinystr	none	-	short strings of ASCII
+tinyvec	none	-	a vector held inline
+unicode-bidi	tables	the_algorithm_s_data_source_gives_every_character_the_tree_s_class the_algorithm_s_data_source_pairs_every_bracket_as_the_tree_does	the bidirectional algorithm, built without its table of classes; its bracket pairs, of Unicode 16, answer only a source that gives none, and atomos-text's one source gives every class and pair, both held (decision 0397 point 3)
+unicode-ident	tables	unicode_ident_gives_every_code_point_the_tree_s_identifier_properties	XID_Start and XID_Continue, by which syn reads an identifier
+unicode-normalization	tables	every_library_gives_every_code_point_the_tree_s_combining_class every_library_decomposes_every_code_point_as_the_tree_does every_library_composes_every_code_point_as_the_tree_does	decompositions and combining classes: a bracket's canonical form here, the tree's one folding elsewhere (decisions 0108 and 0205)
+utf8_iter	none	-	UTF-8 decoded, no property of a character
+utf_types	none	-	UTF-16 and UTF-8 types, no property of a character
+writeable	none	-	text written without allocating
+yoke	none	-	data borrowed from its own buffer
+yoke-derive	none	-	its derive
+zerofrom	none	-	zero-copy conversions
+zerofrom-derive	none	-	its derive
+zerotrie	none	-	tries of ICU4X's data keys, no property of a character
+zerovec	none	-	ICU4X's zero-copy vectors: the shape of its data, no data of their own
+zerovec-derive	none	-	its derive

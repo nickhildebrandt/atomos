@@ -1,0 +1,84 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `tk`:
+# 79 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	=
+360,960	ARŞIW
+360,890	Ad
+360,960	Adyny Ewez Ed
+360,960	Arşiw Mudyry
+360,960	Arşiw adyny sorap faýllary oňa ekle we programden çyk
+360,960	Arşiw barlanyp durka hata boldy.
+360,960	Arşiw hili gollanmaýa.
+360,960	Arşiwi bejerip bolmady
+360,890	Aýtemiň ady üýtgetib başarylyýar.
+360	Backspace
+360,960	Başga bir ad ullanyň
+360,960	Berilen halta içine arşiwleri aç we programden çyk
+360,960	Bir arşiwi bejerip üýtget
+360,890	Bu %d aýratyn äpişge açar
+360,890	Bu %d aýratyn äpişgeler açar
+360	Ctrm
+360	Ddb
+360,960	Ehli _Faýllary Görkez
+360,960	Ehli arşiwler
+360,960	Ehli faýllar
+360,960	Faýllar
+360,960	Faýllary arşiwden pozmakda hata boldy
+360,960	Faýllary arşiwe ekläp bolmady
+360,960	Faýllary berilen arşiwe ekle we programden çyk
+360,960	Faýlyň adyny ewez etmek bolmady
+360	Fv
+360,960	Gaýd Et
+360,890	Göçirişde hata boldy.
+360,960	HALTA
+360,960	Halta
+360,960	Haltanyň adyny ewez etmek bolmady
+360,960	Hil
+360	Jem
+360	Kem
+360,890	List Görnöşi
+360,890	Magsad haltasy çeşme haltasynyň içinde.
+360,960	Maksad haltany bejermek bolmady: %s.
+360,960	Maksad haltany soragsyz bejer
+360,960	Maksad haltanyň adyny sorap arşiwleri oňa aç we programden çyk
+360,960	Netijäni Barla
+360,890	Nusgalamakda hata boldy.
+360	Persent
+360	Pmt
+360,960	Poz
+360,890	Pozmakda hata boldy.
+360	Pv
+360,960	Siz bir arşiw adyny belli etmeli
+360,890	Siz bir haltany oz içine göçirip başaramaýarsňiz.
+360,890	Siz bir haltany oz içine nusgalap başaramaýarsňiz.
+360,890	Siz ehli faýllar açylmagyna hatyrjem mi?
+360	Sln
+360	Syd
+360,890	Täze äpişgelerde tersine tertiblkemek
+360,890	Ululyk
+360,890	Ybtal
+360,890	Zibil
+360,890	Zibile Göçir
+360,960	[diňe okamak mümkin]
+360,960	_Adyny Ewez Ed
+360,890,960	_Aç
+360,960	_Bejer
+360,960	_Ehli faýllar
+360,890	_Ehlini Saýla
+360,960	_Faýllar:
+360	_Girdir
+360,960	_Halta Bejer
+360,960	_Help
+360,890	_Iz
+360,890	_Izine Al
+360,890	_Poz
+360,960	_Saýlanan faýllar
+360,890	_Zibili Boşald
+360,890	_Ýap
+360,890	_Ýardam
+360	Çot
+360,890	Ön Bellenen halta namaýyşçysy
+360,890	Ön bellenen tertiblemek tertibi
+360,960	Ýer

@@ -13,6 +13,7 @@ use atomos_desktop_kit::shortcuts;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_system_monitor::application::{self, PROGRAM};
+use atomos_system_monitor::messages;
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window;
 
@@ -181,8 +182,32 @@ fn runs() {
 }
 
 /// Each option names its page, upstream's first of several: Processes
-/// before Resources before File Systems; none names none.
+/// before Resources before File Systems; none names none. GLib's parser
+/// takes the page switches by the names and letters of the model's tree.
 fn page_options() {
+    assert_eq!(
+        application::options()
+            .into_iter()
+            .map(|(name, short, _)| (name, short))
+            .collect::<Vec<_>>(),
+        [
+            ("show-processes-tab", b'p'),
+            ("show-resources-tab", b'r'),
+            ("show-file-systems-tab", b'f'),
+        ]
+    );
+    let helps: Vec<_> = application::options()
+        .into_iter()
+        .map(|(_, _, help)| help)
+        .collect();
+    assert_eq!(
+        helps,
+        [
+            messages::OPTION_PROCESSES,
+            messages::OPTION_RESOURCES,
+            messages::OPTION_FILE_SYSTEMS,
+        ]
+    );
     let options = |names: &[&str]| {
         let dictionary = glib::VariantDict::new(None);
         for name in names {

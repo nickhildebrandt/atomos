@@ -125,6 +125,15 @@ msgstr "Ngā taipitopito pūmārō me ngā putanga pūmanawa"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;pūrere;pūnaha;mōhiohio;ingoa pūtaurima;pūmahara;pūtukatuka;putanga;taunoa;taupānga;manakohia;cd;dvd;usb;oro;ataata;kōpae;ka taea te tango;pāpāho;whakahaere aunoa;winver;"
 
+msgid "Appearance"
+msgstr "Āhua"
+
+msgid "Change your background image or the UI colors"
+msgstr "Hurihia tō whakaahua papamuri, ngā tae rānei o te atanga kaiwhakamahi"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Papamuri;Pepapātū;Mata;Papamahi;Kāhua;Mārama;Pōuri;Āhua;"
+
 msgid "Battery Level"
 msgstr "Taumata Pūhiko"
 
@@ -437,6 +446,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Kāhua"
+
+msgid "_Default"
+msgstr "_Taunoa"
+
+msgid "Da_rk"
+msgstr "_Pōuri"
+
+msgid "Background"
+msgstr "Papamuri"
+
+msgid "_Add Picture…"
+msgstr "_Tāpiri Whakaahua…"
+
+msgid "Select Picture"
+msgstr "Tīpako Whakaahua"
+
+msgid "Remove Background"
+msgstr "Tango Papamuri"
+
+msgid "Background removed"
+msgstr "Kua tangohia te papamuri"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d papamuri kua tangohia"
+msgstr[1] "%d papamuri kua tangohia"
+
+msgid "_Undo"
+msgstr "_Wete"
 
 msgid "This setting is not available yet."
 msgstr ""

@@ -1,0 +1,14 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `csb`:
+# 9 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,960	Launchpad Contributions:\n  Mark Kwidzińsczi
+360,960	Menedżera archiwów
+360,960	Pòłożenié
+360,960	Rëmôj
+360,960	W_szëtczé lopczi
+360,960	_Lopczi:
+360,960	_Wëbróné lopczi
+360,960	Ù_sôdzë
+360,960	Ùsôdzanié ë zmianë archiwów

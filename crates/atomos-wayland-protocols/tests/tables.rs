@@ -102,6 +102,22 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "xdg_session_management",
         &protocols::xdg_session_management::interfaces::INTERFACES,
     ),
+    (
+        "single_pixel_buffer",
+        &protocols::single_pixel_buffer::interfaces::INTERFACES,
+    ),
+    (
+        "alpha_modifier",
+        &protocols::alpha_modifier::interfaces::INTERFACES,
+    ),
+    (
+        "atomos_motion",
+        &protocols::atomos_motion::interfaces::INTERFACES,
+    ),
+    (
+        "atomos_keys",
+        &protocols::atomos_keys::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -211,8 +227,15 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // and tearing-control-v1 add three protocols of 2 interfaces each and
     // 5, 4 and 4 messages (the same `grep -c`). Block windowplaces'
     // xdg-toplevel-tag-v1 and xdg-session-management-v1 add two protocols
-    // of 1 and 3 interfaces and 3 and 13 messages.
-    assert_eq!((sources.len(), interfaces, messages), (23, 78, 391));
+    // of 1 and 3 interfaces and 3 and 13 messages. Block uimotionprotocol
+    // adds three protocols: single-pixel-buffer (1 interface, 2 messages),
+    // alpha-modifier (2, 4) and atomos-motion (2, 4), by the same `grep -c`
+    // over their XML. The keys resolved once, `atomos_keys_v1` (M22.488),
+    // add one protocol of 2 interfaces and 5 messages. text_input generated
+    // at version 2 (block uitextinput2) holds the six its cap at version 1
+    // left out: three requests and three events (`grep -c` of
+    // `<request|<event` in its XML: 22, every one generated now).
+    assert_eq!((sources.len(), interfaces, messages), (27, 85, 412));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -265,6 +288,13 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // tearing-control's hint typed in 2 fields and sent as one parameter.
     // Block windowplaces' two add 8 side files, with `get_session`'s reason
     // typed in 2 fields (its request's, on either side) and sent as one
-    // parameter: 60 fields and 37 parameters in all.
-    assert_eq!((files, typed), (128, 97));
+    // parameter. Block uimotionprotocol adds 10 side files, two sides of
+    // its 5 interfaces, and 2 such fields and 1 such parameter: the motion
+    // `atomos_motion_manager_v1.run` names, by the same grep.
+    // `atomos_keys_v1` (M22.488) adds 4 side files, with 6 of those fields
+    // and 3 of those parameters: its key event's modifiers, consumed
+    // modifiers and handling. text_input at version 2 (block uitextinput2)
+    // adds the `action` and `preedit_hint` events' enumerations: 4 of those
+    // fields and 2 of those parameters: 72 fields and 43 parameters in all.
+    assert_eq!((files, typed), (142, 115));
 }

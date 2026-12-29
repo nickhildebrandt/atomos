@@ -11,13 +11,15 @@ mod references;
 mod tokens;
 
 use std::borrow::Cow;
+use std::collections::HashMap;
+use std::marker::PhantomData;
 
 use atomos_text_location::{Lines, Location};
 
 use crate::characters::{all_held, is_whitespace};
 use crate::error::{Construct, Error, Invalid, Malformed};
-use crate::{Attribute, Bounds, Element, LONGEST_NAMESPACE, Spaces};
-use namespaces::{Namespaces, XMLNS};
+use crate::{Attribute, Bounds, Declared, Element, LONGEST_NAMESPACE, Namespace, Opened, Spaces};
+use namespaces::{Namespaces, XML, XMLNS};
 use tokens::{Token, Tokens};
 
 /// The most characters of a name a refusal shows.
@@ -53,6 +55,81 @@ impl<'a> Places<'a> {
         Error {
             at: self.at(offset),
             why,
+        }
+    }
+}
+
+/// How the reader resolves a name's namespace: into the caller's closed
+/// set ([`Spaces`]), or into the document's own table ([`Table`]).
+trait Resolver {
+    /// What a name's namespace is resolved into.
+    type Space: Copy;
+
+    /// The space of the URI `namespace`, none for no namespace.
+    fn space(&mut self, namespace: Option<&str>) -> Self::Space;
+
+    /// The declaration binding `prefix` -- none for the default
+    /// namespace -- to the URI `namespace`, as its value normalises,
+    /// noted.
+    fn declared(&mut self, prefix: Option<&str>, namespace: &str);
+}
+
+/// The resolver into a caller's closed set of namespaces.
+struct Closed<S>(PhantomData<S>);
+
+impl<S: Spaces> Resolver for Closed<S> {
+    type Space = S;
+
+    fn space(&mut self, namespace: Option<&str>) -> S {
+        S::named(namespace.map(str::as_bytes))
+    }
+
+    fn declared(&mut self, _prefix: Option<&str>, _namespace: &str) {}
+}
+
+/// The resolver into the document's own table: each URI kept once, by
+/// its index, with the first prefix bound to it.
+#[derive(Default)]
+struct Table {
+    /// The index of each URI met.
+    indices: HashMap<String, usize>,
+    /// The namespaces, by their index.
+    namespaces: Vec<Declared>,
+}
+
+impl Table {
+    /// The index of `uri`, entered where it is new.
+    fn entered(&mut self, uri: &str) -> usize {
+        if let Some(index) = self.indices.get(uri) {
+            return *index;
+        }
+        let index = self.namespaces.len();
+        self.indices.insert(uri.to_owned(), index);
+        self.namespaces.push(Declared {
+            uri: uri.to_owned(),
+            prefix: (uri == XML).then(|| "xml".to_owned()),
+        });
+        index
+    }
+}
+
+impl Resolver for Table {
+    type Space = Namespace;
+
+    fn space(&mut self, namespace: Option<&str>) -> Namespace {
+        Namespace(namespace.map(|uri| self.entered(uri)))
+    }
+
+    fn declared(&mut self, prefix: Option<&str>, namespace: &str) {
+        // `xmlns=""` takes the default namespace away, and binds nothing.
+        if namespace.is_empty() {
+            return;
+        }
+        let index = self.entered(namespace);
+        if let (Some(prefix), Some(declared)) = (prefix, self.namespaces.get_mut(index))
+            && declared.prefix.is_none()
+        {
+            declared.prefix = Some(prefix.to_owned());
         }
     }
 }
@@ -94,16 +171,17 @@ struct Tree<'a, S> {
 /// its whole name.
 type Expanded<'n> = (Option<&'n str>, &'n str);
 
-impl<'a, S: Spaces> Tree<'a, S> {
+impl<'a, S> Tree<'a, S> {
     /// The element of the start tag `name` with its `written` attributes,
-    /// at `at`, opened inside the innermost one, within `bounds`; the
-    /// tokeniser has held them to their bound.
-    fn opened(
+    /// at `at`, opened inside the innermost one, within `bounds`, its names
+    /// resolved by `naming`; the tokeniser has held them to their bound.
+    fn opened<R: Resolver<Space = S>>(
         &mut self,
         name: &'a str,
         written: &[tokens::Literal<'a>],
         at: Location,
         bounds: &Bounds,
+        naming: &mut R,
     ) -> Result<(), Invalid> {
         let comment = self.comment.take();
         if self.root.is_some() {
@@ -146,11 +224,12 @@ impl<'a, S: Spaces> Tree<'a, S> {
                     limit: bounds.declarations,
                 });
             }
+            naming.declared(declared.prefix(), &namespace);
             self.namespaces.bind(declared.prefix(), namespace, depth)?;
         }
         self.in_scope += declarations;
         let (prefix, local) = namespaces::qualified(name)?;
-        let space = S::named(self.namespaces.element(prefix)?.map(str::as_bytes));
+        let space = naming.space(self.namespaces.element(prefix)?);
         let mut attributes = Vec::with_capacity(written.len() - declarations);
         for attribute in written {
             if namespaces::declared(attribute.name).is_some() {
@@ -169,7 +248,7 @@ impl<'a, S: Spaces> Tree<'a, S> {
             }
             names.push((namespace, local));
             attributes.push(Attribute {
-                space: S::named(namespace.map(str::as_bytes)),
+                space: naming.space(namespace),
                 name: local.to_owned(),
                 value: self.value(attribute.value)?.into_owned(),
             });
@@ -423,16 +502,37 @@ impl<'a, S: Spaces> Tree<'a, S> {
 /// [`Error`], naming the bound exceeded or what is malformed, and the
 /// place in `input` where the reader met it.
 pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Error> {
-    document(input, bounds, None)
+    document(input, bounds, None, &mut Closed(PhantomData))
+}
+
+/// `input` read as [`read`] reads it, with its namespaces open: every
+/// name resolved into the document's own table of namespaces, each URI it
+/// uses or declares kept -- those no caller knows among them -- with the
+/// first prefix bound to it.
+///
+/// # Errors
+///
+/// [`Error`], as [`read`] refuses the document.
+pub fn read_open(input: &[u8], bounds: &Bounds) -> Result<Opened, Error> {
+    let mut table = Table::default();
+    let root = document(input, bounds, None, &mut table)?;
+    Ok(Opened {
+        root,
+        namespaces: table.namespaces,
+    })
 }
 
 /// The root element of `input`, as [`read`] reads it, where the document
-/// may declare that its type is `root` with no internal subset --
+/// may declare that its type is `root` --
 /// `<!DOCTYPE policyconfig PUBLIC "..." "...">`, or with no external
-/// identifier either -- or declare none: the
-/// external DTD is never fetched, and a declaration with an internal
-/// subset is refused as [`read`] refuses every one. A document that
-/// declares its type has a root element of that name.
+/// identifier either, and with an internal subset only where it declares
+/// element types and attribute lists and holds comments between them,
+/// nothing else -- or declare none: the external DTD is never fetched, an
+/// internal subset that declares an entity, a notation or anything but
+/// those two is refused as [`read`] refuses every declaration, and the
+/// defaults an attribute-list declaration gives are not applied, so that
+/// the caller states its own. A document that declares its type has a
+/// root element of that name.
 ///
 /// # Errors
 ///
@@ -445,16 +545,17 @@ pub fn read_declared<S: Spaces>(
     bounds: &Bounds,
     root: &str,
 ) -> Result<Element<S>, Error> {
-    document(input, bounds, Some(root))
+    document(input, bounds, Some(root), &mut Closed(PhantomData))
 }
 
 /// [`read`] where `taken` is none, [`read_declared`] of `taken` where it
-/// is one.
-fn document<S: Spaces>(
+/// is one, each name resolved by `naming`.
+fn document<R: Resolver>(
     input: &[u8],
     bounds: &Bounds,
     taken: Option<&str>,
-) -> Result<Element<S>, Error> {
+    naming: &mut R,
+) -> Result<Element<R::Space>, Error> {
     if input.len() > bounds.bytes {
         // Refused before a byte is looked at: its start is its place.
         return Err(Error {
@@ -496,8 +597,14 @@ fn document<S: Spaces>(
         let refused = |why| places.refused(before, why);
         match construct {
             Token::Start { name, empty } => {
-                tree.opened(name, tokens.attributes(), places.at(before), bounds)
-                    .map_err(refused)?;
+                tree.opened(
+                    name,
+                    tokens.attributes(),
+                    places.at(before),
+                    bounds,
+                    naming,
+                )
+                .map_err(refused)?;
                 if empty {
                     tree.closed();
                 }
@@ -564,11 +671,118 @@ fn document<S: Spaces>(
 
 #[cfg(test)]
 mod tests {
-    use super::abridged;
+    use super::{abridged, read_open};
+    use crate::{Bounds, Invalid, Opened};
+
+    /// Bounds no document of these tests comes near.
+    const OPEN: Bounds = Bounds {
+        bytes: 1024,
+        depth: 8,
+        elements: 16,
+        attributes: 8,
+        declarations: 8,
+        text: 64,
+    };
+
+    /// `text` read with its namespaces open.
+    fn opened(text: &str) -> Opened {
+        read_open(text.as_bytes(), &OPEN)
+            .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
+    }
 
     #[test]
     fn a_name_is_abridged_to_its_first_characters() {
         assert_eq!(abridged("short"), "short");
         assert_eq!(abridged(&"\u{fc}".repeat(100)).chars().count(), 64);
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// A namespace no caller names is kept with its URI and the first
+    /// prefix the document bound to it (Namespaces in XML, sections 3 and
+    /// 6), the element's and the attribute's alike.
+    #[test]
+    fn an_unknown_namespace_is_kept_with_its_uri_and_first_prefix() {
+        let read =
+            opened("<u:a xmlns:u=\"urn:unknown\" xmlns:v=\"urn:other\" v:b=\"1\"><u:c/></u:a>");
+        let root = read.root();
+        assert_eq!(read.uri(root.space), Some("urn:unknown"));
+        assert_eq!(read.prefix(root.space), Some("u"));
+        let attribute = &root.attributes[0];
+        assert_eq!(
+            (read.uri(attribute.space), read.prefix(attribute.space)),
+            (Some("urn:other"), Some("v"))
+        );
+        assert!(root.children[0].is(root.space, "c"));
+        assert_eq!(read.namespace("urn:other"), Some(attribute.space));
+        assert_eq!(read.namespace("urn:absent"), None);
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// One URI is one namespace whatever prefixes bind it (Namespaces in
+    /// XML, section 2.3: names are compared by their URIs); its prefix is
+    /// the first bound to it, a default declaration binding none.
+    #[test]
+    fn one_uri_under_two_prefixes_is_one_namespace() {
+        let read =
+            opened("<a xmlns=\"urn:d\"><p:b xmlns:p=\"urn:d\"><q:c xmlns:q=\"urn:d\"/></p:b></a>");
+        let root = read.root();
+        let inner = &root.children[0];
+        assert_eq!(inner.space, root.space);
+        assert_eq!(inner.children[0].space, root.space);
+        assert_eq!(read.uri(root.space), Some("urn:d"));
+        assert_eq!(read.prefix(root.space), Some("p"));
+        let unprefixed = opened("<a xmlns=\"urn:d\"/>");
+        assert_eq!(unprefixed.prefix(unprefixed.root().space), None);
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// A name in no namespace has no URI and no prefix, an element's and
+    /// an attribute's alike, and a default namespace taken away by
+    /// `xmlns=""` leaves its elements in none.
+    #[test]
+    fn a_name_in_no_namespace_has_no_uri_and_no_prefix() {
+        let read = opened("<a b=\"1\"><c xmlns=\"\"/></a>");
+        let root = read.root();
+        assert_eq!(
+            (read.uri(root.space), read.prefix(root.space)),
+            (None, None)
+        );
+        assert_eq!(root.attributes[0].space, root.space);
+        let taken = opened("<a xmlns=\"urn:d\"><c xmlns=\"\"/></a>");
+        let child = &taken.root().children[0];
+        assert_eq!(taken.uri(child.space), None);
+        assert_ne!(child.space, taken.root().space);
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// The prefix `xml` is bound to XML's namespace without a declaration
+    /// (Namespaces in XML, section 3), so `xml:lang` resolves.
+    #[test]
+    fn the_xml_prefix_resolves_without_a_declaration() {
+        let read = opened("<a xml:lang=\"de\"/>");
+        let attribute = &read.root().attributes[0];
+        assert_eq!(
+            (
+                read.uri(attribute.space),
+                read.prefix(attribute.space),
+                attribute.name.as_str(),
+                attribute.value.as_str()
+            ),
+            (
+                Some("http://www.w3.org/XML/1998/namespace"),
+                Some("xml"),
+                "lang",
+                "de"
+            )
+        );
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// A document read open is refused as a closed one is: a prefix no
+    /// declaration binds.
+    #[test]
+    fn a_document_read_open_is_refused_as_a_closed_one_is() {
+        let error = read_open(b"<a><p:b/></a>", &OPEN).expect_err("refused");
+        assert!(matches!(error.why, Invalid::Unbound(ref prefix) if prefix == "p"));
     }
 }

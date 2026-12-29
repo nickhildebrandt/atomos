@@ -99,6 +99,55 @@ impl ShellRole {
     pub fn from_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|role| role.word() == word)
     }
+
+    /// Whether the role is one of the trusted path's: what its surfaces
+    /// show is the system speaking to the person alone -- the lock screen,
+    /// the login screen, and the protected dialog's question and badge
+    /// (decision 0297) -- so that a window of theirs told it is suspended
+    /// is shown again only as it draws anew (the compositor's
+    /// `ShownAgain`); each is left out of every capture too
+    /// ([`ShellRole::is_left_out_of_captures`]). The one list of trusted
+    /// roles: every reader asks it here, and every role answers it in this
+    /// match, which names each.
+    #[must_use]
+    pub const fn is_trusted(self) -> bool {
+        match self {
+            Self::Lock | Self::Greeter | Self::Prompt => true,
+            Self::Panel
+            | Self::Overview
+            | Self::Switcher
+            | Self::CloseDialog
+            | Self::ClipboardHistory
+            | Self::Notifications
+            | Self::Launcher
+            | Self::InputMethod => false,
+        }
+    }
+
+    /// Whether every capture leaves the role's surfaces out: what they
+    /// show is the person's alone to see -- the trusted path's, the lock
+    /// screen, the login screen and the protected dialog's question and
+    /// badge (decision 0297), and the clipboard history, which shows what
+    /// was copied (the coordinator's ruling of 2026-12-27) -- so that no
+    /// screen sharing, screenshot or recording holds a pixel of them and no
+    /// capture chooser offers them as a source (roadmap M22.83, rulebook
+    /// R22.37). The history is no trusted role: it takes no part of the
+    /// trusted path's showing again ([`ShellRole::is_trusted`]). The one
+    /// list of what captures leave out by role: every reader asks it here,
+    /// and every role answers it in this match, which names each.
+    #[must_use]
+    pub const fn is_left_out_of_captures(self) -> bool {
+        match self {
+            Self::Lock | Self::Greeter | Self::Prompt | Self::ClipboardHistory => true,
+            Self::Panel
+            | Self::Overview
+            | Self::Switcher
+            | Self::CloseDialog
+            | Self::Notifications
+            | Self::Launcher
+            | Self::InputMethod => false,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -116,6 +165,42 @@ mod tests {
         assert_eq!(distinct.len(), ShellRole::ALL.len());
         let words: BTreeSet<_> = ShellRole::ALL.into_iter().map(ShellRole::word).collect();
         assert_eq!(words.len(), ShellRole::ALL.len(), "no word names two roles");
+    }
+
+    /// Verifies: R22.37. Technique: decision table over every role.
+    /// Oracle: specification.
+    ///
+    /// Roadmap M22.83, decision 0297 and the coordinator's ruling of
+    /// 2026-12-27: the lock screen, the login screen and the protected
+    /// dialog are the trusted roles, and no other role is; captures leave
+    /// out those three and the clipboard history, and no other role.
+    #[test]
+    fn each_role_is_trusted_and_left_out_of_captures_as_its_row_says() {
+        // (role, trusted, left out of captures): a row for every role, in
+        // the enumeration's order, so that a role added is a row added.
+        let table = [
+            (ShellRole::Panel, false, false),
+            (ShellRole::Overview, false, false),
+            (ShellRole::Switcher, false, false),
+            (ShellRole::CloseDialog, false, false),
+            (ShellRole::ClipboardHistory, false, true),
+            (ShellRole::Notifications, false, false),
+            (ShellRole::Lock, true, true),
+            (ShellRole::Greeter, true, true),
+            (ShellRole::Launcher, false, false),
+            (ShellRole::InputMethod, false, false),
+            (ShellRole::Prompt, true, true),
+        ];
+        let roles: Vec<ShellRole> = table.iter().map(|&(role, _, _)| role).collect();
+        assert_eq!(roles, ShellRole::ALL);
+        for (role, trusted, left_out) in table {
+            assert_eq!(role.is_trusted(), trusted, "{role:?} trusted");
+            assert_eq!(
+                role.is_left_out_of_captures(),
+                left_out,
+                "{role:?} left out"
+            );
+        }
     }
 
     #[test]

@@ -15,6 +15,7 @@ use atomos_calculator::preferences::without_access_key;
 use atomos_calculator::settings::{self, NumberFormat, View, keys as setting};
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::{conformance, layout, picture, translations};
+use atomos_layout::MINIMUM_SIZE;
 
 use super::{descendants, drained, golden, on, registered, said, window};
 
@@ -27,15 +28,19 @@ pub(crate) fn narrowest() {
         let word = view.word();
         assert_eq!(
             (window.width_request(), window.height_request()),
-            (360, 294),
+            (MINIMUM_SIZE.width, MINIMUM_SIZE.height),
             "{word}"
         );
         assert_eq!(
-            layout::fits(&window, 360, 294),
+            layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
             Vec::<String>::new(),
             "{word}"
         );
-        assert_eq!((window.width(), window.height()), (360, 294), "{word}");
+        assert_eq!(
+            (window.width(), window.height()),
+            (MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+            "{word}"
+        );
         if let Some(panel) = on(&window).visible_panel() {
             let layout = descendants(&panel)
                 .into_iter()
@@ -94,7 +99,7 @@ pub(crate) fn two_columns() {
 /// The Calculator keeps every rule the test kit checks, in the basic view
 /// it opens in: its key table lists every common key with the kit's key,
 /// Preferences' among them, and F10; its templates break only at the
-/// kit's widths; F1 opens a page the manual has. One departure, of the
+/// desktop's widths; F1 opens a page the manual has. One departure, of the
 /// tests' own making: the application of the window tests runs apart
 /// (`application::prepared`); the program, the one instance a launcher
 /// reaches on the bus, answers a launcher as every app does

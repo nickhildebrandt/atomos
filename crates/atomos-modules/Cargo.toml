@@ -93,6 +93,13 @@ required-features = ["network"]
 # The lines of an image's /etc/passwd and /etc/group, read by the one
 # reader of them (decision 0290).
 atomos-accounts = { workspace = true }
+# An app's ID and its unit's name by systemd's convention, which an app's
+# unit, its bus name and its profile are written by (decision 0239).
+atomos-app-id = { workspace = true }
+# Each app's profile (Q-591), written with its unit from the app's one
+# description, by the one format the sandbox, the bus's launcher and the
+# firewall read.
+atomos-app-profile = { workspace = true }
 # The two tars of a package atomos builds itself, written as ustar
 # (decision 0056) by atomos's own writer (decision 0135).
 atomos-archive = { workspace = true }
@@ -106,6 +113,10 @@ atomos-archive-decoder = { workspace = true }
 # step lays from (roadmap M24.15); and a laid environment's tars read back
 # by its tests.
 atomos-archive-read = { workspace = true }
+# The switch an app's unit starts it with, declared once by the one reader
+# of command lines beside the help and the version, which every app's tree
+# takes (decision 0239).
+atomos-arguments = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which the snapshots' program names them by (Q-454).
 atomos-backup-moment = { workspace = true }
@@ -219,8 +230,9 @@ atomos-objects = { workspace = true }
 # The slice of a person's session and the name of a part's unit, written
 # by the one function the compositor grants a shell's role by (decision
 # D-20261223-0720-3).
-# An app's unit's name, written by the one function every service that
-# tells an app by its unit reads it back with (decisions 0227 and 0239).
+# And the placement of a process in the apps' slice, which the image's
+# test reads each app's unit back by, as every service that tells an app
+# by its unit reads it (decision 0227).
 atomos-peer = { workspace = true }
 # How the machine finds a pool's member by its partition's name, held to
 # the image crate's and the configuration's names for it.

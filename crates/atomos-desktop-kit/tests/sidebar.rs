@@ -8,6 +8,8 @@
 
 #[path = "common/app.rs"]
 mod app;
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/pictures.rs"]
 mod pictures;
 
@@ -24,6 +26,7 @@ use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
+use atomos_layout::MINIMUM_SIZE;
 use gtk::gdk;
 
 use app::{in_window, unwarned};
@@ -52,6 +55,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 fn main() -> ExitCode {
@@ -1415,7 +1419,7 @@ fn tree_and_names() {
         gtk::AccessibleRelation::DescribedBy
     ));
     window.destroy();
-    let (window, sidebar) = split(true, 360, 294);
+    let (window, sidebar) = split(true, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     assert_eq!(sidebar.mode(), SidebarMode::Page);
     let tree = accessibility::tree(&window);
     accessibility::compare(&tree, &golden("sidebar-page", "tree.txt"))
@@ -1433,9 +1437,12 @@ fn beside_content() {
 }
 
 fn smallest_page() {
-    let (window, sidebar) = split(true, 360, 294);
+    let (window, sidebar) = split(true, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     assert_eq!(sidebar.mode(), SidebarMode::Page);
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     held_to(&window, "page", "window.png");
     window.destroy();
     unwarned();
@@ -1446,7 +1453,7 @@ fn both_drawn(name: &str) {
     let (window, _sidebar) = split(false, 1024, 600);
     held_to(&window, "split", name);
     window.destroy();
-    let (window, _sidebar) = split(true, 360, 294);
+    let (window, _sidebar) = split(true, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     held_to(&window, "page", name);
     window.destroy();
 }

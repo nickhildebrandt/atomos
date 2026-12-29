@@ -127,6 +127,15 @@ msgstr "Сведения об оборудовании и версиях ПО"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "устройство;система;информация;хост;память;процессор;версия;по умолчанию;приложение;предпочтительный;cd;dvd;usb;аудио;видео;диск;съёмный;носитель;автозапуск;winver;"
 
+msgid "Appearance"
+msgstr "Внешний вид"
+
+msgid "Change your background image or the UI colors"
+msgstr "Изменить фоновое изображение или цвета пользовательского интерфейса"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Фон;Обои;Экран;Рабочий;Стиль;Светлый;Темный;Внешний вид;"
+
 msgid "Battery Level"
 msgstr "Уровень заряда батареи"
 
@@ -451,6 +460,40 @@ msgstr "Отключено"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Не настроено"
+
+msgid "Style"
+msgstr "Стиль"
+
+msgid "_Default"
+msgstr "_По умолчанию"
+
+msgid "Da_rk"
+msgstr "_Темный"
+
+msgid "Background"
+msgstr "Фон"
+
+msgid "_Add Picture…"
+msgstr "_Добавить изображение…"
+
+msgid "Select Picture"
+msgstr "Выбрать изображение"
+
+msgid "Remove Background"
+msgstr "Удалить фон"
+
+msgid "Background removed"
+msgstr "Фон удален"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d фон удален"
+msgstr[1] "%d фона удалено"
+msgstr[2] "%d фонов удалено"
+
+msgid "_Undo"
+msgstr "_Отменить"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

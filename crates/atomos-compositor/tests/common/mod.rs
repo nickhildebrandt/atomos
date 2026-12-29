@@ -20,6 +20,7 @@ pub(crate) mod keyboard;
 pub(crate) mod lock;
 pub(crate) mod logind;
 pub(crate) mod manager;
+pub(crate) mod motion;
 pub(crate) mod program;
 pub(crate) mod record;
 pub(crate) mod returns;

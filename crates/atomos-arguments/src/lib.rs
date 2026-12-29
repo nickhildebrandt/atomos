@@ -22,6 +22,10 @@
 //! - What is written from the same tree: the help ([`help`]), the
 //!   completion's answers and the five shells' scripts ([`answer`],
 //!   [`script`]), and the surface ([`surface`]).
+//! - What a program does with its command line before its work,
+//!   [`invoked`]: the help and the version answered on standard output, a
+//!   refusal said on standard error with the usage status, the rest handed
+//!   on to run.
 //!
 //! The words a program reads are bytes, as `argv` is: every word is an
 //! [`OsString`](std::ffi::OsString), and what is said of one is the bytes
@@ -32,6 +36,7 @@
 mod completion;
 mod grammar;
 mod help;
+mod invocation;
 mod reader;
 mod scan;
 mod surface;
@@ -43,8 +48,10 @@ pub use grammar::{
     Relation, Repeat, Scope, Value, faults,
 };
 pub use help::help;
+pub use invocation::{FAILURE, SUCCESS, USAGE, invocation, invoked};
 pub use reader::{
-    Asked, Environment, Error, Given, HELP, Invocation, Refusal, Source, VERSION, Why, quoted, read,
+    APP_SERVICE, APP_SERVICE_NAME, Asked, Environment, Error, Given, HELP, Invocation, Refusal,
+    Source, VERSION, Why, quoted, read,
 };
 pub use scan::{Item, Letter, Named, Order, Refused, Scanner, Switch, Takes, scan};
 pub use surface::surface;

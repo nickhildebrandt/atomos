@@ -129,6 +129,15 @@ msgstr "Aparatinės įrangos informacija bei programinės įrangos versijos"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "įrenginys;sistema;informacija;pavadinimas;atmintis;procesorius;versija;numatyta;programa;pageidaujama;cd;dvd;usb;audio;video;diskas;išimama;laikmena;automatinis;paleidimas;winver;"
 
+msgid "Appearance"
+msgstr "Išvaizda"
+
+msgid "Change your background image or the UI colors"
+msgstr "Pakeiskite fono paveikslėlį arba sąsajos spalvas"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Fonas;Ekranas;Darbastalis;Darbalaukis;Stilius;Šviesus;Tamsus;Išvaizda;"
+
 msgid "Battery Level"
 msgstr "Baterijos lygis"
 
@@ -453,6 +462,40 @@ msgstr "Atsijungta"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Nenustatytas"
+
+msgid "Style"
+msgstr "Stilius"
+
+msgid "_Default"
+msgstr "_Numatyta"
+
+msgid "Da_rk"
+msgstr "_Tamsi"
+
+msgid "Background"
+msgstr "Fonas"
+
+msgid "_Add Picture…"
+msgstr "Pri_dėti paveikslėlį…"
+
+msgid "Select Picture"
+msgstr "Pasirinkite paveikslėlį"
+
+msgid "Remove Background"
+msgstr "Pašalinti foną"
+
+msgid "Background removed"
+msgstr "Fonas pašalintas"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d fonas pašalintas"
+msgstr[1] "%d fonai pašalinti"
+msgstr[2] "%d fonų pašalinta"
+
+msgid "_Undo"
+msgstr "Atša_ukti"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

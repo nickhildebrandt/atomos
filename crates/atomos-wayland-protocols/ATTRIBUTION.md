@@ -12,7 +12,8 @@ wayland-scanner 0.31.11 (see that crate's ATTRIBUTION.md); each generated
 file carries the protocols' documentation as their XML writes it. The XML
 is upstream's, byte for byte as each release pinned in
 `protocols/pins.yaml` publishes it, and keeps its own notices -- but for
-atomos's own `atomos-desktop-shell-v1.xml` and `atomos-clipboard-history-v1.xml`.
+atomos's own `atomos-desktop-shell-v1.xml`,
+`atomos-clipboard-history-v1.xml` and `atomos-keys-v1.xml`.
 
 ## wayland-scanner
 
@@ -98,6 +99,10 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
 - `protocols/xdg-session-management-v1.xml`, from wayland-protocols:
   Copyright 2018 Mike Blumenkrantz, 2018 Samsung Electronics Co., Ltd,
   2018 Red Hat Inc.
+- `protocols/single-pixel-buffer-v1.xml`, from wayland-protocols:
+  Copyright © 2022 Simon Ser.
+- `protocols/alpha-modifier-v1.xml`, from wayland-protocols: Copyright ©
+  2024 Xaver Hugl.
 
 The input method's two protocols come from wlroots, whose `protocol/`
 directory carries them and no release of wayland or wayland-protocols
