@@ -11,69 +11,71 @@
 
 use std::fmt::Write as _;
 
+use atomos_test_record::qemu::timeline::{SHORTEST, UNSAID_SPREAD};
+
 use super::parts::{Part, Parts, Ran, Waited};
 
 /// The least a named part must grow or shrink by to be slower or quicker: a
 /// tenth of a second, the resolution a history keeps a time in.
-pub const NOTICED: f64 = 0.1;
+pub(crate) const NOTICED: f64 = 0.1;
 
 /// A part of both records and its seconds in each: the landed run's, this
 /// run's.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Both {
+pub(crate) struct Both {
     /// What it was.
-    pub name: String,
+    pub(crate) name: String,
     /// Its seconds in the landed run.
-    pub landed: f64,
+    pub(crate) landed: f64,
     /// Its seconds in this run.
-    pub now: f64,
+    pub(crate) now: f64,
 }
 
 /// What a test's time differs by from the landed run's, and where it went.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Split {
+pub(crate) struct Split {
     /// The test's seconds in the landed run.
-    pub landed: f64,
+    pub(crate) landed: f64,
     /// Its seconds in this run.
-    pub now: f64,
+    pub(crate) now: f64,
     /// The named parts only this run has, each and its seconds, the
     /// largest first.
-    pub new: Vec<(String, f64)>,
+    pub(crate) new: Vec<(String, f64)>,
     /// The named parts of both that grew beyond their noise, the most grown
     /// first.
-    pub slower: Vec<Both>,
+    pub(crate) slower: Vec<Both>,
     /// The named parts of both that shrank beyond their noise, the most
     /// shrunk first.
-    pub quicker: Vec<Both>,
+    pub(crate) quicker: Vec<Both>,
     /// The named parts only the landed run has, the largest first.
-    pub gone: Vec<(String, f64)>,
+    pub(crate) gone: Vec<(String, f64)>,
     /// What the rests differ by, and the named parts within their noise.
-    pub unexplained: f64,
+    pub(crate) unexplained: f64,
     /// Where the landed run ran, and its load.
-    pub landed_ran: Ran,
+    pub(crate) landed_ran: Ran,
     /// Where this run ran, and its load.
-    pub now_ran: Ran,
+    pub(crate) now_ran: Ran,
     /// What of either record could not be read.
-    pub unread: Vec<String>,
+    pub(crate) unread: Vec<String>,
 }
 
 impl Split {
     /// What its parts that are new add up to.
     #[must_use]
-    pub fn new_seconds(&self) -> f64 {
+    pub(crate) fn new_seconds(&self) -> f64 {
         self.new.iter().map(|(_, seconds)| seconds).sum()
     }
 
     /// What its slower parts grew by together.
     #[must_use]
-    pub fn slower_seconds(&self) -> f64 {
+    pub(crate) fn slower_seconds(&self) -> f64 {
         self.slower.iter().map(|both| both.now - both.landed).sum()
     }
 
     /// What its quicker parts shrank by together, and its gone parts took:
     /// what this run was spared.
     #[must_use]
-    pub fn spared_seconds(&self) -> f64 {
+    pub(crate) fn spared_seconds(&self) -> f64 {
         self.quicker
             .iter()
             .map(|both| both.landed - both.now)
@@ -85,7 +87,7 @@ impl Split {
     /// of what could not be read, where anything could not, with how many
     /// more.
     #[must_use]
-    pub fn summary(&self) -> String {
+    pub(crate) fn summary(&self) -> String {
         let mut summary = format!(
             "{:.1} s landed, {:.1} s now, {:+.1} s: new {:+.1} s, slower {:+.1} s, quicker or \
              gone {:+.1} s, unexplained {:+.1} s",
@@ -110,7 +112,7 @@ impl Split {
     /// one, where each run ran and the load it met, and what could not be
     /// read.
     #[must_use]
-    pub fn said(&self) -> String {
+    pub(crate) fn said(&self) -> String {
         let mut said = self.summary();
         let mut kind = |title: &str, lines: Vec<String>| {
             if lines.is_empty() {
@@ -166,7 +168,7 @@ fn ran_said(ran: &Ran, took: f64) -> String {
     });
     // A test whole of no time is taken as the judge takes a time of
     // nought.
-    let took = took.max(crate::judge::SHORTEST);
+    let took = took.max(SHORTEST);
     let share = |waited: Option<f64>| {
         waited.map_or_else(
             || "unread".to_owned(),
@@ -196,8 +198,8 @@ fn ran_said(ran: &Ran, took: f64) -> String {
 /// by [`NOTICED`] at least, and by more than the judge's spread where a
 /// machine has said none, in the logarithm.
 fn beyond(landed: f64, now: f64) -> Option<bool> {
-    let spread = crate::judge::UNSAID_SPREAD;
-    let logarithm = |seconds: f64| seconds.max(crate::judge::SHORTEST).ln();
+    let spread = UNSAID_SPREAD;
+    let logarithm = |seconds: f64| seconds.max(SHORTEST).ln();
     let away = logarithm(now) - logarithm(landed);
     if now - landed >= NOTICED && away > spread {
         Some(true)
@@ -211,7 +213,7 @@ fn beyond(landed: f64, now: f64) -> Option<bool> {
 /// The split of `now`, a test's record in this run, against `landed`, its
 /// record in the landed run.
 #[must_use]
-pub fn split(landed: &Parts, now: &Parts) -> Split {
+pub(crate) fn split(landed: &Parts, now: &Parts) -> Split {
     let mut split = Split {
         landed: landed.took,
         now: now.took,

@@ -125,11 +125,11 @@ atomos-instance-channel = { path = "../crates/atomos-instance-channel" }
 # its lane read (`read_release_statements`, decision 0115), what the
 # deps stage reads, the release set's table among it (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
-# (`read_mutation_results`, `read_continuous_tables`), the bench's
-# timelines (`read_bench_timeline`) and the machine under test's
-# readings (`read_bench_readings`), a test job's log read for its
-# tests (`read_ci_test_log`, decision 0259 §9), and what the coverage
-# stage's settlement reads (`read_coverage`, measurement 0243).
+# (`read_mutation_results`, `read_continuous_tables`), the machine under
+# test's readings the bench takes (`read_bench_readings`), a test job's
+# log read for its tests (`read_ci_test_log`, decision 0259 §9), and what
+# the coverage stage's settlement reads (`read_coverage`, measurement
+# 0243).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
@@ -545,7 +545,9 @@ atomos-template = { path = "../crates/atomos-template" }
 # it, read alone (`read_hardware_record`); and the reports people's own
 # suites write -- JUnit's XML, CTRF and TAP -- as the test daemon reads
 # them for their cases (`read_junit_report`, `read_ctrf_report`,
-# `read_tap_report`, decision 0277 §5).
+# `read_tap_report`, decision 0277 §5); and a run's timeline, as the
+# bench, the time judge and a run's records' comparison read it
+# (`read_bench_timeline`).
 atomos-test-record = { path = "../crates/atomos-test-record" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), a

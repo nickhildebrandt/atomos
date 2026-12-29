@@ -16,7 +16,13 @@
 //! atomos-testkit's harness writes it, where the CI's driver names the
 //! directory of its run's records in [`RECORDS`], and the driver's time
 //! judge and effect stage read it: one definition for the writer and the
-//! readers, so that neither holds a copy of the other's names.
+//! readers, so that neither holds a copy of the other's names. Its
+//! timelines are read by one reader too ([`timeline`]), which the driver
+//! and the program that compares a run's records with the landed run's
+//! (`atomos-manual-build records`) both read them with, by the same bounds
+//! of a time.
+
+pub mod timeline;
 
 use std::path::{Path, PathBuf};
 
@@ -24,6 +30,11 @@ use std::path::{Path, PathBuf};
 /// where a test's evidence is kept as the run's: the one place the driver,
 /// its judge and the effect stage take it from.
 pub const RECORDS: &str = "ATOMOS_CI_RECORDS";
+
+/// What the CI's driver names the store of the landed run's records in
+/// (`cargo xtask records keep`), against which its time judge splits each
+/// test it calls slow, high or moved.
+pub const LANDED: &str = "ATOMOS_CI_LANDED_RECORDS";
 
 /// What names the directory a program keeps its machines' consoles in:
 /// `atomos test` copies there every console of its run, passed or failed
