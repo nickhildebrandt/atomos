@@ -49,8 +49,11 @@ pub const VERDICT: &str = "verdict.json";
 /// What the run reads of a judging: whether the stage's log found
 /// something, and the tests in quarantine the judging said, each a line
 /// ([`super::outcome`]); the tests whose failure fails the job, each
-/// by its names ([`super::Verdict::failed`]); and the failed tests that are
-/// the base's red, each a line ([`super::Verdict::foreign`]).
+/// by its names ([`super::Verdict::failed`]); the failed tests that are
+/// the base's red, each a line ([`super::Verdict::foreign`]); and the
+/// failures refused as none of the run's programs, each its line
+/// ([`super::Verdict::refused`]), why such a job is failed, never
+/// quarantined.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Judgement {
     /// Whether the stage's log found something.
@@ -70,6 +73,10 @@ pub struct Judgement {
     /// none of its tests ran, so none passed or failed
     /// ([`super::Verdict::not_started`]).
     pub not_started: Vec<Failed>,
+    /// The failures' lines, as the job's log says them, of the programs the
+    /// run did not start: a test's output, no test of the job's, and why a
+    /// job whose every failed test is in quarantine is not quarantined.
+    pub refused: Vec<String>,
 }
 
 /// A test whose failure fails its job, by its names alone: what a reader
@@ -269,6 +276,7 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
         failed: verdict.failed(),
         foreign: verdict.foreign.clone(),
         not_started: verdict.not_started.clone(),
+        refused: verdict.refused.clone(),
     })
     .map_err(std::io::Error::other)
     .and_then(|bytes| std::fs::write(path, bytes))
@@ -380,7 +388,8 @@ pub fn entries(
 }
 
 /// The lines the judging says of `verdict` in the job's log: what it
-/// judged, and the evidence of each red asked of the base, and why the
+/// judged, the failures it refused as no program's of the run, the
+/// evidence of each red asked of the base, and why the
 /// quarantine honoured no row, where a reason kept them all from it
 /// (`unhonoured`).
 fn said(verdict: &Verdict, unhonoured: Option<&str>) -> String {
@@ -424,6 +433,15 @@ fn said(verdict: &Verdict, unhonoured: Option<&str>) -> String {
             "; the quarantine honoured no row, each failure judged strictly: {why}"
         ))
     )];
+    if !verdict.refused.is_empty() {
+        lines.push(format!(
+            "{} failure(s) refused, of programs the run did not start -- a test's output, none \
+             of the job's tests, and failures no row of the quarantine accounts for: the job \
+             stays failed by its own status, never quarantined beside them: {}",
+            verdict.refused.len(),
+            verdict.refused.join("; ")
+        ));
+    }
     if !asked.is_empty() {
         lines.push(format!(
             "{} red(s) asked of the base in {based:.1} s, {} of them the base's",
@@ -788,6 +806,7 @@ echo 'test closes ... ok'
                     found: true,
                     foreign: Vec::new(),
                     not_started: Vec::new(),
+                    refused: Vec::new(),
                 },
                 None
             ),
@@ -805,6 +824,7 @@ echo 'test closes ... ok'
                     found: false,
                     foreign: Vec::new(),
                     not_started: Vec::new(),
+                    refused: Vec::new(),
                 },
                 None
             ),
@@ -835,6 +855,7 @@ echo 'test closes ... ok'
                 }],
                 foreign: Vec::new(),
                 not_started: Vec::new(),
+                refused: Vec::new(),
             })
         );
     }
@@ -849,13 +870,15 @@ printf '%s\n' "test closes ... FAILED" "---- closes stdout ----" \
 exit 101
 "#;
 
-    /// Verifies: REQ-CI-653. Technique: scenario through the task -- a
-    /// stage's log of one test that passed, one ignored, one that failed,
-    /// and a failure printed by a test's own child beside them, of a name
-    /// the program does not list. Oracle: the test harness's own list --
-    /// the verdict file names the one failed test the program lists, by
-    /// its crate, program and name, and nothing of its record (its class,
-    /// signature or runs; archreview-r48 R48-6).
+    /// Verifies: REQ-CI-653, REQ-CI-602. Technique: scenario through the
+    /// task -- a stage's log of one test that passed, one ignored, one that
+    /// failed, and beside them a failure printed by a test's own child, of
+    /// a name the program does not list, and a failure of a program the run
+    /// did not start. Oracle: the test harness's own list and the run's
+    /// record of its programs -- the verdict file names the one failed test
+    /// the program lists, by its crate, program and name, and nothing of
+    /// its record (its class, signature or runs; archreview-r48 R48-6), and
+    /// the refused failure by its line.
     #[test]
     fn the_verdict_file_names_the_failed_tests_the_program_lists_and_no_other() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -867,7 +890,7 @@ exit 101
         std::fs::write(
             run.join("affected-legacy.log"),
             format!(
-                "     Running {program}\ntest opens ... ok\ntest waits ... ignored\ntest closes ... FAILED\ntest stand_in::refuses ... FAILED\n---- closes stdout ----\nthread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:\nassertion failed: 3 windows\nerror: test failed: {program} of atomos-files ended with status 101\n  FAIL  affected failed\n  1 finding(s) in stage affected\n",
+                "     Running {program}\ntest opens ... ok\ntest waits ... ignored\ntest closes ... FAILED\ntest stand_in::refuses ... FAILED\nerror: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101\n---- closes stdout ----\nthread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:\nassertion failed: 3 windows\nerror: test failed: {program} of atomos-files ended with status 101\n  FAIL  affected failed\n  1 finding(s) in stage affected\n",
                 program = program.display()
             ),
         )
@@ -887,7 +910,7 @@ exit 101
             .expect("written");
         assert_eq!(
             text,
-            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes"}],"foreign":[],"not_started":[]}"#
+            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes"}],"foreign":[],"not_started":[],"refused":["error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101"]}"#
         );
     }
 
@@ -928,6 +951,7 @@ exit 101
             found: true,
             foreign: Vec::new(),
             not_started: not_started.to_vec(),
+            refused: Vec::new(),
         };
         assert_eq!(
             super::said(&verdict, None),
@@ -967,6 +991,7 @@ exit 101
             found: true,
             foreign: vec!["atomos-files window closes: the base's".to_owned()],
             not_started: Vec::new(),
+            refused: Vec::new(),
         };
         assert_eq!(
             super::said(&verdict, None),
@@ -974,6 +999,28 @@ exit 101
              2 red(s) asked of the base in 4.0 s, 1 of them the base's\n\
              \x20 atomos-files window closes: the base's red: on the base it failed 5 of 5\n\
              \x20 atomos-files window opens: the change's red: on the base it failed 0 of 5"
+        );
+        // The failures refused as no program's of the run, said beside
+        // what was judged, before the reds asked of the base.
+        let refusing = Verdict {
+            refused: vec![
+                "error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101"
+                    .to_owned(),
+                "error: test failed: /tmp/.tmp02/window-01 of atomos-files ended with status 139"
+                    .to_owned(),
+            ],
+            ..verdict
+        };
+        assert_eq!(
+            super::said(&refusing, None)
+                .lines()
+                .nth(1)
+                .expect("the refused"),
+            "2 failure(s) refused, of programs the run did not start -- a test's output, none of \
+             the job's tests, and failures no row of the quarantine accounts for: the job stays \
+             failed by its own status, never quarantined beside them: error: test failed: \
+             /tmp/.tmp01/window-01 of atomos-files ended with status 101; error: test failed: \
+             /tmp/.tmp02/window-01 of atomos-files ended with status 139"
         );
     }
 

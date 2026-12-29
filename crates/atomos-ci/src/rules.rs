@@ -1978,6 +1978,7 @@ mod tests {
                 .collect(),
             foreign: Vec::new(),
             not_started: Vec::new(),
+            refused: Vec::new(),
         };
         std::fs::write(
             run.join("affected-legacy.verdict.json"),
