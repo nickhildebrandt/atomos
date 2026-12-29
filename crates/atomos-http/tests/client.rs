@@ -1858,7 +1858,9 @@ fn fed_whole(downloading: &mut Downloading, input: &[u8]) {
 // each framing's states. Oracle: RFC 9112 sections 6.2, 7.1 and 6.3 rule
 // 8 -- the least a content's rest can be: its length left, a chunk's data
 // and its line end and a last chunk and empty trailer section (7 bytes),
-// one byte of a line or of a close-delimited content.
+// one byte of a line or of a close-delimited content. What is left of a
+// content its length frames is said as well, and of no other (RFC 9112
+// section 6.3, rule 6): a client says by it how much of an answer it had.
 #[test]
 fn what_is_certain_to_come_of_a_content_is_known_at_every_step() {
     let (_, _, next) = final_answer(
@@ -1868,11 +1870,12 @@ fn what_is_certain_to_come_of_a_content_is_known_at_every_step() {
     );
     let mut length = its_content(next);
     assert_eq!((length.certain(), length.trailing()), (5, false));
+    assert_eq!(length.left(), Some(5));
     fed_whole(&mut length, b"ab");
-    assert_eq!(length.certain(), 3);
+    assert_eq!((length.certain(), length.left()), (3, Some(3)));
     fed_whole(&mut length, b"cde");
     assert!(length.ended());
-    assert_eq!(length.certain(), 0);
+    assert_eq!((length.certain(), length.left()), (0, None));
 
     let (_, _, next) = final_answer(
         asked_get()
@@ -1882,7 +1885,7 @@ fn what_is_certain_to_come_of_a_content_is_known_at_every_step() {
     let mut chunked = its_content(next);
     assert_eq!((chunked.certain(), chunked.trailing()), (1, false));
     fed_whole(&mut chunked, b"3\r\n");
-    assert_eq!(chunked.certain(), 3 + 7);
+    assert_eq!((chunked.certain(), chunked.left()), (3 + 7, None));
     fed_whole(&mut chunked, b"abc\r\n");
     assert_eq!((chunked.certain(), chunked.trailing()), (1, false));
     fed_whole(&mut chunked, b"0\r\n");
@@ -1899,4 +1902,5 @@ fn what_is_certain_to_come_of_a_content_is_known_at_every_step() {
     let mut closing = its_content(next);
     fed_whole(&mut closing, b"anything");
     assert_eq!((closing.certain(), closing.trailing()), (1, false));
+    assert_eq!(closing.left(), None);
 }

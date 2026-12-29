@@ -152,7 +152,7 @@ mod tests {
         let elsewhere = "https://127.0.0.1:1/stats/eurofxref/eurofxref-daily.xml";
         let unreached = Fetcher::new(atomos_https::Client::new(EXCHANGE_RATES), elsewhere).fetch();
         assert!(
-            matches!(unreached, Err(Error::Unasked(Failure::Unreached))),
+            matches!(unreached, Err(Error::Unasked(Failure::Unreached { .. }))),
             "{unreached:?}"
         );
         let plain = "http://127.0.0.1:1/stats/eurofxref/eurofxref-daily.xml";
@@ -162,7 +162,7 @@ mod tests {
         )
         .fetch();
         assert!(
-            matches!(insecure, Err(Error::Unasked(Failure::Insecure))),
+            matches!(insecure, Err(Error::Unasked(Failure::Insecure { .. }))),
             "{insecure:?}"
         );
     }

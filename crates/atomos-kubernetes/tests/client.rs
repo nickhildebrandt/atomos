@@ -318,8 +318,8 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
     // The client's own verdict on the server's chain, in OpenSSL's words:
     // no root it trusts issued it.
     let verdict = match &refused {
-        Error::Unanswered(atomos_http_agent::Failure::Connection(connection)) => {
-            Some(connection.to_string())
+        Error::Unanswered(atomos_http_agent::Failure::Connection { cause, .. }) => {
+            Some(cause.to_string())
         }
         _ => None,
     };

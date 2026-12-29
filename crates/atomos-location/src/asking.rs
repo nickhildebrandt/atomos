@@ -28,11 +28,10 @@ const ANSWER: atomos_http_agent::Bound =
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The service could not be asked: said without the address, which
-    /// carries the key (§6).
-    #[error("{host} could not be asked")]
+    /// carries the key (§6), the client's failure beneath naming the host
+    /// and port it concerns.
+    #[error("the location service could not be asked")]
     Unasked {
-        /// The service's host.
-        host: String,
         /// Why.
         #[source]
         why: atomos_http_agent::Failure,
@@ -45,11 +44,10 @@ pub enum Error {
         /// The status.
         status: u16,
     },
-    /// The answer could not be read whole.
-    #[error("{host}'s answer could not be read")]
+    /// The answer could not be read whole: the client's refusal beneath
+    /// naming the host and port it came from.
+    #[error("the location service's answer could not be read")]
     Unread {
-        /// The service's host.
-        host: String,
         /// Why.
         #[source]
         why: atomos_http_agent::Unread,
@@ -139,7 +137,7 @@ impl Asker {
             .header("User-Agent", crate::USER_AGENT)
             .header("Content-Type", "application/json")
             .send(body, ANSWER)
-            .map_err(|why| Error::Unasked { host: host(), why })?;
+            .map_err(|why| Error::Unasked { why })?;
         match answer.status() {
             200..=299 => {}
             // The Geolocation API answers "not found" with 404, and that is
@@ -152,9 +150,7 @@ impl Asker {
                 });
             }
         }
-        let body = answer
-            .read()
-            .map_err(|why| Error::Unread { host: host(), why })?;
+        let body = answer.read().map_err(|why| Error::Unread { why })?;
         lookup::read(&body).map_err(|why| Error::Answer { host: host(), why })
     }
 }
@@ -243,8 +239,8 @@ mod tests {
     /// §6: a service whose address is none a request is made to is said by
     /// its host, never with the key the address carries -- the HTTP
     /// library's own error would say the address whole (the oracle is the
-    /// key); the client refuses it before the library reads it, as a host
-    /// its policy does not reach.
+    /// key); the client refuses it as no address, before its host is held
+    /// to the policy, by why -- never by the address.
     #[test]
     fn a_service_that_cannot_be_asked_is_said_without_the_key() {
         let asker = Asker::new(client(), "nowhere", Some("secret-key"));
@@ -254,7 +250,8 @@ mod tests {
         let said = atomos_error::said(&refused);
         assert_eq!(
             said,
-            "nowhere could not be asked: the address names a host its program does not reach"
+            "the location service could not be asked: the address is none a request is made to: \
+             it is no absolute http or https address"
         );
         assert!(!said.contains("secret-key"), "{said}");
     }

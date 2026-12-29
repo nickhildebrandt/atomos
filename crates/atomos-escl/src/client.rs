@@ -457,7 +457,9 @@ fn named_host(base: &str, quirks: Quirks) -> Option<String> {
     if !quirks.port_in_host {
         return None;
     }
-    atomos_http_agent::Address::read(base).map(|address| address.authority())
+    atomos_http_agent::Address::read(base)
+        .ok()
+        .map(|address| address.authority())
 }
 
 /// `request`, naming `host` as its `Host` where one is given -- in place of

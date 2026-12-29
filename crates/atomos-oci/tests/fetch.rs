@@ -1113,10 +1113,13 @@ fn a_small_file_whose_host_stands_still_is_asked_again_and_said_with_what_came()
     let began = std::time::Instant::now();
     let failed = fetcher.bytes(&host.url("/always.csv.gz"), 64 << 20);
     let took = began.elapsed();
+    // The host and port the body came from, as the client names it.
+    let at = host.url("").trim_start_matches("http://").to_owned();
     assert!(
         matches!(&failed, Err(Error::Unfetched { why, .. })
-            if why.starts_with("stood still: nothing came for 300ms after 5000 bytes in ")
-                && why.ends_with(" bytes a second")),
+        if *why == format!(
+            "nothing of the answer of {at} came for 300 ms: 5000 bytes of 20000 came"
+        )),
         "{failed:?}"
     );
     assert!(took < settings.longest(64 << 20), "{took:?}");
@@ -1508,7 +1511,7 @@ fn a_steady_body_is_had_above_the_slowest_rate_and_said_below_it() {
         let slower = why.starts_with("slower than 10000 bytes a second: ")
             && why.contains(" of 4000 bytes came in ");
         assert!(
-            slower || (!crawl_kept && why.contains("stood still")),
+            slower || (!crawl_kept && why.starts_with("nothing of the answer of ")),
             "{why}"
         );
         if steady_kept && crawl_kept {
@@ -2054,10 +2057,18 @@ fn a_file_that_moved_is_followed_a_few_times_and_never_more() {
     );
     // A sixth is one too many, refused and not asked again.
     let cache = directory();
-    let six = wanted(&[chain("six", 6)], cache.path(), &content);
+    let first = chain("six", 6);
+    let six = wanted(std::slice::from_ref(&first), cache.path(), &content);
     let refused = fetcher.have(&six).expect_err("too many");
+    // The host and port the chain is served from, which redirected.
+    let at = first
+        .trim_start_matches("http://")
+        .split_once('/')
+        .map_or(first.as_str(), |(at, _)| at);
     assert!(
-        matches!(&refused, Error::Unfetched { why, .. } if why.contains("at most 5 redirects")),
+        matches!(&refused, Error::Unfetched { why, .. } if *why == format!(
+            "{at} redirected the request once more after 5 redirects, the most its program follows"
+        )),
         "{}",
         atomos_error::said(&refused)
     );

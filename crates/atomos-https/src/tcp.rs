@@ -104,8 +104,9 @@ pub(crate) fn watched(stream: &TcpStream, liveness: Liveness) -> Result<(), std:
 ///
 /// # Errors
 ///
-/// [`Failure::Connection`] holding the proxy's refusal ([`Untunnelled`]),
-/// or the connection's own failure or its time passed.
+/// [`Failure::Proxy`] holding the proxy's refusal ([`Untunnelled`]), or
+/// the connection's own failure or its time passed, of the proxy's host
+/// and port.
 pub(crate) fn tunnelled(
     stream: &mut dyn Stream,
     proxy: &crate::Proxy,
@@ -113,24 +114,30 @@ pub(crate) fn tunnelled(
     connecting: &Bounded,
 ) -> Result<(), Failure> {
     let refused = |untunnelled: Untunnelled| {
-        Failure::Connection(std::io::Error::new(
+        Failure::Proxy(std::io::Error::new(
             ErrorKind::ConnectionRefused,
             untunnelled,
         ))
     };
     let named = proxy.to_string();
+    // An IPv6 proxy's host is held in its brackets.
+    let (host, port) = proxy.address();
+    let at = format!("{host}:{port}");
     let answer =
-        atomos_http_agent::tunnelled(stream, target, |head| proxy.credited(head), connecting)
+        atomos_http_agent::tunnelled(stream, &at, target, |head| proxy.credited(head), connecting)
             .map_err(|failure| match failure {
-                Failure::Malformed(Failed::Head(why)) => refused(Untunnelled::Statusless {
+                Failure::Malformed {
+                    cause: Failed::Head(why),
+                    ..
+                } => refused(Untunnelled::Statusless {
                     proxy: named.clone(),
                     why,
                 }),
-                Failure::Malformed(why) => refused(Untunnelled::Unanswered {
+                Failure::Malformed { cause: why, .. } => refused(Untunnelled::Unanswered {
                     proxy: named.clone(),
                     why,
                 }),
-                Failure::Connection(error) if error.kind() == ErrorKind::UnexpectedEof => {
+                Failure::Connection { cause, .. } if cause.kind() == ErrorKind::UnexpectedEof => {
                     refused(Untunnelled::Closed {
                         proxy: named.clone(),
                     })
@@ -307,7 +314,7 @@ pub(crate) fn open(socket: &TcpStream) -> bool {
 mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::net::{SocketAddr, TcpListener, TcpStream};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use atomos_testkit::timeout::Timeout;
 
@@ -617,9 +624,11 @@ mod tests {
 
     /// The bound of a tunnel's step: the time to connect, from now.
     fn connecting() -> atomos_http_agent::Bounded {
-        let whole = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-        atomos_http_agent::Times::new(whole, atomos_http_agent::policy::Steps::NONE)
-            .of(atomos_http_agent::Step::Connect)
+        atomos_http_agent::Times::new(
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+            atomos_http_agent::policy::Steps::NONE,
+        )
+        .of(atomos_http_agent::Step::Connect)
     }
 
     /// What a tunnel through a proxy that answers `answer` came to, and

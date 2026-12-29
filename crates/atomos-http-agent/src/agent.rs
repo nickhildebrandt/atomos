@@ -28,7 +28,8 @@
 //! reference resolved against the address it answers, as RFC 3986 section
 //! 5.2 resolves one (decision 0405 point 7): absolute, a network path, an
 //! absolute or a relative path, a query alone; one that resolves to no
-//! HTTP address is a redirect not followed ([`Failure::Redirected`]).
+//! HTTP address is a redirect not followed ([`Failure::Unlocated`]), and
+//! so is one past the most its policy follows ([`Failure::Redirects`]).
 
 use std::io::{Read, Write as _};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -40,6 +41,7 @@ use atomos_secret::Buffer;
 
 use crate::body::{Body, Incoming};
 use crate::client::{Address, Reached};
+use crate::failure::{Given, Interval, Late};
 use crate::link::{Linked, Links};
 use crate::policy::{Idle as Kept, Policy, Scheme, Steps};
 use crate::{Answer, Bound, Failure, Incomplete, Step, USER_AGENT};
@@ -96,28 +98,37 @@ const KEPT_PER_HOST: usize = 3;
 const KEPT_IN_ALL: usize = 10;
 
 /// When the steps of one request end: the whole of it by its deadline,
-/// and each step by its own time where its policy or the request gives one.
+/// `within` from when it was made, and each step by its own time where its
+/// policy or the request gives one.
 #[derive(Debug, Clone, Copy)]
 pub struct Times {
     pub(crate) whole: Instant,
+    pub(crate) within: Duration,
     pub(crate) steps: Steps,
 }
 
-/// Where a wait ends, and what it is said as where it does: the step's
-/// time, the whole request's, or a peer that stood still too long.
+/// Where a wait ends, and what it is said as where it does: the step it
+/// ends, and the time that ends it -- the step's, the whole request's -- or
+/// a peer that stood still too long.
 #[derive(Debug, Clone, Copy)]
 pub struct Bounded {
     pub(crate) at: Instant,
     pub(crate) step: Step,
+    pub(crate) given: Given,
     pub(crate) still: Option<Duration>,
 }
 
 impl Times {
-    /// The times of a request: the whole of it by `whole`, and each step
-    /// by the time of its own `steps` gives it, where it gives one.
+    /// The times of a request made now: the whole of it within `within`,
+    /// and each step by the time of its own `steps` gives it, where it
+    /// gives one.
     #[must_use]
-    pub const fn new(whole: Instant, steps: Steps) -> Self {
-        Self { whole, steps }
+    pub fn new(within: Duration, steps: Steps) -> Self {
+        Self {
+            whole: after(within),
+            within,
+            steps,
+        }
     }
 
     /// The bound of `step`, begun now.
@@ -129,9 +140,29 @@ impl Times {
             Step::Send => self.steps.send,
             Step::SendBody => self.steps.send_body,
             Step::Answer => self.steps.answer,
-            Step::Body | Step::Whole => None,
+            Step::Body => None,
         };
-        Bounded::nearer(own.map(after), step, self.whole)
+        self.nearer(own, step)
+    }
+
+    /// The bound of an answer's body given `within` to arrive, begun now.
+    pub(crate) fn body(&self, within: Duration) -> Bounded {
+        self.nearer(Some(within), Step::Body)
+    }
+
+    /// `own` from now for `step`, or the whole request's deadline where
+    /// that is the nearer.
+    fn nearer(&self, own: Option<Duration>, step: Step) -> Bounded {
+        let (at, given) = match own.map(|own| (after(own), own)) {
+            Some((at, own)) if at < self.whole => (at, Given::Step(own)),
+            _ => (self.whole, Given::Request(self.within)),
+        };
+        Bounded {
+            at,
+            step,
+            given,
+            still: None,
+        }
     }
 }
 
@@ -142,28 +173,16 @@ impl Bounded {
         self.at
     }
 
-    /// The step it is said as where it ends: its own, or the whole
-    /// request's where that ends first.
+    /// The failure of `step` where it ends, of `at`: what the step concerns,
+    /// as [`Late::at`] says it.
     #[must_use]
-    pub const fn step(&self) -> Step {
-        self.step
-    }
-
-    /// `at` for `step`, or the whole request's deadline where that is the
-    /// nearer.
-    pub(crate) fn nearer(at: Option<Instant>, step: Step, whole: Instant) -> Self {
-        match at {
-            Some(at) if at < whole => Self {
-                at,
-                step,
-                still: None,
-            },
-            _ => Self {
-                at: whole,
-                step: Step::Whole,
-                still: None,
-            },
-        }
+    pub fn late(&self, at: &str) -> Failure {
+        Failure::Late(Late {
+            at: at.to_owned(),
+            step: self.step,
+            given: self.given,
+            came: None,
+        })
     }
 
     /// The same, a wait for input ended too where nothing comes for
@@ -181,18 +200,22 @@ impl Bounded {
         }
     }
 
-    /// What `error`, of a read or a write within this bound, is: the
-    /// bound's time passed -- the silence allowed, the step's, or the whole
-    /// request's -- or the connection's own failure.
+    /// What `error`, of a read or a write within this bound over a
+    /// connection to `at`, a host and port, is: the bound's time passed --
+    /// the silence allowed, the step's, or the whole request's -- or the
+    /// connection's own failure.
     #[must_use]
-    pub fn failed(&self, error: std::io::Error, stood: bool) -> Failure {
+    pub fn failed(&self, error: std::io::Error, stood: bool, at: &str) -> Failure {
         match (passed(&error), stood, self.still) {
-            (true, true, Some(after)) => Failure::Connection(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                StoodStill { after },
-            )),
-            (true, _, _) => Failure::Late(self.step),
-            (false, _, _) => Failure::Connection(error),
+            (true, true, Some(after)) => Failure::Connection {
+                at: at.to_owned(),
+                cause: std::io::Error::new(std::io::ErrorKind::TimedOut, StoodStill { after }),
+            },
+            (true, _, _) => self.late(at),
+            (false, _, _) => Failure::Connection {
+                at: at.to_owned(),
+                cause: error,
+            },
         }
     }
 }
@@ -202,7 +225,7 @@ impl Bounded {
 /// from the times a policy gives a request's steps, which bound a part of
 /// the conversation as a whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("nothing came for {after:?}")]
+#[error("nothing came for {}", Interval(*after))]
 pub struct StoodStill {
     /// How long nothing came.
     pub after: Duration,
@@ -379,11 +402,13 @@ impl Wire {
 /// host and port.
 pub(crate) type Key = (bool, String, u16);
 
-/// A connection: its wire, what it received that is not read yet, and how
-/// its end is judged.
+/// A connection: its wire, the host and port it reaches, what it received
+/// that is not read yet, and how its end is judged.
 #[derive(Debug)]
 pub struct Connection {
     pub(crate) wire: Wire,
+    /// The host and port it reaches, as its failures name them.
+    pub(crate) at: String,
     pub(crate) input: Vec<u8>,
     /// What its next read asks for ([`next_received`]).
     pub(crate) received: usize,
@@ -400,11 +425,20 @@ impl Connection {
     pub fn new(stream: Box<dyn Stream>, servers: Servers, address: &Address) -> Self {
         Self {
             wire: Wire::Stream(stream),
+            at: address.authority(),
             input: Vec::new(),
             received: RECEIVED,
             servers,
             key: Some(address.key()),
         }
+    }
+
+    /// The same connection, its failures naming `at`, the host and port
+    /// it was made to: a forward proxy's, where a request to its address
+    /// goes through one, which is the peer of all it sends and receives.
+    #[must_use]
+    pub fn through(self, at: String) -> Self {
+        Self { at, ..self }
     }
 
     /// Whether it was made to `address`'s scheme, host and port.
@@ -434,9 +468,12 @@ impl Connection {
         self.received = next_received(asked, came);
         received.map_err(|error| {
             if self.wire.secured() && cut(&error) {
-                Failure::Connection(std::io::Error::other(Incomplete(error)))
+                Failure::Connection {
+                    at: self.at.clone(),
+                    cause: std::io::Error::other(Incomplete(error)),
+                }
             } else {
-                bounded.failed(error, stood)
+                bounded.failed(error, stood, &self.at)
             }
         })
     }
@@ -446,7 +483,7 @@ impl Connection {
         self.wire.until(bounded.at);
         self.wire
             .send(bytes)
-            .map_err(|error| bounded.failed(error, false))
+            .map_err(|error| bounded.failed(error, false, &self.at))
     }
 }
 
@@ -560,7 +597,10 @@ impl Sending<'_> {
 /// fields and its body.
 pub(crate) struct Outgoing<'a> {
     pub(crate) method: &'static str,
-    pub(crate) address: String,
+    pub(crate) address: Address,
+    /// The address as its caller wrote it: the first of the answer's
+    /// [`Answer::redirects`].
+    pub(crate) asked: String,
     pub(crate) fields: Vec<(String, String)>,
     pub(crate) body: Sending<'a>,
 }
@@ -620,18 +660,19 @@ impl Agent {
     ) -> Result<Answer, Failure> {
         let Outgoing {
             mut method,
-            address: text,
+            mut address,
+            asked,
             mut fields,
             mut body,
         } = outgoing;
-        let mut address = Address::read(&text)
-            .ok_or(Failure::Other("the address is none a request is made to"))?;
         // The first address's host, once a redirect left it.
         let mut first: Option<String> = None;
-        let mut redirects = vec![text];
+        let mut redirects = vec![asked];
         loop {
             if self.https_only && address.scheme() == "http" {
-                return Err(Failure::Insecure);
+                return Err(Failure::Insecure {
+                    host: address.host().to_owned(),
+                });
             }
             if let Some(first) = &first
                 && !self.reached.holds(address.host())
@@ -654,9 +695,17 @@ impl Agent {
                 return Ok(Answer::new(response, incoming, redirects, bound));
             }
             if redirects.len() > self.redirects as usize {
-                return Err(Failure::Redirected);
+                return Err(Failure::Redirects {
+                    at: address.authority(),
+                    most: self.redirects,
+                });
             }
-            let next = address.resolve(location).ok_or(Failure::Redirected)?;
+            let next = address
+                .resolve(location)
+                .map_err(|cause| Failure::Unlocated {
+                    at: address.authority(),
+                    cause,
+                })?;
             drop(incoming);
             if !keeps && !matches!(method, "GET" | "HEAD") {
                 method = "GET";
@@ -713,7 +762,10 @@ impl Agent {
         let machine = |request: Request, body: &Sending<'_>| {
             Idle::new(LIMITS)
                 .request(request, body.framing())
-                .map_err(Failure::Unwritable)
+                .map_err(|cause| Failure::Unwritable {
+                    at: address.authority(),
+                    cause,
+                })
         };
         if let Some(kept) = self.pool.take(address) {
             let requesting = machine(request, body)?;
@@ -744,17 +796,22 @@ impl Agent {
     fn connect(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
         match &self.way {
             Way::Links(links) => {
+                let at = address.authority();
                 if address.scheme() != "http" || address.host() != crate::link::HOST {
-                    return Err(Failure::Connection(std::io::Error::new(
-                        std::io::ErrorKind::InvalidInput,
-                        "a link reaches its device's http://localhost alone",
-                    )));
+                    return Err(Failure::Connection {
+                        at,
+                        cause: std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "a link reaches its device's http://localhost alone",
+                        ),
+                    });
                 }
                 let bounded = times.of(Step::Connect);
                 let linked = Linked::taken(links, bounded.at)
-                    .map_err(|error| bounded.failed(error, false))?;
+                    .map_err(|error| bounded.failed(error, false, &at))?;
                 Ok(Connection {
                     wire: Wire::Linked(linked),
+                    at,
                     input: Vec::new(),
                     received: RECEIVED,
                     servers: Servers::Others,
@@ -796,14 +853,17 @@ impl Agent {
         let mut strays = 0;
         let (response, next) = loop {
             if linked {
-                strays = passed_over(&mut connection.input, strays)?;
+                strays = passed_over(&mut connection.input, strays, &connection.at)?;
             }
             let heard =
                 receiving
                     .read(&connection.input)
                     .map_err(|failed| match (forwarding, failed) {
                         (Some(proxy), atomos_http::client::Failed::Head(why)) => proxy.unheard(why),
-                        (_, failed) => Failure::Malformed(failed),
+                        (_, cause) => Failure::Malformed {
+                            at: connection.at.clone(),
+                            cause,
+                        },
                     })?;
             match heard {
                 Heard::Waiting {
@@ -822,10 +882,13 @@ impl Agent {
                     if came == 0 {
                         return Err(Unasked {
                             answered: !connection.input.is_empty() || strays > 0,
-                            failure: Failure::Connection(std::io::Error::new(
-                                std::io::ErrorKind::UnexpectedEof,
-                                "the server closed the connection before its answer",
-                            )),
+                            failure: Failure::Connection {
+                                at: connection.at.clone(),
+                                cause: std::io::Error::new(
+                                    std::io::ErrorKind::UnexpectedEof,
+                                    "the server closed the connection before its answer",
+                                ),
+                            },
                         });
                     }
                 }
@@ -838,7 +901,11 @@ impl Agent {
                     break (response, next);
                 }
                 Heard::Switched { .. } => {
-                    return Err(Failure::Malformed(atomos_http::client::Failed::Unoffered).into());
+                    return Err(Failure::Malformed {
+                        at: connection.at.clone(),
+                        cause: atomos_http::client::Failed::Unoffered,
+                    }
+                    .into());
                 }
             }
         };
@@ -855,17 +922,10 @@ impl Agent {
             Downloaded::Content(downloading) => Body::Coming(downloading),
             Downloaded::Done(done) => Body::Done(done),
         };
-        let reading = Bounded::nearer(Some(after(bound.within())), Step::Body, times.whole)
-            .standing(self.still());
+        let reading = times.body(bound.within()).standing(self.still());
         Ok((
             response,
-            Incoming::new(
-                connection,
-                body,
-                reading,
-                bound.within(),
-                Arc::clone(&self.pool),
-            ),
+            Incoming::new(connection, body, reading, Arc::clone(&self.pool)),
         ))
     }
 
@@ -903,7 +963,14 @@ impl Agent {
             (None, _) => connection.sent(&head, &sending).map_err(unanswered)?,
         }
         let uploading = times.of(Step::SendBody);
-        receiving(&mut |bytes| connection.sent(bytes, &uploading), sent, body).map_err(unanswered)
+        let at = connection.at.clone();
+        receiving(
+            &mut |bytes| connection.sent(bytes, &uploading),
+            sent,
+            body,
+            &at,
+        )
+        .map_err(unanswered)
     }
 
     /// The `Connection` field a device's links write, where they write
@@ -942,14 +1009,17 @@ fn written(
             .find(|(given, _)| given.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
     };
-    let line = RequestLine::new(method, address.target())
-        .map_err(|_| Failure::Other("the address is none a request is made to"))?;
+    let unwritable = |cause| Failure::Unwritable {
+        at: address.authority(),
+        cause,
+    };
+    let line = RequestLine::new(method, address.target()).map_err(unwritable)?;
     let host = given("Host").unwrap_or_else(|| address.host_field());
     let mut request = Request::new(line)
         .with("Host", host)
         .and_then(|request| request.with("User-Agent", given("User-Agent").unwrap_or(USER_AGENT)))
         .and_then(|request| request.with("Accept", given("Accept").unwrap_or("*/*")))
-        .map_err(Failure::Unwritable)?;
+        .map_err(unwritable)?;
     for (name, value) in fields {
         let own = ["Host", "User-Agent", "Accept"]
             .iter()
@@ -957,23 +1027,25 @@ fn written(
         if own || (linked && name.eq_ignore_ascii_case("Connection")) {
             continue;
         }
-        request = request.with(name, value).map_err(Failure::Unwritable)?;
+        request = request.with(name, value).map_err(unwritable)?;
     }
     Ok(request)
 }
 
-/// What follows a request's head sent: its body `body` sent by `writing`,
-/// where it has one -- at once where it expects `100-continue`, which no
-/// request of a client's asks for -- and then its answer.
+/// What follows a request's head sent to `at`, a host and port: its body
+/// `body` sent by `writing`, where it has one -- at once where it expects
+/// `100-continue`, which no request of a client's asks for -- and then its
+/// answer.
 fn receiving(
     writing: &mut dyn FnMut(&[u8]) -> Result<(), Failure>,
     sent: Sent,
     body: &mut Sending<'_>,
+    at: &str,
 ) -> Result<atomos_http::client::Receiving, Failure> {
     match sent {
         Sent::Receiving(receiving) => Ok(receiving),
-        Sent::Uploading(uploading) => uploaded(writing, uploading, body),
-        Sent::Awaiting(awaiting) => uploaded(writing, awaiting.proceed(), body),
+        Sent::Uploading(uploading) => uploaded(writing, uploading, body, at),
+        Sent::Awaiting(awaiting) => uploaded(writing, awaiting.proceed(), body, at),
     }
 }
 
@@ -992,36 +1064,41 @@ const TUNNEL: MessageLimits = MessageLimits {
 };
 
 /// The answer to a tunnel to `target`, a `host:port`, asked for over
-/// `stream` (RFC 9110 section 9.3.6) by `bounded`'s time: its `CONNECT`
-/// written by the client machine, `credited` adding a proxy's credentials
-/// to the head it wrote, and the proxy's answer read by the machine to its
-/// final head -- a byte at a time, so that nothing of what follows it is
-/// taken from the tunnel. The answer is the caller's to judge.
+/// `stream` to `at`, the proxy's host and port (RFC 9110 section 9.3.6), by
+/// `bounded`'s time: its `CONNECT` written by the client machine,
+/// `credited` adding a proxy's credentials to the head it wrote, and the
+/// proxy's answer read by the machine to its final head -- a byte at a
+/// time, so that nothing of what follows it is taken from the tunnel. The
+/// answer is the caller's to judge.
 ///
 /// # Errors
 ///
-/// [`Failure`]: a target no request line takes ([`Failure::Unwritable`],
-/// [`Failure::Other`]), the connection's failure or its time passed, an
-/// answer that is no HTTP/1.1 ([`Failure::Malformed`]), or the connection
-/// closed before it ([`std::io::ErrorKind::UnexpectedEof`]).
+/// [`Failure`]: a target no request line takes
+/// ([`Failure::Unwritable`]), the connection's failure or its time passed,
+/// an answer that is no HTTP/1.1 ([`Failure::Malformed`]), or the
+/// connection closed before it ([`std::io::ErrorKind::UnexpectedEof`]).
 pub fn tunnelled(
     stream: &mut dyn Stream,
+    at: &str,
     target: &str,
     credited: impl FnOnce(&[u8]) -> Buffer,
     bounded: &Bounded,
 ) -> Result<Response, Failure> {
-    let line = RequestLine::new("CONNECT", target)
-        .map_err(|_| Failure::Other("the tunnel's target is no host and port"))?;
+    let unwritable = |cause| Failure::Unwritable {
+        at: at.to_owned(),
+        cause,
+    };
+    let line = RequestLine::new("CONNECT", target).map_err(unwritable)?;
     let request = Request::new(line)
         .with("Host", target)
-        .map_err(Failure::Unwritable)?;
+        .map_err(unwritable)?;
     #[expect(
         clippy::disallowed_methods,
         reason = "the one client's machine: decision 0405"
     )]
     let requesting = Idle::new(TUNNEL)
         .request(request, Framing::Empty)
-        .map_err(Failure::Unwritable)?;
+        .map_err(unwritable)?;
     let mut head = Vec::with_capacity(128);
     let sent = requesting.send(&mut head);
     let mut writing = |bytes: &[u8]| {
@@ -1029,14 +1106,18 @@ pub fn tunnelled(
         stream
             .write_all(bytes)
             .and_then(|()| stream.flush())
-            .map_err(|error| bounded.failed(error, false))
+            .map_err(|error| bounded.failed(error, false, at))
     };
     writing(credited(&head).expose_secret())?;
-    let mut receiving = receiving(&mut writing, sent, &mut Sending::Nothing)?;
+    let mut receiving = receiving(&mut writing, sent, &mut Sending::Nothing, at)?;
     let mut input = Vec::new();
     let mut byte = [0_u8];
     loop {
-        match receiving.read(&input).map_err(Failure::Malformed)? {
+        let state = receiving.read(&input).map_err(|cause| Failure::Malformed {
+            at: at.to_owned(),
+            cause,
+        })?;
+        match state {
             Heard::Waiting {
                 receiving: further,
                 taken,
@@ -1046,12 +1127,15 @@ pub fn tunnelled(
                 stream.until(bounded.at);
                 let came = stream
                     .read(&mut byte)
-                    .map_err(|error| bounded.failed(error, false))?;
+                    .map_err(|error| bounded.failed(error, false, at))?;
                 if came == 0 {
-                    return Err(Failure::Connection(std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        "the proxy closed the connection before its answer",
-                    )));
+                    return Err(Failure::Connection {
+                        at: at.to_owned(),
+                        cause: std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "the proxy closed the connection before its answer",
+                        ),
+                    });
                 }
                 input.push(byte[0]);
             }
@@ -1063,13 +1147,18 @@ pub fn tunnelled(
     }
 }
 
-/// The body `body` sent through `uploading` by `writing`, its end written.
+/// The body `body` sent to `at`, a host and port, through `uploading` by
+/// `writing`, its end written.
 fn uploaded(
     writing: &mut dyn FnMut(&[u8]) -> Result<(), Failure>,
     mut uploading: Uploading,
     body: &mut Sending<'_>,
+    at: &str,
 ) -> Result<atomos_http::client::Receiving, Failure> {
-    let unwritten = |_| Failure::Other("the request's body is not as long as it said");
+    let unwritten = |cause| Failure::Unsent {
+        at: at.to_owned(),
+        cause,
+    };
     let mut out = Vec::new();
     match body {
         Sending::Nothing => {}
@@ -1081,7 +1170,7 @@ fn uploaded(
                     Ok(0) => break,
                     Ok(read) => read,
                     Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(error) => return Err(Failure::Connection(error)),
+                    Err(error) => return Err(Failure::BodyUnread(error)),
                 };
                 uploading
                     .write(&piece[..read], &mut out)
@@ -1121,7 +1210,7 @@ pub(crate) fn after(by: Duration) -> Instant {
 /// reset before any byte of an answer, the server having let it go -- over
 /// TLS too, where an end without TLS's closure is said as [`Incomplete`].
 fn stale(failure: &Failure) -> bool {
-    let Failure::Connection(error) = failure else {
+    let Failure::Connection { cause: error, .. } = failure else {
         return false;
     };
     let error = error
@@ -1146,22 +1235,22 @@ fn idempotent(method: &str) -> bool {
     )
 }
 
-/// What a device sent before a status line passed over, `strays` bytes
-/// passed over already: the input from its status line's first byte -- or
-/// from what may begin one at its end -- and how many have been passed
-/// over now. The owner's `LiDE 400` sends stray bytes on an interface
-/// after a response it ended (scan.md section 9): no part of any
-/// response.
+/// What a device at `at`, its host and port, sent before a status line
+/// passed over, `strays` bytes passed over already: the input from its
+/// status line's first byte -- or from what may begin one at its end -- and
+/// how many have been passed over now. The owner's `LiDE 400` sends stray
+/// bytes on an interface after a response it ended (scan.md section 9): no
+/// part of any response.
 ///
 /// # Errors
 ///
 /// [`Failure::Connection`] of the kind `InvalidData` past [`MOST_STRAY`]
 /// bytes.
-pub(crate) fn passed_over(input: &mut Vec<u8>, strays: usize) -> Result<usize, Failure> {
+pub(crate) fn passed_over(input: &mut Vec<u8>, strays: usize, at: &str) -> Result<usize, Failure> {
     if input.starts_with(STATUS) {
         return Ok(strays);
     }
-    let at = input
+    let begins = input
         .windows(STATUS.len())
         .position(|window| window == STATUS)
         .unwrap_or_else(|| {
@@ -1172,13 +1261,16 @@ pub(crate) fn passed_over(input: &mut Vec<u8>, strays: usize) -> Result<usize, F
                 .unwrap_or(0);
             input.len() - kept
         });
-    input.drain(..at);
-    let strays = strays + at;
+    input.drain(..begins);
+    let strays = strays + begins;
     if strays > MOST_STRAY {
-        return Err(Failure::Connection(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("the device sent more than {MOST_STRAY} bytes before a response"),
-        )));
+        return Err(Failure::Connection {
+            at: at.to_owned(),
+            cause: std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("the device sent more than {MOST_STRAY} bytes before a response"),
+            ),
+        });
     }
     Ok(strays)
 }
@@ -1186,11 +1278,14 @@ pub(crate) fn passed_over(input: &mut Vec<u8>, strays: usize) -> Result<usize, F
 #[cfg(test)]
 mod tests {
     use std::net::TcpListener;
+    use std::time::Duration;
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{MOST_STRAY, passed_over};
+    use super::{MOST_STRAY, Times, passed_over};
     use crate::Failure;
+    use crate::failure::Given;
+    use crate::policy::Steps;
     use crate::tests::{bound, head_of, policy};
 
     /// The answer of the test's server: two bytes, the connection kept.
@@ -1213,6 +1308,7 @@ mod tests {
         }
         let connection = super::Connection {
             wire: super::Wire::Stream(Box::new(crate::tests::Plain(crate::tests::served(stream)))),
+            at: format!("127.0.0.1:{}", at.port()),
             input: Vec::new(),
             received: super::RECEIVED,
             servers: super::Servers::Others,
@@ -1331,7 +1427,7 @@ mod tests {
             .send(b"once", bound())
             .expect_err("not asked again");
         asked.send(()).expect("told");
-        assert!(matches!(failed, Failure::Connection(_)), "{failed:?}");
+        assert!(matches!(failed, Failure::Connection { .. }), "{failed:?}");
         let (posted, second) = server.join().expect("the server");
         assert!(posted.starts_with("POST / "), "{posted}");
         assert!(!second, "the POST was asked again on a second connection");
@@ -1383,22 +1479,30 @@ mod tests {
     // of the strays. Oracle: the bytes left and the count said.
     #[test]
     fn strays_before_a_status_line_are_passed_over_within_their_bound() {
+        const AT: &str = "localhost:80";
         let mut input = b"\0\0junkHTTP/1.1 200 OK\r\n".to_vec();
-        assert_eq!(passed_over(&mut input, 0).ok(), Some(6));
+        assert_eq!(passed_over(&mut input, 0, AT).ok(), Some(6));
         assert!(input.starts_with(b"HTTP/1.1 "));
         let mut cut = b"junkHTT".to_vec();
-        assert_eq!(passed_over(&mut cut, 0).ok(), Some(4));
+        assert_eq!(passed_over(&mut cut, 0, AT).ok(), Some(4));
         assert_eq!(cut, b"HTT");
         let mut none = vec![b'x'; 10];
         assert_eq!(
-            passed_over(&mut none, MOST_STRAY - 10).ok(),
+            passed_over(&mut none, MOST_STRAY - 10, AT).ok(),
             Some(MOST_STRAY)
         );
         assert_eq!(none, b"");
         let mut past = vec![b'x'; 1];
-        let refused = passed_over(&mut past, MOST_STRAY).expect_err("too many");
+        let refused = passed_over(&mut past, MOST_STRAY, AT).expect_err("too many");
         assert!(
-            matches!(&refused, Failure::Connection(error) if error.kind() == std::io::ErrorKind::InvalidData)
+            matches!(&refused, Failure::Connection { cause, .. } if cause.kind() == std::io::ErrorKind::InvalidData)
+        );
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "the connection to localhost:80 failed: the device sent more than {MOST_STRAY} \
+                 bytes before a response"
+            )
         );
     }
 
@@ -1424,11 +1528,14 @@ mod tests {
     #[test]
     fn a_connection_found_closed_is_stale_over_tls_too() {
         use std::io::ErrorKind;
-        let closed = |kind: ErrorKind| Failure::Connection(std::io::Error::from(kind));
-        let cut = |kind: ErrorKind| {
-            Failure::Connection(std::io::Error::other(crate::Incomplete(
-                std::io::Error::from(kind),
-            )))
+        let at = || "127.0.0.1:443".to_owned();
+        let closed = |kind: ErrorKind| Failure::Connection {
+            at: at(),
+            cause: std::io::Error::from(kind),
+        };
+        let cut = |kind: ErrorKind| Failure::Connection {
+            at: at(),
+            cause: std::io::Error::other(crate::Incomplete(std::io::Error::from(kind))),
         };
         for kind in [
             ErrorKind::UnexpectedEof,
@@ -1441,7 +1548,11 @@ mod tests {
         }
         assert!(!super::stale(&closed(ErrorKind::TimedOut)));
         assert!(!super::stale(&cut(ErrorKind::InvalidData)));
-        assert!(!super::stale(&Failure::Late(crate::Step::Answer)));
+        let late = Times::new(Duration::ZERO, Steps::NONE)
+            .of(crate::Step::Answer)
+            .late(&at());
+        assert!(!super::stale(&late));
+        assert!(!super::stale(&Failure::Unbounded));
     }
 
     /// `requesting`, a request of `framing` made by `made`, asked through
@@ -1487,6 +1598,7 @@ mod tests {
         let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("a connection");
         let connection = super::Connection {
             wire: super::Wire::Stream(Box::new(crate::tests::Plain(crate::tests::served(stream)))),
+            at: format!("127.0.0.1:{port}"),
             input: Vec::new(),
             received: super::RECEIVED,
             servers: super::Servers::Others,
@@ -1500,10 +1612,7 @@ mod tests {
                 .request(request, framing)
                 .expect("requested"),
         );
-        let times = super::Times {
-            whole: super::after(Timeout::Answer.duration()),
-            steps: crate::policy::Steps::default(),
-        };
+        let times = Times::new(Timeout::Answer.duration(), Steps::default());
         let client = crate::tests::client(policy());
         let failure = client
             .agent
@@ -1529,7 +1638,10 @@ mod tests {
         assert!(
             matches!(
                 failure,
-                Some(Failure::Malformed(atomos_http::client::Failed::Unoffered))
+                Some(Failure::Malformed {
+                    cause: atomos_http::client::Failed::Unoffered,
+                    ..
+                })
             ),
             "{failure:?}"
         );
@@ -1568,8 +1680,19 @@ mod tests {
             &mut super::Sending::Nothing,
             ok,
         );
+        let failure = failure.expect("short of its length");
         assert!(
-            matches!(failure, Some(Failure::Other(why)) if why.contains("not as long as it said")),
+            matches!(
+                failure,
+                Failure::Unsent {
+                    cause: atomos_http::Unwritten::Short { left: 5 },
+                    ..
+                }
+            ),
+            "{failure:?}"
+        );
+        assert!(
+            atomos_error::said(&failure).starts_with("the request's body to 127.0.0.1:"),
             "{failure:?}"
         );
         assert!(asked.ends_with("\r\n\r\n"), "{asked}");
@@ -1588,28 +1711,56 @@ mod tests {
         );
         let address = crate::Address::read("http://127.0.0.1/").expect("an address");
         let refused = super::written(&address, "G T", &[], false).expect_err("no method");
-        assert!(matches!(refused, Failure::Other(_)), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the request to 127.0.0.1:80 is none HTTP/1.1 writes: a method is a token (RFC 9110 \
+             section 9.1)"
+        );
     }
 
-    // Requirement: a step of no time of its own -- the body's, the whole
-    // request's -- ends with the whole request, said as it (decision 0405
-    // point 2). Technique: each step without a time of its own. Oracle:
-    // the bound's instant and step.
+    // Requirement: a step of no time of its own -- the body's, where no
+    // bound is given, a step its policy gives none -- ends with the whole
+    // request, said as the step under way and the whole request's time
+    // (decision 0405 point 2); a step whose own time ends first ends by
+    // it, said with its own. Technique: each step without a time of its
+    // own, one with a shorter and one with a longer one. Oracle: the
+    // bound's instant, step and time given.
     #[test]
     fn a_step_without_a_time_of_its_own_ends_with_the_whole_request() {
-        let whole = super::after(Timeout::Answer.duration());
-        let times = super::Times {
-            whole,
-            steps: crate::policy::Steps::default(),
-        };
-        for step in [crate::Step::Body, crate::Step::Whole, crate::Step::Connect] {
+        let within = Timeout::Answer.duration();
+        let times = Times::new(within, Steps::default());
+        for step in [crate::Step::Body, crate::Step::Connect] {
             let bounded = times.of(step);
             assert_eq!(
-                (bounded.at, bounded.step),
-                (whole, crate::Step::Whole),
+                (bounded.at, bounded.step, bounded.given),
+                (times.whole, step, Given::Request(within)),
                 "{step:?}"
             );
         }
+        let short = Duration::from_millis(1);
+        let steps = Steps {
+            answer: Some(short),
+            send: Some(Duration::MAX),
+            ..Steps::NONE
+        };
+        let times = Times::new(within, steps);
+        let answer = times.of(crate::Step::Answer);
+        assert_eq!(
+            (answer.step, answer.given),
+            (crate::Step::Answer, Given::Step(short))
+        );
+        assert!(answer.at() < times.whole);
+        assert_eq!(
+            times.of(crate::Step::Send).given,
+            Given::Request(within),
+            "a step's own time past the whole request's"
+        );
+        let body = times.body(short);
+        assert_eq!(
+            (body.step, body.given),
+            (crate::Step::Body, Given::Step(short))
+        );
+        assert_eq!(times.body(Duration::MAX).given, Given::Request(within));
     }
 
     // Requirement: a bound too large to reckon is no failure (the policy's
@@ -1678,8 +1829,9 @@ mod tests {
             address: &crate::Address,
             _: &super::Times,
         ) -> Result<super::Connection, Failure> {
-            let stream = std::net::TcpStream::connect(("127.0.0.1", address.port()))
-                .map_err(Failure::Connection)?;
+            let (at, port) = (address.authority(), address.port());
+            let connected = std::net::TcpStream::connect(("127.0.0.1", port));
+            let stream = connected.map_err(|cause| Failure::Unconnected { at, cause })?;
             let stream =
                 crate::tests::Plain(atomos_cryptography::tls::Uninterrupted::unbounded(stream));
             Ok(super::Connection::new(
@@ -1747,20 +1899,33 @@ mod tests {
                 refusing,
             }
         };
-        let times = super::Times::new(
-            std::time::Instant::now() + Timeout::Answer.duration(),
-            crate::policy::Steps::NONE,
-        );
+        let times = Times::new(Timeout::Answer.duration(), Steps::NONE);
         let bounded = times.of(crate::Step::Send);
         let mut stream = held(false);
-        let unwritable = super::tunnelled(&mut stream, "registry test:443", held_secret, &bounded)
-            .expect_err("no request line");
-        assert!(matches!(unwritable, Failure::Other(_)), "{unwritable:?}");
-        assert_eq!(stream.unflushed, [] as [u8; 0]);
-        let refused = super::tunnelled(&mut held(true), "registry.test:443", held_secret, &bounded)
-            .expect_err("a connection that takes nothing");
+        let proxy = "proxy.test:3128";
+        let unwritable = super::tunnelled(
+            &mut stream,
+            proxy,
+            "registry test:443",
+            held_secret,
+            &bounded,
+        )
+        .expect_err("no request line");
         assert!(
-            matches!(&refused, Failure::Connection(error) if error.kind() == std::io::ErrorKind::BrokenPipe),
+            matches!(&unwritable, Failure::Unwritable { at, .. } if at == proxy),
+            "{unwritable:?}"
+        );
+        assert_eq!(stream.unflushed, [] as [u8; 0]);
+        let refused = super::tunnelled(
+            &mut held(true),
+            proxy,
+            "registry.test:443",
+            held_secret,
+            &bounded,
+        )
+        .expect_err("a connection that takes nothing");
+        assert!(
+            matches!(&refused, Failure::Connection { at, cause } if at == proxy && cause.kind() == std::io::ErrorKind::BrokenPipe),
             "{refused:?}"
         );
     }

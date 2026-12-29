@@ -11,7 +11,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_http::coding::{self, Accepted, Coding};
-use atomos_http::{Scheme as Speech, Target};
+use atomos_http::{Hostless, Scheme as Speech, Target};
 use atomos_uri::Reference;
 
 use crate::agent::{Agent, Connect, Outgoing, Pool, Sending, Times, Way};
@@ -134,14 +134,6 @@ impl Client {
             accepted: None,
         }
     }
-
-    /// Whether its policy lets it reach `address`'s host: under
-    /// [`Reach::Named`], never an address whose host cannot be read.
-    fn reaches(&self, address: &str) -> bool {
-        host_of(address).map_or(self.reached.named.is_none(), |host| {
-            self.reached.holds(&host)
-        })
-    }
 }
 
 /// The hosts a client reaches: those its policy names and those handed to
@@ -200,7 +192,7 @@ impl Reached {
 /// The host `address` names, in lower case and without an IPv6 literal's
 /// brackets: none where it is no address with a host.
 fn host_of(address: &str) -> Option<String> {
-    Address::read(address).map(|address| address.host)
+    Address::read(address).ok().map(|address| address.host)
 }
 
 /// An address a request is made to, read as the client reads it: an
@@ -224,17 +216,30 @@ pub struct Address {
 
 impl Address {
     /// The address `text` is, where it is an absolute one with a scheme of
-    /// HTTP's and a host: none for any other text.
-    #[must_use]
-    pub fn read(text: &str) -> Option<Self> {
+    /// HTTP's and a host: read as a URI reference by atomos-uri's one
+    /// reader ([`Reference`], RFC 3986), and its scheme and authority by
+    /// atomos-http's ([`Target`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unaddressed`]: a text outside RFC 3986's grammar, by its
+    /// component and byte; one of another scheme or none; an authority
+    /// that is no host and port a request is made to.
+    pub fn read(text: &str) -> Result<Self, Unaddressed> {
+        Reference::read(text).map_err(Unaddressed::Unread)?;
         let text = text.split('#').next().unwrap_or(text);
-        let Ok(Target::Absolute {
+        let Target::Absolute {
             scheme,
             authority,
             path,
-        }) = Target::read("GET", text)
+        } = Target::read("GET", text).map_err(|hostless| match hostless {
+            Hostless::Userinfo | Hostless::Empty | Hostless::Malformed(_) => {
+                Unaddressed::Authority(hostless)
+            }
+            Hostless::Missing | Hostless::Repeated | Hostless::Form => Unaddressed::Scheme,
+        })?
         else {
-            return None;
+            return Err(Unaddressed::Scheme);
         };
         let target = match &text[path..] {
             "" => "/".to_owned(),
@@ -242,7 +247,7 @@ impl Address {
             path => path.to_owned(),
         };
         let host = authority.host().bare();
-        Some(Self {
+        Ok(Self {
             secure: scheme == Speech::Https,
             port: authority.port().unwrap_or(scheme.port()),
             field: authority.to_string(),
@@ -307,13 +312,20 @@ impl Address {
     /// sections 4.1 and 5.2) -- an absolute address, a network path
     /// (`//host/path`), an absolute path, a query, a relative path merged
     /// with its directory, every one's dot segments removed, or none, its
-    /// own address again -- and read as an address; none for a reference
-    /// outside RFC 3986's grammar or an address of a scheme other than
-    /// HTTP's.
-    pub(crate) fn resolve(&self, location: &str) -> Option<Self> {
-        let base = Reference::read(&self.to_string()).ok()?;
-        let reference = Reference::read(location).ok()?;
-        Self::read(&base.resolve(&reference)?.to_string())
+    /// own address again -- and read as an address.
+    ///
+    /// # Errors
+    ///
+    /// [`Unaddressed`]: a reference outside RFC 3986's grammar, by its
+    /// component and byte, or an address of a scheme other than HTTP's or
+    /// of no host and port a request is made to.
+    pub(crate) fn resolve(&self, location: &str) -> Result<Self, Unaddressed> {
+        let base = Reference::read(&self.to_string()).map_err(Unaddressed::Unread)?;
+        let reference = Reference::read(location).map_err(Unaddressed::Unread)?;
+        // A base with a scheme resolves every reference (RFC 3986 section
+        // 5.2.2): none is a base of no address's.
+        let resolved = base.resolve(&reference).ok_or(Unaddressed::Scheme)?;
+        Self::read(&resolved.to_string())
     }
 }
 
@@ -322,6 +334,24 @@ impl fmt::Display for Address {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}{}", self.origin(), self.target)
     }
+}
+
+/// Why a text is no address a request is made to ([`Address::read`]):
+/// said by a component and a byte's place, or by what it names, never by
+/// the text, which may carry a secret (§6).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unaddressed {
+    /// It is outside RFC 3986's grammar: atomos-uri's refusal, which names
+    /// the component and the byte.
+    #[error(transparent)]
+    Unread(atomos_uri::Error),
+    /// It is no absolute address of HTTP's schemes, `http` or `https`.
+    #[error("it is no absolute http or https address")]
+    Scheme,
+    /// Its authority is no host and port a request is made to: atomos-http's
+    /// refusal -- user information, or no host and port -- beneath.
+    #[error("its authority is none a request is made to")]
+    Authority(#[source] Hostless),
 }
 
 /// The method of a request that carries no body, made by
@@ -445,22 +475,38 @@ impl<M> Request<'_, M> {
     fn times(&self) -> Times {
         let policy = self.client.policy;
         Times::new(
-            crate::agent::after(self.whole.unwrap_or(policy.deadline())),
+            self.whole.unwrap_or(policy.deadline()),
             self.steps.unwrap_or(policy.step_times()),
         )
     }
 
+    /// Its address, read, where its host is one its policy reaches.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Unaddressed`] where its address is none a request is
+    /// made to; [`Failure::Unreached`] where its host is none its program
+    /// reaches.
+    fn reached(&self) -> Result<Address, Failure> {
+        let address = Address::read(&self.address).map_err(Failure::Unaddressed)?;
+        if !self.client.reached.holds(address.host()) {
+            return Err(Failure::Unreached {
+                host: address.host().to_owned(),
+            });
+        }
+        Ok(address)
+    }
+
     /// It made with the method `method` and `body`, its answer's body to
-    /// be read within `bound`.
+    /// be read within `bound`: its address read, and its host held to
+    /// those its policy reaches, before anything is sent.
     fn made(
         self,
         method: &'static str,
         body: Sending<'_>,
         bound: Bound,
     ) -> Result<Answer, Failure> {
-        if !self.client.reaches(&self.address) {
-            return Err(Failure::Unreached);
-        }
+        let address = self.reached()?;
         let times = self.times();
         let accepted = self.accepted;
         self.client
@@ -468,7 +514,8 @@ impl<M> Request<'_, M> {
             .run(
                 Outgoing {
                     method,
-                    address: self.address,
+                    address,
+                    asked: self.address,
                     fields: self.headers,
                     body,
                 },
@@ -484,10 +531,12 @@ impl Request<'_, Bodiless> {
     ///
     /// # Errors
     ///
-    /// [`Failure`], where no answer came: its host none its program
-    /// reaches ([`Failure::Unreached`]), nor one a redirect led to
-    /// ([`Failure::RedirectedOutside`]), a step that took too long, a
-    /// connection or TLS that failed, an answer that is no HTTP/1.1.
+    /// [`Failure`], where no answer came: its address none a request is
+    /// made to ([`Failure::Unaddressed`], by [`Unaddressed`]'s reason), its
+    /// host none its program reaches ([`Failure::Unreached`]), nor one a
+    /// redirect led to ([`Failure::RedirectedOutside`]), a step that took
+    /// too long, a connection or TLS that failed, an answer that is no
+    /// HTTP/1.1.
     pub fn call(self, bound: Bound) -> Result<Answer, Failure> {
         let method = self.method.word();
         self.made(method, Sending::Nothing, bound)
@@ -520,9 +569,7 @@ impl Request<'_, Bodied> {
         C: atomos_archive_encoder::Method,
         Coding: From<C>,
     {
-        if !self.client.reaches(&self.address) {
-            return Err(Failure::Unreached);
-        }
+        self.reached()?;
         let sent = coded(coding::encoded(method, body))?;
         self.headers.push((
             coding::CONTENT_ENCODING.to_owned(),
@@ -537,7 +584,8 @@ impl Request<'_, Bodied> {
     ///
     /// # Errors
     ///
-    /// As [`Request::call`]; a failed read of `body` is the connection's.
+    /// As [`Request::call`]; a failed read of `body` is
+    /// [`Failure::BodyUnread`].
     pub fn send_from(self, body: &mut impl Read, bound: Bound) -> Result<Answer, Failure> {
         let method = self.method.word();
         self.made(method, Sending::Reader(body), bound)
@@ -560,7 +608,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Address, Client, coded, host_of};
+    use super::{Address, Client, Unaddressed, coded, host_of};
     use crate::policy::{self, Idle, Scheme, Steps};
     use crate::{Bound, Failure, Step};
 
@@ -622,6 +670,12 @@ mod tests {
         (format!("http://127.0.0.1:{port}/"), server)
     }
 
+    /// The host and port of `url`, a test's server's address, as a
+    /// failure names them.
+    fn authority(url: &str) -> String {
+        Address::read(url).expect("an address").authority()
+    }
+
     /// An answer of `status`, its body `body`, and `more` headers.
     fn answer(status: &str, more: &str, body: &str) -> String {
         format!(
@@ -652,10 +706,9 @@ mod tests {
             .get("https://elsewhere.invalid/?lat=1")
             .call(bound())
             .expect_err("not reached");
-        assert!(matches!(refused, Failure::Unreached), "{refused:?}");
         assert_eq!(
             atomos_error::said(&refused),
-            "the address names a host its program does not reach"
+            "the address names elsewhere.invalid, a host its program does not reach"
         );
         let (url, server) = answering(vec![answer("200 OK", "", "ok")]);
         let handed = crate::tests::client(plain(policy::FORECASTS)).reaching(&url);
@@ -709,40 +762,69 @@ mod tests {
         assert_eq!(device.authority(), "scanner.local:443");
         // User information is refused (RFC 9110 section 4.2.4): one host
         // shown to a reader, another asked.
-        assert_eq!(super::Address::read("http://user@printer.test/"), None);
+        assert_eq!(
+            super::Address::read("http://user@printer.test/"),
+            Err(Unaddressed::Authority(atomos_http::Hostless::Userinfo))
+        );
         let literal = super::Address::read("http://[FE80::1]:8080/x#part").expect("an address");
         assert_eq!(literal.target(), "/x");
         assert_eq!((literal.host(), literal.port()), ("fe80::1", 8080));
         assert_eq!(literal.authority(), "[fe80::1]:8080");
         assert_eq!(
             super::Address::read("http://printer.test/").map(|plain| plain.port()),
-            Some(80)
+            Ok(80)
         );
-        let named = crate::tests::client(policy::FORECASTS);
-        assert!(named.reaches("https://API.MET.NO/weatherapi"));
-        let handed = crate::tests::client(policy::FORECASTS).reaching("http://[::1]:8080/");
-        assert!(handed.reaches("http://[::1]:9/"));
-        assert!(!handed.reaches("http://[::2]:9/"));
-        // An address whose host cannot be read is refused where the
-        // policy names its hosts, before the library is asked to read it;
-        // where it reaches any host, the request fails as an address none
-        // is made to.
-        assert!(!named.reaches("no address at all"));
-        let refused = named
-            .get("no address at all")
-            .call(bound())
-            .expect_err("no address");
-        assert!(matches!(refused, Failure::Unreached), "{refused:?}");
-        let any = crate::tests::client(policy::REGISTRY);
-        assert!(any.reaches("no address at all"));
-        let unaddressed = any
-            .get("no address at all")
-            .call(bound())
-            .expect_err("no address");
-        assert_eq!(
-            atomos_error::said(&unaddressed),
-            "the address is none a request is made to"
+        let handed = crate::tests::client(plain(policy::FORECASTS)).reaching("http://[::1]:8080/");
+        assert!(handed.reached.holds("::1"));
+        assert!(!handed.reached.holds("::2"));
+        assert!(
+            crate::tests::client(policy::FORECASTS)
+                .reached
+                .holds("API.MET.NO")
         );
+    }
+
+    /// An address is read before its host is held to the policy: one that
+    /// does not read is refused as no address, whatever hosts its policy
+    /// reaches, by why -- atomos-uri's refusal by its component and byte,
+    /// another scheme, an authority that is no host and port --, never by
+    /// the address itself. Technique: partition of the refusals, under a
+    /// policy that names its hosts and one that reaches any. Oracle: the
+    /// sentences, written out; RFC 3986's grammar for the byte.
+    #[test]
+    fn an_address_that_does_not_read_is_refused_by_why() {
+        for (address, why) in [
+            (
+                "http://[::1/x",
+                "the IPv6 literal has no closing `]`, at byte 11",
+            ),
+            ("/relative", "it is no absolute http or https address"),
+            (
+                "ftp://files.test/",
+                "it is no absolute http or https address",
+            ),
+            (
+                "http://user@printer.test/",
+                "its authority is none a request is made to: the authority holds user \
+                 information, which RFC 9110 section 4.2.4 refuses",
+            ),
+            (
+                "http://printer.test:99999/",
+                "the port \"99999\" is no number from 0 to 65535, at byte 20",
+            ),
+        ] {
+            for policy in [policy::FORECASTS, policy::REGISTRY] {
+                let refused = crate::tests::client(policy)
+                    .get(address)
+                    .call(bound())
+                    .expect_err("no address");
+                assert_eq!(
+                    atomos_error::said(&refused),
+                    format!("the address is none a request is made to: {why}"),
+                    "{address}"
+                );
+            }
+        }
     }
 
     /// Every hop of a request is held to its policy, a redirect's as its
@@ -811,7 +893,10 @@ mod tests {
             .get(&url)
             .call(bound())
             .expect_err("plain");
-        assert!(matches!(refused, Failure::Insecure), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the address of 127.0.0.1 is a plain HTTP one, and the request is made over HTTPS alone"
+        );
         let asked = crate::tests::client(plain(policy::LOCATION)).reaching(&url);
         assert_eq!(asked.get(&url).call(bound()).expect("asked").status(), 200);
         server.join().expect("the server");
@@ -858,7 +943,14 @@ mod tests {
             .get(&url)
             .call(bound())
             .expect_err("too many");
-        assert!(matches!(refused, Failure::Redirected), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "{} redirected the request once more after 5 redirects, the most its program \
+                 follows",
+                authority(&url)
+            )
+        );
         assert_eq!(server.join().expect("the server").len(), 6);
     }
 
@@ -938,18 +1030,27 @@ mod tests {
             .header("Content-Length", "1")
             .send(b"bytes", bound())
             .expect_err("refused");
-        assert!(matches!(refused, Failure::Unwritable(_)), "{refused:?}");
         assert_eq!(
             atomos_error::said(&refused),
-            "the request is none HTTP/1.1 writes: the field Content-Length frames the message \
-             or rules its connection, and the machine that sends it writes it"
+            format!(
+                "the request to {} is none HTTP/1.1 writes: the field Content-Length frames the \
+                 message or rules its connection, and the machine that sends it writes it",
+                authority(&url)
+            )
         );
         let refused = client
             .get(&url)
             .header("Bad Name", "x")
             .call(bound())
             .expect_err("refused");
-        assert!(matches!(refused, Failure::Unwritable(_)), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "the request to {} is none HTTP/1.1 writes: a field's name is a token (RFC 9110 \
+                 section 5.1)",
+                authority(&url)
+            )
+        );
         drop(server);
     }
 
@@ -971,7 +1072,13 @@ mod tests {
             .within(Duration::from_millis(200))
             .call(bound())
             .expect_err("never answered");
-        assert!(matches!(whole, Failure::Late(Step::Whole)), "{whole:?}");
+        assert_eq!(
+            atomos_error::said(&whole),
+            format!(
+                "{} had not begun its answer within 200 ms, the time the whole request is given",
+                authority(&url)
+            )
+        );
         let answer = client
             .get(&url)
             .steps(Steps {
@@ -980,10 +1087,13 @@ mod tests {
             })
             .call(bound())
             .expect_err("never answered");
-        assert!(matches!(answer, Failure::Late(Step::Answer)), "{answer:?}");
+        assert!(
+            matches!(&answer, Failure::Late(late) if late.step == Step::Answer),
+            "{answer:?}"
+        );
         assert_eq!(
             atomos_error::said(&answer),
-            "the step `receive response` took longer than it was given"
+            format!("{} had not begun its answer within 200 ms", authority(&url))
         );
         drop(listener);
     }
@@ -1076,7 +1186,8 @@ mod tests {
             ("g;x=1/../y", Some("https://registry.test:8443/v2/y")),
             ("g?y/./x", Some("https://registry.test:8443/v2/g?y/./x")),
             ("./g:h", Some("https://registry.test:8443/v2/g:h")),
-            // Outside RFC 3986's grammar: no address at all.
+            // Outside RFC 3986's grammar, or of another scheme: no
+            // address at all.
             ("/a b", None),
             ("/%zz", None),
             ("ftp://files.test/", None),
@@ -1084,11 +1195,28 @@ mod tests {
         ] {
             assert_eq!(
                 from.resolve(location)
+                    .ok()
                     .map(|address| address.to_string())
                     .as_deref(),
                 read,
                 "{location}"
             );
+        }
+        // Why, by atomos-uri's refusal -- the component and the byte -- or
+        // the scheme.
+        for (location, why) in [
+            (
+                "/a b",
+                "the path holds the byte 0x20, a byte it does not take, at byte 2",
+            ),
+            (
+                "/%zz",
+                "the path holds a `%` not followed by two hexadecimal digits, at byte 1",
+            ),
+            ("mailto:someone", "it is no absolute http or https address"),
+        ] {
+            let refused = from.resolve(location).expect_err("no address");
+            assert_eq!(atomos_error::said(&refused), why, "{location}");
         }
         assert_eq!(from.to_string(), "https://registry.test:8443/v2/a?x=1");
         assert_eq!(from.host_field(), "registry.test:8443");
@@ -1160,7 +1288,14 @@ mod tests {
         server.join().expect("the server");
         let (url, server) = answering(vec![moved("301 Moved Permanently", "ftp://files.test/a")]);
         let refused = client.get(&url).call(bound()).expect_err("not followed");
-        assert!(matches!(refused, Failure::Redirected), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "{} redirected the request to an address no request is made to: it is no \
+                 absolute http or https address",
+                authority(&url)
+            )
+        );
         server.join().expect("the server");
     }
 

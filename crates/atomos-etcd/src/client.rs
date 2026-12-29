@@ -179,7 +179,7 @@ fn answered(answer: Result<Answer, Failure>) -> Result<String, Error> {
 fn refused<T>(answer: &Result<T, Failure>) -> bool {
     matches!(
         answer,
-        Err(Failure::Connection(error)) if error.kind() == std::io::ErrorKind::ConnectionRefused
+        Err(Failure::Unconnected { cause, .. }) if cause.kind() == std::io::ErrorKind::ConnectionRefused
     )
 }
 

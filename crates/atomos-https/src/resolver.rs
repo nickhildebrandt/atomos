@@ -262,8 +262,10 @@ fn temporary(error: &std::io::Error) -> bool {
 pub(crate) enum Unresolved {
     /// The lookup outlasted its deadline ([`Overdue`]).
     Late,
-    /// The resolver failed, in its words: the host is unknown, the
-    /// resolver unreachable.
+    /// The resolver says the name is unknown (`EAI_NONAME`): its words.
+    Unknown(std::io::Error),
+    /// The resolver failed otherwise, in its words: unreachable, failed
+    /// for good, or a system call beneath it.
     Failed(std::io::Error),
     /// The resolver answered no address of the family asked for.
     Empty,
@@ -271,11 +273,14 @@ pub(crate) enum Unresolved {
 
 impl From<std::io::Error> for Unresolved {
     fn from(error: std::io::Error) -> Self {
-        let overdue = error
-            .get_ref()
-            .is_some_and(<dyn std::error::Error + Send + Sync>::is::<Overdue>);
-        if overdue {
+        let inner = error.get_ref();
+        if inner.is_some_and(<dyn std::error::Error + Send + Sync>::is::<Overdue>) {
             Self::Late
+        } else if inner
+            .and_then(|inner| inner.downcast_ref::<netdb::Error>())
+            .is_some_and(netdb::Error::unknown)
+        {
+            Self::Unknown(error)
         } else {
             Self::Failed(error)
         }
@@ -765,9 +770,10 @@ mod tests {
 
     /// Requirement: a client of IPv4 alone is handed no IPv6 address, and a
     /// host that has none of its family is said as found nowhere; a lookup
-    /// past its deadline as late, any other failure in the resolver's
-    /// words. Technique: partition of the answers. Oracle: the addresses
-    /// kept and the [`Unresolved`] said.
+    /// past its deadline as late; a name the resolver says unknown as
+    /// unknown, by its code; any other failure in the resolver's words.
+    /// Technique: partition of the answers. Oracle: the addresses kept and
+    /// the [`Unresolved`] said; getaddrinfo(3) for the code.
     #[test]
     fn a_host_s_addresses_are_those_of_the_family_asked_and_a_failure_its_kind() {
         let v6 = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 443));
@@ -781,6 +787,13 @@ mod tests {
                 },
             )),
             Err(failure(NOT_THERE)),
+            // `EAI_NONAME`, -2 in the C library's netdb.h.
+            Err(std::io::Error::from(
+                atomos_syscall::net::netdb::Error::Resolver {
+                    code: -2,
+                    said: NOT_THERE.to_owned(),
+                },
+            )),
         ]);
         let addressing = Addressing::Each(resolver);
         let found = |host: &str| addressing.addresses(host, 443, Family::V4, None);
@@ -789,6 +802,9 @@ mod tests {
         assert!(matches!(found("slow.test"), Err(Unresolved::Late)));
         assert!(
             matches!(found("gone.test"), Err(Unresolved::Failed(error)) if error.to_string().contains(NOT_THERE))
+        );
+        assert!(
+            matches!(found("nowhere.test"), Err(Unresolved::Unknown(error)) if error.to_string() == NOT_THERE)
         );
         assert!(matches!(found("::1"), Err(Unresolved::Empty)));
     }

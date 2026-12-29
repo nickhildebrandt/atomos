@@ -41,6 +41,7 @@ fn exercise(data: &[u8]) {
     let read = Reading::new(
         Pieces { bytes: body, piece },
         Bound::new(most, Duration::from_secs(1)),
+        "fuzz.test:443".to_owned(),
     )
     .read_to_end(&mut taken);
     let length = u64::try_from(body.len()).unwrap_or(u64::MAX);
@@ -52,7 +53,7 @@ fn exercise(data: &[u8]) {
             panic!("{length} bytes read within a bound of {most}");
         };
         assert!(
-            matches!(Unread::from(error), Unread::Oversized { most: said } if said == most),
+            matches!(Unread::from(error), Unread::Oversized { most: said, .. } if said == most),
             "a body past its bound"
         );
         assert_eq!(u64::try_from(taken.len()).ok(), Some(most));

@@ -383,6 +383,17 @@ impl Decoder {
         }
     }
 
+    /// The bytes still to come of a content whose framing states its
+    /// length (RFC 9112 section 6.3, rule 6): none for one framed
+    /// otherwise -- chunked, to the close --, ended or refused.
+    #[must_use]
+    pub fn left(&self) -> Option<u64> {
+        match self.reading {
+            Reading::Length(left) => Some(left),
+            _ => None,
+        }
+    }
+
     /// Whether the last chunk has come and only the trailer section is
     /// left: a content complete by its framing (RFC 9112 section 9.8), for
     /// a reader that may take an end of its connection there.

@@ -49,6 +49,9 @@ const ADDRESS: &str = "https://fuzzed.invalid/feed";
 /// The proxy a tunnel is asked of.
 const PROXY: &str = "http://proxy.invalid:3128";
 
+/// [`PROXY`]'s host and port, which the tunnel's failures name.
+const PROXY_AT: &str = "proxy.invalid:3128";
+
 /// The most an answer's body may hold.
 const BODY: u64 = 1 << 16;
 
@@ -108,14 +111,16 @@ impl Connect for Once {
     fn connect(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
         let taken = self.wired.lock().ok().and_then(|mut wired| wired.take());
         let Some(mut wired) = taken else {
-            return Err(Failure::Connection(
-                std::io::ErrorKind::ConnectionRefused.into(),
-            ));
+            return Err(Failure::Unconnected {
+                at: address.authority(),
+                cause: std::io::ErrorKind::ConnectionRefused.into(),
+            });
         };
         if let Some(proxy) = &self.tunnel {
             let connecting = times.of(Step::Connect);
             let answer = tunnelled(
                 &mut wired,
+                PROXY_AT,
                 &address.authority(),
                 |head| Buffer::from(head),
                 &connecting,
@@ -123,7 +128,7 @@ impl Connect for Once {
             // Held to the tunnel as atomos-https's proxy holds it.
             proxy
                 .opened(&answer)
-                .map_err(|refused| Failure::Connection(std::io::Error::other(refused)))?;
+                .map_err(|refused| Failure::Proxy(std::io::Error::other(refused)))?;
         }
         Ok(Connection::new(Box::new(wired), Servers::Others, address))
     }

@@ -803,7 +803,7 @@ mod tests {
         });
         let (_, said) = world.run(NOW);
         assert!(
-            said.contains("the answer is longer than the 8388608 bytes it may be"),
+            said.contains(" is longer than the 8388608 bytes it may be"),
             "{said}"
         );
         // A page of bytes that are no text, within its weight.

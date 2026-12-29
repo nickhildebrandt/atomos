@@ -62,7 +62,7 @@ mod tests {
         for (base, what) in ALL {
             let address = atomos_http_agent::Address::read(base);
             assert!(
-                address.is_some_and(|address| !address.host().is_empty()),
+                address.is_ok_and(|address| !address.host().is_empty()),
                 "{base}"
             );
             assert!(!what.is_empty(), "{base}");
