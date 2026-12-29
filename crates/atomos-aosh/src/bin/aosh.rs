@@ -24,7 +24,7 @@ use atomos_aosh::{
     builtins::{Error, STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_CMD_UNKNOWN, version_string},
     common::{PROFILING_ACTIVE, PROGRAM_NAME},
     env::{EnvMode, EnvStack, Environment as _, Statuses, config_paths::ConfigPaths, env_init},
-    eprintf, err_fmt,
+    eprintf, error_format,
     event::{self, Event},
     fds::heightenize_fd,
     flog::{self, activate_flog_categories_by_pattern, flog, flogf, set_flog_file_fd},
@@ -306,23 +306,23 @@ fn fish_parse_opt(args: &mut [WString], opts: &mut FishCmdOpts) -> ControlFlow<i
                 // Either remove it or make it work with flog.
             }
             '?' => {
-                err_fmt!(Error::UNKNOWN_OPT, args[w.wopt_index - 1])
+                error_format!(Error::UNKNOWN_OPT, args[w.wopt_index - 1])
                     .cmd(L!("aosh"))
-                    .append_to_msg('\n')
+                    .append_to_message('\n')
                     .write_to(&mut OutputStream::Fd(FdOutputStream::new(STDERR_FILENO)));
                 return ControlFlow::Break(1);
             }
             ':' => {
-                err_fmt!(Error::MISSING_OPT_ARG, args[w.wopt_index - 1])
+                error_format!(Error::MISSING_OPT_ARG, args[w.wopt_index - 1])
                     .cmd(L!("aosh"))
-                    .append_to_msg('\n')
+                    .append_to_message('\n')
                     .write_to(&mut OutputStream::Fd(FdOutputStream::new(STDERR_FILENO)));
                 return ControlFlow::Break(1);
             }
             ';' => {
-                err_fmt!(Error::UNEXP_OPT_ARG, args[w.wopt_index - 1])
+                error_format!(Error::UNEXP_OPT_ARG, args[w.wopt_index - 1])
                     .cmd(L!("aosh"))
-                    .append_to_msg('\n')
+                    .append_to_message('\n')
                     .write_to(&mut OutputStream::Fd(FdOutputStream::new(STDERR_FILENO)));
                 return ControlFlow::Break(1);
             }

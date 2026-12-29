@@ -17059,7 +17059,9 @@ under `setpriv --pdeathsig KILL` and by that one program, the headless
 compositor and the bus daemon a test of a window draws and registers on and
 the test binary again on them, its environment written whole (decision
 0104), `atomos-testd/src/answer/running.rs` runs a command inside a test
-image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the
+image when a test asks it to, `atomos-aosh/tests/version_line.rs` asks the
+built Shell `--version` -- the Shell links no `atomos-testkit` (§11, its
+licence boundary), and the program asked reaches no bus --, and `atomos-engine/src/deliver.rs` writes the
 test daemon's unit without the hardening baseline into a test image's own
 layer only, because a checker the baseline confines would answer a different
 question. And `atomos-config/src/expectations/unit_files.rs` writes the

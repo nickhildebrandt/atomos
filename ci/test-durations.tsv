@@ -1205,3 +1205,7 @@ crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(1)	the moved clock's
 crates/atomos-reactor/src/worker.rs	Duration::from_secs(10)	a connection's head bound, whose end on the moved clock ends it
 crates/atomos-reactor/src/worker.rs	Duration::from_nanos(1)	how far short of the head bound the moved clock stands, and the step that reaches it
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(3)	how long the measurement keeps one thread from its loop, past every answer the other threads give
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_hours(24)	a file's modification time, a day after the epoch, which path mtime writes as 86400
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(1_000_000)	a modification time in the future, which path mtime -R writes as negative
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(7)	a moment after the epoch, whose seconds since it are positive
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(5)	a moment before the epoch, whose seconds since it are negative

@@ -4,7 +4,7 @@
 
 use std::ops::ControlFlow;
 
-use crate::{builtins::Error, err_fmt, err_str};
+use crate::{builtins::Error, error_format, error_text};
 
 use super::prelude::*;
 
@@ -101,7 +101,7 @@ pub fn parse_return_value(
         return ControlFlow::Break(Ok(SUCCESS));
     }
     if optind + 1 < args.len() {
-        err_str!(Error::TOO_MANY_ARGUMENTS)
+        error_text!(Error::TOO_MANY_ARGUMENTS)
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
@@ -113,7 +113,7 @@ pub fn parse_return_value(
         match fish_wcstoi(args[optind]) {
             Ok(i) => ControlFlow::Continue(i),
             Err(_e) => {
-                err_fmt!(Error::NOT_NUMBER, args[1])
+                error_format!(Error::NOT_NUMBER, args[1])
                     .cmd(cmd)
                     .full_trailer(parser)
                     .finish(streams);
