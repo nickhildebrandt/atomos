@@ -181,7 +181,6 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
             "atomos-setup",
             "atomos-power",
             "atomos-node-health",
-            "atomos-disk-self-test",
         ],
     );
     let build = |machine: &str| {
