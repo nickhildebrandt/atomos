@@ -180,6 +180,17 @@ the release itself, and it publishes nothing unless all of this holds:
   download and the two keys, runs every command `INSTALL.txt` shows, as
   written, and then `atomos --version` and `atomos validate` on an example.
 - **No fuzz crash is open** on the long fuzzing runs.
+- **No known red stands** ([decision
+  0438](decisions/0438-landing-until-1-0.md)): `cargo xtask release
+  request` signs nothing while the commit's `ci/quarantine.tsv` holds a
+  landed red of security, and from 1.0 while it holds a row of either
+  kind.
+- **From 1.0 on every landing ran every stage, held by machine** (decision
+  0438, point 8; roadmap M0.616, due before the release candidate of
+  1.0): the start-set job refuses to serve a narrowed landing on a tree of
+  1.0 or later, and the release of 1.0 is not made before that job stands
+  -- the owner's wish that the end of the landing until 1.0 is never
+  forgotten.
 
 Beside these, and holding nothing back, the release step names what the
 commit cites of a standard that may have moved on (CONTRIBUTING §7a rule

@@ -187,6 +187,7 @@ fn the_repository_s_lists_break_none_of_their_rules() {
         base,
         steps: Vec::new(),
         today,
+        based: std::collections::BTreeSet::new(),
     };
     let found: Vec<String> = check_history(CHANGE_RULES, &history)
         .findings

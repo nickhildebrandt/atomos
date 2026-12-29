@@ -36,7 +36,7 @@ use atomos_tsv::list;
 
 use super::{DOUBLES, finding, named_in};
 use crate::owners::{self, Kind};
-use crate::{ChangeRule, Class, Day, Finding, Tree, dependencies};
+use crate::{ChangeRule, Class, Finding, LastTree, dependencies};
 
 /// The rule's id.
 const ID: &str = "C-LISTS-4";
@@ -112,8 +112,10 @@ fn said((kind, item): &Key) -> String {
     format!("the {} {item}", kind.word())
 }
 
-/// Every place of `tree` that breaks [`HELD`]; the day is not asked.
-fn held(tree: &Tree, _: Day) -> Vec<Finding> {
+/// Every place of the change's last tree that breaks [`HELD`]; neither the
+/// base nor the day is asked.
+fn held(last: &LastTree<'_>) -> Vec<Finding> {
+    let tree = last.tree;
     let text = |path: &str| {
         tree.file(path)
             .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
@@ -298,7 +300,7 @@ mod tests {
 
     use super::{CEILING, HELD, LIST};
     use crate::lists::named_in;
-    use crate::{Day, Tree, dependencies, owners};
+    use crate::{Day, LastTree, Tree, dependencies, owners};
 
     /// Verifies: C-LISTS-4, REQ-CI-6212. Technique: specification-based, over the
     /// repository's own lists. Oracle: specification (the coordinator's
@@ -325,7 +327,13 @@ mod tests {
             read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv")),
         );
         let held = HELD.held.expect("the rule holds the tree");
-        assert_eq!(held(&tree, Day::from_unix_days(0)), []);
+        let last = LastTree {
+            tree: &tree,
+            base: &tree,
+            based: &BTreeSet::new(),
+            today: Day::from_unix_days(0),
+        };
+        assert_eq!(held(&last), []);
         // The doubles that stood at 791a8dd49cb: the set holds none other,
         // and may hold fewer as each leaves with its remover.
         let stood = [
