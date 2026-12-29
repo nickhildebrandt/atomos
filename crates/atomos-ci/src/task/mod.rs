@@ -298,6 +298,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "acceptance" => crate::admission::main(rest, output),
         "adopted" => crate::adopted::main(rest, output),
         "conservation" => conservation(rest, output),
+        "selection" => crate::selection::main(rest, output),
         "shares" => shares(rest, output),
         "coverage" => crate::coverage::main(rest, output),
         "withhold" => withhold(rest, output),
@@ -418,6 +419,13 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 conservation <run>\n\
     \x20                    a coverage run's profiles settled: each process's counts of a function\n\
     \x20                    it never left set aside (settled.tsv), each torn profile set apart\n\
+    \x20 selection measure --recorded <file> --programs <file> --machine-bound <file>\n\
+    \x20   --run <directory> --tools <directory> --jobs <count> --bound <seconds> --map <file>\n\
+    \x20                    every test of the recorded programs, built for coverage, run alone: the\n\
+    \x20                    per-test function map of the tree, written to <file>\n\
+    \x20 selection backtest --map <file> --blocks <file> --reach <file> --reds <file>\n\
+    \x20                    the blocks' changes selected by the map and by crate-level\n\
+    \x20                    affected, the reds their gates recorded held against both\n\
     \x20 shares <shares> <run>\n\
     \x20                    the measured machines' records read off their shares into a coverage\n\
     \x20                    run, each whole, an empty one too, and each share removed\n\

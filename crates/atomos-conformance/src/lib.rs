@@ -49,6 +49,7 @@ mod beneath;
 mod binaries;
 pub mod bindings;
 mod blessing;
+pub mod bodies;
 pub mod budgets;
 mod cargo_lock;
 mod catalogue;

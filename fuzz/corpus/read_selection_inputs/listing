@@ -1,0 +1,12 @@
+Counters:
+  _RNvCs1_1a5first:
+    Hash: 0x00000000000000ff
+    Counters: 2
+    Function count: 1
+  crates/a/src/lib.rs;_RNvCs1_1a6second:
+    Hash: 0x0000000000000010
+    Counters: 1
+    Function count: 0
+Instrumentation level: Front-end
+Functions shown: 2
+Total functions: 2
