@@ -14,7 +14,8 @@
 //! unit started, closing the open tile and taking away what is past the
 //! period. Each boots a machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::{Machine, Said, Transcript, plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machine, Machines, Said, Transcript, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
@@ -25,6 +26,12 @@ use crate::acceptance::slots::{
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 use crate::common::fixtures::member_s_bucket;
+
+/// The memory a machine of two administrators -- the acceptance tests' own
+/// and the co-signer -- is given: its project is managed and runs its plane
+/// on it, whose floor its version carries (Q-513) and
+/// [`Updated::started`] raises it to.
+const OF_THE_PLANE: std::num::NonZeroU64 = crate::acceptance::atomos_test::PLANE;
 
 /// What `machine` said until the newest version started, where it is
 /// `update.after`, and once its boot after was reported: all of it, its
@@ -92,6 +99,9 @@ fn blocked_said(said: &str, data: &[&str]) -> bool {
 
 #[test]
 fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
+    // The machine, and again after its restart: the first, powered off, is
+    // held until the test ends.
+    let _machines = qemu::declared(Machines::of(2, OF_THE_PLANE, Display::OF_A_MACHINE));
     // Decision 0097, stage 3, on a machine of two administrators -- the
     // acceptance tests' own and a co-signer, both in the version
     // installed: a version that adds six administrators at once wants four
@@ -177,6 +187,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
 
 #[test]
 fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
+    let _machines = qemu::declared(Machines::of(1, OF_THE_PLANE, Display::OF_A_MACHINE));
     // Decision 0097, stage 3: the same six grants, published with
     // `--planned` -- held back before any machine counts it -- and approved
     // by both administrators with `atomos approve`: the next publication
@@ -232,6 +243,9 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
 
 #[test]
 fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_count() {
+    // The machine, and again with its clock ahead: the first, powered off, is
+    // held until the test ends.
+    let _machines = qemu::declared(Machines::of(2, qemu::MEMORY, Display::OF_A_MACHINE));
     // Decision 0097, stage 3: a project that allows one publication an
     // hour. The first passes -- half its limit, said -- and is written and
     // started. The machine is started again with its wall clock two days
@@ -353,6 +367,7 @@ fn deletions_said(counted: usize) -> String {
 /// Oracle: specification.
 #[test]
 fn a_member_s_version_that_takes_out_eleven_entries_is_blocked_and_said() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     // Decision 0097 as amended 2026-12-25, stage 3: the one member of a
     // site's cluster, etcd's data on its pool, runs a version that keeps
     // twelve buckets. A version that takes out eleven of them -- one past
@@ -378,6 +393,7 @@ fn a_member_s_version_that_takes_out_eleven_entries_is_blocked_and_said() {
 /// Oracle: specification.
 #[test]
 fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     // Decision 0097 as amended 2026-12-25, stage 3: the same member, a
     // version that takes out ten of its twelve buckets -- the hour's limit
     // itself. It passes, said as half a limit reached with each deletion
@@ -505,6 +521,7 @@ fn ledger_aged(update: &Updated, at: &std::path::Path, days: u64) {
 /// past systemd's default start burst).
 #[test]
 fn the_keeper_s_unit_closes_the_open_tile_and_takes_away_what_is_past_the_period() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let update = updated_braked_with(
         &at,

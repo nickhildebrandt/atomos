@@ -23,7 +23,7 @@ use super::{
 /// of 2026-12-26).
 pub(crate) const ATTACKED: Shape = Shape {
     processors: 1,
-    mebibytes: 16_384,
+    memory: atomos_qemu::machine::mebibytes(16_384),
 };
 
 /// The pooled machine at the office gateway's shape, one processor and
@@ -31,7 +31,7 @@ pub(crate) const ATTACKED: Shape = Shape {
 /// the base stalled for memory past its budget (measurement 0544).
 pub(crate) const AT_THE_FLAGSHIP_S_SHAPE: Shape = Shape {
     processors: 1,
-    mebibytes: 1280,
+    memory: atomos_qemu::machine::mebibytes(1280),
 };
 
 /// Where [`attacks_asked_again_measured`] hands each attack's claim, its

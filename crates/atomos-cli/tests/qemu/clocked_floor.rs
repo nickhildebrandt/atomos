@@ -40,7 +40,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_journal::message::time::{CLOCK_FLOOR_HELD, CLOCK_STEPPED, NTS_KEYS_NOT_AGREED};
 use atomos_qemu::machine::{self, Moment};
 use atomos_testkit::qemu::{
-    Machine, Said, Workspace, booted_from, card, described, enclosing, workspace,
+    self, Machine, Said, Workspace, booted_from, card, described, enclosing, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -48,8 +48,8 @@ use super::journal::{JournalEntry, entries_read_by_root};
 use super::said::{each_held, the_time_service_s};
 use super::{
     DEAD, SAVED_CONFIGURATION, THE_PROBER_S_CARD, UNITS, a_second_s_pause, as_the_clock_starts,
-    handed_to_its_prober, paused_through, reads_the_time, saved_machine, saved_started,
-    started_as_the_world, stepped_once, the_world_s,
+    beside_the_world, handed_to_its_prober, paused_through, reads_the_time, saved_machine,
+    saved_started, started_as_the_world, stepped_once, the_world_s,
 };
 use crate::acceptance::booted::{reported, tail};
 use crate::acceptance::building::{
@@ -182,7 +182,7 @@ fn the_world_again(prober_at: &Path, again: &Path, configuration: &Path) -> Mach
         &enrolled_firmware(&prober_at.join("keys"), prober_at),
         again,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(1536),
+            memory: crate::acceptance::prober::MEMORY,
             disks: vec![booted_from(&started_from(prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(again, 0, true))],
             handed: handed_to_its_prober(again, configuration, Duration::ZERO),
@@ -294,6 +294,7 @@ fn a_clock_whose_battery_died_refuses_keys_retired_before_the_time_it_vouched_fo
     // says so; each server's certificate is refused -- it ended before the
     // floor -- so no step is made, the clock stays raised at the floor or
     // later, and the claim that it is synchronised fails.
+    let _machines = qemu::declared(beside_the_world());
     let (said, port, root, vouched, held) = attacked(false);
     let floor = the_floor_said(port, &root);
     let vouched_at = atomos_engine::moment::recorded(UNIX_EPOCH + Duration::from_secs(vouched));
@@ -352,6 +353,7 @@ fn a_clock_whose_vouched_time_root_forgot_is_set_back_by_keys_retired_after_the_
     // as lapsed beside the other operator's, and the clock is stepped back
     // once, to the host's time, 45 days before the time once vouched for.
     // So the test above fails without the record, and root can lower it.
+    let _machines = qemu::declared(beside_the_world());
     let (said, port, root, vouched, held) = attacked(true);
     let floor = the_floor_said(port, &root);
     assert!(
@@ -397,6 +399,7 @@ fn a_synchroniser_taken_over_that_steps_years_ahead_and_asks_at_once_is_refused(
     // the keeping: its own hold began anew at the step, a day of it after
     // a step so far ahead. The record stays the time vouched for, and the
     // floor of the next start is the old one.
+    let _machines = qemu::declared(beside_the_world());
     let (_, port, root, vouched, ([mut machine, prober], workspace)) = attacked(false);
     as_root(port, &root, "systemctl stop atomos-time.service");
     let asked = as_root(
