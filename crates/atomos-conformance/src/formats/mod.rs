@@ -564,6 +564,7 @@ pub fn refusals(table: &str, dependents_text: &str) -> (Vec<Row>, Vec<Finding>) 
             everywhere: false,
             reason,
             comments,
+            debt: None,
         });
     }
     (rows, findings)

@@ -1067,6 +1067,18 @@ ours that use it, the packages it alone brings into the lock's graph and
 those beneath it. The licences are Cargo's to say, so stage 2 holds the
 page to its writing, as every generated file of `ci/generated.tsv` is.
 
+**What the development tools may use ([decision
+0437](docs/decisions/0437-tools-that-are-not-shipped-may-use-what-large-projects-use.md)).**
+A tool that is not shipped -- the conformance rules, the CI's driver, the
+manual's build, the fuzz targets, the tests -- may depend on what large
+projects use: mdBook and its family, `regex`, `toml`, `syn`, `quote`,
+`proc-macro2` and `afl`, `proptest` in the tests (the owner,
+D-20261227-1953-7). What a shipped program links is held to it by the
+graph, never by a word of a row: `regex` is refused in the graph of every
+program a release ships but beneath `tss-esapi`, its one wrapper there
+until M3.309 takes `tss-esapi` out (`ci/deny-shipped.toml`, the `deps`
+stage's shipped job), and `toml` by C-CRATES-4 (§5).
+
 **No Git library (C-DEPS-2, class S).** atomos's own code depends on no
 library of Git's (Q-491, 2026-12-16; Q-423 as amended 2026-12-20): what
 atomos needs of a history it writes in Rust, and Git stays a person's
@@ -9559,8 +9571,14 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     by a ledger, `ci/<list>.tsv:<column>`, every file that column of the
     list names for as long as its row stands, as a pause kept as a debt is
     granted by its row of `ci/pauses.tsv` or `ci/polls.tsv` (§5d rule 44)
-    --, whether
-    every crate can name its path, and why. `clippy.toml`'s three lists and
+    --, whether every crate can name its path, and why -- and, where the
+    row refuses a double that stood on develop when the one-technology
+    rule came, its debt: `until:`, `row:` and `granted: Q-715` between
+    `resolves` and `why`, all three or none, the day no later than
+    2027-03-26, the grant of the doubles alone (D-20261226-2249); the whole
+    row is the debt, its grants end with it, and its remover takes the
+    double out with the row (C-LISTS-1 holds the day and the row).
+    `clippy.toml`'s three lists and
     `deny.toml`'s `deny` list are generated from it between their `BEGIN`
     and `END` lines by `cargo xtask fix`, never written by hand --
     `deny.toml`'s with the libraries of the format table, `ci/formats.tsv`,
