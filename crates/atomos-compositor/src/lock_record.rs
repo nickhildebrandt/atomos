@@ -393,6 +393,10 @@ impl Record {
 /// A new record, [`UNLOCKED`], stored under [`NAME`] in the store at
 /// `socket`: a memfd of the one byte, sealed against growing, shrinking
 /// and further seals.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the lock's record is written in place, so it is sealed against no write (decision 0365, its Alternatives)"
+)]
 fn stored(socket: &str) -> Result<File, io::Error> {
     let file = File::from(atomos_syscall::fs::memfd_create(
         c"atomos-compositor-lock",

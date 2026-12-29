@@ -352,6 +352,21 @@ method	atomos_modules::apt::install_local	crates/atomos-modules/src/zfs.rs,crate
 method	atomos_modulekit::recipes::OpenZfs::build	crates/atomos-engine/src/run/tests.rs,crates/atomos-modulekit/src/recipes.rs,crates/atomos-modules/src/zfs.rs	where-depended	builds OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11)
 method	atomos_modulekit::recipes::XdpIngress::build	crates/atomos-engine/src/run/tests.rs,crates/atomos-engine/tests/facility.rs,crates/atomos-engine/tests/sandbox/module.rs,crates/atomos-modulekit/src/recipes.rs,crates/atomos-modules/src/ingress.rs	where-depended	builds the XDP program's recipe in the build facility: the ingress module alone (§15.11)
 method	atomos_modulekit::sandbox::Cache::made	crates/atomos-engine/src/image_caches/mod.rs,crates/atomos-engine/tests/sandbox.rs,crates/atomos-modulekit/src/sandbox.rs	where-depended	runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)
+# A memory file holding given bytes, sealed against every change, is made
+# by atomos_syscall::fs::memfd_sealed alone (archreview-r113 R113-8): made
+# open to sealing and never executable, written by position so that the offset every holder
+# shares stays at its start, then sealed with fs::SEALS. Seals are added by
+# hand only where the memory file is no such copy: the lock's record,
+# written in place and so sealed against no write (decision 0365); the
+# picture's frame, which the program seals after its helper filled it
+# (decision 0247); a page udmabuf takes and a client's pool, each sealed
+# against shrinking alone (the Wayland shm test, the compositor's fuzz
+# driver); and the seals' own tests. The function is defined at this path,
+# in the module `fs` itself: Clippy resolves a re-export in the crates that
+# depend on atomos-syscall but not inside it (measured, sealedmemfd,
+# 2026-12-29), so a definition elsewhere, named here by its re-export, would
+# leave atomos-syscall's own code unrefused.
+method	atomos_syscall::fs::fcntl_add_seals	crates/atomos-compositor/src/lock_record.rs,crates/atomos-compositor/tests/common/record.rs,crates/atomos-compositor/tests/dmabuf.rs,crates/atomos-graphics/tests/dmabuf.rs,crates/atomos-picture-loader/tests/pictures.rs,crates/atomos-picture/src/client.rs,crates/atomos-syscall/src/dmabuf.rs,crates/atomos-syscall/src/fs/mod.rs,crates/atomos-syscall/src/fs/sealed.rs,crates/atomos-wayland/tests/common/mod.rs,crates/atomos-wayland/tests/shm.rs,fuzz/targets/drive_compositor.rs	where-depended	bytes are put in a sealed memory file by atomos_syscall::fs::memfd_sealed, written once (archreview-r113 R113-8); seals by hand only where the file is no such copy: the lock's record (decision 0365), a frame the helper filled (decision 0247), udmabuf's pages and a client's pool, sealed against shrinking alone
 
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references
