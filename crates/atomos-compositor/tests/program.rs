@@ -28,7 +28,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DIAGNOSIS, COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_NOT_WRITTEN,
     COMPOSITOR_FAILED, COMPOSITOR_FRAME_ATTRIBUTION, COMPOSITOR_FRAME_STATISTICS,
     COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_INTERFACES_SERVED,
-    COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KIOSK_CLIENT_REFUSED,
+    COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KEYS_COUNTED, COMPOSITOR_KIOSK_CLIENT_REFUSED,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_LAYOUTS_NOT_READ,
     COMPOSITOR_NESTED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
     COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD, FRAMES_PRESENTED,
@@ -161,8 +161,9 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
         said,
         format!(
             "{}unknown argument \"--fullscreen\"; known: --check-every-frame, --frame-records, \
-             --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
-             --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH\n",
+             --count-keys, --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
+             --state DIRECTORY, --administrator-key CHORD, --blank-after SECONDS, --kiosk, \
+             --greeter, --drawing PATH\n",
             opening(Priority::Error, &COMPOSITOR_FAILED)
         )
     );
@@ -621,12 +622,14 @@ fn a_switch_said_after_a_frame_s_record_is_the_first_word_and_no_stop() {
 }
 
 /// Verifies: the coordinator's ruling of 2026-12-27 (D-20261224-1421: no
-/// signal turns work on while a program runs). Technique: decision table
-/// -- each test ask by its word at the start, then every signal that once
-/// switched something sent. Oracle: the ruling: the ask holds, no signal
-/// switches it, and the program runs on until SIGTERM stops it.
+/// signal turns work on while a program runs), roadmap M0.622 (the keys
+/// counted on a test's word). Technique: decision table -- each test ask
+/// by its word at the start, then every signal that once switched
+/// something sent. Oracle: the ruling: the ask holds, no signal switches
+/// it, and the program runs on until SIGTERM stops it; the keys counted
+/// are said once, as nothing was typed -- with no seat, nothing is read.
 #[test]
-fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_them() {
+fn a_test_asks_the_check_the_records_or_the_key_counts_at_the_start_and_no_signal_switches_them() {
     for (ask, said, records) in [
         (
             "--check-every-frame",
@@ -643,6 +646,16 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
                 opening(Priority::Notice, &COMPOSITOR_DIAGNOSIS)
             ),
             true,
+        ),
+        (
+            "--count-keys",
+            format!(
+                "{}keys counted: 0 press(es) and release(s) read from the seat's keyboards, 0 \
+                 handed on to the client with the keyboard's focus or to the input method that \
+                 holds the keyboard",
+                opening(Priority::Info, &COMPOSITOR_KEYS_COUNTED)
+            ),
+            false,
         ),
     ] {
         let mut command = atomos_testkit::run::command(PROGRAM);
