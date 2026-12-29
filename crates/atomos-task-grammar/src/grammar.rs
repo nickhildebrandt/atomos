@@ -910,6 +910,7 @@ pub static ROOT: Command = Command {
         &crate::pdf_corpus::PDF_CORPUS,
         &crate::coverage::COVERAGE,
         &crate::judging::DEADLINES,
+        &crate::manual::ENGINE,
         &crate::flakes::FLAKES,
         &GATING,
         &crate::manual::GENERATE,

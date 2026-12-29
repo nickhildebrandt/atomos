@@ -1460,18 +1460,22 @@ Commands:
 Usage: cargo xtask budget verify [OPTION]... ROW
 Measure a row of the budgets the bench's instruments measure alone
 
-validate-instructions-reference: the instructions the atomos of --candidate's
-target/release, built as a release builds it, executes over a copy of the
-checkout's docs/schema/reference made in --into's directory, counted by
-Valgrind's callgrind and judged by the checkout's own row; its own part said
-beside it, never judged: the instructions of the atomos object itself and the
-calls of memcpy, malloc, calloc, realloc and free; and beside it, never judged,
-the same count of the reference grown by 64 classes of desks and what a machine
-more costs. synthetic-processor-exponent: the synthetic heavy user project at
-scales 1, 2, 4 and 8 written into --into's directory and planned by --atomos's
-validate --plan --rounds times a scale, the scales in turn: each scale's steps
-and processor time, and the exponents of their growth, said -- a measurement,
-never judged. --into names a directory not there yet.
+engine-instructions-<template>: the instructions one render of the template
+executes in the template engine, the atomos-manual-build of --candidate's
+target/release, built as a release builds it, rendering it 20 times and 40
+under Valgrind's callgrind in --into's directory, judged by the checkout's own
+row. validate-instructions-reference: the instructions the atomos of
+--candidate's target/release, built as a release builds it, executes over a
+copy of the checkout's docs/schema/reference made in --into's directory,
+counted by Valgrind's callgrind and judged by the checkout's own row; its own
+part said beside it, never judged: the instructions of the atomos object itself
+and the calls of memcpy, malloc, calloc, realloc and free; and beside it, never
+judged, the same count of the reference grown by 64 classes of desks and what a
+machine more costs. synthetic-processor-exponent: the synthetic heavy user
+project at scales 1, 2, 4 and 8 written into --into's directory and planned by
+--atomos's validate --plan --rounds times a scale, the scales in turn: each
+scale's steps and processor time, and the exponents of their growth, said -- a
+measurement, never judged. --into names a directory not there yet.
 
       --candidate=PATH        the candidate held against the version before,
                               its budgets or the reference: scenario verify's,
@@ -1492,8 +1496,11 @@ never judged. --into names a directory not there yet.
 
 Operands:
   ROW                         the row of ci/budgets.tsv measured; ROW is
-                              'validate-instructions-reference' or
-                              'synthetic-processor-exponent'
+                              'validate-instructions-reference',
+                              'synthetic-processor-exponent',
+                              'engine-instructions-firewall',
+                              'engine-instructions-networkmanager', or
+                              'engine-instructions-site-page'
 
 Exit status:
  0  if what was asked was done and holds
@@ -3585,6 +3592,41 @@ Say the deadline of each name on standard input
       --unmeasured=SECONDS    the deadline of a name no run counts for, in
                               whole seconds
       --counted=RESULTS       the results whose runs count, a space between
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __engine <==
+Usage: cargo xtask __engine [OPTION]... COMMAND [ARGUMENT]...
+Render the template engine's pinned templates, for the bench to count
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  render                      Compile and render a pinned template, for the
+                              bench to count
+
+==> cargo xtask __engine render <==
+Usage: cargo xtask __engine render [OPTION]...
+Compile and render a pinned template, for the bench to count
+
+One of the template engine's templates pinned in atomos-manual-build -- the
+firewall's ruleset, NetworkManager's settings or the website's start page in
+its layout -- compiled and rendered from its text --times times, as its caller
+does, and the bytes the last rendering made said: what the bench counts under
+Valgrind's callgrind. Reads no target directory, no modules and no file.
+
+      --template=TEMPLATE     the pinned template rendered; TEMPLATE is
+                              'firewall', 'networkmanager', or 'site-page'
+      --times=COUNT           run it again COUNT times, one after the other
+                              (default: 1)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
