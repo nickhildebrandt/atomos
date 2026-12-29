@@ -10,7 +10,11 @@
 //! reasonably keep a binary around for.
 //!
 //! The real stub is exercised where the claim is about firmware rather than
-//! about bytes: the QEMU acceptance tests, which boot the result.
+//! about bytes: the QEMU acceptance tests, which boot the result. One file of
+//! it is read here: the seed of the fuzz target `read_uki` laid out on
+//! Debian's stub, committed with the corpus and held to the package's file
+//! by its digest, from which the stub is given back where it is not
+//! installed.
 
 mod common;
 
@@ -462,7 +466,7 @@ fn something_that_is_not_a_pe_binary_says_which_part_was_wrong() {
 #[test]
 fn an_alignment_of_zero_is_refused_rather_than_divided_by() {
     let mut bytes = Stub::new(1, 67).bytes;
-    put32(&mut bytes, OPTIONAL + 36, 0);
+    put32(&mut bytes, OPTIONAL + 32, 0);
     let error = assemble(
         &bytes,
         &[Payload {
@@ -472,10 +476,96 @@ fn an_alignment_of_zero_is_refused_rather_than_divided_by() {
     )
     .expect_err("an alignment of zero");
     assert!(
-        error.to_string().contains("alignment of zero"),
+        error.to_string().contains("a SectionAlignment of zero"),
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// The one payload a test of a stub's bounds lays on it.
+const QUIET: &[Payload<'static>] = &[Payload {
+    section: Section::Cmdline,
+    data: b"quiet",
+}];
+
+/// Verifies: REQ-IMAGE-377. Technique: boundary. Oracle: reference.
+#[test]
+fn a_stub_s_file_alignment_is_the_pe_format_s_a_power_of_two_from_512_bytes_to_64_kib() {
+    // What the file is padded to before each section added: a stub's header
+    // of 2 GiB had two gibibytes of zeros written before the first section,
+    // an allocation the stub asked for.
+    for (alignment, said) in [
+        (0, "a FileAlignment of 0 bytes"),
+        (256, "a FileAlignment of 256 bytes"),
+        (768, "a FileAlignment of 768 bytes"),
+        (128 << 10, "a FileAlignment of 131072 bytes"),
+        (1 << 31, "a FileAlignment of 2147483648 bytes"),
+    ] {
+        let mut bytes = Stub::new(1, 67).bytes;
+        put32(&mut bytes, OPTIONAL + 36, alignment);
+        let error = assemble(&bytes, QUIET).expect_err("past the PE format's alignments");
+        let why = atomos_error::said(&error);
+        assert!(why.contains(said), "{why}");
+        assert!(why.contains("from 512 bytes to 64 KiB"), "{why}");
+    }
+    // At each bound, a stub: its sections added on the alignment it says.
+    for alignment in [512, 64 << 10] {
+        let mut bytes = Stub::new(1, 67).bytes;
+        put32(&mut bytes, OPTIONAL + 36, alignment);
+        let image = assemble(&bytes, QUIET).expect("an alignment of the PE format's");
+        let added = SECTION_TABLE + 40;
+        assert_eq!(get32(&image, added + 20) % alignment, 0, "{alignment}");
+        assert_eq!(carried(&image, Section::Cmdline).expect("laid"), b"quiet");
+    }
+}
+
+/// Verifies: REQ-IMAGE-377. Technique: boundary. Oracle: reference.
+#[test]
+fn a_stub_whose_headers_say_they_are_longer_than_it_is_is_refused_rather_than_padded() {
+    // The headers are what the file begins with; a stub that says they run
+    // past it was cut short, and taking it at its word padded it out to
+    // gigabytes where its header said so.
+    let mut bytes = Stub::new(1, 67).bytes;
+    let length = u32::try_from(bytes.len()).expect("small");
+    put32(&mut bytes, OPTIONAL + 60, length);
+    assemble(&bytes, QUIET).expect("headers as long as the stub");
+    put32(&mut bytes, OPTIONAL + 60, length + 1);
+    let error = assemble(&bytes, QUIET).expect_err("headers past the stub");
+    let why = atomos_error::said(&error);
+    assert!(
+        why.contains(&format!(
+            "its SizeOfHeaders says its headers are {} bytes long, and it has {length} bytes in all",
+            length + 1
+        )),
+        "{why}"
+    );
+}
+
+/// Verifies: REQ-IMAGE-378. Technique: partition. Oracle: invariant.
+#[test]
+fn the_sections_added_begin_past_the_stub_s_headers_whatever_its_sections_say() {
+    // A stub whose sections hold nothing, in the file or loaded, the first
+    // pointing inside its headers, before the end of its own section table:
+    // the sections added began where it pointed, the table cut there and
+    // their entries written past the image's end, and loaded at nought,
+    // over the headers. Twenty entries, all but the first nothing at all,
+    // and the headers alone.
+    let mut bytes = Stub::new(20, 67).bytes;
+    let headers = get32(&bytes, OPTIONAL + 60) as usize;
+    bytes.truncate(headers);
+    let first = SECTION_TABLE;
+    let inside = u32::try_from(first + 24).expect("small");
+    for field in [8, 12, 16] {
+        put32(&mut bytes, first + field, 0);
+    }
+    put32(&mut bytes, first + 20, inside);
+    bytes[first + 40..first + 20 * 40].fill(0);
+    let image = assemble(&bytes, QUIET).expect("a stub whose data is past its headers");
+    let added = first + 20 * 40;
+    assert_eq!(&image[added..added + 8], b".cmdline");
+    assert_eq!(get32(&image, added + 20) as usize, headers);
+    assert_eq!(get32(&image, added + 12), SECTION_ALIGNMENT);
+    assert_eq!(carried(&image, Section::Cmdline).expect("laid"), b"quiet");
 }
 
 #[test]
@@ -2071,4 +2161,397 @@ fn what_the_menu_reads_of_a_uki_alone_makes_the_entries_the_whole_uki_makes() {
         (pointing_past.clone(), 5000)
     );
     assert_eq!(read_for_the_menu(b"not a UKI"), (b"not a UKI".to_vec(), 9));
+}
+
+// --- the seeds of `read_uki` (C-FUZZ-2) -------------------------------------
+
+/// The UKI the seeds of the fuzz target `read_uki` are cut from and altered:
+/// what a build lays out -- [`base`], its initramfs and [`system_and_setup`]
+/// -- on the tests' own stub of systemd 257, [`stub_with`], eleven sections
+/// in all.
+fn writer_s_uki() -> Vec<u8> {
+    profiled(&stub_with(b"sbat,1,SBAT\n", 12), &system_and_setup()).expect("laid out")
+}
+
+/// The one seed of `read_uki` on a stub of others: what a build lays out on
+/// Debian's own, systemd-boot-efi 257.13-1~deb13u1's `linuxx64.efi.stub`,
+/// laid out by the writer on a build VM, which holds that stub; held here
+/// to be that, where the stub is not. The file, its digest, its licence and
+/// where its source is are its row of `fuzz/provenance.tsv`.
+const ON_DEBIAN_S_STUB: &[u8] = include_bytes!("../../../fuzz/corpus/read_uki/debian-stub-uki");
+
+/// The table of the files of others the committed seeds carry.
+const PROVENANCE: &str = include_str!("../../../fuzz/provenance.tsv");
+
+/// `read_uki`'s corpus.
+fn read_uki_corpus() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_uki")
+}
+
+/// `bytes`, a seed of `read_uki` named `file`, held to the corpus, or with
+/// `ATOMOS_BLESS=1` written there.
+fn read_uki_seed(file: &str, bytes: &[u8]) {
+    atomos_testkit::golden::held(read_uki_corpus().join(file), bytes);
+}
+
+/// The row of [`PROVENANCE`] of the file of others `read_uki`'s seeds
+/// carry, by its columns: the seeds, the file, its SHA-256, its size, its
+/// licence, where the licence is stated, and where its source is.
+fn debian_s_stub_row() -> [&'static str; 7] {
+    let rows: Vec<[&str; 7]> = PROVENANCE
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let columns: Vec<&str> = line.split('\t').collect();
+            columns
+                .try_into()
+                .unwrap_or_else(|_| panic!("seven columns: {line}"))
+        })
+        .filter(|row: &[&str; 7]| row[0].starts_with("read_uki/"))
+        .collect();
+    let [row] = rows.as_slice() else {
+        panic!("one file of others in read_uki's seeds, not {}", rows.len());
+    };
+    *row
+}
+
+/// The sections of `uki`, each a seed of it cut where that section's data
+/// begins -- the section and every one after it past the file --, and one
+/// cut in the section table, its first entry in half: every section's data
+/// is after the table, so a cut further in is the first section's past the
+/// file. Each refused by the PE reader where it was cut.
+fn cut_at_each_section_s_bound(uki: &[u8]) -> Vec<(String, Vec<u8>)> {
+    use atomos_image::pe::{self, Part};
+    let headers = pe::read(uki).expect("a PE image");
+    let first = headers.section_table();
+    let cut = &uki[..first + 20];
+    assert_eq!(
+        pe::read(cut),
+        Err(pe::Error::Short {
+            part: Part::SectionTable,
+            at: first
+        })
+    );
+    assert!(matches!(
+        carried(cut, Section::Cmdline),
+        Err(Error::Unreadable(_))
+    ));
+    let mut seeds = vec![("cut-in-the-section-table".to_owned(), cut.to_vec())];
+    for (index, section) in headers.sections.iter().enumerate() {
+        let cut = &uki[..section.pointer_to_raw_data as usize];
+        assert!(
+            matches!(pe::read(cut), Err(pe::Error::SectionOutside { index: at, .. }) if at == index),
+            "section {index}"
+        );
+        let end = section.name.iter().position(|byte| *byte == 0).unwrap_or(8);
+        let name = String::from_utf8_lossy(&section.name[1..end]).into_owned();
+        seeds.push((
+            format!("cut-where-section-{index:02}-{name}-begins"),
+            cut.to_vec(),
+        ));
+    }
+    seeds
+}
+
+/// `uki` with one field of its headers past what the file or the format
+/// holds, each a seed named for it and read as the readers read it.
+fn past_its_bounds(uki: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
+    use atomos_image::pe;
+    let headers = pe::read(uki).expect("a PE image");
+    let entry = |word: &str| {
+        headers
+            .sections
+            .iter()
+            .find(|section| section.name.starts_with(word.as_bytes()))
+            .unwrap_or_else(|| panic!("{word}"))
+    };
+    let altered = |at: usize, value: u32| {
+        let mut bytes = uki.to_vec();
+        put32(&mut bytes, at, value);
+        bytes
+    };
+    let length = u32::try_from(uki.len()).expect("small");
+    let stub_length = u32::try_from(stub_of(uki).expect("a stub").len()).expect("small");
+    let optional = headers.optional_header.at;
+    let (initrd, cmdline, linux) = (entry(".initrd"), entry(".cmdline"), entry(".linux"));
+    let osrel = entry(".osrel");
+    // Laid out again on the stub it gives back, as `atomos test` lays it.
+    let laid_again = |bytes: &[u8]| {
+        open(&stub_of(bytes).expect("a stub"), &[], Section::Initrd, &[])
+            .map(|_| ())
+            .map_err(|error| atomos_error::said(&error))
+    };
+    let mut seeds = Vec::new();
+
+    // The initramfs one byte past the file.
+    let past = altered(initrd.at + 16, length - initrd.pointer_to_raw_data + 1);
+    assert!(matches!(
+        carried(&past, Section::Cmdline),
+        Err(Error::Unreadable(_))
+    ));
+    seeds.push(("section-past-the-file", past));
+
+    // The command line larger loaded than the file stores: what is stored.
+    let loaded = altered(cmdline.at + 8, 1 << 16);
+    assert_eq!(
+        carried(&loaded, Section::Cmdline).expect("stored").len(),
+        cmdline.size_of_raw_data as usize
+    );
+    seeds.push(("loaded-larger-than-stored", loaded));
+
+    // The `.osrel`'s data over the section table: read as it is, and no stub
+    // to give back, its first section of a UKI's begun inside its headers.
+    let table = u32::try_from(headers.section_table()).expect("small");
+    let over = altered(osrel.at + 20, table);
+    let read = carried(&over, Section::OsRelease).expect("read");
+    assert_eq!(read, &uki[table as usize..][..read.len()]);
+    assert!(
+        matches!(stub_of(&over), Err(Error::Unreadable(why)) if why.contains("inside its headers"))
+    );
+    seeds.push(("data-over-the-section-table", over));
+
+    // The command line where the kernel is: two sections over the same bytes.
+    let overlapping = altered(cmdline.at + 20, linux.pointer_to_raw_data);
+    assert_eq!(
+        carried(&overlapping, Section::Cmdline).expect("read"),
+        &linux.data[..cmdline.virtual_size as usize]
+    );
+    seeds.push(("sections-overlapping", overlapping));
+
+    // Headers a byte longer than the stub, and a file alignment of 2 GiB:
+    // read, and no stub to lay out.
+    let headers_past = altered(optional + 60, stub_length + 1);
+    carried(&headers_past, Section::Cmdline).expect("read");
+    let why = laid_again(&headers_past).expect_err("headers past the stub");
+    assert!(
+        why.contains("its SizeOfHeaders says its headers are"),
+        "{why}"
+    );
+    seeds.push(("headers-past-the-stub", headers_past));
+    let aligned = altered(optional + 36, 1 << 31);
+    carried(&aligned, Section::Cmdline).expect("read");
+    let why = laid_again(&aligned).expect_err("an alignment of 2 GiB");
+    assert!(why.contains("a FileAlignment of 2147483648 bytes"), "{why}");
+    seeds.push(("file-alignment-of-2-gib", aligned));
+    seeds
+}
+
+/// Verifies: REQ-IMAGE-378. Technique: scenario. Oracle: invariant.
+#[test]
+fn read_uki_s_seeds_are_the_writer_s_uki_on_the_tests_stub_and_on_debian_s() {
+    // Laid out again with what a build lays out, each is its seed: the
+    // writer's UKI, not a file somebody edited -- Debian's with the stub it
+    // gives back, which the provenance's test holds to the package's --
+    // every section added after the stub's headers and its sections, in
+    // the file and loaded. Held to the seed, or with `ATOMOS_BLESS=1`
+    // written as it.
+    use atomos_image::pe;
+    let debian_s = stub_of(ON_DEBIAN_S_STUB).expect("a UKI's stub");
+    let tests = stub_with(b"sbat,1,SBAT\n", 12);
+    for (file, stub, uki) in [
+        (
+            "debian-stub-uki",
+            &debian_s,
+            profiled(&debian_s, &system_and_setup()).expect("laid out"),
+        ),
+        ("the-writer-s-uki", &tests, writer_s_uki()),
+    ] {
+        let own = pe::read(stub).expect("a PE image");
+        let mapped = own.optional_header.size_of_image;
+        let read = pe::read(&uki).expect("a PE image");
+        for added in &read.sections[own.sections.len()..] {
+            assert!(added.pointer_to_raw_data as usize >= stub.len(), "{file}");
+            assert!(added.virtual_address >= mapped, "{file}");
+        }
+        read_uki_seed(file, &uki);
+    }
+}
+
+/// Verifies: REQ-IMAGE-379. Technique: partition. Oracle: reference.
+#[test]
+fn the_seeds_that_carry_debian_s_stub_are_the_ones_its_provenance_names() {
+    // The stub the seed gives back is the package's file, by its size and
+    // SHA-256; its licence's text is the repository's; and the seeds that
+    // hold any of its code or read-only data are the row's, every one.
+    use atomos_image::pe;
+    let [seeds, _, sha256, size, licence, _, source] = debian_s_stub_row();
+    let stub = stub_of(ON_DEBIAN_S_STUB).expect("a UKI's stub");
+    assert_eq!(stub.len().to_string(), size);
+    assert_eq!(
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(&stub)),
+        sha256
+    );
+    let licences = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../LICENSES");
+    assert!(
+        licences.join(format!("{licence}.txt")).is_file(),
+        "{licence}"
+    );
+    assert!(
+        source.starts_with("https://snapshot.debian.org/"),
+        "{source}"
+    );
+    // A window of 512 bytes at every 4 KiB of its code and read-only data,
+    // none of them all zeros: a seed holding any one of them carries it, cut
+    // or altered where it may.
+    let headers = pe::read(&stub).expect("a PE image");
+    let probes: Vec<&[u8]> = headers
+        .sections
+        .iter()
+        .filter(|section| [*b".text\0\0\0", *b".rodata\0"].contains(&section.name))
+        .flat_map(|section| section.data.as_chunks::<4096>().0)
+        .map(|block| &block[..512])
+        .filter(|window| window.iter().any(|byte| *byte != 0))
+        .collect();
+    assert!(probes.len() > 10, "{} windows", probes.len());
+    let mut carrying = std::collections::BTreeSet::new();
+    for listed in std::fs::read_dir(read_uki_corpus()).expect("the corpus") {
+        let path = listed.expect("listed").path();
+        let bytes = std::fs::read(&path).expect("a seed");
+        let holds = |probe: &[u8]| bytes.windows(probe.len()).any(|window| window == probe);
+        if probes.iter().any(|probe| holds(probe)) {
+            let name = path.file_name().expect("a name").to_string_lossy();
+            carrying.insert(format!("read_uki/{name}"));
+        }
+    }
+    let named: std::collections::BTreeSet<String> = seeds.split(',').map(str::to_owned).collect();
+    assert_eq!(carrying, named);
+}
+
+/// Verifies: REQ-IMAGE-323. Technique: boundary. Oracle: specification.
+#[test]
+fn read_uki_s_seeds_are_its_uki_cut_at_each_section_s_bound() {
+    let uki = writer_s_uki();
+    let seeds = cut_at_each_section_s_bound(&uki);
+    assert_eq!(
+        seeds.len(),
+        12,
+        "the table, the stub's two, the base's five, two profiles' four"
+    );
+    for (file, bytes) in seeds {
+        read_uki_seed(&file, &bytes);
+    }
+}
+
+/// Verifies: REQ-IMAGE-323, REQ-IMAGE-377. Technique: boundary.
+/// Oracle: specification, reference.
+#[test]
+fn read_uki_s_seeds_are_its_uki_with_sizes_and_places_past_its_bounds() {
+    for (file, bytes) in past_its_bounds(&writer_s_uki()) {
+        read_uki_seed(file, &bytes);
+    }
+}
+
+/// Verifies: REQ-BOOT-15. Technique: partition. Oracle: specification.
+#[test]
+fn read_uki_s_seed_holds_a_profile_s_own_section_where_the_base_s_of_its_name_lies() {
+    // Setup's command line entered as the base's is, over the same bytes:
+    // each profile sees it, the base's and Setup's one place, and a reader
+    // that told a profile's own section from the base's by where it lies
+    // took the one for the other.
+    use atomos_image::pe;
+    let mut uki = writer_s_uki();
+    let headers = pe::read(&uki).expect("a PE image");
+    let of_setup = headers.sections.last().expect("Setup's command line");
+    let base_s = headers
+        .sections
+        .iter()
+        .find(|section| &section.name == b".cmdline")
+        .expect("the base's command line");
+    assert_ne!(of_setup.at, base_s.at);
+    let (from, to) = (base_s.at, of_setup.at);
+    uki.copy_within(from..from + 40, to);
+    assert_eq!(profiles(&uki).expect("read"), 2);
+    let base = carried(&uki, Section::Cmdline).expect("the base's");
+    let setup = carried_in(&uki, Section::Cmdline, 1).expect("Setup's");
+    assert_eq!(base, b"quiet");
+    assert_eq!(base.as_ptr_range(), setup.as_ptr_range());
+    read_uki_seed(
+        "a-profile-s-own-section-where-the-base-s-of-its-name-lies",
+        &uki,
+    );
+}
+
+/// Verifies: REQ-BOOT-11, REQ-BOOT-12. Technique: partition.
+/// Oracle: specification.
+#[test]
+fn read_uki_s_seeds_are_its_uki_whose_stub_given_back_is_refused_or_bare() {
+    // What the first campaign's inputs reached and the seeds above did not:
+    // the stub given back refused, or laid out again and refused, and a
+    // stub with no certificate table to clear.
+    use atomos_image::pe;
+    let uki = writer_s_uki();
+    let headers = pe::read(&uki).expect("a PE image");
+    let optional = headers.optional_header.at;
+    let entry = |word: &[u8; 8]| {
+        headers
+            .sections
+            .iter()
+            .find(|section| &section.name == word)
+            .unwrap_or_else(|| panic!("{word:?}"))
+            .at
+    };
+    let laid = |bytes: &[u8]| {
+        let stub = stub_of(bytes).expect("a stub");
+        assemble(
+            &stub,
+            &[
+                Payload {
+                    section: Section::Cmdline,
+                    data: b"quiet",
+                },
+                Payload {
+                    section: Section::Initrd,
+                    data: b"an archive",
+                },
+            ],
+        )
+    };
+
+    // A section of the stub's name after the UKI's own: no stub to give back.
+    let mut after = uki.clone();
+    let last = headers.sections.last().expect("a section").at;
+    after[last..last + 8].copy_from_slice(b".text\0\0\0");
+    assert!(
+        matches!(stub_of(&after), Err(Error::Unreadable(why)) if why.contains("a section of the stub's after the UKI's own"))
+    );
+    read_uki_seed("a-stub-s-section-after-the-uki-s-own", &after);
+
+    // The stub's `.sbat` said to hold nothing in the file: its bytes lie past
+    // the stub's last section, which laying it out again would cut off.
+    let mut tail = uki.clone();
+    put32(&mut tail, entry(b".sbat\0\0\0") + 16, 0);
+    let why = atomos_error::said(&laid(&tail).expect_err("bytes past its last section"));
+    assert!(why.contains("bytes past its last section"), "{why}");
+    read_uki_seed("bytes-past-the-stub-s-last-section", &tail);
+
+    // A section alignment of 2 GiB: the first section added loaded at 2 GiB,
+    // the second at 4 GiB, past what a PE image's addresses say.
+    let mut aligned = uki.clone();
+    put32(&mut aligned, optional + 32, 1 << 31);
+    assert!(matches!(
+        laid(&aligned),
+        Err(Error::TooLargeLoaded { size }) if size == 1 << 32
+    ));
+    read_uki_seed("section-alignment-of-2-gib", &aligned);
+    // Of 512 MiB: a build's base and initramfs laid out, the seventh section
+    // -- the system's signature, a profile's -- loaded at 3.5 GiB and ending
+    // at 4 GiB.
+    let mut aligned = writer_s_uki();
+    put32(&mut aligned, optional + 32, 1 << 29);
+    let stub = stub_of(&aligned).expect("a stub");
+    assert!(matches!(
+        profiled(&stub, &system_and_setup()),
+        Err(Error::TooLargeLoaded { size }) if size == 1 << 32
+    ));
+    read_uki_seed("section-alignment-of-512-mib", &aligned);
+
+    // Four data directories, the certificate table not among them: the stub
+    // given back with none to clear.
+    let mut bare = uki;
+    put32(&mut bare, optional + 108, 4);
+    let stub = stub_of(&bare).expect("a stub");
+    let read = pe::read(&stub).expect("a PE image");
+    assert_eq!(read.optional_header.directories.len(), 4);
+    laid(&bare).expect("laid out again");
+    read_uki_seed("no-certificate-table", &bare);
 }
