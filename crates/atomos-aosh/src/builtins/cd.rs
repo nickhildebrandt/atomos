@@ -5,7 +5,7 @@
 use super::prelude::*;
 use crate::{
     env::{EnvMode, Environment as _},
-    err_fmt, err_raw, err_str,
+    error_format, error_text,
     fds::{BEST_O_SEARCH, wopen_dir},
     parser::ParserEnvSetMode,
     path::path_apply_cdpath,
@@ -168,7 +168,7 @@ pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
     let optind = w.wopt_index;
     let non_option_argc = argc - optind;
     if non_option_argc > 1 {
-        err_fmt!(Error::UNEXP_ARG_COUNT, 1, non_option_argc)
+        error_format!(Error::UNEXP_ARG_COUNT, 1, non_option_argc)
             .cmd(cmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -186,7 +186,7 @@ pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
                 &tmpstr
             }
             None => {
-                err_str!("Could not find home directory")
+                error_text!("Could not find home directory")
                     .cmd(cmd)
                     .finish(streams);
                 return Err(STATUS_CMD_ERROR);
@@ -196,7 +196,7 @@ pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
 
     // Stop `cd ""` from crashing
     if dir_in.is_empty() {
-        let mut err = err_fmt!("Empty directory '%s' does not exist", dir_in).cmd(cmd);
+        let mut err = error_format!("Empty directory '%s' does not exist", dir_in).cmd(cmd);
         if !parser.is_interactive() {
             err = err.stacktrace(parser);
         }
@@ -251,24 +251,24 @@ pub fn cd(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> B
     } = err;
 
     let mut err = if errno == Errno::ENOTDIR {
-        err_fmt!("'%s' is not a directory", dir_in)
+        error_format!("'%s' is not a directory", dir_in)
     } else if let Some((symlink, symlink_dest)) = &broken_symlink {
-        err_fmt!(
+        error_format!(
             "'%s' is a broken symbolic link to '%s'",
             symlink,
             symlink_dest
         )
     } else if errno == Errno::ELOOP {
-        err_fmt!("Too many levels of symbolic links: '%s'", dir_in)
+        error_format!("Too many levels of symbolic links: '%s'", dir_in)
     } else if errno == Errno::ENOENT {
-        err_fmt!(DIR_DOES_NOT_EXIST, dir_in)
+        error_format!(DIR_DOES_NOT_EXIST, dir_in)
     } else if errno == Errno::EACCES || errno == Errno::EPERM {
-        err_fmt!("Permission denied: '%s'", dir_in)
+        error_format!("Permission denied: '%s'", dir_in)
     } else {
-        err_raw!(str2wcstring(errno.to_string()))
+        Error::new(str2wcstring(errno.to_string()))
             .cmd(L!("cd"))
             .finish(streams);
-        err_fmt!("Unknown error trying to locate directory '%s'", dir_in)
+        error_format!("Unknown error trying to locate directory '%s'", dir_in)
     };
 
     if !parser.is_interactive() {

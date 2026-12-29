@@ -1100,3 +1100,7 @@ crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(900)	
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(3_900)	a time a test makes up, which whole milliseconds would say 23 % short
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(60)	the writing's limit of a test, which its bound of two mebibytes ends first
 crates/atomos-testd/src/full.rs	Duration::from_millis(100)	a limit handed to the code under test, past which a watch that never ends is said
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_hours(24)	a file's modification time, a day after the epoch, which path mtime writes as 86400
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(1_000_000)	a modification time in the future, which path mtime -R writes as negative
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(7)	a moment after the epoch, whose seconds since it are positive
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(5)	a moment before the epoch, whose seconds since it are negative

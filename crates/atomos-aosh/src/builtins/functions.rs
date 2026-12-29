@@ -4,7 +4,7 @@ use super::prelude::*;
 use crate::{
     builtins::Error,
     common::{reformat_for_screen, valid_func_name},
-    err_fmt, err_str,
+    error_format, error_text,
     event::{self},
     function,
     highlight::highlight_and_colorize,
@@ -27,7 +27,7 @@ struct Options<'args> {
     no_metadata: bool,
     verbose: bool,
     handlers: bool,
-    color: ColorEnabled,
+    color: Colour,
     handlers_type: Option<&'args wstr>,
     description: Option<&'args wstr>,
 }
@@ -49,7 +49,7 @@ const LONG_OPTIONS: &[WOption] = &[
     wopt(L!("verbose"), ArgType::NoArgument, 'v'),
     wopt(L!("handlers"), ArgType::NoArgument, 'H'),
     wopt(L!("handlers-type"), ArgType::RequiredArgument, 't'),
-    wopt(L!("color"), ArgType::RequiredArgument, COLOR_OPTION_CHAR),
+    wopt(L!("color"), ArgType::RequiredArgument, COLOUR_OPTION_CHAR),
 ];
 
 /// Parses options to builtin function, populating opts.
@@ -83,8 +83,8 @@ fn parse_cmd_opts<'args>(
                 opts.handlers = true;
                 opts.handlers_type = Some(w.woptarg.unwrap());
             }
-            COLOR_OPTION_CHAR => {
-                opts.color = ColorEnabled::parse_from_opt(streams, cmd, w.woptarg.unwrap())?;
+            COLOUR_OPTION_CHAR => {
+                opts.color = Colour::read(streams, cmd, w.woptarg.unwrap())?;
             }
             ':' => {
                 builtin_missing_argument(
@@ -152,7 +152,7 @@ pub fn functions(
         .count()
         > 1
     {
-        err_str!(Error::INVALID_OPT_COMBO)
+        error_text!(Error::INVALID_OPT_COMBO)
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
@@ -160,7 +160,7 @@ pub fn functions(
     }
 
     if opts.report_metadata && opts.no_metadata {
-        err_str!(Error::INVALID_OPT_COMBO)
+        error_text!(Error::INVALID_OPT_COMBO)
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
@@ -177,7 +177,7 @@ pub fn functions(
 
     if let Some(desc) = opts.description {
         if args.len() != 1 {
-            err_str!("Expected exactly one function name")
+            error_text!("Expected exactly one function name")
                 .cmd(cmd)
                 .full_trailer(parser)
                 .finish(streams);
@@ -186,7 +186,7 @@ pub fn functions(
         let current_func = args[0];
 
         if !function::exists(current_func, parser) {
-            err_fmt!(FUNCTION_DOES_NOT_EXIST, current_func)
+            error_format!(FUNCTION_DOES_NOT_EXIST, current_func)
                 .cmd(cmd)
                 .full_trailer(parser)
                 .finish(streams);
@@ -199,7 +199,7 @@ pub fn functions(
 
     if opts.report_metadata {
         if args.len() != 1 {
-            err_fmt!(
+            error_format!(
                 Error::UNPEXP_ARG_COUNT_WITH_CTX,
                 // This error is
                 // functions: --details: expected 1 arguments; got 2
@@ -271,7 +271,7 @@ pub fn functions(
         if !opts.handlers_type.unwrap_or(L!("")).is_empty()
             && !event::EVENT_FILTER_NAMES.contains(&opts.handlers_type.unwrap())
         {
-            err_fmt!(
+            error_format!(
                 "Expected %s for %s",
                 "generic | variable | signal | exit | job-id",
                 "--handlers-type",
@@ -323,17 +323,19 @@ pub fn functions(
 
     if opts.copy {
         if args.len() != 2 {
-            err_str!("Expected exactly two names (current function name, and new function name)")
-                .cmd(cmd)
-                .full_trailer(parser)
-                .finish(streams);
+            error_text!(
+                "Expected exactly two names (current function name, and new function name)"
+            )
+            .cmd(cmd)
+            .full_trailer(parser)
+            .finish(streams);
             return Err(STATUS_INVALID_ARGS);
         }
         let current_func = args[0];
         let new_func = args[1];
 
         if !function::exists(current_func, parser) {
-            err_fmt!(FUNCTION_DOES_NOT_EXIST, current_func)
+            error_format!(FUNCTION_DOES_NOT_EXIST, current_func)
                 .cmd(cmd)
                 .full_trailer(parser)
                 .finish(streams);
@@ -341,7 +343,7 @@ pub fn functions(
         }
 
         if !valid_func_name(new_func) || parser_keywords_is_reserved(new_func) {
-            err_fmt!("Illegal function name '%s'", new_func)
+            error_format!("Illegal function name '%s'", new_func)
                 .cmd(cmd)
                 .full_trailer(parser)
                 .finish(streams);
@@ -349,7 +351,7 @@ pub fn functions(
         }
 
         if function::exists(new_func, parser) {
-            err_fmt!(
+            error_format!(
                 "Function '%s' already exists. Cannot create copy of '%s'",
                 new_func,
                 current_func

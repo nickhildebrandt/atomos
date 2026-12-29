@@ -12,7 +12,7 @@ use crate::{
         r#impl::is_electric_var,
     },
     env_dispatch::{VarChangeMilieu, env_dispatch_init, env_dispatch_var_change},
-    err_fmt,
+    error_format,
     event::Event,
     flog::flog,
     global_safety::RelaxedAtomicBool,
@@ -79,12 +79,12 @@ pub(crate) fn handle_env_return(
     match retval {
         EnvStackSetResult::Ok => (),
         EnvStackSetResult::Perm => {
-            err_fmt!("Tried to change the read-only variable '%s'", key)
+            error_format!("Tried to change the read-only variable '%s'", key)
                 .cmd(cmd)
                 .finish(streams);
         }
         EnvStackSetResult::Scope => {
-            err_fmt!(
+            error_format!(
                 "Tried to modify the special variable '%s' with the wrong scope",
                 key
             )
@@ -92,7 +92,7 @@ pub(crate) fn handle_env_return(
             .finish(streams);
         }
         EnvStackSetResult::Invalid => {
-            err_fmt!(
+            error_format!(
                 "Tried to modify the special variable '%s' to an invalid value",
                 key
             )

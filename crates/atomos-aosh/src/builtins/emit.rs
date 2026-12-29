@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 use super::prelude::*;
-use crate::{err_str, event};
+use crate::{error_text, event};
 
 pub fn emit(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> BuiltinResult {
     let Some(&cmd) = argv.first() else {
         return Err(STATUS_INVALID_ARGS);
     };
 
-    let opts = HelpOnlyCmdOpts::parse(argv, parser, streams)?;
+    let opts = HelpOnlyCmdOpts::read(argv, parser, streams)?;
 
     if opts.print_help {
         builtin_print_help(parser, streams, cmd);
@@ -16,7 +16,7 @@ pub fn emit(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
     }
 
     let Some(event_name) = argv.get(opts.optind) else {
-        err_str!("expected event name").cmd(cmd).finish(streams);
+        error_text!("expected event name").cmd(cmd).finish(streams);
         return Err(STATUS_INVALID_ARGS);
     };
 

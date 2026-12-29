@@ -7,7 +7,7 @@ use crate::{
     builtins::{Error, set::set_export_mode},
     common::valid_var_name,
     env::{EnvMode, EnvVar, Environment as _, READ_BYTE_LIMIT},
-    err_fmt, err_str,
+    error_format, error_text,
     history::{HistoryId, MemoryHistoryId},
     input::{DecodeState, InvalidPolicy, decode_utf8},
     nix::isatty,
@@ -137,14 +137,14 @@ fn parse_cmd_opts(
                 opts.nchars = match fish_wcstoi(w.woptarg.unwrap()) {
                     Ok(n) if n >= 0 => NonZeroUsize::new(n.try_into().unwrap()),
                     Err(wutil::Error::Overflow) => {
-                        err_fmt!("Argument '%s' is out of range", w.woptarg.unwrap())
+                        error_format!("Argument '%s' is out of range", w.woptarg.unwrap())
                             .cmd(cmd)
                             .full_trailer(parser)
                             .finish(streams);
                         return Err(STATUS_INVALID_ARGS);
                     }
                     _ => {
-                        err_fmt!(Error::NOT_NUMBER, w.woptarg.unwrap())
+                        error_format!(Error::NOT_NUMBER, w.woptarg.unwrap())
                             .cmd(cmd)
                             .full_trailer(parser)
                             .finish(streams);
@@ -175,7 +175,7 @@ fn parse_cmd_opts(
                 };
                 if let Some(old_mode) = opts.token_mode {
                     if old_mode != new_mode {
-                        err_fmt!(
+                        error_format!(
                             Error::INVALID_OPT_COMBO_WITH_CTX,
                             sprintf!(
                                 "%s and %s are mutually exclusive",
@@ -440,7 +440,7 @@ fn validate_read_args(
 ) -> BuiltinResult {
     const OPTIONS_CANNOT_BE_COMBINED: &wstr = L!("Options %s and %s cannot be used together");
     if opts.prompt.is_some() && opts.prompt_str.is_some() {
-        err_fmt!(OPTIONS_CANNOT_BE_COMBINED, "-p", "-P")
+        error_format!(OPTIONS_CANNOT_BE_COMBINED, "-p", "-P")
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
@@ -448,13 +448,13 @@ fn validate_read_args(
     }
 
     if opts.delimiter.is_some() && opts.one_line {
-        err_fmt!(OPTIONS_CANNOT_BE_COMBINED, "--delimiter", "--line")
+        error_format!(OPTIONS_CANNOT_BE_COMBINED, "--delimiter", "--line")
             .cmd(cmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
     }
     if opts.one_line && opts.split_null {
-        err_fmt!(OPTIONS_CANNOT_BE_COMBINED, "-z", "--line")
+        error_format!(OPTIONS_CANNOT_BE_COMBINED, "-z", "--line")
             .cmd(cmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -473,7 +473,7 @@ fn validate_read_args(
         .count()
         > 1
     {
-        err_str!(Error::MULTIPLE_SCOPES)
+        error_text!(Error::MULTIPLE_SCOPES)
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
@@ -481,7 +481,7 @@ fn validate_read_args(
     }
 
     if opts.array && argv.len() != 1 {
-        err_fmt!(Error::UNEXP_ARG_COUNT, 1, argv.len())
+        error_format!(Error::UNEXP_ARG_COUNT, 1, argv.len())
             .cmd(cmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -497,7 +497,7 @@ fn validate_read_args(
 
     if let Some(token_mode) = opts.token_mode {
         if opts.delimiter.is_some() {
-            err_fmt!(
+            error_format!(
                 Error::COMBO_EXCLUSIVE,
                 "--delimiter",
                 tokenize_flag(token_mode)
@@ -508,7 +508,7 @@ fn validate_read_args(
         }
 
         if opts.one_line {
-            err_fmt!(Error::COMBO_EXCLUSIVE, "--line", tokenize_flag(token_mode))
+            error_format!(Error::COMBO_EXCLUSIVE, "--line", tokenize_flag(token_mode))
                 .cmd(cmd)
                 .finish(streams);
             return Err(STATUS_INVALID_ARGS);
@@ -522,7 +522,7 @@ fn validate_read_args(
             return Err(STATUS_INVALID_ARGS);
         }
         if EnvVar::flags_for(arg).read_only {
-            err_fmt!("%s: cannot overwrite read-only variable", arg)
+            error_format!("%s: cannot overwrite read-only variable", arg)
                 .cmd(cmd)
                 .full_trailer(parser)
                 .finish(streams);
@@ -553,7 +553,7 @@ pub fn read(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
 
     // stdin may have been explicitly closed
     if streams.is_stdin_closed() {
-        err_str!(Error::STDIN_CLOSED).cmd(cmd).finish(streams);
+        error_text!(Error::STDIN_CLOSED).cmd(cmd).finish(streams);
         return Err(STATUS_CMD_ERROR);
     }
 
