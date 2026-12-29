@@ -379,7 +379,7 @@ fn requested(
     let keys = keys.unwrap_or_else(|| root.join("docs"));
     // What the commit cites that a release should look at again: named,
     // never a reason to hold it (CONTRIBUTING §7a rule 2).
-    for line in cited::named(root, revision, crate::rules::today()) {
+    for line in cited::named(root, revision, crate::clock::today()) {
         output.note(&line);
     }
     let asked = Asked {
