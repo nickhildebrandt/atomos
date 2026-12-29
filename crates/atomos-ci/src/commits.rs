@@ -128,7 +128,7 @@ pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) ->
 /// as it is named, or under `root`, a message's; any other a range, which
 /// Git refuses where it names none.
 fn judged(root: &Path, arguments: &[String], named: Option<&str>) -> Said {
-    judged_on(root, arguments, named, crate::rules::today())
+    judged_on(root, arguments, named, crate::clock::today())
 }
 
 /// [`judged`] on `today`, the day a message the hook is handed is written.

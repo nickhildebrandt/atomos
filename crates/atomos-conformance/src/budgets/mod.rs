@@ -1888,6 +1888,7 @@ mod tests {
             grants: base,
             earlier: &[base],
             today: Day::written("2026-12-24").expect("a day"),
+            written: Day::written("2026-12-24"),
         })
     }
 
