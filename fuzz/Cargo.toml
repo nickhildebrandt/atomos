@@ -3155,3 +3155,11 @@ path = "targets/admit_quic_datagram.rs"
 [[bin]]
 name = "read_nvlist"
 path = "targets/read_nvlist.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"
