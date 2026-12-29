@@ -219,6 +219,31 @@
       ],
       "additionalProperties": false
     },
+    "Credential": {
+      "type": "object",
+      "description": "A secret a service is handed as it starts.",
+      "properties": {
+        "name": {
+          "description": "The name its program reads it under, in its credentials directory: a file name of letters, digits, `-`, `_` and `.`, each once.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the name its program reads the credential under"
+        },
+        "secret": {
+          "description": "The vault's entry it is, `vault:<entry>`: whether the vault holds it is checked with the configuration's other references.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the vault's entry the credential is, `vault:<entry>`"
+        }
+      },
+      "required": [
+        "name",
+        "secret"
+      ],
+      "additionalProperties": false
+    },
     "Dataset": {
       "type": "object",
       "description": "One dataset of a pool and its mount point: `<pool>/<name>`, mounted at `path`.",
@@ -886,6 +911,27 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: nothing acknowledged, so each held warning a line of this file raises stops the build"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Kept": {
+      "type": "object",
+      "description": "A path a service's program makes at its first start outside its state directory: the kind is the key.",
+      "properties": {
+        "file": {
+          "description": "A file it makes there, by its absolute path: the directory it lies in is made in the state directory, and the program makes the file through the link.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `file` and `directory` is written"
+        },
+        "directory": {
+          "description": "A directory it makes there, by its absolute path: made in the state directory, which the program finds through the link.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `file` and `directory` is written"
         }
       },
       "additionalProperties": false
@@ -1569,7 +1615,7 @@
           "x-atomos-absent": "none: the dashboard atomos makes for it alone"
         },
         "devices": {
-          "description": "The devices it opens, each a word of the one vocabulary it shares with the kiosk -- but `tun`, whose tunnel no service could make.",
+          "description": "The devices it opens, each a word of the one vocabulary it shares with the kiosk and each pointed out as a held finding, `service-granted` (the owner's F2): low, high for `kvm` and `tun`.",
           "type": "array",
           "items": {
             "type": "string",
@@ -1609,6 +1655,103 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: it is started on its own, after nothing of the project's"
+        },
+        "credentials": {
+          "description": "The secrets it is handed as it starts, each an entry of the project's vault read by the keyring into its own credentials directory in memory (`LoadCredential=`, `$CREDENTIALS_DIRECTORY`), never into the image, its environment or its command. Refused on a service granted root, which the keyring hands nothing.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Credential"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the service is handed no secret"
+        },
+        "state": {
+          "description": "What its program makes at its first start outside its state directory, at a path it insists on below `/etc/<name>`, `/opt/<name>` or `/usr/lib/<name>`: each a file or a directory, left out of the image, which lays a link there to its place in the state directory, kept as the rest of what the service keeps is (decision 0094).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Kept"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the program makes nothing outside its state directory"
+        },
+        "capabilities": {
+          "description": "The capabilities it is granted beyond the baseline, each by the kernel's name (capabilities(7)), `CAP_NET_ADMIN`: each pointed out as a held finding, `service-granted` (the owner's F2). `CAP_SYS_RAWIO` only beside the device it reaches.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "CAP_NET_ADMIN",
+              "CAP_NET_RAW",
+              "CAP_CHOWN",
+              "CAP_SYS_TIME",
+              "CAP_DAC_OVERRIDE",
+              "CAP_DAC_READ_SEARCH",
+              "CAP_KILL",
+              "CAP_AUDIT_WRITE",
+              "CAP_SYS_ADMIN",
+              "CAP_SYS_RAWIO",
+              "CAP_BPF",
+              "CAP_SYS_NICE",
+              "CAP_WAKE_ALARM"
+            ],
+            "x-atomos-words": {
+              "CAP_NET_ADMIN": "Configure interfaces, addresses, routes and tunnels.",
+              "CAP_NET_RAW": "Open raw and packet sockets.",
+              "CAP_CHOWN": "Change the owner of a file.",
+              "CAP_SYS_TIME": "Set the clock.",
+              "CAP_DAC_OVERRIDE": "Read and write any file whatever its permissions say.",
+              "CAP_DAC_READ_SEARCH": "Read any file and search any directory whatever its permissions say.",
+              "CAP_KILL": "Signal a process of another user's.",
+              "CAP_AUDIT_WRITE": "Write to the audit log.",
+              "CAP_SYS_ADMIN": "Administer the system: mounts, namespaces and much else.",
+              "CAP_SYS_RAWIO": "Speak to a device's hardware in its own commands, beside the device it reaches.",
+              "CAP_BPF": "Load BPF programs and make their maps.",
+              "CAP_SYS_NICE": "Set any thread's scheduling.",
+              "CAP_WAKE_ALARM": "Set a timer that wakes the machine."
+            },
+            "x-atomos-value": "word"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: no capability beyond the baseline but the one that binds a port below 1024, which `speaks` derives"
+        },
+        "families": {
+          "description": "The address families it opens beside its network's -- local sockets, IPv4 and IPv6 --, each by the kernel's name, `AF_NETLINK`: each pointed out as a held finding, `service-granted`.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "AF_NETLINK",
+              "AF_PACKET",
+              "AF_PPPOX",
+              "AF_BLUETOOTH",
+              "AF_ALG"
+            ],
+            "x-atomos-words": {
+              "AF_NETLINK": "The kernel's own sockets: addresses, routes and udev's announcements.",
+              "AF_PACKET": "An interface's frames.",
+              "AF_PPPOX": "A PPP session over Ethernet.",
+              "AF_BLUETOOTH": "A Bluetooth controller and its protocols.",
+              "AF_ALG": "The kernel's ciphers, asked over a socket."
+            },
+            "x-atomos-value": "word"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: local sockets, IPv4 and IPv6, its network's"
+        },
+        "root": {
+          "description": "That it runs as root, written only as `true`: full root, as a process of root's that reaches systemd's socket administers the machine, with no capability beyond those it is granted and the rest of the baseline kept -- the held finding `service-as-root`, critical, acknowledged only where no narrower grant does (the owner's F2). `false`, which says nothing, is turned away.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: an account of its own"
         }
       },
       "required": [

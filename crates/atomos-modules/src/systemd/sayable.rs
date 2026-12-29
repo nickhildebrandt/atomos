@@ -6,8 +6,8 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
-    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
-    Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
+    AddressFamily, Device, Exception, Executes, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids,
+    Restart, Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
 };
 use atomos_unit_file::written;
 
@@ -625,6 +625,16 @@ fn unsayable_effects(service: &Service) -> Option<String> {
     None
 }
 
+/// Whether `case`, a case of root's, may open the sockets of `families`:
+/// any, where its project granted it root and acknowledged it the
+/// machine's administrator; local ones, or local ones and netlink, where
+/// its case answers or asks over them.
+fn sockets_of_its_case(case: Root, families: &[AddressFamily]) -> bool {
+    case.reaches_the_network()
+        || (case.local_sockets() && families == Network::Unix.families())
+        || (case.hears_the_kernel() && families == [AddressFamily::Unix, AddressFamily::Netlink])
+}
+
 /// What in who a service runs as a unit may not say, if anything: root by a
 /// name, root with any socket, and a declaration that it leaves nothing
 /// behind from anybody but a user of the moment, or one that is not a line.
@@ -636,6 +646,20 @@ fn unsayable_user(service: &Service) -> Option<String> {
                 "{name:?} is root, which is never a name a service is given: it runs as root \
                  only as one of the cases this module argues (§12b)"
             ));
+        }
+        // Root a project granted is a project's service's alone: one the
+        // operator declares, whose code comes from the image alone (D-30).
+        User::Root(Root::Granted)
+            if !service.program.directories.operator_service
+                || service.program.executes != Executes::TheImage =>
+        {
+            return Some(
+                "it runs as root a project granted, and is no service of a project's own that \
+                 runs code from the image alone: that case is the project's acknowledged \
+                 finding, and atomos's own units run as root only as one of the cases this \
+                 module argues (§12b)"
+                    .to_owned(),
+            );
         }
         // systemd takes any process of root's that reaches its private
         // socket or D-Bus for an administrator, whatever its capabilities,
@@ -674,9 +698,7 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families.as_slice() != Network::None.families()
-                && !(case.local_sockets() && families.as_slice() == Network::Unix.families())
-                && !(case.hears_the_kernel()
-                    && families.as_slice() == [AddressFamily::Unix, AddressFamily::Netlink]) =>
+                && !sockets_of_its_case(*case, &families) =>
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
@@ -694,10 +716,15 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // handler for (pid_namespaces(7)): a program that keeps running and
         // handles none would be stopped only by `SIGKILL`, once systemd's
         // patience ran out. A case among the machine's processes is no first
-        // of one, and a case whose program handles `SIGTERM` ends at it.
+        // of one, and a case whose program handles `SIGTERM` ends at it --
+        // each case of atomos's argued so (§12b). Root a project granted runs
+        // a program atomos did not write, which may handle it or not: it is
+        // stopped within seconds either way ([`Stopped::WithinSeconds`]),
+        // and only it is admitted so.
         User::Root(case)
             if case.shares_processes().is_none()
                 && case.answers_its_stop().is_none()
+                && !(*case == Root::Granted && service.program.stopped.answered().is_some())
                 && !service.program.kind.ends() =>
         {
             return Some(
