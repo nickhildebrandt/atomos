@@ -33,7 +33,11 @@
 //! list of keys refused, which a key Cargo learns later would pass:
 //!
 //! - `[target.x86_64-unknown-linux-gnu] rustflags`, as pairs of `-C` and a
-//!   `target-cpu` setting;
+//!   `target-cpu` setting, and the one pair that has the linker compress a
+//!   program's debug sections with zlib ([`COMPRESSED_DEBUG_SECTIONS`]):
+//!   a test program's line tables at a quarter of their size, which the
+//!   standard library's backtrace reads as they are (measurement 0495), and
+//!   nothing a program does changed by it;
 //! - `[target.x86_64-unknown-linux-gnu] rustdocflags`, of the same form:
 //!   rustdoc reads its own flags, never rustc's, so that without them
 //!   `cargo doc` and every doctest compile for the oldest x86-64;
@@ -107,6 +111,14 @@ const XTASK_COMMAND: &str = "run --quiet --profile tooling --package atomos-xtas
 /// The setting of rustdoc's flags for the target: `cargo doc` and every
 /// doctest, which never read rustc's.
 const RUSTDOCFLAGS: &str = "rustdocflags";
+
+/// The codegen setting that has the linker compress every program's debug
+/// sections with zlib, as the ELF format allows (`SHF_COMPRESSED`): the
+/// line tables a test program keeps at a quarter of their size, read as
+/// they are by the standard library's backtrace -- which reads no zstd --
+/// and by the debuggers (measurement 0495). A shipped program has none to
+/// compress: the release profile strips them.
+pub const COMPRESSED_DEBUG_SECTIONS: &str = "link-arg=-Wl,--compress-debug-sections=zlib";
 
 /// The variable of the flags the `cc` crate compiles C for the target with.
 const CFLAGS: &str = "CFLAGS_x86_64_unknown_linux_gnu";
@@ -189,10 +201,10 @@ pub enum Malformed {
     /// A line that is none of the keys the repository uses.
     #[error(
         "line {line}, {text:?}, is no setting of Cargo's configuration the repository uses: only \
-         [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags and [env] \
-         CFLAGS_x86_64_unknown_linux_gnu, which choose the processor, and [alias] xtask, each as \
-         the repository writes it; anything else could take a crate from elsewhere or run a \
-         program unread"
+         [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags, which choose the processor \
+         and compress the debug sections, and [env] CFLAGS_x86_64_unknown_linux_gnu, which \
+         chooses the processor, and [alias] xtask, each as the repository writes it; anything \
+         else could take a crate from elsewhere or run a program unread"
     )]
     Unpassed {
         /// The line.
@@ -200,10 +212,12 @@ pub enum Malformed {
         /// What it says.
         text: String,
     },
-    /// A flag that chooses more than the processor.
+    /// A flag that chooses more than the processor, but for the debug
+    /// sections' compression.
     #[error(
         "line {line}: {flag:?} is no flag that chooses the processor -- -C target-cpu= for \
-         rustc and rustdoc, -march= or -mtune= for C"
+         rustc and rustdoc, -march= or -mtune= for C -- nor the debug sections' compression, -C \
+         {COMPRESSED_DEBUG_SECTIONS}"
     )]
     Flag {
         /// The line.
@@ -445,9 +459,11 @@ impl Settings {
 }
 
 /// The flags of `flags`, rustc's or rustdoc's for the target, line
-/// `line`: each a `-C` and a setting of [`CODEGEN`], held to `processor`.
+/// `line`: each a `-C` and a setting of [`CODEGEN`], held to `processor`,
+/// or the debug sections' compression.
 fn rustflags(flags: &[String], line: usize, processor: Processor) -> Result<(), Malformed> {
     flags.chunks(2).try_for_each(|pair| match pair {
+        [option, setting] if option == "-C" && setting == COMPRESSED_DEBUG_SECTIONS => Ok(()),
         [option, setting] if option == "-C" => held(setting, &CODEGEN, line, processor),
         _ => Err(Malformed::Flag {
             line,
@@ -519,7 +535,7 @@ pub fn strings(value: &str) -> Option<Vec<String>> {
 mod tests {
     use atomos_hardware::level::BASELINE;
 
-    use super::{Malformed, Processor, Settings, XTASK_COMMAND};
+    use super::{COMPRESSED_DEBUG_SECTIONS, Malformed, Processor, Settings, XTASK_COMMAND};
 
     /// `text` with each `BASELINE` the baseline's name, so that the tests
     /// hold whichever level it is.
@@ -541,14 +557,20 @@ mod tests {
     const OURS: &str = include_str!("../../../.cargo/config.toml");
 
     /// Verifies: REQ-DEP-2. Technique: scenario, the workspace's own file.
-    /// Oracle: specification -- read, the processor's flags given, and
-    /// written for cargo's home as they are.
+    /// Oracle: specification -- read, the processor's flags and the debug
+    /// sections' compression given, and written for cargo's home as they
+    /// are.
     #[test]
-    fn the_workspace_s_own_file_gives_the_processor_and_nothing_else() {
+    fn the_workspace_s_own_file_gives_the_processor_the_compression_and_nothing_else() {
         let settings = read(OURS).expect("ours reads");
         assert_eq!(
             settings.rustflags,
-            ["-C".to_owned(), on_the_baseline("target-cpu=BASELINE")]
+            [
+                "-C".to_owned(),
+                on_the_baseline("target-cpu=BASELINE"),
+                "-C".to_owned(),
+                COMPRESSED_DEBUG_SECTIONS.to_owned()
+            ]
         );
         assert_eq!(settings.rustdocflags, settings.rustflags);
         assert_eq!(settings.cflags, Some(on_the_baseline("-march=BASELINE")));
@@ -557,8 +579,10 @@ mod tests {
             on_the_baseline(
                 "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
              \"/cargo/registry/src/index\"\n\n[net]\noffline = true\n\n\
-             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
-             rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n\n\
+             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\", \
+             \"-C\", \"link-arg=-Wl,--compress-debug-sections=zlib\"]\n\
+             rustdocflags = [\"-C\", \"target-cpu=BASELINE\", \"-C\", \
+             \"link-arg=-Wl,--compress-debug-sections=zlib\"]\n\n\
              [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
             )
         );
@@ -675,6 +699,54 @@ mod tests {
             .collect();
         assert_eq!(names, super::ENVIRONMENT);
         assert_eq!(Settings::default().environment(workspace), []);
+    }
+
+    /// Verifies: REQ-DEP-2, REQ-CI-6136. Technique: equivalence
+    /// partitioning over the linker's arguments -- the one compression, in
+    /// either reading, and the compression by zstd, another of its
+    /// spellings and another argument of the linker's. Oracle:
+    /// specification (measurement 0495) -- the one passed on as it is
+    /// written, every other refused naming it.
+    #[test]
+    fn the_debug_sections_compression_by_zlib_alone_is_passed_on() {
+        let compressed = on_the_baseline(
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
+             \"link-arg=-Wl,--compress-debug-sections=zlib\", \"-C\", \"target-cpu=BASELINE\"]\n\
+             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
+        );
+        let expected = [
+            "-C".to_owned(),
+            COMPRESSED_DEBUG_SECTIONS.to_owned(),
+            "-C".to_owned(),
+            on_the_baseline("target-cpu=BASELINE"),
+        ];
+        assert_eq!(read(&compressed).expect("it reads").rustflags, expected);
+        assert_eq!(keys(&compressed).expect("it reads").rustflags, expected);
+        for flag in [
+            "link-arg=-Wl,--compress-debug-sections=zstd",
+            "link-arg=--compress-debug-sections=zlib",
+            "link-arg=-Wl,--strip-debug",
+        ] {
+            let text = on_the_baseline(&format!(
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\", \
+                 \"-C\", \"{flag}\"]\n"
+            ));
+            let refused = keys(&text).expect_err(&text);
+            assert_eq!(
+                refused,
+                Malformed::Flag {
+                    line: 2,
+                    flag: flag.to_owned()
+                }
+            );
+            assert!(
+                refused
+                    .to_string()
+                    .contains("nor the debug sections' compression, -C link-arg=-Wl,--compress-debug-sections=zlib"),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
     }
 
     /// Verifies: REQ-DEP-2. Technique: boundary value -- settings of

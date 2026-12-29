@@ -1582,7 +1582,7 @@ fn a_configuration_of_cargo_s_holds_the_keys_the_repository_uses_alone() {
     .expect("written");
     repository.git(&["add", "."]);
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
-    let refused = "is no setting of Cargo's configuration the repository uses: only [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags and [env] CFLAGS_x86_64_unknown_linux_gnu, which choose the processor, and [alias] xtask, each as the repository writes it; anything else could take a crate from elsewhere or run a program unread (decision 0149)";
+    let refused = "is no setting of Cargo's configuration the repository uses: only [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags, which choose the processor and compress the debug sections, and [env] CFLAGS_x86_64_unknown_linux_gnu, which chooses the processor, and [alias] xtask, each as the repository writes it; anything else could take a crate from elsewhere or run a program unread (decision 0149)";
     assert_eq!(
         graph.failed,
         [

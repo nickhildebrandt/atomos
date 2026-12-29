@@ -5,9 +5,9 @@
 //! pages the rules read, each at the least text its rule holds it to.
 
 /// The processor's level for rustc, rustdoc and C, as §5's rule asks it of
-/// `.cargo/config.toml`.
-const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\
-                         rustdocflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
+/// `.cargo/config.toml`, and the debug sections' compression, as §2's.
+const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\", \"-C\", \"link-arg=-Wl,--compress-debug-sections=zlib\"]\n\
+                         rustdocflags = [\"-C\", \"target-cpu=x86-64-v3\", \"-C\", \"link-arg=-Wl,--compress-debug-sections=zlib\"]\n\n\
                          [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n";
 
 /// The deps fixture's `atomos-hardware`'s module of the level: both guards
@@ -33,7 +33,8 @@ pub(crate) const LEVEL: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! Th
 /// that its lock stays the one cargo wrote.
 pub(crate) const FUZZ: &str = "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \
                                \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n\n\
-                               [dependencies]\natomos-hardware = { path = \"../crates/atomos-hardware\" }\n";
+                               [dependencies]\natomos-hardware = { path = \"../crates/atomos-hardware\" }\n\n\
+                               [profile.dev]\ndebug = \"line-tables-only\"\n";
 
 /// What makes a fixture's repository one stage 1 passes, beside its own
 /// files: each file and its text.
