@@ -104,6 +104,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod reloaded;
 mod rest_trace;
 mod restricted;
 mod routes;
@@ -342,9 +343,12 @@ fn main() -> ExitCode {
     };
     asked::serve(
         opened,
-        endurance::serving(|command| {
-            on_the_line(command, &mut line);
-        }),
+        reloaded::serving(
+            &transcript,
+            endurance::serving(|command| {
+                on_the_line(command, &mut line);
+            }),
+        ),
     );
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
@@ -489,8 +493,9 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
         // (decision 0099) -- said; the prober's commands, the breaking run on
-        // a boot that asks for none, and the long run's sampling, which its
-        // own module answered before this, nothing.
+        // a boot that asks for none, the long run's sampling and a lease's
+        // name asked again once the resolver was reloaded, which their own
+        // modules answered before this, nothing.
         asked => line.transcript.say(&asked::answered(&asked, READ_FROM)),
     }
 }
