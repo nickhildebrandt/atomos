@@ -50,6 +50,10 @@ fn main() -> ExitCode {
             std::env::current_exe(),
             &mut std::io::stderr(),
         )),
+        Ok(Asked::Sweep { root }) => {
+            let machine = root.map_or_else(Machine::this, Machine::under);
+            ExitCode::from(command::swept(&machine, &mut std::io::stderr()))
+        }
         Ok(Asked::List) => ExitCode::from(command::listed(
             &mut std::io::stdout().lock(),
             &mut std::io::stderr(),
