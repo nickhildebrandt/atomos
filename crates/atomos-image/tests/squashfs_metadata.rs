@@ -6,6 +6,9 @@
 //! description in hand — the two-byte header, its top bit, the 8 KiB ceiling —
 //! rather than by asking the writer what it wrote.
 
+use std::io::Write as _;
+
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_image::squashfs::metadata::{BLOCK_SIZE, Reference, Writer, read};
 use atomos_image::squashfs::{Compressor, Decompressor, Uncompressed, Zstd};
 
@@ -159,7 +162,7 @@ fn the_position_of_the_next_record_is_available_before_writing_it() {
     // and several of them need the address before the bytes exist.
     let zstd = Zstd::default();
     let mut writer = Writer::new();
-    let before = writer.position();
+    let before = writer.position().unwrap();
     let actual = writer.push(b"record", &zstd).unwrap();
     assert_eq!(before, actual);
 }
@@ -193,7 +196,11 @@ fn a_block_claiming_to_decompress_past_the_ceiling_is_refused() {
     // A stream is arbitrary bytes when it is being fuzzed, and an unbounded
     // decoder answers "this expands to four gigabytes" by trying.
     let zstd = Zstd::default();
-    let oversized = zstd::encode_all(&vec![0u8; BLOCK_SIZE * 4][..], 1).unwrap();
+    let mut encoder = Encoder::new(Encoding::Zstd(1), Vec::new()).expect("an encoder");
+    encoder
+        .write_all(&vec![0u8; BLOCK_SIZE * 4])
+        .expect("written");
+    let oversized = encoder.finish().expect("finished");
     let mut stream = u16::try_from(oversized.len())
         .unwrap()
         .to_le_bytes()

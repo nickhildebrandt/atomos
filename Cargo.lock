@@ -2190,6 +2190,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
@@ -2202,7 +2203,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "zstd",
 ]
 
 [[package]]
@@ -3945,6 +3945,7 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 

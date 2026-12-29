@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "squashfs, initramfs and UKI encoders"
+description = "squashfs, initramfs and UKI encoders, and the packs the release publishes (decision 0306)"
 
 [package.metadata.atomos]
 domain = "build"
@@ -18,6 +18,10 @@ kind = "own"
 # A squashfs block read back, Zstandard decoded by the one bounded decoder
 # (roadmap M4.80), refused past what a block may be.
 atomos-archive-decoder = { workspace = true }
+# libzstd, linked rather than invoked (decision 0008), through the one
+# encoder, which decodes nothing: the blocks the squashfs writer compresses
+# and a pack's runs (decision 0306), each one frame that names its size.
+atomos-archive-encoder = { workspace = true }
 # A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
 # 28).
 atomos-crc = { workspace = true }
@@ -44,11 +48,6 @@ atomos-update-interface = { workspace = true }
 # them.
 hex = { workspace = true }
 thiserror = { workspace = true }
-# libzstd, linked rather than invoked (decision 0008) -- Debian's, dynamically,
-# found by pkg-config (decision 0039): the blocks the squashfs writer
-# compresses. Default features off: the ones we drop pull in a threading
-# runtime and a legacy-format decoder that nothing here asks for.
-zstd = { workspace = true }
 
 [dev-dependencies]
 # What reads the pools' members the disk writer marks (Q-370): one name and
