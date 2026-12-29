@@ -136,6 +136,8 @@
 //! And a Git [`repository`] a test makes, Git's housekeeping off in its
 //! own configuration, so that no command run in it leaves a process
 //! behind.
+//! And a [`control_group`] a test makes beneath its own and enters, marked
+//! delegated, released as it is dropped.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -152,6 +154,7 @@ pub mod case;
 pub mod changed;
 pub mod claims;
 pub mod contention;
+pub mod control_group;
 pub mod credentials;
 pub mod dbus_daemon;
 pub mod decision_table;

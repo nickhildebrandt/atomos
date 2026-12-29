@@ -131,7 +131,8 @@ atomos-statistics = { workspace = true }
 # listening, which the standard library cannot make, and a server that never
 # listened signalled to end -- by its process id, the handle being the
 # caller's; and a program a test runs waited for without being reaped, and
-# its process group killed whole (the run module).
+# its process group killed whole, and the group of a program's own marked
+# delegated to it (the run module).
 atomos-syscall = { workspace = true }
 # And the soft limit of open descriptors a test raises to make room for
 # itself (the descriptors module).
