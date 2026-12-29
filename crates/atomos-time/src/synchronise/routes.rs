@@ -153,8 +153,8 @@ pub(super) mod tests {
 
     /// The kernel's announcement of `message`, framed as netlink's one
     /// writer frames a message; an announcement's sequence is not read.
-    pub(in crate::synchronise) fn announced(message: RouteNetlinkMessage) -> Vec<u8> {
-        Requests::default().framed(&message, 0).bytes().to_vec()
+    pub(in crate::synchronise) fn announced(message: &RouteNetlinkMessage) -> Vec<u8> {
+        Requests::default().framed(message, 0).bytes().to_vec()
     }
 
     /// A route of `kind` to `destination` in the main table, as the kernel
