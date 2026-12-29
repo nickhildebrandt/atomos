@@ -14,6 +14,7 @@ use atomos_test_world::steps::{STEPS, a_step};
 
 use super::breaking::A_TEST;
 use super::connections::Windows;
+use super::qemu::Asked;
 use super::record::Listening;
 use super::report::BrokenClaim;
 use super::running::WIRES;
@@ -95,7 +96,7 @@ impl<'a> Asking<'a> {
 /// and drawn into the windows of the machine's captures.
 pub(super) fn asked_once<'a>(
     output: &'a Output,
-    prober: &mut qemu::Running,
+    prober: &mut dyn Asked,
     image_said: &str,
     asking: Asking<'a>,
 ) -> Result<String, Error> {
@@ -103,7 +104,7 @@ pub(super) fn asked_once<'a>(
     let mut said = String::new();
     for id in report::left_to_the_prober(image_said) {
         let line = Windows::around_any(windows.as_deref_mut(), &id, || {
-            prober.told(&format!("ask {id}"), A_TEST, |line| {
+            prober.told(&format!("ask {id}"), A_TEST, &|line| {
                 report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
             })
         })?;
@@ -312,6 +313,8 @@ mod tests {
 
     use atomos_test_world::answer::Speaker;
 
+    use crate::testing::disturbing::tests::Scripted;
+
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
         // Round 15's 3.2: each claim told with how many of how many it is,
@@ -488,8 +491,9 @@ mod tests {
     /// Requirement: Q-186 -- each of the operator's tests the image's daemon
     /// left to the prober is asked on the prober's line once, in the order
     /// the image said them, and its answer told, counted and heard by the
-    /// run's record as it comes. Technique: scenario against a prober
-    /// standing in on its line, a test said twice by the image. Oracle: the
+    /// run's record as it comes. Technique: scenario against a scripted
+    /// prober whose daemon answers each test it is asked, a test said twice
+    /// by the image. Oracle: the
     /// daemon's protocol (docs/boot/testd.md, "Asked on its line"), round
     /// 15's 3.2 (each counted once) and decision 0277 section 6 (each
     /// streamed before the next is asked).
@@ -498,15 +502,14 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory of the test's own");
         let file = at.path().join("events.jsonl");
         // What the run's record held when the second test was asked.
-        let streamed_before = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
-        let (mut prober, heard) = {
+        let streamed_before = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let mut prober = {
             let (file, streamed_before) = (file.clone(), streamed_before.clone());
-            super::super::qemu::tests::answering_on_a_stand_in(at.path(), move |line| {
+            Scripted::answering(move |line| {
                 if line == "ask tests:page" {
                     return "TESTD probed ok tests:page [tests.page:15]".to_owned();
                 }
-                *streamed_before.lock().expect("unpoisoned") =
-                    std::fs::read_to_string(&file).expect("written");
+                *streamed_before.borrow_mut() = std::fs::read_to_string(&file).expect("written");
                 format!(
                     "TESTD probed failed {} [tests.scan:20]\tport 22 is open",
                     line.trim_start_matches("ask ")
@@ -558,16 +561,12 @@ mod tests {
             stream.contains("tests:page") && stream.contains("port 22 is open"),
             "{stream}"
         );
-        let before = streamed_before.lock().expect("unpoisoned").clone();
+        let before = streamed_before.borrow().clone();
         assert!(
             before.contains("tests:page") && !before.contains("tests:scan"),
             "{before}"
         );
-        drop(prober);
-        assert_eq!(
-            heard.join().expect("the prober's daemon"),
-            ["ask tests:page", "ask tests:scan"]
-        );
+        assert_eq!(prober.done, ["ask tests:page", "ask tests:scan"]);
     }
 
     /// Requirement: a machine's daemon is waited for until it says what the
