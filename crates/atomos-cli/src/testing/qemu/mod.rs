@@ -311,7 +311,7 @@ const HARNESS_LOG: &str = "serial.log";
 const OWN_LINE_LOG: &str = "own-line.serial.log";
 
 /// How long after it asked the console agent reads the line: a second.
-const READ_AFTER: Duration = Duration::from_secs(1);
+pub(super) const READ_AFTER: Duration = Duration::from_secs(1);
 
 /// A passphrase typed at a machine's console when it asks for one.
 struct Typing {
@@ -1094,7 +1094,10 @@ pub(crate) enum Of {
 }
 
 /// A machine whose daemon is asked on its line, as one under QEMU is
-/// ([`Running`]): what a round, and a disturbance, ask it through.
+/// ([`Running`]): what a round, a disturbance and a breaking run hear from
+/// it and ask of it, and the time it is given -- the one seam between what
+/// the harness decides and the machine it decides it of, which a test's
+/// scripted machine stands in for.
 pub(crate) trait Asked {
     /// Everything it said so far.
     ///
@@ -1136,6 +1139,12 @@ pub(crate) trait Asked {
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error>;
+
+    /// The time now, by which what it takes is measured.
+    fn now(&self) -> Instant;
+
+    /// Leave it `how_long` before asking again.
+    fn pause(&mut self, how_long: Duration);
 }
 
 /// A machine under QEMU, as a round asks it.
@@ -1164,6 +1173,14 @@ impl Asked for Running {
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error> {
         Running::told(self, line, patience, answered)
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn pause(&mut self, how_long: Duration) {
+        super::breaking::paused(how_long);
     }
 }
 
