@@ -27,7 +27,13 @@
 //! root, which is never shut out by them; [`CALLS`] calls of a connection
 //! read in a round; a subscriber more than [`QUEUE`] bytes behind is cut
 //! off, never waited for. A connection past a bound is ended at once and
-//! said; the others are served.
+//! said; the others are served. A connection that holds no stream and
+//! asked nothing for [`QUIET`] is ended; and where all [`CONNECTIONS`] are
+//! held, the longest quiet of those that hold no stream of the users who
+//! hold the most gives way to a newcomer before the newcomer is refused
+//! -- a person's subordinate uids make several users cheap, so that a
+//! slot held and never used is freed rather than kept. A subscriber is
+//! never ended for its quiet.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -59,6 +65,10 @@ pub const PER_USER: usize = 16;
 
 /// The most calls of one connection read in a round.
 pub const CALLS: usize = 16;
+
+/// How long a connection that holds no stream may ask nothing before it is
+/// ended.
+pub const QUIET: Duration = Duration::from_secs(30);
 
 /// How many bytes a subscriber may be behind before it is cut off: a few
 /// whole statuses.
@@ -108,6 +118,8 @@ struct Caller {
     waiting: Queued,
     /// Its source in the loop, once the loop took it.
     token: Option<RegistrationToken>,
+    /// When it last made a call, or connected.
+    asked: Timestamp,
 }
 
 impl Caller {
@@ -116,6 +128,14 @@ impl Caller {
     /// its answers is read no further, until what it sends ahead ends it.
     fn idle(&self) -> bool {
         self.stream.is_none() && self.connection.queued() < QUEUE
+    }
+
+    /// Whether it holds no stream, has no call waiting, and asked nothing
+    /// for [`QUIET`] by `now`.
+    fn quiet(&self, now: Timestamp) -> bool {
+        self.stream.is_none()
+            && !self.connection.holds_message()
+            && quiet_for(now, self.asked) >= QUIET
     }
 
     /// `reply` queued, the last to its call unless `continues`.
@@ -219,6 +239,8 @@ fn changed(before: &Told, now: &Told) -> Vec<String> {
 struct Round<'a> {
     /// The last evaluation.
     status: &'a Status,
+    /// When it is read.
+    now: Timestamp,
     /// Whether root asked for a check one way, answered by nothing.
     asked: bool,
     notes: &'a mut Notes,
@@ -236,6 +258,7 @@ fn read(caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Error> {
             && let Some(received) = caller.connection.received()?
         {
             calls += 1;
+            caller.asked = round.now;
             let Message::Call(call) = received.message else {
                 return Err(Error::Reply);
             };
@@ -396,12 +419,17 @@ pub struct Server {
 }
 
 impl Server {
-    /// The connection `stream`, which the loop's accepting path took, held
-    /// -- unless it is past [`PER_USER`] of its user's or [`CONNECTIONS`] of
-    /// every user but root, ended at once and said --: its number, and its
+    /// The connection `stream`, which the loop's accepting path took at
+    /// `now`, held -- unless it is past [`PER_USER`] of its user's, or past
+    /// [`CONNECTIONS`] of every user but root where no quiet one gives way
+    /// (`giving_way`), ended at once and said --: its number, and its
     /// stream as a source of the loop, which the loop is to take and name
     /// back ([`watched_by`](Server::watched_by)).
-    pub fn admit(&mut self, stream: UnixStream) -> Option<(u64, Conversation<UnixStream>)> {
+    pub fn admit(
+        &mut self,
+        stream: UnixStream,
+        now: Timestamp,
+    ) -> Option<(u64, Conversation<UnixStream>)> {
         let held = stream
             .try_clone()
             .map_err(Error::Watched)
@@ -425,7 +453,23 @@ impl Server {
             .values()
             .filter(|caller| caller.grant != tier::ROOT)
             .count();
-        if own >= PER_USER || (grant != tier::ROOT && others >= CONNECTIONS) {
+        let full = grant != tier::ROOT && others >= CONNECTIONS;
+        let yielded = if full && own < PER_USER {
+            giving_way(
+                self.callers
+                    .iter()
+                    .filter(|(_, caller)| caller.grant != tier::ROOT)
+                    .map(|(id, caller)| Held {
+                        id: *id,
+                        uid: caller.user.uid(),
+                        asked: caller.asked,
+                        streams: caller.stream.is_some() || caller.connection.holds_message(),
+                    }),
+            )
+        } else {
+            None
+        };
+        if own >= PER_USER || (full && yielded.is_none()) {
             self.notes.push((
                 Priority::Warning,
                 format!(
@@ -436,6 +480,16 @@ impl Server {
             ));
             return None;
         }
+        let yielding: BTreeMap<u64, Option<String>> = yielded
+            .map(|id| {
+                let why = format!(
+                    "it gave way to a connection of uid {uid}: all {CONNECTIONS} were held"
+                );
+                (id, Some(why))
+            })
+            .into_iter()
+            .collect();
+        self.end(&yielding);
         let waiting = Queued::new(HIGH_WATER);
         self.next += 1;
         self.callers.insert(
@@ -447,6 +501,7 @@ impl Server {
                 stream: None,
                 waiting: waiting.clone(),
                 token: None,
+                asked: now,
             },
         );
         Some((self.next, Conversation::new(watched, waiting)))
@@ -506,6 +561,7 @@ impl Server {
     pub fn serve(&mut self, status: &Status, now: Timestamp) -> bool {
         let mut round = Round {
             status,
+            now,
             asked: false,
             notes: &mut self.notes,
         };
@@ -522,8 +578,26 @@ impl Server {
             }
         }
         self.asked |= round.asked;
+        for (id, caller) in &self.callers {
+            if caller.quiet(now) {
+                gone.entry(*id)
+                    .or_insert_with(|| Some(format!("it asked nothing for {} s", QUIET.as_secs())));
+            }
+        }
         self.end(&gone);
         self.checking() && now.duration_since(status.at).unsigned_abs() >= CHECKED
+    }
+
+    /// How long from `now` until the first connection's quiet ends it, at
+    /// most `longest`: that where none could be -- each holds a stream, or
+    /// a call waits on it.
+    #[must_use]
+    pub fn quiet_until(&self, now: Timestamp, longest: Duration) -> Duration {
+        self.callers
+            .values()
+            .filter(|caller| caller.stream.is_none() && !caller.connection.holds_message())
+            .map(|caller| QUIET.saturating_sub(quiet_for(now, caller.asked)))
+            .fold(longest, Duration::min)
     }
 
     /// Whether a check of root's waits for an evaluation.
@@ -623,5 +697,118 @@ impl Server {
                 ));
             }
         }
+    }
+}
+
+/// How long a connection that last asked at `asked` has been quiet at
+/// `now`: nothing where the clock was set back past it, so that a step of
+/// the clock never makes a connection quiet.
+fn quiet_for(now: Timestamp, asked: Timestamp) -> Duration {
+    let since = now.duration_since(asked);
+    if since.is_negative() {
+        Duration::ZERO
+    } else {
+        since.unsigned_abs()
+    }
+}
+
+/// A connection held, as [`giving_way`] weighs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Held {
+    /// Its number among the server's.
+    id: u64,
+    /// Its user's.
+    uid: u32,
+    /// When it last made a call, or connected.
+    asked: Timestamp,
+    /// Whether it holds a stream -- a subscriber's, or a check's -- or a
+    /// call of it waits to be read: not quiet, so it never gives way.
+    streams: bool,
+}
+
+/// Which of the connections `held` gives way to a newcomer, all of them
+/// held: of the users who hold the most, the connection that asked nothing
+/// for the longest and holds no stream -- whichever of those users it is,
+/// so that no uid is preferred for its number; none where all theirs hold
+/// streams.
+fn giving_way(held: impl Iterator<Item = Held>) -> Option<u64> {
+    let held: Vec<Held> = held.collect();
+    let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
+    for connection in &held {
+        *counts.entry(connection.uid).or_default() += 1;
+    }
+    let most = *counts.values().max()?;
+    held.iter()
+        .filter(|connection| counts.get(&connection.uid) == Some(&most) && !connection.streams)
+        .min_by_key(|connection| (connection.asked, connection.id))
+        .map(|connection| connection.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Held, Timestamp, giving_way};
+
+    /// The connection `id` of `uid`'s that last asked `seconds` after the
+    /// epoch.
+    fn connection(id: u64, uid: u32, seconds: i64, streams: bool) -> Held {
+        Held {
+            id,
+            uid,
+            asked: Timestamp::from_second(seconds).expect("a moment"),
+            streams,
+        }
+    }
+
+    #[test]
+    fn the_longest_quiet_of_the_user_holding_the_most_gives_way() {
+        let held = [
+            connection(1, 1000, 5, false),
+            connection(2, 100_000, 9, false),
+            connection(3, 100_001, 1, false),
+            connection(4, 100_000, 3, false),
+            connection(5, 100_000, 7, false),
+            connection(6, 100_001, 2, false),
+        ];
+        // 100000 holds three, 100001 two: its quietest gives way, though
+        // 100001's are quieter still.
+        assert_eq!(giving_way(held.into_iter()), Some(4));
+        // As many held by two users: the quietest of either's, whatever
+        // its uid.
+        let even = [
+            connection(1, 7, 4, false),
+            connection(2, 8, 1, false),
+            connection(3, 7, 3, false),
+            connection(4, 8, 2, false),
+        ];
+        assert_eq!(giving_way(even.into_iter()), Some(2));
+        // Of as quiet, the one connected first.
+        let tied = [connection(9, 7, 3, false), connection(2, 7, 3, false)];
+        assert_eq!(giving_way(tied.into_iter()), Some(2));
+    }
+
+    #[test]
+    fn a_clock_set_back_makes_no_connection_quiet() {
+        let asked = Timestamp::from_second(100).expect("a moment");
+        let before = Timestamp::from_second(40).expect("a moment");
+        assert_eq!(super::quiet_for(before, asked), std::time::Duration::ZERO);
+        let after = asked + super::QUIET;
+        assert_eq!(super::quiet_for(after, asked), super::QUIET);
+    }
+
+    #[test]
+    fn a_subscriber_never_gives_way_and_none_is_found_where_all_stream() {
+        let held = [
+            connection(1, 7, 1, true),
+            connection(2, 7, 5, false),
+            connection(3, 8, 0, false),
+        ];
+        assert_eq!(giving_way(held.into_iter()), Some(2));
+        let streaming = [
+            connection(1, 7, 1, true),
+            connection(2, 7, 5, true),
+            connection(3, 8, 0, false),
+        ];
+        assert_eq!(giving_way(streaming.into_iter()), None);
+        assert_eq!(giving_way(std::iter::empty()), None);
     }
 }

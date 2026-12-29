@@ -21,7 +21,7 @@ use atomos_catalogue::status::Verdict;
 use atomos_journal::Recording;
 use atomos_journal::notify::Told;
 use atomos_json::{Value as Json, json};
-use atomos_node::status::server::{CHECKED, NOTES, PER_USER, QUEUE, Server};
+use atomos_node::status::server::{CHECKED, NOTES, PER_USER, QUEUE, QUIET, Server};
 use atomos_status::table::{self, ItemId, Spec};
 use atomos_status::{
     Agent, Fact, Item, Reading, Stated, Status, Tier, Timestamp, Value, Via, judge, wire,
@@ -129,7 +129,7 @@ impl Socket {
     fn round(&mut self, status: &Status, now: Timestamp) -> bool {
         while let Ok((stream, _)) = self.listener.accept() {
             let watched = stream.try_clone().expect("a second descriptor");
-            if let Some((id, _)) = self.server.admit(stream) {
+            if let Some((id, _)) = self.server.admit(stream, now) {
                 self.held.push((id, watched));
             }
         }
@@ -487,6 +487,49 @@ fn a_user_s_connections_past_their_bound_are_ended_and_said_and_the_rest_served(
     assert_eq!(notes.len(), NOTES + 1, "{notes:?}");
     assert!(notes[NOTES].1.starts_with("1 more lines"), "{notes:?}");
     drop(flood);
+}
+
+/// Verifies: REQ-STATUS-21. Technique: boundary -- a connection quiet
+/// just short of its bound and at it, beside a subscriber as quiet.
+/// Oracle: decision 0302 as amended 2026-12-29 (a connection that holds
+/// no stream and asks nothing for its bound is ended and said; a
+/// subscriber never is).
+#[test]
+fn a_connection_quiet_for_its_bound_is_ended_and_a_subscriber_is_not() {
+    let mut socket = Socket::new();
+    let evaluated = status(at(0), SECRET);
+    let mut idle = socket.connect();
+    let mut subscriber = socket.connect();
+    call(&mut subscriber, "Subscribe", json!({}), true);
+    socket.round(&evaluated, at(0));
+    assert_eq!(reply(&mut subscriber)["continues"], true);
+    assert_eq!(socket.server.quiet_until(at(0), Duration::MAX), QUIET);
+    let bound = i64::try_from(QUIET.as_secs()).expect("seconds");
+    socket.round(&evaluated, at(bound - 1));
+    assert!(
+        !socket
+            .server
+            .notes()
+            .iter()
+            .any(|(_, note)| note.contains("asked nothing")),
+        "ended before its bound"
+    );
+    socket.round(&evaluated, at(bound));
+    let mut byte = [0_u8];
+    assert_eq!(idle.read(&mut byte).expect("the end"), 0);
+    let notes = socket.server.notes();
+    let ended: Vec<&String> = notes
+        .iter()
+        .map(|(_, note)| note)
+        .filter(|note| note.contains("asked nothing"))
+        .collect();
+    assert_eq!(ended.len(), 1, "{notes:?}");
+    // The subscriber alone is held, which no quiet ends.
+    assert_eq!(
+        socket.server.quiet_until(at(bound), Duration::MAX),
+        Duration::MAX
+    );
+    drop(subscriber);
 }
 
 /// Verifies: REQ-STATUS-16. Technique: partition -- what is no call.
