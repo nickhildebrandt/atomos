@@ -73,6 +73,7 @@ use crate::linux_dmabuf::Dmabuf;
 use crate::locking::locked;
 use crate::motion::Running;
 use crate::quota;
+use crate::seat::ConstraintState;
 use crate::shm::BufferData;
 use crate::single_pixel_buffer::SinglePixel;
 use crate::viewporter::Viewport;
@@ -82,6 +83,7 @@ pub(crate) use queue::Constraints;
 pub use queue::{Pace, Waiting, clear_barrier, release, waiting};
 pub use region::{Operation, Region, RegionData};
 pub use subsurface::SubsurfaceData;
+pub(crate) use surface::recount_surface;
 pub use surface::{Inert, SurfaceData};
 
 /// The version of `wl_compositor` served: 7, which adds its destructor and
@@ -343,6 +345,11 @@ pub struct SurfaceState {
     /// A motion run and not yet taken by the compositor
     /// (`atomos_motion_v1`): the latest of the commits it waited for.
     pub motion: Option<Running>,
+    /// The region of the pointer's lock or confinement on the surface,
+    /// and where a lock's client draws its cursor
+    /// (`zwp_locked_pointer_v1.set_region`, `set_cursor_position_hint`,
+    /// `zwp_confined_pointer_v1.set_region`).
+    pub pointer_constraint: ConstraintState,
 }
 
 impl Default for SurfaceState {
@@ -365,6 +372,7 @@ impl Default for SurfaceState {
             presentation_hint: PresentationHint::Vsync,
             alpha_multiplier: crate::alpha_modifier::OPAQUE,
             motion: None,
+            pointer_constraint: ConstraintState::default(),
         }
     }
 }
@@ -393,6 +401,7 @@ impl SurfaceState {
             presentation_hint: self.presentation_hint,
             alpha_multiplier: self.alpha_multiplier,
             motion: self.motion.take(),
+            pointer_constraint: self.pointer_constraint.clone(),
         }
     }
 
@@ -431,6 +440,8 @@ impl SurfaceState {
         into.max_size = self.max_size;
         into.viewport = self.viewport;
         into.presentation_hint = self.presentation_hint;
+        self.pointer_constraint
+            .merge_into(&mut into.pointer_constraint);
         crate::presentation::superseded(
             &mut into.presentation_feedback,
             self.presentation_feedback,
@@ -587,6 +598,9 @@ pub(crate) struct Inner {
     /// The surface's `atomos_motion_v1`, while one lives.
     pub(crate) motion:
         Option<atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::AtomosMotionV1>,
+    /// The lock or confinement of the pointer asked for on the surface,
+    /// while it is not spent (`crate::seat`'s constraints).
+    pub(crate) constraint: Option<crate::seat::Constraint>,
 }
 
 impl Inner {
@@ -599,7 +613,9 @@ impl Inner {
                 region.as_ref().map_or(0, |region| region.rectangles.len())
             };
             state.damage.len() * size_of::<Damage>()
-                + (rectangles(&state.opaque_region) + rectangles(&state.input_region))
+                + (rectangles(&state.opaque_region)
+                    + rectangles(&state.input_region)
+                    + state.pointer_constraint.rectangles())
                     * region::RECTANGLE_BYTES
         };
         held(&self.pending)
@@ -632,6 +648,7 @@ impl Default for Inner {
             queue: queue::Queue::default(),
             alpha_modifier: None,
             motion: None,
+            constraint: None,
         }
     }
 }

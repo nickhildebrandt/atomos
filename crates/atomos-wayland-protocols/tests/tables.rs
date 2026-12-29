@@ -118,6 +118,14 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "atomos_keys",
         &protocols::atomos_keys::interfaces::INTERFACES,
     ),
+    (
+        "pointer_constraints",
+        &protocols::pointer_constraints::interfaces::INTERFACES,
+    ),
+    (
+        "relative_pointer",
+        &protocols::relative_pointer::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -231,8 +239,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // adds three protocols: single-pixel-buffer (1 interface, 2 messages),
     // alpha-modifier (2, 4) and atomos-motion (2, 4), by the same `grep -c`
     // over their XML. The keys resolved once, `atomos_keys_v1` (M22.488),
-    // add one protocol of 2 interfaces and 5 messages.
-    assert_eq!((sources.len(), interfaces, messages), (27, 85, 406));
+    // add one protocol of 2 interfaces and 5 messages. Block pointerlock's
+    // pointer-constraints and relative-pointer add two protocols of 3 and 2
+    // interfaces and 12 and 4 messages (the same `grep -c`).
+    assert_eq!((sources.len(), interfaces, messages), (29, 90, 422));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -290,6 +300,9 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // `atomos_motion_manager_v1.run` names, by the same grep.
     // `atomos_keys_v1` (M22.488) adds 4 side files, with 6 of those fields
     // and 3 of those parameters: its key event's modifiers, consumed
-    // modifiers and handling: 68 fields and 41 parameters in all.
-    assert_eq!((files, typed), (142, 109));
+    // modifiers and handling. Block pointerlock's two add 10 side files,
+    // with the lifetime of `lock_pointer` and of `confine_pointer` typed in
+    // 4 fields (each request's, on either side) and sent as 2 parameters:
+    // 72 fields and 43 parameters in all.
+    assert_eq!((files, typed), (152, 115));
 }
