@@ -495,8 +495,7 @@ fn raise(
                         programs: crate::shipped::Directory::of(programs),
                         cache: Some(&root),
                         cache_size: *cache_size,
-                        keys: None,
-                        settings: None,
+                        ..Where::default()
                     },
                     command,
                 ),
@@ -1217,6 +1216,7 @@ mod tests {
             measured: crate::testing::measuring::Measured::default(),
             uki: std::path::PathBuf::new(),
             warnings: Vec::new(),
+            files: crate::sarif::Files::default(),
             vault: None,
             class: None,
             lock,

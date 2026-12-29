@@ -1,0 +1,50 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Analyser",
+          "semanticVersion": "2.20.1",
+          "rules": []
+        },
+        "extensions": [
+          {
+            "name": "queries",
+            "version": "1.0.0",
+            "rules": [
+              { "id": "q/sql-injection" },
+              { "id": "q/path-injection" }
+            ]
+          }
+        ]
+      },
+      "invocations": [
+        { "executionSuccessful": true, "toolExecutionNotifications": [] }
+      ],
+      "originalUriBaseIds": { "%SRCROOT%": { "uri": "file:///work/repo/" } },
+      "results": [
+        {
+          "ruleId": "q/path-injection",
+          "ruleIndex": 1,
+          "rule": { "id": "q/path-injection", "index": 1, "toolComponent": { "index": 0 } },
+          "message": { "text": "a path from the request" },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "src/serve.rs", "uriBaseId": "%SRCROOT%" },
+                "region": { "startLine": 40, "startColumn": 9 }
+              }
+            }
+          ]
+        },
+        {
+          "rule": { "id": "q/sql-injection", "toolComponent": { "name": "queries" } },
+          "level": "error",
+          "message": { "text": "a query from the request" },
+          "suppressions": [{ "kind": "inSource", "status": "underReview" }]
+        }
+      ]
+    }
+  ]
+}

@@ -1679,6 +1679,7 @@ pub(super) mod tests {
             cache_size: Some(7),
             keys: Some(&project),
             settings: Some(&other),
+            findings: None,
         };
         let prober = super::prober_where(&building, &named, &cache, &keys);
         assert_eq!(
@@ -1756,6 +1757,7 @@ pub(super) mod tests {
                     measured: crate::testing::measuring::Measured::default(),
                     uki: std::path::PathBuf::from("prober.efi"),
                     warnings: Vec::new(),
+                    files: crate::sarif::Files::default(),
                     vault: None,
                     class: None,
                     lock: None,

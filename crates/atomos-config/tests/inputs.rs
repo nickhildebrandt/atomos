@@ -978,7 +978,7 @@ fn a_supplier_s_document_of_no_format_read_is_refused_naming_those_read() {
     assert!(
         invalid
             .expected
-            .starts_with("CycloneDX JSON 1.4 to 1.7, or OpenVEX 0.2.0"),
+            .starts_with("CycloneDX JSON 1.4 to 1.7, OpenVEX 0.2.0, or SARIF 2.1.0"),
         "{}",
         invalid.expected
     );

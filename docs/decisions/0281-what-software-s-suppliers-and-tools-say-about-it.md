@@ -302,3 +302,101 @@ refused.
   memory is bounded by its entries and not its bytes alone (the
   precondition the review of M4.104 set).
 
+
+## Amendment (2026-12-29, block securitysarif): what is built of R9 and of R2's SARIF
+
+Q3 (a) and Q11 stand as the answers above record them (the owner's and
+the coordinator's of 2026-12-22 evening, fragen-2026-12-22-abend.md items
+4.3 and 4.11): SARIF is written beside CycloneDX, 0046 amended for SARIF
+alone, and a scanner's results attach to any subject, a supplier's program
+laid by `files:` among them.
+
+**What is built (roadmap M4.106 and M4.107):**
+- **SARIF's one form** is `atomos_security_documents::sarif`: the
+  specification's objects by their names, for the members atomos writes or
+  reads and nothing else, serialised and read by the same types. The
+  writer is these types; no JSON Schema is checked (R9; 0119 unchanged).
+- **`--report sarif=<file>`** on `atomos validate`, `atomos build` (with
+  or without `--test`) and `atomos test`, written whether the command held
+  or not: every finding the command said -- the catalogue's, each its
+  entry as the rule and the word it is labelled with as its level -- every
+  finding it stopped at, and every refusal at a line of a file it read.
+  Each is at the file a person edits, by a URI relative to the folder the
+  command ran in (`%SRCROOT%`, that folder's `file:` URI in
+  `originalUriBaseIds`), its line and column as atomos counts them
+  (`columnKind: unicodeCodePoints`), the field that raised it a logical
+  location of the kind `property`; a finding of no line at its file's
+  first, as GitHub's ingestion requires a line of every result, a choice
+  not written at the line it goes after. A finding the command stopped at
+  is an error, and one result where it was said as well. A need of a
+  module no machine of the project meets refuses the project as such a
+  finding does, and, at no line and of no entry of the catalogue, is an
+  error beside the run (`toolExecutionNotifications`). A run that failed
+  otherwise than at a finding after it judged every machine it read lists
+  all it found and says that it failed (`invocations`,
+  `executionSuccessful: false`, the reason a notification); one that
+  failed before writes no report, leaves an earlier one as it was and
+  says so, as a list of results it did not finish would close at a forge
+  what it never looked at (the coordinator, 2026-12-29, on the block's
+  review). The command and what it was asked are the category
+  (`automationDetails.id`, `atomos build/<file>/`, the file named as a
+  result's is), so that a forge keeps the reports of two machines or two
+  projects apart. An
+  acknowledged finding is suppressed, `external`, its justification the
+  configuration's reason; every result says how it is answered, an empty
+  list where nothing answers it. The results run most severe first, so
+  that GitHub's 5,000 kept are the worst; each has one location.
+- **The identity** (R7) generalised to every finding: SARIF's
+  `partialFingerprints` (`atomosFinding/v1`) is the digest of the file,
+  the entry and the subject -- what an acknowledgement answers; of an
+  entry without subjects the field that raised it, else its words --
+  never the line. A vulnerability's (subject, vulnerability) is
+  this identity once the step's findings reach a build.
+- **A SARIF log read** (`atomos_security_documents::sarif::read`, fuzzed
+  as `read_sarif_log`): bounded by its bytes and its entries, a third
+  party's whatever its tool says; each run's results counted open by their
+  rule -- `fail`, `review` and `open`, not absent since the baseline --
+  what the log suppresses itself counted beside them and open all the
+  same (raise-only), and the SHA-256 digests of the artefacts it analysed.
+  A result names its rule by identifier, by index, by `guid` or by
+  several, in the driver or in an extension (`rule.toolComponent`, by
+  index, `guid` or name), as CodeQL writes; a reference that names none,
+  or two that disagree, is refused. A run bears on security or
+  correctness (0154) unless every rule of its open results says it does
+  not: tags of its own and neither `security` nor `correctness` among
+  them, and no `security-severity`; a result of no rule bears.
+- **The scanner's finding** (M4.107), joined once, in 0162's step, as R7
+  and REQ-SCAN-78 say: a log attached to a copy by `security_documents:`
+  is the attachment kind `static-analysis-report`, bound to the copy where
+  it analysed the copy's bytes, unbound where it names none of them --
+  never refused as R3 refuses another digest: a scanner names the sources
+  it read, which are not the copy (whether R3 is to apply to a log is the
+  block report's question); the step raises one finding of the copy
+  (`Known::Image`, as every supplier's document's) per run of each log
+  that leaves results open or did not end, with how many and of which
+  rules: `scanner-results-open`, held
+  until acknowledged, its subject the copy, the log and the tool, where
+  the run bears on security or correctness or did not end;
+  `scanner-results-noted`, information, where it bears on neither.
+  Raise-only: what the log suppresses itself stays open.
+
+**What waits, and why:**
+- **The vulnerability's own members** -- `security-severity` from the CVSS
+  score, the package URL and the image's digest as logical locations, a
+  vulnerability at its subject's `files:` or `workloads:` entry or a
+  module's block through 0264's edge reasons -- have no finding to carry
+  them in `validate`, `build` or `test`: the software-advisory step runs as
+  `atomos scan --machine` (0162 as amended 2026-12-25), after no build until
+  roadmap M0.34, and `atomos scan` writes no SARIF (R9). They are written
+  when M0.34 runs the step after every build.
+- **Whether a scanner's log is referred to from the image's published
+  bill** is a question of its own (the block's report): the step finds a
+  copy's documents by the bill's references, so the bill refers to the
+  log as to a supplier's documents -- by its name in the configuration,
+  its type `static-analysis-report` and its SHA-256, never what it says.
+  Should the owner want no such reference, the step reads the log where
+  the machine's configuration names it instead.
+- **The differential test** REQ-CLI-131 names (a reference consumer of
+  SARIF reading what atomos writes, beside atomos's own reader): no such
+  consumer runs offline in the test environment yet; the requirement
+  stays not met until one does.

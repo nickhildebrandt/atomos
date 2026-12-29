@@ -103,6 +103,19 @@ impl Kind {
             Self::Refused => "refused",
         }
     }
+
+    /// The word a finding of it is said with, its label's first: `warning`
+    /// for what is held or met, `note` for information, `error` for a
+    /// refusal -- the words of SARIF's levels too, which a finding is
+    /// written with for code scanning (decision 0281, R9).
+    #[must_use]
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::Held | Self::Operational => "warning",
+            Self::Information => "note",
+            Self::Refused => "error",
+        }
+    }
 }
 
 /// How severe one finding is (Q-617, roadmap M4.83): a property of the
@@ -223,12 +236,7 @@ impl Entry {
     /// refusal.
     #[must_use]
     pub fn label(&self) -> String {
-        let said = match self.kind {
-            Kind::Held | Kind::Operational => "warning",
-            Kind::Information => "note",
-            Kind::Refused => "error",
-        };
-        format!("{said}[{}]", self.id)
+        format!("{}[{}]", self.kind.said(), self.id)
     }
 
     /// What a finding of its check means; none for an entry without one,

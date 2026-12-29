@@ -219,10 +219,17 @@ pub(crate) fn recording(
             report.file.display()
         );
     }
-    if reports.is_empty() {
+    // The findings are the command's, written from what it said, never
+    // from the record of the run.
+    let recorded: Vec<Report> = reports
+        .iter()
+        .filter(|report| !report.format.of_findings())
+        .cloned()
+        .collect();
+    if recorded.is_empty() {
         return Ok(None);
     }
-    record::Recording::new(reports, std::time::SystemTime::now()).map(Some)
+    record::Recording::new(&recorded, std::time::SystemTime::now()).map(Some)
 }
 
 /// The test's `tested` of the machines at `places`, and then the run's
@@ -1398,6 +1405,7 @@ mod tests {
                 measured: crate::testing::measuring::Measured::default(),
                 uki,
                 warnings: Vec::new(),
+                files: crate::sarif::Files::default(),
                 vault: Some((directory.join("vault"), passphrase)),
                 class: None,
                 lock: None,
@@ -1634,6 +1642,34 @@ mod tests {
             file: directory.path().join("tap"),
         }];
         assert!(super::recording(&claims, false).expect("begun").is_some());
+    }
+
+    /// Verifies: REQ-CLI-131. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_findings_are_no_report_the_record_of_a_run_writes() {
+        // What decides it: decision 0281, R9 -- the findings are the command's, written from what
+        // it said; the record of the run writes a test's reports alone (decision 0277 §6).
+        let directory = tempfile::tempdir().expect("a directory");
+        let sarif = Report {
+            format: ReportFormat::Sarif,
+            file: directory.path().join("findings.sarif"),
+        };
+        assert!(ReportFormat::Sarif.of_findings());
+        assert!(
+            super::recording(std::slice::from_ref(&sarif), false)
+                .expect("begun")
+                .is_none()
+        );
+        let tap = Report {
+            format: ReportFormat::Tap,
+            file: directory.path().join("tap"),
+        };
+        let recording = super::recording(&[sarif.clone(), tap], false)
+            .expect("begun")
+            .expect("a record");
+        recording.finished().expect("written");
+        assert!(directory.path().join("tap").exists(), "the test's report");
+        assert!(!sarif.file.exists(), "the record writes no findings");
     }
 
     #[test]
@@ -2065,6 +2101,7 @@ mod tests {
                 measured: crate::testing::measuring::Measured::default(),
                 uki: directory.path().join("image.efi"),
                 warnings: Vec::new(),
+                files: crate::sarif::Files::default(),
                 vault: None,
                 class: class.map(str::to_owned),
                 lock: None,
@@ -2211,6 +2248,7 @@ mod tests {
                 measured: crate::testing::measuring::Measured::default(),
                 uki,
                 warnings: Vec::new(),
+                files: crate::sarif::Files::default(),
                 vault: None,
                 class: None,
                 lock: None,

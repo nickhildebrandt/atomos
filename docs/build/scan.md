@@ -384,7 +384,8 @@ exactly, never a pattern:
 ### A supplier's documents
 
 A program a project brings by a copy may carry what its supplier says of it
--- its bill of materials, its statements on vulnerabilities -- attached to
+-- its bill of materials, its statements on vulnerabilities -- and what a
+scanner of the project's own found in it, a SARIF 2.1.0 log, attached to
 the copy with `security_documents`
 ([files](../modules/files.md#a-suppliers-documents); [decision
 0281](../decisions/0281-what-software-s-suppliers-and-tools-say-about-it.md),
@@ -428,11 +429,24 @@ document the image was built with -- and joins it:
   a finding** here, whatever it says: a lowering statement counts only as
   R5 says (roadmap M4.108). A statement that names no node of its copy is
   kept out, and said.
+- **What a scanner of the project's own found** is held run by run
+  (roadmap M4.107; R2 and R7): each run of the log that leaves results
+  open -- `fail`, `review` or `open` -- or did not end is one finding of
+  the copy, with how many are open and of which rules.
+  [`scanner-results-open`](../warnings/scanner-results-open.md), held until
+  acknowledged, where the run bears on security or correctness -- unless
+  every rule of its open results is tagged and neither `security` nor
+  `correctness` is among the tags, and none weighs a `security-severity`
+  -- or did not end; [`scanner-results-noted`](../warnings/scanner-results-noted.md),
+  information, where it bears on neither. What the log suppresses itself
+  is counted and stays open: a log never lowers a finding.
 
 The table says both after the findings: **What suppliers state, beside the
 findings: lowering none** -- each finding, what the statement says of it,
 and whose word it is -- and **Held by a supplier's document: not assessed**
--- each document, and what it leaves unassessed or why it was not read.
+-- each document, and what it leaves unassessed or why it was not read --
+and **What the project's own scanners left open**: each run, its tool and
+the log, and what it leaves open.
 The documents are found only where `--machine` names the image's machine,
 whose file names them; without it the report says each unread. The step,
 which runs with `--machine`, holds the image by every document it could

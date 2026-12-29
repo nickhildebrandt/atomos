@@ -699,9 +699,10 @@ fn held_to(
                 format!("{}, naming what it describes", attachment::FORMATS),
                 format!("{}: {}", resolved.display(), atomos_error::said(&error)),
                 &format!(
-                    "a supplier's bill of materials or its statements on vulnerabilities are \
-                     attached as they were published: whatever else the file is, it says \
-                     nothing the advisory step can hold to {}",
+                    "a supplier's bill of materials, its statements on vulnerabilities, or a \
+                     scanner's SARIF log of its results are attached as they were written: \
+                     whatever else the file is, it says nothing the advisory step can hold to \
+                     {}",
                     subject.it()
                 ),
             )

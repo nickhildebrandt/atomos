@@ -32,6 +32,12 @@
 //!   declared, "author unverified" until a signature is checked (M4.111),
 //!   and whether the document is bound to the copy's bytes. No statement
 //!   lowers a finding here (R5, M4.108).
+//! - **What a scanner of the project's own found** in a copy -- a SARIF log
+//!   attached to it -- is held run by run: each run's open results counted
+//!   by rule, whatever the log suppresses itself, and whether they bear on
+//!   security or correctness ([`Analysed`]; R2 and R7, roadmap M4.107). The
+//!   step raises one finding of each run and subject; a log never lowers
+//!   one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,6 +45,7 @@ use atomos_cyclonedx_form::Algorithm;
 use atomos_security_documents::attachment::{self, Referenced, Scope};
 use atomos_security_documents::cyclonedx::{Component, Document};
 use atomos_security_documents::evidence::{Digest, Integrity};
+use atomos_security_documents::sarif;
 use serde::Serialize;
 
 use crate::finding::Vulnerability;
@@ -71,8 +78,9 @@ pub struct Referred {
 
 impl Subject {
     /// Every copy of `bill` that refers to a document its supplier
-    /// attached -- a reference of the type `bom` or
-    /// `exploitability-statement` with its SHA-256 -- in the bill's order.
+    /// attached -- a reference of the type `bom`,
+    /// `exploitability-statement` or `static-analysis-report` with its
+    /// SHA-256 -- in the bill's order.
     /// Only a bill atomos wrote names where a copy is; one of a third
     /// party's names no copy, and refers to no document the step reads.
     #[must_use]
@@ -87,6 +95,7 @@ impl Subject {
                         [
                             Referenced::BillOfMaterials,
                             Referenced::ExploitabilityStatement,
+                            Referenced::StaticAnalysisReport,
                         ]
                         .iter()
                         .any(|kind| kind.word() == reference.kind)
@@ -161,6 +170,131 @@ pub struct Joined {
     pub statements: Vec<SubjectStatement>,
     /// What they state of no node of their copy's: kept out.
     pub unscoped: Vec<PassedOver>,
+    /// Each run of a scanner's log attached to a copy.
+    pub analysed: Vec<Analysed>,
+}
+
+/// One run of a scanner's SARIF log attached to a copy: what it leaves open
+/// (decision 0281, R2 and R7; roadmap M4.107).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Analysed {
+    /// The copy, by where it is in the image.
+    pub subject: String,
+    /// The log, where the configuration names it.
+    pub document: String,
+    /// The SHA-256 of the log's bytes.
+    pub sha256: String,
+    /// The run, counted from one in the log's order.
+    pub run: usize,
+    /// The tool that ran, by its driver's name.
+    pub tool: String,
+    /// Its version, where the log says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Whether the run ended: one that did not says nothing of what is open.
+    pub completed: bool,
+    /// How many results it leaves open.
+    pub open: usize,
+    /// Of those, how many of each rule, by the rule's identifier.
+    pub rules: Vec<Ruled>,
+    /// Of those, how many the log suppresses itself: open all the same.
+    pub suppressed: usize,
+    /// Whether they bear on security or correctness, or may.
+    pub bearing: bool,
+}
+
+/// How many results a run leaves open of one rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Ruled {
+    /// The rule, by its identifier; none for results of no rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
+    /// How many.
+    pub open: usize,
+}
+
+impl Analysed {
+    /// What it leaves open, in words: how many results, of which rules,
+    /// how many of them the log suppresses itself -- or that the run did
+    /// not end.
+    #[must_use]
+    pub fn said(&self) -> String {
+        if !self.completed {
+            return "the run did not end, and says nothing of what is open".to_owned();
+        }
+        let results = if self.open == 1 {
+            "1 result".to_owned()
+        } else {
+            format!("{} results", self.open)
+        };
+        let rules: Vec<String> = self
+            .rules
+            .iter()
+            .map(|one| {
+                format!(
+                    "{} ({})",
+                    one.rule.as_deref().unwrap_or("of no rule"),
+                    one.open
+                )
+            })
+            .collect();
+        let suppressed = match self.suppressed {
+            0 => String::new(),
+            suppressed => format!(
+                "; {suppressed} of them suppressed by the log itself, and open all the same"
+            ),
+        };
+        format!("{results} open: {}{suppressed}", rules.join(", "))
+    }
+
+    /// The tool, with its version where the log says it.
+    #[must_use]
+    pub fn tool(&self) -> String {
+        self.version.as_ref().map_or_else(
+            || self.tool.clone(),
+            |version| format!("{} {version}", self.tool),
+        )
+    }
+
+    /// What it is of, as an acknowledgement names it: the copy, the log and
+    /// the tool -- and the run, where it is not the log's first.
+    #[must_use]
+    pub fn subject(&self) -> String {
+        let of = format!("{} {} {}", self.subject, self.document, self.tool);
+        if self.run == 1 {
+            of
+        } else {
+            format!("{of} run {}", self.run)
+        }
+    }
+
+    /// Each run of `log`, of `subject`'s document `document`.
+    fn of(subject: &Subject, document: &Referred, log: &sarif::Document) -> Vec<Self> {
+        log.runs
+            .iter()
+            .zip(1..)
+            .map(|(run, number)| Self {
+                subject: subject.place.clone(),
+                document: document.url.clone(),
+                sha256: log.origin.sha256.to_string(),
+                run: number,
+                tool: run.tool.clone(),
+                version: run.version.clone(),
+                completed: run.completed,
+                open: run.open_results(),
+                rules: run
+                    .open
+                    .iter()
+                    .map(|(rule, open)| Ruled {
+                        rule: rule.clone(),
+                        open: *open,
+                    })
+                    .collect(),
+                suppressed: run.suppressed,
+                bearing: run.bearing,
+            })
+            .collect()
+    }
 }
 
 /// A document of a copy's that holds something of it from every feed: what
@@ -251,6 +385,9 @@ pub fn joined(subjects: &[Subject], found: &BTreeMap<Digest, Found>) -> Joined {
         let mut read = Vec::new();
         for document in &subject.documents {
             match found.get(&document.sha256) {
+                Some(Found::Read(attachment::Document::Sarif(log))) => {
+                    joined.analysed.extend(Analysed::of(subject, document, log));
+                }
                 Some(Found::Read(one)) => read.push(one.clone()),
                 Some(Found::Unread(why)) => joined.unassessed.push(unread(subject, document, why)),
                 None => joined.unassessed.push(unread(
@@ -469,7 +606,9 @@ mod tests {
     use atomos_security_documents::attachment;
     use atomos_security_documents::evidence::{Digest, Writer};
 
-    use super::{Found, Joined, PassedOver, Referred, Stated, Subject, joined, stated};
+    use super::{
+        Analysed, Found, Joined, PassedOver, Referred, Ruled, Stated, Subject, joined, stated,
+    };
     use crate::matching::{Crate, Declaration, Reason};
 
     /// Where the supplier's program is in the image.
@@ -626,6 +765,68 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// Verifies: REQ-SCAN-78. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_project_scanner_s_log_joins_the_step_run_by_run() {
+        // What decides it: REQ-SCAN-78 and decision 0281, R7 -- a project scanner's SARIF log
+        // attached to a copy is held run by run to that copy, with its count and its rules, what
+        // it suppresses itself counted open (raise-only) -- and CycloneDX's
+        // `static-analysis-report`, the type of reference the bill names it by.
+        let log = bytes(&json!({
+            "version": "2.1.0",
+            "runs": [
+                {"tool": {"driver": {"name": "CodeQL", "semanticVersion": "2.20.1",
+                    "rules": [{"id": "js/xss", "properties": {"tags": ["security"]}}]}},
+                 "results": [
+                    {"ruleId": "js/xss", "message": {"text": "a"}},
+                    {"ruleId": "js/xss", "message": {"text": "b"},
+                     "suppressions": [{"kind": "inSource"}]},
+                    {"ruleId": "js/xss", "kind": "pass", "message": {"text": "c"}}
+                 ]},
+                {"tool": {"driver": {"name": "Linter",
+                    "rules": [{"id": "style/one", "properties": {"tags": ["style"]}}]}},
+                 "results": [{"ruleId": "style/one", "message": {"text": "d"}}]}
+            ]
+        }));
+        let sha256 = Digest::of(&log);
+        let subjects = Subject::of(&image_bill(&json!([reference(
+            "static-analysis-report",
+            "reports/shop.sarif",
+            Some(&sha256)
+        )])));
+        assert_eq!(subjects[0].documents.len(), 1, "{subjects:?}");
+        let found = BTreeMap::from([(sha256, Found::Read(attachment::read(&log).expect("read")))]);
+        let joined = joined(&subjects[..1], &found);
+        let run = |number,
+                   tool: &str,
+                   version: Option<&str>,
+                   rule: &str,
+                   counts: (usize, usize, bool)| Analysed {
+            subject: PLACE.to_owned(),
+            document: "reports/shop.sarif".to_owned(),
+            sha256: sha256.to_string(),
+            run: number,
+            tool: tool.to_owned(),
+            version: version.map(str::to_owned),
+            completed: true,
+            open: counts.0,
+            rules: vec![Ruled {
+                rule: Some(rule.to_owned()),
+                open: counts.0,
+            }],
+            suppressed: counts.1,
+            bearing: counts.2,
+        };
+        assert_eq!(
+            joined.analysed,
+            [
+                run(1, "CodeQL", Some("2.20.1"), "js/xss", (2, 1, true)),
+                run(2, "Linter", None, "style/one", (1, 0, false)),
+            ]
+        );
+        assert!(joined.crates.is_empty() && joined.unassessed.is_empty());
     }
 
     /// The program's subject, referring to the bill, the statements, one

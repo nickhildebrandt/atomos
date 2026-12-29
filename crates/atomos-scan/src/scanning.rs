@@ -297,6 +297,7 @@ pub fn reported(
                 maintenance,
                 unassessed,
                 supplied: one.supplied.unassessed.clone(),
+                analysed: one.supplied.analysed.clone(),
                 browsers,
             }
         })

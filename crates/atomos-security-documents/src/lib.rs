@@ -13,6 +13,9 @@
 //! - [`osv`] reads a record of OSV, the vulnerability feeds' format, and
 //!   evaluates its ranges as the specification does;
 //! - [`purl`] reads a package URL, the name every format gives a package;
+//! - [`sarif`] is SARIF 2.1.0's one form, in which atomos writes its
+//!   findings for code scanning and reads a project's own scanners'
+//!   results (roadmap M4.106, M4.107);
 //! - [`attachment`] reads a document attached to a subject of a project
 //!   -- a copy's supplier's bill or statements -- by its content, judges it
 //!   against the subject's bytes and scopes what it declares and states to
@@ -43,4 +46,5 @@ pub mod evidence;
 pub mod openvex;
 pub mod osv;
 pub mod purl;
+pub mod sarif;
 pub mod statement;

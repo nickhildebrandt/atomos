@@ -52,7 +52,7 @@ use crate::finding::{Maintenance, Rating, Status, Vulnerability};
 use crate::level::{self, Level, Weighing};
 use crate::principles::Held;
 use crate::report::Image;
-use crate::supplied::Unheld;
+use crate::supplied::{Analysed, Unheld};
 
 /// Every finding the step raises of `image` on the machine `weighing`
 /// weighs, `held` the packages of it a hand list names
@@ -133,7 +133,45 @@ pub fn raised(image: &Image, weighing: Weighing, held: &[Held]) -> Vec<Warning> 
             .iter()
             .map(|unheld| unassessed_by_its_supplier(name, unheld, weighing)),
     );
+    raised.extend(
+        image
+            .analysed
+            .iter()
+            .filter(|run| run.open > 0 || !run.completed)
+            .map(|run| scanned_by_the_project(name, run, weighing)),
+    );
     raised
+}
+
+/// The finding of `run`, a run of a scanner of the project's own on a copy
+/// of the image `name` that leaves results open or did not end: held where
+/// they bear on security or correctness, or may, or the run did not end;
+/// information where they bear on neither (decision 0154; roadmap M4.107).
+fn scanned_by_the_project(name: &str, run: &Analysed, weighing: Weighing) -> Warning {
+    let text = format!(
+        "{name}: {}'s run {} of {}, in {}: {}",
+        run.tool(),
+        run.run,
+        run.subject,
+        run.document,
+        run.said()
+    );
+    if run.bearing || !run.completed {
+        let facts = std::iter::once(run.sha256.clone())
+            .chain(
+                run.rules
+                    .iter()
+                    .map(|one| format!("{} {}", one.rule.as_deref().unwrap_or("-"), one.open)),
+            )
+            .chain((!run.completed).then(|| "unended".to_owned()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Warning::held(&warnings::SCANNER_RESULTS_OPEN, facts, text)
+            .of(run.subject())
+            .weighed(weighed(&warnings::SCANNER_RESULTS_OPEN, weighing))
+    } else {
+        Warning::new(&warnings::SCANNER_RESULTS_NOTED, text)
+    }
 }
 
 /// The severity of a finding of `entry` on the machine `weighing` weighs:
@@ -504,6 +542,7 @@ mod tests {
             maintenance,
             unassessed: Vec::new(),
             supplied: Vec::new(),
+            analysed: Vec::new(),
             browsers: Vec::new(),
         }
     }
@@ -938,6 +977,95 @@ mod tests {
         ] {
             assert_eq!(super::rated(rating), said);
         }
+    }
+
+    /// Verifies: REQ-SCAN-78. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn each_run_of_a_project_s_scanner_that_leaves_results_open_is_one_finding_of_its_copy() {
+        // What decides it: REQ-SCAN-78 and decision 0281, R7 -- one finding per run and subject,
+        // with its count and its rules (Q-617) -- and decision 0154: held where the results bear
+        // on security or correctness, or may, information where they bear on neither; a run that
+        // did not end says nothing of what is open and is held; one that leaves nothing open
+        // raises nothing; what the log suppresses itself is counted, never lowers one.
+        use crate::supplied::{Analysed, Ruled};
+        let run =
+            |run: usize, rules: &[(Option<&str>, usize)], bearing: bool, completed| Analysed {
+                subject: "/usr/local/bin/shop".to_owned(),
+                document: "reports/shop.sarif".to_owned(),
+                sha256: "cd".repeat(32),
+                run,
+                tool: "CodeQL".to_owned(),
+                version: (run == 1).then(|| "2.20.1".to_owned()),
+                completed,
+                open: rules.iter().map(|(_, open)| open).sum(),
+                rules: rules
+                    .iter()
+                    .map(|(rule, open)| Ruled {
+                        rule: rule.map(str::to_owned),
+                        open: *open,
+                    })
+                    .collect(),
+                suppressed: usize::from(run == 1),
+                bearing,
+            };
+        let mut scanned = image(Vec::new(), Vec::new());
+        scanned.analysed = vec![
+            run(1, &[(Some("js/xss"), 2), (None, 1)], true, true),
+            run(2, &[(Some("js/unused-local"), 1)], false, true),
+            run(3, &[], false, false),
+            run(4, &[], true, true),
+        ];
+        let found = raised(
+            &scanned,
+            Weighing {
+                exposure: Severity::Low,
+                tier: atomos_config::risk::Tier::Micro,
+            },
+            &[],
+        );
+        let said: Vec<_> = found
+            .iter()
+            .map(|warning| {
+                (
+                    warning.id(),
+                    warning.entry.kind,
+                    warning.subject.as_deref(),
+                    warning.facts.as_deref(),
+                    warning.text.as_str(),
+                )
+            })
+            .collect();
+        let digest = "cd".repeat(32);
+        assert_eq!(
+            said,
+            [
+                (
+                    "scanner-results-open",
+                    Kind::Held,
+                    Some("/usr/local/bin/shop reports/shop.sarif CodeQL"),
+                    Some(format!("{digest}\njs/xss 2\n- 1").as_str()),
+                    "gw: CodeQL 2.20.1's run 1 of /usr/local/bin/shop, in reports/shop.sarif: 3 \
+                     results open: js/xss (2), of no rule (1); 1 of them suppressed by the log \
+                     itself, and open all the same"
+                ),
+                (
+                    "scanner-results-noted",
+                    Kind::Information,
+                    None,
+                    None,
+                    "gw: CodeQL's run 2 of /usr/local/bin/shop, in reports/shop.sarif: 1 result \
+                     open: js/unused-local (1)"
+                ),
+                (
+                    "scanner-results-open",
+                    Kind::Held,
+                    Some("/usr/local/bin/shop reports/shop.sarif CodeQL run 3"),
+                    Some(format!("{digest}\nunended").as_str()),
+                    "gw: CodeQL's run 3 of /usr/local/bin/shop, in reports/shop.sarif: the run did \
+                     not end, and says nothing of what is open"
+                ),
+            ]
+        );
     }
 
     #[test]

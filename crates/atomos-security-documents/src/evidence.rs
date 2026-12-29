@@ -164,15 +164,21 @@ pub enum Format {
         /// The version read.
         version: String,
     },
+    /// SARIF's JSON, of the version its `version` names: `2.1.0`.
+    Sarif {
+        /// Its `version`.
+        version: String,
+    },
 }
 
 /// How a person is told it, as its specification names itself and the
-/// version read: `CycloneDX 1.6`, `OpenVEX 0.2.0`.
+/// version read: `CycloneDX 1.6`, `OpenVEX 0.2.0`, `SARIF 2.1.0`.
 impl fmt::Display for Format {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::CycloneDx { version } => write!(formatter, "CycloneDX {version}"),
             Self::OpenVex { version } => write!(formatter, "OpenVEX {version}"),
+            Self::Sarif { version } => write!(formatter, "SARIF {version}"),
         }
     }
 }

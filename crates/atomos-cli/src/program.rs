@@ -17,13 +17,13 @@ use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
-    Administrators, Admitted, Cli, Command, Devices, InitArguments, Modules, Refusals, Secrets,
-    Serving, ShellName, SshHosts, TestArguments,
+    Administrators, Admitted, Cli, Command, Devices, InitArguments, Modules, Refusals, Report,
+    Secrets, Serving, ShellName, SshHosts, TestArguments,
 };
 use crate::{
     admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
-    key, lock, machine, module, publish, reading, recipes, register, restore, scan, ssh_hosts,
-    testing, validate, vault,
+    key, lock, machine, module, publish, reading, recipes, register, restore, sarif, scan,
+    ssh_hosts, testing, validate, vault,
 };
 
 /// The command `cli` names, run, every word said through `output`: the
@@ -137,25 +137,43 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
-            config: None,
-            expectations,
-            plan,
-            settings: Some(settings),
-        } => machine::check(settings, (*expectations, *plan), output),
-        Command::Validate {
             config,
             expectations,
             plan,
             settings,
-        } => validate::every(
-            config.as_deref(),
-            (*expectations, *plan),
-            settings.as_ref(),
-            output,
+            report,
+        } => sarif::reported(
+            (
+                sarif::Command::new("validate", config.as_deref()),
+                findings_asked(report, None)?,
+                output,
+            ),
+            |findings| match (config, settings) {
+                // A machine's settings alone: no configuration's findings.
+                (None, Some(settings)) => machine::check(settings, (*expectations, *plan), output),
+                _ => validate::every(
+                    config.as_deref(),
+                    (*expectations, *plan),
+                    settings.as_ref(),
+                    (output, findings),
+                ),
+            },
         ),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
-        asked @ Command::Build { .. } => built(asked, yes, output),
+        asked @ Command::Build {
+            config,
+            for_a_test,
+            report,
+            ..
+        } => sarif::reported(
+            (
+                sarif::Command::new("build", config.as_deref()),
+                findings_asked(report, Some(*for_a_test))?,
+                output,
+            ),
+            |findings| built(asked, (yes, findings), output),
+        ),
         Command::Test(arguments) => test(arguments, yes, output),
         Command::Completion { shell } => {
             completion(*shell);
@@ -521,20 +539,32 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
              leaves the run out: give one or the other"
         );
     }
-    let reading::Located {
-        places, reminders, ..
-    } = reading::located(file.as_deref())?;
-    let tested = tested(&places, arguments, &asking, output);
-    reading::remind(output, &reminders);
-    tested
+    sarif::reported(
+        (
+            sarif::Command::new("test", file.as_deref()),
+            findings_asked(&arguments.report, Some(true))?,
+            output,
+        ),
+        |findings| {
+            let reading::Located {
+                places, reminders, ..
+            } = reading::located(file.as_deref())?;
+            sarif::located(findings, &places);
+            let tested = tested(&places, arguments, &asking, (output, findings));
+            reading::remind(output, &reminders);
+            tested
+        },
+    )
 }
 
-/// [`test()`] of the machines `places` are, as `arguments` ask.
+/// [`test()`] of the machines `places` are, as `arguments` ask, the
+/// findings of what it builds kept in `findings` where a report of them is
+/// asked for.
 fn tested(
     places: &[reading::Place],
     arguments: &TestArguments,
     asking: &vault::Asking,
-    output: &Output,
+    (output, findings): (&Output, Option<&sarif::Findings>),
 ) -> Result<(), Error> {
     let TestArguments {
         memory,
@@ -572,6 +602,7 @@ fn tested(
             cache_size: *cache_size,
             keys: keys.as_ref(),
             settings: settings.as_ref(),
+            findings,
         },
         neighbours: &[],
         found: testing::Found::default(),
@@ -627,6 +658,48 @@ fn tested_as_asked(
         testing::test(place, &testing::Asked { found, ..*asked }, output)?;
     }
     Ok(())
+}
+
+/// The file `reports` asks the findings to be written to, as SARIF, where
+/// they ask: the reports of a test refused unless `test` says which
+/// command's test writes them -- `atomos build` without `--test` and
+/// `atomos validate` run none.
+///
+/// # Errors
+///
+/// A report of a test asked of a command that runs none, and the findings
+/// asked twice.
+fn findings_asked(
+    reports: &[Report],
+    test: Option<bool>,
+) -> Result<Option<&std::path::Path>, Error> {
+    if let Some(report) = reports.iter().find(|report| !report.format.of_findings()) {
+        anyhow::ensure!(
+            test == Some(true),
+            "--report {}={} is a report of a test, and {}: --report sarif=<file> writes the \
+             findings{}",
+            report.format.word(),
+            report.file.display(),
+            match test {
+                None => "atomos validate runs none",
+                Some(_) => "atomos build runs one only with --test",
+            },
+            match test {
+                None => "",
+                Some(_) => ", with or without --test",
+            },
+        );
+    }
+    let mut findings = reports.iter().filter(|report| report.format.of_findings());
+    let first = findings.next();
+    if let (Some(first), Some(second)) = (first, findings.next()) {
+        anyhow::bail!(
+            "--report sarif= is given twice, {} and {}: the findings are written once",
+            first.file.display(),
+            second.file.display()
+        );
+    }
+    Ok(first.map(|report| report.file.as_path()))
 }
 
 /// The completion script for a shell, on standard output -- made from the
@@ -767,8 +840,13 @@ fn recipes_built(
 
 /// `atomos build`: every machine `asked` names built, one after the other,
 /// and each tested where it asks for that -- with the reminders reading the
-/// configuration gave said either way.
-fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
+/// configuration gave said either way, and its findings kept in `findings`
+/// where a report of them is asked for.
+fn built(
+    asked: &Command,
+    (yes, findings): (bool, Option<&sarif::Findings>),
+    output: &Output,
+) -> Result<(), Error> {
     let Command::Build {
         config,
         output: named,
@@ -800,6 +878,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         Some(recorded) => reading::located_from(config.as_deref(), recorded.variables.clone())?,
         None => reading::located(config.as_deref())?,
     };
+    sarif::located(findings, &places);
     let record = from_record
         .as_deref()
         .zip(recorded.as_ref())
@@ -838,6 +917,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                             cache_size: *cache_size,
                             keys: keys.as_ref(),
                             settings: settings.as_ref(),
+                            findings,
                         },
                         command,
                     ),
@@ -880,6 +960,9 @@ pub(crate) struct Where<'a> {
     pub(crate) keys: Option<&'a PathBuf>,
     /// The settings of the one machine the image is for.
     pub(crate) settings: Option<&'a PathBuf>,
+    /// Where the findings it says are kept for their report, where one is
+    /// asked for (`--report sarif=`).
+    pub(crate) findings: Option<&'a sarif::Findings>,
 }
 
 /// How a build takes its inputs: from the cache where it keeps them or
@@ -935,8 +1018,29 @@ mod tests {
 
     use atomos_directories::{Base, Directories, Variable};
 
-    use super::{built, cache_root, cache_under, said_refused};
-    use crate::command_line::arguments::a_cache_size;
+    use super::{built, cache_root, cache_under, findings_asked, said_refused};
+    use crate::command_line::arguments::{Report, ReportFormat, a_cache_size};
+
+    /// Verifies: REQ-CLI-131. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_findings_are_written_to_one_file_and_asked_twice_are_refused() {
+        // What decides it: decision 0281, R9 -- a command writes its findings once, to the file
+        // `--report sarif=` names; two such files are refused before anything is read.
+        let sarif = |file: &str| Report {
+            format: ReportFormat::Sarif,
+            file: std::path::PathBuf::from(file),
+        };
+        let once = [sarif("a.sarif")];
+        assert_eq!(
+            findings_asked(&once, Some(false)).expect("once"),
+            Some(std::path::Path::new("a.sarif"))
+        );
+        assert_eq!(findings_asked(&[], None).expect("none"), None);
+        let both = [sarif("a.sarif"), sarif("b.sarif")];
+        let twice = findings_asked(&both, None);
+        let why = atomos_error::said(twice.expect_err("twice").as_ref());
+        assert!(why.contains("a.sarif and b.sarif"), "{why}");
+    }
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
     /// ends the program before its words are read, and anything else lets
@@ -960,7 +1064,7 @@ mod tests {
                 &crate::command_line::arguments::Command::Completion {
                     shell: crate::command_line::arguments::ShellName::Bash,
                 },
-                false,
+                (false, None),
                 &atomos_output::Output::new(false),
             )
             .expect_err("refused")
@@ -1014,8 +1118,12 @@ mod tests {
         // without them.
         for asked in [&["--recipes-only"][..], &["--recipes-only", "--fresh"]] {
             let asked = words(asked).expect("parsed");
-            built(&asked.command, true, &atomos_output::Output::new(false))
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            built(
+                &asked.command,
+                (true, None),
+                &atomos_output::Output::new(false),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
             assert_eq!((listed(), std::fs::read(&file).expect("read")), before);
         }
         assert!(cache.join("steps").is_dir(), "the cache opened");

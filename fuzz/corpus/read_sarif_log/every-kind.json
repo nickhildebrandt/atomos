@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {"driver": {"name": "scanner", "version": "1.2", "semanticVersion": "1.2.0",
+        "rules": [{"id": "R1", "defaultConfiguration": {"level": "error"}}, {"id": "R2"}]}},
+      "columnKind": "utf16CodeUnits",
+      "artifacts": [{"location": {"uri": "src/a.c"},
+        "hashes": {"sha-256": "0000000000000000000000000000000000000000000000000000000000000000", "md5": "0"}}],
+      "results": [
+        {"ruleId": "R1", "message": {"text": "a"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/a.c", "uriBaseId": "%SRCROOT%"},
+           "region": {"startLine": 3, "startColumn": 7}}}]},
+        {"ruleId": "R1/sub", "ruleIndex": 0, "kind": "fail", "level": "warning", "message": {"text": "b"},
+         "suppressions": [{"kind": "inSource", "status": "accepted", "justification": "c"}]},
+        {"rule": {"index": 1}, "kind": "review", "message": {"text": "d"}, "baselineState": "new"},
+        {"rule": {"id": "R2"}, "kind": "open", "level": "none", "message": {"id": "default"}},
+        {"ruleId": "R2", "kind": "pass", "message": {"text": "e"}},
+        {"ruleId": "R2", "kind": "notApplicable", "message": {"text": "f"}},
+        {"kind": "informational", "message": {"text": "g"}},
+        {"ruleId": "R1", "baselineState": "absent", "message": {"text": "h"},
+         "partialFingerprints": {"primaryLocationLineHash/v1": "ab"}}
+      ]
+    },
+    {"tool": {"driver": {"name": "unfinished"}}, "results": null}
+  ]
+}
