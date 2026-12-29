@@ -36,8 +36,21 @@ pub const NETWORK_ONLINE: &str = "network-online.target";
 /// which takes back what a list held before it.
 #[must_use]
 pub fn assignments(text: &str, section: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    let mut inside = false;
+    sections(text)
+        .into_iter()
+        .filter(|(name, _)| name == section)
+        .flat_map(|(_, assignments)| assignments)
+        .collect()
+}
+
+/// Every section of the unit file or drop-in `text`, in order -- a section
+/// named twice is two, as systemd reads the second's assignments after the
+/// first's -- each its name and its assignments as [`assignments`] reads
+/// them. An assignment before the first section belongs to none, and
+/// systemd ignores it, as this does.
+#[must_use]
+pub fn sections(text: &str) -> Vec<(String, Vec<(String, String)>)> {
+    let mut out: Vec<(String, Vec<(String, String)>)> = Vec::new();
     let mut pending = String::new();
     for raw in text.lines() {
         let line = raw.trim();
@@ -55,16 +68,20 @@ pub fn assignments(text: &str, section: &str) -> Vec<(String, String)> {
         if whole.is_empty() {
             continue;
         }
-        if whole.starts_with('[') {
-            // Read, never written: the section's name, between its brackets.
-            inside = whole
-                .strip_prefix('[')
-                .and_then(|name| name.strip_suffix(']'))
-                == Some(section);
+        if let Some(name) = whole.strip_prefix('[') {
+            // Read, never written: the section's name, between its
+            // brackets; a line that opens one and does not close it is a
+            // section of no name, whose assignments no section's are.
+            out.push((
+                name.strip_suffix(']').unwrap_or_default().to_owned(),
+                Vec::new(),
+            ));
             continue;
         }
-        if inside && let Some((key, value)) = whole.split_once('=') {
-            out.push((key.trim().to_owned(), value.trim().to_owned()));
+        if let (Some((_, assignments)), Some((key, value))) =
+            (out.last_mut(), whole.split_once('='))
+        {
+            assignments.push((key.trim().to_owned(), value.trim().to_owned()));
         }
     }
     out
@@ -83,7 +100,7 @@ pub fn last(text: &str, section: &str, key: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{assignments, last};
+    use super::{assignments, last, sections};
 
     /// Verifies: REQ-BOOT-215. Technique: syntax. Oracle: systemd.syntax(7).
     #[test]
@@ -115,6 +132,28 @@ mod tests {
         assert_eq!(
             last(twice, "Service", "StateDirectory").as_deref(),
             Some("")
+        );
+    }
+
+    /// Verifies: REQ-BOOT-215. Technique: syntax. Oracle: systemd.syntax(7)
+    /// -- every section in its order, a section named twice read twice, an
+    /// assignment before the first section in none.
+    #[test]
+    fn every_section_is_read_in_its_order() {
+        let text = "Orphan=1\n[Unit]\nDescription=a\n[Service]\nExecStart=/a\n[Unit]\nAfter=b\n[Broken\nKey=c\n";
+        let pair = |key: &str, value: &str| (key.to_owned(), value.to_owned());
+        assert_eq!(
+            sections(text),
+            [
+                ("Unit".to_owned(), vec![pair("Description", "a")]),
+                ("Service".to_owned(), vec![pair("ExecStart", "/a")]),
+                ("Unit".to_owned(), vec![pair("After", "b")]),
+                (String::new(), vec![pair("Key", "c")]),
+            ]
+        );
+        assert_eq!(
+            assignments(text, "Unit"),
+            [pair("Description", "a"), pair("After", "b")]
         );
     }
 }
