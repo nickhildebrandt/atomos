@@ -1212,7 +1212,7 @@ pub(crate) mod tests {
         prepared(
             assigned(place, settings),
             (disk, None),
-            (true, &no_firmware(), &Output::new(false)),
+            (true, &no_firmware(), &Output::kept(false).0),
         )
         .expect("prepared")
     }
@@ -1225,7 +1225,7 @@ pub(crate) mod tests {
             prepared(
                 machine,
                 (disk, None),
-                (true, &no_firmware(), &Output::new(false))
+                (true, &no_firmware(), &Output::kept(false).0)
             )
             .expect_err("refused")
         )
@@ -1317,7 +1317,7 @@ pub(crate) mod tests {
         let ready = prepared(
             assigned(&place, &settings),
             (&disk, Some(large)),
-            (true, &no_firmware(), &Output::new(false)),
+            (true, &no_firmware(), &Output::kept(false).0),
         )
         .expect("prepared");
         // A disk that is a file is another machine's: its hardware selection
@@ -1330,7 +1330,7 @@ pub(crate) mod tests {
             ready,
             &uki_at,
             (true, directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("installed");
         let file = File::open(&disk).expect("opened");
@@ -1453,7 +1453,7 @@ pub(crate) mod tests {
             ready,
             &uki_at,
             (true, directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("installed");
 
@@ -1585,7 +1585,7 @@ pub(crate) mod tests {
         assert_eq!(installed("laptop", (&ours, None, None), &disk), expected);
         let spools = directory.path().join("spools");
         let wrote =
-            finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
+            finished(ready, &uki_at, (true, &spools), &Output::kept(false).0).expect("installed");
         // A disk that is a file, which the command lays the build's record
         // beside, as every way of installing does.
         assert_eq!(
@@ -1931,7 +1931,7 @@ pub(crate) mod tests {
         assert_eq!(before.clusters() - before.in_use(), 1143);
         assert!(uki.len() as u64 / 4096 > 1143, "the new UKI would not fit");
         let spools = directory.path().join("spools");
-        finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
+        finished(ready, &uki_at, (true, &spools), &Output::kept(false).0).expect("installed");
         assert_eq!(
             std::fs::read_dir(&spools).expect("there").count(),
             0,
@@ -2021,7 +2021,7 @@ pub(crate) mod tests {
             ready,
             &uki_at,
             (true, directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("installed");
         let own = File::open(&partition).expect("opened");
@@ -2081,7 +2081,7 @@ pub(crate) mod tests {
         let (uki_at, uki, _, _) = built(directory.path());
         let ready = prepared_here(&place, &settings, &disk);
         let spools = directory.path().join("spools");
-        finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
+        finished(ready, &uki_at, (true, &spools), &Output::kept(false).0).expect("installed");
         let esp = directory.path().join("esp.img");
         taken_out(&disk, &esp);
         let path = esp.to_string_lossy().into_owned();
@@ -2156,7 +2156,7 @@ pub(crate) mod tests {
                 ready,
                 &uki_at,
                 (true, directory.path()),
-                &Output::new(false),
+                &Output::kept(false).0,
             );
             if fits {
                 done.expect("installed");
@@ -2464,7 +2464,7 @@ pub(crate) mod tests {
             prepared(
                 assigned(&place, &settings),
                 (&fixed, None),
-                (true, &no_firmware(), &Output::new(false))
+                (true, &no_firmware(), &Output::kept(false).0)
             )
             .expect_err("read-only")
         );
@@ -2477,7 +2477,7 @@ pub(crate) mod tests {
             prepared(
                 assigned(&place, &settings),
                 (&missing, None),
-                (true, &no_firmware(), &Output::new(false))
+                (true, &no_firmware(), &Output::kept(false).0)
             )
             .expect_err("no disk")
             .to_string()
@@ -2499,7 +2499,7 @@ pub(crate) mod tests {
                 prepared(
                     assigned(&place, &settings),
                     (&disk, None),
-                    (true, &no_firmware(), &Output::new(false))
+                    (true, &no_firmware(), &Output::kept(false).0)
                 )
                 .expect_err("refused")
             )
@@ -2562,7 +2562,7 @@ pub(crate) mod tests {
         prepared(
             assigned(&place, &settings),
             (&disk, None),
-            (true, &no_firmware(), &Output::new(false)),
+            (true, &no_firmware(), &Output::kept(false).0),
         )
         .expect("prepared");
     }
@@ -2588,7 +2588,7 @@ pub(crate) mod tests {
             ready,
             &uki_at,
             (false, directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("nobody there");
         assert!(
@@ -2611,7 +2611,7 @@ pub(crate) mod tests {
             ready,
             &carrying,
             (true, directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("no slot");
         assert!(
@@ -2754,7 +2754,7 @@ pub(crate) mod tests {
             ready,
             &uki_at,
             (true, directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("installed");
         let mut written = 7u32.to_le_bytes().to_vec();
@@ -2851,7 +2851,7 @@ pub(crate) mod tests {
             ready,
             &uki_at,
             (true, directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("no boot order to put it first in");
         let said = atomos_error::said(failed.as_ref());
