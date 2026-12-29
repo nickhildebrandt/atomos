@@ -144,11 +144,13 @@ impl Finding for Evidence {
 
 /// When a release published on `published` is due for the line that
 /// follows `follows`, as of `today`, with or without `evidence`: the
-/// intake's rule, a project whose fixes ship in its next release (Rust's
-/// crates, libwayland, hayro: `series`). Where the rule passes it over, as
-/// no update, none.
+/// intake's rule for a project of `cadence` -- an upstream whose fixes ship
+/// in its next release (Rust's crates, libwayland, hayro) is `series`, a
+/// browser that ships only in its newest release `major`. Where the rule
+/// passes it over, as no update, none.
 #[must_use]
 pub fn due_of(
+    cadence: Cadence,
     follows: &Version,
     release: &Version,
     published: Date,
@@ -156,7 +158,7 @@ pub fn due_of(
     today: Date,
 ) -> Option<Date> {
     let line = Line {
-        cadence: Cadence::Series,
+        cadence,
         pinned: follows.clone(),
         depth: Depth::TWO,
         odd_minors: false,
@@ -440,7 +442,14 @@ fn release_item(
 ) -> Option<Found> {
     let pinned = release_of(&watched.follows)?;
     let release = release_of(version)?;
-    let due = due_of(&pinned, &release, published, evidence.is_some(), today)?;
+    let due = due_of(
+        Cadence::Series,
+        &pinned,
+        &release,
+        published,
+        evidence.is_some(),
+        today,
+    )?;
     Some(Found {
         key: watched.key(version),
         urgency: if evidence.is_some() {
@@ -778,7 +787,14 @@ fn generated(
         .filter(|(version, _)| *version > pinned && !tag_in_development(version))
         .max_by(|one, other| one.0.cmp(&other.0));
     if let Some((version, tag)) = newest
-        && let Some(due) = due_of(&pinned, &version, tag.published, false, today)
+        && let Some(due) = due_of(
+            Cadence::Series,
+            &pinned,
+            &version,
+            tag.published,
+            false,
+            today,
+        )
     {
         let by = if watched.generators.is_empty() {
             "by the generator its generated files name".to_owned()
@@ -856,7 +872,14 @@ fn commits(
     let due = release_of("0")
         .zip(release_of("1"))
         .and_then(|(pinned, next)| {
-            due_of(&pinned, &next, oldest.published, evidence.is_some(), today)
+            due_of(
+                Cadence::Series,
+                &pinned,
+                &next,
+                oldest.published,
+                evidence.is_some(),
+                today,
+            )
         });
     let subjects: Vec<String> = relevant
         .iter()
@@ -1051,7 +1074,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_conformance::origin::declaration::{Kind, Source};
-    use atomos_intake::rule::Finding as _;
+    use atomos_intake::rule::{Cadence, Finding as _};
     use jiff::civil::{Date, date};
 
     use super::{
@@ -1153,6 +1176,10 @@ mod tests {
                 .filter(|(path, _)| crate::watch::upstreams::wanted(path, units))
                 .map(|(path, file)| (path.clone(), file.clone()))
                 .collect())
+        }
+
+        fn document(&self, url: &str) -> Result<Option<Vec<u8>>, Unread> {
+            Err(unread(url))
         }
 
         fn answers_at(&self, url: &str) -> Result<String, Unread> {
@@ -1608,7 +1635,10 @@ mod tests {
     fn the_edges_of_a_reading_are_said() {
         assert_eq!(Evidence.id(), "a changed line that speaks of security");
         let one = release_of("1.0.0").expect("a version");
-        assert_eq!(due_of(&one, &one, TODAY, false, TODAY), None);
+        assert_eq!(
+            due_of(Cadence::Series, &one, &one, TODAY, false, TODAY),
+            None
+        );
         assert_eq!(
             resolved("crates/gen", ".././/codegen/./a.rs"),
             Some("crates/codegen/a.rs".to_owned())
