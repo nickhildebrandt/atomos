@@ -2597,6 +2597,41 @@ fragment blocks and of its metadata; and dm-bufio's of the hash tree. The
 hashing itself runs in a kernel worker, so `processor-ns` is the file
 system's and the decompressor's.
 
+## What wakes at a desktop's rest
+
+The desktop session's QEMU test asks the daemon, as root over the secure
+shell, what wakes and draws while nobody touches the desktop (roadmap
+M22.456):
+
+```
+atomos-testd trace-rest <seconds> <person>
+```
+
+It records the kernel's trace through the project's one recorder
+(`atomos_frametrace::tracefs`, decision 0225), with the events that name
+every wakeup and its source -- `sched_waking` and `sched_process_fork`, the
+high-resolution timers' arming and both kinds of timer's expiry, the
+interrupts' handlers and the local timer's -- and the frame trace's probes,
+the idle task's arming of its own ticks filtered out. The recorder takes
+away the probes and filters a recording that did not stop left, and gives
+the clock and the buffer back as it found them. Before the rest and after
+it every process under `/proc` is read; between the two the daemon marks
+the trace (`frametrace trigger rest`), sleeps `<seconds>` (an hour at
+most), and the recorder's stop marks it again. Nothing is said in the rest
+-- a line said would wake the shell that carries it -- and then every line
+at once on standard output:
+
+| Line | What it holds |
+| --- | --- |
+| `PERSON <uid>` | the user id of `<person>`'s account, whose processes are the session's |
+| `BEFORE <seconds>` and `AFTER <seconds>` | the wall clock just before the rest's mark and just before its stop's, in seconds since 1970: the turns of the bar clock's minute are counted by it |
+| `PROCESS <pid> <uid> <control group>` | each process, by both readings: its owner, and its `cgroup` file's line |
+| `TASK <pid> <stat>` | each of its threads' `stat` |
+| `TRACE` | the trace follows, whole, with the header that accounts for its events |
+
+A trace that could not be read is said instead, and the daemon fails; a
+teardown that failed is said after the trace.
+
 ## Related
 
 - [atomos-init](atomos-init.md) — what starts the machine this runs on

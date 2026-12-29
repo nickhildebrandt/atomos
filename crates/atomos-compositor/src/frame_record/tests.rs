@@ -1748,3 +1748,62 @@ mod throttling {
         );
     }
 }
+
+/// Verifies: one frame shown 720 ms after its change at a still
+/// picture -- the bar's clock at a turn of its minute on a busy machine
+/// -- is one drop the record judges at three deadlines: once what waits
+/// could have filled half a second, once the frame leaves the second
+/// judged, and once the second of its recovery is over; never at one a
+/// quarter second until then (block restwakes, the coordinator's ruling
+/// of 2026-12-27). The breaker: the deadline after the late frame is the
+/// moment it leaves the second judged, which a record that looked every
+/// quarter second misses. Technique: state transition. Oracle: the
+/// record's deadlines.
+#[test]
+fn one_late_frame_at_a_still_picture_is_judged_at_three_deadlines() {
+    let mut record = record(Renderer::Software);
+    let at = steady(&mut record, T0, 120, None);
+    // The picture stands still for five seconds: nothing is judged.
+    let change = at + 5 * WINDOW_US;
+    wait_until(&mut record, change);
+    record.changed(0, change, ESTIMATE);
+    let drawn = record.drawn(0, change + 1_000, change + 4_000, None);
+    let flipped = change + 720_000;
+    let mut deadlines = Vec::new();
+    while let Some(due) = record.deadline().filter(|due| *due < flipped) {
+        record.advance(due);
+        deadlines.push(due - change);
+    }
+    record.presented(
+        0,
+        &Shown {
+            drawn,
+            at_us: flipped,
+            finished_us: change + 4_000,
+            sequence: None,
+        },
+        flipped,
+    );
+    assert_eq!(
+        record.deadline(),
+        Some(flipped + WINDOW_US),
+        "{deadlines:?}"
+    );
+    while let Some(due) = record.deadline().filter(|due| *due < T0 + PERIOD_US) {
+        record.advance(due);
+        deadlines.push(due - change);
+    }
+    assert_eq!(fell(&said(&mut record)).len(), 1, "one drop");
+    // Half a second from the change's first chance, a refresh at most
+    // after the change; as the frame leaves the second; at the end of
+    // the recovery's second.
+    assert_eq!(deadlines.len(), 3, "{deadlines:?}");
+    assert!(
+        (WINDOW_US / 2..=WINDOW_US / 2 + I).contains(&deadlines[0]),
+        "{deadlines:?}"
+    );
+    assert_eq!(
+        deadlines[1..],
+        [720_000 + WINDOW_US, 720_000 + 2 * WINDOW_US]
+    );
+}

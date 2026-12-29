@@ -825,15 +825,42 @@ impl Output {
         self.uncounted_us = 0;
     }
 
-    /// When it is next judged without a frame shown: soon while its rate
-    /// is fallen; while something waits unshown, once that could have
-    /// filled half a second; never while its picture stands still.
+    /// When it is next judged without a frame shown: while its rate is
+    /// fallen, soon -- or, where its picture stands still, at the one moment
+    /// a judgement can find anything new ([`Output::still_until`]), never
+    /// sooner than soon --; while something waits unshown, once that could
+    /// have filled half a second; never while its picture stands still.
     fn next_check(&self, now_us: i64) -> Option<i64> {
+        let soon = now_us + RECHECK_US;
         if self.episode_us.is_some() {
-            return Some(now_us + RECHECK_US);
+            return Some(self.still_until(now_us).map_or(soon, |at| at.max(soon)));
         }
         let since = self.waiting_since()?;
-        Some((since + WINDOW_US / 2).max(now_us + RECHECK_US))
+        Some((since + WINDOW_US / 2).max(soon))
+    }
+
+    /// Where its rate is fallen at `now_us` and its picture stands still --
+    /// nothing waits unshown or is on its way, the episode is no window's,
+    /// and no window committed in the quarter second before or since --,
+    /// when a judgement can next tell anything new: once the second of its
+    /// recovery is over, where it recovers, else once its last frame shown
+    /// leaves the second judged. Every judgement before then finds what the
+    /// one before found, so the compositor is not woken for it: one late
+    /// frame at a still picture is judged at three deadlines, not at one a
+    /// quarter second until its recovery (block restwakes, the
+    /// coordinator's ruling of 2026-12-27).
+    fn still_until(&self, now_us: i64) -> Option<i64> {
+        let committing = self
+            .spans
+            .back()
+            .is_some_and(|span| span.index >= now_us.div_euclid(SPAN_US) - 1);
+        if self.waiting_since().is_some() || self.episode_window.is_some() || committing {
+            return None;
+        }
+        match self.recovering_us {
+            Some(recovering) => Some(recovering + WINDOW_US),
+            None => self.last_shown_us.map(|shown| shown + WINDOW_US),
+        }
     }
 }
 

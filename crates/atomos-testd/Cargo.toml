@@ -78,6 +78,10 @@ atomos-escl-simulator = { workspace = true }
 # cluster's etcd by its one reader, the updater's (`quorum`, decision 0148
 # amended 2026-12-26).
 atomos-etcd = { workspace = true }
+# The kernel's trace through tracefs, by the project's one recorder
+# (decision 0225): a desktop's rest traced in the guest as `trace-rest`,
+# its wakeups and frames -- test code, never shipped, as this program is.
+atomos-frametrace = { workspace = true }
 # The machine's catalogues read by the one MO reader, looked up where the C
 # library looks for them (`translated`, roadmap M12.36): GNU gettext's
 # leaf, as the configuration names the locale's lookup order by it.
