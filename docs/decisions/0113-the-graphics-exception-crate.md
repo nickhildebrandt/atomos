@@ -421,3 +421,54 @@ write fences, on every machine. `raw.rs`' figure in
 which its row says; `gbm.rs`' was set to 8 on 2026-12-28, the release
 tier's record of 2026-12-23 less the refusal this amendment took away (the
 coordinator's ruling of that day).
+
+## Amendment of 2026-12-26: GR-21, the device a surfaceless display draws on
+
+Block headlessnode (roadmap M22.467). The headless compositor's
+surfaceless display named no DRM device, so `zwp_linux_dmabuf_v1` stood
+at version 3 without feedback and Mesa's Wayland clients drew in software
+beside a compositor drawing on the GPU (uigbmprobe's finding 1). The
+display now asks EGL which device it is made on, by
+`EGL_EXT_device_query`: two entry points found by name, as point 1 finds
+every extension's -- `eglQueryDisplayAttribEXT`, asked `EGL_DEVICE_EXT`,
+and `eglQueryDeviceStringEXT`, asked `EGL_DRM_RENDER_NODE_FILE_EXT`
+(`EGL_EXT_device_drm_render_node`) and, for the card's name the headless
+compositor's start line gives, `EGL_DRM_DEVICE_FILE_EXT` -- each called
+by a function of its own as point 2 says, and `eglQueryString`, declared
+before, asked of
+`EGL_NO_DISPLAY` for the client extensions that advertise them; GR-7 is
+widened to say so (a client extension's entry point is called only where
+the client extensions advertise it). What the
+answer means is the safe `display` module's: the file EGL names is told to
+clients only once `stat(2)` finds a character device of a DRM render
+node's number, and only where a GPU's driver draws on it -- Mesa's
+`kms_swrast` on a render node it has no driver for is told to none. The
+answer is learned once a process, as the surfaceless display is first had
+and initialised: Mesa 25.0.7 forgets the display's device when the display
+is had and initialised again -- `eglQueryDisplayAttribEXT` then answers
+with no device and no error (measured on the build machines, block
+headlessnode) -- and GR-1 already makes the surfaceless display one a
+process, never terminated. One precondition is added, held by a test that
+names it:
+
+- **GR-21** An `EGLDeviceEXT` handed to `eglQueryDeviceStringEXT` is the
+  one `eglQueryDisplayAttribEXT` returned, not null, for the surfaceless
+  display, the one display it is asked of, which GR-1 never terminates. A
+  device is the implementation's: `EGL_EXT_device_base` has no call that
+  releases one, so it stays valid while the implementation does, beyond
+  any display, and the client never frees it. That is the proof; the
+  handle's borrow of the display it was asked of only keeps the two
+  together in the code, as a display handle is copied and a GBM display
+  is terminated by its device. The client extensions are asked of
+  `EGL_NO_DISPLAY`, which is no display and is read through by nothing.
+  The list is GR-1 to GR-21.
+
+A GBM display keeps telling its clients the node the amendment of
+2026-12-28 names, whatever draws on it -- its GPU's render node, or its
+card where the GPU has none: the desktop machine in QEMU draws in software
+on its card and tells clients the card (its test asserts version 5 on
+226:0). Both displays' nodes are one field, the display's `node`, which
+`Renderer::node` reads for `Importer::device`. Whether
+a software-drawn GBM display should tell none, as a surfaceless one now
+does, is left to the blocks that end software drawing
+(D-20261224-1343, D-20261224-1346), which remove that path.
