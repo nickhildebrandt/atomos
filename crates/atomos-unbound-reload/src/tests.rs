@@ -74,7 +74,8 @@ fn the_reload_is_done_once_the_resolver_answers_its_status_after_it() {
     );
     assert_eq!(
         said,
-        "<6>the resolver read its configuration again and answers with it: version: 1.26.3; \
+        "<6>[unbound-reloaded] the resolver read its configuration again and answers with it: \
+         version: 1.26.3; \
          verbosity: 1; threads: 1; modules: 2 [ respip iterator ]; uptime: 4 seconds; options: \
          control(namedpipe); unbound (pid 41) is running...\n"
     );
@@ -88,14 +89,16 @@ fn a_reload_refused_or_not_answered_again_fails_and_says_why() {
         // Refused: no status asked.
         (
             &["error could not find next argument\n"][..],
-            "<3>the resolver refused to read its configuration again: error could not find next \
+            "<3>[unbound-not-reloaded] the resolver refused to read its configuration again: \
+             error could not find next \
              argument\n",
             &["UBCT1 reload\n"][..],
         ),
         // Something said in place of `ok`: no reload Unbound gives.
         (
             &["reloading\nlater\n"][..],
-            "<3>the resolver refused to read its configuration again: reloading; later\n",
+            "<3>[unbound-not-reloaded] the resolver refused to read its configuration again: \
+             reloading; later\n",
             &["UBCT1 reload\n"][..],
         ),
         // Unbound ended after the reload, as on a configuration it cannot
@@ -103,7 +106,8 @@ fn a_reload_refused_or_not_answered_again_fails_and_says_why() {
         // as the socket went.
         (
             &["ok\n"][..],
-            "<3>the resolver took the reload and did not answer again: it ended, as it does on a \
+            "<3>[unbound-not-reloaded] the resolver took the reload and did not answer again: it \
+             ended, as it does on a \
              configuration it cannot parse -- /etc/unbound/unbound.conf or a fragment of \
              /etc/unbound/atomos.d -- whose file and line its own words name in its unit's \
              journal, before this line; or it did not answer within the time given: ",
@@ -112,22 +116,25 @@ fn a_reload_refused_or_not_answered_again_fails_and_says_why() {
         // Ended while it was asked: the connection closed with no answer.
         (
             &["ok\n", ""][..],
-            "<3>the resolver took the reload and did not answer again: it ended, as it does on a \
+            "<3>[unbound-not-reloaded] the resolver took the reload and did not answer again: it \
+             ended, as it does on a \
              configuration it cannot parse -- /etc/unbound/unbound.conf or a fragment of \
              /etc/unbound/atomos.d -- whose file and line its own words name in its unit's \
-             journal, before this line; or it did not answer within the time given: Unbound's answer could not be read: Unbound closed the connection \
+             journal, before this line; or it did not answer within the time given: Unbound's \
+             answer could not be read: Unbound closed the connection \
              without an answer\n",
             &["UBCT1 reload\n", "UBCT1 status\n"][..],
         ),
         // Answered again, and not with a status.
         (
             &["ok\n", "ok\n"][..],
-            "<3>the resolver answered again, and not with its status: ok\n",
+            "<3>[unbound-not-reloaded] the resolver answered again, and not with its status: ok\n",
             &["UBCT1 reload\n", "UBCT1 status\n"][..],
         ),
         (
             &["ok\n", "error no\nmore\n"][..],
-            "<3>the resolver answered again, and not with its status: error no; more\n",
+            "<3>[unbound-not-reloaded] the resolver answered again, and not with its status: \
+             error no; more\n",
             &["UBCT1 reload\n", "UBCT1 status\n"][..],
         ),
     ] {
@@ -155,7 +162,8 @@ fn a_resolver_not_running_is_not_told() {
     assert_eq!(status, 1);
     assert!(
         said.starts_with(
-            "<3>the resolver could not be told to read its configuration again: Unbound's \
+            "<3>[unbound-not-reloaded] the resolver could not be told to read its configuration \
+             again: Unbound's \
              control socket "
         ),
         "{said}"
@@ -172,7 +180,8 @@ fn arguments_are_refused_and_nothing_is_told() {
         assert_eq!(status, 2, "{arguments:?}");
         assert_eq!(
             said,
-            "<3>usage: atomos-unbound-reload (it takes no arguments: the resolver's unit runs it \
+            "<3>[unbound-reload-not-asked] usage: atomos-unbound-reload (it takes no arguments: \
+             the resolver's unit runs it \
              as its reload)\n"
         );
     }
