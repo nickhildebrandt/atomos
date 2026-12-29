@@ -128,6 +128,14 @@ file of quinn-proto it follows and what is atomos's own.
   never dropped unanswered -- one dropped holds its slot and its route
   until the endpoint goes, which the link never does.
   `ProtectedInitialHeader`'s `token_pos`: the header holds its token.
+  Accessors and helpers nothing calls: `Connection`'s `congestion_state`,
+  `crypto_session`, `has_pending_retransmits`, `local_address_changed`,
+  `local_ip`, `rtt` and `min_rtt` (`stats` returns the path's round-trip
+  times) and `path_mtu` (the same as `current_mtu`); `Recv::reset_code`,
+  which only `received_reset` asked; `PendingStreamsQueue::clear`, which
+  only the rejection of 0-RTT called; `Streams::state`, of the `fuzzing`
+  configuration; `Header::is_1rtt` (its callers ask `is_short`); and
+  `VarInt::from_u64_unchecked`, so that no value is made unchecked.
 - **Cut along its seams.** `connection/mod.rs` is split into the
   transmission, reception, recovery, handshake and migration of its child
   modules; a directory module holds its tests beside it in `tests.rs`
@@ -244,6 +252,17 @@ Each item of a file followed whose name differs here, as quinn-proto
 - `quinn-proto:src/frame.rs` `IterErr` -> `src/frame/mod.rs` `Refusal`
 - `quinn-proto:src/packet.rs` `PacketDecodeError` -> `src/packet/mod.rs` `Undecoded`
 - `quinn-proto:src/token.rs` `TokenPayload::Retry` -> `src/token/mod.rs` `RetryToken`
+- `quinn-proto:src/connection/mod.rs` `Connection::set_peer_params` -> `src/connection/handshake.rs` `Connection::handle_peer_params` -- its body within the handling of the peer's parameters, after the check of their connection IDs
+- `quinn-proto:src/connection/mtud.rs` `BlackHoleDetector::largest_non_probe_lost` -> `src/connection/mtud/tests.rs` `largest_non_probe_lost` -- a helper of the tests, which alone asked it
+- `quinn-proto:src/connection/mtud.rs` `BlackHoleDetector::suspicious_loss_burst_count` -> `src/connection/mtud/tests.rs` `suspicious_loss_bursts` -- a helper of the tests, which alone asked it
+- `quinn-proto:src/connection/streams/mod.rs` `SendStream::write_source` -> `src/connection/streams/mod.rs` `SendStream::write` -- its body in the one write, which takes a slice
+- `quinn-proto:src/connection/streams/recv.rs` `Chunks::finalize` -> `src/connection/streams/recv/mod.rs` `Chunks::release`
+- `quinn-proto:src/connection/streams/recv.rs` `Chunks::finalize_inner` -> `src/connection/streams/recv/mod.rs` `Chunks::return_credit`
+- `quinn-proto:src/connection/streams/recv.rs` `ChunksState::Finalized` -> `src/connection/streams/recv/mod.rs` `ChunksState::Finalised`
+- `quinn-proto:src/shared.rs` `ConnectionId::from_buf` -> `src/shared.rs` `ConnectionId::from_buffer`
+- `quinn-proto:src/transport_parameters.rs` `ParamState` -> `src/transport_parameters/mod.rs` `TransportParameterId::bit` -- a parameter read is a bit of one integer in place of a field of a struct a macro builds
+- `quinn-proto:src/transport_parameters.rs` `TransportParameterId::try_from` -> `src/transport_parameters/mod.rs` `TransportParameterId::of`
+- `quinn-proto:src/transport_parameters.rs` `decode_cid` -> `src/transport_parameters/mod.rs` `read_cid` -- a duplicate refused by the reader's bits
 
 ## Not taken
 
