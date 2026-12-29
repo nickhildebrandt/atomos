@@ -323,6 +323,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-usb | yes | yes | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
 | atomos-document-store | yes | yes | yes | yes |
+| atomos-portal-interface | yes | no -- two values and the controls of each, held by its unit tests; the portal's tests hold them as it tells them, the desktop's harness as GTK draws them | no -- a locale's name is read by its language and territory alone, every class held by the unit tests' partitions | no -- it reads no bytes from outside but a locale's name, by a total function over any text |
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-ipp | yes | yes | yes | yes |
 | atomos-printd | yes | yes | yes | yes |
