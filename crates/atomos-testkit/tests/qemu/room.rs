@@ -163,10 +163,11 @@ fn rooms_found_in_the_guest() -> Vec<(String, String)> {
     if let Err(why) = laid() {
         return vec![("the group".to_owned(), why)];
     }
-    let asked = || {
-        atomos_engine::sandbox::room::Free::now()
+    let asked = || match atomos_engine::sandbox::room::Free::now() {
+        Ok(free) => free
             .holds(atomos_modules::rooms::INSTALLS)
-            .map_or_else(|crowded| said(&crowded), |()| "held".to_owned())
+            .map_or_else(|crowded| said(&crowded), |()| "held".to_owned()),
+        Err(unread) => format!("what is free could not be read: {}", said(&unread)),
     };
     let mut found = vec![("under 96MiB".to_owned(), asked())];
     let raised = format!("{GROUPS}/{GROUP}/memory.max");
