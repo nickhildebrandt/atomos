@@ -94,6 +94,9 @@ pub(crate) struct Office {
     pub(crate) ben: PrivateKey,
     pub(crate) carla: PrivateKey,
     pub(crate) dora: PrivateKey,
+    /// The velocity brake's limits each act is logged under: the defaults,
+    /// unless a test raises or lowers them.
+    pub(crate) limits: Limits,
 }
 
 impl Office {
@@ -113,6 +116,7 @@ impl Office {
             ben: key(),
             carla: key(),
             dora: key(),
+            limits: Limits::default(),
         };
         let anna = office.anna.clone();
         office.grant(&anna, ANNA, Grants::full(), &[&anna], founded);
@@ -203,7 +207,7 @@ impl Office {
             signed.cosign(key).expect("cosigned");
         }
         self.kept
-            .offer(signed, noon(day), &Limits::default())
+            .offer(signed, noon(day), &self.limits)
             .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)));
     }
 
