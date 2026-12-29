@@ -2243,7 +2243,7 @@ can test.
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
 | `atomos-kms` | etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output |
 | `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254) |
-| `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, the SVG writer with semantic classes and the house style sheet, and the layouts: the network plan's bus layout |
+| `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, the SVG writer with semantic classes and the house style sheet, and the layouts: the network plan's bus layout, and the layered layout adopted from dagre (decision 0439): ranks by the network simplex, orders by barycentres, coordinates by Brandes and Koepf, its cycles found by `atomos-graph` |
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest, IEC 62443-3-3 and 3-2, NIS2's Article 21(2) with its BSIG transposition -- mapped once to the decisions, rules, crates, tests and claims that carry it, the gap and the row that closes it, or what the operator answers; the security level a zone is capable of; the GDPR's Article 32 as a view of Annex A |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
@@ -3896,15 +3896,15 @@ inherited from the workspace, each by the crate it is:
   whose faces it measures every text in, `atomos-matching`, whose one
   table of Unicode's default-ignorable code points it refuses a text that
   holds one by (a browser draws them as nothing), `atomos-xml`, whose
-  one escaping its SVG is written with, and `atomos-ip-address`, whose
-  one vocabulary of a prefix the network plan's buses are labelled in
-  (decision 0364). It lays out, checks and writes figures, pure -- no
-  input or output, no program run -- so that the release document, the
-  Management Plane and the manual draw every diagram the one way
-  (decision 0314 section 7). The network plan's bus layout asks no
-  question of order, cycle or cut set; the layered layout on the one
-  dependency model's engine, `atomos-graph`, comes with its parts of
-  roadmap M14.52.
+  one escaping its SVG is written with, `atomos-ip-address`, whose one
+  vocabulary of a prefix the network plan's buses are labelled in
+  (decision 0364), and `atomos-graph`, the one dependency model's engine,
+  whose order finds the cycles the layered layout breaks (decisions 0159
+  and 0439). It lays out, checks and writes figures, pure -- no input or
+  output, no program run -- so that the release document, the Management
+  Plane and the manual draw every diagram the one way (decision 0314
+  section 7). The network plan's bus layout asks no question of order,
+  cycle or cut set.
 - `atomos-syscall` depends on nothing of this project but
   `atomos-syscall-process`, and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
