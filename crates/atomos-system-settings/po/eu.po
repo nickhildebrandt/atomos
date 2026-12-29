@@ -126,6 +126,15 @@ msgstr "Hardwarearen xehetasunak eta softwarearen bertsioak"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "gailua;sistema;informazioa;ostalari-izena;memoria;prozesadorea;bertsioa;lehenetsia;aplikazioa;hobetsia;cd;dvd;usb;audioa;bideoa;diskoa;aldagarria;euskarria;auto-exekuzioa;winver;"
 
+msgid "Appearance"
+msgstr "Itxura"
+
+msgid "Change your background image or the UI colors"
+msgstr "Aldatu atzeko planoko irudia edo interfazearen koloreak"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Atzeko planoa;Horma-papera;Pantaila;Mahaigaina;Estiloa;Argia;Iluna;Itxura;"
+
 msgid "Battery Level"
 msgstr "Bateria-maila"
 
@@ -450,6 +459,39 @@ msgstr "Deskonektatuta"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Konfiguratu gabe"
+
+msgid "Style"
+msgstr "Estiloa"
+
+msgid "_Default"
+msgstr "_Lehenetsia"
+
+msgid "Da_rk"
+msgstr "_Iluna"
+
+msgid "Background"
+msgstr "Atzeko planoa"
+
+msgid "_Add Picture…"
+msgstr "_Gehitu irudia…"
+
+msgid "Select Picture"
+msgstr "Hautatu irudia"
+
+msgid "Remove Background"
+msgstr "Kendu atzeko planoa"
+
+msgid "Background removed"
+msgstr "Atzeko planoa kendu da"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "Atzeko plano %d kendu da"
+msgstr[1] "%d atzeko plano kendu dira"
+
+msgid "_Undo"
+msgstr "_Desegin"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

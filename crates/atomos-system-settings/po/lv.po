@@ -125,6 +125,15 @@ msgstr "Informācija par aparatūru un programmatūras versijas"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "Izskats"
+
+msgid "Change your background image or the UI colors"
+msgstr "Mainiet savu fona attēlu vai saskarnes krāsas"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Fons;Tapete;Ekrāns;Darbvirsma;Stils;Tumšs;Gaišs;Izskats;"
+
 msgid "Battery Level"
 msgstr "Baterijas līmenis"
 
@@ -437,6 +446,40 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Stils"
+
+msgid "_Default"
+msgstr "_Noklusējuma"
+
+msgid "Da_rk"
+msgstr "_Tumšs"
+
+msgid "Background"
+msgstr "Fons"
+
+msgid "_Add Picture…"
+msgstr "Pievienot _attēlu…"
+
+msgid "Select Picture"
+msgstr ""
+
+msgid "Remove Background"
+msgstr "Izņemt fonu"
+
+msgid "Background removed"
+msgstr ""
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Undo"
+msgstr "_Atsaukt"
 
 msgid "This setting is not available yet."
 msgstr ""

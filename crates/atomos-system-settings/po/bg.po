@@ -127,6 +127,15 @@ msgstr "Подробности за хардуера и версии на соф
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "устройство;система;информация;име;хост;памет;процесор;версия;стандартна;програма;предпочитана;cd;dvd;usb;звук;видео;диск;преносим;носител;автоматично;стартиране;версия;device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 
+msgid "Appearance"
+msgstr "Външен вид"
+
+msgid "Change your background image or the UI colors"
+msgstr "Смяна на фона и темата"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "фон;тапет;шарка;десен;екран;работен;плот;стил;светъл;тъмен;стил;външен;вид;background;wallpaper;screen;desktop;style;light;dark;appearance;"
+
 msgid "Battery Level"
 msgstr "Ниво на батерията"
 
@@ -451,6 +460,39 @@ msgstr "Несвързано"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Не е настроено"
+
+msgid "Style"
+msgstr "Стил"
+
+msgid "_Default"
+msgstr "_Стандартен"
+
+msgid "Da_rk"
+msgstr "_Тъмен"
+
+msgid "Background"
+msgstr "Фон"
+
+msgid "_Add Picture…"
+msgstr "_Добавяне на изображение…"
+
+msgid "Select Picture"
+msgstr "Избор на изображение"
+
+msgid "Remove Background"
+msgstr "Премахване на фона"
+
+msgid "Background removed"
+msgstr "Фонът е махнат"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d фон е махнат"
+msgstr[1] "%d фона са махнати"
+
+msgid "_Undo"
+msgstr "_Връщане"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
