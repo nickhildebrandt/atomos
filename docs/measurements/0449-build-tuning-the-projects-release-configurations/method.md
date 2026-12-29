@@ -19,17 +19,20 @@ standing in for M24.5's toolchain (the official Clang release), and the
 flags are the line's common part with x86-64-v3; each arm differs from the
 other in one flag alone.
 
-The statistic is `ab.py`'s, measurement 0218's driver with its arms renamed
-(`a`, `b`; `ab` the A/A twin): the Hodges-Lehmann factor of the processor
-times (user and system, from `wait4`'s rusage) with the exact Mann-Whitney
-interval at 99 %, a paired signed-rank reading and the ratio of the
-fastest runs; the arm going first alternates round by round, and each case
-is run once unmeasured first. It is a port of `atomos-ci`'s
-`bench::statistics`, a second implementation of the one statistic, and
-is not used again: the brief 05-benchcommand (the coordinator's ruling of
-2026-12-27) adds a scenario that times a program's command to the bench,
-which then judges such an A/B by its own statistic; PCRE2's rerun on the
-test laptop and the Rust PGO and allocator rows go through it.
+Runs 1 to 3 and the Rust run were timed and judged by `ab.py`, measurement
+0218's script with its arms renamed (`a`, `b`; `ab` the A/A twin): the
+Hodges-Lehmann factor of the processor times (user and system, from
+`wait4`'s rusage) with the exact Mann-Whitney interval at 99 %, a paired
+signed-rank reading and the ratio of the fastest runs; the arm going first
+alternated round by round, and each case ran once unmeasured first. It was
+a port of the bench's statistic (`atomos_statistics::compared`), a second
+implementation of the one statistic, and was deleted on 2026-12-28 with
+its uses below (roadmap M15.147, the coordinator's ruling of 2026-12-27);
+its text is in the repository's history of 0218's `method.md`. Such an A/B
+is taken now by `cargo xtask bench command` ([the CI](../../ci.md), "The
+performance gate"), and the rerun on the test laptop
+([the record](../0449-build-tuning-the-projects-release-configurations.md),
+"The rerun on the test laptop") was.
 
 ## sources.tsv
 
@@ -138,9 +141,7 @@ CASES
 LD_LIBRARY_PATH=$top/b-pcre2-b ldd b-pcre2-a/pcre2grep | grep pcre2
 perf stat -e instructions:u -x, true 2>&1 | tail -2 || true
 rm -f results.tsv
-python3 ab.py run cases.tsv results.tsv
-echo "== judged, least change 3 % (speed rule)"; python3 ab.py judge results.tsv 0.03
-echo "== judged, least change 1 % (hardening rule)"; python3 ab.py judge results.tsv 0.01
+# (timed and judged by ab.py, deleted: see the statistic above)
 cat /proc/loadavg
 mkdir -p keep && cp results.tsv cases.tsv expat-b-check.log pcre2-*-ctest.log keep/
 echo "== raw"; cat results.tsv
@@ -181,8 +182,7 @@ lib-pcre2grep-short	31	LD_LIBRARY_PATH=$top/b-pcre2-{L} $top/b-pcre2-a/pcre2grep
 CASES
 LD_LIBRARY_PATH=$top/b-pcre2-b ldd b-pcre2-a/pcre2grep | grep pcre2
 rm -f results2.tsv
-python3 ab.py run cases2.tsv results2.tsv
-echo "== judged, least change 1 % (hardening rule)"; python3 ab.py judge results2.tsv 0.01
+# (timed and judged by ab.py, deleted: see the statistic above)
 cat /proc/loadavg
 echo "== raw"; cat results2.tsv
 ```
@@ -291,7 +291,7 @@ top=/var/tmp/buildtuning-rbench; src=$(pwd)
 mkdir -p $top && rm -rf $top/tree && mkdir $top/tree
 git -C $src rev-parse HEAD
 git -C $src archive HEAD | tar -x -C $top/tree
-# (ab.py, as below, written to $top/ab.py)
+# (ab.py written to $top/ab.py: see the statistic above)
 cd $top/tree
 cargo --version; rustc --version
 CARGO_TARGET_DIR=$top/ta cargo build --locked --release -p atomos-cli --bin atomos 2>&1 | tail -2
@@ -305,212 +305,141 @@ aa:validate-examples	31	cd $top/tree && for d in office studio lobby ci laptop-d
 validate-examples	31	cd $top/tree && for d in office studio lobby ci laptop-desktop; do $top/t{L}/release/atomos validate examples/\$d --plan >/dev/null || exit 1; done
 CASES
 rm -f rresults.tsv
-python3 ab.py run rcases.tsv rresults.tsv
-echo "== judged, least change 1 %"; python3 ab.py judge rresults.tsv 0.01
+# (timed and judged by ab.py, deleted: see the statistic above)
 cd $top/tree
 for arm in a b; do echo "validate-office Ir $arm $(valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null $top/t$arm/release/atomos validate examples/office --plan 2>&1 >/dev/null | sed -n 's/.*I *refs: *//p' | tr -d ',')"; done
 cat /proc/loadavg
 echo "== raw"; cat $top/rresults.tsv
 ```
 
-## ab.py
+## The rerun on the test laptop (2026-12-28)
 
-```python
+The builds, the input and the bench's program were made on atomos-build19 by
+`benchcommand-lab.sh`, given to `vm-run.sh` in the lane's tree, which also
+ran a short A/B there to prove the bundle (its record is not judged: the
+VM's others kept 37 threads busy). The bundle -- the two libraries, arm a's
+`pcre2grep`, `log.txt` and `atomos-xtask` -- went to the test laptop's
+`/srv/work/benchcommand` with its `SHA256SUMS`, and QA ran the four
+comparisons as below, as nick, in a unit of its own (`qa-benchcommand`),
+the desktop stopped by `atomos-desktop.service` before and started after.
+The bundle's sums, as the laptop checked them:
+
+```text
+4feceb6b0de0a751d552160aaf2773f0497885025dc6187f81d08a1e15330b58  a/libpcre2-8.so.0.17.0
+3ad71d37a031f95381ed4eb6b1f2818644335bc8638aeed9fa0ba08490f0e52f  b/libpcre2-8.so.0.17.0
+03739958cbfb2eea825a202327dd0ed996359448117860fa5f5dbf1583f2ddbc  bin/atomos-xtask
+cfbf73b870318b5a2cf7fecc080d331763e57418d9d5fcc23e0d5836b99c2e5d  bin/pcre2grep
+a8948d10217bc1ad266f44c8ba294c92c8f2f0aa2085355fd4dbc279706ce870  log.txt
+```
+
+That `atomos-xtask` was built before the bench's review, and its record
+(processor times in hundredths) could not be recomputed; the record kept
+is the second run's, 2026-12-28 23:44 to 23:51 on the image r21, with the
+bench as it is now -- built on atomos-build12 from the lane's tree,
+`cargo build --release --locked -p atomos-xtask`, and put beside the first
+as `bin/atomos-xtask-fix1`, the rest of the bundle the same:
+
+```text
+2557569297f8912cac5677b0547c871ca715e943c43007281491850b6962dbb2  bin/atomos-xtask-fix1
+```
+
+The governor, the energy-performance preference and the charger were read
+on the laptop by QA, by hand, before and after the runs (the bench records
+no power facts until roadmap M3.262).
+
+```bash
+#!/bin/bash
+# benchcommand (roadmap M15.147): PCRE2 10.50's two arms for the rerun of
+# measurement 0449 on the test laptop, built as 0449's run 2 built them
+# (method.md, mbench2.sh) -- a = the line's common part, b = the same without
+# -ftrivial-auto-var-init=zero -- with no run path and no host library found
+# (pcre2grep needs libpcre2-8 alone), the input 0449's gen.py wrote, and the
+# bench's own program, `cargo xtask bench command`, built from this tree.
+# Everything goes to target/benchcommand-lab/, which the sync leaves alone.
+set -eu
+top=$(pwd)/target/benchcommand-lab
+mkdir -p "$top"; cd "$top"
+url=https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2
+sum=7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d
+[ -s pcre2.tar.bz2 ] || curl -fsSL --retry 3 -o pcre2.tar.bz2 "$url"
+echo "$sum  pcre2.tar.bz2" | sha256sum -c -
+rm -rf src; mkdir src; tar -xf pcre2.tar.bz2 -C src --strip-components=1
+J=$(nproc); J=$((J/2))
+export CC=clang CXX=clang++ SOURCE_DATE_EPOCH=1795456668
+CF="-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections"
+LD="-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections"
+clang --version | head -1
+for arm in a b; do
+  f="$CF"; [ $arm = b ] && f="${CF/ -ftrivial-auto-var-init=zero/}"
+  rm -rf build-$arm
+  CFLAGS="$f" LDFLAGS="$LD" cmake -S src -B build-$arm -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DPCRE2_SUPPORT_JIT=OFF \
+    -DPCRE2_BUILD_PCRE2GREP=ON -DPCRE2_BUILD_TESTS=ON -DPCRE2_SUPPORT_UNICODE=ON \
+    -DCMAKE_SKIP_RPATH=ON -DCMAKE_DISABLE_FIND_PACKAGE_BZip2=ON \
+    -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON -DCMAKE_DISABLE_FIND_PACKAGE_Readline=ON \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Editline=ON >/dev/null
+  cmake --build build-$arm -j$J >/dev/null
+  (cd build-$arm && LD_LIBRARY_PATH=$top/build-$arm ctest -j$J >ctest.log 2>&1; echo "arm $arm ctest exit $?"; tail -3 ctest.log)
+  grep -c -- "-ftrivial-auto-var-init=zero" build-$arm/CMakeCache.txt || true
+done
+rm -rf bundle; mkdir -p bundle/a bundle/b bundle/bin
+cp -a build-a/libpcre2-8.so* bundle/a/; cp -a build-b/libpcre2-8.so* bundle/b/
+cp build-a/pcre2grep bundle/bin/
+readelf -d bundle/bin/pcre2grep | grep -E "NEEDED|RPATH|RUNPATH"
+sha256sum bundle/a/libpcre2-8.so.0.* bundle/b/libpcre2-8.so.0.* bundle/bin/pcre2grep
+# 0449's gen.py verbatim (method.md), its XML document thrown away: the log
+# is the same bytes as 0449's.
+[ -s bundle/log.txt ] || python3 -I - /dev/null bundle/log.txt <<'GEN'
 #!/usr/bin/env python3
-"""A/B (and A/A) timing of two builds of one release, interleaved (copied from isav3measure ab.py; arms a and b).
+"""Fixed inputs for the benches: an XML document and a log text, seeded."""
+import random, sys
+r = random.Random(20261227)
+with open(sys.argv[1], "w") as x:
+    x.write('<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="urn:example">\n')
+    for i in range(400000):
+        x.write(f'  <entry id="e{i}" kind="{r.choice(["a","bb","ccc"])}" n="{r.randint(0,10**9)}"><title>Item {i} &amp; more</title>'
+                f'<body lang="en">{"".join(r.choice("abcdefghij klmno") for _ in range(r.randint(40,200)))}</body>'
+                f'<link href="https://example.org/{i}/{r.randint(0,999)}"/></entry>\n')
+    x.write('</feed>\n')
+with open(sys.argv[2], "w") as t:
+    for i in range(2000000):
+        t.write(f'2026-12-27T01:{i%60:02d}:{i%60:02d} host{r.randint(0,99)} unit{r.randint(0,999)}.service '
+                f'key{r.randint(0,9)}={r.randint(0,99999)} status={r.choice(["ok","ok","ok","fail"])} took={r.randint(1,9999)}ms\n')
+GEN
+ls -l bundle/log.txt; sha256sum bundle/log.txt
+cd "$OLDPWD" 2>/dev/null || cd "$top/../.."
+cargo build --release --locked -p atomos-xtask
+cp target/release/atomos-xtask "$top/bundle/bin/"
+ldd "$top/bundle/bin/atomos-xtask" | awk '{print $1}' | sort
+b=$top/bundle
+for arm in a b; do LD_LIBRARY_PATH=$b/$arm $b/bin/pcre2grep -c 'fail' $b/log.txt; done
+rm -rf "$top/smoke"
+set +e
+"$b/bin/atomos-xtask" bench command --into "$top/smoke" --least 1 --rounds 6 --name smoke-short \
+  --input "$b/log.txt" \
+  --a env --a LD_LIBRARY_PATH=$b/a --a $b/bin/pcre2grep --a -c --a fail \
+  --b env --b LD_LIBRARY_PATH=$b/b --b $b/bin/pcre2grep --b -c --b fail
+echo "smoke exit $?"
+cat "$top/smoke/verdicts.tsv" "$top/smoke/host.tsv"
+du -sh "$b"
+```
 
-Usage: ab.py run <cases.tsv> <out.tsv> [<case-name>...]
-       ab.py judge <out.tsv> [<least-change>]
+On the laptop:
 
-cases.tsv: name <TAB> rounds <TAB> command template (bash), where {L} is replaced
-by the level (v2 or v3) and {A} by the arm name. A line "aa:" before the name runs
-the v3 command twice (arms v3 and v3b) instead: the noise of the method.
-
-Per round both arms run once; the arm going first alternates (A B, B A, ...).
-Measured per run: processor time (user + system of the child and every
-descendant it waited for, from wait4's rusage) and wall time.
-
-The statistic is benchgate's (atomos-ci bench::statistics, commit 21e9ffc66):
-Hodges-Lehmann factor of the log times (median of all pairwise differences,
-exponentiated) with the exact Mann-Whitney interval at 99 % (Bauer 1972).
-factor < 1 means v3 takes less processor time than v2.
-"""
-import math
-import os
-import subprocess
-import sys
-import time
-
-
-def run_once(cmd):
-    start = time.monotonic()
-    proc = subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    out = proc.stdout.read()
-    _, status, ru = os.wait4(proc.pid, 0)
-    wall = time.monotonic() - start
-    code = os.waitstatus_to_exitcode(status)
-    return ru.ru_utime + ru.ru_stime, ru.ru_utime, ru.ru_stime, wall, code, out
-
-
-def load_cases(path):
-    cases = []
-    with open(path) as f:
-        for line in f:
-            line = line.rstrip("\n")
-            if not line or line.startswith("#"):
-                continue
-            name, rounds, template = line.split("\t", 2)
-            aa = name.startswith("aa:")
-            cases.append((name, int(rounds), template, aa))
-    return cases
-
-
-def cmd_run(cases_path, out_path, only):
-    cases = load_cases(cases_path)
-    new = not os.path.exists(out_path)
-    with open(out_path, "a") as out:
-        if new:
-            out.write("case\tround\tarm\torder\tcpu_s\tuser_s\tsys_s\twall_s\texit\tload1\tnote\n")
-        for name, rounds, template, aa in cases:
-            if only and name not in only:
-                continue
-            arms = [("a", "a"), ("ab", "a")] if aa else [("a", "a"), ("b", "b")]
-            # one untimed warm-up of each arm: page cache, lazy binding
-            for arm, level in arms:
-                run_once(template.replace("{L}", level).replace("{A}", arm))
-            for r in range(rounds):
-                order = arms if r % 2 == 0 else list(reversed(arms))
-                for pos, (arm, level) in enumerate(order):
-                    load = open("/proc/loadavg").read().split()[0]
-                    cpu, user, sys_, wall, code, text = run_once(
-                        template.replace("{L}", level).replace("{A}", arm))
-                    note = text.decode(errors="replace").strip().splitlines()[-1][:300].replace("\t", " ") if text.strip() else ""
-                    out.write(f"{name}\t{r}\t{arm}\t{pos}\t{cpu:.4f}\t{user:.4f}\t{sys_:.4f}\t{wall:.4f}\t{code}\t{load}\t{note}\n")
-                    out.flush()
-                    if code != 0:
-                        sys.stderr.write(f"{name} {arm} round {r} exit {code}\n{text[-2000:].decode(errors='replace')}\n")
-            judge_one(out_path, name)
-
-
-def arrangements(n, m):
-    width = n * m + 1
-    rows = [[1] + [0] * (width - 1) for _ in range(m + 1)]
-    for _ in range(n):
-        nxt = [[1] + [0] * (width - 1)]
-        for j in range(1, m + 1):
-            row = []
-            for u in range(width):
-                beaten = rows[j][u - j] if u >= j else 0
-                row.append(beaten + nxt[j - 1][u])
-            nxt.append(row)
-        rows = nxt
-    return rows[m]
-
-
-def interval(n, m, confidence=0.99):
-    counts = arrangements(n, m)
-    total = sum(counts)
-    tail = (1 - confidence) / 2
-    below, rank = 0.0, 0
-    for u, c in enumerate(counts[: n * m // 2]):
-        nxt = below + c / total
-        if nxt > tail:
-            break
-        below, rank = nxt, u + 1
-    rank = max(rank, 1) - 1
-    outside = 2 * counts[0] / total if rank == 0 else 2 * below
-    return rank, 1 - outside
-
-
-def median(v):
-    v = sorted(v)
-    k = len(v) // 2
-    return v[k] if len(v) % 2 else (v[k - 1] + v[k]) / 2
-
-
-def compared(before, cand, confidence=0.99):
-    diffs = sorted(math.log(c) - math.log(b) for c in cand for b in before)
-    rank, attained = interval(len(cand), len(before), confidence)
-    return math.exp(median(diffs)), math.exp(diffs[rank]), math.exp(diffs[len(diffs) - 1 - rank]), attained
-
-
-def signed_rank_interval(d, confidence=0.99):
-    """Paired reading: the Hodges-Lehmann estimate of the within-round log ratio
-    (median of the Walsh averages) and its exact Wilcoxon signed-rank interval."""
-    n = len(d)
-    walsh = sorted((d[i] + d[j]) / 2 for i in range(n) for j in range(i, n))
-    total = n * (n + 1) // 2
-    counts = [1] + [0] * total
-    for k in range(1, n + 1):
-        for s_ in range(total, k - 1, -1):
-            counts[s_] += counts[s_ - k]
-    alpha = (1 - confidence) / 2
-    cum, c = 0, -1
-    for s_ in range(total + 1):
-        if (cum + counts[s_]) / 2 ** n > alpha:
-            break
-        cum += counts[s_]
-        c = s_
-    k = c + 1
-    if k < 1:
-        return math.exp(median(walsh)), float("nan"), float("nan")
-    return math.exp(median(walsh)), math.exp(walsh[k - 1]), math.exp(walsh[len(walsh) - k])
-
-
-def rows_of(out_path):
-    rows = []
-    with open(out_path) as f:
-        next(f)
-        for line in f:
-            p = line.rstrip("\n").split("\t")
-            rows.append(p)
-    return rows
-
-
-def judge_one(out_path, name, least=0.05):
-    rows = [r for r in rows_of(out_path) if r[0] == name and r[8] == "0"]
-    arms = sorted({r[2] for r in rows})
-    if len(arms) != 2:
-        print(f"{name}: arms {arms}, not judged")
-        return
-    a, b = ("a", "b") if "b" in arms else ("a", "ab")
-    for col, label in ((4, "cpu"), (7, "wall")):
-        xa = [float(r[col]) for r in rows if r[2] == a]
-        xb = [float(r[col]) for r in rows if r[2] == b]
-        if len(xa) < 2 or len(xb) < 2 or min(xa + xb) <= 0:
-            print(f"{name} {label}: too few runs")
-            continue
-        f, lo, hi, conf = compared(xa, xb)
-        verdict = "b faster" if hi < 1 / (1 + least) else ("b slower" if lo > 1 + least else "within the line")
-        sa = (max(xa) - min(xa)) / median(xa)
-        sb = (max(xb) - min(xb)) / median(xb)
-        rounds = {}
-        for r in rows:
-            rounds.setdefault(r[1], {})[r[2]] = float(r[col])
-        d = [math.log(v[b]) - math.log(v[a]) for v in rounds.values() if a in v and b in v and v[a] > 0 and v[b] > 0]
-        pf, plo, phi = signed_rank_interval(d) if len(d) >= 6 else (float("nan"),) * 3
-        mins = min(xb) / min(xa)
-        print(f"{name}\t{label}\tpaired x{pf:.4f} [{plo:.4f}, {phi:.4f}]\tmin-ratio x{mins:.4f}")
-        print(f"{name}\t{label}\t{b}/{a}\tx{f:.4f}\t[{lo:.4f}, {hi:.4f}] @{conf:.3f}\tmedian {a} {median(xa):.4f}s {b} {median(xb):.4f}s\tn={len(xa)}/{len(xb)}\tspread {sa:.1%}/{sb:.1%}\t{verdict if label == 'cpu' else ''}")
-    sys.stdout.flush()
-
-
-def main():
-    if sys.argv[1] == "run":
-        cmd_run(sys.argv[2], sys.argv[3], set(sys.argv[4:]))
-    elif sys.argv[1] == "judge":
-        least = float(sys.argv[3]) if len(sys.argv) > 3 else 0.05
-        names = []
-        for r in rows_of(sys.argv[2]):
-            if r[0] not in names:
-                names.append(r[0])
-        for n in names:
-            judge_one(sys.argv[2], n, least)
-    elif sys.argv[1] == "selftest":
-        assert arrangements(3, 4) == [1, 1, 2, 3, 4, 4, 5, 4, 4, 3, 2, 1, 1]
-        print(interval(6, 6), interval(12, 12), interval(20, 20))
-
-
-if __name__ == "__main__":
-    main()
+```sh
+B=/srv/work/benchcommand            # bundle/ copied here
+cd $B && sha256sum -c SHA256SUMS
+echo "2557569297f8912cac5677b0547c871ca715e943c43007281491850b6962dbb2  bin/atomos-xtask-fix1" | sha256sum -c -
+[ -f log4.txt ] || cat log.txt log.txt log.txt log.txt > log4.txt     # 608 MB: runs of about half a second
+# the lid open, the charger in; the desktop stopped by its units (as for an idle measurement)
+P='key[0-9]=([0-9]+) status=(ok|fail) took=[0-9]{3,}ms'
+run() {  # name, B's library, pattern
+  $B/bin/atomos-xtask-fix1 bench command --into $B/out-fix1/$1 --name $1 --least 1 --rounds 50 \
+    --input $B/log4.txt \
+    --a env --a LD_LIBRARY_PATH=$B/a --a $B/bin/pcre2grep --a -c --a "$3" \
+    --b env --b LD_LIBRARY_PATH=$B/$2 --b $B/bin/pcre2grep --b -c --b "$3"
+  echo "$1 exit $?"
+}
+run aa-short a fail; run short b fail; run aa-capturing a "$P"; run capturing b "$P"
+# the desktop started again by its units
 ```
