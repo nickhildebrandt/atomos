@@ -810,6 +810,10 @@ mod tests {
 
     /// Verifies: REQ-NETLINK-1, REQ-NETLINK-2. Technique: scenario. Oracle: observation.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_kernel_lists_the_sockets_waiting_on_a_port_and_nothing_else() {
         // A listener and a datagram socket of this process's, each found with
         // its inode; a connection to the listener is none that waits, and
@@ -1043,6 +1047,10 @@ mod tests {
 
     /// Verifies: REQ-NETLINK-3. Technique: scenario. Oracle: observation.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_kernel_says_an_end_is_open_while_its_client_holds_it_and_not_once_its_server_closed_it()
     {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
@@ -1079,6 +1087,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_client_s_end_is_no_descriptor_of_this_process_the_moment_its_close_returns() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let server = listener.local_addr().expect("its address");
@@ -1111,6 +1123,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn an_end_another_process_still_holds_is_open_with_no_descriptor_of_this_one_naming_it() {
         // What a program started on another thread does until its exec, and
         // an agent reading /proc for the length of its call, held still: a
@@ -1193,6 +1209,10 @@ mod tests {
 
     /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: observation.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn diagnostics_are_proven_by_their_listener_and_refused_where_none_listens() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let server = listener.local_addr().expect("its address");

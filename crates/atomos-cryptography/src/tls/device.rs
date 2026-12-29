@@ -327,6 +327,10 @@ mod tests {
     /// A device's server: `server` answering one connection on a port of
     /// its own, saying `ok` to whoever completes a handshake. The port, and
     /// the thread that ends with the connection.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn device(server: Server) -> (u16, JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -449,6 +453,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_peer_that_speaks_no_tls_fails_the_handshake() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -522,6 +530,10 @@ mod tests {
 
     /// A device answering one connection with `acceptor`, saying `ok` to a
     /// client that completes a handshake: its port, and whether it did.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn accepting(acceptor: atomos_openssl::ssl::SslAcceptor) -> (u16, JoinHandle<bool>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();

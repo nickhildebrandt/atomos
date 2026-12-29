@@ -89,6 +89,10 @@ fn serving(
 }
 
 /// A port on the loopback, and the one connection it takes.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn accepting() -> (u16, JoinHandle<TcpStream>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();

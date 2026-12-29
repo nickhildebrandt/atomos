@@ -723,6 +723,10 @@ mod tests {
     /// ends the connection before any handshake fails it, said with the
     /// server.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_certificate_s_end_is_read_only_of_one_verified_and_shown() {
         let server = "site.test at 192.0.2.1:443";
         assert_eq!(
@@ -1321,6 +1325,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_page_is_judged_by_its_head_of_http_1_1_and_what_it_says() {
         use std::io::{Read as _, Write as _};
 

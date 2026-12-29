@@ -765,6 +765,10 @@ fn passing(error: &std::io::Error) -> bool {
 /// woken by a connection or by the pipe's writing end closed -- or the
 /// listener fails otherwise than for a moment: at most so many at once,
 /// the oldest waited for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+)]
 fn accepting<S: Send + 'static>(
     bound: Bound,
     shared: &Arc<Mutex<DeviceState<S>>>,

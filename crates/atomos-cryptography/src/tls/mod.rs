@@ -1750,6 +1750,10 @@ pub(crate) mod tests {
     /// either side, never taken for an older offer. Technique: error
     /// guessing. Oracle: the kind of error.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_handshake_over_a_socket_that_does_not_wait_is_unmet_on_either_side() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let ours =
@@ -1894,6 +1898,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_client_and_its_connection_say_nothing_of_themselves_and_pem_without_a_root_is_refused() {
         let client = Client::trusting_only(b"").map(|_| ()).expect_err("refused");
         assert_eq!(client.to_string(), "the roots given hold no certificate");
@@ -2218,6 +2226,10 @@ pub(crate) mod tests {
     /// A client of a server certified for `registry.test`, and a
     /// connection to a peer on the loopback that does with what it is sent
     /// what `peer` does: whatever the handshake came to.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn handshake_with(
         peer: impl FnOnce(TcpStream) + Send + 'static,
         bound: std::time::Duration,
@@ -2313,6 +2325,10 @@ pub(crate) mod tests {
     /// A handshake that cannot be begun -- a name no hello can carry -- is
     /// unmet, with what OpenSSL said, before anything is sent.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_name_no_hello_can_carry_is_unmet_before_anything_is_sent() {
         let certified = super::Server::self_certified("registry.test").expect("a certificate");
         let client = Client::trusting_only(certified.certificate().as_bytes()).expect("a client");
@@ -2427,6 +2443,10 @@ pub(crate) mod tests {
         /// A server on a port of the loopback's, bound to port 0 and held (section
         /// 5d rule 37), taking one connection by `accept`, and the client of it
         /// `ask` makes over a watched connection to it: what each did.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's own server accepts its own client (decision 0381)"
+        )]
         fn met(accept: Accept, ask: impl FnOnce(Watched) -> Result<String, String>) -> Met {
             let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
             let port = listener.local_addr().expect("its address").port();

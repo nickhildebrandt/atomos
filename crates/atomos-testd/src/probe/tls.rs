@@ -705,6 +705,10 @@ mod tests {
     /// A server that takes one client and drops it with its hello unread,
     /// which the kernel answers with a reset: no evidence of either. Its
     /// port, and the thread it ends in.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn resetting_the_hello() -> (u16, std::thread::JoinHandle<()>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -722,6 +726,10 @@ mod tests {
     /// A server that reads one client's hello and closes, saying nothing, as
     /// a TLS server that will not go on may: no evidence of either. Its port,
     /// and the thread it ends in.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn closing_after_the_hello() -> (u16, std::thread::JoinHandle<()>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -984,6 +992,10 @@ mod tests {
     /// after it and no `close_notify`: the harshest end a key exchange's
     /// server may give a client that offers no `ntske/1`. Its port, and the
     /// thread it ends in.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn closing_after_the_handshake(
         server: atomos_cryptography::tls::Server,
         clients: usize,

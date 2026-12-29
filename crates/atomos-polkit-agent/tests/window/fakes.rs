@@ -510,6 +510,10 @@ pub(crate) struct Helper {
 
 impl Helper {
     /// The helper listening at `socket`, speaking as `script` says.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(crate) fn start(socket: &Path, script: Script) -> Self {
         let listener = UnixListener::bind(socket)
             .unwrap_or_else(|error| panic!("{}: {}", socket.display(), atomos_error::said(&error)));

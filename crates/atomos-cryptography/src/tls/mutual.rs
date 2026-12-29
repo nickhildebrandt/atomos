@@ -429,6 +429,10 @@ pub(super) mod tests {
     /// `receiver` on a port of the loopback's, taking one connection: the
     /// line it reads answered with `heard` and the line, and closed as TLS
     /// closes one -- the admission, or why there was none.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn serving(receiver: Receiver) -> (u16, JoinHandle<Result<Admission, String>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
         let port = listener.local_addr().expect("its address").port();

@@ -378,6 +378,10 @@ mod tests {
     /// A server on the loopback that says `said` to the one client it
     /// accepts, once it has read the client's identification, and how to
     /// reach it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn serving(said: Vec<u8>) -> (SocketAddrV4, std::thread::JoinHandle<Vec<u8>>) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -495,6 +499,10 @@ mod tests {
     /// A server on the loopback that says `said` to each client it accepts,
     /// once it has read the client's identification line, and closes; until
     /// a client says `stop` as its line.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn serving_each(said: Vec<u8>) -> (SocketAddrV4, std::thread::JoinHandle<usize>) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();

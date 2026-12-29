@@ -156,6 +156,10 @@ impl Relay {
 
 /// One connection accepted on `listener` relayed to the bus at `bus`, both
 /// ways, every byte kept in `recorded`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn relay(listener: &UnixListener, bus: &PathBuf, recorded: &Arc<Mutex<(Vec<u8>, Vec<u8>)>>) {
     let (client, _) = listener.accept().expect("a client");
     let server = UnixStream::connect(bus).expect("the bus");

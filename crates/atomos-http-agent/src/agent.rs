@@ -1199,6 +1199,10 @@ mod tests {
     /// A kept connection to `listener`, keyed as a plain one to
     /// `127.0.0.1`, and the listener's end of it -- which has said a byte
     /// not asked for, come to the connection, where `unasked`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn kept_to(listener: &TcpListener, unasked: bool) -> (super::Connection, std::net::TcpStream) {
         let at = listener.local_addr().expect("its address");
         let stream = std::net::TcpStream::connect(at).expect("a connection");
@@ -1261,6 +1265,10 @@ mod tests {
     // state transition of the pool over one server. Oracle: the
     // connections the server accepted and the requests each carried.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_kept_connection_is_asked_again_and_one_the_server_closed_is_replaced() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -1293,6 +1301,10 @@ mod tests {
     // once at most. Technique: breaker of the retry. Oracle: the failure,
     // and the connections the server accepted.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_post_on_a_kept_connection_the_server_closed_is_not_asked_again() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -1332,6 +1344,10 @@ mod tests {
     // looked open when it was taken. Oracle: the requests each connection
     // carried, and the answer of the second.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_get_on_a_kept_connection_the_server_closed_is_asked_again_on_a_fresh_one() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -1684,6 +1700,10 @@ mod tests {
     // of the flush (a stream that sends nothing unflushed). Oracle: the
     // answers, and the heads the server heard.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_request_is_flushed_before_its_answer_is_awaited() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();

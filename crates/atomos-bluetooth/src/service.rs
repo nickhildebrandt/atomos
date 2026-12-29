@@ -511,6 +511,10 @@ pub enum Error {
 /// The next connection waiting on `listener`, and the process the kernel
 /// names at its other end (`atomos-peer`, decision 0216); none where none
 /// waits.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, bluetoothout's to remove with the crate (decision 0381)"
+)]
 fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::Caller, Connection)>, Error> {
     let stream = match listener.accept() {
         Ok((stream, _)) => stream,

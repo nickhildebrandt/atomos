@@ -406,6 +406,10 @@ mod tests {
     /// A proxy of the test's own, for one connection: the head it was sent,
     /// answered with `answer` -- and, where that is a `200`, the client
     /// joined to the target its `CONNECT` names, at the loopback.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn tunnelling(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -448,6 +452,10 @@ mod tests {
 
     /// A server of the test's own, for one connection: the head it was
     /// sent, answered with `answer`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn heard_once(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -464,6 +472,10 @@ mod tests {
     /// A forward proxy of the test's own: the heads of the `requests` its
     /// first connection carries, each answered `ok` and the connection
     /// kept; then the head its next connection sends.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn forwarding(requests: usize) -> (u16, std::thread::JoinHandle<(Vec<String>, String)>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -542,6 +554,10 @@ mod tests {
     /// `server.crt` in `at` and asking every client for a certificate its
     /// `root.crt` issued: the request it was sent, head and body, answered
     /// with [`OK`] -- or why it made no connection.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn asking_once(at: &Path) -> (u16, std::thread::JoinHandle<Result<String, String>>) {
         let read = |name: &str| std::fs::read(at.join(name)).expect("a fixture");
         let server = tls::Server::presenting_and_asking(
@@ -705,6 +721,10 @@ mod tests {
     /// `responses`, written whole, and then ends the connection as `ending`
     /// says: for each request of `methods` in turn, the body, or the
     /// failure said.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn exchanged(
         asking: Asking,
         methods: &[&str],
@@ -918,6 +938,10 @@ mod tests {
     // was taken. Oracle: the requests each connection carried, and the
     // answer of the second.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_get_on_a_kept_tls_connection_the_server_cut_is_asked_again_on_a_fresh_one() {
         const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
         let server = tls::Server::self_certified("localhost").expect("a server");
@@ -1016,6 +1040,10 @@ mod tests {
     // drips a TLS record's header a byte every 20 ms. Oracle: the time
     // taken against the bound.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_server_that_drips_its_hello_is_given_up_on_when_the_time_to_connect_is_over() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -1521,6 +1549,10 @@ mod tests {
     // connection at once. Oracle: each said as a connection's failure,
     // the second through the client made for the first.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_machine_s_tls_client_is_made_once_and_taken_again() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -1604,6 +1636,10 @@ mod tests {
     // no tunnel; one that says nothing is the request's time. Oracle: the
     // failure said.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_proxy_that_closes_never_ends_or_withholds_its_answer_opens_no_tunnel() {
         let endless: &'static str = Box::leak("x".repeat(17 << 10).into_boxed_str());
         let field = format!("X: {}\r\n", "y".repeat(4 << 10));
@@ -1795,6 +1831,10 @@ mod tests {
     }
 
     /// A server that answers one connection with `answer` and closes it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn answering_once(answer: Vec<u8>) -> u16 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -2006,6 +2046,10 @@ mod tests {
     // after the silence allowed, before the request's own time. Oracle:
     // `stood_still` on the failure, and the time it took.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_peer_silent_past_the_silence_allowed_is_said_as_standing_still() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();

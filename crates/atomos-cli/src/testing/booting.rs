@@ -2747,6 +2747,10 @@ mod tests {
     /// A broker of the host's memory at `socket` that answers the first
     /// request `answer` and keeps the connection until its other side
     /// closes it; it says the request it read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_broker(socket: &Path, answer: &'static [u8]) -> std::thread::JoinHandle<String> {
         use std::io::{BufRead as _, Read as _, Write as _};
         let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket");

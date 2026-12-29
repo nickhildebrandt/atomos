@@ -210,6 +210,10 @@ impl Broker {
     }
 
     /// A connection accepted, judged, and taken or closed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 03-servingusers3's to move (decision 0381)"
+    )]
     fn accept(&mut self, journal: &mut dyn atomos_journal::Journal) {
         let stream = match atomos_syscall::net::accept(&self.listener).and_then(readied) {
             Ok(stream) => {

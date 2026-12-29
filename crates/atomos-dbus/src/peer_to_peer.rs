@@ -356,6 +356,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_client_opens_a_connection_to_a_listening_peer_by_its_address() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("socket");

@@ -76,6 +76,10 @@ pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> R
 /// on its line with the line `answers` makes of it. The daemon's thread
 /// gives back every line it heard once the machine is gone -- the test
 /// said at least one line to it, or the thread waits on its line still.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 pub(in crate::testing) fn answering_on_a_stand_in(
     at: &Path,
     mut answers: impl FnMut(&str) -> String + Send + 'static,
@@ -580,6 +584,10 @@ fn a_hypervisor_whose_socket_has_no_address_is_not_asked_saying_whose() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = deep_run(&temporary);
@@ -605,6 +613,10 @@ fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
     use std::io::{BufRead as _, BufReader, Write as _};
 
@@ -861,6 +873,10 @@ fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
     use std::io::Read as _;
     let temporary = tempfile::Builder::new()
@@ -935,6 +951,10 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
 /// line"): asked once more at the end, its answer is the run's last
 /// line for the claim, which is the claim's answer.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
     use std::io::{BufRead as _, Write as _};
     let temporary = tempfile::Builder::new()
@@ -1637,6 +1657,10 @@ fn what_was_said_last_is_its_last_lines_and_nothing_when_nothing_was() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     use std::io::{BufRead as _, Write as _};
     let temporary = tempfile::Builder::new()
@@ -1714,6 +1738,10 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
     // Requirement: a round and a disturbance ask a machine under QEMU
     // through [`Asked`] (M3.175), as they ask a stand-in. Technique:

@@ -38,6 +38,10 @@ pub fn sha256(bytes: &[u8]) -> Result<[u8; 32], Errno> {
 
 /// A socket of the kernel's crypto API bound to the hash `name`, and the
 /// one it accepts to take data on.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "AF_ALG's accept: the hash's socket, no listener (decision 0381)"
+)]
 fn hasher(name: &str) -> Result<OwnedFd, Errno> {
     let socket = super::socket(AddressFamily::ALG, SocketType::SEQPACKET, None)?;
     super::bind(&socket, &SocketAddrAlg::new("hash", name)?)?;

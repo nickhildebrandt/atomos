@@ -296,6 +296,10 @@ mod tests {
     /// the listener (§5d rule 37), taking one connection: what it read up
     /// to the first line's end answered with `answer`, and closed as TLS
     /// closes one -- or why the handshake failed. The port and the thread.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn serving_once(
         server: Server,
         answer: &'static [u8],
@@ -321,6 +325,10 @@ mod tests {
     /// connections in turn, each answered as [`serving_once`] answers its
     /// one: the port, and whether each connection's handshake resumed a
     /// session.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn serving_resumed(server: Server, connections: usize) -> (u16, JoinHandle<Vec<bool>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
         let port = listener.local_addr().expect("its address").port();

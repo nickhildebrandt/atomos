@@ -11,6 +11,10 @@ use super::{ListeningSocket, Unheld};
 
 /// Verifies: R22.32. Technique: state-transition. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_name_is_held_by_one_server_and_free_again_once_it_ends() {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("wayland-1");
@@ -21,9 +25,16 @@ fn a_name_is_held_by_one_server_and_free_again_once_it_ends() {
         ListeningSocket::bind(&path),
         Err(Unheld::Taken(_))
     ));
-    assert!(socket.accept().expect("asked").is_none());
+    assert_eq!(
+        socket
+            .listener()
+            .accept()
+            .map(|_| ())
+            .map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock)
+    );
     let _client = UnixStream::connect(&path).expect("connected");
-    assert!(socket.accept().expect("accepted").is_some());
+    assert!(socket.listener().accept().is_ok());
     drop(socket);
     assert!(!path.exists());
     assert!(!directory.path().join("wayland-1.lock").exists());
@@ -33,6 +44,10 @@ fn a_name_is_held_by_one_server_and_free_again_once_it_ends() {
 
 /// Verifies: R22.32. Technique: partition. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_socket_left_by_a_server_that_ended_is_replaced() {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("wayland-2");
@@ -41,7 +56,7 @@ fn a_socket_left_by_a_server_that_ended_is_replaced() {
     assert!(path.exists());
     let socket = ListeningSocket::bind(&path).expect("bound over it");
     let _client = UnixStream::connect(&path).expect("connected");
-    assert!(socket.accept().expect("accepted").is_some());
+    assert!(socket.listener().accept().is_ok());
 }
 
 /// Verifies: R22.32. Technique: equivalence. Oracle: reference (libwayland's

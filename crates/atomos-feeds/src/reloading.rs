@@ -116,6 +116,10 @@ mod tests {
     /// A stand-in for Unbound on a socket in `directory`, which answers
     /// each connection, in turn, with the next of `answers`: the socket, and
     /// the command lines it read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn resolver(
         directory: &Path,
         answers: &[&'static str],

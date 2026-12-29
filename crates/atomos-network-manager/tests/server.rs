@@ -8,7 +8,9 @@
 //! and enforcement refused by scope or handed on, their caller waiting;
 //! one-way calls unanswered; a connection that breaks the protocol, sends
 //! descriptors, a message too long, or one past the limit, ended and said;
-//! and the socket bound in place of what a stop left behind.
+//! a connection the process has no descriptor for said, the socket rested
+//! for its pause and the connection taken after it; and the socket bound
+//! in place of what a stop left behind.
 
 mod common;
 
@@ -39,6 +41,7 @@ use atomos_network_manager::scope::{
 };
 use atomos_network_manager::server::{Asked, Asking, CALLS, Server, wire};
 use atomos_network_plan::Plan;
+use atomos_serving::accepting::FIRST_PAUSE;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
@@ -127,7 +130,8 @@ fn started() -> Model {
 /// (`program.rs`), `deadline` at the latest: at once where a call waits in
 /// a connection's buffer already, else once a descriptor `server` watches
 /// is ready for what it is watched for -- a connection, a call, a hang-up,
-/// room to send (`poll(2)`). An event, never a pause.
+/// room to send (`poll(2)`) --, or the socket's rest after a failure to
+/// accept has ended. An event, or the server's own pause, never the test's.
 fn awaited(server: &Server, deadline: Instant) {
     if server.ready() {
         return;
@@ -137,7 +141,12 @@ fn awaited(server: &Server, deadline: Instant) {
         .iter()
         .map(|(descriptor, events)| PollFd::new(descriptor, *events))
         .collect();
-    let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+    // The socket's rest ends at its pause, which readies no descriptor.
+    let mut left = deadline.saturating_duration_since(Instant::now());
+    if let Some(resting) = server.resting() {
+        left = left.min(resting);
+    }
+    let left = Timespec::from(left);
     atomos_syscall::event::poll(&mut polled, Some(&left)).expect("waited");
 }
 
@@ -193,7 +202,10 @@ impl Socket {
     /// One round: what came read and answered, what is queued sent; the
     /// calls handed on.
     fn turn(&mut self) -> Vec<Asked> {
-        let asked = self.server.serve(&self.model, &self.plan);
+        let asked = self
+            .server
+            .serve(&self.model, &self.plan)
+            .expect("the socket looked at");
         self.server.flush();
         asked
     }
@@ -1087,7 +1099,9 @@ fn the_uids_without_a_row_hold_so_many_connections_together_at_most() {
     let mut socket = Socket::with(Scopes::default());
     let uid = atomos_syscall::process::geteuid().as_raw();
     let mut held: Vec<Client> = (0..CONNECTIONS).map(|_| socket.client()).collect();
-    socket.turn();
+    // A round takes so many of them as one readiness of the socket accepts
+    // at most, and the rest at the rounds after.
+    socket.settled(CONNECTIONS);
     assert_eq!(socket.server.notes(), []);
     let mut late = socket.client();
     socket.turn();
@@ -1324,18 +1338,35 @@ fn a_connection_that_cannot_be_taken_is_said() {
         },
     )
     .expect("lowered");
-    socket.server.serve(&socket.model, &socket.plan);
+    socket
+        .server
+        .serve(&socket.model, &socket.plan)
+        .expect("the socket looked at");
     setrlimit(Resource::Nofile, before).expect("restored");
+    let name = format!("the model's socket {}", socket.path.display());
     assert_eq!(
         socket.server.notes(),
         [(
             Priority::Error,
-            "a connection could not be taken: Too many open files (os error 24)".to_owned()
+            format!(
+                "{name}: a connection could not be accepted, 1 time(s) in a row: Too many open \
+                 files (os error 24); asked again in 10 ms"
+            )
         )]
     );
-    // Taken once descriptors are free again.
-    socket.turn();
-    assert_eq!(socket.watched().len(), 2);
+    // The socket rests for the pause, which bounds the loop's wait.
+    let resting = socket.server.resting().expect("the socket rests");
+    assert!(resting <= FIRST_PAUSE, "{resting:?}");
+    // Taken once descriptors are free again and the pause has passed.
+    socket.settled(1);
+    assert_eq!(
+        socket.server.notes(),
+        [(
+            Priority::Info,
+            format!("{name}: accepting again, after 1 failure(s) in a row")
+        )]
+    );
+    assert_eq!(socket.server.resting(), None);
 }
 
 #[test]
@@ -1671,26 +1702,33 @@ fn systemd_s_varlinkctl_finds_the_interfaces_descriptions_valid() {
 #[test]
 #[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_speaks_with_the_socket() {
-    let socket = Socket::of(ANYONE);
-    let path = socket.path.to_str().expect("a path").to_owned();
     let stop = Arc::new(AtomicBool::new(false));
+    let (bound, told) = std::sync::mpsc::channel();
     let serving = {
         let stop = Arc::clone(&stop);
-        let Socket {
-            mut server,
-            plan,
-            model,
-            ..
-        } = socket;
         std::thread::spawn(move || {
+            // The socket's accepting is its thread's own: it is made there.
+            let Socket {
+                mut server,
+                plan,
+                model,
+                path,
+                _directory: directory,
+            } = Socket::of(ANYONE);
+            bound.send(path).expect("the path told");
             let deadline = Instant::now() + Timeout::Answer.duration();
             while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
-                server.serve(&model, &plan);
+                server.serve(&model, &plan).expect("the socket looked at");
                 server.flush();
                 awaited(&server, deadline);
             }
+            drop(directory);
         })
     };
+    let path = told
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("the socket bound");
+    let path = path.to_str().expect("a path").to_owned();
     let info = varlinkctl(&["info", &path]);
     let introspected = varlinkctl(&["introspect", &path, "de.ts13.atomos.NetworkManager"]);
     let called = varlinkctl(&[

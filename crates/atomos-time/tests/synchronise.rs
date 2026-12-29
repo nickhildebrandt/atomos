@@ -64,6 +64,10 @@ fn naming_the_loopback() -> SocketAddr {
 /// AES-SIV-CMAC-256 with eight cookies that names `port` to ask the time
 /// on -- and another server to ask it of, where `named` -- and the two
 /// keys the exchange drew handed back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn exchanging(server: Server, port: u16, named: bool) -> (u16, JoinHandle<(Key, Key)>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let at = listener.local_addr().expect("its address").port();
@@ -225,6 +229,10 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
 /// A key exchange's server on the loopback for one exchange, bound to port
 /// 0 and held: the request read, `answer` written whatever it says, and the
 /// two keys the exchange drew handed back -- none where TLS was not agreed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn answering(server: Server, answer: Vec<u8>) -> (u16, JoinHandle<Option<(Key, Key)>>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let at = listener.local_addr().expect("its address").port();

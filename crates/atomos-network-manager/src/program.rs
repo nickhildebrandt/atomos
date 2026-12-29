@@ -564,8 +564,16 @@ fn stored(profiles: &Profiles, writes: &[Stored], journal: &mut dyn atomos_journ
 }
 
 /// The calls that asked for a transaction, admitted or refused at once.
-fn admitted(transactions: &mut Transactions, around: &mut Surroundings<'_>, model: &Model) {
-    for asked in around.server.serve(model, transactions.plan()) {
+///
+/// # Errors
+///
+/// Where the socket's accepting could not be looked at ([`Server::serve`]).
+fn admitted(
+    transactions: &mut Transactions,
+    around: &mut Surroundings<'_>,
+    model: &Model,
+) -> Result<(), atomos_serving::Error> {
+    for asked in around.server.serve(model, transactions.plan())? {
         let (caller, oneway) = (asked.caller, asked.oneway);
         if let Err(reason) = transactions.admit(asked)
             && !oneway
@@ -575,6 +583,7 @@ fn admitted(transactions: &mut Transactions, around: &mut Surroundings<'_>, mode
                 .answer(caller, Reply::failed(REFUSED, reason_of(&said(&reason))));
         }
     }
+    Ok(())
 }
 
 /// What the engines told, made to wait for its transaction, and what their
@@ -749,9 +758,10 @@ impl Looping {
     }
 
     /// The wait until the next round: for the kernel's announcements, the
-    /// socket's connections, a retry, the watchdog, or a transaction's
-    /// deadline; then why the next round looks, and systemd told the
-    /// service is alive where its watchdog's time has come.
+    /// socket's connections, a retry, the watchdog, a transaction's
+    /// deadline, or the end of the socket's rest after a failure to accept;
+    /// then why the next round looks, and systemd told the service is alive
+    /// where its watchdog's time has come.
     fn wait(
         &mut self,
         transactions: &Transactions,
@@ -769,12 +779,16 @@ impl Looping {
         let ready =
             (around.server.ready() || around.engines.ready() || std::mem::take(&mut self.steered))
                 .then_some(now);
+        // The rest's end makes no descriptor ready: it bounds the wait, on
+        // the waiting's clock.
+        let rested = around.server.resting().map(|left| now + left);
         let longest = [
             self.retry_at,
             self.beat_at,
             transactions.due(now, around.waiting.wall()),
             ready,
             around.engines.due(),
+            rested,
         ]
         .into_iter()
         .flatten()
@@ -828,8 +842,8 @@ impl Looping {
 /// The service's loop: calls served, transactions made on the kernel as
 /// the kernel's announcements, the calls, their deadlines and the retries
 /// ask, the model published and kept, and systemd told -- for ever, or for
-/// a test's `rounds` of the loop. 1 where the announcements cannot be
-/// waited for.
+/// a test's `rounds` of the loop. 1 where the announcements, or the
+/// model's socket, cannot be waited for.
 pub fn run(
     transactions: &mut Transactions,
     model: &mut Model,
@@ -849,7 +863,9 @@ pub fn run(
     };
     let mut round = 0;
     loop {
-        admitted(transactions, around, model);
+        if let Err(error) = admitted(transactions, around, model) {
+            return unwaited("the model's socket", &error, journal);
+        }
         let now = around.waiting.now();
         hosted(around.engines.read(now), transactions, journal);
         let due = transactions
@@ -882,21 +898,29 @@ pub fn run(
             return 0;
         }
         if let Err(error) = looping.wait(transactions, around) {
-            say(
-                journal,
-                Priority::Error,
-                format!(
-                    "the kernel's announcements cannot be waited for, and the network is no \
-                     longer kept: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-            return 1;
+            return unwaited("the kernel's announcements", &error, journal);
         }
         for words in around.waiting.notes() {
             say(journal, Priority::Warning, words);
         }
     }
+}
+
+/// The loop's end, as `what` cannot be waited for, by `error`: said, and 1.
+fn unwaited(
+    what: &str,
+    error: &dyn std::error::Error,
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
+    say(
+        journal,
+        Priority::Error,
+        format!(
+            "{what} cannot be waited for, and the network is no longer kept: {}",
+            said(error)
+        ),
+    );
+    1
 }
 
 /// Where the service finds what it reads of the machine.

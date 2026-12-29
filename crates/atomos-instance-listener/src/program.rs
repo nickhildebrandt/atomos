@@ -276,12 +276,12 @@ pub fn run(listener: Option<OwnedFd>, issuer: &Path, journal: &Journal) -> u8 {
     };
     let admission = Arc::new(Admission::default());
     loop {
-        if let Some(status) = taken(
-            net::accept_from(&listener, net::Waiting::Blocks),
-            &admission,
-            issuer,
-            journal,
-        ) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a debt of ci/listeners.tsv, 01-servingusers1's to move (decision 0381)"
+        )]
+        let answered = net::accept_from(&listener, net::Waiting::Blocks);
+        if let Some(status) = taken(answered, &admission, issuer, journal) {
             return status;
         }
     }

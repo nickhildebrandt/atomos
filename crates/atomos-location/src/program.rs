@@ -26,9 +26,11 @@
 //! `org.varlink.service.PermissionDenied`.
 //!
 //! **A connection that cannot be accepted** -- no descriptor left, the
-//! process's or the machine's -- waits as every serving loop of atomos's
-//! waits ([`atomos_serving::accepting::Failures`]), and is said at every
-//! doubling of its run.
+//! process's or the machine's -- takes the socket out of the wait for a
+//! pause that doubles with each failure in a row, while the connections
+//! held are served, as every accepting socket of atomos's
+//! ([`atomos_serving::accepting::Polled`]); its run is said at every
+//! doubling, and its end once.
 //!
 //! **One call at a time per connection.** `Watch` and `Uses` answer for as
 //! long as the caller listens; a connection that calls again while it is
@@ -38,7 +40,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{PipeReader, PipeWriter, Read as _, Write as _};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -52,7 +54,7 @@ use atomos_journal::message::location::{
     LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED,
 };
 use atomos_secret::SecretString;
-use atomos_serving::accepting::Failures;
+use atomos_serving::accepting::{Accepted, Polled};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -265,7 +267,7 @@ pub fn run(
         callers: settings.callers.clone(),
         peers: places.peers.clone(),
     };
-    serve(&listener, Service::new(offset), &running, journal)
+    serve(listener, Service::new(offset), &running, journal)
 }
 
 /// A lookup: the request's body in, the service's answer out.
@@ -410,13 +412,17 @@ pub enum Stopped {
     /// The wait for the socket, the pipe and the connections failed.
     #[error("the wait for its socket failed")]
     Wait(#[source] atomos_syscall_process::Errno),
+    /// The loop that accepts the socket's connections could not be made,
+    /// or its look failed.
+    #[error("the accepting of its socket failed")]
+    Accept(#[source] atomos_serving::Error),
 }
 
 /// Serve `listener` with `service` until nobody has asked for the idle
 /// time: the exit status, 0 at that end, and 1 where it [`Stopped`] --
 /// said in `journal`.
 pub fn serve(
-    listener: &UnixListener,
+    listener: UnixListener,
     service: Service,
     running: &Running,
     journal: &mut dyn atomos_journal::Journal,
@@ -432,7 +438,7 @@ pub fn serve(
 
 /// [`serve`]'s loop, until the idle time passed or it [`Stopped`].
 fn served(
-    listener: &UnixListener,
+    listener: UnixListener,
     mut service: Service,
     running: &Running,
     journal: &mut dyn atomos_journal::Journal,
@@ -440,6 +446,9 @@ fn served(
     let (reader, writer) = std::io::pipe().map_err(Stopped::Pipe)?;
     let waker = Arc::new(writer);
     listener.set_nonblocking(true).map_err(Stopped::Blocking)?;
+    let mut polled = Polled::new(atomos_serving::accepting::Accepting::new(listener, SOCKET))
+        .map_err(|error| Stopped::Accept(error.into()))?;
+    let callers = rules(running);
     let (answers, answered) = std::sync::mpsc::channel();
     let mut held: BTreeMap<u64, Held> = BTreeMap::new();
     let mut next = 0_u64;
@@ -483,20 +492,22 @@ fn served(
         if idle_left == Some(Duration::ZERO) {
             return Ok(());
         }
-        let timeout = [idle_left, service.wake(boot)].into_iter().flatten().min();
-        let (accept, woken, readable) =
-            wait(listener, &reader, &held, timeout).map_err(Stopped::Wait)?;
+        // A pause of the socket's bounds the wait too: its end watches the
+        // socket again.
+        let timeout = [idle_left, service.wake(boot), polled.left(now)]
+            .into_iter()
+            .flatten()
+            .min();
+        let (woken, readable) = wait(&polled, &reader, &held, timeout).map_err(Stopped::Wait)?;
         if woken {
             took(&reader, &answered, &mut service, journal);
         }
-        if accept {
-            accepted(
-                listener,
-                (&mut held, &mut next),
-                (running, &mut accepting),
-                journal,
-            );
-        }
+        accepted(
+            &mut polled,
+            (&mut held, &mut next),
+            (running, &callers, &mut accepting),
+            journal,
+        )?;
         held.retain(|id, connection| {
             let kept = !readable.contains(id) || read(*id, connection, &mut service, journal);
             if !kept {
@@ -507,17 +518,18 @@ fn served(
     }
 }
 
-/// Wait for the socket, the lookups' pipe and every connection, at most
-/// `timeout`: whether a connection waits to be taken, whether a lookup
-/// answered, and which connections are ready.
+/// Wait for the socket's accepting, the lookups' pipe and every
+/// connection, at most `timeout`: whether a lookup answered, and which
+/// connections are ready. What the socket brought is taken after every
+/// wait, ready or not ([`accepted`]).
 fn wait(
-    listener: &UnixListener,
+    polled: &Polled<UnixListener>,
     wakes: &PipeReader,
     held: &BTreeMap<u64, Held>,
     timeout: Option<Duration>,
-) -> Result<(bool, bool, Vec<u64>), atomos_syscall_process::Errno> {
+) -> Result<(bool, Vec<u64>), atomos_syscall_process::Errno> {
     let mut descriptors = vec![
-        PollFd::new(listener, PollFlags::IN),
+        PollFd::new(polled, PollFlags::IN),
         PollFd::new(wakes, PollFlags::IN),
     ];
     let ids: Vec<u64> = held.keys().copied().collect();
@@ -532,7 +544,6 @@ fn wait(
     atomos_syscall::event::poll(&mut descriptors, timeout.as_ref())?;
     let ready = |descriptor: &PollFd<'_>| !descriptor.revents().is_empty();
     Ok((
-        ready(&descriptors[0]),
         ready(&descriptors[1]),
         ids.into_iter()
             .zip(&descriptors[2..])
@@ -640,11 +651,10 @@ fn took(
     }
 }
 
-/// What the accepting of connections keeps from one to the next: the run
-/// of failures to accept, and how many were refused.
+/// What the accepting of connections keeps from one to the next: how many
+/// were refused.
 #[derive(Debug, Default)]
 struct Accepting {
-    backoff: Failures,
     refused: u64,
 }
 
@@ -672,17 +682,10 @@ impl Accepting {
     }
 }
 
-/// The connections waiting on `listener`, each judged and taken while its
-/// person has room.
-fn accepted(
-    listener: &UnixListener,
-    (held, next): (&mut BTreeMap<u64, Held>, &mut u64),
-    (running, accepting): (&Running, &mut Accepting),
-    journal: &mut dyn atomos_journal::Journal,
-) {
-    // Who may call, as the one admission rule says it: a process of each
-    // unit the settings name, its person logged in, in their order.
-    let callers: Vec<atomos_peer::Rule<'_>> = running
+/// Who may call, as the one admission rule says it: a process of each unit
+/// `running`'s settings name, its person logged in, in their order.
+fn rules(running: &Running) -> Vec<atomos_peer::Rule<'_>> {
+    running
         .callers
         .iter()
         .map(|caller| {
@@ -691,52 +694,68 @@ fn accepted(
                 name: &caller.unit,
             })
         })
-        .collect();
-    loop {
-        let stream = match listener.accept() {
-            Ok((stream, _)) => {
-                if let Some((priority, message, line)) = accepting.backoff.accepted(SOCKET) {
-                    journal.say(priority, message, line);
-                }
-                stream
+        .collect()
+}
+
+/// What the socket brought since the last wait, taken without a wait: each
+/// connection judged and held ([`admitted`]), and each line of a run of
+/// failures to accept, of its end or of the socket's, said.
+///
+/// # Errors
+///
+/// [`Stopped::Accept`], where the look of the socket's loop failed.
+fn accepted(
+    polled: &mut Polled<UnixListener>,
+    (held, next): (&mut BTreeMap<u64, Held>, &mut u64),
+    (running, callers, accepting): (&Running, &[atomos_peer::Rule<'_>], &mut Accepting),
+    journal: &mut dyn atomos_journal::Journal,
+) -> Result<(), Stopped> {
+    let taken = polled
+        .taken()
+        .map_err(|error| Stopped::Accept(error.into()))?;
+    for accepted in taken {
+        match accepted {
+            Accepted::Connection(stream) => {
+                admitted(stream, (held, next), (running, callers, accepting), journal);
             }
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return,
-            Err(error) => {
-                let (pause, line) = accepting.backoff.failed(SOCKET, &error);
-                if let Some((priority, message, line)) = line {
-                    journal.say(priority, message, line);
-                }
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
-                              memory it wanted comes back when something is closed, which no event says"
-                )]
-                std::thread::sleep(pause);
-                return;
+            Accepted::Resumed((priority, message, line))
+            | Accepted::Refused {
+                said: Some((priority, message, line)),
+                ..
             }
-        };
-        let judged = match judged(&stream, &running.peers, &callers) {
-            Ok(judged) => judged,
-            Err(refusal) => {
-                accepting.refused(&refusal, journal);
-                continue;
-            }
-        };
-        if !has_room(held, judged.user().uid()) {
-            continue;
+            | Accepted::Shut((priority, message, line)) => journal.say(priority, message, line),
+            // A failure of a run's that is not said.
+            Accepted::Refused { said: None, .. } => {}
         }
-        held.insert(*next, holding(&judged, stream, running));
-        *next += 1;
     }
+    Ok(())
+}
+
+/// The connection `stream`, judged, and held while its person has room; a
+/// caller that may not call is closed and counted ([`Accepting::refused`]).
+fn admitted(
+    stream: UnixStream,
+    (held, next): (&mut BTreeMap<u64, Held>, &mut u64),
+    (running, callers, accepting): (&Running, &[atomos_peer::Rule<'_>], &mut Accepting),
+    journal: &mut dyn atomos_journal::Journal,
+) {
+    let judged = match judged(&stream, &running.peers, callers) {
+        Ok(judged) => judged,
+        Err(refusal) => {
+            accepting.refused(&refusal, journal);
+            return;
+        }
+    };
+    if !has_room(held, judged.user().uid()) {
+        return;
+    }
+    held.insert(*next, holding(&judged, stream, running));
+    *next += 1;
 }
 
 /// A connection of a caller `judged`, held: its calls are its user's, and
 /// may be what the unit it was judged as may call.
-fn holding(
-    judged: &atomos_peer::Admitted,
-    stream: std::os::unix::net::UnixStream,
-    running: &Running,
-) -> Held {
+fn holding(judged: &atomos_peer::Admitted, stream: UnixStream, running: &Running) -> Held {
     Held {
         connection: Connection::new(stream, LONGEST, Descriptors::Refused),
         role: Role::Calling,
@@ -759,7 +778,7 @@ fn has_room(held: &BTreeMap<u64, Held>, person: u32) -> bool {
 /// that person's service manager the settings name; the verdict its index
 /// --, as the kernel names it.
 fn judged(
-    stream: &std::os::unix::net::UnixStream,
+    stream: &UnixStream,
     peers: &atomos_peer::Roots,
     callers: &[atomos_peer::Rule<'_>],
 ) -> Result<atomos_peer::Admitted, atomos_peer::Refusal> {
@@ -856,18 +875,24 @@ fn read(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::os::unix::net::UnixStream;
+    use std::os::fd::AsFd;
+    use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::Arc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_journal::message::location::LOCATION_CALLER_REFUSED;
     use atomos_journal::{Priority, Recording};
+    use atomos_serving::accepting::{Accepting as Listening, FIRST_PAUSE, Polled};
+    use atomos_testkit::timeout::Timeout;
     use atomos_varlink::connection::{Connection, Descriptors};
 
-    use super::{Accepting, CONNECTIONS, Held, Role, Running, act, has_room};
+    use super::{
+        Accepting, CONNECTIONS, Held, IDLE, Role, Running, SOCKET, accepted, act, has_room, rules,
+    };
     use crate::accuracy::{Accuracy, Grant};
     use crate::interface::LONGEST;
     use crate::service::Out;
+    use crate::settings::{Caller, Method};
 
     /// A connection of `person` in `role`, and the other end of it.
     fn held(person: u32, role: Role) -> (Held, UnixStream) {
@@ -972,5 +997,130 @@ mod tests {
             assert_eq!(entry.priority, Priority::Warning);
             assert!(entry.text.ends_with(&format!(": {named}")), "{entry:?}");
         }
+    }
+
+    /// Whether `polled`'s descriptor is readable within `within`, as the
+    /// loop's poll(2) sees it: the wait ends at its bound where not.
+    fn ready_within(polled: &impl AsFd, within: Duration) -> bool {
+        let mut watched = [atomos_syscall::event::PollFd::new(
+            polled,
+            atomos_syscall::event::PollFlags::IN,
+        )];
+        let within = atomos_syscall::time::Timespec::from(within);
+        atomos_syscall::event::poll(&mut watched, Some(&within)).expect("polled") == 1
+    }
+
+    /// The test that runs alone in a child, its table of descriptors full.
+    const CHILD: &str = "ATOMOS_LOCATION_PROGRAM_CHILD";
+
+    /// A connection the service has no descriptor for: refused and said at
+    /// the error level by a look that returns at once, the socket out of
+    /// the loop's wait for the first pause, which bounds that wait; the
+    /// pause past and a descriptor free, the waiting connection taken and
+    /// judged -- a caller of no unit the settings name, refused -- and the
+    /// run's end said.
+    #[test]
+    fn out_of_descriptors_the_socket_leaves_the_wait_for_its_pause_and_takes_the_freed_one() {
+        let name = "program::tests::out_of_descriptors_the_socket_leaves_the_wait_for_its_pause_and_takes_the_freed_one";
+        if std::env::var_os(CHILD).is_none() {
+            let output =
+                atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+                    .args(["--exact", name, "--test-threads=1"])
+                    .env(CHILD, "1")
+                    .timeout(Timeout::Answer)
+                    .stderr_to_stdout()
+                    .output()
+                    .expect("the test again");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
+        // Shallow enough for a socket's address (§5d rule 31).
+        let directory = atomos_testkit::shallow::directory("location").expect("a directory");
+        let path = directory.path().join("socket");
+        let listener = UnixListener::bind(&path).expect("bound");
+        listener.set_nonblocking(true).expect("made not to wait");
+        let mut polled = Polled::new(Listening::new(listener, SOCKET)).expect("held");
+        let running = Running {
+            offset: "/nonexistent/offset".into(),
+            look: None,
+            idle: IDLE,
+            callers: vec![Caller {
+                unit: "atomos-portal.service".to_owned(),
+                methods: vec![Method::Watch],
+            }],
+            peers: atomos_peer::Roots {
+                groups: "/nonexistent/groups".into(),
+                users: "/nonexistent/users".into(),
+                sessions: "/nonexistent/sessions".into(),
+            },
+        };
+        let callers = rules(&running);
+        let (mut held, mut next, mut accepting) = (BTreeMap::new(), 0_u64, Accepting::default());
+        let mut journal = Recording::default();
+        let _client = UnixStream::connect(&path).expect("connected");
+        let mut full = atomos_testkit::descriptors::Full::held();
+        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        accepted(
+            &mut polled,
+            (&mut held, &mut next),
+            (&running, &callers, &mut accepting),
+            &mut journal,
+        )
+        .expect("looked");
+        let [failed] = journal.entries.as_slice() else {
+            panic!("one failure said: {journal:?}");
+        };
+        assert_eq!(failed.priority, Priority::Error, "{journal:?}");
+        assert!(
+            failed.text.starts_with(&format!(
+                "{SOCKET}: a connection could not be accepted, 1 time(s) in a row: "
+            )) && failed.text.contains("(os error 24); asked again in 10 ms"),
+            "{journal:?}"
+        );
+        assert_eq!((held.len(), accepting.refused), (0, 0));
+        // Nothing slept: the pause is ahead, and bounds the loop's wait,
+        // out of which the socket is while it runs, though the connection
+        // waits.
+        let left = polled
+            .left(Instant::now())
+            .expect("the pause bounds the wait");
+        assert!(left <= FIRST_PAUSE, "{left:?}");
+        assert!(!ready_within(&polled, left));
+        full.free();
+        // The pause past: the socket is watched again, and nothing more is
+        // said yet.
+        accepted(
+            &mut polled,
+            (&mut held, &mut next),
+            (&running, &callers, &mut accepting),
+            &mut journal,
+        )
+        .expect("looked");
+        assert_eq!(polled.left(Instant::now()), None);
+        assert_eq!(journal.entries.len(), 1, "{journal:?}");
+        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        accepted(
+            &mut polled,
+            (&mut held, &mut next),
+            (&running, &callers, &mut accepting),
+            &mut journal,
+        )
+        .expect("looked");
+        let [_, resumed, judged] = journal.entries.as_slice() else {
+            panic!("the run's end and the connection judged: {journal:?}");
+        };
+        assert_eq!(resumed.priority, Priority::Info);
+        assert_eq!(
+            resumed.text,
+            format!("{SOCKET}: accepting again, after 1 failure(s) in a row")
+        );
+        assert_eq!(judged.priority, Priority::Warning);
+        assert_eq!(journal.of(&LOCATION_CALLER_REFUSED).len(), 1, "{journal:?}");
+        assert_eq!((held.len(), accepting.refused), (0, 1));
+        drop(full);
     }
 }

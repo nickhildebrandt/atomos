@@ -112,6 +112,8 @@
 //! read, a byte more refused: [`bound`].
 //! And a whole disk of the machine a test runs on, which a test that is not
 //! root is refused writing onto: [`disks`].
+//! And the process's table of [`descriptors`] held full, as a server out of
+//! descriptors meets it, one freed when the test says.
 //! And programs of a few instructions, written as bytes, that make one
 //! system call no library of atomos's makes and end with its answer, or
 //! make it through another architecture's ABI: [`machine_code`], what a

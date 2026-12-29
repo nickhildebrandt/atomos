@@ -258,6 +258,10 @@ fn server_and_client() -> (Arc<Server>, Client) {
 }
 
 /// A connection to `listener`, and the one it accepted.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn connected(listener: &TcpListener) -> (TcpStream, TcpStream) {
     let client =
         TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
@@ -348,6 +352,10 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let _alone = alone();
     let (server, client) = server_and_client();

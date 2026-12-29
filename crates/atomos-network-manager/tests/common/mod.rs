@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::{Family, Prefix};
+use atomos_journal::notify::Told;
 use atomos_json::{Map, Value};
 use atomos_netlink::OperationalState;
 use atomos_netlink::ethtool::{Bit, Bitset, Card as EthtoolCard, Features};
@@ -39,19 +40,21 @@ use atomos_netlink::route::{
 };
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::engine::slot::Slot;
-use atomos_network_manager::hosting::Host;
+use atomos_network_manager::hosting::{Engines, Host};
 use atomos_network_manager::intended::Offload;
 use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Devices, Kernel, MAIN, Made};
-use atomos_network_manager::model::Kind;
+use atomos_network_manager::model::{Kind, Model};
 use atomos_network_manager::netlink::devices::DeviceFamilies;
 use atomos_network_manager::netlink::netfilter::protection;
 use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket};
 use atomos_network_manager::profile::layer::Layer;
-use atomos_network_manager::program::{Keeper, Waiting};
+use atomos_network_manager::profile::store::Profiles;
+use atomos_network_manager::program::{Keeper, Surroundings, Waiting, run};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::{Asked, Asking, Server};
+use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_manager::wifi::rfkill;
 use atomos_network_plan::{
     Address, Addressing, BondMode, InterfaceName, Link, LinkKind, MacvlanMode, Network,
@@ -59,6 +62,7 @@ use atomos_network_plan::{
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall_process::Errno;
+use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
 /// The protocol number the kernel's own routes carry (`RTPROT_KERNEL`).
@@ -1253,4 +1257,88 @@ pub(crate) fn switch_port_gone(chassis: u8) -> Value {
         "portSubtype": "interfaceName",
         "portIdentifier": "73777037",
     }})
+}
+
+/// What a test runs the loop with, besides the kernel.
+pub(crate) struct Around {
+    pub(crate) heard: Heard,
+    pub(crate) told: Told,
+    pub(crate) server: Server,
+    pub(crate) keeping: Keeping,
+    pub(crate) model: Model,
+    pub(crate) transactions: Transactions,
+    pub(crate) profiles: Option<Profiles>,
+    pub(crate) engines: Engines,
+    pub(crate) _directory: tempfile::TempDir,
+    pub(crate) socket: std::path::PathBuf,
+}
+
+impl Around {
+    /// Everything at its start, the test's account holding `scope`.
+    pub(crate) fn of(scope: Scope) -> Self {
+        // Shallow (§5d rule 31): the service binds its socket by its path.
+        let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+        let (server, socket) = server(directory.path(), scope);
+        Self {
+            heard: Heard::default(),
+            told: Told::default(),
+            server,
+            keeping: Keeping::default(),
+            model: Model {
+                lineage: lineage(100),
+                ..Model::default()
+            },
+            transactions: Transactions::new(gateway(), false, Layers::default()),
+            profiles: None,
+            // No link hears neighbours, but where a test says one does.
+            engines: Engines::new(Box::new(Hosting::default()), []),
+            _directory: directory,
+            socket,
+        }
+    }
+
+    /// `rounds` of the loop on `kernel`, and what was said.
+    pub(crate) fn ran(&mut self, kernel: &mut dyn Kernel, rounds: u64) -> (u8, String) {
+        self.ran_waiting(kernel, None, rounds)
+    }
+
+    /// `rounds` of the loop on `kernel`, waiting by `waiting` -- or by its
+    /// own [`Heard`] where it is none --, and what was said.
+    pub(crate) fn ran_waiting(
+        &mut self,
+        kernel: &mut dyn Kernel,
+        waiting: Option<&mut dyn Waiting>,
+        rounds: u64,
+    ) -> (u8, String) {
+        let mut journal = Vec::new();
+        let mut around = Surroundings {
+            kernel,
+            waiting: waiting.unwrap_or(&mut self.heard),
+            supervisor: &mut self.told,
+            server: &mut self.server,
+            keeper: &mut self.keeping,
+            profiles: self.profiles.as_ref(),
+            engines: &mut self.engines,
+        };
+        assert_eq!(format!("{around:?}"), "Surroundings { .. }");
+        let code = run(
+            &mut self.transactions,
+            &mut self.model,
+            &mut around,
+            &mut journal,
+            Some(rounds),
+        );
+        (code, String::from_utf8(journal).expect("words"))
+    }
+
+    /// A client of the socket.
+    pub(crate) fn client(&self) -> Client {
+        Client::connect(&self.socket, 1 << 20).expect("a client")
+    }
+}
+
+impl Default for Around {
+    fn default() -> Self {
+        Self::of(EVERYTHING)
+    }
 }

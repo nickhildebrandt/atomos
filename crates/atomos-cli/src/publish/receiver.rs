@@ -247,6 +247,10 @@ mod tests {
     /// A machine's receiver on a port of the loopback, `gw`, admitting
     /// `admitted` as `ada`, which serves its one connection with `serve`:
     /// the port, and the pin it is taken by.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn machine(
         admitted: &PrivateKey,
         serve: impl FnOnce(tls::Stream<TcpStream>) + Send + 'static,
@@ -416,6 +420,10 @@ mod tests {
     /// why, and the stream's end beneath; one that ends it after the
     /// handshake stays a read cut short.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_machine_that_closes_before_it_answers_is_told_from_one_that_cuts_short() {
         use std::io::Read as _;
         let key = PrivateKey::generate().expect("a key");

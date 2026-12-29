@@ -466,6 +466,10 @@ const FAILED: [u8; 10] = [0x80, 0x01, 0, 0, 0, 10, 0, 0, 0x01, 0x01];
 /// `TPM2_PolicyGetDigest`, whose answer `answered` rewrites: a TPM that
 /// works a policy out otherwise than here, or refuses to say. Its commands'
 /// port is returned, its control channel's the next, as `swtpm`'s.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn interposed(tpm: &Emulator, answered: fn(&mut Vec<u8>)) -> u16 {
     let to = tpm.port();
     let (commands, control) = loop {

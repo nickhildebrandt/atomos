@@ -339,6 +339,10 @@ mod tests {
 
     /// A daemon of the test's on `socket`, answering each call it reads with
     /// the next of `replies`, and the calls it read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn answering(
         socket: &std::path::Path,
         replies: Vec<&'static str>,
@@ -424,6 +428,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_reply_cut_off_before_its_nul_is_unavailable() {
         use std::io::{BufRead as _, Write as _};
         let directory = tempfile::tempdir().expect("a directory");

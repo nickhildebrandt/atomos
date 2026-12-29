@@ -1054,6 +1054,10 @@ fn said_held(
 /// socket's owner alone: the synchronising process's account, which
 /// systemd gave the socket to. Returns only where no connection can be
 /// taken any more.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 05-servingusers5's to move (decision 0381)"
+)]
 pub fn steer<K: Kernel>(
     listener: &OwnedFd,
     owner: u32,

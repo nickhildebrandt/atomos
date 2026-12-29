@@ -1732,6 +1732,10 @@ fn asking_as(processes: &Path, unit: Option<&str>) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_early_key_and_the_unlock_key_are_given_once_each_to_their_units_alone() {
     let temporary = directory("early");
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");

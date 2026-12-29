@@ -1441,6 +1441,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_not_accepted_is_waited_out_and_the_next_conversed_with() {
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
@@ -1494,6 +1498,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_zone_server_answers_a_question_in_the_clear_with_nothing() {
         use std::io::Read as _;
 
@@ -1534,6 +1542,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_conversation_ends_where_its_client_closes_or_asks_what_has_no_answer() {
         use std::io::{Read as _, Write as _};
 

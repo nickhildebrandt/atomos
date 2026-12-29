@@ -166,8 +166,8 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The socket bound, open to every account: a stale one of an earlier run
-/// taken away first.
+/// The socket bound, open to every account, and made not to wait, as its
+/// loop takes it: a stale one of an earlier run taken away first.
 fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
     let failed = |source| Error::Bind {
         path: path.clone(),
@@ -179,6 +179,7 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
     }
     let listener = UnixListener::bind(path).map_err(failed)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
+    listener.set_nonblocking(true).map_err(failed)?;
     Ok(listener)
 }
 
@@ -239,9 +240,23 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         running: Arc::default(),
         journal: Mutex::new(Box::new(atomos_journal::Process)),
     });
+    let name = socket.display().to_string();
     std::thread::Builder::new()
         .name("accept".to_owned())
-        .spawn(move || server::serve(&listener, &daemon))
+        .spawn(move || {
+            // The loop returns only where it failed: the daemon, which
+            // answers nobody without its socket, ends, and its unit says so.
+            let failed = server::serve(listener, &name, &daemon);
+            say(
+                Priority::Error,
+                &LOGIN_NOT_SERVING,
+                format_args!(
+                    "the socket {name} is served no more: {}",
+                    atomos_error::said(&failed)
+                ),
+            );
+            std::process::exit(1);
+        })
         .map_err(Error::Spawn)?;
     say(
         Priority::Info,

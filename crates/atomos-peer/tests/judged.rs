@@ -225,6 +225,10 @@ fn a_descriptor_that_is_no_socket_names_nobody() {
 // Technique: a caller whose process is gone -- asked first, it would refuse
 // as gone; oracle: the refusal is the name's.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
     let place = Place::new();
     let listener = place.listening();
@@ -270,6 +274,10 @@ fn the_user_of_a_connection_is_the_one_its_process_ran_as() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     // The child connects and ends before the connection is accepted. Its
     // number may be another process's by then, and the files under the
@@ -306,6 +314,10 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
 // in the unit allowed; oracle: the kernel names no process, and the user
 // that connected still speaks for the connection.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_peer_that_was_waited_for_is_named_by_nobody_but_its_user_remains() {
     let place = Place::new();
     let listener = place.listening();
@@ -462,6 +474,10 @@ fn a_peer_that_leads_a_session_allowed_passes_as_its_leader() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     let place = Place::new();
     let listener = place.listening();
@@ -563,6 +579,10 @@ fn a_session_s_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes
 /// refuses it: a peer that connected and was waited for before it was
 /// named, judged by getuid(2) for the user and the kernel's pidfd.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_rule_of_the_user_admits_a_connection_whose_process_ended_and_one_of_the_process_does_not() {
     let place = Place::new();
     let listener = place.listening();

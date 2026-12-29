@@ -158,6 +158,10 @@ impl Power {
 /// Every connection waiting on `listener` taken, its call read: the
 /// newest subscriber, in `newest`, takes the place of the last, which the
 /// daemon has then let go.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn accepted(
     listener: &UnixListener,
     subscribed: &AtomicUsize,

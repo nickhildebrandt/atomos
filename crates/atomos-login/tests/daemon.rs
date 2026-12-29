@@ -5,7 +5,8 @@
 //! password lead to, every account's growing wait, shared by every way a
 //! person comes to the machine, answers in their normal form, a right
 //! password on the list of compromised passwords said to be changed, and
-//! the session started for the person authenticated and nobody else. And
+//! the session started for the person authenticated and nobody else; a
+//! connection the daemon has no descriptor for waited out and said. And
 //! the program PAM runs for the console and polkit, `atomos-login verify`,
 //! against the same daemon -- started as `pam_exec` starts it, and by
 //! `pam_exec` itself in a transaction of the test's. What the daemon says
@@ -16,7 +17,6 @@ mod common;
 
 use std::time::Duration;
 
-use atomos_journal::Priority;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message;
 use atomos_journal::message::login::{
@@ -25,10 +25,13 @@ use atomos_journal::message::login::{
     LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED,
     LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
 };
+use atomos_journal::{Priority, Recorded};
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
 use atomos_login::server::COMPROMISED;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
+use atomos_testkit::descriptors::Full;
+use atomos_testkit::timeout::Timeout;
 
 use common::{Bed, Made};
 
@@ -1609,4 +1612,114 @@ impl Scanner {
         }
         scan
     }
+}
+
+/// The test that runs alone in a child, its table of descriptors full.
+const CHILD: &str = "ATOMOS_LOGIN_DAEMON_CHILD";
+
+/// A line of a run of failures to accept on the bed's socket: how many
+/// failures it says, and the pause it says the socket is asked again
+/// after, in milliseconds; `None` for any other line.
+fn failures(text: &str) -> Option<(u64, u64)> {
+    let rest = text.strip_prefix("socket: a connection could not be accepted, ")?;
+    let (count, rest) = rest.split_once(" time(s) in a row: ")?;
+    let (error, pause) = rest.rsplit_once("; asked again in ")?;
+    assert!(error.ends_with("(os error 24)"), "{text}");
+    Some((
+        count.parse().expect("a count"),
+        pause
+            .strip_suffix(" ms")
+            .and_then(|pause| pause.parse().ok())
+            .expect("a pause"),
+    ))
+}
+
+/// Requirement: a connection the daemon has no descriptor for is refused
+/// and asked for again after a pause, never at once, and said at the
+/// error level at each doubling of that pause, never at each failure;
+/// once a descriptor is free, it is accepted and answered, and the run's
+/// end is said (REQ-SERVING-2). Technique: fault injection, the process's
+/// table of descriptors held full in a child of its own. Oracle:
+/// accept(2)'s `EMFILE`, and atomos-serving's pauses and lines.
+#[test]
+fn a_connection_the_daemon_has_no_descriptor_for_is_waited_out_said_and_answered() {
+    let name = "a_connection_the_daemon_has_no_descriptor_for_is_waited_out_said_and_answered";
+    if std::env::var_os(CHILD).is_none() {
+        let output =
+            atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+                .args(["--exact", name, "--test-threads=1"])
+                .env(CHILD, "1")
+                .timeout(Timeout::Answer)
+                .stderr_to_stdout()
+                .output()
+                .expect("the test again");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        return;
+    }
+    let bed = Bed::new(&Made::default());
+    let heard = &bed.heard;
+    // A connection nobody answers is closed: the daemon's loop runs, its
+    // own descriptors taken before the table is held full.
+    assert!(bed.connect(Caller::Other).reply().is_none());
+    // Every descriptor held but the one the client's stream takes, and the
+    // stream takes it: no other thread of this process asks for one
+    // meanwhile -- the daemon's loop accepts only a connection waiting,
+    // and none waits before this one -- so the daemon meets the table
+    // full, however the threads are scheduled. Its client's second
+    // descriptor, its reader's, is taken once the table is free again.
+    let mut full = Full::held();
+    full.free();
+    let stream = bed.connected(Caller::Greeter);
+    let first = loop {
+        let entry = heard
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the refusal said");
+        if failures(&entry.text).is_some() {
+            break entry;
+        }
+    };
+    // Descriptors free again: the client is taken, and answered.
+    drop(full);
+    let mut greeter = common::Client::over(stream);
+    assert_eq!(
+        greeter.call("ListPeople", &json!({})),
+        Ok(json!({"people": [
+            {"account": "alice", "name": "Alice Example"},
+            {"account": "bob", "name": "Bob Example"},
+        ]}))
+    );
+    let said: Vec<Recorded> = std::iter::once(first).chain(heard.try_iter()).collect();
+    let refusals: Vec<(Priority, (u64, u64))> = said
+        .iter()
+        .filter_map(|entry| failures(&entry.text).map(|run| (entry.priority, run)))
+        .collect();
+    // A line at the first, second, fourth, eighth failure and on, each
+    // saying the pause of its own failure: 10 ms doubled for each before
+    // it, a second at the most.
+    for (index, (priority, (count, pause))) in refusals.iter().enumerate() {
+        assert_eq!(*priority, Priority::Error, "{said:?}");
+        assert_eq!(*count, 1 << index, "{said:?}");
+        assert_eq!(*pause, (10 << (count - 1).min(7)).min(1000), "{said:?}");
+    }
+    let resumed: Vec<&Recorded> = said
+        .iter()
+        .filter(|entry| entry.text.contains("accepting again"))
+        .collect();
+    let [resumed] = resumed.as_slice() else {
+        panic!("the run's end said once: {said:?}");
+    };
+    assert_eq!(resumed.priority, Priority::Info);
+    let failed: u64 = resumed
+        .text
+        .strip_prefix("socket: accepting again, after ")
+        .and_then(|rest| rest.strip_suffix(" failure(s) in a row"))
+        .and_then(|count| count.parse().ok())
+        .expect("how many failed");
+    // Every doubling the run reached was said, and no failure past it.
+    let last = refusals.last().map_or(0, |(_, (count, _))| *count);
+    assert!(last <= failed && failed < 2 * last, "{said:?}");
 }

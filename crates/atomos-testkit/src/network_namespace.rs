@@ -562,6 +562,10 @@ fn acknowledged(
 
 /// Each connection `listener` takes, served as `resolver` serves one, for
 /// as long as the process lives.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+)]
 fn served(listener: &TcpListener, resolver: Resolver) -> ! {
     loop {
         taken(listener.accept(), resolver);

@@ -64,6 +64,10 @@ fn phases_in(record: &Path, test: &str) -> Vec<String> {
 /// A QMP of the test's own at `socket`, answering `connections`
 /// connections one after another as QEMU does -- greeted, the
 /// negotiation and one command each answered -- and what it was asked.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<String>> {
     let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket");
     std::thread::spawn(move || {
@@ -337,6 +341,10 @@ fn a_machine_whose_run_s_broker_cannot_be_asked_is_not_prepared() {
 
 /// A broker at `socket` that answers its one request `answer`: the line
 /// it was asked.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn one_answer_broker(
     socket: &std::path::Path,
     answer: &'static str,
@@ -1086,6 +1094,10 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
 /// QEMU's process, the same as the machine itself.
 /// Verifies: M0.455
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let said: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
@@ -1239,6 +1251,10 @@ fn a_machine_on_a_store_its_test_switched_off_is_held_to_a_kernel_that_found_it_
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_test_s_own_monitor_negotiates_on_its_machine_s_qmp_and_hears_its_events() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     // Under a directory deeper than an address: reached at its address.
@@ -2606,6 +2622,10 @@ mod quitting {
     /// its status 0 when its input is closed, its serial line a file that
     /// says one line, and its monitor a thread that takes the quit as
     /// `taken` says, and joins with the input where it was not closed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn played(
         taken: Taken,
     ) -> (

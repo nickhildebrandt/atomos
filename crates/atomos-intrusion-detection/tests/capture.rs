@@ -289,6 +289,10 @@ fn engine_started(attempt: Option<&str>) -> (tempfile::TempDir, Connection, Chil
 
 /// [`engine_started`] with the variables `environment` set, what it says
 /// on its standard error going to `said`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn engine_with(
     environment: &[(&str, &str)],
     said: Stdio,

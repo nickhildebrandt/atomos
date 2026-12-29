@@ -101,6 +101,10 @@ mod tests {
     /// A world on the loopback that takes one connection, and where it is:
     /// what the connection said, read to its end, is what the thread gives
     /// back.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn world() -> (std::thread::JoinHandle<Vec<u8>>, SocketAddrV4) {
         let world = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let at = SocketAddrV4::new(

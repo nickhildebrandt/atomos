@@ -824,6 +824,10 @@ pub(crate) mod tests {
 
     /// A server as [`served`] makes it, presenting the intermediate
     /// authority `chain` after its certificate where it has one.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn served_with(
         certificate: &X509,
         chain: Option<&X509>,
@@ -1337,6 +1341,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_server_of_tls_1_2_alone_is_refused() {
         let today = now();
         let (certificate, key) = certified("time.test", today - DAY, today + DAY);
@@ -1486,6 +1494,10 @@ pub(crate) mod tests {
     /// port 0 and held (§5d rule 37): the keys it exported under RFC 8915's
     /// label and the context of C2S of AES-SIV-CMAC-256, or why its
     /// handshake failed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn serving_nts(server: NtsServer) -> (u16, mpsc::Receiver<Result<Vec<u8>, String>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();

@@ -947,6 +947,10 @@ mod tests {
     /// certificate of its own: each message it is asked, on a connection
     /// each, answered with what its answering makes of it -- and its
     /// certificate, the one root a client of it is to trust.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn primary(answers: Vec<Answering>) -> (u16, String, std::thread::JoinHandle<()>) {
         use std::io::Read as _;
 

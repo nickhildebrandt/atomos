@@ -1,0 +1,42 @@
+# kind: exceptions
+# The services that accept connections by a loop of their own, not yet by
+# atomos-serving's one paused listener (decision 0381; acceptspin, the
+# coordinator's word of 2026-12-28): each file that calls a listening
+# socket's accept(2) -- std's UnixListener and TcpListener, `accept` and
+# `incoming`, and atomos_syscall::net's accepts -- outside
+# atomos_serving::accepting, the reactor and a test's own code. clippy's
+# disallowed-methods refuses those calls in every crate (ci/owners.tsv,
+# §7a rule 17): std's rows take this list's path column for their grant,
+# and atomos_syscall's, whose functions a file names, grant each listed
+# file that calls one by its path; a listed file lifts the lint where it
+# calls one. Each row names the
+# brief that moves the file's service onto atomos-serving and deletes the
+# row, its last day and its roadmap row (until:, row:), and what it
+# calls. The list only shrinks.
+# columns:	path	calls	[owner:]	why
+crates/atomos-bluetooth/src/service.rs	std::os::unix::net::UnixListener::accept	owner: bluetoothout	until: 2027-03-26	row: M4.267	the Bluetooth interface's socket, accepted in the settings daemon's poll loop and said on each failure while the socket stays readable; it goes with the crate, which bluetoothout removes whole
+crates/atomos-bus/src/event_loop.rs	atomos_syscall::net::accept_from	owner: 05-servingusers5	until: 2027-03-26	row: M22.108	the bus broker's sockets, accepted in its own loop that retries a failure after a fixed while
+crates/atomos-ci/src/admission/broker.rs	std::os::unix::net::UnixListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the admission broker's socket, accepted by a loop of its own
+crates/atomos-ci/src/bench/archive.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the bench's archive server, accepted by a loop of its own
+crates/atomos-device-signer/src/serving.rs	std::os::unix::net::UnixListener::accept	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	the device signer's socket, accepted by a hand loop over atomos-serving's Failures with a sleep for its pause
+crates/atomos-device-simulator/src/lib.rs	std::net::TcpListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the device simulator's ports, each accepted by a thread of its own
+crates/atomos-forecasts/src/program.rs	std::os::unix::net::UnixListener::accept	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	the forecasts' socket, accepted by a hand loop over atomos-serving's Failures
+crates/atomos-instance-listener/src/program.rs	atomos_syscall::net::accept_from	owner: 01-servingusers1	until: 2027-03-26	row: M4.259	the instance listener's socket, accepted in its own loop that blocks in accept(2)
+crates/atomos-keyring/src/give.rs	std::os::unix::net::UnixListener::incoming	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	the keyring's giving socket, served by atomos_serving::accepting::serve with a sleep for its pause
+crates/atomos-keyring/src/keep.rs	std::os::unix::net::UnixListener::incoming	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	the keyring's keeping socket (serve), served by atomos_serving::accepting::serve with a sleep for its pause; the shut vault's (refuse) is on Accepting already
+crates/atomos-printd/src/serving.rs	std::os::unix::net::UnixListener::accept	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	printd's socket, accepted by a hand loop over atomos-serving's Failures
+crates/atomos-scand/src/serving.rs	std::os::unix::net::UnixListener::accept	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	scand's socket, accepted by a hand loop over atomos-serving's Failures
+crates/atomos-testd/src/dns.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	testd's DNS server over TCP, served by atomos_serving::accepting::serve with a sleep for its pause
+crates/atomos-testd/src/probe/clock.rs	std::net::TcpListener::incoming,std::os::unix::net::UnixListener::accept,std::os::unix::net::UnixListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the clock probe's servers, accepted by loops of their own
+crates/atomos-testd/src/probe/crossing.rs	std::net::TcpListener::incoming	owner: 08-onebackoff	until: 2027-03-26	row: M4.264	the crossing probe's server, its pause a sleep
+crates/atomos-testd/src/provider.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 08-onebackoff	until: 2027-03-26	row: M4.264	testd's provider servers, accepted by loops of their own
+crates/atomos-testkit/src/bus/scripted.rs	std::os::unix::net::UnixListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the scripted bus's socket, accepted by a loop of its own
+crates/atomos-testkit/src/http.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the test HTTP server, served by atomos-serving's Serving with a sleep for its pause
+crates/atomos-testkit/src/line.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the cut line's proxy, accepted by a loop of its own
+crates/atomos-testkit/src/network_namespace.rs	std::net::TcpListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the network namespace's server, accepted by a thread of its own
+crates/atomos-testkit/src/peers.rs	std::os::unix::net::UnixListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the peers' sockets, accepted by threads of their own
+crates/atomos-testkit/src/prefaced.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the prefaced server, accepted by a loop of its own
+crates/atomos-testkit/src/tpm.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the simulated TPM's ports, accepted by loops of their own
+crates/atomos-time/src/program.rs	atomos_syscall::net::accept	owner: 05-servingusers5	until: 2027-03-26	row: M22.108	atomos-time's steering socket, accepted by a loop of its own
+crates/atomos-time/src/serve.rs	std::net::TcpListener::accept	owner: 05-servingusers5	until: 2027-03-26	row: M22.108	atomos-time's key-exchange server, accepted by a thread that sleeps after a failure
+crates/atomos-wake/src/serving.rs	atomos_syscall::net::accept	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	wake's socket, accepted by a hand loop over atomos-serving's Failures

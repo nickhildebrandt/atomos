@@ -266,6 +266,10 @@ pub(crate) const SOCKET: &str = "pipewire-0";
 impl Fake {
     /// A fake daemon, listening once this returns, that hands the one
     /// connection it accepts to `script`, on a thread of its own.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(crate) fn serve(script: impl FnOnce(&mut Peer) + Send + 'static) -> Self {
         // A shallow directory (§5d rule 31): the listener binds its socket
         // by its path, which deep in a checkout's build directory is longer

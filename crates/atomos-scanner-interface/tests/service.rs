@@ -135,6 +135,10 @@ fn socket_directory() -> tempfile::TempDir {
 
 /// The service, finding the scanners `found`, answering each connection
 /// on its socket on a thread of its own, as `atomos-scand` does.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn served(found: &[&Scanner]) -> Served {
     let keys = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -608,6 +612,10 @@ impl Peer {
 
 /// A fake service that answers the next connection by `answer`, on a
 /// thread of its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn fake(answer: impl FnOnce(&mut Peer) + Send + 'static) -> Fake {
     let directory = socket_directory();
     let socket = directory.path().join("de.ts13.atomos.Scanner");

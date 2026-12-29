@@ -267,6 +267,10 @@ impl Opened {
 /// The next connection on `listener`, or why none could be had: none once
 /// nobody connected for `serving`'s idle time, or once its longest run is
 /// over and the connections open ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 03-servingusers3's to move (decision 0381)"
+)]
 fn next(
     listener: &UnixListener,
     open: &Opened,
@@ -676,6 +680,10 @@ mod tests {
     // waited for before it was admitted; oracle: getuid(2) -- it is admitted
     // as the test's own user, and a thread is started for it.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_whose_process_ended_is_admitted_as_its_user_s() {
         let directory = tempfile::tempdir().expect("a directory");
         // Shallow (§5d rule 31): the run connects to the socket by its path.

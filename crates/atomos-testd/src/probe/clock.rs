@@ -699,6 +699,10 @@ fn marked() -> Timex {
 
 /// `keeper`'s time answered at `socket`, from a thread of its own: a
 /// socket left from before taken away first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+)]
 fn answering(socket: &Path, keeper: &Arc<Keeper>) -> Result<(), String> {
     let _ = std::fs::remove_file(socket);
     let listener = UnixListener::bind(socket)
@@ -812,6 +816,10 @@ struct Handed {
 /// every request handed on to the server of its kind -- `time_server`,
 /// `key_exchange` -- each of those a thread of its own: a time request after
 /// `now` set the world's clock.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+)]
 fn handing_on(
     addresses: &[Ipv4Addr],
     (ntp, nts_ke): (u16, u16),
@@ -1168,6 +1176,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_daemon_answers_the_world_s_time_and_sets_its_clock_where_it_is_the_machine_s() {
         static SET: Mutex<Vec<u128>> = Mutex::new(Vec::new());
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1284,6 +1296,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_time_request_is_handed_on_after_the_clock_was_set_and_a_key_exchange_piped() {
         static ASKED: Mutex<usize> = Mutex::new(0);
         // The time server: answers each request with its transmit time as

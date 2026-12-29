@@ -75,6 +75,10 @@ atomos-peer = { workspace = true }
 # Every Wi-Fi passphrase, WireGuard key and profile file held in the one
 # secret type, wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
+# The one accept loop of atomos's socket services (decision 0381): the
+# socket's accepting held for the reconciler's own poll(2), a failure to
+# accept waited out out of the wait.
+atomos-serving = { workspace = true }
 # The one type of a machine's deviation from its plan (CONTRIBUTING
 # §11e), which each departed object of the network is made into.
 atomos-status = { workspace = true }

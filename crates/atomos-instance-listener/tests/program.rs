@@ -176,6 +176,10 @@ fn a_peer_that_sends_nothing_or_too_slowly_is_ended_with_the_exchange_s_deadline
 
 /// Verifies: REQ-IDENTITY-310. Technique: scenario. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn an_admitted_connection_is_answered_by_the_issuer_and_one_it_cannot_reach_is_said() {
     // The listener connects to the issuer's socket by its path (§5d rule 31).
     let directory = atomos_testkit::shallow::directory("instance-answer").expect("a directory");
@@ -261,6 +265,10 @@ fn an_admitted_connection_is_answered_by_the_issuer_and_one_it_cannot_reach_is_s
 /// `vsock_loopback`, which the kernel does not load of itself: on a machine
 /// without it the connection fails, and the test says what it lacks.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_caller_of_the_node_itself_is_refused_unread() {
     let listener = net::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
     net::bind(
@@ -407,6 +415,10 @@ fn refused_by_the_issuer(stream: UnixStream) -> Asked {
 /// instance are closed unread; and where no thread can be made the place
 /// is given back and the connection closed, and that said.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_connection_taken_is_answered_on_a_thread_of_its_own_or_closed_unread() {
     // The listener connects to the issuer's socket by its path (§5d rule 31).
     let directory = atomos_testkit::shallow::directory("instance-taken").expect("a directory");

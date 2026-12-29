@@ -184,6 +184,10 @@ fn over_the_bus_each_answer_is_read_and_each_refusal_is_its_error() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn over_the_private_socket_the_call_is_made_without_a_bus() {
     // Partition: the other transport, a manager's private socket, as root
     // speaks to it (the hardware harness to a person's manager).

@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -177,8 +177,9 @@ impl Bed {
             journal: Mutex::new(Box::new(Sending(sender))),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
+        listener.set_nonblocking(true).expect("made not to wait");
         let serving = Arc::clone(&daemon);
-        std::thread::spawn(move || server::serve(&listener, &serving));
+        std::thread::spawn(move || server::serve(listener, "socket", &serving));
         Self {
             directory,
             socket,
@@ -199,8 +200,14 @@ impl Bed {
 
     /// A connection, as `caller`.
     pub(crate) fn connect(&self, caller: Caller) -> Client {
+        Client::over(self.connected(caller))
+    }
+
+    /// A connection, as `caller`, by its one descriptor: the stream alone,
+    /// its client made of it later ([`Client::over`]).
+    pub(crate) fn connected(&self, caller: Caller) -> UnixStream {
         self.callers.lock().expect("not poisoned").push_back(caller);
-        Client::connect(&self.socket)
+        UnixStream::connect(&self.socket).expect("connected")
     }
 
     /// The attempts' file.
@@ -226,13 +233,13 @@ pub(crate) struct Client {
 }
 
 impl Client {
-    /// Connected to `socket`.
+    /// Over `stream`, connected: its reader's descriptor, the second, taken
+    /// now.
     #[expect(
         clippy::disallowed_methods,
         reason = "the test's Varlink client, its replies read by the standard library's read_until, which makes an interrupted read again; a daemon that never answers fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
     )]
-    pub(crate) fn connect(socket: &Path) -> Self {
-        let stream = UnixStream::connect(socket).expect("connected");
+    pub(crate) fn over(stream: UnixStream) -> Self {
         stream
             .set_read_timeout(Some(Timeout::Answer.duration()))
             .expect("a timeout");

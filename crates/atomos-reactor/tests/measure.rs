@@ -216,6 +216,10 @@ fn bare(acceptor: Acceptor) -> Box<dyn Served> {
 }
 
 /// A bare thread's loop on `listener`, until `stop`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn bare_thread(acceptor: &Acceptor, listener: &OwnedFd, stop: &AtomicBool) {
     let poll = epoll::create().expect("an epoll instance");
     let input = |data| Event {

@@ -19,7 +19,7 @@ use std::fs::{self, File};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::Locked;
@@ -106,17 +106,12 @@ impl ListeningSocket {
             .map(|_| lock))
     }
 
-    /// The next connection waiting; none where none waits.
-    ///
-    /// # Errors
-    ///
-    /// What `accept(2)` answered other than that nothing waits.
-    pub fn accept(&self) -> Result<Option<UnixStream>, io::Error> {
-        match self.listener.accept() {
-            Ok((stream, _address)) => Ok(Some(stream)),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
-            Err(error) => Err(error),
-        }
+    /// The socket listening, which does not wait: its connections are
+    /// taken by atomos-serving's one paused accept (decision 0381), as the
+    /// compositor's listening source takes them, never by a loop here.
+    #[must_use]
+    pub fn listener(&self) -> &UnixListener {
+        &self.listener
     }
 }
 

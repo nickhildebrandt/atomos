@@ -21,19 +21,28 @@
 //! while one is answered later -- a stream, or a transaction's -- the next
 //! is not read. A connection whose peer sends what is no call, a message
 //! longer than [`LONGEST`], or descriptors, is ended.
+//!
+//! **A failure to accept rests the socket** (atomos-serving's accepting,
+//! decision 0381). A connection the process cannot take -- out of
+//! descriptors, say -- leaves the socket ready at every wait, and the loop
+//! would turn without end: the socket leaves the loop's wait for a pause
+//! that doubles from 10 ms to a second and bounds that wait
+//! ([`Server::resting`]), the connections held are served all the while,
+//! and a run of failures is said at each doubling and at its end.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::PermissionsExt as _;
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_json::{Map, Value, json};
 use atomos_network_plan::{InterfaceName, Plan};
+use atomos_serving::accepting::{Accepted, Accepting, Polled};
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
@@ -100,9 +109,6 @@ enum Stream {
 /// Why a connection could not be taken, or was ended.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The socket could not take a connection.
-    #[error("a connection could not be taken")]
-    Accept(#[source] io::Error),
     /// The connection failed, or its peer sent what it may not.
     #[error(transparent)]
     Connection(#[from] atomos_varlink::connection::Error),
@@ -170,7 +176,9 @@ impl Caller {
 /// The socket and its connections.
 #[derive(Debug)]
 pub struct Server {
-    listener: UnixListener,
+    /// The socket's accepting, for the loop's own wait: a failure to
+    /// accept rests it out of that wait.
+    polled: Polled<UnixListener>,
     scopes: Scopes,
     /// Who may ask: the table's rules ([`Scopes::rules`]).
     rules: Vec<atomos_peer::Rule<'static>>,
@@ -366,19 +374,13 @@ fn handed(
     None
 }
 
-/// The next connection `listener` has waiting, taken, and the caller on its
-/// other end, as the kernel says it (`atomos-peer`, decision 0216): the
-/// caller the table of decision 0136 point 6 admits; none where none
-/// waits.
-fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::Caller, Connection)>, Error> {
-    let stream = match listener.accept() {
-        Ok((stream, _)) => stream,
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-        Err(error) => return Err(Error::Accept(error)),
-    };
+/// The connection `stream` the socket accepted, and the caller on its other
+/// end, as the kernel says it (`atomos-peer`, decision 0216): the caller
+/// the table of decision 0136 point 6 admits.
+fn taken(stream: UnixStream) -> Result<(atomos_peer::Caller, Connection), Error> {
     let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
     let caller = atomos_peer::Caller::of(&connection)?;
-    Ok(Some((caller, connection)))
+    Ok((caller, connection))
 }
 
 /// What one round of serving reads and changes besides the connection it
@@ -538,11 +540,12 @@ fn document(round: &Round<'_>) -> Value {
 }
 
 impl Server {
-    /// The socket bound at `path`, mode 0660, whose callers `scopes` holds.
+    /// The socket bound at `path`, mode 0660, whose callers `scopes` holds:
+    /// "the model's socket" and its path, in what is said of it.
     ///
     /// # Errors
     ///
-    /// Where it cannot be bound or made not to wait.
+    /// Where it cannot be bound, made not to wait, or watched.
     pub fn bind(path: &Path, scopes: Scopes) -> Result<Self, io::Error> {
         // A socket a stop left behind is replaced: nothing listens on it.
         match std::fs::remove_file(path) {
@@ -551,18 +554,25 @@ impl Server {
         }
         let listener = UnixListener::bind(path)?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
-        Self::listening(listener, scopes)
+        let socket = format!("the model's socket {}", path.display());
+        Self::listening(listener, &socket, scopes)
     }
 
-    /// The socket `listener` listens on.
+    /// The socket `listener` listens on, called `socket` in what is said of
+    /// it.
     ///
     /// # Errors
     ///
-    /// Where it cannot be made not to wait.
-    pub fn listening(listener: UnixListener, scopes: Scopes) -> Result<Self, io::Error> {
+    /// Where it cannot be made not to wait, or watched.
+    pub fn listening(
+        listener: UnixListener,
+        socket: &str,
+        scopes: Scopes,
+    ) -> Result<Self, io::Error> {
         listener.set_nonblocking(true)?;
+        let polled = Polled::new(Accepting::new(listener, socket)).map_err(io::Error::other)?;
         Ok(Self {
-            listener,
+            polled,
             rules: scopes.rules(),
             scopes,
             callers: BTreeMap::new(),
@@ -573,12 +583,12 @@ impl Server {
         })
     }
 
-    /// The descriptors to wait on, and for what: the socket for a
-    /// connection, each connection for what it sends, and each with bytes
-    /// queued for room to send them.
+    /// The descriptors to wait on, and for what: the socket's accepting for
+    /// a connection -- never ready while it rests --, each connection for
+    /// what it sends, and each with bytes queued for room to send them.
     #[must_use]
     pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
-        let mut watched = vec![(self.listener.as_fd(), PollFlags::IN)];
+        let mut watched = vec![(self.polled.as_fd(), PollFlags::IN)];
         for caller in self.callers.values() {
             let mut events = PollFlags::IN;
             if caller.connection.queued() > 0 {
@@ -587,6 +597,14 @@ impl Server {
             watched.push((caller.connection.as_fd(), events));
         }
         watched
+    }
+
+    /// What is left, from now, of the pause a failure to accept began: the
+    /// longest a wait on [`Server::watched`] may last, as the pause's end
+    /// makes no descriptor ready. None where the socket accepts.
+    #[must_use]
+    pub fn resting(&self) -> Option<Duration> {
+        self.polled.left(Instant::now())
     }
 
     /// The latest generation the firewall's writer acknowledged.
@@ -602,8 +620,17 @@ impl Server {
 
     /// New connections taken, every call that came read and answered where
     /// the model answers it; the calls that ask for a transaction.
-    pub fn serve(&mut self, model: &Model, plan: &Plan) -> Vec<Asked> {
-        self.accept();
+    ///
+    /// # Errors
+    ///
+    /// Where the socket's accepting could not be looked at: its loop
+    /// failed, and no connection is taken any more.
+    pub fn serve(
+        &mut self,
+        model: &Model,
+        plan: &Plan,
+    ) -> Result<Vec<Asked>, atomos_serving::Error> {
+        self.accept()?;
         let mut held = Held::default();
         for caller in self.callers.values() {
             if caller.stream.is_some() {
@@ -635,60 +662,76 @@ impl Server {
         }
         let asked = round.asked;
         self.end(&ended);
-        asked
+        Ok(asked)
     }
 
-    /// Every connection waiting, taken: those of root and of each account
-    /// of the table past [`PER_ACCOUNT`] of its own, and those of anyone
-    /// past [`CONNECTIONS`] together, are ended at once.
-    fn accept(&mut self) {
-        loop {
-            let taken = taken(&self.listener).and_then(|taken| match taken {
-                // The table's rules are the user's alone: no file of the
-                // machine is read.
-                Some((peer, connection)) => Ok(Some((
-                    peer.admitted(&atomos_peer::Roots::machine(), &self.rules)?,
-                    connection,
-                ))),
-                None => Ok(None),
-            });
-            let (admitted, connection) = match taken {
-                Ok(Some(taken)) => taken,
-                Ok(None) => return,
-                Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
-                    return;
+    /// What the socket brought since the last look, without a wait: each
+    /// connection accepted, held or ended ([`Server::held`]); each line of
+    /// its accepting -- a failure, a run's end, the socket shut -- noted.
+    fn accept(&mut self) -> Result<(), atomos_serving::Error> {
+        for accepted in self.polled.taken()? {
+            match accepted {
+                Accepted::Connection(stream) => self.held(stream),
+                // Noted by its words, as the server's every note is.
+                Accepted::Resumed((priority, _, line))
+                | Accepted::Refused {
+                    said: Some((priority, _, line)),
+                    ..
                 }
-            };
-            let (user, uid) = (admitted.user(), admitted.user().uid());
-            let (who, scope, listed) = self.scopes.row(admitted.rule(), uid);
-            let held: Vec<(u32, bool)> = self
-                .callers
-                .values()
-                .map(|caller| (caller.user.uid(), caller.listed))
-                .collect();
-            if let Some(most) = full(&held, (uid, listed)) {
-                self.notes.push((
-                    Priority::Warning,
-                    format!("a connection of {who} was ended at once: it holds {most} already"),
-                ));
-                continue;
+                | Accepted::Shut((priority, _, line)) => self.notes.push((priority, line)),
+                Accepted::Refused { said: None, .. } => {}
             }
-            self.next += 1;
-            self.callers.insert(
-                self.next,
-                Caller {
-                    connection,
-                    user,
-                    who,
-                    scope,
-                    listed,
-                    stream: None,
-                    waiting: false,
-                    allowance: QUEUE,
-                },
-            );
         }
+        Ok(())
+    }
+
+    /// The connection `stream`, held, its caller named and admitted: one
+    /// of root and of each account of the table past [`PER_ACCOUNT`] of its
+    /// own, and one of anyone past [`CONNECTIONS`] together, ended at once.
+    fn held(&mut self, stream: UnixStream) {
+        let taken = taken(stream).and_then(|(peer, connection)| {
+            // The table's rules are the user's alone: no file of the
+            // machine is read.
+            Ok((
+                peer.admitted(&atomos_peer::Roots::machine(), &self.rules)?,
+                connection,
+            ))
+        });
+        let (admitted, connection) = match taken {
+            Ok(taken) => taken,
+            Err(error) => {
+                self.notes.push((Priority::Error, said(&error)));
+                return;
+            }
+        };
+        let (user, uid) = (admitted.user(), admitted.user().uid());
+        let (who, scope, listed) = self.scopes.row(admitted.rule(), uid);
+        let held: Vec<(u32, bool)> = self
+            .callers
+            .values()
+            .map(|caller| (caller.user.uid(), caller.listed))
+            .collect();
+        if let Some(most) = full(&held, (uid, listed)) {
+            self.notes.push((
+                Priority::Warning,
+                format!("a connection of {who} was ended at once: it holds {most} already"),
+            ));
+            return;
+        }
+        self.next += 1;
+        self.callers.insert(
+            self.next,
+            Caller {
+                connection,
+                user,
+                who,
+                scope,
+                listed,
+                stream: None,
+                waiting: false,
+                allowance: QUEUE,
+            },
+        );
     }
 
     /// Whether a connection may make a call it has sent whole: the next

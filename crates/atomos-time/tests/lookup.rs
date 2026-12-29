@@ -161,6 +161,10 @@ fn an_answer_to_another_question_is_passed_over() {
 
 /// Verifies: REQ-TIME-171. Technique: scenario. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_truncated_answer_is_asked_again_over_tcp() {
     // The resolver's UDP and TCP on one port number, as a resolver has
     // them: a port the UDP socket holds, which TCP binds too where it can.

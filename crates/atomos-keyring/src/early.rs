@@ -40,13 +40,15 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_event_loop::{EventLoop, Stop, TimeoutAction, Timer};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
     KEYRING_PASSPHRASE_REFUSED,
 };
-use atomos_journal::{Journal, Priority};
+use atomos_journal::{Journal, Priority, Said};
 use atomos_secret::SecretBox;
+use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_vault::{EarlyKey, UnlockKey, Vault};
 
 /// Where the early key and the unlock key are given: the early unit's
@@ -180,38 +182,158 @@ impl Giving {
 /// has been given, or until `until` -- whichever comes first: what was not
 /// given by then is said, and wiped with `giving`. What it gives is said in
 /// `journal` as an audit record, and a connection given nothing as a
-/// warning; a connection that could not be accepted is waited out, until
-/// `until` at the latest, and said as [`atomos_serving::accepting`] has it.
+/// warning.
+///
+/// The socket is waited on by a loop of the calling thread's own, whose
+/// sources are its accepting ([`Accepting`]) -- a connection that could
+/// not be accepted waited out by the loop's timer, and said, as
+/// [`atomos_serving::accepting`] has it -- and the deadline, a timer of
+/// the same loop: one of its own for each time a give brings it nearer
+/// (`held_until`), the nearest firing first. What the loop's sources say
+/// is said in `journal` between its turns.
 ///
 /// # Errors
 ///
-/// What the listener said where it could not be waited on.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left (CONTRIBUTING.md §5d rule 38); and a failed accept's backoff (atomos_serving::accepting): the descriptor or the memory it wanted comes back when something is closed, which no event says"
-)]
+/// [`std::io::ErrorKind::InvalidInput`] where the socket does not listen;
+/// what the listener said where it could not be taken for the loop, and
+/// the loop's failure.
 pub fn serve(
     listener: &UnixListener,
     giving: Giving,
     until: Instant,
     journal: &mut dyn Journal,
 ) -> Result<(), std::io::Error> {
-    serve_from(
-        |left| {
-            // The wait for the next connection ends at the deadline: the
-            // kernel's receive timeout bounds accept(2) as it bounds a read.
-            atomos_syscall::net::sockopt::set_socket_timeout(
-                listener,
-                atomos_syscall::net::sockopt::Timeout::Recv,
-                Some(left),
-            )?;
-            listener.accept().map(|(stream, _)| stream)
-        },
+    // A socket that does not listen is refused at every accept(2), each a
+    // failure the loop would wait out to the deadline: said at once.
+    if !atomos_syscall::net::sockopt::socket_is_listening(listener)? {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the early unit's socket does not listen for connections",
+        ));
+    }
+    let accepting = listener.try_clone()?;
+    accepting.set_nonblocking(true)?;
+    let mut held = Held {
         giving,
         until,
-        std::thread::sleep,
-        journal,
-    )
+        failed: None,
+        saying: Vec::new(),
+    };
+    let mut event_loop = EventLoop::<Held>::new().map_err(std::io::Error::other)?;
+    let handle = event_loop.handle();
+    let stop = event_loop.stop();
+    handle
+        .insert_source(Timer::from_duration(left(until)), passed(stop.clone()))
+        .map_err(std::io::Error::other)?;
+    let deadlines = handle.clone();
+    handle
+        .insert_source(
+            Accepting::new(accepting, SOCKET),
+            move |accepted, held: &mut Held| match accepted {
+                Accepted::Connection(mut stream) => match give(&mut stream, &mut held.giving) {
+                    Ok(said) => {
+                        held.saying.push(Saying::Given(said));
+                        let until = held_until(held.until, &held.giving, Instant::now());
+                        if until < held.until {
+                            held.until = until;
+                            let nearer = Timer::from_duration(left(until));
+                            held.failed =
+                                deadlines.insert_source(nearer, passed(stop.clone())).err();
+                        }
+                    }
+                    // Closed with nothing written: nothing given, never
+                    // somebody else's.
+                    Err(why) => held.saying.push(Saying::Said((
+                        Priority::Warning,
+                        &KEYRING_EARLY_REFUSED,
+                        format!("nothing was given: {}", atomos_error::said(&why)),
+                    ))),
+                },
+                Accepted::Resumed(said)
+                | Accepted::Shut(said)
+                | Accepted::Refused {
+                    said: Some(said), ..
+                } => held.saying.push(Saying::Said(said)),
+                // A failure of a run's that is not said.
+                Accepted::Refused { said: None, .. } => {}
+            },
+        )
+        .map_err(std::io::Error::other)?;
+    let stopping = event_loop.stop();
+    let ran = event_loop.run(&mut held, |held| {
+        held.said_in(journal);
+        // Everything given, or a deadline that could not be kept: the loop
+        // ends before it waits again.
+        if held.giving.is_done() || held.failed.is_some() {
+            stopping.stop();
+        }
+        None
+    });
+    held.said_in(journal);
+    ran.map_err(std::io::Error::other)?;
+    held.failed.map(std::io::Error::other).map_or(Ok(()), Err)
+}
+
+/// What the early unit's loop holds: what is still to give, until when,
+/// why a nearer deadline could not be kept, where it could not, and what
+/// its sources said since the journal last heard them.
+struct Held {
+    giving: Giving,
+    until: Instant,
+    failed: Option<atomos_event_loop::Error>,
+    saying: Vec<Saying>,
+}
+
+/// A line the early unit's loop says.
+enum Saying {
+    /// What was given, an audit record.
+    Given(String),
+    /// Any other line.
+    Said(Said),
+}
+
+impl Held {
+    /// What the sources said, said in `journal`, in their order.
+    fn said_in(&mut self, journal: &mut dyn Journal) {
+        for saying in self.saying.drain(..) {
+            match saying {
+                Saying::Given(said) => journal
+                    .record(&Entry::new(Priority::Info, &KEYRING_EARLY_GIVEN, &said).audited()),
+                Saying::Said((priority, message, line)) => journal.say(priority, message, line),
+            }
+        }
+    }
+}
+
+/// How long is left until `until`: nothing where it is past.
+fn left(until: Instant) -> Duration {
+    until.saturating_duration_since(Instant::now())
+}
+
+/// What a deadline does once it passes, the loop's run ended by `stop`:
+/// what is still held is said to be given to nobody.
+fn passed(stop: Stop) -> impl FnMut(Instant, &mut Held) -> TimeoutAction {
+    move |_, held| {
+        // A give of the same turn may have given the rest.
+        if !held.giving.is_done() {
+            let within = if held.giving.key.is_some() {
+                PATIENCE
+            } else {
+                HELD_FOR_THE_KEYRING
+            };
+            held.saying.push(Saying::Said((
+                Priority::Warning,
+                &KEYRING_EARLY_NOT_ASKED_FOR,
+                format!(
+                    "{} was not asked for within {} seconds, and is given to nobody now",
+                    held.giving.first_held(),
+                    within.as_secs()
+                ),
+            )));
+        }
+        stop.stop();
+        TimeoutAction::Drop
+    }
 }
 
 /// Until when what is left of `giving` is held, from `until`, at `now`: the
@@ -222,79 +344,6 @@ fn held_until(until: Instant, giving: &Giving, now: Instant) -> Instant {
     } else {
         until
     }
-}
-
-/// [`serve`], each connection from `accept`, given how long is left, and a
-/// failure to accept waited out by `pause`; what it says, in `journal`.
-fn serve_from(
-    mut accept: impl FnMut(Duration) -> Result<UnixStream, std::io::Error>,
-    mut giving: Giving,
-    mut until: Instant,
-    mut pause: impl FnMut(Duration),
-    journal: &mut dyn Journal,
-) -> Result<(), std::io::Error> {
-    let mut backoff = atomos_serving::accepting::Failures::default();
-    while !giving.is_done() {
-        let Some(left) = until
-            .checked_duration_since(Instant::now())
-            .filter(|left| !left.is_zero())
-        else {
-            let what = giving.first_held();
-            let within = if giving.key.is_some() {
-                PATIENCE
-            } else {
-                HELD_FOR_THE_KEYRING
-            };
-            journal.say(
-                Priority::Warning,
-                &KEYRING_EARLY_NOT_ASKED_FOR,
-                format_args!(
-                    "{what} was not asked for within {} seconds, and is given to nobody now",
-                    within.as_secs()
-                ),
-            );
-            return Ok(());
-        };
-        match accept(left) {
-            Ok(mut stream) => {
-                if let Some((priority, message, line)) = backoff.accepted(SOCKET) {
-                    journal.say(priority, message, line);
-                }
-                match give(&mut stream, &mut giving) {
-                    Ok(said) => {
-                        journal.record(
-                            &Entry::new(Priority::Info, &KEYRING_EARLY_GIVEN, &said).audited(),
-                        );
-                        until = held_until(until, &giving, Instant::now());
-                    }
-                    // Closed with nothing written: nothing given, never
-                    // somebody else's.
-                    Err(why) => journal.say(
-                        Priority::Warning,
-                        &KEYRING_EARLY_REFUSED,
-                        format_args!("nothing was given: {}", atomos_error::said(&why)),
-                    ),
-                }
-            }
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::WouldBlock
-                        | std::io::ErrorKind::TimedOut
-                        | std::io::ErrorKind::Interrupted
-                ) => {}
-            // The listener's own refusal to be waited on: nothing to wait out.
-            Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => return Err(error),
-            Err(error) => {
-                let (waited, said) = backoff.failed(SOCKET, &error);
-                if let Some((priority, message, line)) = said {
-                    journal.say(priority, message, line);
-                }
-                pause(waited.min(left));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Why something was not given.
@@ -479,15 +528,25 @@ pub fn fetch(socket: &Path) -> Option<UnlockKey> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::fs::File;
+    use std::os::unix::net::UnixListener;
+    use std::sync::mpsc;
+    use std::time::Instant;
 
-    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::message::journal::ACCEPTING_AGAIN;
     use atomos_journal::message::keyring::{
-        KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED, KEYRING_PASSPHRASE_REFUSED,
+        KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_PASSPHRASE_REFUSED,
     };
-    use atomos_journal::{Priority, Recording};
+    use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_secret::SecretBox;
+    use atomos_testkit::descriptors::Full;
+    use atomos_testkit::timeout::Timeout;
+    use atomos_vault::UnlockKey;
 
-    use super::{Giving, HELD_FOR_THE_KEYRING, Unopened, held_until, opened, serve_from};
+    use super::{
+        Giving, HELD_FOR_THE_KEYRING, KEYRING_UNIT, PATIENCE, SOCKET, Unopened, fetch, held_until,
+        opened, serve,
+    };
     use crate::wrapped::Kept;
 
     fn phrase(text: &str) -> SecretBox<str> {
@@ -505,84 +564,166 @@ mod tests {
         .expect("written")
     }
 
+    /// The test that runs alone in a child, its table of descriptors held
+    /// full.
+    const CHILD: &str = "ATOMOS_KEYRING_EARLY_CHILD";
+
+    /// Whether the test `name` of this module ran again alone in a child
+    /// of its own, and passed there: where it did not -- this is the child
+    /// --, the test does its part.
+    fn ran_in_a_child(name: &str) -> bool {
+        if std::env::var_os(CHILD).is_some() {
+            return false;
+        }
+        let exact = format!("early::tests::{name}");
+        let output =
+            atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+                .args(["--exact", exact.as_str(), "--test-threads=1"])
+                .env(CHILD, "1")
+                .timeout(Timeout::Answer)
+                .stderr_to_stdout()
+                .output()
+                .expect("the test again");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        true
+    }
+
+    /// A journal for the unit's loop, and the test's ear on it: every
+    /// entry said in it.
+    fn heard() -> (Sending, mpsc::Receiver<Recorded>) {
+        let (sender, heard) = mpsc::channel();
+        (Sending(sender), heard)
+    }
+
+    /// A line of a run of failures to accept on the early unit's socket:
+    /// how many failures it says, and the pause it says the socket is asked
+    /// again after, in milliseconds; `None` for any other line.
+    fn failures(text: &str) -> Option<(u64, u64)> {
+        let rest = text
+            .strip_prefix(SOCKET)?
+            .strip_prefix(": a connection could not be accepted, ")?;
+        let (count, rest) = rest.split_once(" time(s) in a row: ")?;
+        let (error, pause) = rest.rsplit_once("; asked again in ")?;
+        assert!(error.ends_with("(os error 24)"), "{text}");
+        Some((
+            count.parse().expect("a count"),
+            pause
+                .strip_suffix(" ms")
+                .and_then(|pause| pause.parse().ok())
+                .expect("a pause"),
+        ))
+    }
+
+    /// Requirement: a connection the early unit has no descriptor for is
+    /// refused and asked for again after a pause of the unit's loop, and
+    /// said at the error level at each doubling of that pause, never at
+    /// each failure; once a descriptor is free, it is accepted and given
+    /// its share, the run's end is said, and the unit ends with everything
+    /// given (REQ-SERVING-2). Technique: fault injection, the process's
+    /// table of descriptors held full in a child of its own. Oracle:
+    /// accept(2)'s `EMFILE`, and atomos-serving's pauses and lines.
     #[test]
-    fn a_connection_not_accepted_is_waited_out_longer_each_time_until_one_is() {
-        use atomos_testkit::timeout::Timeout;
-        // Out of descriptors three times, then a connection -- refused, from
-        // another user than the one given anything -- none within the time
-        // left, which is no failure, and out of descriptors again:
-        // each failure waited out, twice as long as the one before, and the
-        // connection accepted ends the run. A listener that cannot be waited
-        // on at all ends the unit with what it said.
-        let script = RefCell::new(
-            vec![
-                Err(std::io::Error::from_raw_os_error(24)),
-                Err(std::io::Error::from_raw_os_error(24)),
-                Err(std::io::Error::from_raw_os_error(24)),
-                Ok(std::os::unix::net::UnixStream::pair().expect("a pair").0),
-                // Nobody connected within the time left: asked again at once.
-                Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
-                Err(std::io::Error::from_raw_os_error(24)),
-                Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)),
-            ]
-            .into_iter(),
-        );
-        let paused = RefCell::new(Vec::new());
-        let early = atomos_vault::Vault::open(&vault("p"), &phrase("p"))
-            .and_then(|vault| vault.early_key())
-            .expect("a key");
+    fn a_connection_the_unit_has_no_descriptor_for_is_waited_out_said_and_given_its_share() {
+        if ran_in_a_child(
+            "a_connection_the_unit_has_no_descriptor_for_is_waited_out_said_and_given_its_share",
+        ) {
+            return;
+        }
+        let (mut journal, heard) = heard();
+        let directory = atomos_testkit::shallow::directory("early").expect("a directory");
+        let socket = directory.path().join("give");
+        let processes = directory.path().join("proc");
+        let pid = std::process::id();
+        atomos_testkit::peers::placed(&processes, pid, "/system.slice");
+        let listener = UnixListener::bind(&socket).expect("bound");
         let giving = Giving {
-            key: Some(early),
-            unlock: None,
-            user: u32::MAX,
-            processes: std::path::PathBuf::from("/nonexistent"),
+            key: None,
+            unlock: Some(UnlockKey::unsealed(&[7; 32]).expect("32 bytes")),
+            user: atomos_syscall::process::getuid().as_raw(),
+            processes: processes.clone(),
         };
-        let mut said = Recording::default();
-        let ended = serve_from(
-            |_| {
-                script
-                    .borrow_mut()
-                    .next()
-                    .expect("asked no more than it was told")
-            },
-            giving,
-            std::time::Instant::now() + Timeout::Answer.duration(),
-            |pause| paused.borrow_mut().push(pause.as_millis()),
-            &mut said,
-        );
-        assert_eq!(
-            ended.map_err(|error| error.kind()),
-            Err(std::io::ErrorKind::InvalidInput)
-        );
-        assert_eq!(*paused.borrow(), [10, 20, 40, 10]);
-        // The run's first and second failures said, its end, the connection
-        // given nothing, and the next run's first: each by its message.
-        assert_eq!(
-            said.said(),
-            [
-                CONNECTION_NOT_ACCEPTED.name,
-                CONNECTION_NOT_ACCEPTED.name,
-                ACCEPTING_AGAIN.name,
-                KEYRING_EARLY_REFUSED.name,
-                CONNECTION_NOT_ACCEPTED.name
-            ]
-        );
-        assert_eq!(
-            said.of(&KEYRING_EARLY_REFUSED)[0].priority,
-            Priority::Warning
-        );
-        assert_eq!(
-            script.borrow_mut().next().map(|_| ()),
-            None,
-            "every one asked"
+        let until = Instant::now() + Timeout::Answer.duration();
+        let served = std::thread::spawn(move || serve(&listener, giving, until, &mut journal));
+        // A process in no unit is given nothing: the unit's loop runs.
+        assert!(fetch(&socket).is_none());
+        atomos_testkit::peers::placed(&processes, pid, &format!("/system.slice/{KEYRING_UNIT}"));
+        // The keyring's one descriptor kept free while every other is held.
+        let room = File::open("/dev/null").expect("/dev/null");
+        let full = Full::held();
+        drop(room);
+        let asked = socket.clone();
+        let fetching = std::thread::spawn(move || fetch(&asked));
+        let first = loop {
+            let entry = heard
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the refusal said");
+            if failures(&entry.text).is_some() {
+                break entry;
+            }
+        };
+        // Descriptors free again: the keyring is taken, and given its share.
+        drop(full);
+        let given = fetching
+            .join()
+            .expect("fetched")
+            .expect("the unlock key given");
+        assert_eq!(given.expose_secret().as_slice(), &[7; 32][..]);
+        served
+            .join()
+            .expect("served")
+            .expect("ended, everything given");
+        let said: Vec<Recorded> = std::iter::once(first).chain(heard.try_iter()).collect();
+        let refusals: Vec<(Priority, (u64, u64))> = said
+            .iter()
+            .filter_map(|entry| failures(&entry.text).map(|run| (entry.priority, run)))
+            .collect();
+        // A line at the first, second, fourth, eighth failure and on, each
+        // saying the pause of its own failure: 10 ms doubled for each before
+        // it, a second at the most.
+        for (index, (priority, (count, pause))) in refusals.iter().enumerate() {
+            assert_eq!(*priority, Priority::Error, "{said:?}");
+            assert_eq!(*count, 1 << index, "{said:?}");
+            assert_eq!(*pause, (10 << (count - 1).min(7)).min(1000), "{said:?}");
+        }
+        let resumed: Vec<&Recorded> = said
+            .iter()
+            .filter(|entry| entry.message == Some(&ACCEPTING_AGAIN))
+            .collect();
+        let [resumed] = resumed.as_slice() else {
+            panic!("the run's end said once: {said:?}");
+        };
+        assert_eq!(resumed.priority, Priority::Info);
+        let failed: u64 = resumed
+            .text
+            .rsplit_once(", after ")
+            .and_then(|(_, rest)| rest.strip_suffix(" failure(s) in a row"))
+            .and_then(|count| count.parse().ok())
+            .expect("how many failed");
+        // Every doubling the run reached was said, and no failure past it.
+        let last = refusals.last().map_or(0, |(_, (count, _))| *count);
+        assert!(last <= failed && failed < 2 * last, "{said:?}");
+        assert!(
+            said.iter()
+                .any(|entry| entry.message == Some(&KEYRING_EARLY_GIVEN)
+                    && entry.text
+                        == format!(
+                            "{KEYRING_UNIT} was given the unlock key the vault was opened with"
+                        )),
+            "{said:?}"
         );
     }
 
+    /// Requirement: what the early unit holds past its deadline is said to
+    /// be given to nobody, the first of it named, and the unit ends without
+    /// a connection. Technique: equivalence, each of what it gives alone
+    /// and both. Oracle: the module's words.
     #[test]
     fn what_is_given_to_nobody_once_the_patience_is_spent_is_named_first_held_first() {
-        // Each of what it gives alone, then both: the one said is the first
-        // held, and the time past ends the unit without asking for a
-        // connection or waiting.
+        let (mut journal, heard) = heard();
         let written = vault("right");
         let giving = |key: bool, unlock: bool| Giving {
             key: key.then(|| {
@@ -596,30 +737,36 @@ mod tests {
             user: u32::MAX,
             processes: std::path::PathBuf::from("/nonexistent"),
         };
-        for (held, named) in [
-            ((true, false), "the early key"),
-            ((false, true), "the unlock key"),
-            ((true, true), "the early key"),
+        let directory = atomos_testkit::shallow::directory("early").expect("a directory");
+        let listener = UnixListener::bind(directory.path().join("give")).expect("bound");
+        for (held, named, within) in [
+            ((true, false), "the early key", PATIENCE),
+            ((false, true), "the unlock key", HELD_FOR_THE_KEYRING),
+            ((true, true), "the early key", PATIENCE),
         ] {
             let giving = giving(held.0, held.1);
             assert_eq!(giving.first_held(), named);
-            let mut journal = Recording::default();
-            let ended = serve_from(
-                |_| panic!("no connection is asked for once the time is past"),
-                giving,
-                std::time::Instant::now(),
-                |_| panic!("nothing is waited out once the time is past"),
-                &mut journal,
-            );
-            assert!(ended.is_ok(), "{named}");
+            serve(&listener, giving, Instant::now(), &mut journal).expect("ended");
+            let said: Vec<(Priority, Option<&str>, String)> = heard
+                .try_iter()
+                .map(|entry| {
+                    (
+                        entry.priority,
+                        entry.message.map(|message| message.name),
+                        entry.text,
+                    )
+                })
+                .collect();
             assert_eq!(
-                journal.said(),
-                [KEYRING_EARLY_NOT_ASKED_FOR.name],
-                "{named}"
-            );
-            assert!(
-                journal.entries[0].text.starts_with(named),
-                "{named}: {journal:?}"
+                said,
+                [(
+                    Priority::Warning,
+                    Some(KEYRING_EARLY_NOT_ASKED_FOR.name),
+                    format!(
+                        "{named} was not asked for within {} seconds, and is given to nobody now",
+                        within.as_secs()
+                    )
+                )]
             );
         }
     }

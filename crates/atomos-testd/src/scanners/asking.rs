@@ -604,6 +604,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_call_is_made_at_the_socket_it_names_and_its_reply_said() {
         // Requirement: the call is made at the socket the arguments name,
         // and its reply said. Technique: scenario -- a service of the

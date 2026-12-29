@@ -36,6 +36,10 @@ impl Line {
     ///
     /// If no port on the loopback can be had.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+    )]
     pub fn start(upstream: u16, cut: Option<u64>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
         let address = listener.local_addr().expect("the port it was given");
@@ -180,6 +184,10 @@ mod tests {
     /// A server that takes `connections` connections in turn and reads each
     /// to its end, answering with how many bytes it read: what it read of
     /// each.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn counting(connections: usize) -> (u16, std::thread::JoinHandle<Vec<usize>>) {
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = server.local_addr().expect("its address").port();
@@ -240,6 +248,10 @@ mod tests {
     /// server that stopped reading waits. The fault: a server that accepts
     /// the first connection and never reads it.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_whose_server_stops_reading_holds_up_no_other() {
         const SECOND: usize = 64 << 20;
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");

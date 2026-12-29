@@ -272,6 +272,10 @@ pub(super) mod tests {
     /// `clients` connections one after the other: it greets each, answers
     /// every command with an empty return, and sends each command to the
     /// returned receiver; its thread ends with the last connection.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(in crate::qemu) fn qmp(
         directory: &Path,
         clients: usize,

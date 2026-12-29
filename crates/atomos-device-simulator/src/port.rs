@@ -169,6 +169,10 @@ mod tests {
 
     /// A connection to `at`, `byte` sent on it and read back by whoever
     /// `listening` accepts it as.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn spoken_to(listening: &TcpListener, at: SocketAddr, byte: u8) {
         let mut client = TcpStream::connect(at).expect("connected");
         let (mut accepted, _) = listening.accept().expect("accepted");
@@ -228,6 +232,10 @@ mod tests {
     /// before it lets the kept socket go -- since a gap of two statements cannot
     /// be observed deterministically.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_kept_port_is_listened_on_again_at_its_address_and_kept_again() {
         for loopback in loopbacks() {
             let listening = listener(loopback).expect("listening");
@@ -262,6 +270,10 @@ mod tests {
     /// descriptor's: the waiting accept ends (`EINVAL`), and a connection is
     /// refused (`ECONNREFUSED`) while the copy is still open.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_listener_shut_takes_no_connection_while_a_copy_of_it_is_open() {
         let listening = listener("127.0.0.1:0".parse().expect("an address")).expect("listening");
         let at = listening.local_addr().expect("its address");

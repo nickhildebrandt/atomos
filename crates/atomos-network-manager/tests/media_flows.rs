@@ -448,6 +448,10 @@ fn reported(text: &str) {
 
 /// The calls made, inside the caller's namespace: the callee's namespace
 /// made and linked, the page's server started, and each call captured.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn called(written: &Path) {
     // `ip netns` keeps a namespace's name under /run, the machine's; this
     // mount namespace has a /run of its own.

@@ -511,6 +511,10 @@ pub(crate) struct Bridged {
 }
 
 /// [`Bridged`], to the machine at `port`, as root by `key`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 pub(crate) fn bridged(port: u16, key: &Path) -> Bridged {
     let directory = tempfile::Builder::new()
         .prefix("atomos-bluetooth-bus-")

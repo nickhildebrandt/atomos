@@ -217,6 +217,10 @@ fn pid_of(process: &OwnedFd) -> i32 {
 /// example on a socket of the test's own. Oracle: the kernel's word of who
 /// connected (`SO_PEERCRED`), this process, and the bytes written read on
 /// the listener's side.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_connection_reaches_the_daemon_s_socket() {
     let (_directory, path) = daemon_s_socket();
     let listener = UnixListener::bind(&path).unwrap_or_else(|error| failed(&error));
@@ -421,6 +425,10 @@ fn the_built_program_ends_saying_why() {
 /// that the program ends once it connected and GTK could not start.
 /// Oracle: the kernel's word of who connected (`SO_PEERCRED`), the started
 /// program's process ID; its exit code (70) and its line.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_built_program_connects_to_the_socket_named() {
     let (_directory, path) = daemon_s_socket();
     let listener = UnixListener::bind(&path).unwrap_or_else(|error| failed(&error));

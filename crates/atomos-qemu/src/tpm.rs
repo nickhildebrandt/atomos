@@ -587,6 +587,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_tpm_is_readied_listening_afresh_of_a_socket_left_and_removed_whole() {
         use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -624,6 +628,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_tpm_under_a_directory_deeper_than_an_address_listens_for_a_long_machine_name() {
         // A run's directory under a deep cache, and the longest name of a
         // machine's, a label's 63 bytes: its socket's path alone is longer

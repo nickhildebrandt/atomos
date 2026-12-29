@@ -240,6 +240,10 @@ impl Drop for Sound {
 }
 
 /// The server's loop.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn serve(
     listener: &UnixListener,
     place: &Path,

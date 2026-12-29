@@ -787,6 +787,10 @@ mod tests {
     /// Technique: partition: a login taken, a login refused.
     /// Oracle: PostgreSQL's protocol, "Start-up".
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_login_keeps_the_settings_reported_and_a_refused_one_is_said() {
         let (server, listener) = played();
         let player = std::thread::spawn(move || {

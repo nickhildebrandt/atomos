@@ -324,6 +324,10 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
     );
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_public_display_is_never_asked_for_the_idle_notifier() {
     let mut system = bus::logind_and_systemd_s_bus();
     let session = bus::the_person_s_session_bus();

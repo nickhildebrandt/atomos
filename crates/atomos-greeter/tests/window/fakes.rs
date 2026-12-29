@@ -604,8 +604,11 @@ impl Daemon {
         });
         let listener = UnixListener::bind(root.join("socket"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        listener
+            .set_nonblocking(true)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let serving = Arc::clone(&daemon);
-        std::thread::spawn(move || server::serve(&listener, &serving));
+        std::thread::spawn(move || server::serve(listener, "socket", &serving));
         Self {
             directory,
             started,

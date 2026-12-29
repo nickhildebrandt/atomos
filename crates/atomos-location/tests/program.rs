@@ -174,7 +174,7 @@ impl Served {
         assert!(format!("{running:?}").starts_with("Running { offset: "));
         let thread = std::thread::spawn(move || {
             let mut journal = Recording::default();
-            let code = serve(&listener, service, &running, &mut journal);
+            let code = serve(listener, service, &running, &mut journal);
             (code, journal)
         });
         Self {
@@ -767,7 +767,7 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
         stamps: Arc::clone(&stamps),
     };
     let thread =
-        std::thread::spawn(move || serve(&serving, Service::new(offset()), &running, &mut written));
+        std::thread::spawn(move || serve(serving, Service::new(offset()), &running, &mut written));
     let mut journal = std::io::BufReader::new(journal);
     let mut said = String::new();
     let mut read_until = |words: &str| {

@@ -690,6 +690,10 @@ mod tests {
 
     /// A provider of `interface` under `root`, answering as the answer it
     /// returns is set.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn provider(root: &Path, interface: &'static str, answer: Answer) -> Arc<Mutex<Answer>> {
         let socket = root.join("run/systemd/report").join(interface);
         std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");

@@ -214,6 +214,10 @@ mod tests {
     /// Something that listens on a port of its own and answers the way the
     /// test tells it to. A real resolver is not needed to find out whether a
     /// reply is read as one.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn listening(reply: Option<Vec<u8>>) -> SocketAddr {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
         let at = listener.local_addr().expect("its address");
@@ -300,6 +304,10 @@ mod tests {
     /// Something that accepts the connection and then holds it open without
     /// ever answering, which is the case a timeout is for: not a refusal, not
     /// an end of stream, just silence.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn listening_silently() -> SocketAddr {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
         let at = listener.local_addr().expect("its address");

@@ -113,6 +113,10 @@ mod tests {
     use super::{datagram_sockets, listeners};
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_group_of_listeners_shares_one_port_and_each_accepts_what_it_is_given() {
         let (sockets, address) =
             listeners(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), 3, 16, None).expect("listening");
@@ -157,6 +161,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_takes_the_congestion_control_its_listener_was_given() {
         let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
         // The system's own, and another it allows an unprivileged process.

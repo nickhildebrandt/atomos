@@ -802,6 +802,10 @@ mod tests {
     /// document, which the query is asked of.
     #[test]
     #[ignore = "an oracle: needs curl, and the mechanism stage runs it"]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_put_with_its_content_reaches_the_server_and_its_json_answer_is_asked() {
         use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 
@@ -1055,6 +1059,10 @@ mod tests {
 
     /// A server of the test's own: one request read to its head's end and
     /// answered with `answer`; the head it read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn answering(answer: &'static [u8]) -> (u16, std::thread::JoinHandle<String>) {
         use std::io::{Read as _, Write as _};
 

@@ -318,6 +318,10 @@ mod tests {
 
     /// [`a_manager`], which answers each call of `refused` by its member
     /// with nothing, an answer the client cannot read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_manager_refusing(
         socket: &Path,
         failed_units: Vec<Value>,

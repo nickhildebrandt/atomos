@@ -200,6 +200,10 @@ impl Drop for Leaving {
 /// # Errors
 ///
 /// What the kernel said where the socket could not be waited on.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 03-servingusers3's to move (decision 0381)"
+)]
 pub fn serve(
     listener: &UnixListener,
     socket: &str,

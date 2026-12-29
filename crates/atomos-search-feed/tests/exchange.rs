@@ -223,6 +223,10 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
 // the refusal a grant without a home earns -- rather than ending it
 // unanswered for want of a caller.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_connection_whose_process_ended_before_it_was_taken_is_judged_as_its_user_s() {
     // Shallow (§5d rule 31): the run connects to the socket by its path.
     let place = atomos_testkit::shallow::directory("search-feed").expect("a place");

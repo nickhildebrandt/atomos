@@ -1362,6 +1362,10 @@ fn received_from<T: Send + 'static>(
 
 /// The free slot's writer, as systemd starts it for a connection on its
 /// socket: `take b` on `machine`, its status.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn writer_of_b(machine: &Machine) -> std::thread::JoinHandle<u8> {
     let socket = machine.path(&format!("{PUSHED_AT}b"));
     std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
@@ -1405,6 +1409,10 @@ fn a_version_pushed_through_the_receiver_is_written_and_its_verdict_said() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_receiver_carries_the_report_back_whole() {
     let machine = Machine::new(None);
     let receiving = Receiving::new();
@@ -1695,6 +1703,10 @@ fn the_receiver_is_started_by_its_unit_alone() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input() {
     let program = env!("CARGO_BIN_EXE_atomos-update");
     // As the receiver, its connection its standard input and its key among
@@ -1756,6 +1768,10 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_connection_that_ends_before_the_report_or_the_verdict_is_no_fault_of_the_machine_s() {
     let machine = Machine::new(None);
     let receiving = Receiving::new();

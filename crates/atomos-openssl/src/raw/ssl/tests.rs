@@ -1753,6 +1753,12 @@ mod exporter {
         );
     }
 
+    /// The next connection the test's own server is made: its client's.
+    #[expect(clippy::disallowed_methods, reason = "a test's own server accepts")]
+    fn accepted(listener: &TcpListener) -> std::net::TcpStream {
+        listener.accept().expect("the client").0
+    }
+
     /// HMAC of `data` under `key` over `digest` (RFC 2104).
     fn hmac(digest: MessageDigest, key: &[u8], data: &[u8]) -> Vec<u8> {
         let key = PKey::hmac(key).expect("an HMAC key");
@@ -1810,7 +1816,7 @@ mod exporter {
         );
         let context = presenting().build();
         let server = thread::spawn(move || {
-            let (socket, _) = listener.accept().expect("the client");
+            let socket = accepted(&listener);
             let mut stream = Ssl::new(&context)
                 .expect("a session")
                 .accept(socket)

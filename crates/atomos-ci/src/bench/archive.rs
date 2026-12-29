@@ -121,6 +121,10 @@ impl Archive {
 
     /// The archive, each address fetched from where `origin` says: the
     /// address itself, or a test's stand-in.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+    )]
     fn served_from(
         store: &Path,
         origin: impl Fn(&str) -> String + Send + Sync + 'static,
@@ -488,6 +492,10 @@ mod tests {
 
     /// The stand-in archive: its address, and how often each path was
     /// asked of it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn archive() -> (String, Arc<Mutex<HashMap<String, usize>>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
         let address = listener.local_addr().expect("its address").to_string();

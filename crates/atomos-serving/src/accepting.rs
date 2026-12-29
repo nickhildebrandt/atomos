@@ -52,17 +52,24 @@
 //! A program that answers one connection at a time on a thread of its own
 //! accepts by [`serve`] until it is on a loop: the same pauses and lines,
 //! the pause waited by the caller.
+//!
+//! A program whose loop is its own `poll(2)` -- not yet the serving
+//! loop's -- holds its socket's [`Accepting`] as [`Polled`]: the same
+//! source in a loop of its own, whose descriptor the program's poll waits
+//! on and whose pause bounds that wait, so that nothing sleeps and the
+//! program's other descriptors are served while the socket rests.
 
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::io;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_event_loop::{
-    EventSource, Generic, Poll, PostAction, Readiness, TimeoutAction, Timer, Token, TokenFactory,
+    EventLoop, EventSource, Generic, Poll, PostAction, Readiness, TimeoutAction, Timer, Token,
+    TokenFactory,
 };
 use atomos_journal::message::Message;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
@@ -226,6 +233,10 @@ impl Listener for UnixListener {
     type Stream = UnixStream;
 
     /// The listener does not wait: its maker made it so.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-serving's one paused accept (decision 0381)"
+    )]
     fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
         match self.accept() {
             Ok((stream, _address)) => Ok(Some(stream)),
@@ -509,6 +520,95 @@ impl<L: Listener> EventSource for Accepting<L> {
     }
 }
 
+/// A socket's [`Accepting`] for a program whose loop is its own `poll(2)`:
+/// the source alone in a loop of its own, whose descriptor
+/// ([`AsFd`]) the program's poll waits on for reading -- ready while a
+/// connection waits, never while a pause runs, as the socket has left the
+/// set -- and whose pause bounds that wait ([`Polled::left`]); after each
+/// wait, [`Polled::taken`] hands on what the socket's readiness or its
+/// pause's end brought. The pauses, the bound of a readiness and the lines
+/// are [`Accepting`]'s own.
+///
+/// It is the drive of a loop that is not yet the serving loop's, and goes
+/// with its last user: the Network Manager's reconciler, which brief
+/// 02-servingusers2 moves onto [`Service`](crate::Service), and
+/// atomos-location's loop, which brief 03-servingusers3 moves.
+///
+/// ```
+/// use std::os::unix::net::{UnixListener, UnixStream};
+/// use std::time::Instant;
+///
+/// use atomos_serving::accepting::{Accepted, Accepting, Polled};
+///
+/// let directory = tempfile::tempdir()?;
+/// let path = directory.path().join("socket");
+/// let listener = UnixListener::bind(&path)?;
+/// listener.set_nonblocking(true)?;
+/// let mut polled = Polled::new(Accepting::new(listener, "socket"))?;
+/// // No pause: nothing bounds the program's wait.
+/// assert_eq!(polled.left(Instant::now()), None);
+/// let _client = UnixStream::connect(&path)?;
+/// // The program's poll found the descriptor ready; what it brought:
+/// let taken = polled.taken()?;
+/// assert!(matches!(taken.as_slice(), [Accepted::Connection(_)]));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub struct Polled<L: Listener> {
+    event_loop: EventLoop<Vec<Accepted<L::Stream>>>,
+}
+
+impl<L: Listener> std::fmt::Debug for Polled<L> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Polled").finish_non_exhaustive()
+    }
+}
+
+impl<L: Listener + 'static> Polled<L> {
+    /// `accepting` in a loop of its own.
+    ///
+    /// # Errors
+    ///
+    /// Where the loop cannot be made, or the socket not watched.
+    pub fn new(accepting: Accepting<L>) -> Result<Self, atomos_event_loop::Error> {
+        let event_loop = EventLoop::new()?;
+        event_loop.handle().insert_source(
+            accepting,
+            |accepted, taken: &mut Vec<Accepted<L::Stream>>| taken.push(accepted),
+        )?;
+        Ok(Self { event_loop })
+    }
+}
+
+impl<L: Listener> Polled<L> {
+    /// The longest the program's wait may last at `now`: what is left of
+    /// the pause that runs; none where none runs.
+    #[must_use]
+    pub fn left(&self, now: Instant) -> Option<Duration> {
+        self.event_loop
+            .next_deadline()
+            .map(|deadline| deadline.saturating_duration_since(now))
+    }
+
+    /// What the socket brought since the last look, without a wait: the
+    /// connections a readiness accepted, a failure and its pause, the end
+    /// of a run or of the socket -- each as [`Accepting`] hands it.
+    ///
+    /// # Errors
+    ///
+    /// Where the loop's look failed, which ends it.
+    pub fn taken(&mut self) -> Result<Vec<Accepted<L::Stream>>, atomos_event_loop::Error> {
+        let mut taken = Vec::new();
+        self.event_loop.dispatch(Some(Duration::ZERO), &mut taken)?;
+        Ok(taken)
+    }
+}
+
+impl<L: Listener> AsFd for Polled<L> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.event_loop.as_fd()
+    }
+}
+
 /// Whether `listener` was shut for reading, or hung up, or fails: a look
 /// that fails cannot say it lives.
 fn shut(listener: &impl AsFd) -> bool {
@@ -543,7 +643,9 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use tempfile::TempDir;
 
-    use super::{Accepted, Accepting, FIRST_PAUSE, Failures, GONE, LONGEST_PAUSE, Listener, serve};
+    use super::{
+        Accepted, Accepting, FIRST_PAUSE, Failures, GONE, LONGEST_PAUSE, Listener, Polled, serve,
+    };
 
     /// What a process out of descriptors is told.
     fn out_of_descriptors() -> std::io::Error {
@@ -821,5 +923,127 @@ mod tests {
         assert!(closing.closed());
         handle.update(token).expect("watched again");
         assert!(!closing.closed());
+    }
+
+    /// Whether `polled`'s descriptor is readable within `within`, as a
+    /// program's `poll(2)` sees it: the wait ends at its bound where not.
+    fn ready_within(polled: &impl AsFd, within: Duration) -> bool {
+        let mut watched = [atomos_syscall::event::PollFd::new(
+            polled,
+            atomos_syscall::event::PollFlags::IN,
+        )];
+        let within = atomos_syscall::time::Timespec::from(within);
+        atomos_syscall::event::poll(&mut watched, Some(&within)).expect("polled") == 1
+    }
+
+    /// A listening socket of the test's own in `directory`, made not to
+    /// wait, and its path.
+    fn listening(directory: &TempDir) -> (UnixListener, std::path::PathBuf) {
+        let path = directory.path().join("socket");
+        let listener = UnixListener::bind(&path).expect("bound");
+        listener.set_nonblocking(true).expect("made not to wait");
+        (listener, path)
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: scenario. Oracle: specification.
+    ///
+    /// A socket held for a program's own poll: its descriptor not ready
+    /// while nothing waits, and nothing to hand on; ready with a
+    /// connection, which the look without a wait hands on.
+    #[test]
+    fn a_polled_socket_is_ready_with_a_connection_alone_and_hands_it_on() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (listener, path) = listening(&directory);
+        let mut polled = Polled::new(Accepting::new(listener, "socket")).expect("held");
+        assert_eq!(format!("{polled:?}"), "Polled { .. }");
+        assert!(!ready_within(&polled, Duration::ZERO));
+        assert!(polled.taken().expect("looked").is_empty());
+        let _client = UnixStream::connect(&path).expect("connected");
+        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        let taken = polled.taken().expect("looked");
+        assert!(
+            matches!(taken.as_slice(), [Accepted::Connection(_)]),
+            "{taken:?}"
+        );
+        assert!(!ready_within(&polled, Duration::ZERO));
+    }
+
+    /// The test that runs alone in a child, its table of descriptors full.
+    const CHILD: &str = "ATOMOS_SERVING_ACCEPTING_CHILD";
+
+    /// Verifies: REQ-SERVING-2. Technique: fault-injection, the process's
+    /// table of descriptors held full in a child of its own. Oracle:
+    /// `accept(2)`'s `EMFILE`, the specification's pauses.
+    ///
+    /// A connection the process has no descriptor for: refused and said at
+    /// the error level, the socket out of the program's wait for the first
+    /// pause, which bounds that wait; the pause past and a descriptor
+    /// free, the waiting connection taken and the run's end said.
+    #[test]
+    fn a_polled_socket_out_of_descriptors_leaves_the_wait_for_its_pause_and_takes_the_freed_one() {
+        let name = "accepting::tests::a_polled_socket_out_of_descriptors_leaves_the_wait_for_its_pause_and_takes_the_freed_one";
+        if std::env::var_os(CHILD).is_none() {
+            let output =
+                atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+                    .args(["--exact", name, "--test-threads=1"])
+                    .env(CHILD, "1")
+                    .timeout(Timeout::Answer)
+                    .stderr_to_stdout()
+                    .output()
+                    .expect("the test again");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a directory");
+        let (listener, path) = listening(&directory);
+        let mut polled = Polled::new(Accepting::new(listener, "socket")).expect("held");
+        let _client = UnixStream::connect(&path).expect("connected");
+        let mut full = atomos_testkit::descriptors::Full::held();
+        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        let taken = polled.taken().expect("looked");
+        let [
+            Accepted::Refused {
+                pause,
+                said: Some((Priority::Error, message, line)),
+            },
+        ] = taken.as_slice()
+        else {
+            panic!("a refusal said: {taken:?}");
+        };
+        assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
+        assert_eq!(*pause, FIRST_PAUSE);
+        assert!(
+            line.starts_with("socket: a connection could not be accepted, 1 time(s) in a row: ")
+                && line.contains("(os error 24)"),
+            "{line}"
+        );
+        // Out of the wait while the pause runs, though the connection
+        // waits; the pause the wait's bound.
+        let left = polled
+            .left(std::time::Instant::now())
+            .expect("the pause bounds the wait");
+        assert!(left <= FIRST_PAUSE, "{left:?}");
+        assert!(!ready_within(&polled, left));
+        full.free();
+        // The pause past: the socket is watched again, and its connection
+        // taken.
+        assert!(polled.taken().expect("looked").is_empty());
+        assert_eq!(polled.left(std::time::Instant::now()), None);
+        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        let taken = polled.taken().expect("looked");
+        let [
+            Accepted::Resumed((Priority::Info, message, line)),
+            Accepted::Connection(_),
+        ] = taken.as_slice()
+        else {
+            panic!("the connection and the run's end: {taken:?}");
+        };
+        assert_eq!(*message, &ACCEPTING_AGAIN);
+        assert_eq!(line, "socket: accepting again, after 1 failure(s) in a row");
+        drop(full);
     }
 }

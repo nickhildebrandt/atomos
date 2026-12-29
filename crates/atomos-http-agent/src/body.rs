@@ -546,6 +546,10 @@ mod tests {
     /// `head` and then `body`, written in pieces of `piece` bytes, and then
     /// -- where `lingering` -- keeps the connection open until the client has
     /// gone: its address, and the server's thread.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn serving(
         head: String,
         body: Vec<u8>,

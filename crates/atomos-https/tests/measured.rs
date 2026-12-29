@@ -135,6 +135,10 @@ fn answering(stream: &mut (impl std::io::Read + std::io::Write), answer: &[u8], 
 
 /// A server on the loopback answering every connection as `case` says:
 /// its port.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn serving(case: Case, tls: Option<Arc<Server>>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("its address").port();

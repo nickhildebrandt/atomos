@@ -108,7 +108,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
     };
     let offset = Offset::drawn(hour_of(SystemTime::now()), [1; 16]);
     let serving = std::thread::spawn(move || {
-        serve(&listener, Service::new(offset), &running, &mut Vec::new())
+        serve(listener, Service::new(offset), &running, &mut Vec::new())
     });
     let address = format!("unix:{}", socket.display());
     let (answered, info) = varlinkctl(&["info", &address]);

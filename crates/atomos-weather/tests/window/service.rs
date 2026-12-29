@@ -106,6 +106,10 @@ pub(crate) fn own() -> Fake {
 }
 
 /// Starts the fake on a socket of its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn start() -> Fake {
     // Short, as the app under test connects to the socket by the path it is
     // given, and that path must fit an address (CONTRIBUTING.md §5d rule 31).

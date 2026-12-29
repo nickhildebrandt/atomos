@@ -384,6 +384,10 @@ mod tests {
 
     /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_not_accepted_is_waited_out_and_accepting_again_said() {
         let directory = tempfile::tempdir().expect("a directory");
         let socket = directory.path().join("socket");

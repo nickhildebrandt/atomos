@@ -41,6 +41,10 @@ fn agreeing(server: Option<&str>, port: Option<u16>) -> Vec<u8> {
 /// its listener (§5d rule 37): the request read whole, `reply` written in
 /// two parts, and the client-to-server key it draws from the exporter
 /// handed back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn served(server: Server, reply: Vec<u8>) -> (SocketAddr, JoinHandle<Option<Key>>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let address = listener.local_addr().expect("its address");
@@ -454,6 +458,10 @@ fn a_request_that_cannot_be_sent_is_said_as_the_connection_failing() {
 
 /// Verifies: REQ-TIME-129. Technique: fault-injection. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_connection_that_closes_is_no_server() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
     let address = listener.local_addr().expect("its address");

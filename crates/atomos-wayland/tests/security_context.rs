@@ -398,6 +398,10 @@ fn a_context_s_socket_accepts_sandboxed_clients_until_its_close_end_hangs_up() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_context_whose_waiting_client_another_holder_took_keeps_accepting() {
     let mut launching = Launching::new();
     let sockets = sockets();

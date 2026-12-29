@@ -459,6 +459,10 @@ impl EventLoop {
     ///
     /// [`Error::Listener`] where the listening socket is no listening
     /// socket ([`listener_broken`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 05-servingusers5's to move (decision 0381)"
+    )]
     fn accept(&mut self, supervisor: &mut dyn Supervisor) -> Result<(), Error> {
         while self.broker.awaiting() < AWAITING {
             // A non-blocking accept is never interrupted (EINTR): it waits

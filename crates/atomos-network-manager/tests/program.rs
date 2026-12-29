@@ -36,10 +36,9 @@ use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Profile, Wlan};
 use atomos_network_manager::program::{
-    CardEvents, Keeper, NET, Places, Surroundings, congestion_controls, is_card_change, run, serve,
+    CardEvents, Keeper, NET, Places, congestion_controls, is_card_change, serve,
 };
-use atomos_network_manager::scope::Scope;
-use atomos_network_manager::server::{Asked, Asking, Server};
+use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{self, Store, layers};
 use atomos_network_manager::transaction::{BARRIER, Layers, Transactions};
 use atomos_network_manager::wifi::security::Proven;
@@ -48,87 +47,13 @@ use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::udev::{self, Event, Refusal};
 use atomos_testkit::timeout::Timeout;
-use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
 use common::persons::wireless_home;
 use common::{
-    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, call, called, engine_reply, features,
-    gateway, lineage, name, server, switch_port,
+    Around, CARDS, Fake, Heard, Hosting, Keeping, call, called, engine_reply, features, gateway,
+    lineage, name, switch_port,
 };
-
-/// What a test runs the loop with, besides the kernel.
-struct Around {
-    heard: Heard,
-    told: Told,
-    server: Server,
-    keeping: Keeping,
-    model: Model,
-    transactions: Transactions,
-    profiles: Option<Profiles>,
-    engines: Engines,
-    _directory: tempfile::TempDir,
-    socket: std::path::PathBuf,
-}
-
-impl Around {
-    /// Everything at its start, the test's account holding `scope`.
-    fn of(scope: Scope) -> Self {
-        // Shallow (§5d rule 31): the service binds its socket by its path.
-        let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
-        let (server, socket) = server(directory.path(), scope);
-        Self {
-            heard: Heard::default(),
-            told: Told::default(),
-            server,
-            keeping: Keeping::default(),
-            model: Model {
-                lineage: lineage(100),
-                ..Model::default()
-            },
-            transactions: Transactions::new(gateway(), false, Layers::default()),
-            profiles: None,
-            // No link hears neighbours, but where a test says one does.
-            engines: Engines::new(Box::new(Hosting::default()), []),
-            _directory: directory,
-            socket,
-        }
-    }
-
-    /// `rounds` of the loop on `kernel`, and what was said.
-    fn ran(&mut self, kernel: &mut dyn Kernel, rounds: u64) -> (u8, String) {
-        let mut journal = Vec::new();
-        let mut around = Surroundings {
-            kernel,
-            waiting: &mut self.heard,
-            supervisor: &mut self.told,
-            server: &mut self.server,
-            keeper: &mut self.keeping,
-            profiles: self.profiles.as_ref(),
-            engines: &mut self.engines,
-        };
-        assert_eq!(format!("{around:?}"), "Surroundings { .. }");
-        let code = run(
-            &mut self.transactions,
-            &mut self.model,
-            &mut around,
-            &mut journal,
-            Some(rounds),
-        );
-        (code, String::from_utf8(journal).expect("words"))
-    }
-
-    /// A client of the socket.
-    fn client(&self) -> Client {
-        Client::connect(&self.socket, 1 << 20).expect("a client")
-    }
-}
-
-impl Default for Around {
-    fn default() -> Self {
-        Self::of(EVERYTHING)
-    }
-}
 
 /// `rounds` of the loop on `fake`, with `heard` and `told`, and what was
 /// said.

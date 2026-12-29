@@ -596,6 +596,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_standard_librarys_streams_are_given_what_is_left_of_the_bound() {
         let within = Timeout::Answer.duration();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");

@@ -182,13 +182,15 @@ fn a_plain_lookup_address_is_refused_before_anything_is_sent() {
         "127.0.0.1 could not be asked: the address is no HTTPS one, and the request is made over \
          HTTPS alone"
     );
-    listener
-        .set_nonblocking(true)
-        .expect("the socket without waiting");
-    let accepted = listener.accept();
-    assert!(
-        matches!(&accepted, Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
-        "{accepted:?}"
+    // No connection waits to be taken: the socket is not ready for reading.
+    let mut watched = [atomos_syscall::event::PollFd::new(
+        &listener,
+        atomos_syscall::event::PollFlags::IN,
+    )];
+    let at_once = atomos_syscall::time::Timespec::from(std::time::Duration::ZERO);
+    assert_eq!(
+        atomos_syscall::event::poll(&mut watched, Some(&at_once)).expect("polled"),
+        0
     );
 }
 

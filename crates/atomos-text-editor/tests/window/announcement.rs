@@ -179,6 +179,10 @@ impl HeldHello {
 
     /// Whether the program has connected, and, once it has, relays it to
     /// the test's bus.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(super) fn accepted(&mut self) -> bool {
         if self.program.is_some() {
             return true;

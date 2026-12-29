@@ -82,7 +82,8 @@ impl From<accepting::Accepted<UnixStream>> for Accepted {
 }
 
 /// The compositor's public socket, as the serving loop's accepting path takes a
-/// listener: wayland-server's, which does not wait.
+/// listener: atomos-wayland-server's, which does not wait, taken by
+/// atomos-serving's one paused accept.
 #[derive(Debug)]
 pub(crate) struct Public(ListeningSocket);
 
@@ -96,7 +97,7 @@ impl accepting::Listener for Public {
     type Stream = UnixStream;
 
     fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
-        self.0.accept()
+        accepting::Listener::accept_stream(self.0.listener())
     }
 }
 

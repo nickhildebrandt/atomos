@@ -335,6 +335,10 @@ type Answer = fn(u32, u32) -> Vec<Vec<u8>>;
 /// A server of the test's own: each packet the client sends answered with
 /// the packets `answer` gives for its command and tag, until the client
 /// ends the connection.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn scripted(
     answer: fn(u32, u32) -> Vec<Vec<u8>>,
 ) -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
@@ -461,6 +465,10 @@ fn server_breaking() {
 /// A server of the test's own that resets the connection: it closes it
 /// with the client's first packet half read, which the kernel says to the
 /// client as a reset (`ECONNRESET`), not as an end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn resetting() -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
     let place = atomos_testkit::shallow::directory("pulse")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));

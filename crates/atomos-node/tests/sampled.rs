@@ -122,6 +122,10 @@ impl Issuer {
 
 /// The provider under `root`, answering every connection by the one writer
 /// of the interface's replies with the count it is set to.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn provider(root: &Path) -> Arc<AtomicI64> {
     let socket = root.join("run/systemd/report").join(PROVIDER);
     std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");

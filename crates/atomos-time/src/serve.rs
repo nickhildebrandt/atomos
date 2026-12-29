@@ -494,6 +494,10 @@ pub fn run(
 /// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
 /// socket's thread ends, which ends it, said, with a failure for systemd
 /// to start it again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 05-servingusers5's to move (decision 0381)"
+)]
 pub fn serve(
     sockets: Sockets,
     server: Option<NtsServer>,
@@ -1698,6 +1702,10 @@ mod tests {
 
     /// Verifies: REQ-TIME-67. Technique: fault-injection, boundary. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_that_finds_no_thread_or_no_slot_is_closed_and_said() {
         let (journal, said) = journal();
         let exchanges = exchanges(journal);

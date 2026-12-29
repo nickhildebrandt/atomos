@@ -518,6 +518,10 @@ mod tests {
     /// A server of plain HTTP on the loopback that answers one connection
     /// for each of `answers`, in turn, with it: its address, and each
     /// request's head and body as it heard them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn answering(answers: Vec<String>) -> (String, JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();

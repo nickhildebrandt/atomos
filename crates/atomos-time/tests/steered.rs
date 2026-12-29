@@ -203,6 +203,10 @@ fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
 
 /// Verifies: REQ-TIME-31, REQ-TIME-192. Technique: fault-injection. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_steerer_that_is_not_there_or_silent_or_gone_is_said_so() {
     let error = Steered::connect(std::path::Path::new("/nonexistent/steer")).expect_err("absent");
     assert!(
@@ -277,6 +281,10 @@ const MOMENT: Moment = Moment {
 
 /// Verifies: REQ-TIME-192. Technique: boundary. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_connection_s_first_request_waits_for_the_steerer_s_start_too() {
     // systemd starts the steerer on the connection, so its first answer
     // comes after the start: here later than an answer is given at most.
@@ -306,6 +314,10 @@ fn a_connection_s_first_request_waits_for_the_steerer_s_start_too() {
 
 /// Verifies: REQ-TIME-31. Technique: fault-injection. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn an_answer_that_is_no_reply_is_refused_as_such() {
     let (_directory, _opened, listener, path) = listening_alone();
     let mut steered = Steered::connect(&path).expect("connected");

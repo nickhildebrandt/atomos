@@ -389,6 +389,10 @@ fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
 /// interface's description.
 #[test]
 #[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn systemd_s_varlinkctl_speaks_with_the_answerer() {
     let directory = directory();
     let cache = Cache::new(directory.path().join("cache"));

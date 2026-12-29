@@ -494,6 +494,10 @@ mod tests {
     /// answers every request as made but the first `unanswered` one: read,
     /// and its connection closed unanswered. The status once that request
     /// was asked, what the steerer heard, and the journal.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn unanswered(
         behind: i64,
         unanswered: fn(&Request) -> bool,
@@ -658,6 +662,10 @@ mod tests {
 
     /// Verifies: REQ-TIME-31, REQ-TIME-29. Technique: fault-injection, partition. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_request_the_steerer_cannot_take_is_said_and_its_connection_made_again() {
         let directory = tempfile::tempdir().expect("a directory");
         let mut journal = Recording::default();

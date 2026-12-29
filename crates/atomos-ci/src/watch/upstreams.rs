@@ -631,6 +631,10 @@ mod tests {
 
     /// The stand-in server: what it answers, by path -- a status and a
     /// body, or a `Location` it moves the asker to; 404 for the rest.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn server(answers: BTreeMap<String, (u16, Vec<u8>)>) -> String {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
         let address = format!("http://{}", listener.local_addr().expect("its address"));
