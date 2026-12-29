@@ -116,6 +116,23 @@ pub enum Root {
     /// there, in a directory root's alone, as the vault is. It opens no
     /// socket, and reaches nothing.
     VaultOpened,
+    /// The device vault's gate (D-20261225-0413-3), which asks whether it
+    /// is kept at this start: once, over the keyring's socket in a
+    /// directory root's alone, by which the keyring tells the unit that
+    /// asks; it holds no key, reads no pool and no process but its own, and
+    /// runs to its end.
+    DeviceVault,
+    /// What reads the device vault's entry in its pool's record of what was
+    /// made and tells the keyring -- `make` where it is planned, `lost`
+    /// where it says made or is absent -- recording it made once the
+    /// keyring holds it (decision 0033 as amended 2026-12-27; the
+    /// coordinator's rulings of 2026-12-29). The record is a user property
+    /// of the pool's root, which ZFS answers and sets for root in the
+    /// machine's user namespace alone ([`Root::machine_users`]); it asks
+    /// over the keyring's socket in a directory root's alone, by which the
+    /// keyring tells the unit that asks. It holds no key, reads no process
+    /// but its own, and runs to its end.
+    DeviceVaultRecord,
     /// The keyring's early half, which derives the key of the first pool's
     /// encrypted datasets before the local filesystems are mounted (Q-399):
     /// as [`Root::Vault`], it holds a key and tells who asks it by
@@ -281,6 +298,8 @@ impl Root {
             | Self::Power
             | Self::Install
             | Self::VaultOpened
+            | Self::DeviceVault
+            | Self::DeviceVaultRecord
             | Self::Policy => None,
         }
     }
@@ -326,6 +345,8 @@ impl Root {
             | Self::NetworkManager
             | Self::DiskHealth
             | Self::PoolEvents
+            | Self::DeviceVault
+            | Self::DeviceVaultRecord
             | Self::HostKeyMaking => true,
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
@@ -342,6 +363,22 @@ impl Root {
             | Self::VaultOpened
             | Self::Policy => false,
         }
+    }
+
+    /// Why it runs in the machine's user namespace though it may open a
+    /// local socket, which every other such case runs in one of its own
+    /// (decision 0327, point 4): `None` for every case but one. ZFS answers
+    /// a process in the machine's user namespace alone -- in one of its own
+    /// it shows no pool -- and the device vault's record is a property of
+    /// its pool's root (decision 0327 as amended 2026-12-29). Its PID
+    /// namespace is its own and its `/run` shows the keyring's one socket,
+    /// so no other process's root, nor the manager's socket, opens to it.
+    #[must_use]
+    pub fn machine_users(self) -> Option<&'static str> {
+        (self == Self::DeviceVaultRecord).then_some(
+            "it reads and writes its pool's record of what was made, which ZFS answers in the \
+             machine's user namespace alone",
+        )
     }
 
     /// Whether it hears the kernel's announcements over netlink beside its
@@ -393,6 +430,8 @@ impl Root {
             | Self::DiskHealth
             | Self::PoolEvents
             | Self::HostKeyMaking
+            | Self::DeviceVault
+            | Self::DeviceVaultRecord
             | Self::Policy => None,
         }
     }
@@ -433,6 +472,8 @@ impl Root {
             | Self::DiskHealth
             | Self::PoolEvents
             | Self::HostKeyMaking
+            | Self::DeviceVault
+            | Self::DeviceVaultRecord
             | Self::Policy => None,
         }
     }
@@ -447,6 +488,15 @@ impl Root {
             }
             Self::VaultOpened => {
                 "looks whether the keyring holds the vault open, by its socket in a directory \
+                 root's alone"
+            }
+            Self::DeviceVault => {
+                "asks the keyring whether this machine's device vault is kept, over its socket \
+                 in a directory root's alone"
+            }
+            Self::DeviceVaultRecord => {
+                "reads and writes the device vault's entry in its pool's record, which ZFS \
+                 answers to root alone, and tells the keyring over its socket in a directory \
                  root's alone"
             }
             Self::EarlyKey => {

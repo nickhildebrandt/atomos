@@ -130,6 +130,13 @@ impl Table {
         self.keeps.contains(&(unit.to_owned(), entry.to_owned()))
     }
 
+    /// Whether some unit may keep `entry`: an entry of the device vault's,
+    /// never of the vault the image carries.
+    #[must_use]
+    pub fn kept_entry(&self, entry: &str) -> bool {
+        self.keeps.iter().any(|(_, kept)| kept == entry)
+    }
+
     /// Whether the table gives or keeps nothing. Every certificate it
     /// issues is given to a unit, so a table
     /// that gives nothing issues nothing either.

@@ -50,6 +50,7 @@ use super::building::{
     Starting, around, built_answering, enrolled_firmware, output, setup_credential, signing_keys,
 };
 use super::kept::{said_times, vault_secret, with_ssh_forwarded};
+use super::pooled::held::held_off_its_pool;
 use super::pooled::{RESTARTING, as_root, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, root_logs_in};
@@ -87,6 +88,9 @@ pub(crate) struct Start {
     pub(crate) port: u16,
     pub(crate) root: PathBuf,
     pub(crate) said: Said,
+    /// What its console said, in its colours: a start that holds the SSH
+    /// server is read there alone.
+    pub(crate) console: String,
     workspace: PathBuf,
 }
 
@@ -202,6 +206,35 @@ pub(crate) fn stopped_once_it_says(
 /// typed its own passphrase, `own`, on its own serial line once the agent
 /// there asks; every claim answered once; root logged in.
 pub(crate) fn started(
+    machine: (&Path, &Path, &str, u32),
+    members: &[PathBuf],
+    name: &str,
+    failing_here: &[&str],
+) -> Start {
+    let start = booted(machine, members, name, failing_here);
+    root_logs_in(&start.machine, start.port, &start.root);
+    start
+}
+
+/// [`started`] where no pool is imported: its device vault refused as not
+/// open and the SSH server held ([`held_off_its_pool`],
+/// D-20261225-0413-3), so that the start is read at its console alone.
+pub(crate) fn started_off_its_pool(
+    machine: (&Path, &Path, &str, u32),
+    members: &[PathBuf],
+    name: &str,
+    failing_here: &[&str],
+) -> Start {
+    let start = booted(machine, members, name, failing_here);
+    if let Err(why) = held_off_its_pool(&start.console, start.port, &start.root) {
+        panic!("{name}: the start without its pool kept a device vault or SSH: {why}");
+    }
+    start
+}
+
+/// [`started`] to its first summary, what it said kept: root not yet
+/// logged in.
+fn booted(
     (at, disk, own, physical): (&Path, &Path, &str, u32),
     members: &[PathBuf],
     name: &str,
@@ -242,16 +275,13 @@ pub(crate) fn started(
         tail(&said)
     );
     typed_once_read(&machine, own);
-    let said = machine
-        .until(&["TESTD summary"], Timeout::Boot.duration())
-        .plain();
-    let root = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &root);
+    let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     let start = Start {
         machine,
         port,
-        root,
-        said,
+        root: at.join("keys/ssh-root"),
+        said: console.plain(),
+        console: console.console().to_owned(),
         workspace,
     };
     start.kept("the console, to the daemon's first summary", &start.said);

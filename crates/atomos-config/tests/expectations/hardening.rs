@@ -1815,7 +1815,8 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
                      systemctl stop atomos-zfs-arc.service"
                 .to_owned(),
             mends: "systemctl restart atomos-profile@atomos-zfs-arc.service && systemctl \
-                    restart atomos-zfs-arc.service"
+                    reset-failed atomos-zfs-arc.service && systemctl restart \
+                    atomos-zfs-arc.service"
                 .to_owned(),
         }
     );
@@ -1865,6 +1866,40 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
         assert!(
             UNPROFILED.iter().all(|row| row.unit != *unit),
             "{unit} is enforced and a debt row"
+        );
+    }
+    // Where the pool keeps the device vault, its two units are enforced
+    // as well, each claimed with its loader, and neither is debt
+    // (D-20261225-0413-3).
+    // An encrypted pool, whose key the vault keeps: a vault opened for
+    // nothing is refused.
+    let kept = format!(
+        "vault:\n  unlock: passphrase\n{}",
+        pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
+    );
+    let config =
+        alone(&kept).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(
+        enforced_on(&config),
+        [
+            "atomos-device-vault-kept.service",
+            "atomos-device-vault-record.service",
+            "atomos-zfs-arc.service",
+        ]
+    );
+    let expectations = claims(&kept);
+    for profile in ["atomos-device-vault-kept", "atomos-device-vault-record"] {
+        claim(
+            &expectations,
+            &format!("hardening:apparmor/enforced/{profile}"),
+        );
+        claim(
+            &expectations,
+            &format!("hardening:apparmor/loaded_before/{profile}.service"),
+        );
+        assert_eq!(
+            holding(&config, &format!("atomos-profile@{profile}.service")),
+            UnitHolding::Claimed
         );
     }
     // A machine without a pool runs no enforced unit, and claims none.

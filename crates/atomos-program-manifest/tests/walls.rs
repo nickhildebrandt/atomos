@@ -797,6 +797,39 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         assert_eq!(case.shares_processes(), None);
         assert!(!case.local_sockets());
     }
+    // The device vault's two units tell or ask the keyring over its socket,
+    // and read no process but their own (D-20261225-0413-3); the one that
+    // reads its pool's record alone runs in the machine's user namespace,
+    // where ZFS answers, and says why (decision 0327 as amended 2026-12-29).
+    for case in [Root::DeviceVault, Root::DeviceVaultRecord] {
+        let asking = ProgramManifest {
+            user: User::Root(case),
+            ..plain()
+        };
+        assert_eq!(
+            values(&asking.walls().decided(), "ProtectProc"),
+            ["invisible"]
+        );
+        assert_eq!(case.shares_processes(), None);
+        assert!(case.local_sockets());
+        assert_eq!(case.acts_on_the_manager(), None);
+    }
+    assert_eq!(Root::DeviceVault.machine_users(), None);
+    assert!(
+        Root::DeviceVaultRecord
+            .machine_users()
+            .is_some_and(|why| why.contains("ZFS answers"))
+    );
+    for case in [
+        Root::Storage,
+        Root::Vault,
+        Root::VaultOpened,
+        Root::EarlyKey,
+        Root::PasswordAgent,
+        Root::Power,
+    ] {
+        assert_eq!(case.machine_users(), None, "{case:?}");
+    }
     for case in [
         Root::Storage,
         Root::JournalRetention,
@@ -804,6 +837,8 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::Vault,
         Root::EarlyKey,
         Root::PasswordAgent,
+        Root::DeviceVault,
+        Root::DeviceVaultRecord,
         Root::Update,
         Root::Consoles,
         Root::Policy,

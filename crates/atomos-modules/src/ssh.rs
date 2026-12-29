@@ -840,6 +840,27 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     // whose vault it then waits for as its credential says.
     agent.after = vec![KEYGEN.to_owned()];
     agent.before = vec![UNIT.to_owned()];
+    if kept {
+        // The key is the device vault's: where that is refused at this
+        // start -- lost, not open, not made or not known -- the agent is not
+        // started, nor the server ([`held_with_the_device_vault`]): no host key made
+        // anew in its place, and none said by nobody (D-20261225-0413-3).
+        // Skipped by the condition on the device vault open, never failed:
+        // its gate declares the refusal its success, and the server, a check
+        // of the boot's assessment, holds no version on trial back for the
+        // machine's state.
+        agent
+            .requires
+            .push(atomos_config::schema::vault::KEPT_UNIT.to_owned());
+        agent
+            .after
+            .push(atomos_config::schema::vault::KEPT_UNIT.to_owned());
+        agent.conditions.push((
+            "ConditionPathIsDirectory".to_owned(),
+            atomos_config::schema::vault::KEPT.to_owned(),
+        ));
+        held_with_the_device_vault(image)?;
+    }
     systemd::install(image, ID, &agent)?;
     systemd::change(
         image,
@@ -864,6 +885,39 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+        },
+    )
+}
+
+/// The SSH server where the device vault keeps its host key: started only
+/// where the keyring holds the device vault open at this start
+/// (`ConditionPathIsDirectory=` on [`KEPT`](atomos_config::schema::vault::KEPT)),
+/// so that where it is refused the server is skipped, never failed -- the
+/// keyring says the refusal at the error level, and the claims of SSH fail
+/// --, and `boot-complete.target`, which requires it as a check of the
+/// boot's assessment, is reached: the machine's state, never the version's.
+/// A server that fails for any other cause fails the check as before. The
+/// packaged unit's own condition asked again, as a drop-in of conditions
+/// resets the unit's.
+fn held_with_the_device_vault(image: &mut Rootfs) -> Result<(), Error> {
+    systemd::condition(
+        image,
+        &Conditions {
+            unit: UNIT,
+            because: &[
+                "The host key is the device vault's: where the keyring refuses that at this",
+                "start -- lost, not open, not made or not known -- the server is not started,",
+                "skipped and never failed, and no key is made anew in its place",
+                "(D-20261225-0413-3). The machine is reached at its console then.",
+            ],
+            asked: &[
+                // The packaged unit's own.
+                ("ConditionPathExists", "!/etc/ssh/sshd_not_to_be_run"),
+                (
+                    "ConditionPathIsDirectory",
+                    atomos_config::schema::vault::KEPT,
+                ),
+            ],
         },
     )
 }

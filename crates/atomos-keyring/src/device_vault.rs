@@ -1,9 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The device vault, where the keyring keeps what the machine makes
-//! itself (Q-128, decision 0033): a file on the first pool, in a subvolume of
-//! its own -- or, where that pool is not there, in memory for this boot
-//! alone, which the keyring says.
+//! itself (Q-128, decision 0033): a file on the first pool, in a dataset of
+//! its own -- or, on a machine with no pool at all, in memory for this boot
+//! alone (Q-114).
+//!
+//! The file is made once, and never again (the owner's D-20261225-0413-3,
+//! decision 0033 as amended 2026-12-27): what is missing is said and what
+//! hangs on it held, never made anew empty. Whether it was made before is
+//! the record's to say -- the record of what its pool was given, which the
+//! pool's root carries (`atomos_pools_model::datasets`), atomos's one
+//! record of what was made: its entry for the device vault is planned at
+//! the pool's creation, and recorded made once the keyring made it. Where
+//! the file is not there as the keyring starts, the device vault is
+//! [`Kept::is_undecided`] until the start says which it is: the unit that
+//! reads the record tells the keyring -- `make` where it holds it planned
+//! ([`Kept::make`], its one maker), `lost` where it holds it made or has no
+//! entry of it ([`Kept::lost`]) -- and the device vault's gate then asks
+//! whether it is kept ([`Kept::decide`]): one still not told apart is not
+//! known ([`Refusal::NotKnown`]), never taken for lost, which needs the
+//! record's word. Each refusal holds every entry of it, and is said. A
+//! directory configured for it that is not on its pool at this start -- the
+//! pool not imported, the dataset not mounted -- is refused from the start,
+//! as not open ([`Refusal::NotOpen`]): it is never kept in memory in its
+//! place.
 //!
 //! What it holds changes only by [`Kept::keep`], and only once the change is
 //! written: the next state is a copy, written whole, and made the one held
@@ -13,15 +33,19 @@
 //! Beside it, for each entry it holds, an empty file in a directory of
 //! marks: what a unit's condition asks before it makes something the vault
 //! keeps -- so that the machine's SSH host key is made once, and never again
-//! while the vault holds it. The marks follow what is written, never lead
-//! it; they are there for Debian's `sshd-keygen.service` alone, and go
-//! with it.
+//! while the vault holds it. The directory is made where the device vault is
+//! open, and never where it is not: what the device vault's gate looks at.
+//! The marks follow what is written, never lead it; they are there for
+//! Debian's `sshd-keygen.service` alone, and go with it.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_journal::message::Message;
 use atomos_journal::message::keyring::{
-    KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
+    KEYRING_DEVICE_VAULT_LOST, KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN,
+    KEYRING_DEVICE_VAULT_NOT_MADE, KEYRING_DEVICE_VAULT_NOT_OPEN,
+    KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_secret::Buffer;
@@ -31,17 +55,115 @@ use atomos_vault::{DeviceVault, DeviceVaultKey, Vault};
 /// The device vault's file, in its directory on the pool.
 pub const FILE: &str = "vault";
 
+/// The unit that reads the device vault's entry in its pool's record and
+/// tells the keyring ([`crate::decided`]): named where nothing was told.
+pub const RECORD_UNIT: &str = "atomos-device-vault-record.service";
+
 /// Where an empty file says the device vault holds an entry: what a unit's
-/// condition asks before it makes something the vault keeps.
+/// condition asks before it makes something the vault keeps. The directory
+/// is there exactly where the device vault is open: what the device vault's
+/// gate looks at.
 pub const MARKS: &str = "/run/atomos-keyring/kept";
 
 /// Where the device vault lives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
-    /// In this file, which a first boot makes.
+    /// In this file, on a pool: opened where it is there, and where it is
+    /// not, made only where its pool's record holds it planned
+    /// ([`Kept::make`]).
     File(PathBuf),
-    /// In memory, for this boot alone.
+    /// In memory, for this boot alone: a machine with no pool at all
+    /// (Q-114).
     Memory,
+}
+
+/// Why the device vault is refused at this start, every entry of it with
+/// it: what is said, at the error level as its own catalogue message
+/// ([`Refusal::message`]), and what each give and keep that reaches it is
+/// refused with (D-20261225-0413-3). Each says the console is the way in
+/// while the SSH server is held.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// Its file is not there, and its pool's record does not hold it
+    /// planned: made before, and lost.
+    #[error(
+        "the device vault at {} is not there, and its pool's record does not hold it planned: \
+         made before, what it kept -- this machine's SSH host key, its router pair's \
+         certificates -- is lost, and no new one is made in its place (D-20261225-0413-3). The \
+         SSH server and what takes its keys from the device vault are held, everything else \
+         runs, and the machine is reached at its console. Its backup is on the site's backup \
+         hub, which `atomos restore` does not yet put back, and a device vault is given up \
+         only by a person's act that says so: atomos has neither yet",
+        path.display()
+    )]
+    Lost {
+        /// The file.
+        path: PathBuf,
+    },
+    /// Its pool's record holds it planned, and its file could not be made
+    /// at this start: the next start makes it, as the record still holds it
+    /// planned.
+    #[error(
+        "the device vault at {} could not be made at this start ({why}): nothing was ever kept \
+         in it, and its pool's record still holds it planned, so the next start makes it. The \
+         SSH server and what takes its keys from the device vault are held, everything else \
+         runs, and the machine is reached at its console",
+        path.display()
+    )]
+    NotMade {
+        /// The file.
+        path: PathBuf,
+        /// Why it was not made.
+        why: String,
+    },
+    /// The directory configured for it is not on its pool at this start --
+    /// the pool not imported, or its dataset not mounted: not open, and
+    /// never kept in memory in its place. Nothing is lost by it.
+    #[error(
+        "the device vault's directory {} is not on its pool -- the pool is not imported, or \
+         the dataset not mounted -- so the device vault is not open, and none is kept in \
+         memory in its place (D-20261225-0413-3). The SSH server and what takes its keys from \
+         the device vault are held, everything else runs, and the machine is reached at its \
+         console. Bring the pool back and start the machine again",
+        directory.display()
+    )]
+    NotOpen {
+        /// The directory.
+        directory: PathBuf,
+    },
+    /// Its file is not there, and nothing said what its pool's record
+    /// holds of it by the time the gate asked: the unit that reads the
+    /// record did not run, ran out of time, could not read it or could not
+    /// reach the keyring. Never taken for lost, which only the record's
+    /// word says: nothing is made, and nothing is given up.
+    #[error(
+        "the device vault at {} is not there, and this machine's storage gave no answer about \
+         it: {RECORD_UNIT}, which reads its pool's record, told the keyring nothing -- its \
+         journal says why. Nothing is made, and nothing is taken for lost. The SSH server and \
+         what takes its keys from the device vault are held, everything else runs, and the \
+         machine is reached at its console. Mend what that journal names and start the \
+         machine again; restore nothing over the device vault before it is known",
+        path.display()
+    )]
+    NotKnown {
+        /// The file.
+        path: PathBuf,
+    },
+}
+
+impl Refusal {
+    /// The catalogue's message it is said as: one per refusal, so that the
+    /// alert and the unit's status tell them apart by its name, never by a
+    /// field (decision 0256).
+    #[must_use]
+    pub fn message(&self) -> &'static Message {
+        match self {
+            Self::Lost { .. } => &KEYRING_DEVICE_VAULT_LOST,
+            Self::NotMade { .. } => &KEYRING_DEVICE_VAULT_NOT_MADE,
+            Self::NotOpen { .. } => &KEYRING_DEVICE_VAULT_NOT_OPEN,
+            Self::NotKnown { .. } => &KEYRING_DEVICE_VAULT_NOT_KNOWN,
+        }
+    }
 }
 
 /// Why the device vault was not opened, or did not keep what it was given
@@ -68,10 +190,10 @@ pub enum Failure {
         source: atomos_vault::Error,
     },
     /// Its file is written -- holding what a keep was given, or made where
-    /// it opens -- and the directory it is in could not be synced to the
-    /// disk ([`Unflushed`], as the one writer says it): a crash before the
-    /// system syncs it may undo the change. Where it opens, said beside the
-    /// vault made rather than failing the open.
+    /// its pool's record planned it -- and the directory it is in could
+    /// not be synced to the disk ([`Unflushed`], as the one writer says
+    /// it): a crash before the system syncs it may undo the change. Where it
+    /// is made, said beside the vault made rather than failing it.
     #[error(
         "the device vault at {} is written, and its directory could not be flushed to the \
          disk: a crash before the system flushes it may undo that",
@@ -109,6 +231,21 @@ pub enum Failure {
         /// The names.
         names: Vec<String>,
     },
+    /// Its file is not there, and the start has not yet said whether its
+    /// pool's record holds it planned: nothing is kept in it, nor given
+    /// from it, before.
+    #[error(
+        "the device vault at {} is not there, and this start has not yet said whether its \
+         pool's record holds it planned, where alone it is made",
+        path.display()
+    )]
+    Undecided {
+        /// The file.
+        path: PathBuf,
+    },
+    /// It is refused at this start.
+    #[error(transparent)]
+    Refused(#[from] Refusal),
 }
 
 impl Failure {
@@ -120,50 +257,68 @@ impl Failure {
     }
 }
 
-/// The device vault, open, and where it is written.
+/// The device vault at this start: open, not there and yet to be told
+/// apart, or refused.
+enum Half {
+    /// Open, and where it is written.
+    Open {
+        device_vault: DeviceVault,
+        place: Place,
+    },
+    /// Its file is not there: made where its pool's record holds it
+    /// planned ([`Kept::make`]), lost where it does not ([`Kept::decide`]).
+    Undecided { path: PathBuf, key: DeviceVaultKey },
+    /// Refused at this start.
+    Refused(Refusal),
+}
+
+/// The device vault, and where it is written.
 pub struct Kept {
-    device_vault: DeviceVault,
-    place: Place,
+    half: Half,
     /// Where an empty file says each entry is held, if anywhere.
     marks: Option<PathBuf>,
+    /// Whether the start's verdict was asked ([`Kept::decide`]).
+    decided: bool,
 }
 
 impl std::fmt::Debug for Kept {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Kept")
-            .field("place", &self.place)
-            .field("device_vault", &self.device_vault)
-            .finish_non_exhaustive()
+        let mut debug = formatter.debug_struct("Kept");
+        match &self.half {
+            Half::Open {
+                device_vault,
+                place,
+            } => debug
+                .field("place", place)
+                .field("device_vault", device_vault),
+            Half::Undecided { path, .. } => debug.field("undecided", path),
+            Half::Refused(refusal) => debug.field("refused", refusal),
+        };
+        debug.finish_non_exhaustive()
     }
 }
 
 impl Kept {
-    /// Opens the device vault at `place` with `key` -- or makes it there
-    /// where its file is not, as on a machine's first start -- and refuses
-    /// it where a name in it is one `vault` holds. Marks each entry it holds
-    /// in `marks`. What there is to say, for the journal with its priority
-    /// and message: a device vault made, as a warning (below).
+    /// Opens the device vault at `place` with `key`, and refuses it where a
+    /// name in it is one `vault` holds. Marks each entry it holds in
+    /// `marks`, the directory made even where it holds none. Where its file
+    /// is not there, it is neither opened nor made: [`Kept::is_undecided`]
+    /// until the start says ([`Kept::make`], [`Kept::decide`]). In memory, it
+    /// is made empty.
     ///
-    /// Once its file is made, nothing fails the open: a directory that is not
-    /// synced is said beside it, and an empty vault has nothing to mark.
-    ///
-    /// A device vault made is said every time, as the keyring reads no fact
-    /// today that tells a machine's first start from a later one whose file
-    /// is gone: then what it kept is lost, and said so, never made good in
-    /// silence (the owner, 2026-12-23 04:23: detect and warn).
+    /// Once it is open, nothing fails the open but its marks.
     ///
     /// # Errors
     ///
-    /// [`Failure`]: a file that cannot be read or written, a device vault
-    /// another vault made or that was changed, a name in both halves.
+    /// [`Failure`]: a file that cannot be read, a device vault another
+    /// vault made or that was changed, a name in both halves, a mark not
+    /// made.
     pub fn open(
         place: Place,
         key: DeviceVaultKey,
         vault: &Vault,
         marks: Option<PathBuf>,
-    ) -> Result<(Self, Vec<Said>), Failure> {
-        let mut said = Vec::new();
+    ) -> Result<Self, Failure> {
         let device_vault = match &place {
             Place::Memory => DeviceVault::create(key).map_err(|source| Failure::Vault {
                 path: PathBuf::from("memory"),
@@ -177,20 +332,14 @@ impl Kept {
                     })?
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    let device_vault =
-                        DeviceVault::create(key).map_err(|source| Failure::Vault {
+                    return Ok(Self {
+                        half: Half::Undecided {
                             path: path.clone(),
-                            source,
-                        })?;
-                    let written = match replaced(path, &device_vault) {
-                        Err(failure) if !failure.is_kept() => return Err(failure),
-                        written => written,
-                    };
-                    // Made: said before anything else can fail, so that no
-                    // later failure hides it.
-                    said.push((Priority::Warning, &KEYRING_DEVICE_VAULT_MADE, made(path)));
-                    said_beside(written, &mut said);
-                    device_vault
+                            key,
+                        },
+                        marks,
+                        decided: false,
+                    });
                 }
                 Err(source) => {
                     return Err(Failure::File {
@@ -209,26 +358,165 @@ impl Kept {
             return Err(Failure::BothHalves { names: both });
         }
         let kept = Self {
-            device_vault,
-            place,
+            half: Half::Open {
+                device_vault,
+                place,
+            },
             marks,
+            decided: false,
         };
-        for name in kept.device_vault.names() {
-            kept.mark(name)?;
-        }
-        Ok((kept, said))
+        kept.opened_marks()?;
+        Ok(kept)
     }
 
-    /// Where it lives.
+    /// The device vault refused at this start for `refusal`: it holds
+    /// nothing and keeps nothing, and leaves no marks.
     #[must_use]
-    pub fn place(&self) -> &Place {
-        &self.place
+    pub fn refused(refusal: Refusal, marks: Option<PathBuf>) -> Self {
+        Self {
+            half: Half::Refused(refusal),
+            marks,
+            decided: false,
+        }
+    }
+
+    /// Makes the device vault, empty, where its file was not there as it
+    /// was opened: what is asked where its pool's record holds it planned,
+    /// once (decision 0033 as amended 2026-12-27). Its first file is
+    /// written only where none is there: one that came since it was looked
+    /// for is never written over, and the making refused. What there is to
+    /// say, for the journal with its priority and message: the vault made,
+    /// at info, and a directory that was not synced, as a warning; nothing
+    /// where it is open already.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Refused`] where it is refused -- a loss is never made
+    /// good this way --, and what writing the file said: nothing made then,
+    /// and refused for this start ([`Refusal::NotMade`]).
+    pub fn make(&mut self) -> Result<Vec<Said>, Failure> {
+        // Taken out and put back as it turns out: what stands in its place
+        // meanwhile is never seen.
+        let half = std::mem::replace(
+            &mut self.half,
+            Half::Refused(Refusal::Lost {
+                path: PathBuf::new(),
+            }),
+        );
+        let (half, made) = made_once(half);
+        self.half = half;
+        let said = made?;
+        self.opened_marks()?;
+        Ok(said)
+    }
+
+    /// What the pool's record says, where it holds the device vault made,
+    /// or has no entry of it on a pool whose record is there: a device
+    /// vault whose file is not there is lost from now on, refused
+    /// ([`Refusal::Lost`]). Only one not yet told apart: one that is open
+    /// stays open, and one refused stays refused for its own cause.
+    /// Whether it is open now.
+    pub fn lost(&mut self) -> bool {
+        if let Half::Undecided { path, .. } = &self.half {
+            self.half = Half::Refused(Refusal::Lost { path: path.clone() });
+        }
+        matches!(self.half, Half::Open { .. })
+    }
+
+    /// The start's verdict, asked by the device vault's gate once the unit
+    /// that reads its pool's record had its turn: open, or why it is
+    /// refused -- a device vault still not told apart then is not known
+    /// ([`Refusal::NotKnown`]): never taken for lost, which only the
+    /// record's word says ([`Kept::lost`]). Beside the refusal, whether this
+    /// is the first time the verdict is asked, where the caller says it:
+    /// once a start.
+    ///
+    /// # Errors
+    ///
+    /// The [`Refusal`], and whether it is asked the first time.
+    pub fn decide(&mut self) -> Result<(), (Refusal, bool)> {
+        let first = !std::mem::replace(&mut self.decided, true);
+        match &self.half {
+            Half::Open { .. } => Ok(()),
+            Half::Refused(refusal) => Err((refusal.clone(), first)),
+            Half::Undecided { path, .. } => {
+                let refusal = Refusal::NotKnown { path: path.clone() };
+                self.half = Half::Refused(refusal.clone());
+                Err((refusal, first))
+            }
+        }
+    }
+
+    /// Where it lives, where it is open.
+    #[must_use]
+    pub fn place(&self) -> Option<&Place> {
+        match &self.half {
+            Half::Open { place, .. } => Some(place),
+            Half::Undecided { .. } | Half::Refused(_) => None,
+        }
+    }
+
+    /// Why it is refused, where it is.
+    #[must_use]
+    pub fn refusal(&self) -> Option<&Refusal> {
+        match &self.half {
+            Half::Refused(refusal) => Some(refusal),
+            Half::Open { .. } | Half::Undecided { .. } => None,
+        }
+    }
+
+    /// What the keyring's status says once the vault, holding `entries`, is
+    /// open, and the device vault is as this is: the claim
+    /// `vault:device_vault_kept` reads it. A refusal is named by its
+    /// message's name, as the journal says it.
+    #[must_use]
+    pub fn status(&self, entries: usize) -> String {
+        match &self.half {
+            Half::Open {
+                place: Place::File(_),
+                ..
+            } => format!(
+                "The vault is open, {entries} entries, and {} kept on this machine",
+                self.len()
+            ),
+            Half::Open {
+                place: Place::Memory,
+                ..
+            } => format!("The vault is open, {entries} entries"),
+            Half::Refused(refusal) => format!(
+                "The vault is open, {entries} entries; the device vault is refused at this start \
+                 [{}], and what takes from it is held",
+                refusal.message().name
+            ),
+            Half::Undecided { .. } => format!(
+                "The vault is open, {entries} entries; the device vault is not there, and this \
+                 start says whether it is made"
+            ),
+        }
+    }
+
+    /// Whether its file was not there and the start has not yet said
+    /// whether it is made or lost.
+    #[must_use]
+    pub fn is_undecided(&self) -> bool {
+        matches!(self.half, Half::Undecided { .. })
+    }
+
+    /// Why nothing is kept in it nor given from it, where it is not open:
+    /// refused, or not yet told apart.
+    #[must_use]
+    pub fn shut(&self) -> Option<Failure> {
+        match &self.half {
+            Half::Open { .. } => None,
+            Half::Undecided { path, .. } => Some(Failure::Undecided { path: path.clone() }),
+            Half::Refused(refusal) => Some(Failure::Refused(refusal.clone())),
+        }
     }
 
     /// How many entries it holds.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.device_vault.names().count()
+        self.names().count()
     }
 
     /// Whether it holds none.
@@ -240,16 +528,25 @@ impl Kept {
     /// Whether it holds an entry by that name.
     #[must_use]
     pub fn holds(&self, name: &str) -> bool {
-        self.device_vault.holds(name)
+        match &self.half {
+            Half::Open { device_vault, .. } => device_vault.holds(name),
+            Half::Undecided { .. } | Half::Refused(_) => false,
+        }
     }
 
     /// One entry.
     ///
     /// # Errors
     ///
-    /// As [`DeviceVault::get`].
+    /// As [`DeviceVault::get`]; [`atomos_vault::Error::Missing`] where it is
+    /// not open.
     pub fn get(&self, name: &str) -> Result<Buffer, atomos_vault::Error> {
-        self.device_vault.get(name)
+        match &self.half {
+            Half::Open { device_vault, .. } => device_vault.get(name),
+            Half::Undecided { .. } | Half::Refused(_) => Err(atomos_vault::Error::Missing {
+                name: name.to_owned(),
+            }),
+        }
     }
 
     /// Keeps each of `entries`, a secret by its name -- a name it holds
@@ -260,23 +557,31 @@ impl Kept {
     /// # Errors
     ///
     /// What putting one in or writing the file said: the held state and the
-    /// file are then as they were, every entry it was to replace among them.
-    /// [`Failure::Unflushed`] and [`Failure::Unmarked`] alone come after the
-    /// file is replaced ([`Failure::is_kept`]): they are kept, written and
-    /// held then, and only the directory's sync or a mark is left undone.
+    /// file are then as they were, every entry it was to replace among them;
+    /// [`Kept::shut`]'s failure where it is not open. [`Failure::Unflushed`]
+    /// and [`Failure::Unmarked`] alone come after the file is replaced
+    /// ([`Failure::is_kept`]): they are kept, written and held then, and
+    /// only the directory's sync or a mark is left undone.
     pub fn keep<N: AsRef<str>>(&mut self, entries: &[(N, &Buffer)]) -> Result<(), Failure> {
-        let next = self
-            .device_vault
+        let (device_vault, place) = match &mut self.half {
+            Half::Open {
+                device_vault,
+                place,
+            } => (device_vault, place),
+            Half::Undecided { path, .. } => return Err(Failure::Undecided { path: path.clone() }),
+            Half::Refused(refusal) => return Err(Failure::Refused(refusal.clone())),
+        };
+        let next = device_vault
             .with_entries(entries.iter().map(|(name, secret)| (name, *secret)))
             .map_err(|source| Failure::Vault {
-                path: match &self.place {
+                path: match &*place {
                     Place::File(path) => path.clone(),
                     Place::Memory => PathBuf::from("memory"),
                 },
                 source,
             })?;
-        let written = match &self.place {
-            Place::File(path) => replaced(path, &next),
+        let written = match &*place {
+            Place::File(path) => replaced(path, &next, Existing::Replaced),
             Place::Memory => Ok(()),
         };
         let written = match written {
@@ -285,11 +590,36 @@ impl Kept {
         };
         // The file holds the next state: so does the keyring now, and the
         // state before goes, its keys wiped as they go.
-        self.device_vault = next;
+        *device_vault = next;
         let marked = entries
             .iter()
             .try_for_each(|(name, _)| self.mark(name.as_ref()));
         written.and(marked)
+    }
+
+    /// The names it holds; none where it is not open.
+    fn names(&self) -> Box<dyn Iterator<Item = &str> + '_> {
+        match &self.half {
+            Half::Open { device_vault, .. } => Box::new(device_vault.names()),
+            Half::Undecided { .. } | Half::Refused(_) => Box::new(std::iter::empty()),
+        }
+    }
+
+    /// The directory of marks made, and each entry it holds marked in it:
+    /// what is done as it opens. The directory is there exactly where the
+    /// device vault is open at this start: what the units that take from it,
+    /// hand it something to keep, and the SSH server are conditioned on
+    /// (`atomos_config::schema::vault::KEPT`), so that where it is refused
+    /// they are skipped, never failed.
+    fn opened_marks(&self) -> Result<(), Failure> {
+        if let Some(marks) = &self.marks {
+            std::fs::create_dir_all(marks).map_err(|source| Failure::Unmarked {
+                name: String::new(),
+                path: marks.clone(),
+                source,
+            })?;
+        }
+        self.names().try_for_each(|name| self.mark(name))
     }
 
     /// Marks `name` as held.
@@ -308,15 +638,58 @@ impl Kept {
     }
 }
 
-/// What is said where the device vault at `path` was made: as planned on
-/// a machine's first start (decision 0033), and, on one that has run
-/// before, the loss of what it kept.
+/// [`Kept::make`] of `half`: the half after it, and what there is to say
+/// or why it was not made. A device vault that could not be made is
+/// refused for the rest of this start ([`Refusal::NotMade`]); its pool's
+/// record still holds it planned, so the next start makes it.
+fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
+    let (path, key) = match half {
+        Half::Undecided { path, key } => (path, key),
+        Half::Refused(refusal) => return (Half::Refused(refusal.clone()), Err(refusal.into())),
+        open @ Half::Open { .. } => return (open, Ok(Vec::new())),
+    };
+    let unmade = |path: PathBuf, failure: &Failure| {
+        Half::Refused(Refusal::NotMade {
+            path,
+            why: atomos_error::said(failure),
+        })
+    };
+    let device_vault = match DeviceVault::create(key) {
+        Ok(device_vault) => device_vault,
+        Err(source) => {
+            let failure = Failure::Vault {
+                path: path.clone(),
+                source,
+            };
+            return (unmade(path, &failure), Err(failure));
+        }
+    };
+    let written = replaced(&path, &device_vault, Existing::Refused);
+    if let Err(failure) = &written
+        && !failure.is_kept()
+    {
+        let refused = unmade(path, failure);
+        return (refused, written.map(|()| Vec::new()));
+    }
+    let mut said = vec![(Priority::Info, &KEYRING_DEVICE_VAULT_MADE, made(&path))];
+    said_beside(written, &mut said);
+    (
+        Half::Open {
+            device_vault,
+            place: Place::File(path),
+        },
+        Ok(said),
+    )
+}
+
+/// What is said where the device vault at `path` was made: where its
+/// pool's record planned it, as planned (decision 0033 as amended
+/// 2026-12-27).
 fn made(path: &Path) -> String {
     format!(
-        "the device vault at {} was not there, and a new one is made, empty: on this \
-         machine's first start that is as planned (decision 0033); a machine that has run \
-         before has lost what it kept there -- its SSH host key, its router pair's certificates \
-         -- and gets it back only by restoring that file from its backup",
+        "the device vault at {} is made, empty: its pool's record holds it planned and not yet \
+         made, which the pool's creation records, so this is the one start that makes it \
+         (decision 0033)",
         path.display()
     )
 }
@@ -325,18 +698,16 @@ fn made(path: &Path) -> String {
 /// on the disk, its directory too, before this answers
 /// ([`atomos_syscall_process::replacement::replace`]). Root's alone. Once
 /// this succeeds the file holds `device_vault`; where it fails, the file is as it
-/// was.
-fn replaced(path: &Path, device_vault: &DeviceVault) -> Result<(), Failure> {
+/// was. `existing` says what becomes of a file there: replaced by a keep,
+/// and refused by the first making, which never writes over one.
+fn replaced(path: &Path, device_vault: &DeviceVault, existing: Existing) -> Result<(), Failure> {
     let written = device_vault.written().map_err(|source| Failure::Vault {
         path: path.to_owned(),
         source,
     })?;
-    replace(
-        path,
-        Attributes::mode(0o600),
-        Existing::Replaced,
-        |mut file| file.write_all(written.as_bytes()),
-    )
+    replace(path, Attributes::mode(0o600), existing, |mut file| {
+        file.write_all(written.as_bytes())
+    })
     .map_err(|source| failed(path, source))
 }
 
@@ -353,8 +724,8 @@ fn failed(path: &Path, source: std::io::Error) -> Failure {
 
 /// What a device vault made says beside it, where `written` was kept with
 /// something left undone: said as a warning -- a crash may undo the file,
-/// and the next start makes it, and says so, again -- rather than failing
-/// the start that has said it made it.
+/// which the next start then finds lost -- rather than failing the start
+/// that has said it made it.
 fn said_beside(written: Result<(), Failure>, said: &mut Vec<Said>) {
     if let Err(undone) = written {
         said.push((
@@ -367,15 +738,17 @@ fn said_beside(written: Result<(), Failure>, said: &mut Vec<Said>) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use atomos_journal::Priority;
     use atomos_journal::message::keyring::{
-        KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
+        KEYRING_DEVICE_VAULT_LOST, KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN,
+        KEYRING_DEVICE_VAULT_NOT_MADE, KEYRING_DEVICE_VAULT_NOT_OPEN,
+        KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
     };
     use atomos_syscall_process::replacement::Unflushed;
 
-    use super::{Failure, failed, said_beside};
+    use super::{Failure, Refusal, failed, said_beside};
 
     #[test]
     fn a_directory_not_synced_is_kept_and_said_and_any_other_failure_keeps_nothing() {
@@ -405,7 +778,7 @@ mod tests {
              directory could not be flushed to the disk"
         ));
         let mut said = vec![(
-            Priority::Warning,
+            Priority::Info,
             &KEYRING_DEVICE_VAULT_MADE,
             "made".to_owned(),
         )];
@@ -415,5 +788,58 @@ mod tests {
         assert_eq!(said[1].0, Priority::Warning);
         assert_eq!(said[1].1, &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED);
         assert!(said[1].2.starts_with("the device vault at "), "{said:?}");
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: equivalence partitioning
+    /// over the refusals. Oracle: the coordinator's rulings of 2026-12-29
+    /// to the port of vaultkept -- one catalogue message per refusal, told
+    /// apart by its name and never by a field (decision 0256); a pool not
+    /// open is not a loss, its remedy another; each refusal names the
+    /// console as the way in while SSH is held.
+    #[test]
+    fn each_refusal_is_its_own_message_and_names_the_console() {
+        let path = PathBuf::from("/var/lib/atomos-keyring/vault/vault");
+        let refusals = [
+            (
+                Refusal::Lost { path: path.clone() },
+                &KEYRING_DEVICE_VAULT_LOST,
+                "is lost",
+            ),
+            (
+                Refusal::NotMade {
+                    path: path.clone(),
+                    why: "the pool is full".to_owned(),
+                },
+                &KEYRING_DEVICE_VAULT_NOT_MADE,
+                "the next start makes it",
+            ),
+            (
+                Refusal::NotOpen {
+                    directory: PathBuf::from("/var/lib/atomos-keyring/vault"),
+                },
+                &KEYRING_DEVICE_VAULT_NOT_OPEN,
+                "Bring the pool back",
+            ),
+            (
+                Refusal::NotKnown { path: path.clone() },
+                &KEYRING_DEVICE_VAULT_NOT_KNOWN,
+                "atomos-device-vault-record.service",
+            ),
+        ];
+        for (refusal, message, says) in &refusals {
+            assert_eq!(refusal.message(), *message, "{refusal:?}");
+            let text = refusal.to_string();
+            assert!(text.contains(says), "{text}");
+            assert!(text.contains("reached at its console"), "{text}");
+            assert!(text.contains("SSH server"), "{text}");
+        }
+        // Neither a pool not open nor a record not told is a loss.
+        assert!(!refusals[2].0.to_string().contains("lost"));
+        assert!(
+            refusals[3]
+                .0
+                .to_string()
+                .contains("nothing is taken for lost")
+        );
     }
 }
