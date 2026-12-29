@@ -396,6 +396,17 @@ method	std::net::TcpListener::accept	ci/listeners.tsv:path,crates/atomos-cli/src
 method	std::net::TcpListener::incoming	ci/listeners.tsv:path,crates/atomos-ci/src/watch/upstreams.rs,crates/atomos-https/tests/measured.rs,crates/atomos-modules/tests/kiosk.rs,crates/atomos-network-manager/tests/media_flows.rs,crates/atomos-testd/src/ssh.rs,crates/atomos-tpm/tests/vault.rs	everywhere	a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file
 method	atomos_syscall::net::accept	crates/atomos-peer/tests/judged.rs,crates/atomos-syscall/src/net/alg.rs,crates/atomos-syscall/src/net/message.rs,crates/atomos-syscall/src/net/mod.rs,crates/atomos-time/src/program.rs,crates/atomos-time/src/synchronise/clock.rs,crates/atomos-time/tests/steered.rs,crates/atomos-wake/src/serving.rs	where-depended	a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file
 method	atomos_syscall::net::accept_from	crates/atomos-bus/src/event_loop.rs,crates/atomos-instance-listener/src/program.rs,crates/atomos-instance-listener/tests/program.rs,crates/atomos-reactor/src/sockets.rs,crates/atomos-reactor/src/worker.rs,crates/atomos-reactor/tests/measure.rs,crates/atomos-syscall/src/net/mod.rs	where-depended	a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file
+# The build side's events (decision 0023 as amended 2026-12-28): a
+# person's display, atomos-output, listens for a command's process through
+# the command line's binding of the two (atomos_cli::events), and a test
+# hears its own code through its one capture, atomos_testkit::heard
+# (CONTRIBUTING.md §5d rule 43), and through nothing else; the binding's
+# own test hears on its thread as a process does; the event module hands a
+# thread its starter's listener; and only the capture asks a thread's
+# listener for itself, which it could tell an entry no event says.
+method	atomos_journal::event::listen	crates/atomos-cli/src/events.rs,crates/atomos-journal/tests/event_process.rs	where-depended	the process's listener is the display's, which every tool shows what it does through (CONTRIBUTING.md §6b; decision 0023 as amended 2026-12-28)
+method	atomos_journal::event::listen_here	crates/atomos-cli/src/events.rs,crates/atomos-journal/src/event.rs,crates/atomos-journal/tests/event_process.rs,crates/atomos-testkit/src/heard.rs	where-depended	a test hears what its code says through atomos_testkit::heard alone (CONTRIBUTING.md §5d rule 43), the binding of the display through the display
+method	atomos_journal::event::here	crates/atomos-journal/src/event.rs,crates/atomos-testkit/src/heard.rs	where-depended	a capture asks the thread's listener to hear for it besides itself; told an entry by hand, a listener hears what no event says, a warning among it (REQ-OBSERVE-379)
 
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references
@@ -441,10 +452,8 @@ type	atomos_ci::flakes::conditions::Draw	crates/atomos-ci/src/flakes/conditions.
 # to the command and said once at the end (decision 0042, CONTRIBUTING
 # §6a); a warning logged where it happens would not be in that overview.
 # So the macro that logs one is refused at compile time by its resolved
-# path, however it is imported. atomos-output's own tests log one as a
-# library's macro hands it to tracing, an event at its level, and lift
-# nothing.
-macro	tracing::warn	-	everywhere	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
+# path, however it is imported; atomos's own events take no warning
+# (atomos_journal::event!).
 macro	log::warn	-	where-depended	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
 # AFL's loop as its crate's macros write it is refused as its function is,
 # by the macro's path: a lint of a call inside another crate's macro is
@@ -533,6 +542,17 @@ crate	anyhow	atomos-cli,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocesso
 # unchanged original as their oracle and baseline, and the manual's
 # toolchain, which atomos-manual-build alone reaches, builds on it.
 crate	serde_json	atomos-json,elasticlunr-rs,handlebars,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer	-	one JSON: atomos-json, serde_json adopted, reads and writes it for every crate (decision 0007 as amended 2026-12-26, roadmap M3.104); its tests alone take serde_json as their oracle and baseline, and the manual's toolchain brings it to atomos-manual-build, which links no product
+# tracing, replaced by atomos's own events (D-20261227-1953-2, decision
+# 0023 as amended 2026-12-28): what the build side says is an entry of
+# atomos-journal, heard by a person's display and a test's capture, so a
+# crate that takes tracing again does not build, and a branch begun before
+# the move is told so by name. The manual's toolchain, which
+# atomos-manual-build alone reaches, still brings it; its core and its
+# macros come with it alone, and its subscriber with nothing.
+crate	tracing	mdbook-core,mdbook-driver,mdbook-html,mdbook-markdown,mdbook-summary	-	one way to say what the build does: an entry of atomos-journal, said through its events to whoever listens (D-20261227-1953-2, decision 0023 as amended 2026-12-28); the manual's toolchain brings it to atomos-manual-build, which links no product
+crate	tracing-core	tracing	-	tracing's core, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)
+crate	tracing-attributes	tracing	-	tracing's macros, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)
+crate	tracing-subscriber	-	-	a listener of tracing's: a person's display and a test's capture hear atomos-journal's events (D-20261227-1953-2, decision 0023 as amended 2026-12-28)
 # §14: atomos is synchronous, with threads; the atomos Desktop's futures run
 # on GLib's own main loop, the one a GTK program is (decision 0103), and
 # atomos speaks D-Bus through its own client, synchronous (decision 0150).

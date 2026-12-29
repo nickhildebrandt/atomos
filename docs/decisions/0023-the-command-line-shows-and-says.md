@@ -3,8 +3,33 @@
 **Date:** 2026-10-06 · **Status:** superseded in part; progress and verbosity
 superseded by [0028](0028-one-way-of-speaking.md) (2026-10-10); the
 completion scripts stand, but for Nushell's, dropped with
-`clap_complete_nushell` (Q-205, 2026-10-19) · **Paragraphs:** §4, §6 ·
-**Superseded in part by:** [0028](0028-one-way-of-speaking.md)
+`clap_complete_nushell` (Q-205, 2026-10-19); its `tracing` replaced by
+atomos's own events on 2026-12-28 · **Paragraphs:** §4, §6 ·
+**Superseded in part by:** [0028](0028-one-way-of-speaking.md) ·
+**Amended by:** the owner's decision of 2026-12-27 (D-20261227-1953-2),
+roadmap M0.553 · **Amends:** [0112](0112-atomos-s-own-smithay-fork.md) and
+[0149](0149-the-event-loop-adopted-from-calloop.md) (2026-12-28: the
+refusal of tracing's `log` feature ends with tracing in the members)
+
+**Amended 2026-12-28 (the owner's decision of 2026-12-27,
+D-20261227-1953-2; roadmap M0.553, the block ownevents):** `tracing` and
+`tracing-subscriber` are no longer what the build says about itself through.
+The owner: "das ist ja alles dann am Ende auch nur doppelt" -- atomos has its
+own library of entries, `atomos-journal`, and two would say the same twice.
+What the engine, the modules and the registry client say is an entry of
+`atomos-journal` at a priority of syslog's, an instance of a message of the
+journal's one catalogue ([0256](0256-one-standard-of-logging-and-diagnosis.md)
+as amended 2026-12-28), said by `atomos_journal::event!` and timed by
+`atomos_journal::span!` to whoever listens -- the command's
+display, `atomos-output`, for the process, bound to the events by the
+command line (`atomos_cli::events`) so that the display links no part of
+the product ([0200](0200-the-ci-in-rust.md)), and a test's capture,
+`atomos_testkit::heard`, for its thread -- and to nobody where nobody listens
+(`atomos_journal::event`). The levels of verbosity are 0028's one switch,
+unchanged; what `tracing`'s `trace` level said is said at `debug`, the
+journal's least urgent priority. Both crates are refused to every member
+(`deny.toml`); `tracing` stays beneath the manual's toolchain alone. The
+text below stays as the record of 2026-10-06.
 
 ## Context
 

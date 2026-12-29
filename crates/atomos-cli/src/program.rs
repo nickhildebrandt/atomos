@@ -74,7 +74,7 @@ fn begun(cli: &Cli, output: &Output) -> Result<(), Error> {
     // the timeline, which is the command's that started it.
     if !matches!(cli.command, Command::Sandbox { .. }) {
         timed(output)?;
-        output.listen();
+        crate::events::listen(output);
     }
     Ok(())
 }

@@ -386,7 +386,11 @@ impl Ingress {
             hex::encode(key),
             object.len()
         );
-        tracing::info!("{said}");
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::XDP_PROGRAM_LAID,
+            "{said}"
+        );
         for path in VLAN_OFFLOADS {
             let laid = build.image.write(path, VLAN_OFFLOAD_TEXT.as_bytes(), 0o644);
             laid.map_err(|error| Error::tree(ID, "the VLAN offload's drop-in", error))?;

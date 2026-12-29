@@ -46,7 +46,7 @@ mod board;
 mod diagnostic;
 pub mod envelope;
 mod kept;
-mod log;
+pub mod log;
 mod look;
 mod outcome;
 mod route;
@@ -60,7 +60,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Instant;
 
 use atomos_terminal_text::{Margins, wrap};
-use tracing::Level;
 
 use timeline::Timed;
 
@@ -169,6 +168,25 @@ impl Output {
         )
     }
 
+    /// As [`Output::kept`], and drawn in place as on a terminal 80 columns
+    /// wide, the width a terminal that says none is taken for, in no
+    /// colour: a running step shows what it does now in a line under it.
+    /// What a test of that line hands the work it runs.
+    #[must_use]
+    pub fn kept_drawn(verbose: bool) -> (Self, Kept) {
+        let kept = Kept::new();
+        (
+            Self::with(
+                verbose,
+                true,
+                false,
+                &Sink::Kept(kept.clone()),
+                Arc::new(|| 80),
+            ),
+            kept,
+        )
+    }
+
     /// A display on `sink`, `columns()` wide where it is `drawn`.
     #[expect(
         clippy::disallowed_methods,
@@ -210,9 +228,8 @@ impl Output {
     /// Write the command's timeline into the file at `path` from now on:
     /// every step of every route as it ends, and every span of atomos's own
     /// as it closes, in the Trace Event Format, the times counted from when
-    /// the display was made (roadmap M15.49). Asked before [`Output::listen`],
-    /// which hears the spans for it. Once: a second file asked for is not
-    /// written.
+    /// the display was made (roadmap M15.49): the spans it is told of
+    /// ([`Output::span`]). Once: a second file asked for is not written.
     ///
     /// # Errors
     ///
@@ -226,24 +243,37 @@ impl Output {
         Ok(())
     }
 
-    /// Hear what every part of atomos logs, from now on, for the rest of the
-    /// process -- and its spans, for a timeline asked for before.
-    ///
-    /// Once per process: a second display that asked would be heard by
-    /// nobody, and is not an error -- a test starts several commands in one
-    /// process.
-    pub fn listen(&self) {
-        use tracing_subscriber::layer::SubscriberExt as _;
-        let subscriber = tracing_subscriber::registry()
-            .with(log::Log::new(self.clone()))
-            .with(
-                self.shared
-                    .timeline
-                    .get()
-                    .is_some()
-                    .then(|| timeline::Spans::new(self.clone())),
-            );
-        let _ = tracing::subscriber::set_global_default(subscriber);
+    /// Say a line of the log: `message`, an instance of the catalogue's
+    /// message `name` where it names one, with its own `fields` by name,
+    /// said by the module `module` -- as `module_path!` names it -- at
+    /// `level`. What atomos's parts say through their events
+    /// (`atomos_journal::event`) comes here, handed on by the command line
+    /// (`atomos_cli::events`), so that the display links no part of the
+    /// product (decision 0200). Laid out between the steps with `--verbose`,
+    /// `name` in brackets before it; an error whatever is asked for, and
+    /// below an error what the running step is doing now, each as the
+    /// message says it.
+    pub fn log(
+        &self,
+        level: log::Level,
+        module: &str,
+        name: Option<&str>,
+        message: &[u8],
+        fields: &[(&str, &str)],
+    ) {
+        let record = log::Record {
+            name,
+            message,
+            fields,
+        };
+        self.logged(level, module, &record);
+    }
+
+    /// A span of atomos's own work, `name` of the module `module`, from
+    /// `started` until now: written into the timeline, where one is asked
+    /// for ([`Output::timed_into`]).
+    pub fn span(&self, name: &str, module: &str, started: Instant) {
+        self.timed(|timeline| timeline.span((name, module), started));
     }
 
     /// Something written into the timeline, where one is asked for; what
@@ -534,10 +564,13 @@ impl Output {
     }
 
     /// A line something logged: laid out between the steps when everything
-    /// is asked for, a warning or an error whatever is asked for, and in
-    /// either case what the running step is doing now. Its message and its
-    /// fields are escaped as they are said ([`log::Record::said`]).
-    pub(crate) fn logged(&self, level: Level, target: &str, record: &log::Record) {
+    /// is asked for, the catalogue's name of its message before it
+    /// ([`log::Record::named`]); an error whatever is asked for; and below
+    /// an error, in either case, what the running step is doing now. An
+    /// error and a step's line show the message alone, as the terminal has
+    /// always shown them. Its message and its fields are escaped as they are
+    /// said ([`log::Record::said`]).
+    pub(crate) fn logged(&self, level: log::Level, module: &str, record: &log::Record<'_>) {
         let look = self.shared.look;
         let message = record.said();
         if self.shared.verbose {
@@ -545,17 +578,13 @@ impl Output {
                 look,
                 self.shared.started.elapsed(),
                 level,
-                &escaped(target),
-                &message,
+                &escaped(module.as_bytes()),
+                &record.named(),
             ));
-        } else if level == Level::ERROR {
+        } else if level == log::Level::Error {
             self.labelled(&look.bad("error:"), &message);
-        } else if level == Level::WARN {
-            // A library's warning: said, and not as one of atomos's, which
-            // are the catalogue's and are never logged (decision 0042).
-            self.labelled(&look.strong("note:"), &message);
         }
-        if level > Level::WARN {
+        if level > log::Level::Error {
             let following = self
                 .shared
                 .following
@@ -575,11 +604,6 @@ impl Output {
             .following
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(route);
-    }
-
-    /// Whether `--verbose` was given: the log's tracing is heard too.
-    pub(crate) fn verbose(&self) -> bool {
-        self.shared.verbose
     }
 
     /// Whether status is drawn in place on a terminal, rather than written as
@@ -707,8 +731,8 @@ mod tests {
     use std::sync::Arc;
 
     use proptest::strategy::Strategy as _;
-    use tracing_subscriber::layer::SubscriberExt as _;
 
+    use crate::log::Level;
     use crate::{Ended, Kept, Outcome, Output, Summary};
 
     /// A terminal `width` columns wide, for a display drawn in a test.
@@ -1712,98 +1736,100 @@ mod tests {
         );
     }
 
-    /// Run `log` with the display listening, and answer what it said.
-    fn heard(verbose: bool, log: impl FnOnce()) -> String {
+    /// Run `log` with a display, and answer what it said.
+    fn heard(verbose: bool, log: impl FnOnce(&Output)) -> String {
         let (output, kept) = Output::kept(verbose);
-        let subscriber = tracing_subscriber::registry().with(crate::log::Log::new(output));
-        tracing::subscriber::with_default(subscriber, log);
+        log(&output);
         said(&kept)
     }
 
+    /// Verifies: REQ-OUT-6. Technique: partition. Oracle: specification --
+    /// without `--verbose` an error is said as an error, as its message
+    /// says it, the catalogue's name of the message not before it, its
+    /// fields after it, and nothing quieter; the classes are the three
+    /// levels, and an error of a message the catalogue names and one of
+    /// none.
     #[test]
-    fn without_verbose_only_what_is_warned_of_and_errors_are_said() {
-        // A warning logged is a library's: said as a note, since atomos's own
-        // are the catalogue's and never logged (decision 0042). The tests log
-        // one as a library's macro hands it to tracing, an event at its level:
-        // clippy's disallowed-macros keeps `warn!` out of atomos's own code,
-        // and no crate root sets a lint level to let it in (C-FORM-2).
-        let text = heard(false, || {
-            tracing::trace!("tracing");
-            tracing::debug!("debugging");
-            tracing::info!("informing");
-            tracing::event!(tracing::Level::WARN, entry = "x", "a warning");
-            tracing::error!("an error");
+    fn without_verbose_only_errors_are_said_as_their_message_says_them() {
+        let text = heard(false, |output| {
+            output.log(
+                Level::Debug,
+                "atomos_engine",
+                Some("step-ran"),
+                b"debugging",
+                &[],
+            );
+            output.log(Level::Info, "atomos_engine", None, b"informing", &[]);
+            output.log(
+                Level::Error,
+                "atomos_engine",
+                Some("stage-overran"),
+                b"an error",
+                &[("ENTRY", "x")],
+            );
+            output.log(Level::Error, "atomos_engine", None, b"another", &[]);
         });
         assert_eq!(
-            text, "note: a warning entry=\"x\"\nerror: an error\n",
-            "fields after the message"
+            text, "error: an error ENTRY=x\nerror: another\n",
+            "fields after the message, the name nowhere"
         );
     }
 
+    /// Verifies: REQ-OUT-6. Technique: partition. Oracle: specification --
+    /// each line's word and part, and the second line's indent. With
+    /// `--verbose` every line is laid out under the word of its level --
+    /// when, how loud, which part of atomos without the name every part
+    /// starts with, what -- and a message's later lines under its first;
+    /// the classes are the three levels, a message of two lines, one of
+    /// fields alone, one the catalogue names -- its name in brackets before
+    /// it -- and a part of another's.
     #[test]
     fn with_verbose_every_line_is_laid_out() {
-        let text = heard(true, || {
-            tracing::trace!(target: "atomos_engine::sandbox", "first\nsecond");
-            tracing::debug!(count = 3_u8);
-            tracing::info!("informing");
-            tracing::event!(tracing::Level::WARN, "warning");
-            tracing::error!("an error");
-            tracing::info!(target: "elsewhere", "theirs");
+        let text = heard(true, |output| {
+            output.log(
+                Level::Debug,
+                "atomos_engine::sandbox",
+                None,
+                b"first\nsecond",
+                &[],
+            );
+            output.log(Level::Debug, "atomos_engine", None, b"", &[("COUNT", "3")]);
+            output.log(Level::Info, "atomos_engine", None, b"informing", &[]);
+            output.log(
+                Level::Info,
+                "atomos_engine",
+                Some("step-ran"),
+                b"named",
+                &[],
+            );
+            output.log(Level::Error, "atomos_engine", None, b"an error", &[]);
+            output.log(Level::Info, "elsewhere", None, b"theirs", &[]);
         });
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 7, "{text}");
         assert!(
-            lines[0].ends_with(" trace engine::sandbox  first"),
+            lines[0].ends_with(" debug engine::sandbox  first"),
             "{text}"
         );
         let indent = lines[0].find("first").expect("the message");
         assert_eq!(lines[1], format!("{}second", " ".repeat(indent)));
         assert!(
-            lines[2].ends_with(" debug output::tests    count=3"),
+            lines[2].ends_with(" debug engine           COUNT=3"),
             "{text}"
         );
         assert!(lines[3].contains(" info  "), "{text}");
-        assert!(lines[4].contains(" warn  "), "{text}");
+        assert!(
+            lines[4].ends_with(" info  engine           [step-ran] named"),
+            "{text}"
+        );
         assert!(lines[5].contains(" error "), "{text}");
         assert!(lines[6].ends_with(" elsewhere        theirs"), "{text}");
     }
 
-    #[test]
-    fn what_others_log_below_a_warning_is_heard_only_with_verbose() {
-        let text = heard(false, || {
-            tracing::info!(target: "elsewhere", "theirs");
-            tracing::event!(target: "elsewhere", tracing::Level::WARN, "theirs too");
-        });
-        assert_eq!(text, "note: theirs too\n");
-    }
-
-    #[test]
-    fn a_line_one_display_wants_and_another_does_not_is_asked_of_the_one_logged_to() {
-        // tracing asks every display alive when a line is first logged, once
-        // per process: one that wants it and one that does not leave the
-        // answer open, and the display it is logged to is asked again. Both
-        // are held alive here, whatever other tests run beside it.
-        let (wanting, wanted) = Output::kept(true);
-        let wanting = tracing::Dispatch::new(
-            tracing_subscriber::registry().with(crate::log::Log::new(wanting)),
-        );
-        let text = heard(false, || {
-            tracing::info!(target: "elsewhere", "theirs, asked again");
-            tracing::event!(target: "elsewhere", tracing::Level::WARN, "theirs, warned of");
-        });
-        assert_eq!(text, "note: theirs, warned of\n");
-        assert_eq!(said(&wanted), "", "logged to the other display only");
-        drop(wanting);
-    }
-
-    #[test]
-    fn a_message_given_as_a_field_is_the_message() {
-        let text = heard(false, || {
-            tracing::error!(message = "given as a field", entry = "x");
-        });
-        assert_eq!(text, "error: given as a field entry=\"x\"\n");
-    }
-
+    /// Verifies: REQ-OUT-6. Technique: state-transition. Oracle:
+    /// specification -- a line said before a route, while its step runs and
+    /// after the route ended is said harmlessly: without `--verbose`, none
+    /// of them is a line of its own.
     #[test]
     fn a_line_logged_while_a_step_runs_is_what_it_does_now() {
         // Nothing is drawn here, so what the step shows is not to be seen; what
@@ -1812,62 +1838,54 @@ mod tests {
         let route = output.route("Build gw");
         let index = route.add("Install packages: vim");
         route.plan();
-        let record = crate::log::Record::of;
-        output.logged(tracing::Level::INFO, "atomos_engine", &record("before"));
+        output.log(Level::Info, "atomos_engine", None, b"before", &[]);
         route.begin(index);
-        output.logged(
-            tracing::Level::DEBUG,
-            "atomos_engine",
-            &record("Unpacking vim"),
-        );
+        output.log(Level::Debug, "atomos_engine", None, b"Unpacking vim", &[]);
         route.end(index, Ended::Done);
         drop(route);
-        output.logged(
-            tracing::Level::DEBUG,
-            "atomos_engine",
-            &record("after the route"),
-        );
+        output.log(Level::Debug, "atomos_engine", None, b"after the route", &[]);
         assert_eq!(timeless(&said(&kept)).len(), 2);
     }
 
-    /// Verifies: REQ-OUT-5. Technique: partition (a field of each type the
-    /// log records: a text, bytes, a signed and an unsigned integer, a
-    /// floating-point number, a truth value, a `Debug` value, a `Display`
-    /// value that is a word, one with a space and an equals sign, an empty
-    /// one; the message as bytes). Oracle: specification (each field
-    /// `<name>=<value>`, a text, bytes and what is no word quoted, every
-    /// value escaped by the one escape).
+    /// Verifies: REQ-OUT-5. Technique: partition (a field whose value is a
+    /// word, one with a space and an equals sign, one with an escape and a
+    /// quote, an empty one; the message with an escape, and the message as
+    /// bytes that are no UTF-8). Oracle: specification (each field
+    /// `<name>=<value>`, what is no word quoted, every value escaped by the
+    /// one escape).
     #[test]
-    fn a_logged_line_s_fields_are_kept_by_their_types_and_said_escaped() {
-        let text = heard(false, || {
-            // A library's warning, as its macro hands it to tracing.
-            tracing::event!(
-                tracing::Level::WARN,
-                below = -3_i64,
-                above = 4_u64,
-                ratio = 0.5,
-                kept = true,
-                name = "a \"b\"\u{1b}",
-                raw = &b"x\xff"[..],
-                path = ?"p\u{1b}",
-                state = %"done",
-                spaced = %"a b=c",
-                empty = %"",
-                "msg\u{1b}[2J"
+    fn a_logged_line_s_fields_are_kept_as_data_and_said_escaped() {
+        let text = heard(false, |output| {
+            output.log(
+                Level::Error,
+                "atomos_engine",
+                None,
+                b"msg\x1b[2J",
+                &[
+                    ("STATE", "done"),
+                    ("SPACED", "a b=c"),
+                    ("NAME", "a \"b\"\u{1b}"),
+                    ("EMPTY", ""),
+                ],
             );
-            tracing::error!(message = &b"line\xff\x1b]0;owned\x07"[..]);
+            output.log(
+                Level::Error,
+                "atomos_engine",
+                None,
+                b"line\xff\x1b]0;owned\x07",
+                &[],
+            );
         });
         assert_eq!(
             text,
-            "note: msg\\x1b[2J below=-3 above=4 ratio=0.5 kept=true name=\"a \\\"b\\\"\\x1b\" \
-             raw=\"x\\xff\" path=\"\\\"p\\\\u{1b}\\\"\" state=done spaced=\"a b=c\" empty=\"\"\n\
-             error: line\\xff\\x1b]0;owned\\x07\n"
+            "error: msg\\x1b[2J STATE=done SPACED=\"a b=c\" NAME=\"a \\\"b\\\"\\x1b\" \
+             EMPTY=\"\"\nerror: line\\xff\\x1b]0;owned\\x07\n"
         );
     }
 
     /// Verifies: REQ-OUT-1. Technique: scenario (what a program in the
-    /// build's sandbox writes, logged as the sandbox logs it -- its line's
-    /// bytes as the message -- and said with `--verbose` on a terminal in
+    /// build's sandbox writes, said as the sandbox says it -- its line's
+    /// bytes as the message -- and with `--verbose` on a terminal in
     /// colour). Oracle: specification (ECMA-48: the only escape sequences
     /// written are the display's own select graphic renditions).
     #[test]
@@ -1880,13 +1898,13 @@ mod tests {
             &crate::Sink::Kept(kept.clone()),
             columns(80),
         );
-        let subscriber = tracing_subscriber::registry().with(crate::log::Log::new(output));
-        tracing::subscriber::with_default(subscriber, || {
-            tracing::debug!(
-                target: "atomos_engine::sandbox",
-                message = &b"  \x1b]52;c;b3duZWQ=\x07\x1b[2J\xff dpkg"[..]
-            );
-        });
+        output.log(
+            Level::Debug,
+            "atomos_engine::sandbox",
+            None,
+            b"  \x1b]52;c;b3duZWQ=\x07\x1b[2J\xff dpkg",
+            &[],
+        );
         let drawn = kept.status.bytes();
         let text = String::from_utf8(drawn).expect("the escaped form is UTF-8");
         assert!(

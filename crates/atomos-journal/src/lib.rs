@@ -29,11 +29,18 @@
 //! journal finds an entry's message by one function, [`identity`](mod@identity):
 //! by its `MESSAGE_ID`, or by the name a program of atomos's wrote at the
 //! head of its text on a stream. `atomos-init` alone writes the kernel's
-//! log, before journald runs. The crate depends on nothing of this project
-//! but atomos-error, atomos-syscall, and atomos-programs, whose table tells
-//! a program of atomos's from a foreign one; besides the entries it writes
-//! only what a service tells systemd: [`notify`], of the same
-//! `sd-daemon(3)`.
+//! log, before journald runs.
+//!
+//! The build side says the same entries, messages of the same catalogue at
+//! the same priorities, to whoever listens -- a person's display, a test's
+//! capture -- rather than to a journal: its [`event`](mod@event)s, a line
+//! and the spans of the work it times, said by [`event!`] and [`span!`]
+//! (decision 0023 as amended 2026-12-28).
+//!
+//! The crate depends on nothing of this project but atomos-error,
+//! atomos-syscall, and atomos-programs, whose table tells a program of
+//! atomos's from a foreign one; besides the entries it writes only what a
+//! service tells systemd: [`notify`], of the same `sd-daemon(3)`.
 //!
 //! An instance started for one connection (`Accept=yes`) ends the same way
 //! in every program: with success for what its peer caused, failed only
@@ -54,6 +61,7 @@
 
 pub mod ending;
 pub mod entry;
+pub mod event;
 pub mod file;
 pub mod identity;
 pub mod limit;

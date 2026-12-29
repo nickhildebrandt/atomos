@@ -31,7 +31,6 @@
 //!   `cached`, `unanswered` or `failed` ([`crate::StepOutcome::word`]) --
 //!   and, for a step of a build's plan, the `module` that does it.
 
-use std::collections::HashMap;
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -39,9 +38,6 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tracing::span::{Attributes, Id};
-use tracing::{Level, Subscriber};
-use tracing_subscriber::layer::{Context, Layer};
 
 use crate::StepOutcome;
 
@@ -206,7 +202,7 @@ impl Timeline {
 
     /// A span that closed: `name`, of `target`, opened at `since`, on this
     /// thread's track.
-    fn span(&self, (name, target): (&str, &str), since: Instant) -> Result<(), Error> {
+    pub(crate) fn span(&self, (name, target): (&str, &str), since: Instant) -> Result<(), Error> {
         self.write(&Event {
             args: Some(Args::Span { target }),
             cat: Some("span"),
@@ -311,67 +307,6 @@ fn micros(took: Duration) -> u64 {
     u64::try_from(took.as_micros()).unwrap_or(u64::MAX)
 }
 
-/// The timeline's ear for spans: every span of atomos's own, at the level of
-/// information or louder, as an event when it closes.
-pub(crate) struct Spans {
-    output: crate::Output,
-    /// Each open span it hears, by its identifier: when it opened, its name
-    /// and its target -- what its event says, kept from its metadata, so
-    /// that nothing need be looked up again when it closes.
-    opened: Mutex<HashMap<Id, Opened>>,
-}
-
-/// A span heard opening.
-struct Opened {
-    /// When.
-    since: Instant,
-    /// Its name.
-    name: &'static str,
-    /// Its target: the module that opened it.
-    target: &'static str,
-}
-
-impl Spans {
-    /// The spans of `output`'s timeline.
-    pub(crate) fn new(output: crate::Output) -> Self {
-        Self {
-            output,
-            opened: Mutex::new(HashMap::new()),
-        }
-    }
-}
-
-impl<S: Subscriber> Layer<S> for Spans {
-    fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, _: Context<'_, S>) {
-        let metadata = attributes.metadata();
-        if *metadata.level() > Level::INFO || !metadata.target().starts_with("atomos") {
-            return;
-        }
-        let opened = Opened {
-            since: Instant::now(),
-            name: metadata.name(),
-            target: metadata.target(),
-        };
-        self.opened
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id.clone(), opened);
-    }
-
-    fn on_close(&self, id: Id, _: Context<'_, S>) {
-        let opened = self
-            .opened
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-        // None for a span it does not time: another's, or a quieter one.
-        if let Some(opened) = opened {
-            self.output
-                .timed(|timeline| timeline.span((opened.name, opened.target), opened.since));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     //! The timeline held to the Trace Event Format (Google, 2016): every
@@ -384,7 +319,6 @@ mod tests {
     use std::time::Instant;
 
     use proptest::prelude::{any, prop, proptest};
-    use tracing_subscriber::layer::SubscriberExt as _;
 
     use super::{StepOutcome, Timed, Timeline};
     use crate::{Ended, Output};
@@ -663,27 +597,21 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-OUT-6. Technique: partition. Oracle: reference -- the
+    /// Trace Event Format's complete event, its category the span's and its
+    /// arguments the module's.
     #[test]
-    fn a_span_of_atomos_s_own_is_timed_and_another_s_is_not() {
-        // Technique: example, with equivalence classes of a span's target
-        // and level. Oracle: the timeline's rule -- atomos's own spans at
-        // the level of information or louder.
+    fn a_span_is_timed_with_the_module_that_did_its_work() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("timeline.json");
         let (output, _kept) = Output::kept(false);
         output.timed_into(&path).expect("made");
-        let subscriber = tracing_subscriber::registry().with(super::Spans::new(output.clone()));
-        tracing::subscriber::with_default(subscriber, || {
-            drop(tracing::info_span!(target: "atomos_engine::run", "resolve").entered());
-            drop(tracing::debug_span!(target: "atomos_engine::run", "quiet").entered());
-            drop(tracing::info_span!(target: "ureq::unit", "foreign").entered());
-        });
+        output.span("resolve", "atomos_engine::run", Instant::now());
         let read = events(&path);
         let resolved = complete(&read, "resolve");
         assert_eq!(resolved.len(), 1, "{read:?}");
         assert_eq!(resolved[0]["cat"], "span");
         assert_eq!(resolved[0]["args"]["target"], "atomos_engine::run");
-        assert!(complete(&read, "quiet").is_empty() && complete(&read, "foreign").is_empty());
     }
 
     proptest! {

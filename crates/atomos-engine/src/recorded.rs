@@ -664,7 +664,9 @@ impl Origin {
             Self::Archive(mirrors) => mirrored(mirrors),
             Self::Snapshot(taken) => snapshot(taken),
             Self::Pinned(mirrors, taken) => mirrored(mirrors).or_else(|missing| {
-                tracing::debug!(
+                atomos_journal::event!(
+                    Debug,
+                    &atomos_journal::message::build::SNAPSHOT_ASKED,
                     "{path}: {}; from snapshot.debian.org",
                     atomos_error::said(&missing)
                 );

@@ -1109,7 +1109,7 @@ fn under_no_new_privs(work: &Path) {
     let sandbox = sandbox_in(work);
     let (ran, ready) = std::thread::scope(|scope| {
         scope
-            .spawn(atomos_testkit::heard::inherited(|| {
+            .spawn(atomos_journal::event::inherited(|| {
                 atomos_syscall::thread::set_no_new_privs(true)
                     .expect("no_new_privs on this thread");
                 let mut tree = with_a_shell();
@@ -2201,8 +2201,8 @@ fn side_by_side(work: &Path) {
         sandbox.ran(with_a_shell(), &shell(&script), &path_only())
     };
     let (one, other) = std::thread::scope(|scope| {
-        let one = scope.spawn(atomos_testkit::heard::inherited(|| run("one", "other")));
-        let other = scope.spawn(atomos_testkit::heard::inherited(|| run("other", "one")));
+        let one = scope.spawn(atomos_journal::event::inherited(|| run("one", "other")));
+        let other = scope.spawn(atomos_journal::event::inherited(|| run("other", "one")));
         (one.join(), other.join())
     });
     let one = one
@@ -2291,8 +2291,8 @@ fn each_its_own(work: &Path) {
         sandbox_with(&beside, &packages).ran(with_a_shell(), &shell(&script), &path_only())
     };
     let (one, other) = std::thread::scope(|scope| {
-        let one = scope.spawn(atomos_testkit::heard::inherited(|| run("one")));
-        let other = scope.spawn(atomos_testkit::heard::inherited(|| run("other")));
+        let one = scope.spawn(atomos_journal::event::inherited(|| run("one")));
+        let other = scope.spawn(atomos_journal::event::inherited(|| run("other")));
         (one.join(), other.join())
     });
     let one = one
@@ -2646,7 +2646,7 @@ fn killed_build(beside: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     std::thread::scope(|scope| {
-        scope.spawn(atomos_testkit::heard::inherited(|| {
+        scope.spawn(atomos_journal::event::inherited(|| {
             let _ = sandbox.run(
                 &mut image,
                 &shell(&format!("echo {STARTED}; exec busybox sleep 600")),
@@ -2654,7 +2654,11 @@ fn killed_build(beside: &Path) -> ExitCode {
             );
         }));
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        if log.awaited(|line| line.trim() == STARTED, until) {
+        if log.awaited(
+            &atomos_journal::message::build::PROGRAM_WROTE,
+            |line| line.trim() == STARTED,
+            until,
+        ) {
             let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
                 .expect("this process's ID");
             let _ = atomos_syscall_process::process::kill_process(
@@ -2813,9 +2817,9 @@ fn its_warden_killed(work: &Path) {
         kept.join("root/base/run/systemd/netif").exists(),
         "left behind"
     );
-    let heard = log.heard();
+    let heard = log.of(&atomos_journal::message::build::SANDBOX_DIRECTORY_LEFT);
     assert!(
-        heard.iter().any(|(_, line)| line.starts_with(
+        heard.iter().any(|line| line.starts_with(
             "the sandbox's directory was not taken away, and the next build clears it: "
         ) && line.contains("the warden could not take it away")),
         "{heard:?}"

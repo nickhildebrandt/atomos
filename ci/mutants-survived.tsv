@@ -1049,7 +1049,6 @@ crates/atomos-output/src/lib.rs	replace > with == in terminal_width	1	411:36	202
 crates/atomos-output/src/lib.rs	replace > with >= in Output::logged	1	299:18	2026-12-12	6d40c605
 crates/atomos-output/src/lib.rs	replace > with >= in terminal_width	1	411:36	2026-12-12	6d40c605
 crates/atomos-output/src/lib.rs	replace Output::drawn -> bool with true	1	329:9	2026-12-12	6d40c605
-crates/atomos-output/src/lib.rs	replace Output::listen with ()	1	144:9	2026-12-12	6d40c605
 crates/atomos-output/src/lib.rs	replace Output::summary with ()	1	158:9	2026-12-12	6d40c605
 crates/atomos-output/src/lib.rs	replace Output::verbose -> bool with true	1	323:9	2026-12-12	6d40c605
 crates/atomos-output/src/lib.rs	replace answer with ()	1	370:5	2026-12-12	6d40c605
@@ -1057,12 +1056,6 @@ crates/atomos-output/src/lib.rs	replace coloured -> bool with false	1	401:5	2026
 crates/atomos-output/src/lib.rs	replace coloured -> bool with true	1	401:5	2026-12-12	6d40c605
 crates/atomos-output/src/lib.rs	replace dumb -> bool with false	1	395:5	2026-12-12	6d40c605
 crates/atomos-output/src/lib.rs	replace dumb -> bool with true	1	395:5	2026-12-12	6d40c605
-crates/atomos-output/src/log.rs	replace && with || in Log::wanted	1	44:49	2026-12-12	6d40c605
-crates/atomos-output/src/log.rs	replace <= with > in Log::wanted	1	44:58	2026-12-12	6d40c605
-crates/atomos-output/src/log.rs	replace <impl Layer<S> for Log>::enabled -> bool with false	1	58:9	2026-12-12	6d40c605
-crates/atomos-output/src/log.rs	replace <impl Layer<S> for Log>::enabled -> bool with true	1	58:9	2026-12-12	6d40c605
-crates/atomos-output/src/log.rs	replace <impl Layer<S> for Log>::max_level_hint -> Option<LevelFilter> with None	1	62:9	2026-12-12	6d40c605
-crates/atomos-output/src/log.rs	replace Log::wanted -> bool with true	1	40:9	2026-12-12	6d40c605
 crates/atomos-output/src/look.rs	replace < with <= in duration	1	109:16	2026-12-12	6d40c605
 crates/atomos-output/src/look.rs	replace Look::turning -> String with String::new()	1	88:9	2026-12-12	6d40c605
 crates/atomos-output/src/route.rs	replace != with == in Route::ended	1	276:49	2026-12-12	6d40c605
