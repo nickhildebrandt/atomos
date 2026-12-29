@@ -63,7 +63,7 @@ pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
 pub use types::{
     Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, Site,
-    Tunnelled, image, image_with, read, read_with,
+    TargetSecurityLevel, Tunnelled, image, image_with, read, read_with,
 };
 
 /// A refusal of one field of the project file.
