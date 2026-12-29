@@ -142,7 +142,8 @@ pub(crate) struct Announcement {
 
 /// The groups and ports of multicast DNS (RFC 6762 section 3) and of SSDP
 /// (UDA 2.0 section 1.1.2).
-const MDNS_GROUP: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(224, 0, 0, 251), 5353);
+const MDNS_GROUP: SocketAddrV4 =
+    SocketAddrV4::new(atomos_mdns::browse::GROUP, atomos_mdns::browse::PORT);
 const SSDP_GROUP: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900);
 
 /// The longest datagram the prober hears: multicast DNS's bound on a

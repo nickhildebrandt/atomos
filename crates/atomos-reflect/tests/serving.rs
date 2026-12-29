@@ -270,7 +270,7 @@ fn multicast_dns_heard_from_a_device_is_reflected_from_the_router_and_said_goodb
     // protocol's port, READY, WATCHDOG and STOPPING told, goodbyes as it
     // stops, what it counted said.
     isolated(Timeout::Start, || {
-        let port = atomos_reflect::mdns::PORT;
+        let port = atomos_mdns::browse::PORT;
         let settings = Settings {
             protocol: Protocol::Mdns,
             port,
@@ -279,7 +279,7 @@ fn multicast_dns_heard_from_a_device_is_reflected_from_the_router_and_said_goodb
             // the reflector sends is heard by the test's listener as looped back.
             looped: true,
         };
-        let group = SocketAddrV4::new(atomos_reflect::mdns::GROUP, port);
+        let group = SocketAddrV4::new(atomos_mdns::browse::GROUP, port);
         let mut listener = socket(group, Some(*group.ip()));
         let mut device = socket(SocketAddrV4::new(DEVICE, port), None);
         let mut asker = socket(SocketAddrV4::new(ASKER, 0), None);
@@ -466,7 +466,7 @@ fn a_card_whose_own_address_is_taken_keeps_the_reflector_from_starting() {
     // returned, and no reflector starts that could not hear the answers to
     // the questions it asks within an isolated network.
     isolated(Timeout::Start, || {
-        let port = atomos_reflect::mdns::PORT;
+        let port = atomos_mdns::browse::PORT;
         let _taken = UdpSocket::bind(SocketAddrV4::new(ROUTER, port)).expect("bound");
         let settings = Settings {
             protocol: Protocol::Mdns,
@@ -536,7 +536,7 @@ fn a_loop_that_cannot_wait_ends_the_reflector_with_a_failure_said() {
     isolated(Timeout::Start, || {
         let settings = Settings {
             protocol: Protocol::Mdns,
-            port: atomos_reflect::mdns::PORT,
+            port: atomos_mdns::browse::PORT,
             tick: Duration::from_millis(10),
             // The loopback takes no multicast from the router's address in: what
             // the reflector sends is heard by the test's listener as looped back.

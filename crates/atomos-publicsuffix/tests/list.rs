@@ -81,6 +81,10 @@ fn a_wildcard_names_every_child_but_its_exceptions_and_its_top_level_domain_is_p
     // `ck` itself, which only `*.ck` names: the implicit rule `*` holds
     // for a top-level domain the list knows.
     assert!(DEBIAN_LIST.is_public_suffix("ck"));
+    // An address's text is no name, and has no registrable part: its last
+    // label is a number, which no top-level domain is (RFC 1123 2.1).
+    assert_eq!(DEBIAN_LIST.registrable("192.0.2.1"), None);
+    assert!(!DEBIAN_LIST.is_public_suffix("127.1"));
 }
 
 #[test]
@@ -271,31 +275,20 @@ fn a_name_s_registrable_domain_is_its_public_suffix_and_one_label_more() {
 }
 
 #[test]
-fn what_is_no_name_is_no_public_suffix_and_in_no_registrable_domain() {
-    let long = format!("{}.com", "a.".repeat(130));
-    let label = format!("{}.com", "a".repeat(64));
+fn what_is_no_host_name_is_no_public_suffix_and_in_no_registrable_domain() {
+    // The host name's rule is DNS's, whose own tests hold its every edge;
+    // here, that a name it refuses is none of this list's, and that one
+    // final dot is taken off before it is asked -- the root's alone, or a
+    // second, leaves no host name.
     for text in [
         "",
         ".",
+        "com..",
         "a..com",
         "under_score.com",
-        "-a.com",
-        "a-.com",
-        "a b.com",
         "192.0.2.1:123",
-        long.as_str(),
-        label.as_str(),
     ] {
         assert!(!DEBIAN_LIST.is_public_suffix(text), "{text}");
         assert_eq!(DEBIAN_LIST.registrable(text), None, "{text}");
     }
-    // At the bounds, a name: a label of 63 bytes, a name of 253.
-    let longest = format!("{}.com", "a".repeat(63));
-    assert_eq!(
-        DEBIAN_LIST.registrable(&longest).as_deref(),
-        Some(longest.as_str())
-    );
-    let full = format!("{}abc.com", "a.".repeat(123));
-    assert_eq!(full.len(), 253, "{full}");
-    assert_eq!(DEBIAN_LIST.registrable(&full).as_deref(), Some("abc.com"));
 }

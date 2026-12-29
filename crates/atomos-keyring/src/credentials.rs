@@ -259,7 +259,9 @@ impl Table {
                 ["pool", unit, credential, pool] => {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
                     credential_name(credential).map_err(|error| malformed(said(&error)))?;
-                    if !pool_name(pool) {
+                    // A pool's name as the configuration gives one: the
+                    // project's one name rule, one DNS label at most.
+                    if !atomos_dns::name::is_name(pool, atomos_dns::name::LONGEST_LABEL) {
                         return Err(malformed(format!("{pool:?} is no pool's name")));
                     }
                     self.give(unit, credential, pool_key_as(pool))
@@ -350,16 +352,6 @@ pub struct Peer<'a> {
     pub authority: &'a str,
     /// The names it is for.
     pub names: &'a [String],
-}
-
-/// Whether `name` is a pool's name, as the configuration gives one:
-/// lowercase letters, digits and hyphens, a letter first and no hyphen last.
-fn pool_name(name: &str) -> bool {
-    name.starts_with(|first: char| first.is_ascii_lowercase())
-        && !name.ends_with('-')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// Whether `name` is a unit's name as systemd gives it: its letters, digits
@@ -634,7 +626,14 @@ mod tests {
             Some("pool/data")
         );
         assert_eq!(super::pool_key_as("data"), "pool/data");
+        // A name of one DNS label, 63 characters, and none longer.
+        let pool = |name: &str| format!("pool\ta.service\tkey\t{name}\n");
+        Table::default()
+            .read("t", &pool(&"a".repeat(63)))
+            .expect("a pool's name of 63 characters");
+        let longer = pool(&"a".repeat(64));
         for (line, why) in [
+            (longer.as_str(), "no pool's name"),
             ("pool\tatomos-pool-key-data\tkey\tdata\n", "no unit's name"),
             ("pool\ta.service\ta/b\tdata\n", "no credential's name"),
             ("pool\ta.service\tkey\tData\n", "no pool's name"),

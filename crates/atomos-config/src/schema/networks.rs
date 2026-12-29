@@ -1236,13 +1236,19 @@ pub(crate) fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), Error
     .at())
 }
 
-/// A single DNS label: letters, digits and hyphens, not at the ends.
+/// A single DNS label in lower case: letters, digits and hyphens, not at the
+/// ends -- an LDH name of one label ([`atomos_dns::name::is_ldh_name`]), as
+/// a domain completes it, so a number too -- and no upper-case letter.
 pub(crate) fn validate_label(
     path: &str,
     label: &Spanned<String>,
     field: &str,
 ) -> Result<(), Error> {
-    if super::lower_case_host(&label.value).is_some_and(|name| name.label_count() == 1) {
+    let value = &label.value;
+    if atomos_dns::name::is_ldh_name(value)
+        && !value.contains('.')
+        && !value.bytes().any(|byte| byte.is_ascii_uppercase())
+    {
         return Ok(());
     }
     Err(crate::error::Invalid {

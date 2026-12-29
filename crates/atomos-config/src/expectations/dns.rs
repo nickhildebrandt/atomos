@@ -11,12 +11,16 @@
 //! network handed out is a machine that talks to a resolver nobody chose, and
 //! nothing about it looks wrong.
 
+// The ports a resolver is asked on: in the clear (RFC 1035 section 4.2),
+// and over TLS (RFC 7858).
+use atomos_dns::{PORT, TLS_PORT};
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in,
     dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
 };
 use crate::schema::Config;
-use crate::schema::dns::{Forwarding, RESOLVER_UNIT, Resolution, TLS_PORT};
+use crate::schema::dns::{Forwarding, RESOLVER_UNIT, Resolution};
 use crate::schema::networks::Role;
 
 /// The names the world answers, by what each is for.
@@ -97,7 +101,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
                 if proven.is_some() {
                     format!("tcp dport {TLS_PORT}")
                 } else {
-                    "udp dport 53".to_owned()
+                    format!("udp dport {PORT}")
                 }
             )),
             id: format!("dns:reaches/{address}"),
@@ -575,7 +579,7 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                      trap 'exit 1' TERM; nft add table inet {COUNTED} && nft add counter inet \
                      {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
                      output priority -1; }}' && nft add rule inet {COUNTED} out oifname != lo \
-                     {elsewhere}meta l4proto '{{ tcp, udp }}' th dport 53 counter name clear \
+                     {elsewhere}meta l4proto '{{ tcp, udp }}' th dport {PORT} counter name clear \
                      drop && nft add rule inet {COUNTED} out oifname != lo {elsewhere}tcp dport \
                      {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
                      restart {RESOLVER_UNIT} && \
@@ -708,7 +712,7 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
             &if dns.proven_name().is_some() {
                 format!("oifname != \"lo\" tcp dport {TLS_PORT}")
             } else {
-                "oifname != \"lo\" udp dport 53".to_owned()
+                format!("oifname != \"lo\" udp dport {PORT}")
             },
             Some(&reload),
         ),
