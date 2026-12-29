@@ -606,14 +606,35 @@ struct Built {
     root: PathBuf,
 }
 
+/// Of what `atomos test` was asked, what its builds read: the vault named,
+/// where the builds read from and write to, and the asker of the project's
+/// passphrase -- nothing a test records into, so that its machines are
+/// built at once, each on a thread of its own.
+#[derive(Clone, Copy)]
+struct Building<'a> {
+    vault: Option<&'a Path>,
+    places: Where<'a>,
+    asking: &'a crate::vault::Asking,
+}
+
+impl<'a> Building<'a> {
+    fn of(asked: &Asked<'a>) -> Self {
+        Self {
+            vault: asked.vault,
+            places: asked.building,
+            asking: asked.asking,
+        }
+    }
+}
+
 /// `atomos test <configuration>`'s build (Q-185): the image it describes
 /// built as `atomos build` builds it -- its keys beside it, its route and
 /// summary -- into a directory of its own in the cache rather than beside
 /// it.
 fn built_for_a_test(
     place: &crate::reading::Place,
-    (asked, command): (&Asked<'_>, &crate::cache::Commanding),
-    output: &Output,
+    (asked, command): (Building<'_>, &crate::cache::Commanding),
+    (output, seat): (&Output, Option<&atomos_engine::actions::Seat<'_>>),
 ) -> Result<Built, Error> {
     let path = place.home();
     // Refused rather than ignored: the vault a configuration's image carries
@@ -627,8 +648,8 @@ fn built_for_a_test(
         );
     }
     let vault = crate::vault::beside(path);
-    let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
-    let root = place.root_in(asked.building.keys);
+    let keys = asked.places.keys.cloned().unwrap_or_else(|| place.keys());
+    let root = place.root_in(asked.places.keys);
     let run = workspace(command.root(), place.file())?;
     let named = run.join("image");
     let made = crate::build::build(
@@ -637,14 +658,14 @@ fn built_for_a_test(
             &Where {
                 output: Some(&named),
                 keys: Some(&keys),
-                ..asked.building
+                ..asked.places
             },
             command,
         ),
         Inputs::NOW,
         Wanted::ATest,
         (output, asked.asking),
-        Afterwards::Told,
+        (Afterwards::Told, seat),
     )?;
     Ok(Built {
         place: place.clone(),
@@ -779,7 +800,7 @@ fn built_then_tested(
     let places = std::slice::from_ref(place);
     let held = (places, asked.building.cache_size);
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
-        let built = built_for_a_test(place, (asked, command), output)?;
+        let built = built_for_a_test(place, (Building::of(asked), command), (output, None))?;
         let neighbours = built.sampled(Vec::new(), output)?;
         built.tested(&built.run, (&neighbours, None), asked, output)
     })
@@ -824,16 +845,23 @@ fn built_and_tested(
     (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
 ) -> Result<(), Error> {
-    let mut built = Vec::with_capacity(places.len());
+    let mut names = Vec::with_capacity(places.len());
     for place in places {
         let crate::reading::Place::Machine { name, .. } = place else {
             bail!("{} is no machine of a project", place.file().display());
         };
-        built.push((
-            name.as_str(),
-            built_for_a_test(place, (asked, command), output)?,
-        ));
+        names.push(name.as_str());
     }
+    // Every machine built first, at once; then each tested in turn.
+    let building = Building::of(asked);
+    let built = paired(
+        names,
+        crate::together::at_once(
+            places,
+            &|place, seat| built_for_a_test(place, (building, command), (output, Some(seat))),
+            output,
+        ),
+    )?;
     let mut failed = None;
     for (index, (name, machine)) in built.iter().enumerate() {
         if under_test.is_some_and(|only| only != *name) {
@@ -859,6 +887,13 @@ fn built_and_tested(
         building::passed(&done.run)?;
     }
     Ok(())
+}
+
+/// Each of `names` with what `made` made of its machine, in the project's
+/// order -- every machine built first, at once -- or what `made` failed
+/// with.
+fn paired<T>(names: Vec<&str>, made: Result<Vec<T>, Error>) -> Result<Vec<(&str, T)>, Error> {
+    Ok(names.into_iter().zip(made?).collect())
 }
 
 /// `atomos build --test`: the image a build just placed, tested, with every
@@ -1228,8 +1263,24 @@ mod tests {
     use atomos_image::uki::Section;
 
     use super::running::lines_of;
-    use super::{Declared, Report, a_configuration, prober_doubts_itself, testable};
+    use super::{Declared, Report, a_configuration, paired, prober_doubts_itself, testable};
     use crate::command_line::arguments::ReportFormat;
+
+    /// Verifies: REQ-BUILD-741. Technique: partition. Oracle: specification.
+    ///
+    /// What `atomos test` built of a project's machines at once, each by its
+    /// name in the project's order; a build that failed pairs nothing and is
+    /// what the command says.
+    #[test]
+    fn each_machine_built_at_once_is_paired_with_its_name_and_a_failed_build_with_none() {
+        assert_eq!(
+            paired(vec!["gw", "files"], Ok(vec![1, 2])).expect("built"),
+            [("gw", 1), ("files", 2)]
+        );
+        let failed = paired(vec!["gw"], Err::<Vec<u8>, _>(anyhow::anyhow!("gw failed")))
+            .expect_err("a build failed");
+        assert_eq!(failed.to_string(), "gw failed");
+    }
 
     /// An image that carries `networks` and `claims` and is wired by
     /// `wires`, and nothing else: a UKI of no bytes.

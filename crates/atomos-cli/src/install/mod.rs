@@ -177,7 +177,7 @@ pub(crate) fn image(
                 crate::program::Inputs::NOW,
                 Wanted::WhatShips,
                 (output, &vault::Asking::new(yes)),
-                build::Afterwards::Told,
+                (build::Afterwards::Told, None),
             )
         },
     )?;

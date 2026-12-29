@@ -23,7 +23,7 @@ use crate::command_line::arguments::{
 use crate::{
     admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
     key, lock, machine, module, publish, reading, recipes, register, restore, scan, ssh_hosts,
-    testing, validate, vault,
+    testing, together, validate, vault,
 };
 
 /// The command `cli` names, run, every word said through `output`: the
@@ -432,75 +432,115 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
     }
 }
 
-/// `atomos build`: the image -- and, for `--test`, its test (Q-185). Every
-/// warning of the build at the end of everything the command says, after the
-/// test, whether it passed or not.
-fn build_and_test(
-    place: &reading::Place,
+/// Every machine of `places` built as `atomos build` builds it, at once
+/// ([`together::at_once`]): what each build made, in the project's order.
+fn built_at_once(
+    places: &[reading::Place],
     (asked, command): (&Where<'_>, &cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted,
-    (recording, left_out): (
-        Option<&testing::record::Recording>,
-        &[crate::command_line::arguments::LeftOut],
-    ),
-    asking: &vault::Asking,
-    output: &Output,
+    (output, asking): (&Output, &vault::Asking),
+) -> Result<Vec<build::Made>, Error> {
+    together::at_once(
+        places,
+        &|place, seat| {
+            build::build(
+                place,
+                (asked, command),
+                inputs,
+                wanted,
+                (output, asking),
+                (build::Afterwards::Told, Some(seat)),
+            )
+        },
+        output,
+    )
+}
+
+/// What `atomos build` tests each machine it built by, for `--test`
+/// (Q-185): where it built, what it was asked for, the recording, what is
+/// left out, and how a passphrase is asked.
+struct Testing<'a> {
+    asked: &'a Where<'a>,
+    wanted: Wanted,
+    recording: Option<&'a testing::record::Recording>,
+    left_out: &'a [crate::command_line::arguments::LeftOut],
+    asking: &'a vault::Asking,
+    output: &'a Output,
+}
+
+/// What `made` made of each of `places`, in the project's order -- every
+/// machine built first, at once -- each handed to `tested` in turn: the
+/// first failure, or what `made` failed with.
+fn each_tested<T>(
+    places: &[reading::Place],
+    made: Result<Vec<T>, Error>,
+    mut tested: impl FnMut(&reading::Place, &T) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let made = build::build(
-        place,
-        (asked, command),
-        inputs,
-        wanted,
-        (output, asking),
-        build::Afterwards::Told,
-    )?;
-    // The keys directory the build kept its material in, beside the
-    // configuration where nothing names another: the instance's root there is
-    // what the test asks the sites of the internal CA's by (Q-198).
-    let keys = asked.keys.cloned().unwrap_or_else(|| place.keys());
-    let root = place.root_in(asked.keys);
-    // The vault the build carried: beside the configuration, or the
-    // machine's own of a project, opened by the passphrase the build had.
-    let beside = vault::beside(place.home());
-    let (carried, opened) = match &made.vault {
-        Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
-        None => (beside.as_path(), None),
-    };
-    let tested = match wanted {
-        Wanted::ATest => testing::after_a_build(
-            &made.uki,
-            (place.file(), place.home()),
-            &testing::Asked {
-                memory: None,
-                recording,
-                declared: testing::Declared::at(place),
-                vault: Some(carried),
-                opened,
-                root: Some(&root),
-                asking,
-                breaking: !left_out.contains(&crate::command_line::arguments::LeftOut::Breaking),
-                left_out,
-                unbroken: &[],
-                // `build --test` borrows no device: its devices are the
-                // build's own and the test's.
-                borrowed: &[],
-                building: Where {
-                    keys: Some(&keys),
-                    ..*asked
-                },
-                neighbours: &[],
-                found: testing::Found::default(),
-                sources: Some(&made.sources),
-                coverage: false,
-                measured: None,
-            },
+    (places.iter().zip(&made?)).try_for_each(|(place, made)| tested(place, made))
+}
+
+impl Testing<'_> {
+    /// `atomos build`: for `--test`, the test of the image `made` of
+    /// `place` (Q-185). Every warning of the build at the end of everything
+    /// the command says, after the test, whether it passed or not.
+    fn tested(&self, place: &reading::Place, made: &build::Made) -> Result<(), Error> {
+        let Self {
+            asked,
+            wanted,
+            recording,
+            left_out,
+            asking,
             output,
-        ),
-        Wanted::WhatShips => Ok(()),
-    };
-    reading::warned(output, &made.warnings);
-    tested
+        } = *self;
+        // The keys directory the build kept its material in, beside the
+        // configuration where nothing names another: the instance's root there is
+        // what the test asks the sites of the internal CA's by (Q-198).
+        let keys = asked.keys.cloned().unwrap_or_else(|| place.keys());
+        let root = place.root_in(asked.keys);
+        // The vault the build carried: beside the configuration, or the
+        // machine's own of a project, opened by the passphrase the build had.
+        let beside = vault::beside(place.home());
+        let (carried, opened) = match &made.vault {
+            Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
+            None => (beside.as_path(), None),
+        };
+        let tested = match wanted {
+            Wanted::ATest => testing::after_a_build(
+                &made.uki,
+                (place.file(), place.home()),
+                &testing::Asked {
+                    memory: None,
+                    recording,
+                    declared: testing::Declared::at(place),
+                    vault: Some(carried),
+                    opened,
+                    root: Some(&root),
+                    asking,
+                    breaking: !left_out
+                        .contains(&crate::command_line::arguments::LeftOut::Breaking),
+                    left_out,
+                    unbroken: &[],
+                    // `build --test` borrows no device: its devices are the
+                    // build's own and the test's.
+                    borrowed: &[],
+                    building: Where {
+                        keys: Some(&keys),
+                        ..*asked
+                    },
+                    neighbours: &[],
+                    found: testing::Found::default(),
+                    sources: Some(&made.sources),
+                    coverage: false,
+                    measured: None,
+                },
+                output,
+            ),
+            Wanted::WhatShips => Ok(()),
+        };
+        reading::warned(output, &made.warnings);
+        tested
+    }
 }
 
 /// `atomos test <file>`: an image, or a configuration whose image is built
@@ -799,9 +839,9 @@ fn recipes_built(
     built
 }
 
-/// `atomos build`: every machine `asked` names built, one after the other,
-/// and each tested where it asks for that -- with the reminders reading the
-/// configuration gave said either way.
+/// `atomos build`: every machine `asked` names built, at once
+/// ([`built_at_once`]), and then each tested in turn where it asks for that
+/// -- with the reminders reading the configuration gave said either way.
 fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
     let Command::Build {
         config,
@@ -861,35 +901,44 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         (&places, *cache_size),
         Some(output),
         |command| {
-            places.iter().try_for_each(|place| {
-                build_and_test(
-                    place,
-                    (
-                        &Where {
-                            output: named.as_ref(),
-                            programs: crate::shipped::Directory::of(programs),
-                            cache: cache.as_ref(),
-                            cache_size: *cache_size,
-                            keys: keys.as_ref(),
-                            settings: settings.as_ref(),
-                        },
-                        command,
-                    ),
-                    Inputs {
-                        fresh: *fresh,
-                        record,
-                        lock: lock::Taken::of(*locked),
-                    },
-                    if *for_a_test {
-                        Wanted::ATest
-                    } else {
-                        Wanted::WhatShips
-                    },
-                    (recording.as_ref(), leave_out),
-                    &asking,
-                    output,
-                )
-            })
+            let asked = Where {
+                output: named.as_ref(),
+                programs: crate::shipped::Directory::of(programs),
+                cache: cache.as_ref(),
+                cache_size: *cache_size,
+                keys: keys.as_ref(),
+                settings: settings.as_ref(),
+            };
+            let wanted = if *for_a_test {
+                Wanted::ATest
+            } else {
+                Wanted::WhatShips
+            };
+            let inputs = Inputs {
+                fresh: *fresh,
+                record,
+                lock: lock::Taken::of(*locked),
+            };
+            let testing = Testing {
+                asked: &asked,
+                wanted,
+                recording: recording.as_ref(),
+                left_out: leave_out,
+                asking: &asking,
+                output,
+            };
+            // Every machine built first, at once; then each tested in turn.
+            each_tested(
+                &places,
+                built_at_once(
+                    &places,
+                    (&asked, command),
+                    inputs,
+                    wanted,
+                    (output, &asking),
+                ),
+                |place, made| testing.tested(place, made),
+            )
         },
     );
     let built = testing::recorded(recording.as_ref(), (built, &places));
@@ -969,8 +1018,85 @@ mod tests {
 
     use atomos_directories::{Base, Directories, Variable};
 
-    use super::{built, cache_root, cache_under, said_refused};
+    use super::{built, cache_root, cache_under, each_tested, said_refused};
     use crate::command_line::arguments::a_cache_size;
+
+    /// Verifies: REQ-BUILD-741. Technique: partition. Oracle: specification.
+    ///
+    /// The machines `atomos build` built at once, each tested in turn in the
+    /// project's order; the first test that fails stops the rest; a build
+    /// that failed tests nothing and is what the command says.
+    #[test]
+    fn each_machine_built_at_once_is_tested_in_its_order_and_a_failed_build_tests_none() {
+        let places: Vec<crate::reading::Place> = ["a", "b", "c"]
+            .iter()
+            .map(|name| crate::reading::Place::File(std::path::PathBuf::from(name)))
+            .collect();
+        let mut tested = Vec::new();
+        each_tested(&places, Ok(vec![1, 2, 3]), |place, made| {
+            tested.push((place.file().display().to_string(), *made));
+            Ok(())
+        })
+        .expect("every test passed");
+        assert_eq!(
+            tested,
+            [
+                ("a".to_owned(), 1),
+                ("b".to_owned(), 2),
+                ("c".to_owned(), 3)
+            ]
+        );
+        let mut asked = 0;
+        let failed = each_tested(&places, Ok(vec![1, 2, 3]), |_, made| {
+            asked += 1;
+            anyhow::ensure!(*made != 2, "the second failed");
+            Ok(())
+        })
+        .expect_err("a test failed");
+        assert_eq!(
+            (failed.to_string(), asked),
+            ("the second failed".to_owned(), 2)
+        );
+        let unbuilt = each_tested(
+            &places,
+            Err::<Vec<u8>, _>(anyhow::anyhow!("a build failed")),
+            |_, _| panic!("nothing built is tested"),
+        )
+        .expect_err("the build's failure");
+        assert_eq!(unbuilt.to_string(), "a build failed");
+    }
+
+    /// Verifies: REQ-BUILD-741. Technique: partition. Oracle: specification.
+    ///
+    /// A machine built for what ships, not for a test: its test is nothing
+    /// but the build's warnings said, and passes.
+    #[test]
+    fn a_machine_built_for_what_ships_is_tested_by_nothing_but_its_warnings() {
+        let asked = super::Where::default();
+        let asking = crate::vault::Asking::new(true);
+        let output = atomos_output::Output::new(false);
+        let testing = super::Testing {
+            asked: &asked,
+            wanted: super::Wanted::WhatShips,
+            recording: None,
+            left_out: &[],
+            asking: &asking,
+            output: &output,
+        };
+        let made = crate::build::Made {
+            measured: crate::testing::measuring::Measured::default(),
+            uki: std::path::PathBuf::from("gw.efi"),
+            warnings: Vec::new(),
+            vault: None,
+            class: None,
+            lock: None,
+            record: std::path::PathBuf::from("gw.manifest.json"),
+            cached: std::collections::BTreeSet::new(),
+            sources: Vec::new(),
+        };
+        let place = crate::reading::Place::File(std::path::PathBuf::from("gw.atomos.yaml"));
+        testing.tested(&place, &made).expect("nothing to test");
+    }
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
     /// ends the program before its words are read, and anything else lets

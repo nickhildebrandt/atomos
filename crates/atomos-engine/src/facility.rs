@@ -58,8 +58,9 @@ const LARGEST_CHECKSUMS: u64 = 64 << 10;
 /// What a build gives a recipe besides the indexes it verified.
 pub struct Recipes<'a> {
     /// Every recipe asked for so far, in the order it was asked: noted by
-    /// [`Recipes::made`], read by [`Recipes::asked`].
-    pub asked: std::sync::Mutex<Vec<Asked>>,
+    /// [`Recipes::made`], read by [`Recipes::asked`] -- one list for the
+    /// build, whichever cache a step's own [`Recipes::noting_in`] keeps in.
+    pub asked: std::sync::Arc<std::sync::Mutex<Vec<Asked>>>,
     /// The store results and sources are kept in.
     pub cache: &'a Cache,
     /// The operator's Secure Boot db key, which every build has (Q-405).
@@ -91,11 +92,28 @@ impl<'a> Recipes<'a> {
         (download, files): (&'a Download<'a>, &'a dyn crate::pool::Fetcher),
     ) -> Self {
         Self {
-            asked: std::sync::Mutex::new(Vec::new()),
+            asked: std::sync::Arc::default(),
             cache,
             signer,
             download,
             files,
+        }
+    }
+
+    /// The same, keeping in `cache` and noting through it: a step's own,
+    /// whose stores note into the step's scope ([`Cache::noting_through`]).
+    /// What it is asked for joins the build's one list.
+    #[must_use]
+    pub fn noting_in<'b>(&self, cache: &'b Cache) -> Recipes<'b>
+    where
+        'a: 'b,
+    {
+        Recipes {
+            asked: std::sync::Arc::clone(&self.asked),
+            cache,
+            signer: self.signer,
+            download: self.download,
+            files: self.files,
         }
     }
 

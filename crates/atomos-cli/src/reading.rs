@@ -1766,8 +1766,8 @@ thread_local! {
 
 /// What this thread's reads found beside the files they read
 /// ([`finished_beside`]), to be said once among the reading's reminders
-/// ([`recovery_warnings`]): a command reads its configuration on one
-/// thread.
+/// ([`recovery_warnings`]): what a thread a command started for a machine
+/// found is handed to the command's ([`Reads`]).
 #[derive(Default)]
 struct Noted {
     /// The files writes cut short by a crash were finished with.
@@ -1780,6 +1780,38 @@ struct Noted {
 thread_local! {
     /// What this thread's reads found ([`Noted`]).
     static NOTED: std::cell::RefCell<Noted> = std::cell::RefCell::new(Noted::default());
+}
+
+/// What one thread's reads kept -- the texts read ([`as_read`]) and what
+/// was found beside them ([`finished_beside`]) -- taken from the thread
+/// that read them, to be handed to the thread that started it: a project's
+/// machines are read and built on threads of their own
+/// ([`crate::together`]), and their refusals are shown and their reminders
+/// said on the command's.
+#[derive(Default)]
+pub(crate) struct Reads {
+    read: std::collections::BTreeMap<String, String>,
+    noted: Noted,
+}
+
+impl Reads {
+    /// Everything this thread's reads kept, taken from it.
+    pub(crate) fn taken() -> Self {
+        Self {
+            read: READ.with_borrow_mut(std::mem::take),
+            noted: NOTED.with_borrow_mut(std::mem::take),
+        }
+    }
+
+    /// Handed to this thread: kept as if it had read them itself, a text it
+    /// read of the same file replaced by this, the later read.
+    pub(crate) fn handed_in(self) {
+        READ.with_borrow_mut(|read| read.extend(self.read));
+        NOTED.with_borrow_mut(|noted| {
+            noted.finished.extend(self.noted.finished);
+            noted.foreign.extend(self.noted.foreign);
+        });
+    }
 }
 
 /// Every write of several files that a crash cut short beside `path`
@@ -1963,9 +1995,41 @@ mod tests {
     use atomos_config::warnings::{self, Said, Warning};
 
     use super::{
-        Absent, Place, READ, Reading, assembled, backing_up, checked, hand_written, linking,
+        Absent, Place, READ, Reading, Reads, assembled, backing_up, checked, hand_written, linking,
         named_by_its_file, places, project_cache, project_read, restoring, warned,
     };
+
+    /// Verifies: REQ-BUILD-741. Technique: scenario. Oracle: specification.
+    ///
+    /// A machine's file read on a thread of its own, as a project's machines
+    /// are built at once: once handed in, the command's thread shows a
+    /// refusal of it from the text that thread read, and that thread keeps
+    /// nothing of it.
+    #[test]
+    fn what_a_machine_s_thread_read_is_handed_to_the_command_s() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-reading-handed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let machine = at.path().join("gw.atomos.yaml");
+        std::fs::write(&machine, "hostname: gw\n").expect("written");
+        let display = machine.display().to_string();
+        let shown = || READ.with_borrow(|read| read.get(&display).cloned());
+        let reads = std::thread::scope(|threads| {
+            threads
+                .spawn(|| {
+                    hand_written(&machine).expect("read");
+                    let reads = Reads::taken();
+                    assert_eq!(shown(), None, "taken from the thread that read it");
+                    reads
+                })
+                .join()
+                .expect("read without a panic")
+        });
+        assert_eq!(shown(), None, "read on another thread");
+        reads.handed_in();
+        assert_eq!(shown().as_deref(), Some("hostname: gw\n"));
+    }
 
     /// Verifies: REQ-BUILD-16. Technique: partition -- a machine of a
     /// project, a file of its own. Oracle: the machine's entry.

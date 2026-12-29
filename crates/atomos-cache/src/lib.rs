@@ -200,6 +200,18 @@ impl Store {
         })
     }
 
+    /// The same store, noting through `usage` what it serves and keeps
+    /// from now on, as the same place: a [`usage::Scope`]'s handle, given
+    /// to the work that scope is the scope of. A store that notes nothing
+    /// notes nothing through it either.
+    #[must_use]
+    pub fn noting_through(&self, usage: &Usage) -> Self {
+        Self {
+            root: self.root.clone(),
+            noting: (self.noting.as_ref()).map(|(_, place)| (usage.clone(), place.clone())),
+        }
+    }
+
     /// Where the cache is, for a message that has to say.
     #[must_use]
     pub fn path(&self) -> &Path {
