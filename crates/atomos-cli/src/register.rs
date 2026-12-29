@@ -104,22 +104,34 @@ pub(crate) const SEED: &str = "register_checkpoint";
 /// first write cut short is finished from it, never taken for a loss.
 pub(crate) const BEGUN: &str = "register_checkpoint_begun";
 
-/// Every entry of the project's vault the register keeps for itself: the
-/// seed of its checkpoint key and the seed of one being begun. The one list
-/// of them, which the vault's commands refuse to delete, rename or
-/// overwrite by ([`untouched`]): a vault without them reads the register as
-/// never begun (D-20261225-0413-3). The register of the entries atomos
-/// itself keeps takes it over (block keykinds).
-pub(crate) const ENTRIES: &[&str] = &[SEED, BEGUN];
+/// Every entry of the project's vault the register keeps for itself -- the
+/// seed of its checkpoint key and the seed of one being begun -- and the
+/// project ledger beside it: the seed of the ledger's checkpoint key and the
+/// highest checkpoint of it kept (the coordinator's ruling of 2026-12-29 on
+/// decision 0349). The one list of them, which the vault's commands refuse
+/// to delete, rename or overwrite by ([`untouched`]): a vault without them
+/// reads the register or the ledger as never begun (D-20261225-0413-3). The
+/// register of the entries atomos itself keeps takes it over (block
+/// keykinds).
+pub(crate) const ENTRIES: &[&str] = &[SEED, BEGUN, crate::ledger::SEED, crate::ledger::HELD];
 
-/// Refused where `entry` is one the register keeps in the project's vault
-/// ([`ENTRIES`]), before anything is asked: what the vault's commands that
-/// delete, rename or overwrite an entry hold each name they change to.
+/// Refused where `entry` is one the register or the ledger keeps in the
+/// project's vault ([`ENTRIES`]), before anything is asked: what the
+/// vault's commands that delete, rename or overwrite an entry hold each
+/// name they change to.
 ///
 /// # Errors
 ///
 /// An entry of [`ENTRIES`].
 pub(crate) fn untouched(entry: &str) -> Result<(), Error> {
+    anyhow::ensure!(
+        !ENTRIES.contains(&entry) || entry == SEED || entry == BEGUN,
+        "{entry:?}: atomos keeps this entry for the project ledger; deleting it would make the \
+         ledger read as never begun, and renaming or overwriting it would take from the ledger \
+         the trust its replica is held to (the coordinator's ruling of 2026-12-29 on decision \
+         0349). No command ends or resets a ledger: a ledger begun again, or held to another \
+         key, would let a replica rewritten or put back pass. Nothing was written"
+    );
     anyhow::ensure!(
         !ENTRIES.contains(&entry),
         "{entry:?}: atomos keeps this entry for the project's register; deleting it would make \
@@ -278,24 +290,45 @@ enum Seeded {
     Kept,
 }
 
-/// What the vault beside the project's file `project` says of its
-/// register, read from the names of its entries, which a vault keeps in
-/// the clear -- so that a push, which opens no vault, reads it too.
-/// [`SEED`] wins over [`BEGUN`]: once a register was begun, it was.
+/// Whether the vault beside the project's file `project` keeps the entry
+/// `name`, read from the names of its entries, which a vault keeps in the
+/// clear -- so that a push, which opens no vault, reads it too: none where
+/// no vault is there.
 ///
 /// # Errors
 ///
 /// A vault whose presence cannot be told, or that is there and does not
-/// read: never taken for one that keeps no seed.
-fn seeded(project: &Path) -> Result<Seeded, Error> {
+/// read: never taken for one that keeps no such entry.
+pub(crate) fn vault_holds(project: &Path, name: &str) -> Result<bool, Error> {
+    Ok(vault_names(project)?.iter().any(|held| held == name))
+}
+
+/// The names of the entries of the vault beside the project's file
+/// `project`: none where no vault is there.
+///
+/// # Errors
+///
+/// As [`vault_holds`].
+fn vault_names(project: &Path) -> Result<Vec<String>, Error> {
     let path = vault::beside(project);
     if !path
         .try_exists()
         .with_context(|| format!("looking for {}, the project's vault", path.display()))?
     {
-        return Ok(Seeded::Unbegun);
+        return Ok(Vec::new());
     }
-    let names = vault::names(&path)?;
+    vault::names(&path)
+}
+
+/// What the vault beside the project's file `project` says of its
+/// register, read from the names of its entries ([`vault_names`]).
+/// [`SEED`] wins over [`BEGUN`]: once a register was begun, it was.
+///
+/// # Errors
+///
+/// As [`vault_holds`].
+fn seeded(project: &Path) -> Result<Seeded, Error> {
+    let names = vault_names(project)?;
     let holds = |name: &str| names.iter().any(|held| held == name);
     Ok(if holds(SEED) {
         Seeded::Kept
@@ -426,12 +459,13 @@ impl Missing {
     }
 }
 
-/// The seed the project's vault `opened`, at `path`, keeps as `name`.
+/// The seed the project's vault `opened`, at `path`, keeps as `name`: of
+/// the register's checkpoint key, or of the ledger's.
 ///
 /// # Errors
 ///
 /// An entry that does not open, or is no seed.
-fn seed_of(
+pub(crate) fn seed_of(
     opened: &atomos_vault::project::Vault,
     name: &str,
     path: &Path,
@@ -439,8 +473,7 @@ fn seed_of(
     let held = opened.get(name)?;
     anyhow::ensure!(
         held.expose_secret().len() == KEY,
-        "{name} in {} is no seed of {KEY} bytes, and the register's checkpoint key is made from \
-         one",
+        "{name} in {} is no seed of {KEY} bytes, and a checkpoint key is made from one",
         path.display()
     );
     Ok(atomos_secret::Key::init_with_mut(|seed| {
@@ -1857,5 +1890,32 @@ mod tests {
             std::fs::remove_file(&place).expect("taken away");
         }
         super::pushable(&file, "gw", &Output::new(false)).expect("no register: pushed");
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: partition. Oracle: the
+    /// coordinator's ruling of 2026-12-29 on decision 0349 -- the ledger's
+    /// entries go into the same protected list as the register's.
+    ///
+    /// The vault's commands refuse to change the ledger's seed and its
+    /// highest checkpoint held as they refuse the register's seeds, each
+    /// said as its own; any other entry is anyone's.
+    #[test]
+    fn the_ledger_s_entries_in_the_vault_are_kept_as_the_register_s() {
+        for (entry, said) in [
+            (crate::ledger::SEED, "for the project ledger"),
+            (crate::ledger::HELD, "for the project ledger"),
+            (SEED, "for the project's register"),
+            (BEGUN, "for the project's register"),
+        ] {
+            assert!(super::ENTRIES.contains(&entry), "{entry}");
+            let refused = super::untouched(entry).expect_err("kept");
+            let text = atomos_error::said(refused.as_ref());
+            assert!(
+                text.starts_with(&format!("{entry:?}: atomos keeps this entry {said}")),
+                "{text}"
+            );
+            assert!(text.ends_with("Nothing was written"), "{text}");
+        }
+        super::untouched("wlan-office").expect("anyone's");
     }
 }

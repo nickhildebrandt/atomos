@@ -818,12 +818,14 @@ pub enum Journals {
     ///
     /// The project ledger is verified whole: every entry where it stands,
     /// against the admission register beside the project's file, and the
-    /// replica against the checkpoint it verified last. A machine's
-    /// journal, asked only where one machine is named, nothing
+    /// replica against the trust the project's vault keeps of it -- the key
+    /// that signs its checkpoints and the highest checkpoint held -- the
+    /// vault opened with your administrator key where a ledger was begun.
+    /// A machine's journal, asked only where one machine is named, nothing
     /// can tell yet: journald seals nothing, and atomos's own sealer is not
     /// built (roadmap M4.123), so this says so of it. Exits with 0 where
     /// everything verified holds; with 3 where something has no verdict --
-    /// a journal, a project that keeps no ledger yet, or a register here
+    /// a journal, a project that never began a ledger, or a register here
     /// that lags behind the ledger (decisions 0075, 0379); and with 4 where
     /// the ledger does not hold, the highest winning.
     Verify(JournalVerifyArguments),
@@ -1596,8 +1598,10 @@ pub enum Ledgers {
     /// its actor, who alone signed it.
     ///
     /// The ledger is the project's replica, `atomos.project.store/` beside
-    /// its file. Every entry is verified where it stands before anything is
-    /// said: a ledger put back under the checkpoint verified last, a fork
+    /// its file, held to the trust the project's vault keeps of it: the
+    /// vault is opened with your administrator key. Every entry is verified
+    /// where it stands before anything is said: a replica another key
+    /// signed, a ledger put back under the highest checkpoint held, a fork
     /// of it, or an entry that does not hold is said as the refusal it is.
     /// Where the register here lags behind the ledger, the entries before
     /// the first that names a head it does not hold yet are listed, and

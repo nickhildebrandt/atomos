@@ -10,20 +10,38 @@ mod common;
 use std::fs;
 use std::path::Path;
 
+use atomos_ledger::key::{Composite, Verifier};
 use atomos_ledger::log::{Log, Reader};
 use atomos_ledger::proof;
 use atomos_ledger::store::Directory;
-use atomos_project_ledger::entry::Body;
+use atomos_project_ledger::entry::{Body, Seen};
 use atomos_project_ledger::kind::Kind;
-use atomos_project_ledger::replica::{Behind, ENDING, Error, Replica, Writer};
+use atomos_project_ledger::replica::{Behind, ENDING, Error, Replica, Trust, Writer, origin};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_vault::administrator::PrivateKey;
 
 use common::{ORIGIN, Office, TODAY, entry_on, fields, signed, signer_of};
 
+/// The trust the project's vault keeps of a ledger signed by the key
+/// `signer_of(1)`, the highest checkpoint its writer kept `held`: the
+/// origin, keys and checkpoint no replica's directory says.
+fn trust(held: &str) -> Trust {
+    Trust {
+        origin: ORIGIN.to_owned(),
+        keys: vec![Verifier::of(&signer_of(1)).expect("a key")],
+        held: held.to_owned(),
+    }
+}
+
+/// The trust of `writer`'s ledger, its head the highest checkpoint kept, as
+/// its caller keeps it in the project's vault after every append.
+fn kept(writer: &Writer<Composite>) -> Trust {
+    trust(writer.note())
+}
+
 /// A replica in `root` begun by Anna, the lone administrator of the
 /// register `office`, with an incident she opened: the writer and her key.
-fn begun(root: &Path, office: &Office) -> (Writer<atomos_ledger::key::Composite>, PrivateKey) {
+fn begun(root: &Path, office: &Office) -> (Writer<Composite>, PrivateKey) {
     let mut writer = Writer::create(root, ORIGIN, signer_of(1), office.read()).expect("made");
     let anna = office.anna.clone();
     let entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentOpen));
@@ -35,7 +53,7 @@ fn begun(root: &Path, office: &Office) -> (Writer<atomos_ledger::key::Composite>
 
 /// An incident's event recorded by `owner` at the writer's head, saying
 /// `what`.
-fn recorded(writer: &mut Writer<atomos_ledger::key::Composite>, owner: &PrivateKey, what: &str) {
+fn recorded(writer: &mut Writer<Composite>, owner: &PrivateKey, what: &str) {
     let body = Body::Fields {
         kind: Kind::IncidentRecord,
         fields: vec![atomos_statement::Field::new("event", what).expect("a field")],
@@ -67,6 +85,27 @@ fn a_replica_lies_beside_the_project_s_file_and_never_in_its_cache() {
 }
 
 #[test]
+fn a_ledger_s_origin_is_its_project_s_as_the_register_s_is() {
+    // Technique: known answer; oracle: the register's origin,
+    // `atomos-register/<project>`, and the ledger's beside it.
+    assert_eq!(origin("office"), ORIGIN);
+    assert_eq!(
+        atomos_register::checkpoint::origin("office"),
+        "atomos-register/office"
+    );
+}
+
+/// A reader of the log in `root`, held to the key `signer_of(1)`.
+fn reader(root: &Path) -> Reader<Directory> {
+    Reader::open(
+        Directory::read_only(&root.join("ledger")).expect("a store"),
+        ORIGIN,
+        &[Verifier::of(&signer_of(1)).expect("a key")],
+    )
+    .expect("a reader")
+}
+
+#[test]
 fn what_a_writer_appends_a_reader_opens_verified_whole() {
     // Technique: state transition through make, append, reopen; oracle:
     // §6.3 -- every replica verifies every entry it receives.
@@ -74,14 +113,15 @@ fn what_a_writer_appends_a_reader_opens_verified_whole() {
     let office = Office::founded("2026-12-20");
     let (mut writer, first) = begun(root.path(), &office);
     recorded(&mut writer, &first, "opened");
+    let held = kept(&writer);
     drop(writer);
-    let replica = Replica::open(root.path(), office.read()).expect("it opens");
+    let replica = Replica::open(root.path(), &held, office.read()).expect("it opens");
     assert_eq!(replica.entries().len(), 2);
     assert_eq!(replica.checkpoint().size, 2);
     assert_eq!(replica.checkpoint().root, replica.state().root());
     assert_eq!(replica.entries()[1].entry.kind(), Kind::IncidentRecord);
-    let mut writer =
-        Writer::open(root.path(), signer_of(1), office.read()).expect("its writer opens it again");
+    let mut writer = Writer::open(root.path(), signer_of(1), &held, office.read())
+        .expect("its writer opens it again");
     assert_eq!(writer.state().position(), 2);
     recorded(&mut writer, &first, "assessed");
     // An entry that does not hold is refused, and nothing is written.
@@ -95,7 +135,7 @@ fn what_a_writer_appends_a_reader_opens_verified_whole() {
         atomos_error::said(&error)
     );
     assert_eq!(
-        Replica::open(root.path(), office.read())
+        Replica::open(root.path(), &kept(&writer), office.read())
             .expect("it opens")
             .entries()
             .len(),
@@ -108,6 +148,89 @@ fn what_a_writer_appends_a_reader_opens_verified_whole() {
         "{}",
         atomos_error::said(&error)
     );
+}
+
+#[test]
+fn a_rewritten_directory_with_its_own_key_is_refused_saying_what_differs() {
+    // Breaker of the security finding 1 of 2026-12-29: a replica's trust
+    // read from its own directory let whoever rewrote the directory
+    // replace the trust and roll the history back. Technique: error
+    // guessing (the directory rewritten with a ledger of another key, of
+    // another origin, and with the right key's older copy); oracle: the
+    // coordinator's ruling of 2026-12-29 on decision 0349 -- the trust is
+    // the project's vault's alone, a replica that does not match it is
+    // refused with what differs, and one under the highest checkpoint held
+    // is put back.
+    let root = tempfile::tempdir().expect("a directory");
+    let earlier = tempfile::tempdir().expect("a directory");
+    let office = Office::founded("2026-12-20");
+    let (mut writer, first) = begun(root.path(), &office);
+    copied(root.path(), earlier.path());
+    recorded(&mut writer, &first, "opened");
+    recorded(&mut writer, &first, "contained");
+    let held = kept(&writer);
+    drop(writer);
+    // Rewritten by whoever holds another key: an empty ledger of its own.
+    fs::remove_dir_all(root.path().join("ledger")).expect("rewritten");
+    drop(Writer::create(root.path(), ORIGIN, signer_of(2), office.read()).expect("their own"));
+    let ours = Verifier::of(&signer_of(1)).expect("a key");
+    let theirs = Verifier::of(&signer_of(2)).expect("a key");
+    for error in [
+        Replica::open(root.path(), &held, office.read()).expect_err("another key"),
+        Writer::open(root.path(), signer_of(1), &held, office.read()).expect_err("another key"),
+    ] {
+        let said = atomos_error::said(&error);
+        assert!(matches!(error, Error::Untrusted(_)), "{said}");
+        assert!(
+            said.contains(&format!(
+                "holds a head signed by {ORIGIN}+{:08x}, and the project's vault trusts the log \
+                 {ORIGIN} signed by {ORIGIN}+{:08x}",
+                theirs.id(),
+                ours.id()
+            )),
+            "{said}"
+        );
+        assert!(
+            said.ends_with("no key the reader trusts signed the checkpoint"),
+            "{said}"
+        );
+    }
+    // Rewritten as another log's, by the right key: its origin differs.
+    fs::remove_dir_all(root.path().join("ledger")).expect("rewritten");
+    drop(
+        Writer::create(
+            root.path(),
+            "atomos-project/other",
+            Composite::new(
+                "atomos-project/other",
+                &atomos_secret::Key::new(Box::new([1; 32])),
+            )
+            .expect("a key"),
+            office.read(),
+        )
+        .expect("another log"),
+    );
+    let error = Replica::open(root.path(), &held, office.read()).expect_err("another log");
+    assert!(
+        atomos_error::said(&error).contains("signed by atomos-project/other+"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // The right key's own older copy put back: under the highest
+    // checkpoint the vault holds.
+    let error = Replica::open(earlier.path(), &held, office.read()).expect_err("put back");
+    assert!(
+        matches!(error, Error::Rollback { kept: 3, found: 1 }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // Its directory says nothing of what it is trusted by: the log alone.
+    let mut names: Vec<_> = fs::read_dir(earlier.path())
+        .expect("listed")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["ledger"]);
 }
 
 #[test]
@@ -124,27 +247,19 @@ fn rollback_refused_a_ledger_shorter_than_the_one_verified() {
     copied(root.path(), earlier.path());
     recorded(&mut writer, &first, "opened");
     recorded(&mut writer, &first, "contained");
-    // The ledger put back under the checkpoint verified since.
-    fs::copy(
-        root.path().join("ledger.verified"),
-        earlier.path().join("ledger.verified"),
-    )
-    .expect("copied");
-    let error = Replica::open(earlier.path(), office.read()).expect_err("put back");
+    let held = kept(&writer);
+    // The ledger put back under the checkpoint held since.
+    let error = Replica::open(earlier.path(), &held, office.read()).expect_err("put back");
     assert!(
         matches!(error, Error::Rollback { kept: 3, found: 1 }),
         "{}",
         atomos_error::said(&error)
     );
     // And shown the shorter ledger, the longer replica refuses it.
-    let replica = Replica::open(root.path(), office.read()).expect("it opens");
-    let shorter = Reader::open(
-        Directory::read_only(&earlier.path().join("ledger")).expect("a store"),
-        ORIGIN,
-        &[atomos_ledger::key::Verifier::of(&signer_of(1)).expect("a key")],
-    )
-    .expect("a reader");
-    let error = replica.received(&shorter).expect_err("shorter");
+    let replica = Replica::open(root.path(), &held, office.read()).expect("it opens");
+    let error = replica
+        .received(&reader(earlier.path()))
+        .expect_err("shorter");
     assert!(
         matches!(error, Error::Rollback { .. }),
         "{}",
@@ -162,36 +277,28 @@ fn fork_detected_two_appends_after_one_checkpoint() {
     let other = tempfile::tempdir().expect("a directory");
     let office = Office::founded("2026-12-20");
     let (writer, first) = begun(one.path(), &office);
+    let held = kept(&writer);
     drop(writer);
     copied(one.path(), other.path());
-    let mut writer = Writer::open(one.path(), signer_of(1), office.read()).expect("opens");
+    let mut writer = Writer::open(one.path(), signer_of(1), &held, office.read()).expect("opens");
     recorded(&mut writer, &first, "one side");
+    let ones = kept(&writer);
     drop(writer);
-    let mut forked = Writer::open(other.path(), signer_of(1), office.read()).expect("opens");
+    let mut forked = Writer::open(other.path(), signer_of(1), &held, office.read()).expect("opens");
     recorded(&mut forked, &first, "the other side");
     recorded(&mut forked, &first, "and on");
+    let others = kept(&forked);
     drop(forked);
-    let replica = Replica::open(one.path(), office.read()).expect("it opens");
-    let remote = Reader::open(
-        Directory::read_only(&other.path().join("ledger")).expect("a store"),
-        ORIGIN,
-        &[atomos_ledger::key::Verifier::of(&signer_of(1)).expect("a key")],
-    )
-    .expect("a reader");
-    let error = replica.received(&remote).expect_err("a fork");
+    let replica = Replica::open(one.path(), &ones, office.read()).expect("it opens");
+    let error = replica.received(&reader(other.path())).expect_err("a fork");
     assert!(
         matches!(error, Error::Fork { kept: 2 }),
         "{}",
         atomos_error::said(&error)
     );
-    // The fork's checkpoint kept over the other side's ledger of the same
-    // size is refused too.
-    fs::copy(
-        other.path().join("ledger.verified"),
-        one.path().join("ledger.verified"),
-    )
-    .expect("copied");
-    let error = Replica::open(one.path(), office.read()).expect_err("not this ledger's tree");
+    // The fork's checkpoint held over the other side's ledger is refused
+    // too.
+    let error = Replica::open(one.path(), &others, office.read()).expect_err("not this ledger's");
     assert!(
         matches!(error, Error::Rollback { .. } | Error::Fork { .. }),
         "{}",
@@ -208,20 +315,13 @@ fn a_ledger_that_extends_the_replica_s_is_received_entry_by_entry() {
     let other = tempfile::tempdir().expect("a directory");
     let office = Office::founded("2026-12-20");
     let (writer, first) = begun(one.path(), &office);
+    let held = kept(&writer);
     drop(writer);
     copied(one.path(), other.path());
-    let mut ahead = Writer::open(other.path(), signer_of(1), office.read()).expect("opens");
+    let mut ahead = Writer::open(other.path(), signer_of(1), &held, office.read()).expect("opens");
     recorded(&mut ahead, &first, "opened");
     drop(ahead);
-    let replica = Replica::open(one.path(), office.read()).expect("it opens");
-    let reader = |path: &Path| {
-        Reader::open(
-            Directory::read_only(&path.join("ledger")).expect("a store"),
-            ORIGIN,
-            &[atomos_ledger::key::Verifier::of(&signer_of(1)).expect("a key")],
-        )
-        .expect("a reader")
-    };
+    let replica = Replica::open(one.path(), &held, office.read()).expect("it opens");
     let state = replica
         .received(&reader(other.path()))
         .expect("an extension");
@@ -263,14 +363,10 @@ fn every_consistency_proof_between_two_checkpoints_of_a_ledger_verifies() {
         recorded(&mut writer, &first, &format!("event {event}"));
         roots.push(writer.state().root());
     }
+    let held = kept(&writer);
     drop(writer);
-    let replica = Replica::open(root.path(), office.read()).expect("it opens");
-    let reader = Reader::open(
-        Directory::read_only(&root.path().join("ledger")).expect("a store"),
-        ORIGIN,
-        &[atomos_ledger::key::Verifier::of(&signer_of(1)).expect("a key")],
-    )
-    .expect("a reader");
+    let replica = Replica::open(root.path(), &held, office.read()).expect("it opens");
+    let reader = reader(root.path());
     assert_eq!(replica.state().root(), roots[12]);
     for first_size in 1..=13_u64 {
         for second_size in first_size..=13 {
@@ -291,60 +387,46 @@ fn every_consistency_proof_between_two_checkpoints_of_a_ledger_verifies() {
 }
 
 #[test]
-fn a_replica_s_files_that_do_not_read_are_refused_with_their_path() {
-    // Technique: equivalence classes of a damaged file; oracle: decision
-    // 0349's layout -- `ledger.trust` is `origin`, then a `key` line each;
-    // `ledger.verified` a checkpoint by a trusted key.
+fn a_trust_or_a_store_that_does_not_hold_is_refused_with_why() {
+    // Technique: equivalence classes of a damaged trust and store; oracle:
+    // the coordinator's ruling of 2026-12-29 on decision 0349 -- the
+    // highest checkpoint held is a checkpoint of the trusted log by a
+    // trusted key, and the writer's own key is the one the head was signed
+    // with.
     let root = tempfile::tempdir().expect("a directory");
     let office = Office::founded("2026-12-20");
     let (writer, _) = begun(root.path(), &office);
+    let held = kept(&writer);
     drop(writer);
-    let trust = root.path().join("ledger.trust");
-    let kept = fs::read_to_string(&trust).expect("its trust");
-    for (text, expected) in [
-        ("key x\n".to_owned(), "is not `origin <name>`"),
-        (format!("{kept}something\n"), "is not `origin <name>`"),
-        (
-            kept.lines().next().expect("a line").to_owned() + "\n",
-            "is not `origin <name>`",
-        ),
-        (kept.trim_end().to_owned(), "is not `origin <name>`"),
-        (
-            format!("origin {ORIGIN}\nkey not+a+key\n"),
-            "names a key that does not read",
-        ),
-    ] {
-        fs::write(&trust, &text).expect("written");
-        let error = Replica::open(root.path(), office.read()).expect_err(&text);
-        assert!(
-            atomos_error::said(&error).contains(expected),
-            "{text:?}: {}",
-            atomos_error::said(&error)
-        );
-    }
-    fs::write(&trust, &kept).expect("written");
-    let verified = root.path().join("ledger.verified");
-    fs::write(&verified, "nothing\n").expect("written");
-    let error = Replica::open(root.path(), office.read()).expect_err("no checkpoint");
+    let error =
+        Replica::open(root.path(), &trust("nothing\n"), office.read()).expect_err("no checkpoint");
     assert!(
-        matches!(error, Error::Verified { .. }),
+        matches!(error, Error::Held { .. }),
         "{}",
         atomos_error::said(&error)
     );
-    fs::remove_file(&verified).expect("removed");
-    let error = Replica::open(root.path(), office.read()).expect_err("no file");
+    let error =
+        Replica::open(&root.path().join("nowhere"), &held, office.read()).expect_err("no replica");
     assert!(
         matches!(error, Error::File { .. }),
         "{}",
         atomos_error::said(&error)
     );
-    let error = Replica::open(&root.path().join("nowhere"), office.read()).expect_err("no replica");
+    let error = Writer::open(
+        &root.path().join("nowhere"),
+        signer_of(1),
+        &held,
+        office.read(),
+    )
+    .expect_err("no replica");
     assert!(
-        matches!(error, Error::File { .. }),
+        matches!(error, Error::Absent { .. }),
         "{}",
         atomos_error::said(&error)
     );
-    let error = Writer::open(root.path(), signer_of(2), office.read()).expect_err("another signer");
+    assert!(!root.path().join("nowhere").exists());
+    let error =
+        Writer::open(root.path(), signer_of(2), &held, office.read()).expect_err("another signer");
     assert!(
         matches!(error, Error::Log(_)),
         "{}",
@@ -359,8 +441,8 @@ fn a_replica_s_files_that_do_not_read_are_refused_with_their_path() {
     .expect("moved");
     fs::write(root.path().join("ledger"), "").expect("a file");
     for error in [
-        Replica::open(root.path(), office.read()).expect_err("no store"),
-        Writer::open(root.path(), signer_of(1), office.read()).expect_err("no store"),
+        Replica::open(root.path(), &held, office.read()).expect_err("no store"),
+        Writer::open(root.path(), signer_of(1), &held, office.read()).expect_err("no store"),
     ] {
         assert!(
             matches!(error, Error::File { .. }),
@@ -371,32 +453,20 @@ fn a_replica_s_files_that_do_not_read_are_refused_with_their_path() {
 }
 
 #[test]
-fn an_entry_appended_whose_checkpoint_is_not_kept_is_said_and_verified_at_the_next_opening() {
-    // Technique: fault injection (a directory where the checkpoint's file
-    // is replaced, which no file is renamed over); oracle: decision 0349 --
-    // the entry is appended, the error says the checkpoint was not kept,
-    // and the next opening verifies it from the one kept before.
+fn an_entry_appended_whose_head_was_not_kept_is_verified_from_the_one_kept_before() {
+    // Technique: fault injection (the writer's caller keeps no head after
+    // an append, as a vault not written leaves it); oracle: decision 0349
+    // -- the entry is appended, and the next opening verifies it as an
+    // extension of the highest checkpoint held before.
     let root = tempfile::tempdir().expect("a directory");
     let office = Office::founded("2026-12-20");
     let (mut writer, first) = begun(root.path(), &office);
-    let verified = root.path().join("ledger.verified");
-    let aside = root.path().join("ledger.verified.aside");
-    moved(Name::path(&verified), Name::path(&aside), Existing::Refused).expect("set aside");
-    fs::create_dir(&verified).expect("in the way");
+    let before = kept(&writer);
     let entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentOpen));
-    let error = writer
-        .append(&signed(&entry, &[&first]))
-        .expect_err("not kept");
-    assert!(
-        matches!(error, Error::File { .. }),
-        "{}",
-        atomos_error::said(&error)
-    );
+    writer.append(&signed(&entry, &[&first])).expect("appended");
     drop(writer);
-    fs::remove_dir(&verified).expect("out of the way");
-    moved(Name::path(&aside), Name::path(&verified), Existing::Refused).expect("put back");
     assert_eq!(
-        Replica::open(root.path(), office.read())
+        Replica::open(root.path(), &before, office.read())
             .expect("it opens")
             .entries()
             .len(),
@@ -412,21 +482,17 @@ fn an_empty_replica_opens_and_takes_a_ledger_whole() {
     let empty = tempfile::tempdir().expect("a directory");
     let full = tempfile::tempdir().expect("a directory");
     let office = Office::founded("2026-12-20");
-    drop(Writer::create(empty.path(), ORIGIN, signer_of(1), office.read()).expect("made"));
+    let made = Writer::create(empty.path(), ORIGIN, signer_of(1), office.read()).expect("made");
+    let held = kept(&made);
+    drop(made);
     let (writer, _) = begun(full.path(), &office);
     drop(writer);
-    let replica = Replica::open(empty.path(), office.read()).expect("it opens");
+    let replica = Replica::open(empty.path(), &held, office.read()).expect("it opens");
     assert_eq!(
         (replica.state().position(), replica.entries().len()),
         (0, 0)
     );
-    let reader = Reader::open(
-        Directory::read_only(&full.path().join("ledger")).expect("a store"),
-        ORIGIN,
-        &[atomos_ledger::key::Verifier::of(&signer_of(1)).expect("a key")],
-    )
-    .expect("a reader");
-    let state = replica.received(&reader).expect("taken whole");
+    let state = replica.received(&reader(full.path())).expect("taken whole");
     assert_eq!(state.position(), 1);
     assert_eq!(state.named(), office.size());
 }
@@ -474,7 +540,7 @@ fn the_writer_appends_nothing_dated_after_tomorrow_by_its_clock() {
     let tomorrow = on(today.days_later(1), &writer);
     writer.append(&tomorrow).expect("dated tomorrow");
     assert_eq!(
-        Replica::open(directory.path(), office.read())
+        Replica::open(directory.path(), &kept(&writer), office.read())
             .expect("it opens")
             .entries()
             .len(),
@@ -493,6 +559,7 @@ fn the_writer_appends_only_what_was_judged_against_the_register_s_newest_head_it
     let mut office = Office::founded("2026-12-20");
     let (writer, anna) = begun(directory.path(), &office);
     let older = writer.state().register_head();
+    let held = kept(&writer);
     drop(writer);
     let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
     office.grant(
@@ -503,7 +570,7 @@ fn the_writer_appends_only_what_was_judged_against_the_register_s_newest_head_it
         "2026-12-21",
     );
     let mut writer =
-        Writer::open(directory.path(), signer_of(1), office.read()).expect("opens again");
+        Writer::open(directory.path(), signer_of(1), &held, office.read()).expect("opens again");
     assert_eq!(writer.state().register_head(), office.head());
     let mut entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentRecord));
     entry.register = older;
@@ -517,7 +584,7 @@ fn the_writer_appends_only_what_was_judged_against_the_register_s_newest_head_it
     );
     assert_eq!(writer.state().position(), 1);
     recorded(&mut writer, &ben, "Ben's, at the newest head");
-    let replica = Replica::open(directory.path(), office.read()).expect("it opens");
+    let replica = Replica::open(directory.path(), &kept(&writer), office.read()).expect("it opens");
     assert_eq!(replica.entries().len(), 2);
     assert_eq!(replica.state().named(), office.size());
 }
@@ -535,6 +602,7 @@ fn a_register_that_lags_behind_the_ledger_stops_the_judging_and_refuses_nothing(
     let mut office = Office::founded("2026-12-20");
     let before = office.read();
     let (writer, anna) = begun(directory.path(), &office);
+    let first = kept(&writer);
     drop(writer);
     copied(directory.path(), other.path());
     let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
@@ -546,42 +614,86 @@ fn a_register_that_lags_behind_the_ledger_stops_the_judging_and_refuses_nothing(
         "2026-12-21",
     );
     let mut writer =
-        Writer::open(directory.path(), signer_of(1), office.read()).expect("opens again");
+        Writer::open(directory.path(), signer_of(1), &first, office.read()).expect("opens again");
     recorded(&mut writer, &anna, "at the newest head");
+    let held = kept(&writer);
     drop(writer);
-    let lagging = Replica::open(directory.path(), before.clone()).expect("it opens");
+    let lagging = Replica::open(directory.path(), &held, before.clone()).expect("it opens");
     let behind = Behind {
         position: 1,
         named: office.size(),
         held: before.checkpoint.size,
+        known: true,
     };
     assert_eq!(lagging.behind(), Some(behind));
     assert_eq!(lagging.entries().len(), 1);
     assert_eq!(lagging.state().position(), 1);
     assert_eq!(lagging.checkpoint().size, 2);
-    let caught_up = Replica::open(directory.path(), office.read()).expect("it opens");
+    let caught_up = Replica::open(directory.path(), &held, office.read()).expect("it opens");
     assert_eq!(caught_up.behind(), None);
     assert_eq!(caught_up.entries().len(), 2);
-    let error = Writer::open(directory.path(), signer_of(1), before.clone())
+    let error = Writer::open(directory.path(), signer_of(1), &held, before.clone())
         .expect_err("the writer waits for the register");
     assert!(
         matches!(error, Error::Behind(found) if found == behind),
         "{}",
         atomos_error::said(&error)
     );
-    let shorter = Replica::open(other.path(), before).expect("it opens");
-    let reader = Reader::open(
-        Directory::read_only(&directory.path().join("ledger")).expect("a store"),
-        ORIGIN,
-        &[atomos_ledger::key::Verifier::of(&signer_of(1)).expect("a key")],
-    )
-    .expect("a reader");
+    let shorter = Replica::open(other.path(), &first, before).expect("it opens");
     let error = shorter
-        .received(&reader)
+        .received(&reader(directory.path()))
         .expect_err("taken once the register is");
     assert!(
         matches!(error, Error::Behind(found) if found == behind),
         "{}",
         atomos_error::said(&error)
+    );
+}
+
+#[test]
+fn a_stranger_s_entry_naming_a_head_beyond_the_register_is_not_judged_and_no_lag() {
+    // Breaker of the security finding 2 of 2026-12-29 at the replica: an
+    // entry by a key the register here does not know, naming a register
+    // of u64::MAX acts, was said as a register that lags. Technique: error
+    // guessing (a log appended to by its engine alone, past the writer);
+    // oracle: the coordinator's ruling of 2026-12-29 -- the signer first:
+    // a stranger's entry is not judged, never counted, and said apart from
+    // a lag.
+    let root = tempfile::tempdir().expect("a directory");
+    let office = Office::founded("2026-12-20");
+    let (writer, _) = begun(root.path(), &office);
+    let state = writer.state().clone();
+    drop(writer);
+    let mut entry = entry_on(&state, TODAY, fields(Kind::IncidentRecord));
+    entry.register = Seen {
+        size: u64::MAX,
+        root: office.head().root,
+    };
+    let stranger = common::key();
+    let mut log = Log::open(
+        Directory::open(&root.path().join("ledger")).expect("a store"),
+        signer_of(1),
+        ORIGIN,
+    )
+    .expect("the log");
+    log.append(&[signed(&entry, &[&stranger]).as_slice()], None)
+        .expect("the engine takes any bytes");
+    let held = trust(log.reader().note());
+    drop(log);
+    let replica = Replica::open(root.path(), &held, office.read()).expect("it opens");
+    let behind = Behind {
+        position: 1,
+        named: u64::MAX,
+        held: office.size(),
+        known: false,
+    };
+    assert_eq!(replica.behind(), Some(behind));
+    assert_eq!(replica.entries().len(), 1);
+    let error =
+        Writer::open(root.path(), signer_of(1), &held, office.read()).expect_err("not judged");
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("and knows and allows no signer of it: it is not judged"),
+        "{said}"
     );
 }

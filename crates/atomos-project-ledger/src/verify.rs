@@ -14,7 +14,12 @@
 //!   below *n* -- the entry was made on this ledger, never on a fork;
 //! - the register head it names, `register`, is a prefix of the project's
 //!   admission register, and no older than the one the entry before it
-//!   named;
+//!   named. Where it names a head beyond the register held here, its signer
+//!   is asked first: one the register held here knows and allows waits for
+//!   a register that lags ([`Error::RegisterAhead`]); any other -- an
+//!   administrator admitted since, or a stranger naming any size -- is not
+//!   judged and never counted ([`Error::Unjudged`]), and at that head, once
+//!   the register here holds it, a signer still unknown is refused;
 //! - it carries one signature, its actor's, and it holds: **no act needs
 //!   a second administrator's approval, and none carries one**
 //!   (D-20261227-1912, the owner's) -- a second signature is refused, so
@@ -119,12 +124,31 @@ pub enum Error {
         /// The size it names.
         size: u64,
     },
-    /// The register head it names is beyond the register held here.
+    /// The register head it names is beyond the register held here, and its
+    /// signer is one the register held here knows and allows: a lag.
     #[error(
         "it was judged against the register at {size} acts, and the register here holds {held}: \
          it is judged where the register holds that head"
     )]
     RegisterAhead {
+        /// The size it names.
+        size: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// The register head it names is beyond the register held here, and its
+    /// signer is none the register held here knows and allows: an
+    /// administrator admitted since, or a stranger. Neither a lag nor a
+    /// forgery: not judged, and never counted as holding, until the
+    /// register here holds that head -- where a signer still unknown is
+    /// refused ([`Error::Register`]).
+    #[error(
+        "it is not judged: the register held here ends at {held} acts, the entry names {size}, \
+         and its signer is none the register here knows and allows -- it counts for nothing until \
+         the register's newest head is fetched, and is refused there if its signer is still \
+         unknown"
+    )]
+    Unjudged {
         /// The size it names.
         size: u64,
         /// The size of the register held here.
@@ -388,7 +412,10 @@ impl State {
         }
         // The signatures first: a register that lags is no verdict, and an
         // entry whose signatures do not verify, or that carries another's
-        // beside its actor's, is one whatever head it names.
+        // beside its actor's, is one whatever head it names. And its signer
+        // before any lag: a stranger's entry naming a head the register
+        // here does not hold is no lag (the coordinator's ruling of
+        // 2026-12-29).
         let keys = signed.signers().map_err(Error::Signature)?;
         let [key] = keys.as_slice() else {
             return Err(Error::Signatures {
@@ -397,10 +424,25 @@ impl State {
         };
         let head = entry.register;
         match self.register.root(head.size) {
+            // The signer before the lag: only an entry whose signer the
+            // register held here knows and allows may wait for a register
+            // that lags; any other is not judged, and never counted.
             None => {
-                return Err(Error::RegisterAhead {
-                    size: head.size,
-                    held: self.register.checkpoint.size,
+                let ends = self.register.checkpoint.size;
+                let here = At {
+                    register: &self.register.register,
+                    size: ends,
+                };
+                return Err(if actor(&entry, key, here).is_ok() {
+                    Error::RegisterAhead {
+                        size: head.size,
+                        held: ends,
+                    }
+                } else {
+                    Error::Unjudged {
+                        size: head.size,
+                        held: ends,
+                    }
                 });
             }
             Some(root) if root != head.root => {

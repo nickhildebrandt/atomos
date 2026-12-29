@@ -142,22 +142,39 @@ the same one.
 A **replica** is a copy of the ledger kept on disk. It lies beside the
 project's file, named like it with the ending `store`: beside
 `atomos.project.yaml` it is `atomos.project.store`, never under `.atomos/`,
-which holds what a build can make again. It holds three things:
+which holds what a build can make again. It holds one thing: `ledger/`,
+the log's tiles and its head, a signed checkpoint.
 
-- `ledger/`, the log's tiles and checkpoints;
-- `ledger.trust`, the ledger's origin and the keys whose checkpoints it
-  takes;
-- `ledger.verified`, the last checkpoint it verified.
+Nothing in the replica's directory says what it is trusted by. Whoever can
+rewrite the directory could rewrite that too, putting in a ledger of their
+own key or an older copy. What a replica is held to is kept in the
+project's vault, `atomos.project.vault`, beside the register's seeds:
+
+- `ledger_checkpoint`, the seed of the key that signs the ledger's
+  checkpoints, under the origin `atomos-project/<name>`;
+- `ledger_checkpoint_held`, the highest checkpoint of the ledger its
+  writer kept.
+
+So reading a replica opens the vault, with your administrator key. A
+replica whose head another key signed, or that is another log's, is
+refused, and the refusal names the key that signed it and the one the
+vault trusts. The vault's commands refuse to delete, rename or overwrite
+either entry, as they refuse the register's.
+
+This holds against whoever can rewrite the replica, not against whoever
+can also rewrite the vault's file: an older vault put back together with
+an older replica, both taken away, or a vault of their own made for the
+administrators' public keys is not told apart, as for the register.
 
 A replica verifies every entry before it writes it, and the whole ledger
 each time it is opened, against the register beside the project's file,
 `atomos.project.register`. Its writer appends only an entry judged against
 the newest register head it holds. Shown another copy, it proves that the
-other copy extends the checkpoint it verified last, then verifies every
-entry beyond it. A copy shorter than that checkpoint is refused as **put
-back**; one that does not extend it, such as two different appends after
-the same checkpoint, is refused as a **fork**. Neither is taken, and the
-replica is left as it was.
+other copy extends the highest checkpoint held, then verifies every entry
+beyond it. A copy shorter than that checkpoint is refused as **put back**;
+one that does not extend it, such as two different appends after the same
+checkpoint, is refused as a **fork**. Neither is taken, and the replica is
+left as it was.
 
 ## Reading the ledger
 
@@ -175,23 +192,33 @@ Two commands read a replica and never write one:
   machine, by its file or its name, it says of that machine's journal
   too. It exits
   with 0 where the ledger holds, with 4 where it does not -- an entry
-  refused, the ledger put back or forked, its stored bytes changed --
-  and with 3 where something
+  refused, a replica the vault's key did not sign, the ledger put back or
+  forked, its stored bytes changed -- and with 3 where something
   has no verdict yet.
 
 Where the register held here lags behind the ledger -- an entry names a
 register head it does not hold yet -- nothing is refused: the entries
 before it are verified, the lag is said, and the rest wait until the
 register here catches up. A register that is late is no evidence of a
-forgery, so it is never a verdict. A register lost, its directory, verifier
-or log not there while the project's vault keeps its seed
+forgery, so it is never a verdict. This holds only for an entry whose
+signer the register here knows and allows. An entry by a key it does not
+know, naming a register head beyond it, is not judged and counts for
+nothing: it may be an administrator admitted since, or a stranger. The
+command says so and asks you to fetch the register's newest head; at that
+head, a signer still unknown is refused. A register lost, its directory,
+verifier or log not there while the project's vault keeps its seed
 (D-20261225-0413-3), judges nothing: both commands refuse it as an error.
 
 Without a project named, both read the project in the current directory.
 [Commands](../reference/commands.md) lists their options.
 
-A project without a replica keeps no ledger yet: its acts move into it
-with roadmap M9.16 and M9.43.
+A project whose vault keeps no `ledger_checkpoint` and that has no
+replica never began a ledger, and the commands say so: its acts move into
+it with roadmap M9.16 and M9.43. Once the vault keeps the seed, a ledger
+was begun, and a replica not there is a ledger **lost**: both commands
+refuse it as an error until it is put back from the newest copy the
+project keeps. A replica the vault keeps no seed for is trusted by nothing,
+and refused as well.
 
 ## What it does not do
 

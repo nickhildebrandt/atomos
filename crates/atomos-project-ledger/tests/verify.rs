@@ -867,3 +867,79 @@ fn an_entry_openssh_signed_over_the_canonical_bytes_is_judged_by_its_signer() {
         atomos_error::said(&error)
     );
 }
+
+#[test]
+fn a_signer_the_register_here_does_not_know_naming_a_later_head_is_not_judged() {
+    // Breaker of the security finding 2 of 2026-12-29: an entry naming a
+    // register size not held yet was said as a lag before its signer was
+    // judged against the register held here, so a stranger's entry naming
+    // u64::MAX acts stopped every verdict as a register behind. Technique:
+    // decision table (signer known and allowed, admitted since, a
+    // stranger; register here before and at the head named); oracle: the
+    // coordinator's ruling of 2026-12-29 on decision 0349 -- the signer
+    // first: one the register here knows and allows may wait for a lag;
+    // any other is not judged, never counted as holding, and at the head
+    // it names, once held, a signer still unknown is refused.
+    let mut office = Office::staffed("2026-12-20");
+    let before = office.read();
+    let (anna, ben) = (office.anna.clone(), office.ben.clone());
+    let (newcomer, stranger) = (key(), key());
+    let beyond = |state: &State, size: u64| {
+        let mut entry = entry_on(state, TODAY, fields(Kind::IncidentOpen));
+        entry.register = Seen {
+            size,
+            root: office.head().root,
+        };
+        entry
+    };
+    let mut state = State::new(before.clone());
+    let error = refused(state.accept(&signed(&beyond(&state, u64::MAX), &[&stranger])));
+    expect(
+        &error,
+        matches!(error, Error::Unjudged { size: u64::MAX, held } if held == before.checkpoint.size),
+    );
+    assert!(
+        atomos_error::said(&error).starts_with(&format!(
+            "it is not judged: the register held here ends at {} acts, the entry names {}",
+            before.checkpoint.size,
+            u64::MAX
+        )),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // Anna, whom the register here knows and allows: a lag.
+    let error = refused(state.accept(&signed(&beyond(&state, u64::MAX), &[&anna])));
+    expect(&error, matches!(error, Error::RegisterAhead { .. }));
+    assert_eq!(state.position(), 0);
+    // The register grows by the newcomer's admission: judged against the
+    // register before it, the newcomer's entry naming that head is not
+    // judged; against the register that holds it, it holds, and the
+    // stranger's is refused.
+    office.grant(
+        &newcomer,
+        Person([9; 16]),
+        holding(Right::Enrol),
+        &[&anna, &ben],
+        "2026-12-21",
+    );
+    let mut entry = entry_on(&state, TODAY, fields(Kind::IncidentOpen));
+    entry.register = office.head();
+    let error = refused(state.accept(&signed(&entry, &[&newcomer])));
+    expect(&error, matches!(error, Error::Unjudged { .. }));
+    let mut caught_up = State::new(office.read());
+    let error = refused(caught_up.accept(&signed(&entry, &[&stranger])));
+    expect(
+        &error,
+        matches!(
+            error,
+            Error::Register {
+                why: Refusal::Stranger { .. },
+                ..
+            }
+        ),
+    );
+    let accepted = caught_up
+        .accept(&signed(&entry, &[&newcomer]))
+        .expect("admitted at the head it names");
+    assert_eq!(accepted.actor, Person([9; 16]));
+}

@@ -181,7 +181,9 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
         Command::Cache { what } => cache::command(what, output),
-        Command::Journal { what } => return journal::command(what, output),
+        Command::Journal { what } => {
+            return journal::command(what, &vault::Asking::new(yes), output);
+        }
         Command::Lock { what } => return lock::command(what, yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Doctor(arguments) => return doctor::command(arguments, output),
@@ -189,7 +191,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Publish(arguments) => publish::command(arguments, yes, output),
         Command::Approve(arguments) => approve::command(arguments, yes, output),
         Command::Brake { what } => brake::command(what),
-        Command::Ledger { what } => ledger::command(what),
+        Command::Ledger { what } => ledger::command(what, &vault::Asking::new(yes)),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)

@@ -300,13 +300,33 @@ rotation's digest of the uses -- are not needed in the ledger.
 a fork.** The replica lies beside the project's file, its name the file's
 with the ending `store` (`atomos.project.store` beside
 `atomos.project.yaml`), never under `.atomos/`: `ledger/`, the log's store;
-`ledger.trust`, the log's origin and the keys whose checkpoints it takes;
-`ledger.verified`, the last checkpoint it verified. Opened, it verifies the
+~~`ledger.trust`, the log's origin and the keys whose checkpoints it takes;
+`ledger.verified`, the last checkpoint it verified~~ (struck 2026-12-29:
+the project's vault keeps both, below). Opened, it verifies the
 whole ledger; appended to, the entry at its position before it is written;
 shown another's ledger, the consistency of its head with its own and every
 entry beyond. A ledger shorter than the checkpoint verified last is refused
 as put back; one that does not extend it -- two appends after one
 checkpoint -- as a fork.
+
+> *Amended 2026-12-29 (the coordinator's ruling on three findings of a
+> security read): what a replica is held to is the project's vault's,
+> never its own directory's, which whoever rewrites it would rewrite with
+> it. `ledger.trust` and `ledger.verified` are gone, not kept as a second
+> source: the vault keeps, beside the register's seeds, `ledger_checkpoint`,
+> the seed of the ledger's checkpoint key under the origin
+> `atomos-project/<name>`, and `ledger_checkpoint_held`, the highest
+> checkpoint its writer kept, which a rollback and a fork are refused
+> against; the vault's commands refuse to change either, as they refuse the
+> register's. A replica whose head another key signed, or of another log,
+> is refused with what differs. That a ledger was begun is the vault's
+> `ledger_checkpoint`, as D-20261225-0413-3 rules the register's: its
+> replica not there after that is a ledger lost, refused; a project whose
+> vault keeps none never began one. And the signer is judged before a
+> register's lag: an entry whose signer the register held here knows and
+> allows may name a later head and wait; any other naming a head beyond it
+> is not judged and never counted, and is refused at that head where its
+> signer is still unknown.*
 
 > *Amended 2026-12-27 (above): the whole ledger is verified by `atomos
 > journal verify`, never `atomos ledger verify`.*
