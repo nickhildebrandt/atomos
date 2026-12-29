@@ -23,6 +23,7 @@ pub mod document;
 pub mod encoding_dialog;
 pub mod file_actions;
 pub mod folder_pane;
+pub mod journal;
 pub mod keys;
 pub mod language_dialog;
 pub mod messages;

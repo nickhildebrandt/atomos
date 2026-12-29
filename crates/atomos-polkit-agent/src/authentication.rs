@@ -29,10 +29,7 @@ use std::rc::Rc;
 use std::task::{Poll, Waker};
 
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
-use atomos_journal::message::polkit_agent::{
-    POLKIT_AGENT_CONVERSATION_ENDED, POLKIT_AGENT_HELPER_UNREACHED,
-};
+use atomos_journal::message::polkit_agent::POLKIT_AGENT_CONVERSATION_ENDED;
 use atomos_polkit_agent_model::accounts::Identity;
 use atomos_polkit_agent_model::conversation::{Conversation, Effect, Event, Outcome};
 use atomos_polkit_agent_model::request::Request;
@@ -205,11 +202,9 @@ impl Inner {
                     inner.helper.replace(Some(conversation));
                 }
                 Err(error) => {
-                    inner.said(
-                        Priority::Warning,
-                        &POLKIT_AGENT_HELPER_UNREACHED,
-                        "the authentication helper could not be asked",
-                        &error,
+                    crate::journal::helper_unreached(
+                        &mut *inner.journal.borrow_mut(),
+                        inner.failure("the authentication helper could not be asked", &error),
                     );
                     inner.on(Event::Lost);
                 }
@@ -221,11 +216,10 @@ impl Inner {
     fn heard(self: &Rc<Self>, said: Result<protocol::Said, helper::Lost>) {
         let event = said.map_or_else(
             |lost| {
-                self.said(
+                self.journal.borrow_mut().say(
                     Priority::Notice,
                     &POLKIT_AGENT_CONVERSATION_ENDED,
-                    "the authentication helper's conversation ended",
-                    &lost,
+                    self.failure("the authentication helper's conversation ended", &lost),
                 );
                 Event::Lost
             },
@@ -247,25 +241,14 @@ impl Inner {
         }
     }
 
-    /// Says to the journal, as an instance of `message`, what failed for
-    /// the request's action, and why.
-    #[track_caller]
-    fn said(
-        &self,
-        priority: Priority,
-        message: &'static Message,
-        what: &str,
-        error: &dyn std::error::Error,
-    ) {
-        self.journal.borrow_mut().say(
-            priority,
-            message,
-            format_args!(
-                "{what} ({}): {}",
-                self.request.action,
-                atomos_error::said(error)
-            ),
-        );
+    /// What failed for the request's action, and why: the text the journal
+    /// is told when the helper is lost or unreached.
+    fn failure(&self, what: &str, error: &dyn std::error::Error) -> String {
+        format!(
+            "{what} ({}): {}",
+            self.request.action,
+            atomos_error::said(error)
+        )
     }
 
     /// Carries out what `event` does.
@@ -328,11 +311,12 @@ impl Inner {
         glib::MainContext::default().spawn_local(async move {
             let written = conversation.write(line).await;
             if let (Err(error), Some(inner)) = (written, weak.upgrade()) {
-                inner.said(
-                    Priority::Warning,
-                    &POLKIT_AGENT_HELPER_UNREACHED,
-                    "the answer could not be given to the authentication helper",
-                    &error,
+                crate::journal::helper_unreached(
+                    &mut *inner.journal.borrow_mut(),
+                    inner.failure(
+                        "the answer could not be given to the authentication helper",
+                        &error,
+                    ),
                 );
                 if inner.current(generation) {
                     inner.on(Event::Lost);

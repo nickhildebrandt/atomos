@@ -34,6 +34,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
@@ -41,7 +42,6 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::Message as Catalogued;
 use atomos_journal::notify::Told;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -151,7 +151,7 @@ impl Journal {
     #[track_caller]
     pub(crate) fn awaited(&self, message: &Catalogued, datum: &str) {
         self.changed.awaited(
-            &format!("{} naming {datum:?}", message.name),
+            &format!("{} naming {datum:?}", message.id),
             Timeout::Answer.duration(),
             || self.of(message).iter().any(|text| text.contains(datum)),
         );

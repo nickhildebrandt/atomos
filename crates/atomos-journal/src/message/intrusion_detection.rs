@@ -4,16 +4,17 @@
 //! of every served network's frames on the sockets the reconciler hands it
 //! (decision 0402, roadmap M5.256 and M21.6).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The engine was started with its connection elsewhere than the
     /// descriptor its unit hands it, and ends.
-    INTRUSION_DETECTION_MISPLACED = Message {
-        id: 0xc3b2_f0a1_8f9c_08c1_8ff9_bfbb_5061_a876,
-        name: "intrusion-detection-misplaced",
-        subject: "The intrusion detection engine found its connection misplaced",
+    INTRUSION_DETECTION_MISPLACED = {
+        id: "intrusion-detection-misplaced",
+        message_id: 0xc3b2_f0a1_8f9c_08c1_8ff9_bfbb_5061_a876,
+        kind: Operational,
+        category: Build,
+        title: "The intrusion detection engine found its connection misplaced",
         explanation: "The engine is started by its socket's unit with the \
                       reconciler's connection at one descriptor, the first \
                       after standard error. It was found at another, which \
@@ -26,10 +27,12 @@ messages! {
         finding: None,
     };
     /// The reconciler's call could not be served, and the engine ends.
-    INTRUSION_DETECTION_UNSERVED = Message {
-        id: 0x580a_1d0e_f6e6_f0bc_2187_debc_7992_ad44,
-        name: "intrusion-detection-unserved",
-        subject: "The intrusion detection engine could not serve the reconciler's call",
+    INTRUSION_DETECTION_UNSERVED = {
+        id: "intrusion-detection-unserved",
+        message_id: 0x580a_1d0e_f6e6_f0bc_2187_debc_7992_ad44,
+        kind: Operational,
+        category: Security,
+        title: "The intrusion detection engine could not serve the reconciler's call",
         explanation: "The engine serves one call of the reconciler's: the \
                       networks to watch and a capture socket for each. The \
                       call was refused, did not come in time, or its \
@@ -46,10 +49,12 @@ messages! {
     };
     /// The engine's list of system calls could not be read, so it cannot
     /// confine itself, and it ends before it reads a frame.
-    INTRUSION_DETECTION_UNCONFINABLE = Message {
-        id: 0x4cf3_7602_46e2_1c2a_4e48_4764_2da7_965b,
-        name: "intrusion-detection-unconfinable",
-        subject: "The intrusion detection engine could not confine itself",
+    INTRUSION_DETECTION_UNCONFINABLE = {
+        id: "intrusion-detection-unconfinable",
+        message_id: 0x4cf3_7602_46e2_1c2a_4e48_4764_2da7_965b,
+        kind: Operational,
+        category: Security,
+        title: "The intrusion detection engine could not confine itself",
         explanation: "Before its first frame the engine restricts itself to \
                       the system calls it needs, read from the list its \
                       build compiled in. That list could not be read, for \
@@ -61,10 +66,12 @@ messages! {
         finding: None,
     };
     /// The engine is confined and watches its networks.
-    INTRUSION_DETECTION_WATCHING = Message {
-        id: 0xcef7_7ac7_6372_f538_1e43_d02e_2aea_854f,
-        name: "intrusion-detection-watching",
-        subject: "The intrusion detection engine watches its networks",
+    INTRUSION_DETECTION_WATCHING = {
+        id: "intrusion-detection-watching",
+        message_id: 0xcef7_7ac7_6372_f538_1e43_d02e_2aea_854f,
+        kind: Operational,
+        category: Security,
+        title: "The intrusion detection engine watches its networks",
         explanation: "The engine took the reconciler's call, placed a \
                       capture socket for each network it names and confined \
                       itself; from here it reads every network's frames. The \
@@ -74,10 +81,12 @@ messages! {
     };
     /// The connection to the reconciler failed while the engine served,
     /// and the engine ends.
-    INTRUSION_DETECTION_CONNECTION_FAILED = Message {
-        id: 0x9cb0_5b21_20bf_5a62_fefd_9e29_4529_6fed,
-        name: "intrusion-detection-connection-failed",
-        subject: "The intrusion detection engine's connection to the reconciler failed",
+    INTRUSION_DETECTION_CONNECTION_FAILED = {
+        id: "intrusion-detection-connection-failed",
+        message_id: 0x9cb0_5b21_20bf_5a62_fefd_9e29_4529_6fed,
+        kind: Operational,
+        category: Security,
+        title: "The intrusion detection engine's connection to the reconciler failed",
         explanation: "The engine answers the reconciler on one connection for \
                       as long as it serves. Waiting on it failed, it could \
                       not be read or written, or the reconciler sent a \
@@ -90,10 +99,12 @@ messages! {
     };
     /// The reconciler no longer reads the engine's answers, and the engine
     /// ends.
-    INTRUSION_DETECTION_UNREAD = Message {
-        id: 0x427c_c983_0aaa_aca9_bcc0_9f1a_8a68_d05d,
-        name: "intrusion-detection-unread",
-        subject: "The reconciler reads no more of what the intrusion detection engine answers",
+    INTRUSION_DETECTION_UNREAD = {
+        id: "intrusion-detection-unread",
+        message_id: 0x427c_c983_0aaa_aca9_bcc0_9f1a_8a68_d05d,
+        kind: Operational,
+        category: Security,
+        title: "The reconciler reads no more of what the intrusion detection engine answers",
         explanation: "The engine holds a bounded amount of answers the \
                       reconciler has not read yet. More was waiting than \
                       that bound, so the reconciler reads no more, and the \
@@ -106,10 +117,12 @@ messages! {
     };
     /// The kernel's counts of a capture socket could not be taken; the
     /// engine serves on.
-    INTRUSION_DETECTION_COUNTS_UNTAKEN = Message {
-        id: 0xf8b2_7672_7606_72e9_035b_32de_f486_9bac,
-        name: "intrusion-detection-counts-untaken",
-        subject: "The intrusion detection engine could not take the kernel's counts",
+    INTRUSION_DETECTION_COUNTS_UNTAKEN = {
+        id: "intrusion-detection-counts-untaken",
+        message_id: 0xf8b2_7672_7606_72e9_035b_32de_f486_9bac,
+        kind: Operational,
+        category: Reliability,
+        title: "The intrusion detection engine could not take the kernel's counts",
         explanation: "Each second the engine takes the kernel's counts of \
                       every capture socket -- the frames it handed and those \
                       it lost -- and answers them to the reconciler. They \
@@ -122,10 +135,12 @@ messages! {
     };
     /// A capture socket could not be read in one turn; the engine reads the
     /// others on.
-    INTRUSION_DETECTION_SOCKET_UNREAD = Message {
-        id: 0xf0fe_aeef_70b5_f001_0d48_b283_211a_9fef,
-        name: "intrusion-detection-socket-unread",
-        subject: "The intrusion detection engine could not read a capture socket",
+    INTRUSION_DETECTION_SOCKET_UNREAD = {
+        id: "intrusion-detection-socket-unread",
+        message_id: 0xf0fe_aeef_70b5_f001_0d48_b283_211a_9fef,
+        kind: Operational,
+        category: Reliability,
+        title: "The intrusion detection engine could not read a capture socket",
         explanation: "The engine reads every network's frames from its \
                       capture socket in turn. One could not be read, for the \
                       reason the entry gives -- a network's card gone down \

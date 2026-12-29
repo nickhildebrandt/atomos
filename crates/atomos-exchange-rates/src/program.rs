@@ -17,9 +17,8 @@ use std::path::PathBuf;
 use atomos_error::said;
 use atomos_journal::message::exchange_rates::{
     EXCHANGE_RATES_AHEAD_OF_THE_CLOCK, EXCHANGE_RATES_CONNECTION_ENDED,
-    EXCHANGE_RATES_CONNECTION_UNTAKEN, EXCHANGE_RATES_CURRENT, EXCHANGE_RATES_HELD_UNREADABLE,
-    EXCHANGE_RATES_KEPT, EXCHANGE_RATES_NO_CACHE, EXCHANGE_RATES_NOT_FETCHED,
-    EXCHANGE_RATES_NOT_KEPT, EXCHANGE_RATES_NOT_PUBLISHED,
+    EXCHANGE_RATES_CONNECTION_UNTAKEN, EXCHANGE_RATES_CURRENT, EXCHANGE_RATES_KEPT,
+    EXCHANGE_RATES_NOT_KEPT,
 };
 use atomos_journal::{Journal, Priority};
 use jiff::Timestamp;
@@ -27,6 +26,7 @@ use jiff::Timestamp;
 use crate::answering::{self, PATIENCE};
 use crate::cache::Cache;
 use crate::fetch::Fetcher;
+use crate::journal;
 use crate::renewal::{self, Renewed};
 
 /// The socket unit: systemd listens at [`crate::interface::SOCKET`],
@@ -56,9 +56,8 @@ pub fn fetch(
     journal: &mut dyn Journal,
 ) -> u8 {
     let Some(cache) = cache else {
-        journal.say(
-            Priority::Error,
-            &EXCHANGE_RATES_NO_CACHE,
+        journal::no_cache(
+            journal,
             "it keeps the rates in the cache directory systemd names, and systemd named none \
              (CACHE_DIRECTORY)",
         );
@@ -70,9 +69,9 @@ pub fn fetch(
         unreadable.push(said(error));
     });
     for why in unreadable {
-        journal.say(
+        journal::held_unreadable(
+            journal,
             Priority::Warning,
-            &EXCHANGE_RATES_HELD_UNREADABLE,
             format!("{why}; the ECB's are fetched in their place"),
         );
     }
@@ -91,17 +90,15 @@ pub fn fetch(
                 format!("the ECB's rates of {date} are kept"),
             );
             if date < newest {
-                journal.say(
-                    Priority::Info,
-                    &EXCHANGE_RATES_NOT_PUBLISHED,
+                journal::not_published(
+                    journal,
                     format!("the ECB has not published the rates of {newest} yet"),
                 );
             }
         }
         Ok(Renewed::Unpublished { answered, newest }) => {
-            journal.say(
-                Priority::Info,
-                &EXCHANGE_RATES_NOT_PUBLISHED,
+            journal::not_published(
+                journal,
                 format!(
                     "the ECB's newest rates are of {answered}, as held; it has not published \
                      those of {newest} yet"
@@ -119,18 +116,10 @@ pub fn fetch(
             );
         }
         Ok(Renewed::Unfetched(error)) => {
-            journal.say(
-                Priority::Warning,
-                &EXCHANGE_RATES_NOT_FETCHED,
-                format!("{}; the rates held stay", said(&error)),
-            );
+            journal::not_fetched(journal, format!("{}; the rates held stay", said(&error)));
         }
         Ok(Renewed::Malformed(error)) => {
-            journal.say(
-                Priority::Warning,
-                &EXCHANGE_RATES_NOT_FETCHED,
-                format!("{}; the rates held stay", said(&error)),
-            );
+            journal::not_fetched(journal, format!("{}; the rates held stay", said(&error)));
         }
         Err(error) => {
             journal.say(Priority::Error, &EXCHANGE_RATES_NOT_KEPT, said(&error));
@@ -154,9 +143,8 @@ pub fn answer(
     journal: &mut dyn Journal,
 ) -> u8 {
     let Some(cache) = cache else {
-        journal.say(
-            Priority::Error,
-            &EXCHANGE_RATES_NO_CACHE,
+        journal::no_cache(
+            journal,
             "it reads the rates in the cache directory systemd names, and systemd named none \
              (CACHE_DIRECTORY)",
         );
@@ -183,9 +171,9 @@ pub fn answer(
     // The state the fetcher says as it finds it: here, a caller's answer,
     // said at Debug, which the unit keeps out of the journal.
     for why in unreadable {
-        journal.say(
+        journal::held_unreadable(
+            journal,
             Priority::Debug,
-            &EXCHANGE_RATES_HELD_UNREADABLE,
             format!("{why}; a caller was answered that none are held"),
         );
     }

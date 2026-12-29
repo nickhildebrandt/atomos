@@ -331,7 +331,7 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_SWITCH_NOT_MADE.name,
+            COMPOSITOR_SWITCH_NOT_MADE.id,
             "no switch to virtual terminal 2: logind did not switch the virtual terminal: \
              the call was refused as org.freedesktop.DBus.Error.InvalidArgs: Invalid virtual \
              terminal"
@@ -541,7 +541,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
         said.last(),
         Some(&(
             Priority::Info,
-            COMPOSITOR_SCREEN_OFF.name,
+            COMPOSITOR_SCREEN_OFF.id,
             "the screen is off: 1 s without input".to_owned()
         ))
     );
@@ -556,7 +556,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
         common::named(world.session.take_said()),
         [(
             Priority::Info,
-            COMPOSITOR_SCREEN_ON.name,
+            COMPOSITOR_SCREEN_ON.id,
             "the screen is on again: input woke it".to_owned()
         )]
     );
@@ -595,7 +595,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
         common::named(world.session.take_said()),
         [(
             Priority::Info,
-            COMPOSITOR_SCREEN_ON.name,
+            COMPOSITOR_SCREEN_ON.id,
             "the screen is on again: input woke it".to_owned()
         )]
     );
@@ -623,7 +623,7 @@ fn a_session_back_in_front_turns_its_blank_screen_on() {
         said,
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_AWAY.name,
+            COMPOSITOR_SESSION_AWAY.id,
             "the session left the front".to_owned()
         )]
     );
@@ -635,12 +635,12 @@ fn a_session_back_in_front_turns_its_blank_screen_on() {
         [
             (
                 Priority::Info,
-                COMPOSITOR_SCREEN_ON.name,
+                COMPOSITOR_SCREEN_ON.id,
                 "the screen is on again: the session is in front".to_owned()
             ),
             (
                 Priority::Notice,
-                COMPOSITOR_SESSION_IN_FRONT.name,
+                COMPOSITOR_SESSION_IN_FRONT.id,
                 "the session is in front again".to_owned()
             ),
         ]
@@ -663,7 +663,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
             .session
             .take_said()
             .iter()
-            .any(|(_, message, _)| message.name == COMPOSITOR_KIOSK_FIRST_FRAME.name),
+            .any(|(_, message, _)| message.id == COMPOSITOR_KIOSK_FIRST_FRAME.id),
     );
     // The program leaves and connects again: its first frame since is
     // said again.
@@ -679,7 +679,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
     while !session
         .take_said()
         .iter()
-        .any(|(_, message, _)| message.name == COMPOSITOR_KIOSK_PROGRAM_LEFT.name)
+        .any(|(_, message, _)| message.id == COMPOSITOR_KIOSK_PROGRAM_LEFT.id)
     {
         session
             .dispatch_clients(session.now_us().expect("the clock"))
@@ -729,7 +729,7 @@ fn a_kiosk_client_that_cannot_be_served_is_said() {
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         (said[0].0, said[0].1),
-        (Priority::Warning, COMPOSITOR_CLIENT_NOT_SERVED.name)
+        (Priority::Warning, COMPOSITOR_CLIENT_NOT_SERVED.id)
     );
     assert!(
         said[0].2.starts_with("a client could not be served: "),
@@ -776,7 +776,7 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
         common::named(session.take_said()),
         [(
             Priority::Info,
-            COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+            COMPOSITOR_KIOSK_PROGRAM_CONNECTED.id,
             "the kiosk's program connected".to_owned()
         )]
     );
@@ -786,7 +786,7 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
         common::named(session.take_said()),
         [(
             Priority::Warning,
-            COMPOSITOR_KIOSK_CLIENT_REFUSED.name,
+            COMPOSITOR_KIOSK_CLIENT_REFUSED.id,
             "refused a second client of the kiosk, while one is connected".to_owned()
         )]
     );
@@ -807,7 +807,7 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
         said,
         [(
             Priority::Info,
-            COMPOSITOR_KIOSK_PROGRAM_LEFT.name,
+            COMPOSITOR_KIOSK_PROGRAM_LEFT.id,
             "the kiosk's program left; waiting for it to connect again".to_owned()
         )]
     );
@@ -817,7 +817,7 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
         common::named(session.take_said()),
         [(
             Priority::Info,
-            COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+            COMPOSITOR_KIOSK_PROGRAM_CONNECTED.id,
             "the kiosk's program connected".to_owned()
         )]
     );
@@ -841,21 +841,21 @@ fn a_client_that_left_before_the_next_connects_is_said_to_have_left_first() {
     let said: Vec<(&str, String)> = session
         .take_said()
         .into_iter()
-        .map(|(_, message, line)| (message.name, line))
+        .map(|(_, message, line)| (message.id, line))
         .collect();
     assert_eq!(
         said,
         [
             (
-                COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+                COMPOSITOR_KIOSK_PROGRAM_CONNECTED.id,
                 "the kiosk's program connected".to_owned()
             ),
             (
-                COMPOSITOR_KIOSK_PROGRAM_LEFT.name,
+                COMPOSITOR_KIOSK_PROGRAM_LEFT.id,
                 "the kiosk's program left; waiting for it to connect again".to_owned()
             ),
             (
-                COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+                COMPOSITOR_KIOSK_PROGRAM_CONNECTED.id,
                 "the kiosk's program connected".to_owned()
             ),
         ]

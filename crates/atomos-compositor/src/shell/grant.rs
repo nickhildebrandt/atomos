@@ -58,8 +58,7 @@ use std::path::Path;
 
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_CONNECTION_CLOSED_UNREAD,
-    COMPOSITOR_SHELL_PART_SERVED,
+    COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_SHELL_PART_SERVED,
 };
 use atomos_peer::unit::{Placement, session_part, session_program};
 use atomos_peer::{Caller, Refusal};
@@ -160,19 +159,13 @@ pub fn access(
                 atomos_error::said(refusal)
             ),
         )),
-        (Ok(None), Served::Greeter) => Some((
-            Priority::Notice,
-            &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
+        (Ok(None), Served::Greeter) => Some(crate::journal::connection_closed_unread(
             GREETER_ALONE.to_owned(),
         )),
-        (Err(refusal), Served::Greeter) => Some((
-            Priority::Notice,
-            &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
-            format!(
-                "{GREETER_ALONE}, and the unit of this one could not be told: {}",
-                atomos_error::said(refusal)
-            ),
-        )),
+        (Err(refusal), Served::Greeter) => Some(crate::journal::connection_closed_unread(format!(
+            "{GREETER_ALONE}, and the unit of this one could not be told: {}",
+            atomos_error::said(refusal)
+        ))),
     };
     let access = match (judged, served) {
         (Ok(Some((role, _))), _) => Some(Access::Shell(role.shell_role())),
@@ -458,8 +451,8 @@ mod tests {
         assert_eq!(access, Some(Access::Shell(ShellRole::Panel)));
         let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
         assert_eq!(
-            (priority, message.name),
-            (Priority::Info, COMPOSITOR_SHELL_PART_SERVED.name)
+            (priority, message.id),
+            (Priority::Info, COMPOSITOR_SHELL_PART_SERVED.id)
         );
         // The part, its process and its unit.
         assert_eq!(
@@ -579,8 +572,8 @@ mod tests {
         assert_eq!(access, Some(Access::Public));
         let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
         assert_eq!(
-            (priority, message.name),
-            (Priority::Warning, COMPOSITOR_CLIENT_UNIT_UNKNOWN.name)
+            (priority, message.id),
+            (Priority::Warning, COMPOSITOR_CLIENT_UNIT_UNKNOWN.id)
         );
         assert!(
             line.starts_with("a client is served as a public one, as its unit could not be told: "),
@@ -591,8 +584,8 @@ mod tests {
         assert_eq!(access, None);
         let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
         assert_eq!(
-            (priority, message.name),
-            (Priority::Notice, COMPOSITOR_CONNECTION_CLOSED_UNREAD.name)
+            (priority, message.id),
+            (Priority::Notice, COMPOSITOR_CONNECTION_CLOSED_UNREAD.id)
         );
         assert!(
             line.starts_with(&format!(

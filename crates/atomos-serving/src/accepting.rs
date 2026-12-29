@@ -71,7 +71,6 @@ use atomos_event_loop::{
     EventLoop, EventSource, Generic, Poll, PostAction, Readiness, TimeoutAction, Timer, Token,
     TokenFactory,
 };
-use atomos_journal::message::Message;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -192,7 +191,7 @@ pub fn serve<S>(
     socket: &str,
     mut answer: impl FnMut(S),
     mut pause: impl FnMut(Duration),
-    mut say: impl FnMut(Priority, &'static Message, &str),
+    mut say: impl FnMut(Priority, &'static atomos_catalogue::Entry, &str),
 ) {
     let mut failures = Failures::default();
     for connection in connections {
@@ -637,7 +636,6 @@ mod tests {
 
     use atomos_event_loop::EventLoop;
     use atomos_journal::Priority;
-    use atomos_journal::message::Message;
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
@@ -739,8 +737,8 @@ mod tests {
             "keep",
             |stream| answered.push(stream),
             |pause: Duration| paused.push(pause.as_millis()),
-            |priority, message: &'static Message, line: &str| {
-                said.push((priority, message.name, line.to_owned()));
+            |priority, message: &'static atomos_catalogue::Entry, line: &str| {
+                said.push((priority, message.id, line.to_owned()));
             },
         );
         assert_eq!(answered, [1, 2]);

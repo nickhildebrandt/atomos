@@ -215,7 +215,7 @@ fn an_absence_dims_locks_darkens_warns_and_suspends_and_the_return_undoes_it() {
                 .iter()
                 .any(|entry| entry.priority == priority && entry.text.ends_with(data)),
             "{} in {said:?}",
-            message.name
+            message.id
         );
     }
 }
@@ -1181,7 +1181,7 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
         &SETTINGSD_LID_MOVED,
         &SETTINGSD_MACHINE_WOKE,
     ] {
-        assert_eq!(said.of(unheard).len(), 0, "{} in {said:?}", unheard.name);
+        assert_eq!(said.of(unheard).len(), 0, "{} in {said:?}", unheard.id);
     }
     assert_eq!(machine.logind.bodies("Lock").len(), 0);
     assert_eq!(display(&mut machine), "on");

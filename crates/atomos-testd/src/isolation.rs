@@ -30,7 +30,7 @@
 use std::net::{Ipv4Addr, UdpSocket};
 
 use atomos_journal::identity::{self, Read};
-use atomos_journal::message::node::ISOLATION_LEAK;
+use atomos_journal::message::node::{is_isolation_leak, isolation_leak_subject};
 
 use crate::answer::{Answer, PATIENCE, output_within, shorten};
 
@@ -99,9 +99,9 @@ fn said(network: &str, provider: &str) -> Answer {
     };
     if !explains(&explained) {
         return Answer::Failed(format!(
-            "said ({}), but journalctl --catalog explains it without the subject {:?}: {}",
+            "said ({}), but journalctl --catalog explains it without {:?}: {}",
             shorten(first),
-            ISOLATION_LEAK.subject,
+            isolation_leak_subject(),
             shorten(explained.trim())
         ));
     }
@@ -199,7 +199,7 @@ fn leak(entry: &atomos_json::Value) -> Option<String> {
         identifier: field("SYSLOG_IDENTIFIER"),
         text: field("MESSAGE").unwrap_or_default(),
     })?;
-    (found.message.id == ISOLATION_LEAK.id).then(|| found.text.to_owned())
+    is_isolation_leak(found.message).then(|| found.text.to_owned())
 }
 
 /// What `journalctl`, with `shown` saying how, prints of the entries naming
@@ -229,7 +229,7 @@ fn journal(invocation: &str, network: &str, shown: &[&str]) -> Result<String, St
 /// begins with two light shades, or two dashes where it may not write them
 /// (systemd's `print_catalog`).
 fn explains(printed: &str) -> bool {
-    let subject = format!("Subject: {}", ISOLATION_LEAK.subject);
+    let subject = isolation_leak_subject();
     printed.lines().any(|line| {
         ["\u{2591}\u{2591} ", "-- "]
             .iter()
@@ -348,7 +348,7 @@ mod tests {
     /// sayer. Oracle: the catalogue, through `atomos_journal::identity`.
     #[test]
     fn a_leak_is_found_by_its_field_or_by_the_observer_s_text() {
-        let id = ISOLATION_LEAK.id();
+        let id = atomos_journal::message::id(&ISOLATION_LEAK);
         let entry =
             |fields: &str| -> atomos_json::Value { atomos_json::from_str(fields).expect("JSON") };
         assert_eq!(

@@ -66,7 +66,7 @@ use atomos_event_loop::{Generic, LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
-    SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_SERVING,
+    SECRET_SERVICE_ENDED, SECRET_SERVICE_SERVING,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority, Said};
@@ -306,15 +306,14 @@ pub fn serve(
     // The session bus gone is how the provider ends at the session's end,
     // and a loop that cannot go on ends it too; anything else kept it from
     // starting.
-    let message = if matches!(
+    if matches!(
         why,
         Error::Gone(_) | Error::Unwaited(_) | Error::Loop(_) | Error::Ended
     ) {
-        &SECRET_SERVICE_ENDED
+        journal.say(Priority::Error, &SECRET_SERVICE_ENDED, said(&why));
     } else {
-        &SECRET_SERVICE_NOT_STARTED
-    };
-    journal.say(Priority::Error, message, said(&why));
+        crate::journal::not_started(journal, said(&why));
+    }
     1
 }
 

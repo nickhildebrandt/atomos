@@ -25,10 +25,7 @@ use std::time::Duration;
 use atomos_clocks_model::alarm::{self, Identifiers};
 use atomos_clocks_model::clock_face::Format;
 use atomos_clocks_model::locale::Words;
-use atomos_journal::message::clocks::{
-    CLOCKS_KERNEL_CLOCK_REFUSED, CLOCKS_ZONE_CHANGED, CLOCKS_ZONE_NOT_FOLLOWED,
-};
-use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::message::clocks::{CLOCKS_ZONE_CHANGED, CLOCKS_ZONE_NOT_FOLLOWED};
 use atomos_journal::{Journal, Priority};
 use atomos_system_clock::{Deadline, Error, Event, Fault, Period, SystemClock, Wall};
 use glib::prelude::*;
@@ -150,9 +147,9 @@ impl Clock {
         self.system_clock()
             .since_boot()
             .inspect_err(|error| {
-                atomos_journal::say(
+                crate::journal::kernel_clock_refused(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &CLOCKS_KERNEL_CLOCK_REFUSED,
                     atomos_error::said(error),
                 );
             })
@@ -280,12 +277,16 @@ pub struct Schedule {
 /// failed: a timer the kernel refused, the zone not followed, or the zone's
 /// reader's panic, as every app's work's.
 fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
-    let (priority, message) = match fault {
-        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &CLOCKS_KERNEL_CLOCK_REFUSED),
-        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &CLOCKS_ZONE_NOT_FOLLOWED),
-        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
-    };
-    journal.say(priority, message, atomos_error::said(fault));
+    let text = atomos_error::said(fault);
+    match fault {
+        Fault::Arm(_) | Fault::Read(_) => {
+            crate::journal::kernel_clock_refused(journal, Priority::Warning, text);
+        }
+        Fault::Unwatched(_) | Fault::Zone(_) => {
+            journal.say(Priority::Warning, &CLOCKS_ZONE_NOT_FOLLOWED, text);
+        }
+        Fault::Panicked => atomos_journal::desktop::work_panicked(journal, text),
+    }
 }
 
 #[cfg(test)]
@@ -326,10 +327,10 @@ mod tests {
         assert_eq!(
             journal.said(),
             [
-                CLOCKS_KERNEL_CLOCK_REFUSED.name,
-                CLOCKS_KERNEL_CLOCK_REFUSED.name,
-                CLOCKS_ZONE_NOT_FOLLOWED.name,
-                APP_WORK_PANICKED.name
+                CLOCKS_KERNEL_CLOCK_REFUSED.id,
+                CLOCKS_KERNEL_CLOCK_REFUSED.id,
+                CLOCKS_ZONE_NOT_FOLLOWED.id,
+                APP_WORK_PANICKED.id
             ]
         );
         let cause = refused().to_string();

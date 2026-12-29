@@ -42,9 +42,6 @@ use std::rc::Rc;
 
 use atomos_desktop_kit::translation;
 use atomos_journal::Priority;
-use atomos_journal::message::system_settings::{
-    SYSTEM_SETTINGS_LAYOUTS_NOT_READ, SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
-};
 use atomos_syscall::fs::{self, FileType, Mode, OFlags};
 use atomos_syscall_process::Errno;
 use atomos_system_settings_model::bluetooth;
@@ -209,9 +206,9 @@ pub(super) fn gone(page: &Page, panel: Panel, error: &Error) {
         waiting::unreachable(panel)
     };
     if page.view() != away {
-        atomos_journal::say(
+        crate::journal::service_not_reached(
+            &mut atomos_journal::Process,
             Priority::Notice,
-            &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
             format_args!(
                 "the service of the page {} could not be followed: {}",
                 panel.word(),
@@ -528,9 +525,9 @@ async fn minutely(
         if let Err(error) = &asked
             && was != now
         {
-            atomos_journal::say(
+            crate::journal::service_not_reached(
+                &mut atomos_journal::Process,
                 Priority::Notice,
-                &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
                 format_args!(
                     "timedated could not be asked: {}",
                     atomos_error::said(error)
@@ -628,9 +625,9 @@ pub async fn bounded(path: &Path, limit: usize) -> Result<Vec<u8>, Error> {
 async fn registry(path: &Path) -> Registry {
     match bounded(path, keyboard::BYTES).await {
         Ok(bytes) => keyboard::read(&String::from_utf8_lossy(&bytes)).unwrap_or_else(|error| {
-            atomos_journal::say(
+            crate::journal::layouts_not_read(
+                &mut atomos_journal::Process,
                 Priority::Notice,
-                &SYSTEM_SETTINGS_LAYOUTS_NOT_READ,
                 format_args!(
                     "XKB's list of layouts {} is malformed: {}",
                     path.display(),
@@ -640,9 +637,9 @@ async fn registry(path: &Path) -> Registry {
             Registry::default()
         }),
         Err(error) => {
-            atomos_journal::say(
+            crate::journal::layouts_not_read(
+                &mut atomos_journal::Process,
                 Priority::Notice,
-                &SYSTEM_SETTINGS_LAYOUTS_NOT_READ,
                 format_args!(
                     "XKB's list of layouts {} could not be read: {}",
                     path.display(),
@@ -697,9 +694,9 @@ async fn keyboard_fed(page: Page, sources: Sources) {
             page.keep(proxy.upcast());
         }
         Err(error) => {
-            atomos_journal::say(
+            crate::journal::service_not_reached(
+                &mut atomos_journal::Process,
                 Priority::Notice,
-                &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
                 format_args!(
                     "localed could not be reached: {}",
                     atomos_error::said(&error)
@@ -791,9 +788,9 @@ async fn person_reread(proxy: gio::DBusProxy, page: Page, answer: std::time::Dur
                 proxy.set_cached_property(&name, Some(&value));
             }
         }
-        Err(error) => atomos_journal::say(
+        Err(error) => crate::journal::service_not_reached(
+            &mut atomos_journal::Process,
             Priority::Notice,
-            &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
             format_args!(
                 "AccountsService could not read the person's properties again: {}",
                 atomos_error::said(&Error::Bus(error))
