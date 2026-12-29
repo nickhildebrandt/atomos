@@ -1285,6 +1285,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-palette",
  "atomos-peer",
  "atomos-test-harness",
@@ -3285,7 +3286,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-oci",
- "atomos-output",
  "atomos-pdf-lab",
  "atomos-testkit",
  "brotli-decompressor",
@@ -4544,6 +4544,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-error",
  "atomos-output",
+ "atomos-syscall",
  "atomos-testkit",
  "atomos-version",
  "proptest",

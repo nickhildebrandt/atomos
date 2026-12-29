@@ -57,7 +57,7 @@ fn show(arguments: &ProtectionShowArguments, output: &Output) -> Result<(), Erro
         answer.push_str(&said(&display, &claimed.protection));
     }
     reading::remind(output, &reminders);
-    atomos_output::answer(&answer);
+    output.answer(&answer);
     Ok(())
 }
 

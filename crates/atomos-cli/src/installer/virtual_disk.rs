@@ -500,7 +500,7 @@ mod tests {
                 sector_size: sector,
             },
             yes,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
     }
 
@@ -789,7 +789,7 @@ mod tests {
                 sector_size: None,
             },
             (true, None),
-            &Output::new(false),
+            &Output::kept(false).0,
         ));
         assert!(said.contains("runner.manifest.json"), "{said}");
         assert!(!at.join("runner.img").exists());

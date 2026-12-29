@@ -2357,7 +2357,9 @@ domian: x
             name: "gw".to_owned(),
             file,
         };
-        let route = atomos_output::Output::new(false).route("Read a machine of a project");
+        let route = atomos_output::Output::kept(false)
+            .0
+            .route("Read a machine of a project");
         let reading = Reading::on(&route);
         let (_, read) = checked(&place, &route, &reading).expect("it reads");
         let ran = std::fs::read_dir(&runs).expect("its runs").count();
@@ -2400,7 +2402,9 @@ domian: x
             name: "a".to_owned(),
             file: at.join("a.atomos.yaml"),
         };
-        let route = atomos_output::Output::new(false).route("Read a machine of a project");
+        let route = atomos_output::Output::kept(false)
+            .0
+            .route("Read a machine of a project");
         let reading = Reading::on(&route);
         let (_, read) = checked(&place, &route, &reading)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
@@ -2529,7 +2533,15 @@ domian: x
                 Some("the console is remote"),
             ),
         ];
-        warned(&atomos_output::Output::new(false), &all);
+        let (output, kept) = atomos_output::Output::kept(false);
+        warned(&output, &all);
+        assert_eq!(
+            kept.status(),
+            "note[package-unit-disabled]: what it says\nwarning[archive-not-asked]: what it \
+             says\nwarning[below-recommended-memory] acknowledged: the console is remote\n",
+            "{}",
+            kept.status()
+        );
     }
 
     #[test]
@@ -2582,7 +2594,9 @@ domian: x
         atomos_config::recommended::write(&file).expect("its choices written");
         let place = Place::File(file.clone());
         assert_eq!(place.home(), file);
-        let route = atomos_output::Output::new(false).route("Read atomos's own file");
+        let route = atomos_output::Output::kept(false)
+            .0
+            .route("Read atomos's own file");
         let reading = Reading::on(&route);
         let (_, read) = checked(&place, &route, &reading).expect("it reads");
         assert_eq!(read.config.name.value, "prober");
@@ -2612,7 +2626,9 @@ domian: x
              \"${hall} ${seat}\"\n",
         )
         .expect("a configuration");
-        let route = atomos_output::Output::new(false).route("Read a configuration alone");
+        let route = atomos_output::Output::kept(false)
+            .0
+            .route("Read a configuration alone");
         let reading = Reading::on(&route);
         let (_, read) = checked(&Place::File(file), &route, &reading)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));

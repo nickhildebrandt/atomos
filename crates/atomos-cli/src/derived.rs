@@ -979,7 +979,7 @@ mod tests {
         super::for_the_project(
             &[image],
             &crate::vault::Asking::new(true),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect("nothing to make");
     }
@@ -1492,7 +1492,7 @@ mod tests {
                 file,
             }],
             &crate::vault::Asking::new(true),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("refused");
         let said = atomos_error::said(refused.as_ref());

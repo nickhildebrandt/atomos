@@ -47,10 +47,6 @@ thiserror = { workspace = true }
 # The workspace's one fetch scheduler, which the lab's store is filled
 # through.
 atomos-oci = { workspace = true }
-# The parse gate's one line that must outlive an abort -- where the file
-# being read is named -- said as the workspace's tools say what they do
-# (CONTRIBUTING section 6b).
-atomos-output = { workspace = true }
 # The corpus files the parse-level gate reads, pinned by their digests and
 # fetched into the lab's store (decision 0254 section 8, M22.193).
 atomos-pdf-lab = { workspace = true }

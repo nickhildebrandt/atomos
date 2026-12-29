@@ -11,11 +11,13 @@
 //! terminal's own controls (ECMA-48) -- the line's start, up a line, and
 //! clear to the end of the screen -- and a clock. Every line is cut a column
 //! short of the terminal's width, so that none of them wraps and the board
-//! is always as many rows as it has lines.
+//! is always as many rows as it has lines. The clock runs only while the
+//! board has a line: a display that draws none starts no thread and wakes
+//! nobody.
 
 use std::fmt::Write as _;
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -47,8 +49,46 @@ pub(crate) enum Line {
 /// The board, drawn on a terminal, or nothing at all where there is none.
 pub(crate) struct Board {
     shared: Arc<Mutex<State>>,
-    stop: Arc<AtomicBool>,
-    ticker: Mutex<Option<JoinHandle<()>>>,
+    /// The ticker, while the board has a line to move: started with its
+    /// first and stopped with its last, so that a display that draws no line
+    /// -- a test program's, a command that says only what it found -- wakes
+    /// nobody (outputonce, review finding 2). Held while a line is added or
+    /// taken off, so that whether one runs follows the lines; taken before
+    /// the state, which the ticker takes alone.
+    ticker: Mutex<Option<Ticker>>,
+}
+
+/// A thread that draws the board again each [`TICK`] until it is stopped.
+struct Ticker {
+    /// Dropped to stop it: its wait ends at once, not at the tick's end.
+    stop: Sender<()>,
+    thread: JoinHandle<()>,
+}
+
+impl Ticker {
+    fn start(shared: Arc<Mutex<State>>) -> Self {
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            // The indicator's next frame and the time it shows, drawn each
+            // tick -- an animation's period, which no event marks -- until
+            // the board is done with it, which ends the wait at once.
+            while stopped.recv_timeout(TICK) == Err(RecvTimeoutError::Timeout) {
+                let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                if !state.paused && !state.lines.is_empty() {
+                    state.frame = state.frame.wrapping_add(1);
+                    state.draw();
+                }
+            }
+        });
+        Self { stop, thread }
+    }
+
+    /// Stopped, and its thread ended: nothing of it draws after this.
+    fn stop(self) {
+        drop(self.stop);
+        // A ticker that panicked has nothing left to draw either.
+        let _ = self.thread.join();
+    }
 }
 
 impl std::fmt::Debug for Board {
@@ -96,30 +136,20 @@ impl Board {
             out,
             width,
         }));
-        let stop = Arc::new(AtomicBool::new(false));
-        let ticker = drawn.then(|| {
-            let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
-            std::thread::spawn(move || {
-                while !stop.load(Ordering::Acquire) {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the indicator's next frame and the time it shows, drawn each \
-                                  tick: an animation's period, which no event marks"
-                    )]
-                    std::thread::sleep(TICK);
-                    let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    if !state.paused && !state.lines.is_empty() {
-                        state.frame = state.frame.wrapping_add(1);
-                        state.draw();
-                    }
-                }
-            })
-        });
         Self {
             shared,
-            stop,
-            ticker: Mutex::new(ticker),
+            ticker: Mutex::new(None),
         }
+    }
+
+    fn ticker(&self) -> MutexGuard<'_, Option<Ticker>> {
+        self.ticker.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a ticker runs now, for a test to read.
+    #[cfg(test)]
+    pub(crate) fn ticking(&self) -> bool {
+        self.ticker().is_some()
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -129,14 +159,21 @@ impl Board {
 
     /// Put a line on the board: at its foot, or right under `after`.
     pub(crate) fn add(&self, line: Line, after: Option<Id>) -> Id {
-        let mut state = self.state();
-        let id = Id(state.next);
-        state.next += 1;
-        let at = after
-            .and_then(|after| state.lines.iter().position(|(id, _)| *id == after))
-            .map_or(state.lines.len(), |at| at + 1);
-        state.lines.insert(at, (id, line));
-        state.draw();
+        let mut ticker = self.ticker();
+        let (id, drawn) = {
+            let mut state = self.state();
+            let id = Id(state.next);
+            state.next += 1;
+            let at = after
+                .and_then(|after| state.lines.iter().position(|(id, _)| *id == after))
+                .map_or(state.lines.len(), |at| at + 1);
+            state.lines.insert(at, (id, line));
+            state.draw();
+            (id, state.drawn)
+        };
+        if drawn && ticker.is_none() {
+            *ticker = Some(Ticker::start(Arc::clone(&self.shared)));
+        }
         id
     }
 
@@ -161,9 +198,16 @@ impl Board {
 
     /// Take a line off the board.
     pub(crate) fn remove(&self, id: Id) {
-        let mut state = self.state();
-        state.lines.retain(|(line, _)| *line != id);
-        state.draw();
+        let mut ticker = self.ticker();
+        let empty = {
+            let mut state = self.state();
+            state.lines.retain(|(line, _)| *line != id);
+            state.draw();
+            state.lines.is_empty()
+        };
+        if empty && let Some(ticker) = ticker.take() {
+            ticker.stop();
+        }
     }
 
     /// A line said above the board, once, as it is.
@@ -198,14 +242,9 @@ impl Board {
 impl Drop for Board {
     /// The ticker stops, and nothing of the board is left on the screen.
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        let ticker = self
-            .ticker
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let ticker = self.ticker().take();
         if let Some(ticker) = ticker {
-            let _ = ticker.join();
+            ticker.stop();
         }
         let mut state = self.state();
         let out = state.home();
@@ -501,6 +540,32 @@ pub(crate) mod tests {
         let drawn = told.recv_timeout(TICK * 600);
         assert_eq!(drawn, Ok(()), "drawn again without anything said");
         assert_eq!(seen(&kept).len(), 1, "and still one line");
+    }
+
+    #[test]
+    fn a_board_with_no_line_wakes_nobody_and_its_ticker_ends_with_its_last_line() {
+        let (board, kept, told) = told_board(60);
+        assert!(!board.ticking(), "no line, no ticker");
+        let first = board.add(step("Read configuration"), None);
+        let doing = board.add(Line::Doing("reading".to_owned()), Some(first));
+        assert!(board.ticking(), "started with the first line");
+        board.remove(doing);
+        assert!(board.ticking(), "a line is still there to move");
+        board.remove(first);
+        assert!(!board.ticking(), "stopped with the last");
+        // What taking the last line off wrote is told already; nothing
+        // writes after it within two ticks and a half.
+        while told.try_recv().is_ok() {}
+        assert_eq!(
+            told.recv_timeout(Duration::from_millis(250)),
+            Err(RecvTimeoutError::Timeout),
+            "nothing drawn with no line on the board"
+        );
+        // A line again, a ticker again.
+        board.add(step("Check schema"), None);
+        assert!(board.ticking());
+        drop(board);
+        assert!(String::from_utf8_lossy(&kept.bytes()).contains("Check schema"));
     }
 
     #[test]

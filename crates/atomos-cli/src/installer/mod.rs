@@ -792,7 +792,7 @@ mod tests {
                 sector_size: files,
             },
             (true, None),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
     }
 
@@ -818,7 +818,7 @@ mod tests {
         let at = directory.path();
         let uki = an_office_built(at);
         let (system, _) = a_system();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let medium = at.join("medium.img");
         let keys = at.join("keys");
         // The office read -- every build verified and opened -- then
@@ -927,7 +927,7 @@ mod tests {
                     sector_size: None,
                 },
                 (true, None),
-                &Output::new(false),
+                &Output::kept(false).0,
             ))
         };
         let [laptop, desk] = [0, 1].map(|one| settings(at)[one].clone());
@@ -1185,7 +1185,7 @@ mod tests {
             name: "sdx",
             said: "a test's, 1 MiB, removable",
         };
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let on = (Some(device), at.as_path());
         // Under --yes by its name, before a build is read, and not again.
         asked(on, Asked::BeforeReading, (true, Some("sdx")), &output).expect("its name");
@@ -1319,7 +1319,7 @@ mod tests {
                     sector_size: None,
                 },
                 (true, None),
-                &Output::new(false),
+                &Output::kept(false).0,
             ))
         };
         std::fs::write(
@@ -1352,7 +1352,7 @@ mod tests {
                 sector_size: None,
             },
             (true, None),
-            &Output::new(false),
+            &Output::kept(false).0,
         ));
         assert!(
             said.contains("is no machine of a project: an installer medium is a project's"),
@@ -1385,7 +1385,7 @@ mod tests {
                 sector_size: None,
             },
             (true, None),
-            &Output::new(false),
+            &Output::kept(false).0,
         ));
         assert!(
             said.contains("installs no machine from a medium")
@@ -1429,7 +1429,7 @@ mod tests {
             name: "sdx",
             said: "a test's, 1 MiB, removable",
         };
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         super::confirmed(device, (true, Some("sdx")), &output, &atomos_tui::confirm)
             .expect("its name");
         let other = refused(super::confirmed(
@@ -1523,7 +1523,7 @@ mod tests {
                 sector_size: None,
             },
             (false, None),
-            &Output::new(false),
+            &Output::kept(false).0,
         ));
         assert!(
             said.contains(&format!("writing over {}", device.display()))
@@ -1549,7 +1549,7 @@ mod tests {
                 sector_size: None,
             },
             (true, Some("sdc")),
-            &Output::new(false),
+            &Output::kept(false).0,
         ));
         assert!(
             said.contains("--yes=sdc names a device to write over, and")
