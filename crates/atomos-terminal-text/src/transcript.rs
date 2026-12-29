@@ -22,7 +22,9 @@
 //!   ends with `(exit status <n>)`, or `(failed)` where the page holds no
 //!   number: the reader learns that the run failed either way.
 //! - **A step's time** (`[1/6] Read configuration ... 0.4 s`) is left
-//!   out, said or left open: it is one run's on one machine, and no test
+//!   out, said or left open (as `[..] s`, or as the one [`FIELD`] at the
+//!   step's end that a test writes of a time, CONTRIBUTING.md §8 as
+//!   amended 2026-12-29): it is one run's on one machine, and no test
 //!   holds it; a failed step's `failed after <time>` is `failed`.
 //! - **Any other field** is shown as an ellipsis; one with two spaces or
 //!   more after it keeps its column, so that a table or a box's side stays
@@ -240,8 +242,16 @@ fn is_step(line: &str) -> bool {
 }
 
 /// What stands before the time `line` ends in, `0.4 s`, `3 min 07 s`,
-/// each figure said or a [`FIELD`], after white space.
+/// each figure said or a [`FIELD`], or the time left open whole as one
+/// [`FIELD`], after white space.
 fn timed(line: &str) -> Option<&str> {
+    if let Some(before) = line
+        .strip_suffix(FIELD)
+        .and_then(|before| before.strip_suffix(' '))
+        .filter(|before| !before.trim().is_empty())
+    {
+        return Some(before);
+    }
     let (before, seconds) = line.strip_suffix(" s")?.rsplit_once(' ')?;
     if !(is_amount(seconds) || seconds == FIELD) {
         return None;
@@ -437,6 +447,16 @@ mod tests {
             " \u{2713} [1/6] Check",
         ),
         (
+            "a step's time left open as one field",
+            " \u{2713} [1/6] Lay it out  [..]",
+            " \u{2713} [1/6] Lay it out",
+        ),
+        (
+            "a failed step's time left open as one field",
+            "   [2/6] Check   failed after [..]",
+            "   [2/6] Check   failed",
+        ),
+        (
             "words that end in `after` are no failure",
             " \u{2713} [1/1] Wait after 0.4 s",
             " \u{2713} [1/1] Wait after",
@@ -491,6 +511,11 @@ mod tests {
             assert_eq!(rendered(line), format!("{shown}\n"), "{rule}");
         }
         assert_eq!(super::timed("Wait 0.4 s"), Some("Wait"));
+        assert_eq!(
+            super::timed("[..]"),
+            None,
+            "a field with no words before it"
+        );
         assert_eq!(
             super::timed("0.4 s"),
             None,

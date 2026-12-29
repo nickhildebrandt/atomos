@@ -50,7 +50,8 @@ missing: 404.html
 
 # The terminals the start page plays, each a transcript of the site's own
 # page of them, `terminals.md` -- those of `atomos validate` run by
-# atomos-cli's tests/documented.rs and held to what the program says, the
+# atomos-cli's tests/documented.rs and held to what the program says, that
+# of `atomos build` written and held by the QEMU test that ran it, the
 # others named there as not run: from the
 # line that is `command` to the line before the first that starts with
 # `until`, then `…`, or to the end of its block. What the transcript does
@@ -77,6 +78,12 @@ terminals:
     command: $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
     title: "atomos validate, a misspelled key"
     about: "refused before anything is built"
+  - id: build
+    source: site/terminals.md
+    command: $ atomos build gw01.atomos.yaml --output gw.efi
+    until: "│ Steps "
+    title: "atomos build"
+    about: "every step from the configuration to a signed image"
   - id: test
     source: site/terminals.md
     command: $ atomos test gw.efi
