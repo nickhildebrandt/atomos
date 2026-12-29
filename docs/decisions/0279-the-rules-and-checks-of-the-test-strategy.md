@@ -549,3 +549,32 @@ it reads, why no construction reaches it -- data no type reaches; and no
 rule is exempt by its name. Section 7's pipeline rules are held to the
 same rule at the pipeline's intake. The registry's check of what a rule
 says of its class is the block ruleclasses.
+
+**Amended 2026-12-28** (block doubledebts, the coordinator's rulings of
+2026-12-27 on the reviews of coveredonmachines and dependencyrecords):
+the owner's grants of a whole kind of rows stay citable by that list's
+rows while they are settled -- the doubles that stood on develop (Q-715,
+`ci/dependencies.tsv` and `ci/owners.tsv`, a row added or its day
+moved, none past 2027-03-26 as D-20261226-2249 bounds it), the stopgaps (Q-712, `ci/temporary-code.tsv`), the kept waits
+(Q-713, `ci/pauses.tsv` and `ci/polls.tsv`) and the machines' lines
+(Q-708, `ci/coverage-machines.tsv`), each a row added -- beside the
+quarantine's (Q-643), never used up by the first change that cites them.
+A row each grants is a debt, its day and its row written, but Q-708's,
+whose row adds its whole figure; a day moved keeps it a debt -- no
+standing grant drops a debt or makes it data, which only its paying ends,
+and none raises the figure of a row before. The rule names each with its
+list; every other grant is given once, for what it comes with. The ruling was not taken further, to every grant
+that names its list: a grant of one row -- "each by a question of its
+own" (Q-662), and the owner's own grant each time for an exception of
+`unsafe`, coverage and external commands (section 5 above) -- would else
+be cited again for another, and a list's kind or declaration would
+change by a grant its rows already cite; neither changes but by a grant
+the base's list cites on no row and that is no standing grant. And a row of `ci/dependencies.tsv` is
+one crate's judgement, matched by its crate: what a person judged of it
+-- the records cited, the recommendation, the reason -- changes and the
+crate is the same, so a recommendation turned to `replace` keeps its
+debt. Its debt is paid where C-DEPS-1 proves from the records on the
+change's base -- never one the change writes or accepts -- that records
+each naming the crate, one of them in force, decide it, where the row
+before was decided by none of them, and neither row judges a double to be
+replaced, whose debt only the crate's leaving pays.
