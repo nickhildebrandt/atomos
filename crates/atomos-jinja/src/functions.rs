@@ -16,7 +16,6 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::error::{Error, ErrorKind};
-use crate::macros::ok;
 use crate::value::{ArgType, Enumerator, FunctionArgs, FunctionResult, Object, ObjectRepr, Value};
 use crate::vm::State;
 use crate::vm::fuel;
@@ -144,7 +143,7 @@ impl BoxedFunction {
     {
         BoxedFunction(
             Arc::new(move |state, args| -> Result<Value, Error> {
-                f.invoke(ok!(Args::from_values(Some(state), args)), SealedMarker)
+                f.invoke(Args::from_values(Some(state), args)?, SealedMarker)
                     .into_result()
             }),
             std::any::type_name::<F>(),
@@ -185,7 +184,8 @@ impl BoxedFunction {
                     taken += 1;
                 }
                 if taken < last.len().unwrap_or(0) {
-                    let unknown = ok!(last.try_iter())
+                    let unknown = last
+                        .try_iter()?
                         .filter_map(|key| key.as_str().map(str::to_owned))
                         .find(|key| !names.contains(&key.as_str()))
                         .unwrap_or_default();
@@ -242,7 +242,7 @@ impl Object for BoxedFunction {
         // over, by its length. What a call does with the text beyond reading
         // it -- each character classified, split, laid into lines -- it pays
         // for itself, by its walk's rate (`fuel::Walk`).
-        ok!(fuel::consume(1));
+        fuel::consume(1)?;
         fuel::read(crate::value::text_handed(args));
         self.invoke(state, args)
     }
@@ -461,7 +461,6 @@ impl Object for Joiner {
 mod builtins {
     use super::{Cycler, Error, Joiner, Range, Value};
     use crate::error::ErrorKind;
-    use crate::macros::ok;
     use crate::value::{ValueKind, ValueMap};
 
     /// Returns a range.
@@ -530,18 +529,18 @@ mod builtins {
                 .flatten()
                 .collect());
         }
-        let items = ok!(value.try_iter().map_err(|_| {
+        let items = value.try_iter().map_err(|_| {
             Error::new(
                 ErrorKind::InvalidOperation,
                 format!("cannot make a table of {}", value.kind()),
             )
-        }));
+        })?;
         let mut pairs = Vec::new();
-        for (index, item) in ok!(crate::bounds::collect_bounded(items))
+        for (index, item) in crate::bounds::collect_bounded(items)?
             .into_iter()
             .enumerate()
         {
-            let pair = ok!(item
+            let pair = item
                 .try_iter()
                 .ok()
                 .filter(|_| !matches!(item.kind(), ValueKind::Map | ValueKind::Plain))
@@ -552,7 +551,7 @@ mod builtins {
                             "cannot convert dictionary update sequence element #{index} to a sequence"
                         ),
                     )
-                }))
+                })?
             .take(3)
             .collect::<Vec<_>>();
             let [key, value] = <[Value; 2]>::try_from(pair).map_err(|pair| {
@@ -564,7 +563,7 @@ mod builtins {
                     ),
                 )
             })?;
-            ok!(crate::value::assert_key(&key));
+            crate::value::assert_key(&key)?;
             pairs.push((key, value));
         }
         Ok(pairs)
@@ -592,7 +591,7 @@ mod builtins {
         let mut rv = ValueMap::default();
         match value.as_slice() {
             [] => {}
-            [value] => rv.extend(ok!(pairs_of(value))),
+            [value] => rv.extend(pairs_of(value)?),
             _ => {
                 return Err(Error::new(
                     ErrorKind::TooManyArguments,
@@ -624,7 +623,7 @@ mod builtins {
         attributes: crate::value::Kwargs,
     ) -> Result<Value, Error> {
         let ns = crate::value::namespace_object::Namespace::default();
-        let table = ok!(dict(value, attributes));
+        let table = dict(value, attributes)?;
         for (key, value) in table
             .as_object()
             .and_then(crate::value::DynObject::try_iter_pairs)
@@ -650,7 +649,7 @@ mod builtins {
         items: crate::value::Rest<Value>,
         named: crate::value::Kwargs,
     ) -> Result<Value, Error> {
-        ok!(named.assert_all_used());
+        named.assert_all_used()?;
         if items.is_empty() {
             return Err(Error::new(
                 ErrorKind::InvalidOperation,
@@ -674,8 +673,8 @@ mod builtins {
         given: crate::value::Rest<Value>,
         named: crate::value::Kwargs,
     ) -> Result<Value, Error> {
-        let by_name: Option<Value> = ok!(named.get("sep"));
-        ok!(named.assert_all_used());
+        let by_name: Option<Value> = named.get("sep")?;
+        named.assert_all_used()?;
         let separator = match (given.as_slice(), by_name) {
             ([], None) => Value::from(", "),
             ([], Some(separator)) => separator,

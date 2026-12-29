@@ -12,7 +12,6 @@ use std::fmt::{self, Write as _};
 
 use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::Error;
-use crate::macros::ok;
 use crate::output::Output;
 use crate::value::{StringType, Value, ValueRepr};
 
@@ -128,7 +127,7 @@ pub(crate) fn markup_joined(parts: [(&str, bool); 2]) -> Result<Value, Error> {
         if safe {
             joined.push_str(text);
         } else {
-            ok!(write!(joined, "{}", HtmlEscape(text)).map_err(Error::from));
+            write!(joined, "{}", HtmlEscape(text)).map_err(Error::from)?;
         }
     }
     Ok(Value::from_safe_string(joined))

@@ -12,7 +12,6 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::compiler::tokens::Span;
-use crate::macros::ok;
 
 /// Why a template could not be compiled or rendered: its [`ErrorKind`], the
 /// engine's words for it, and the template's name, line and span where they
@@ -123,17 +122,12 @@ impl fmt::Display for ErrorKind {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(ref detail) = self.repr.detail {
-            ok!(write!(f, "{}: {}", self.kind(), detail));
+            write!(f, "{}: {}", self.kind(), detail)?;
         } else {
-            ok!(write!(f, "{}", self.kind()));
+            write!(f, "{}", self.kind())?;
         }
         if let Some(filename) = self.name() {
-            ok!(write!(
-                f,
-                " (in {}:{})",
-                &filename,
-                self.line().unwrap_or(0)
-            ));
+            write!(f, " (in {filename}:{})", self.line().unwrap_or(0))?;
         }
         Ok(())
     }
