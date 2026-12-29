@@ -1403,28 +1403,11 @@ fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
         );
         assert!(!out.status.success(), "{case}: {said}");
         assert!(!said.contains("XYZZY"), "{case}: a secret said:\n{said}");
-        atomos_testkit::golden::held(golden.join(format!("{case}.txt")), seconds_elided(&said));
+        atomos_testkit::golden::held(
+            golden.join(format!("{case}.txt")),
+            common::seconds_elided(&said),
+        );
     }
-}
-
-/// `said` with each step's time, which differs from run to run, as `[..]`:
-/// a line that ends with a number of seconds ends with `[..] s` after one
-/// space.
-fn seconds_elided(said: &str) -> String {
-    said.lines()
-        .map(|line| {
-            let Some(before) = line.strip_suffix(" s") else {
-                return line.to_owned();
-            };
-            let (rest, last) = before.rsplit_once(' ').unwrap_or(("", before));
-            if last.parse::<f64>().is_ok() {
-                format!("{} [..] s", rest.trim_end())
-            } else {
-                line.to_owned()
-            }
-        })
-        .map(|line| line + "\n")
-        .collect()
 }
 
 fn a_missing_file_says_which_file() {

@@ -18,9 +18,12 @@
 //!
 //! Each machine of either, by its name, is read and planned as `validate`
 //! reads and plans it ([`crate::validate::read_and_planned`]) and compared
-//! ([`compared`]); the routes go to standard error, and the summaries --
-//! or, under `--json`, one document -- to standard output (CLI-040,
-//! CLI-041). It writes nothing.
+//! ([`compared`]), each side of a machine a step of the comparison's one
+//! route. The route goes to standard error, and the summaries -- or, under
+//! `--json`, one document -- to standard output (CLI-040, CLI-041). Each
+//! change of a build is said once, numbered, and every step built on it
+//! names its number; a place is said as the configuration's refusals say
+//! theirs ([`atomos_config::diagnostic::At`]). It writes nothing.
 //!
 //! Both sides are bound by the project's keys: the public halves a build
 //! wrote beside the project are the instance's, not a commit's, and a
@@ -36,12 +39,13 @@ use std::path::Path;
 
 use anyhow::{Context as _, Error};
 use atomos_output::envelope::{self, Finding};
-use atomos_output::{Output, Summary};
+use atomos_output::{Output, Route, Summary};
 use serde::Serialize;
 
 use crate::command_line::arguments::{DiffArguments, Project, Scope};
-use crate::reading::{self, Keys, Place};
-use compared::{Changes, Image};
+use crate::reading::{self, Keys, Located, Place};
+use crate::validate::Planning;
+use compared::{Anew, Changes, Files, Image, StepChange};
 
 /// `atomos diff`: each machine of the project and of its baseline,
 /// compared.
@@ -60,24 +64,47 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
         baseline,
         json,
     } = arguments;
-    if let Some(project) = project {
-        whole(project)?;
+    let now = match project {
+        Some(project) => Side::Project.located(project)?,
+        None => here()?,
+    };
+    let was = Side::Baseline.located(baseline)?;
+    let pairs = paired(&was.places, &now.places, machines)?;
+    // One route for the comparison, a step a machine and a side: put on it
+    // before the first runs, so that it says how many there are.
+    let route = output.route(format!(
+        "Compare {} with {}",
+        crate::program::directory_of(&now.home).display(),
+        crate::program::directory_of(&was.home).display()
+    ));
+    let planned: Vec<Planned<'_>> = pairs
+        .into_iter()
+        .map(|(machine, before, after)| {
+            let before = Side::Baseline.step(&route, before, &machine);
+            let after = Side::Project.step(&route, after, &machine);
+            (machine, before, after)
+        })
+        .collect();
+    route.plan();
+    let names = Names {
+        project: now.name().map(str::to_owned),
+        baseline: was.name().map(str::to_owned),
+    };
+    if !json && let Some(other) = names.another() {
+        output.summary(&other);
     }
-    whole(baseline)?;
-    let now = reading::located(project.as_deref())?;
-    let was = reading::located_without_reminders(baseline)
-        .with_context(|| format!("the baseline, {}", baseline.display()))?;
     let mut answered = Machines {
+        names,
         machines: Vec::new(),
     };
-    for (machine, before, after) in paired(&was.places, &now.places, machines)? {
+    for (machine, before, after) in planned {
         // The project's keys, the machine's own among them where it is gone
         // from the project.
-        let keys = after.map_or_else(|| Keys::of_machine(&now.home, &machine), Place::bound_by);
-        let sides = (
-            image(&machine, before, &keys, output),
-            image(&machine, after, &keys, output),
+        let keys = after.map_or_else(
+            || Keys::of_machine(&now.home, &machine),
+            |(place, _)| place.bound_by(),
         );
+        let sides = (image(before, &keys, &route), image(after, &keys, &route));
         let member = match sides {
             (Ok(before), Ok(after)) => {
                 Member::Compared(Box::new(compared::compared(&machine, &before, &after)))
@@ -113,22 +140,217 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
     Ok(())
 }
 
-/// That `named` names a project, by its directory or its file: what is
-/// compared is two projects, and `-m` names a machine of them.
+/// A machine by its name, and on each side -- the baseline's, then the
+/// project's -- its place and the step of the route that plans it, where the
+/// side has it.
+type Planned<'a> = (
+    String,
+    Option<(&'a Place, usize)>,
+    Option<(&'a Place, usize)>,
+);
+
+/// The project in the working directory, where `-p` names none.
 ///
 /// # Errors
 ///
-/// Anything else: a machine's file, a machine's name, an image.
-fn whole(named: &Path) -> Result<(), Error> {
-    if named.is_dir() || named.file_name() == Some(atomos_config::project::FILE.as_ref()) {
-        return Ok(());
+/// A working directory that holds no project, said as that; a project
+/// there that does not read.
+fn here() -> Result<Located, Error> {
+    let project = atomos_config::project::FILE;
+    let here = Path::new(".");
+    anyhow::ensure!(
+        here.join(project).is_file(),
+        "nothing is named with -p, and the working directory holds no {project}: -p names a \
+         project, by its directory or its {project}, or `atomos init` makes one here"
+    );
+    reading::located(Some(here)).context("the project in the working directory")
+}
+
+/// A side of the comparison: the project, or its baseline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    /// The project as it is, `-p`.
+    Project,
+    /// The project as it was, `--baseline`.
+    Baseline,
+}
+
+impl Side {
+    /// Its word: what a refusal of it begins with.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Project => "project",
+            Self::Baseline => "baseline",
+        }
     }
-    anyhow::bail!(
-        "{} is no project: `atomos diff` compares two projects, each named by its directory or \
-         its {}, and `-m` names a machine of them",
-        named.display(),
-        atomos_config::project::FILE
-    )
+
+    /// The flag that names it.
+    const fn flag(self) -> &'static str {
+        match self {
+            Self::Project => "-p",
+            Self::Baseline => "--baseline",
+        }
+    }
+
+    /// What makes a project of this side at `at`, as it is there now: where
+    /// nothing is, the directory made first, as `atomos init` reads the one
+    /// it makes a project in; a checkout only where nothing is or an empty
+    /// directory, as Git makes one nowhere else.
+    fn made(self, at: &Path) -> String {
+        let shown = at.display();
+        let absent = std::fs::symlink_metadata(at).is_err();
+        let empty = std::fs::read_dir(at).is_ok_and(|mut entries| entries.next().is_none());
+        match self {
+            Self::Project if absent => {
+                format!("`mkdir {shown}` and then `atomos init {shown}` make one there")
+            }
+            Self::Project => format!("`atomos init {shown}` makes one there"),
+            Self::Baseline if absent || empty => format!(
+                "`git worktree add {shown} <COMMIT>` makes a commit's checkout there, the last \
+                 release's or any other"
+            ),
+            Self::Baseline => "`git worktree add <PATH> <COMMIT>` makes a commit's checkout at a \
+                               path of its own, the last release's or any other"
+                .to_owned(),
+        }
+    }
+
+    /// The step on `route` that plans the machine called `machine` of this
+    /// side, at `place`; none where the side has no such machine.
+    fn step<'a>(
+        self,
+        route: &Route,
+        place: Option<&'a Place>,
+        machine: &str,
+    ) -> Option<(&'a Place, usize)> {
+        place.map(|place| {
+            let step = route.add(format!("Plan the {}'s {machine}", self.word()));
+            (place, step)
+        })
+    }
+
+    /// The project `named` names on this side, every machine of it, read as
+    /// every command reads one, but for the baseline's administrators' keys:
+    /// the baseline is never built, and a key renewed since is no reason to
+    /// refuse its past.
+    ///
+    /// # Errors
+    ///
+    /// What [`Side::project`] refuses, and a project that does not read,
+    /// each said as this side's.
+    fn located(self, named: &Path) -> Result<Located, Error> {
+        self.project(named)?;
+        match self {
+            Self::Project => reading::located(Some(named)),
+            Self::Baseline => reading::located_without_reminders(named),
+        }
+        .with_context(|| format!("the {}, {}", self.word(), named.display()))
+    }
+
+    /// That `named` names a project, by its directory or its file: what is
+    /// compared is two projects, and `-m` names a machine of them.
+    ///
+    /// # Errors
+    ///
+    /// Anything else, said as this side's with the step that names one: a
+    /// path that does not exist, a directory that holds no project, a
+    /// machine's file -- whose project and name it says -- or any other
+    /// file.
+    fn project(self, named: &Path) -> Result<(), Error> {
+        let (word, flag, shown) = (self.word(), self.flag(), named.display());
+        let project = atomos_config::project::FILE;
+        let named_file = named.file_name() == Some(project.as_ref());
+        let metadata = match std::fs::metadata(named) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let at = if named_file {
+                    crate::program::directory_of(named)
+                } else {
+                    named
+                };
+                anyhow::bail!(
+                    "the {word}, {shown}, does not exist: {flag} names a project, by its \
+                     directory or its {project}; {}",
+                    self.made(at)
+                )
+            }
+            read => read.with_context(|| {
+                format!(
+                    "the {word}, {shown}, cannot be read: {flag} names a project, by its \
+                     directory or its {project}"
+                )
+            })?,
+        };
+        if metadata.is_dir() {
+            if named.join(project).is_file() {
+                return Ok(());
+            }
+            anyhow::bail!(
+                "the {word}, {shown}, holds no project: {flag} names a directory with an \
+                 {project} in it; {}",
+                self.made(named)
+            );
+        }
+        if named_file {
+            return Ok(());
+        }
+        // A machine's file: one of the project's files beside it, which is
+        // what names the machine it describes.
+        let beside = crate::program::directory_of(named);
+        let a_machine_s = named
+            .file_name()
+            .and_then(|file| file.to_str())
+            .is_some_and(|file| file.ends_with(".atomos.yaml"))
+            && beside.join(project).is_file();
+        if a_machine_s {
+            let located = reading::located_without_reminders(named)
+                .with_context(|| format!("the {word}, {shown}"))?;
+            let machines: Vec<&str> = located.places.iter().filter_map(Place::name).collect();
+            anyhow::bail!(
+                "the {word}, {shown}, is a machine's file, not a project: give {flag} its \
+                 project, {}, and -m {} to compare that machine alone",
+                beside.display(),
+                machines.join(" -m ")
+            );
+        }
+        anyhow::bail!(
+            "the {word}, {shown}, is no project: {flag} names a project, by its directory or its \
+             {project}"
+        )
+    }
+}
+
+/// The two projects' names, which tell one project from another.
+#[derive(Debug, Serialize)]
+struct Names {
+    /// The project's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
+    /// The baseline's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    baseline: Option<String>,
+}
+
+impl Names {
+    /// Where the baseline is another project -- named otherwise -- what the
+    /// answer says first.
+    fn another(&self) -> Option<Summary> {
+        let (Some(project), Some(baseline)) = (&self.project, &self.baseline) else {
+            return None;
+        };
+        if project == baseline {
+            return None;
+        }
+        let mut summary = Summary::new("The baseline is another project");
+        summary
+            .row(["Project", project.as_str()])
+            .row(["Baseline", baseline.as_str()])
+            .row([
+                "Compared",
+                "all the same, each machine by its name in both: a machine of one is new or \
+                 gone in the other, and one of a name both have is compared as one machine",
+            ]);
+        Some(summary)
+    }
 }
 
 /// What is said of the project's administrators' keys and its recovery
@@ -147,9 +369,13 @@ fn found(reminders: &[atomos_config::warnings::Warning]) -> Vec<Finding<'_>> {
         .collect()
 }
 
-/// What `--json` answers: each machine's changes, or what refused it.
+/// What `--json` answers: the two projects' names, and each machine's
+/// changes, or what refused it.
 #[derive(Serialize)]
 struct Machines {
+    /// The project's name and the baseline's: another where the baseline is
+    /// another project.
+    names: Names,
     /// In the project's order, then the machines only the baseline has.
     machines: Vec<Member>,
 }
@@ -226,25 +452,28 @@ impl Refused {
     }
 }
 
-/// The machine of `place`, read, bound by `keys` and planned on a route of
-/// its own; none where there is no place -- the side a machine is not on.
-fn image(
-    machine: &str,
-    place: Option<&Place>,
-    keys: &Keys,
-    output: &Output,
-) -> Result<Image, Error> {
-    let Some(place) = place else {
+/// The machine of `side` -- its place, and its step on `route` -- read,
+/// bound by `keys` and planned in that step; none where there is no place,
+/// the side a machine is not on.
+fn image(side: Option<(&Place, usize)>, keys: &Keys, route: &Route) -> Result<Image, Error> {
+    let Some((place, step)) = side else {
         return Ok(Image::default());
     };
-    let route = output.route(format!("Plan {machine} from {}", place.file().display()));
-    let planned = crate::validate::read_and_planned(place, keys, None, &route)?;
-    Ok(Image::of(
-        &planned.display,
-        &planned.read.config,
-        &planned.plan,
-        &planned.read.warnings(),
-    ))
+    route.run(step, || {
+        let planned =
+            crate::validate::read_and_planned(place, keys, None, route, &Planning::WITHIN)?;
+        let project = place.home().display().to_string();
+        let files = Files {
+            machine: &planned.display,
+            project: &project,
+        };
+        Ok(Image::of(
+            files,
+            &planned.read.config,
+            &planned.plan,
+            &planned.read.warnings(),
+        ))
+    })
 }
 
 /// A machine by its name, and its place in the baseline and in the
@@ -307,7 +536,9 @@ fn paired<'a>(
 }
 
 /// What changes in one machine's image, as a person reads it: its files and
-/// counts, then a section for each kind of change it has.
+/// counts; then each change of its build once, with how many steps run again
+/// because of it, and each such step naming it by its number; then a section
+/// for each other kind of change it has.
 fn summary(changes: &Changes) -> Summary {
     let mut summary = Summary::new(format!("Changes to {}", changes.machine));
     let file = |file: &Option<String>| {
@@ -323,20 +554,7 @@ fn summary(changes: &Changes) -> Summary {
         ]);
         return summary;
     }
-    let anew = changes
-        .steps
-        .iter()
-        .filter(|step| step.position.is_some())
-        .count();
-    summary.row([
-        "Build steps".to_owned(),
-        format!(
-            "{anew} run anew, {} gone; {} keep their keys, and a build takes their results \
-             from the cache where it holds them",
-            changes.steps.len() - anew,
-            changes.kept
-        ),
-    ]);
+    summary.row(["Build steps".to_owned(), counted(changes)]);
     if let Some(risk) = &changes.risk {
         summary.row([
             "Risk".to_owned(),
@@ -347,7 +565,32 @@ fn summary(changes: &Changes) -> Summary {
             ),
         ]);
     }
-    built(&mut summary, changes);
+    let (causes, again) = laid(&changes.steps);
+    if !causes.is_empty() {
+        summary.section("Steps changed");
+        let mut table = summary.table(["Change", "Does", "What", "From"]);
+        for row in causes {
+            table.row(row);
+        }
+    }
+    if !again.is_empty() {
+        summary.section("Built again");
+        let mut table = summary.table(["Step", "Does", "Why"]);
+        for row in again {
+            table.row(row);
+        }
+    }
+    if !changes.packages.is_empty() {
+        summary.section("Packages");
+        let mut table = summary.table(["Change", "Package", "From"]);
+        for package in &changes.packages {
+            table.row([
+                package.change.word().to_owned(),
+                package.name.clone(),
+                from(package.from.as_ref()),
+            ]);
+        }
+    }
     decided(&mut summary, changes);
     if !changes.openings.is_empty() {
         summary.section("Openings");
@@ -406,36 +649,129 @@ fn from(written: Option<&compared::Written>) -> String {
     written.map_or_else(String::new, ToString::to_string)
 }
 
-/// The summary's sections of the build: the steps that run anew or are
-/// gone, and the packages installed now or no longer.
-fn built(summary: &mut Summary, changes: &Changes) {
-    if !changes.steps.is_empty() {
-        summary.section("Build");
-        let mut table = summary.table(["Step", "Does", "Why", "From"]);
-        for step in &changes.steps {
-            table.row([
-                step.position
-                    .map_or_else(|| "-".to_owned(), |position| format!("{position}.")),
+/// `count` of `one`, in the plural `many` where it is not 1: `1 change`,
+/// `24 steps`.
+fn counting(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+/// How many steps of the build run again and why, in one cell: the changes
+/// themselves, the steps that run only because they are built on one, those
+/// whose steps before them are only in another order, and those kept.
+fn counted(changes: &Changes) -> String {
+    let causes = changes
+        .steps
+        .iter()
+        .filter(|step| step.why.cause().is_some())
+        .count();
+    let built_on = |on: bool| {
+        changes
+            .steps
+            .iter()
+            .filter(|step| matches!(step.why, Anew::BuiltOn { on: named } if named.is_some() == on))
+            .count()
+    };
+    let mut said = vec![if causes == 0 {
+        "none changed".to_owned()
+    } else {
+        counting(causes, "change", "changes")
+    }];
+    let again = built_on(true);
+    if again > 0 {
+        // Each change counts every step after it; a step after two is
+        // counted under both, and said so once, here.
+        let counted: usize = changes
+            .steps
+            .iter()
+            .filter_map(|step| step.runs_again)
+            .sum();
+        said.push(format!(
+            "{} built on {} {} again{}",
+            counting(again, "step", "steps"),
+            if causes == 1 { "it" } else { "them" },
+            if again == 1 { "runs" } else { "run" },
+            if counted > again {
+                ", and a step can be counted under more than one change"
+            } else {
+                ""
+            }
+        ));
+    }
+    let reordered = built_on(false);
+    if reordered > 0 {
+        said.push(format!(
+            "{} again, the steps before {} in another order",
+            counting(reordered, "step runs", "steps run"),
+            if reordered == 1 { "it" } else { "them" }
+        ));
+    }
+    said.push(if changes.kept == 1 {
+        "1 keeps its key, and a build takes its result from the cache where it holds it".to_owned()
+    } else {
+        format!(
+            "{} keep their keys, and a build takes their results from the cache where it holds \
+             them",
+            changes.kept
+        )
+    });
+    said.join("; ")
+}
+
+/// The rows of the steps a build takes anew, or that are gone: each change
+/// once -- its number, what it does, what became of it and how many steps
+/// built on it run again, and where it is written -- then each step that
+/// runs only because of what it is built on, by its place in the plan,
+/// naming the change by its number.
+fn laid(steps: &[StepChange]) -> (Vec<[String; 4]>, Vec<[String; 3]>) {
+    let mut causes = Vec::new();
+    let mut again = Vec::new();
+    for step in steps {
+        let position = step
+            .position
+            .map_or_else(String::new, |position| format!("{position}."));
+        match step.why {
+            Anew::BuiltOn { on: Some(on) } => {
+                again.push([
+                    position,
+                    step.summary.clone(),
+                    format!("built on change {on}"),
+                ]);
+            }
+            Anew::BuiltOn { on: None } => again.push([
+                position,
                 step.summary.clone(),
-                step.was.as_ref().map_or_else(
-                    || step.why.to_string(),
-                    |was| format!("{}; was {was:?}", step.why),
-                ),
-                from(step.declared.as_ref()),
-            ]);
+                "built on the steps before it, in another order".to_owned(),
+            ]),
+            Anew::Added { cause } | Anew::Changed { cause } | Anew::Removed { cause } => {
+                // Where it is in the plan, as the steps built on it are
+                // said by theirs: a step gone is in none.
+                let placed = step
+                    .position
+                    .map_or_else(String::new, |position| format!(" at step {position}"));
+                let mut what = vec![match (step.why, &step.was) {
+                    (Anew::Added { .. }, _) => format!("new{placed}"),
+                    (Anew::Removed { .. }, _) => "gone".to_owned(),
+                    (_, Some(was)) => format!("changed{placed}, was {was:?}"),
+                    (_, None) => format!("changed{placed}"),
+                }];
+                let built = step.runs_again.unwrap_or_default();
+                if built > 0 {
+                    what.push(format!(
+                        "{} built on it {} again",
+                        counting(built, "step", "steps"),
+                        if built == 1 { "runs" } else { "run" }
+                    ));
+                }
+                causes.push([
+                    cause.to_string(),
+                    step.summary.clone(),
+                    what.join("; "),
+                    from(step.declared.as_ref()),
+                ]);
+            }
         }
     }
-    if !changes.packages.is_empty() {
-        summary.section("Packages");
-        let mut table = summary.table(["Change", "Package", "From"]);
-        for package in &changes.packages {
-            table.row([
-                package.change.word().to_owned(),
-                package.name.clone(),
-                from(package.from.as_ref()),
-            ]);
-        }
-    }
+    (causes, again)
 }
 
 /// The summary's section of the decisions answered otherwise, new or gone.
@@ -491,8 +827,9 @@ mod tests {
     use std::path::Path;
 
     use atomos_output::Summary;
+    use proptest::prelude::*;
 
-    use super::{compared, paired, summary};
+    use super::{compared, laid, paired, summary};
     use crate::reading::Place;
 
     fn machine(name: &str) -> Place {
@@ -573,18 +910,36 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-BUILD-16. Technique: error guessing. Oracle: the
-    /// message, which says what is compared and how a machine is named.
+    /// Verifies: REQ-BUILD-16. Technique: partition -- one name, two names, neither known.
+    /// Oracle: the summary by hand.
+    ///
+    /// A baseline named otherwise than the project is another project, and the answer says so
+    /// first; one of the project's name, or a side whose name is not known, says nothing.
     #[test]
-    fn what_is_no_project_is_refused_as_a_side_of_a_comparison() {
-        let error = super::whole(std::path::Path::new("gw.atomos.yaml")).expect_err("refused");
+    fn a_baseline_of_another_name_is_said_to_be_another_project() {
+        let named = |project: Option<&str>, baseline: Option<&str>| super::Names {
+            project: project.map(str::to_owned),
+            baseline: baseline.map(str::to_owned),
+        };
+        let mut expected = Summary::new("The baseline is another project");
+        expected
+            .row(["Project", "office"])
+            .row(["Baseline", "studio"])
+            .row([
+                "Compared",
+                "all the same, each machine by its name in both: a machine of one is new or gone \
+                 in the other, and one of a name both have is compared as one machine",
+            ]);
         assert_eq!(
-            error.to_string(),
-            "gw.atomos.yaml is no project: `atomos diff` compares two projects, each named by \
-             its directory or its atomos.project.yaml, and `-m` names a machine of them"
+            named(Some("office"), Some("studio")).another(),
+            Some(expected)
         );
-        super::whole(std::path::Path::new("atomos.project.yaml")).expect("a project's file");
-        super::whole(std::path::Path::new(".")).expect("a directory");
+        assert_eq!(named(Some("office"), Some("office")).another(), None);
+        assert_eq!(named(None, Some("office")).another(), None);
+        assert_eq!(
+            atomos_json::to_value(named(Some("office"), Some("studio"))).expect("JSON"),
+            atomos_json::json!({"project": "office", "baseline": "studio"})
+        );
     }
 
     /// Verifies: REQ-BUILD-16. Technique: partition -- the baseline's side refused, then the
@@ -648,8 +1003,8 @@ mod tests {
             .row(["Project", "gw.atomos.yaml"])
             .row([
                 "Build steps",
-                "0 run anew, 0 gone; 0 keep their keys, and a build takes their results \
-                 from the cache where it holds them",
+                "none changed; 0 keep their keys, and a build takes their results from the \
+                 cache where it holds them",
             ])
             .row(["Risk", "low, was none"])
             .section("Openings")
@@ -658,7 +1013,7 @@ mod tests {
                 "added",
                 "tcp/22 from lan",
                 "ssh, which this file asked for",
-                "ssh.reachable_from:12",
+                "gw.atomos.yaml:12: ssh.reachable_from",
             ]);
         assert_eq!(
             summary(&compared::compared("gw", &compared::Image::default(), &new)),
@@ -669,8 +1024,11 @@ mod tests {
     fn at(field: &str, line: u64) -> compared::Written {
         compared::Written {
             field: field.to_owned(),
-            line: Some(line),
-            in_project: false,
+            at: Some(compared::FileLine {
+                file: "gw.atomos.yaml".to_owned(),
+                line,
+                column: None,
+            }),
         }
     }
 
@@ -771,21 +1129,21 @@ mod tests {
                 "depends, accepted by `x`, when the set s, filled at run time, does not hold its \
              ip saddr",
                 "unreached, dropped by the policy of the chain forward of the table atomos",
-                "firewall.routes:5",
+                "gw.atomos.yaml:5: firewall.routes",
             ])
             .row([
                 "added",
                 "tests:new",
                 "partly, accepted by `y`",
                 "new",
-                "firewall.routes:5",
+                "gw.atomos.yaml:5: firewall.routes",
             ])
             .row([
                 "removed",
                 "firewall:routes/a->c",
                 "gone",
                 "reached, accepted by `z`",
-                "firewall.routes:5",
+                "gw.atomos.yaml:5: firewall.routes",
             ]);
     }
 
@@ -799,8 +1157,11 @@ mod tests {
     /// Verifies: REQ-BUILD-16. Technique: one of each kind, a machine that is gone. Oracle: the
     /// rows by hand.
     ///
-    /// Steps, decisions, claims, findings and who reaches what each in their section, each change
-    /// by its word and the line it comes from; an answer the same on both sides is no change.
+    /// Each change of the build once, numbered, with every later step that runs again because
+    /// of it -- one step after three changes counted under each, which the count row says once
+    /// -- and where it is written; each step built on one naming the first by its number;
+    /// then packages, decisions, claims, findings and who reaches what each in their section,
+    /// with the line each comes from; an answer the same on both sides is no change.
     #[test]
     fn every_kind_of_change_is_a_row_of_its_section() {
         let baseline = compared::Image {
@@ -809,6 +1170,7 @@ mod tests {
                 step("files", "Write files", "k1"),
                 step("keys", "Lay keys", "k2"),
                 step("journal", "Configure the journal: 90 days", "k3"),
+                step("motd", "Write motd", "k5"),
             ],
             decisions: vec![decision("journal", "90 days"), decision("timezone", "UTC")],
             packages: vec![package("vim"), package("htop")],
@@ -818,11 +1180,13 @@ mod tests {
             risk: Some("low"),
             ..compared::Image::default()
         };
+        let mut motd = step("motd", "Write motd", "x5");
+        motd.own = "k5".to_owned();
         let project = compared::Image {
             steps: vec![
                 step("files", "Write files", "x1"),
                 step("journal", "Configure the journal: 30 days", "x3"),
-                step("motd", "Write motd", "x4"),
+                motd,
             ],
             decisions: vec![decision("journal", "30 days"), decision("forwarding", "on")],
             packages: vec![package("htop"), package("tcpdump")],
@@ -837,25 +1201,40 @@ mod tests {
             .row(["Project", "gw.atomos.yaml"])
             .row([
                 "Build steps",
-                "3 run anew, 1 gone; 0 keep their keys, and a build takes their results \
-                 from the cache where it holds them",
+                "3 changes; 1 step built on them runs again, and a step can be counted under \
+                 more than one change; 0 keep their keys, and a build takes their results from \
+                 the cache where it holds them",
             ])
-            .section("Build")
-            .table(["Step", "Does", "Why", "From"])
-            .row(["1.", "Write files", "the step changed", "files:3"])
+            .section("Steps changed")
+            .table(["Change", "Does", "What", "From"])
             .row([
-                "2.",
-                "Configure the journal: 30 days",
-                "the step changed; was \"Configure the journal: 90 days\"",
-                "files:3",
+                "1",
+                "Write files",
+                "changed at step 1; 1 step built on it runs again",
+                "gw.atomos.yaml:3: files",
             ])
-            .row(["3.", "Write motd", "a new step", "files:3"])
-            .row(["-", "Lay keys", "gone", "files:3"]);
+            .row([
+                "2",
+                "Configure the journal: 30 days",
+                "changed at step 2, was \"Configure the journal: 90 days\"; 1 step built on it \
+                 runs again",
+                "gw.atomos.yaml:3: files",
+            ])
+            .row([
+                "3",
+                "Lay keys",
+                "gone; 1 step built on it runs again",
+                "gw.atomos.yaml:3: files",
+            ]);
+        expected
+            .section("Built again")
+            .table(["Step", "Does", "Why"])
+            .row(["3.", "Write motd", "built on change 1"]);
         expected
             .section("Packages")
             .table(["Change", "Package", "From"])
-            .row(["added", "tcpdump", "packages:7"])
-            .row(["removed", "vim", "packages:7"]);
+            .row(["added", "tcpdump", "gw.atomos.yaml:7: packages"])
+            .row(["removed", "vim", "gw.atomos.yaml:7: packages"]);
         expected
             .section("Decisions")
             .table(["Decision", "Decided", "Before", "Why"])
@@ -865,8 +1244,8 @@ mod tests {
         expected
             .section("Claims")
             .table(["Change", "Claim", "From"])
-            .row(["removed", "files:a", "files:4"])
-            .row(["added", "files:b", "files:4"]);
+            .row(["removed", "files:a", "gw.atomos.yaml:4: files"])
+            .row(["added", "files:b", "gw.atomos.yaml:4: files"]);
         expected
             .section("Findings")
             .table(["Change", "Finding", "Says", "From"])
@@ -875,7 +1254,7 @@ mod tests {
                 "removed",
                 "data-without-backup (tank)",
                 "no hub",
-                "backup:2",
+                "gw.atomos.yaml:2: backup",
             ]);
         reaches_rows(&mut expected);
         assert_eq!(
@@ -885,5 +1264,195 @@ mod tests {
         let gone = compared::compared("gw", &baseline, &compared::Image::default());
         assert_eq!(gone.project, None);
         assert_eq!(gone.risk.as_ref().map(|risk| risk.now), Some(None));
+    }
+
+    /// Verifies: REQ-BUILD-16. Technique: partition of the counts -- one change and many steps
+    /// on it, a new step, steps only in another order. Oracle: the words by hand.
+    ///
+    /// The count row says the changes, the steps built on them, those in another order and
+    /// those kept, each in its number.
+    #[test]
+    fn the_count_says_the_changes_and_the_steps_that_run_again_because_of_them() {
+        let one = compared::compared(
+            "gw",
+            &compared::Image {
+                steps: vec![
+                    step("a", "A", "k1"),
+                    step("b", "B", "k2"),
+                    step("c", "C", "k3"),
+                    step("d", "D", "k4"),
+                ],
+                ..compared::Image::default()
+            },
+            &compared::Image {
+                steps: vec![
+                    step("a", "A", "k1"),
+                    step("b", "B", "x2"),
+                    {
+                        let mut built = step("c", "C", "x3");
+                        built.own = "k3".to_owned();
+                        built
+                    },
+                    {
+                        let mut built = step("d", "D", "x4");
+                        built.own = "k4".to_owned();
+                        built
+                    },
+                ],
+                ..compared::Image::default()
+            },
+        );
+        assert_eq!(
+            super::counted(&one),
+            "1 change; 2 steps built on it run again; 1 keeps its key, and a build takes its \
+             result from the cache where it holds it"
+        );
+        let (causes, again) = laid(&one.steps);
+        assert_eq!(
+            causes,
+            [[
+                "1".to_owned(),
+                "B".to_owned(),
+                "changed at step 2; 2 steps built on it run again".to_owned(),
+                "gw.atomos.yaml:3: files".to_owned()
+            ]]
+        );
+        assert_eq!(
+            again,
+            [
+                [
+                    "3.".to_owned(),
+                    "C".to_owned(),
+                    "built on change 1".to_owned()
+                ],
+                [
+                    "4.".to_owned(),
+                    "D".to_owned(),
+                    "built on change 1".to_owned()
+                ],
+            ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-16. Technique: partition of the counts -- steps only in another
+    /// order, one of them alone, a machine all new. Oracle: the words by hand.
+    ///
+    /// A step whose steps before it are only in another order is counted apart from the
+    /// changes, and a new machine's steps are each a change.
+    #[test]
+    fn the_count_says_the_steps_in_another_order_apart_and_a_new_machine_s_as_changes() {
+        let swapped = |order: &[(&'static str, &str)]| compared::Image {
+            steps: order
+                .iter()
+                .map(|(summary, key)| {
+                    let mut built = step(summary, summary, key);
+                    built.own = (*summary).to_owned();
+                    built
+                })
+                .collect(),
+            ..compared::Image::default()
+        };
+        let reordered = compared::compared(
+            "gw",
+            &swapped(&[("a", "k1"), ("b", "k2")]),
+            &swapped(&[("b", "x1"), ("a", "x2")]),
+        );
+        assert_eq!(
+            super::counted(&reordered),
+            "none changed; 2 steps run again, the steps before them in another order; 0 keep \
+             their keys, and a build takes their results from the cache where it holds them"
+        );
+        assert_eq!(
+            laid(&reordered.steps).1[0][2],
+            "built on the steps before it, in another order"
+        );
+        let first = compared::compared(
+            "gw",
+            &swapped(&[("a", "k1"), ("b", "k2")]),
+            &swapped(&[("b", "x1"), ("a", "k1")]),
+        );
+        assert_eq!(
+            super::counted(&first),
+            "none changed; 1 step runs again, the steps before it in another order; 1 keeps its \
+             key, and a build takes its result from the cache where it holds it"
+        );
+        let new = compared::compared(
+            "gw",
+            &compared::Image::default(),
+            &compared::Image {
+                steps: vec![step("a", "A", "k1"), step("b", "B", "k2")],
+                ..compared::Image::default()
+            },
+        );
+        assert_eq!(
+            super::counted(&new),
+            "2 changes; 0 keep their keys, and a build takes their results from the cache where \
+             it holds them"
+        );
+        assert_eq!(laid(&new.steps).0[1][2], "new at step 2");
+    }
+
+    fn steps_strategy() -> impl Strategy<Value = Vec<compared::Step>> {
+        prop::collection::vec((0..5_usize, 0..3_usize, 0..3_usize), 0..10).prop_map(|drawn| {
+            drawn
+                .into_iter()
+                .map(|(name, key, own)| {
+                    let mut drawn = step("files", &format!("s{name}"), &format!("k{key}"));
+                    drawn.own = format!("o{own}");
+                    drawn
+                })
+                .collect()
+        })
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BUILD-16. Technique: property over generated plans. Oracle: the model's
+        /// changes, in order, and the reference form.
+        ///
+        /// Each change is said in one row of its own, numbered 1, 2, ... in the order said; every
+        /// step built on one says `built on change N` and nothing else, N a change's row.
+        #[test]
+        fn a_change_is_said_once_and_each_step_built_on_it_names_it_by_its_number(
+            before in steps_strategy(),
+            after in steps_strategy(),
+        ) {
+            let changes = compared::compared(
+                "gw",
+                &compared::Image { steps: before, ..compared::Image::default() },
+                &compared::Image { steps: after, ..compared::Image::default() },
+            );
+            let (causes, again) = laid(&changes.steps);
+            // Each change has its one row, in the order said, numbered 1, 2, ...: what it is
+            // is said there.
+            let said: Vec<(String, String)> = causes
+                .iter()
+                .map(|row| (row[0].clone(), row[1].clone()))
+                .collect();
+            let expected: Vec<(String, String)> = changes
+                .steps
+                .iter()
+                .filter_map(|step| Some((step.why.cause()?.to_string(), step.summary.clone())))
+                .collect();
+            prop_assert_eq!(&said, &expected);
+            let numbers: Vec<String> = said.iter().map(|(number, _)| number.clone()).collect();
+            let counted: Vec<String> =
+                (1..=causes.len()).map(|number| number.to_string()).collect();
+            prop_assert_eq!(&numbers, &counted);
+            // Each step built on one says its number alone, a number of a change's row; one on
+            // none says the order.
+            for row in &again {
+                let named = &row[2];
+                match named.strip_prefix("built on change ") {
+                    Some(number) => {
+                        prop_assert!(numbers.iter().any(|said| said == number), "{again:?}");
+                    }
+                    None => {
+                        prop_assert_eq!(named, "built on the steps before it, in another order");
+                    }
+                }
+            }
+            prop_assert_eq!(causes.len() + again.len(), changes.steps.len());
+        }
     }
 }
