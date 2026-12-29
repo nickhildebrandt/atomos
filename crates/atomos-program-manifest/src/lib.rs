@@ -25,7 +25,7 @@
 //! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
-//! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
+//! | Devices, network, capabilities, clock, system calls, code | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`], [`Executes`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`], [`OPENS_BENEATH`] |
 //! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
@@ -70,8 +70,8 @@ pub use session::{
     Screen, Session, UNKILLED, console_held,
 };
 pub use walls::{
-    A_BROWSER, AddressFamily, Capability, ClockAccess, Departure, Device, Exception, Mounting,
-    Network, SystemCalls,
+    A_BROWSER, AddressFamily, Capability, ClockAccess, Departure, Device, Exception, Executes,
+    Mounting, Network, SystemCalls,
 };
 
 /// Whether a program starts helpers that confine themselves (decision
@@ -103,7 +103,9 @@ impl Helpers {
 /// what activates it) is the unit writer's, beside it.
 ///
 /// Every field a manifest does not set stays at the closed end
-/// ([`ProgramManifest::new`]): nothing reached, written, granted or started.
+/// ([`ProgramManifest::new`]): nothing reached, written, granted or started
+/// -- but where its code may come from ([`Executes`]), which a project's
+/// own service says and atomos's own units do not say yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProgramManifest {
     /// Its name: its unit's, without `.service`.
@@ -308,11 +310,16 @@ pub struct ProgramManifest {
     pub private_devices: bool,
     /// What it may reach over the network.
     pub network: Network,
-    /// Whether it asks the kernel over netlink (rtnetlink(7)): an
-    /// interface's addresses, and the announcement of each one added or
-    /// taken away. A family of its own rather than a [`Network`], because
-    /// what it reaches is the kernel, whatever it reaches beside it.
-    pub netlink: bool,
+    /// The address families it opens beside its network's, each a
+    /// positive grant: netlink, for one that asks the kernel over it
+    /// (rtnetlink(7)) -- an interface's addresses, and the announcement of
+    /// each one added or taken away --, or a packet socket for one that
+    /// reads an interface's frames. Families of their own rather than a
+    /// [`Network`], because what each reaches is the kernel or an
+    /// interface, whatever the program reaches beside it.
+    pub families: Vec<AddressFamily>,
+    /// Where the code it runs may come from ([`Executes`]).
+    pub executes: Executes,
     /// Capabilities it was granted, which is a positive act and never a
     /// default.
     pub capabilities: Vec<Capability>,
@@ -392,7 +399,8 @@ impl ProgramManifest {
             devices: Vec::new(),
             private_devices: false,
             network: Network::None,
-            netlink: false,
+            families: Vec::new(),
+            executes: Executes::AnyPathItMayRead,
             capabilities: Vec::new(),
             clock: ClockAccess::Closed,
             refused_calls: Vec::new(),
