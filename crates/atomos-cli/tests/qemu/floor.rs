@@ -84,7 +84,24 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
     // Decision 0078, stage 3: the cause the user sees, and no update.
     let at = workspace();
     let update = with_the_tpm_s_owner_elsewhere(&at);
-    let unrecorded = ["updates:floor", "updates:recorded"];
+    // The minimum unread and unrecorded; and, the vault shut as Setup laid
+    // no device's key, every claim that starts what needs a secret of it
+    // (D-20261224-0120).
+    let unrecorded = [
+        "updates:floor",
+        "updates:recorded",
+        "updates:receiver_powerless",
+        "updates:receiver_unnetworked",
+        "updates:receiver_unix_alone",
+        "updates:receiver_sees_its_sockets",
+        "updates:anchor_indices",
+        "updates:writer_unreached",
+        "updates:writer_alone",
+        "updates:writer_dev_read_only",
+        "updates:writer_clock",
+        "updates:clock_wait_unprivileged",
+        "vault:held_open/hypervisor",
+    ];
     let said = said_the_owner_is_elsewhere(&update, &update.started_failing(&at, &unrecorded));
     failed_as_told(&said, &unrecorded);
 }
