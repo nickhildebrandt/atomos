@@ -21,6 +21,8 @@
 //! for a reply holds the replier's queue. A test whose work waits for
 //! another thread holds the other's own time too, or bounds the wait as
 //! the liveness it is (rule 35).
+//! A test that bounds what another process did by its clock holds the
+//! other's queue as [`longest_queued_of`] reads it.
 
 use std::time::{Duration, Instant};
 
@@ -134,8 +136,37 @@ type Threads = Vec<(u32, Duration)>;
 /// Where the kernel lists no threads of the process, or keeps no
 /// `schedstat` for the thread that reads them (see [`own_time`]).
 fn threads_queued() -> Threads {
-    let listed = std::fs::read_dir("/proc/self/task").ok();
-    let threads: Threads = listed
+    let threads = queued_by_thread("/proc/self/task");
+    assert!(
+        !threads.is_empty(),
+        "the kernel says nothing of what the threads of this process waited for a processor \
+         (/proc/self/task/*/schedstat): their own time cannot be counted"
+    );
+    threads
+}
+
+/// The longest any one thread of the process `pid` has waited for a
+/// processor since it began, as the threads' `schedstat`s say it: at least
+/// what the thread that does a piece of the process's work waited within
+/// it, wherever that work ran, and never the sum of waits that overlapped,
+/// so that a bound held to the process's own time by it loosens on a
+/// loaded machine by one thread's waits, not by all of theirs. A thread
+/// that ended takes its waits with it; a process that is not there, or of
+/// whose threads the kernel says nothing, has waited nothing.
+#[must_use]
+pub fn longest_queued_of(pid: u32) -> Duration {
+    queued_by_thread(&format!("/proc/{pid}/task"))
+        .into_iter()
+        .map(|(_, waited)| waited)
+        .max()
+        .unwrap_or_default()
+}
+
+/// [`Threads`] of the process whose threads the directory `tasks` lists, as
+/// `/proc` does: a thread that ends while it is read, or whose wait is not
+/// said, is left out.
+fn queued_by_thread(tasks: &str) -> Threads {
+    std::fs::read_dir(tasks)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -144,13 +175,7 @@ fn threads_queued() -> Threads {
             let schedstat = std::fs::read_to_string(task.path().join("schedstat")).ok()?;
             Some((id, waited_for_a_processor(&schedstat)?))
         })
-        .collect();
-    assert!(
-        !threads.is_empty(),
-        "the kernel says nothing of what the threads of this process waited for a processor \
-         (/proc/self/task/*/schedstat): their own time cannot be counted"
-    );
-    threads
+        .collect()
 }
 
 /// What the threads of `after` waited for a processor since `before`: a
@@ -187,7 +212,10 @@ fn own(took: Duration, before: Duration, after: Duration) -> Duration {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{Within, counted, own, own_time, queued, reached, threads_queued, waited_since};
+    use super::{
+        Within, counted, longest_queued_of, own, own_time, queued, reached, threads_queued,
+        waited_since,
+    };
     use crate::run::ceiling;
 
     /// The unit the tests' spans are counted in.
@@ -220,6 +248,19 @@ mod tests {
         // A kernel without CONFIG_SCHED_INFO: no file, or none readable.
         assert_eq!(counted(Some("1 2 3\n")).as_nanos(), 2);
         let _ = counted(None);
+    }
+
+    #[test]
+    fn a_process_s_longest_wait_is_at_least_any_one_thread_s_and_none_of_one_not_there() {
+        // Oracle: the kernel's count of the calling thread, read by its own
+        // path (/proc/thread-self) -- a count that only grows, of a thread
+        // of the process alive throughout: the longest of the process's
+        // threads read after it holds it at least, whatever other threads
+        // of the harness ended meanwhile.
+        let before = queued();
+        let longest = longest_queued_of(std::process::id());
+        assert!(longest >= before, "{before:?} then {longest:?}");
+        assert_eq!(longest_queued_of(u32::MAX), Duration::ZERO);
     }
 
     #[test]

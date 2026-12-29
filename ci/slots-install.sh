@@ -26,11 +26,14 @@
 # snapshots' refreshes, which run in the setup, are the task program's own
 # (`cargo xtask schedule`), copied into the machine, which has no Rust: the
 # driver's where the pipeline runs this (ATOMOS_CI_DRIVER), else built
-# here. `cargo` there runs it, and cargo-deny, cargo-audit and curl are
-# stand-ins that write what the real ones would, without the network (the
-# refresh itself: crates/atomos-xtask/tests/advisory_snapshot.rs).
+# here. `cargo` there runs it, and cargo-deny, cargo-audit, curl and the
+# verifier of Rust's manifests are stand-ins that write what the real ones
+# would, without the network (the refresh itself:
+# crates/atomos-xtask/tests/advisory_snapshot.rs).
 # The scripts are this checkout's ci/ and rust-toolchain.toml as they
-# stand, uncommitted changes included.
+# stand, uncommitted changes included, with the members' manifests, from
+# which the snapshots' refresh derives the register of adopted code
+# (`atomos_ci::adopted::manifests`, which reads ./crates).
 #
 # Exit 0: every check held. 1: a run or a check failed. 2: it could not run
 # here -- a tool, KVM, or the pinned image.
@@ -69,10 +72,15 @@ private_directory "$IMAGES"
 private_directory "$WORK"
 base="$(debian_13_image "$IMAGES")" || exit 2
 
-# The checkout's ci/ as it stands, Python's caches left out, and the Rust
-# release it pins (the snapshot's refresh fetches the index entries with it).
+# The checkout's ci/ as it stands, Python's caches left out, the Rust
+# release it pins (the snapshot's refresh fetches the index entries with it)
+# and every member's manifest beneath crates/, build directories left out:
+# the refresh reads the register of adopted code from them, and a machine
+# given none says "./crates could not be read".
 scripts="$WORK/slots-install.tar"
-tar --create --directory "$REPO_ROOT" --file "$scripts" --exclude=__pycache__ ci rust-toolchain.toml
+(cd "$REPO_ROOT" && find crates -name target -prune -o -name Cargo.toml -print0) \
+    | tar --create --directory "$REPO_ROOT" --file "$scripts" --exclude=__pycache__ \
+        --null --files-from=- ci rust-toolchain.toml
 
 # The task program the setup's snapshot jobs run.
 program="${ATOMOS_CI_DRIVER:-}"
@@ -122,26 +130,73 @@ mkdir -p "$db/advisory-db-0123456789abcdef/crates"
 STAND_IN
 cat >~/.cargo/bin/cargo-audit <<'STAND_IN'
 #!/bin/sh
-# `cargo audit`: the index entry of every crate of the lock --file names.
+# `cargo audit`: the index entry of every crate of the lock --file names,
+# where cargo keeps it for the crate's name and in its cache's layout,
+# holding each version the lock names -- as the refresh reads it
+# (crates/atomos-ci/src/snapshot/index.rs, `cached` and `read`).
 while [ $# -gt 0 ]; do [ "$1" = --file ] && lock=$2; shift; done
 cache="$CARGO_HOME/registry/index/index.crates.io-1949cf8c6b5b557f/.cache"
-sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
-    mkdir -p "$cache/st/an" && echo "$name" >"$cache/st/an/$name"
-done
+awk '/^name = /{ gsub(/"/, "", $3); name = $3 } /^version = /{ gsub(/"/, "", $3); print name, $3 }' "$lock" |
+    while read -r name version; do
+        lower=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+        case ${#lower} in
+            1) place=1 ;;
+            2) place=2 ;;
+            3) place=3/$(printf '%s' "$lower" | cut -c1) ;;
+            *) place=$(printf '%s' "$lower" | cut -c1-2)/$(printf '%s' "$lower" | cut -c3-4) ;;
+        esac
+        mkdir -p "$cache/$place"
+        [ -e "$cache/$place/$lower" ] || printf '\003\002\000\000\000etag: "0"\000' >"$cache/$place/$lower"
+        printf '%s\000{"vers":"%s"}\000' "$version" "$version" >>"$cache/$place/$lower"
+    done
 STAND_IN
 cat >~/.cargo/bin/cargo <<'STAND_IN'
 #!/bin/sh
-# `cargo xtask <task>`: the task program copied in.
-[ "$1" = xtask ] || { echo "cargo: only xtask runs here" >&2; exit 1; }
-shift
-exec "$HOME/atomos-xtask" "$@"
+# `cargo xtask <task>`: the task program copied in. `cargo build --package
+# atomos-manual-build`, which the jobs' install asks for the verifier: its
+# stand-in, named as cargo names a program it built.
+case $1 in
+    xtask) shift; exec "$HOME/atomos-xtask" "$@" ;;
+    build)
+        printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"executable":"%s"}\n' \
+            "$HOME/stand-ins/atomos-manual-build"
+        exit 0 ;;
+esac
+echo "cargo: only xtask and the verifier's build run here" >&2
+exit 1
 STAND_IN
 cat >~/.cargo/bin/curl <<'STAND_IN'
 #!/bin/sh
-# Rust's stable channel's manifest, as static.rust-lang.org answers it.
-printf '[pkg.rust]\nversion = "1.100.1 (3acc79c0c 2026-11-05)"\n'
+# Rust's release manifests and their signatures, as static.rust-lang.org
+# answers them, written where --output names, the status said as
+# --write-out '%{http_code}' asks; dev-static.rust-lang.org holds no
+# candidate (crates/atomos-ci/src/snapshot/toolchain.rs); and the list of
+# Rust's manifests, said (crates/atomos-ci/src/snapshot/mod.rs, RELEASES).
+while [ $# -gt 1 ]; do [ "$1" = --output ] && output=$2; shift; done
+case $1 in
+    https://static.rust-lang.org/manifests.txt)
+        echo static.rust-lang.org/dist/2026-12-22/channel-rust-1.101.0.toml; exit 0 ;;
+    https://dev-static.rust-lang.org/*) printf 404; exit 0 ;;
+    *.asc) echo signed >"$output" ;;
+    *) printf '[pkg.rust]\nversion = "1.101.0 (4fe83d837 2026-12-22)"\n' >"$output" ;;
+esac
+printf 200
 STAND_IN
-chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit ~/.cargo/bin/cargo ~/.cargo/bin/curl
+# `cargo xtask rust verify <manifest> <signature>`: a manifest the stand-in
+# signed is believed, and its release said as the one line of JSON the
+# refresh reads -- the stand-in cargo's build of it, and the copy the jobs'
+# install lays beside the task program, which the refresh before it asks.
+mkdir -p ~/stand-ins ~/.local/libexec/atomos
+cat >~/stand-ins/atomos-manual-build <<'STAND_IN'
+#!/bin/sh
+[ "$1 $2" = "rust verify" ] || { echo "atomos-manual-build: only rust verify runs here" >&2; exit 1; }
+[ "$(cat "$4")" = signed ] || { echo "error: $3 is not a release of Rust's as its project signs one" >&2; exit 1; }
+printf '{"version":"1.101.0","said":"1.101.0 (4fe83d837 2026-12-22)","digest":"%s","artefacts":{}}\n' \
+    "$(sha256sum "$3" | cut -d' ' -f1)"
+STAND_IN
+chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit ~/.cargo/bin/cargo ~/.cargo/bin/curl \
+    ~/stand-ins/atomos-manual-build
+cp ~/stand-ins/atomos-manual-build ~/.local/libexec/atomos/atomos-manual-build
 # shellcheck disable=SC2016 # the person's shell expands it
 printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' >~/.cargo/env
 # shellcheck disable=SC2016
@@ -182,8 +237,8 @@ for slot in lane01 lane02 lane99 lane100; do
         "$(sudo find "$home/.cargo/advisory-dbs" -mindepth 1 -maxdepth 1 -printf '%f>%l\n' | sort | paste -sd' ')"
     expect "$slot links AFL++'s place" "$HOME/.local/share/afl.rs" "$(sudo readlink "$home/.local/share/afl.rs")"
     expect "$slot without its groups reads AFL++'s place" afl "$(as_slot cat "$home/.local/share/afl.rs/marker" 2>&1)"
-    expect "$slot without its groups reads the index entries" calloop \
-        "$(as_slot cat "$home/.cargo/advisory-dbs/atomos-index/registry/index/index.crates.io-1949cf8c6b5b557f/.cache/st/an/calloop" 2>&1)"
+    expect "$slot without its groups reads the index entries" read \
+        "$(as_slot cat "$home/.cargo/advisory-dbs/atomos-index/registry/index/index.crates.io-1949cf8c6b5b557f/.cache/ca/ll/calloop" >/dev/null 2>&1 && echo read)"
     expect "$slot without its groups passes the toolchain's place" yes "$(as_slot test -x "$HOME/.rustup" && echo yes)"
 done
 expect "no two ranges of subordinate IDs overlap" "" "$(for kind in uid gid; do

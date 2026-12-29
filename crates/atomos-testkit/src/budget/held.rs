@@ -694,6 +694,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Barrier;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
 
     use super::{
         Count, Counts, Held, Measure as _, Processor, SIBLING_SHARE, alone, apart_said, counts,
@@ -761,6 +762,25 @@ mod tests {
         (0..rounds).fold(0_u64, |sum, round| {
             std::hint::black_box(sum.wrapping_mul(31).wrapping_add(round))
         })
+    }
+
+    /// The processor time a measured run works for: five of the ticks
+    /// `/proc/stat` counts in (a hundredth of a second, `USER_HZ`), so that
+    /// a sibling busy throughout the run is charged some of them meanwhile.
+    const WORKED: Duration = Duration::from_millis(50);
+
+    /// Work for a processor until this thread has run `span` of its own
+    /// time ([`thread_time`]): the same work whatever stretches each round
+    /// -- the instrumentation of a coverage build, an unoptimised one --
+    /// and whatever share of its processor the machine's load leaves it,
+    /// which lengthens the run's span on the clock and not its work.
+    fn spin_for(span: Duration) -> u64 {
+        let start = thread_time();
+        let mut sum = 0_u64;
+        while thread_time().saturating_sub(start) < span {
+            sum = sum.wrapping_add(spin(10_000));
+        }
+        sum
     }
 
     /// Verifies: REQ-CI-619. Technique: partition (version, form). Oracle:
@@ -903,16 +923,21 @@ mod tests {
     /// beside a busy sibling is never alone; a machine whose cores have one
     /// thread each has no sibling, and every run is alone. The breaker of
     /// what decides an absolute budget's runs alone (§5d rule 45). Each run
-    /// spins some tens of milliseconds, several of the ticks `/proc/stat`
-    /// counts the busy sibling by: `/proc/schedstat` alone does not count a
-    /// sibling busy throughout (2026-12-26, see the module). In each run
-    /// apart this test measures its one run and ends there.
+    /// works [`WORKED`] of its own processor time, several of the ticks
+    /// `/proc/stat` counts the busy sibling by: `/proc/schedstat` alone does
+    /// not count a sibling busy throughout (2026-12-26, see the module). A
+    /// count of rounds is the same work in every build, thirty times what
+    /// the run needs in the tests' unoptimised one, on one processor the
+    /// machine's other work shares: in the coverage stage of 2026-12-29 on
+    /// `atomos-build22`, a run apart was still runnable when its program
+    /// passed its 300 s. In each run apart this test measures its one run
+    /// and ends there.
     #[test]
     fn a_run_beside_a_busy_sibling_is_never_alone() {
         const TEST: &str = "budget::held::tests::a_run_beside_a_busy_sibling_is_never_alone";
         let processors = processors();
         let count = Count { alone: 3, most: 5 };
-        let measure = |(): &()| spin(60_000_000);
+        let measure = |(): &()| spin_for(WORKED);
         // In a run apart the process is held to one processor, and finds
         // no core shared: its runs, below, measure once and end it.
         let shared = shared_core(&processors);

@@ -351,12 +351,16 @@ anyhow = "1.0.104"
 # The flag sets atomos-syscall's calls take (decision 0125).
 bitflags = "2.13.2"
 # The website's Brotli copies of its text files, beside the gzip ones
-# (decision 0237): the pure-Rust encoder with its standard library
-# support, its one default, named so that no other feature comes with it.
-brotli = { version = "9.1.6", default-features = false, features = ["std"] }
-# The PDF engine's BrotliDecode filter (decision 0254): the decoder half
-# of brotli, the version brotli brings, without its `unsafe` feature.
-brotli-decompressor = { version = "6.4.2", default-features = false, features = ["std"] }
+# (decision 0237 as amended 2026-12-29): the pure-Rust encoder with no
+# feature, its memory taken by the site build's own allocator; its `std`
+# would bring alloc-stdlib, which ships no licence file the Debian
+# package's copyright file could state (decision 0069).
+brotli = { version = "9.1.6", default-features = false }
+# The PDF engine's BrotliDecode filter (decision 0254 as amended
+# 2026-12-29): the decoder half of brotli, the version brotli brings, with
+# no feature -- neither `unsafe` nor `std` -- its memory taken by its
+# callers' own allocators.
+brotli-decompressor = { version = "6.4.2", default-features = false }
 # bzip2 for the Archive Manager's .bz2 and .tar.bz2 (decision 0114), linked
 # against Debian's libbz2 through bzip2-sys, which pkg-config finds
 # (decision 0039); not the Rust port the crate takes by default.

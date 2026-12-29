@@ -1197,47 +1197,85 @@ fn a_file_of_a_second_host_is_held_to_its_share_of_the_whole_line() {
 /// A file whose line is slower than the slowest waited out is given up by
 /// the fetcher's word, which says the address, the bytes that came and
 /// their rate: each attempt is asked again from where the last stopped,
-/// and the last attempt's shortfall is the file's answer.
+/// and the last attempt's shortfall is the file's answer. That word is held
+/// against what the host did ([`Hosted::writes`]), as in
+/// `a_steady_body_is_had_above_the_slowest_rate_and_said_below_it`: a last
+/// answer in which the machine held its host silent for the settings'
+/// `still` did stand still, and is said so (2026-12-29: the flakes stage's
+/// starved row, 1 of 40 rounds, "stood still" where the host's paced writes
+/// were held from their processor past 300 ms). The claim is asked of a
+/// round in which the host kept its pace in every answer, and the rounds go
+/// on until one has, each with a cache and a path of its own.
 #[test]
 fn a_file_slower_than_the_floor_is_given_up_with_its_address_bytes_and_rate() {
+    const ROUNDS: usize = 10;
     let host = Hosted::start();
-    let cache = directory();
     let content = bytes(70, 10_000);
-    let crawling = hosted(
-        &host,
-        cache.path(),
-        "/pool/crawling.deb",
-        &content,
-        Fault {
-            slow: Some(2_000),
-            ..Fault::default()
-        },
-    );
     // One connection: the whole floor is its share.
-    let fetcher = Scheduler::new(Settings {
+    let settings = Settings {
         most: 1,
         ..bounded()
-    })
-    .fetcher();
-    let failed = fetcher.have(&crawling);
-    let url = host.url("/pool/crawling.deb");
-    assert!(
-        matches!(&failed, Err(Error::Unfetched { url: said, why })
-            if *said == url
-                && why.starts_with("slower than 10000 bytes a second: ")
-                && why.contains(" bytes came in ")
-                && why.ends_with(" bytes a second")),
-        "{failed:?}"
-    );
-    let asked = host.heard();
-    assert_eq!(asked.len(), 4, "every attempt: {asked:?}");
-    assert!(
-        asked[1..].iter().all(|heard| heard
-            .range
-            .as_deref()
-            .is_some_and(|range| !range.starts_with("bytes=0-"))),
-        "each from where the last stopped: {asked:?}"
-    );
+    };
+    let still = settings.still;
+    let mut round = 0;
+    loop {
+        assert!(
+            round < ROUNDS,
+            "the host was held up in each of {ROUNDS} rounds"
+        );
+        round += 1;
+        let cache = directory();
+        let path = format!("/pool/crawling{round}.deb");
+        let crawling = hosted(
+            &host,
+            cache.path(),
+            &path,
+            &content,
+            Fault {
+                slow: Some(2_000),
+                ..Fault::default()
+            },
+        );
+        let failed = Scheduler::new(settings.clone()).fetcher().have(&crawling);
+        let Err(Error::Unfetched { url: said, why }) = &failed else {
+            panic!("a file slower than the floor was had: {failed:?}");
+        };
+        assert_eq!(*said, host.url(&path));
+        // The longest silence a client of each answer can have met.
+        let silences: Vec<Duration> = host
+            .writes(&path)
+            .iter()
+            .map(|writes| {
+                writes
+                    .windows(2)
+                    .map(|pair| pair[1].end.saturating_duration_since(pair[0].start))
+                    .max()
+                    .unwrap_or_default()
+            })
+            .collect();
+        let slower = why.starts_with("slower than 10000 bytes a second: ")
+            && why.contains(" bytes came in ")
+            && why.ends_with(" bytes a second");
+        let stood = why.starts_with("stood still: nothing came for ")
+            && silences.last().is_some_and(|silence| *silence >= still);
+        assert!(slower || stood, "{why}; the host's silences: {silences:?}");
+        let asked: Vec<_> = host
+            .heard()
+            .into_iter()
+            .filter(|heard| heard.path == path)
+            .collect();
+        assert_eq!(asked.len(), 4, "every attempt: {asked:?}");
+        if silences.iter().all(|silence| *silence < still) {
+            assert!(
+                asked[1..].iter().all(|heard| heard
+                    .range
+                    .as_deref()
+                    .is_some_and(|range| !range.starts_with("bytes=0-"))),
+                "each from where the last stopped: {asked:?}"
+            );
+            break;
+        }
+    }
 }
 
 /// A body that comes steadily is never taken for one that stood still:
