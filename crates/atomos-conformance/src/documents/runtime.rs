@@ -36,21 +36,27 @@
 //!   its code (REQ-OBSERVE-390).
 //!
 //! A use is a path in an expression, or a path among a macro's tokens,
-//! that names the constant where it is declared, its first word read
-//! through the file's own imports, a renamed one too: from its crate's
-//! root (`atomos_journal::message::access::ACCESS_DECISION`), through a
-//! module the file imports (`access::ACCESS_DECISION`,
-//! `message::access::ACCESS_DECISION`), alone where the file imports the
-//! constant or its module's every name, and, within the catalogue's own
-//! crate, from `crate::`, by `super::` or `self::`, or by the path of its
-//! modules there (`message::access::ACCESS_DECISION`). A module of another
-//! crate of the same name names none of them. A `use` itself, a comment
-//! and test code raise nothing.
+//! that names the constant where it is declared, as the file's imports
+//! resolve it where it is written ([`crate::imports`]), a renamed one and
+//! one inside a function's body too: from its crate's root
+//! (`atomos_journal::message::access::ACCESS_DECISION`), through a module
+//! a `use` in scope imports (`access::ACCESS_DECISION`,
+//! `message::access::ACCESS_DECISION`) -- under its own name or another
+//! (`use atomos_journal::message::access as catalogue;`, then
+//! `catalogue::ACCESS_DECISION`) --, alone where a `use` in scope imports
+//! the constant, renamed or not, or a glob its module's every name, and,
+//! within the catalogue's own crate, from `crate::`, by `super::` or
+//! `self::`, or by the path of its modules there
+//! (`message::access::ACCESS_DECISION`). A module of another crate of the
+//! same name names none of them. A `use` itself, a comment and test code
+//! raise nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use syn::visit::Visit;
 
+use crate::imports::{Imports, Resolved};
 use crate::secrets::is_tests;
 use crate::syntax;
 use crate::test_code::TestCode;
@@ -388,7 +394,7 @@ impl Catalogue {
     }
 
     /// Whether `module`, a module's path as the file at `path` writes it,
-    /// its first word read through the file's imports, is the catalogue's:
+    /// resolved through the file's imports ([`Imports`]), is the catalogue's:
     /// whole from its crate's root; and, within its crate, from `crate`,
     /// by `super` or `self` ending in its module's name, or by the path of
     /// its modules there (`message::access`, `access`).
@@ -412,8 +418,8 @@ impl Catalogue {
 /// read, and its name.
 type Constant = (usize, String);
 
-/// What one file raises: every path written, read through what the file
-/// imports.
+/// What one file raises: every path that names a constant followed, as
+/// the file's imports resolve it ([`Imports`]).
 struct Uses<'a> {
     /// The file.
     path: &'a str,
@@ -423,90 +429,59 @@ struct Uses<'a> {
     followed: &'a BTreeSet<Constant>,
     /// Their names, which a path must end in to name one.
     names: BTreeSet<&'a str>,
-    /// What each name a `use` brings in stands for: the path it imports,
-    /// whole -- under its own name or another.
-    imported: BTreeMap<String, Vec<String>>,
-    /// The modules a `use` imports every name of.
-    globbed: Vec<Vec<String>>,
-    /// Each path written: the words before its last, its last, and the
-    /// line of its last.
-    written: Vec<(Vec<String>, String, usize)>,
+    /// The file's imports.
+    imports: Rc<Imports>,
+    /// Each constant a path names, with its line.
+    named: Vec<(Constant, usize)>,
 }
 
 impl<'a> Uses<'a> {
-    /// Nothing read yet of the file at `path`, which `followed`, constants
-    /// of `catalogues`, is looked for in.
-    fn new(path: &'a str, catalogues: &'a [Catalogue], followed: &'a BTreeSet<Constant>) -> Self {
+    /// Nothing read yet of the file at `path` of `tree`, `file`, which
+    /// `followed`, constants of `catalogues`, is looked for in.
+    fn new(
+        tree: &Tree,
+        path: &'a str,
+        file: &syn::File,
+        catalogues: &'a [Catalogue],
+        followed: &'a BTreeSet<Constant>,
+    ) -> Self {
         Self {
             path,
             catalogues,
             followed,
             names: followed.iter().map(|(_, name)| name.as_str()).collect(),
-            imported: BTreeMap::new(),
-            globbed: Vec::new(),
-            written: Vec::new(),
+            imports: Imports::at(tree, path, file),
+            named: Vec::new(),
         }
     }
 
-    /// A path, each segment with its line.
-    fn segments(&mut self, segments: &[(String, usize)]) {
-        let Some(((name, line), before)) = segments.split_last() else {
-            return;
-        };
-        self.written.push((
-            before.iter().map(|(segment, _)| segment.clone()).collect(),
-            name.clone(),
-            *line,
-        ));
-    }
-
-    /// A `use` tree, under the path `prefix`.
-    fn import(&mut self, tree: &syn::UseTree, prefix: &[String]) {
-        let whole = |name: &syn::Ident| {
-            let mut whole = prefix.to_vec();
-            if name != "self" {
-                whole.push(name.to_string());
-            }
-            whole
-        };
-        match tree {
-            syn::UseTree::Path(path) => {
-                let mut longer = prefix.to_vec();
-                longer.push(path.ident.to_string());
-                self.import(&path.tree, &longer);
-            }
-            syn::UseTree::Name(name) => {
-                // `use self;` alone names nothing.
-                let whole = whole(&name.ident);
-                self.imported
-                    .extend(whole.last().cloned().map(|last| (last, whole.clone())));
-            }
-            syn::UseTree::Rename(renamed) => {
-                self.imported
-                    .insert(renamed.rename.to_string(), whole(&renamed.ident));
-            }
-            syn::UseTree::Glob(_) => self.globbed.push(prefix.to_vec()),
-            syn::UseTree::Group(group) => {
-                for each in &group.items {
-                    self.import(each, prefix);
-                }
-            }
+    /// A path resolved, its last word on `line`: each constant followed
+    /// that one of its readings names where it is declared. A glob in
+    /// scope may bring a name alone, and is taken to.
+    fn resolved(&mut self, resolved: &Resolved, line: usize) {
+        for reading in resolved.readings() {
+            let Some((name, module)) = reading.split_last() else {
+                continue;
+            };
+            let found = self.constants(module, name);
+            self.named
+                .extend(found.into_iter().map(|constant| (constant, line)));
         }
     }
 
     /// The paths among a macro's tokens, nested groups among them: each run
     /// of words joined by `::`.
     fn words(&mut self, tokens: proc_macro2::TokenStream) {
-        let mut run: Vec<(String, usize)> = Vec::new();
+        let mut run: Vec<proc_macro2::Ident> = Vec::new();
         let mut colons = 0;
         for token in tokens {
             match token {
                 proc_macro2::TokenTree::Ident(word) => {
                     if colons != 2 && !run.is_empty() {
-                        self.segments(&std::mem::take(&mut run));
+                        self.run(&std::mem::take(&mut run));
                     }
                     colons = 0;
-                    run.push((word.to_string(), syntax::place(word.span()).0));
+                    run.push(word);
                 }
                 proc_macro2::TokenTree::Punct(punct)
                     if punct.as_char() == ':' && colons < 2 && !run.is_empty() =>
@@ -515,7 +490,7 @@ impl<'a> Uses<'a> {
                 }
                 other => {
                     if !run.is_empty() {
-                        self.segments(&std::mem::take(&mut run));
+                        self.run(&std::mem::take(&mut run));
                     }
                     colons = 0;
                     if let proc_macro2::TokenTree::Group(group) = other {
@@ -525,12 +500,23 @@ impl<'a> Uses<'a> {
             }
         }
         if !run.is_empty() {
-            self.segments(&run);
+            self.run(&run);
         }
     }
 
+    /// A run of a macro's words, a path, resolved where its first word
+    /// stands.
+    fn run(&mut self, run: &[proc_macro2::Ident]) {
+        let (Some(first), Some(last)) = (run.first(), run.last()) else {
+            return;
+        };
+        let words: Vec<String> = run.iter().map(syntax::unraw).collect();
+        let resolved = self.imports.resolve_words(first.span(), &words);
+        self.resolved(&resolved, syntax::place(last.span()).0);
+    }
+
     /// The constants of the catalogue whose module is `module`, as the
-    /// file writes it, named `name`, each followed.
+    /// file's imports resolve it, named `name`, each followed.
     fn constants(&self, module: &[String], name: &str) -> Vec<Constant> {
         if !self.names.contains(name) {
             return Vec::new();
@@ -542,40 +528,6 @@ impl<'a> Uses<'a> {
             .filter(|constant| self.followed.contains(constant))
             .filter(|(index, _)| self.catalogues[*index].is(module, self.path))
             .collect()
-    }
-
-    /// Every use the file makes, each constant with its line.
-    fn raised(self) -> Vec<(Constant, usize)> {
-        let mut named = Vec::new();
-        for (before, name, line) in &self.written {
-            let found = match before.split_first() {
-                // A name alone: as imported, under its own name or another,
-                // or from a module whose every name is.
-                None => {
-                    let mut found = self
-                        .imported
-                        .get(name)
-                        .and_then(|whole| whole.split_last())
-                        .map_or_else(Vec::new, |(last, module)| self.constants(module, last));
-                    for module in &self.globbed {
-                        found.extend(self.constants(module, name));
-                    }
-                    found
-                }
-                // A path: its first word read through the imports.
-                Some((first, rest)) => {
-                    let mut module = self
-                        .imported
-                        .get(first)
-                        .cloned()
-                        .unwrap_or_else(|| vec![first.clone()]);
-                    module.extend(rest.iter().cloned());
-                    self.constants(&module, name)
-                }
-            };
-            named.extend(found.into_iter().map(|constant| (constant, *line)));
-        }
-        named
     }
 }
 
@@ -592,23 +544,16 @@ impl<'ast> Visit<'ast> for Uses<'_> {
         }
     }
 
-    fn visit_item_use(&mut self, used: &'ast syn::ItemUse) {
-        self.import(&used.tree, &[]);
-    }
+    // A `use` raises nothing: what it imports is read where it is used.
+    fn visit_item_use(&mut self, _: &'ast syn::ItemUse) {}
 
     fn visit_expr_path(&mut self, path: &'ast syn::ExprPath) {
-        let segments: Vec<(String, usize)> = path
-            .path
-            .segments
-            .iter()
-            .map(|segment| {
-                (
-                    segment.ident.to_string(),
-                    syntax::place(segment.ident.span()).0,
-                )
-            })
-            .collect();
-        self.segments(&segments);
+        if path.qself.is_none()
+            && let Some(last) = path.path.segments.last()
+        {
+            let resolved = self.imports.resolve(&path.path);
+            self.resolved(&resolved, syntax::place(last.ident.span()).0);
+        }
     }
 
     fn visit_macro(&mut self, invoked: &'ast syn::Macro) {
@@ -640,9 +585,9 @@ fn raises(
         let Ok(file) = syntax::read(path, bytes, RAISED_ID) else {
             continue;
         };
-        let mut uses = Uses::new(path, catalogues, followed);
+        let mut uses = Uses::new(tree, path, &file, catalogues, followed);
         uses.visit_file(&file);
-        for (constant, line) in uses.raised() {
+        for (constant, line) in uses.named {
             raised
                 .entry(constant)
                 .or_default()
@@ -788,6 +733,19 @@ pub(super) const RAISED: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a message raised twice, once through its module imported under another name \
+                   in a function's body",
+            files: &[
+                (DEMO, ONE_MESSAGE),
+                (
+                    "crates/atomos-node/src/lib.rs",
+                    "fn f() {\n    use atomos_journal::message::demo as catalogue;\n    \
+                     g(&catalogue::A);\n}\nfn h() { g(&atomos_journal::message::demo::A); }\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "each raised -- whole, imported, under another name, by its module, through the \
@@ -820,7 +778,8 @@ pub(super) const RAISED: Rule = Rule {
                  atomos_catalogue::runtime::entries::*;\nuse atomos_journal::message;\n/// B and \
                  C.\nfn f() { g(&A); h(&demo::B); say!(C); i(&other::D); \
                  j(&atomos_ipp::message::demo::A); k(&message::demo::G); \
-                 l(&atomos_journal::message::demo::K); }\n#[cfg(test)]\nmod tests { fn t() { \
+                 l(&atomos_journal::message::demo::K); m(<S as message::demo::T>::E); \
+                 }\n#[cfg(test)]\nmod tests { fn t() { \
                  g(&A); } }\n",
             ),
             (
@@ -1499,7 +1458,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{CHECKS, Constant, DEMO, ENTRIES, MESSAGES, RAISED, ROWS, STATUS, Uses};
-    use crate::Rule;
+    use crate::imports::{By, Resolved};
+    use crate::{Rule, Tree};
 
     /// What each of RAISED's breakers is found for, in its order: each
     /// finding by its file, its line and words its message says.
@@ -1546,6 +1506,12 @@ mod tests {
              crates/atomos-node/src/lib.rs:2",
         )],
         &[(DEMO, 3, "\"a\" (A) is raised nowhere")],
+        &[(
+            DEMO,
+            3,
+            "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:3, \
+             crates/atomos-node/src/lib.rs:5",
+        )],
     ];
 
     /// What each of CHECKS's breakers is found for, in its order: each
@@ -1692,9 +1658,25 @@ mod tests {
     #[test]
     fn a_path_of_no_segment_names_nothing() {
         let followed: BTreeSet<Constant> = BTreeSet::from([(0, "A".to_owned())]);
-        let mut uses = Uses::new("crates/atomos-node/src/lib.rs", &[], &followed);
-        uses.segments(&[]);
-        assert_eq!(uses.raised(), Vec::new());
+        let file = syn::parse_file("").expect("a file");
+        let mut uses = Uses::new(
+            &Tree::new(),
+            "crates/atomos-node/src/lib.rs",
+            &file,
+            &[],
+            &followed,
+        );
+        uses.run(&[]);
+        uses.resolved(
+            &Resolved {
+                path: Vec::new(),
+                by: By::Written {
+                    globs: Vec::new().into(),
+                },
+            },
+            1,
+        );
+        assert_eq!(uses.named, Vec::new());
     }
 
     /// Verifies: REQ-OBSERVE-369. Technique: partition over where the

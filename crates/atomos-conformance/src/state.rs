@@ -244,15 +244,16 @@ struct Lift {
 /// A name a file's code calls or writes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Named {
-    /// A path, as its words.
-    Path(Vec<String>),
+    /// A path, as its words, with the line and column of its first: the
+    /// `use`s in scope there read it.
+    Path(Vec<String>, (usize, usize)),
     /// A method called on a value, `.set(..)`, by its name: its type is
     /// Clippy's to resolve, not a syntax tree's.
     Method(String),
 }
 
 /// What a file holds that the rule reads.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Read {
     /// Its lifts.
     lifts: Vec<Lift>,
@@ -381,7 +382,11 @@ impl<'ast> Visit<'ast> for Reader {
             .iter()
             .map(|segment| segment.ident.to_string())
             .collect();
-        self.named(Named::Path(words));
+        let at = path
+            .segments
+            .first()
+            .map_or((0, 0), |segment| start(segment.ident.span()));
+        self.named(Named::Path(words, at));
         syn::visit::visit_path(self, path);
     }
 
@@ -504,6 +509,7 @@ impl Reader {
                     self.named(Named::Method(method.to_string()));
                 }
                 proc_macro2::TokenTree::Ident(first) => {
+                    let at = start(first.span());
                     let mut words = vec![first.to_string()];
                     while syntax::is_punct_of(trees.get(index + 1), ':')
                         && syntax::is_punct_of(trees.get(index + 2), ':')
@@ -512,7 +518,7 @@ impl Reader {
                         words.push(next.to_string());
                         index += 3;
                     }
-                    self.named(Named::Path(words));
+                    self.named(Named::Path(words, at));
                 }
                 _ => {}
             }
@@ -622,8 +628,14 @@ fn lifted_in(nested: &syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>) ->
     names_the_lint.then(|| reason.map_or(Said::Nothing, Said::Reason))
 }
 
-/// The file at `path`, read; or the finding that it cannot be.
-fn read_file(path: &str, bytes: &[u8]) -> Result<Read, Finding> {
+/// The line and column where `span` starts.
+fn start(span: proc_macro2::Span) -> (usize, usize) {
+    let at = span.start();
+    (at.line, at.column)
+}
+
+/// The file at `path` of `tree`, read; or the finding that it cannot be.
+fn read_file(tree: &Tree, path: &str, bytes: &[u8]) -> Result<Read, Finding> {
     let file = syntax::read(path, bytes, ID)?;
     let in_tests = crate::domains::in_crate(path).is_some_and(|krate| {
         krate.folder.ends_with("testkit")
@@ -639,8 +651,9 @@ fn read_file(path: &str, bytes: &[u8]) -> Result<Read, Finding> {
         tests: usize::from(in_tests),
         sequence: Vec::new(),
         read: Read {
-            reading: owners::Reading::of(path, &file),
-            ..Read::default()
+            lifts: Vec::new(),
+            paths: BTreeMap::new(),
+            reading: owners::Reading::of(tree, path, &file),
         },
     };
     reader.visit_file(&file);
@@ -677,7 +690,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         let Some(bytes) = tree.file(path) else {
             continue;
         };
-        match read_file(path, bytes) {
+        match read_file(tree, path, bytes) {
             Ok(read) => {
                 classed(
                     (path, &linked(tree, path)),
@@ -793,7 +806,7 @@ fn names(
     linked: &BTreeSet<String>,
 ) -> bool {
     match named {
-        Named::Path(words) => reading.names(words, row),
+        Named::Path(words, at) => reading.names(words, *at, row),
         Named::Method(method) => {
             row.len() > 1
                 && row[row.len() - 2].starts_with(|first: char| first.is_ascii_uppercase())
@@ -2043,7 +2056,7 @@ mod tests {
             std::fs::set_permissions(P, M);\n\
             #[expect(clippy::disallowed_methods, reason = \"debt (ci/repairs.tsv): twice\")]\n    \
             std::fs::set_permissions(P, M);\n}\n";
-        let read = read_file("crates/b/src/lib.rs", lifted.as_bytes()).expect("read");
+        let read = read_file(&Tree::new(), "crates/b/src/lib.rs", lifted.as_bytes()).expect("read");
         assert_eq!(read.lifts.len(), 8);
         assert_eq!(read.lifts[5].reason, None);
         assert_eq!(read.lifts[0].reason.as_deref(), Some("made here: x"));
@@ -2109,6 +2122,32 @@ mod tests {
         assert_eq!(unclassed(PROGRAM), 0);
         let linking = format!("{PROGRAM}\n[dependencies]\natomos-zfs = {{ workspace = true }}\n");
         assert_eq!(unclassed(&linking), 1);
+    }
+
+    /// Requirement: a path a lift's function writes is read by the `use`s
+    /// in scope where it is written -- a function's own among them, and
+    /// not another function's -- so that a wait imported in its function's
+    /// body is the wait it is (\u{a7}3, "A state is set once"). Technique:
+    /// equivalence partitioning -- imported at the file's top, in the
+    /// function's body, in another function's. Oracle: Rust's scoping of
+    /// `use` items.
+    #[test]
+    fn a_path_is_read_by_the_uses_in_scope_where_it_is_written() {
+        let unclassed = |code: &str| {
+            said(&tree(&[("crates/a/src/lib.rs", code)]))
+                .into_iter()
+                .filter(|message| message.contains("no class"))
+                .count()
+        };
+        let lift = "#[expect(clippy::disallowed_methods, reason = \"a backoff\")]\n    sleep(D);\n";
+        let top = format!("use std::thread::sleep;\nfn waits() {{\n    {lift}}}\n");
+        let body = format!("fn waits() {{\n    use std::thread::sleep;\n    {lift}}}\n");
+        let other = format!(
+            "fn other() {{\n    use std::thread::sleep;\n}}\nfn waits() {{\n    {lift}}}\n"
+        );
+        assert_eq!(unclassed(&top), 0);
+        assert_eq!(unclassed(&body), 0);
+        assert_eq!(unclassed(&other), 1);
     }
 
     /// Requirement: a repair at every start a module writes as text is read

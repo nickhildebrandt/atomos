@@ -21,11 +21,13 @@
 //! - then every `pub use` and `pub extern crate` of each module a caller
 //!   reaches, the shortest paths first and in the order written, each a
 //!   path of what it names: by `crate::`, `self::`, `super::` or a child
-//!   module's name, followed through the re-exports it names to what they
-//!   name; a module re-exported gives its items and its public modules a
-//!   path beneath its new one, and a glob gives every public name of its
-//!   module one, a glob of a module a caller reaches already a second path
-//!   for each;
+//!   module's name, or by a word another `use` of the file binds, as the
+//!   file's imports resolve it ([`crate::imports`]: `use atomos_beta as
+//!   beta; pub use beta::Thing;` names `atomos_beta::Thing`), followed
+//!   through the re-exports it names to what they name; a module
+//!   re-exported gives its items and its public modules a path beneath its
+//!   new one, and a glob gives every public name of its module one, a glob
+//!   of a module a caller reaches already a second path for each;
 //! - what is named and declared nowhere the walk read -- a `pub use` a
 //!   macro writes, an item under another `cfg` -- is public in its module
 //!   where that module is another one a caller reaches, since the compiler
@@ -80,9 +82,11 @@
 //! caller can name, by the path it names it by.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use syn::ext::IdentExt;
 
+use crate::imports::{By, Imports, Leaf, leaves};
 use crate::syntax::{is_test, place, read};
 use crate::unsafety::links;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -342,6 +346,18 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
+        Case {
+            name: "another workspace crate's item re-exported through its crate imported under \
+                   another name",
+            files: &[
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "use atomos_beta as beta;\npub use beta::Thing;\n",
+                ),
+                ("crates/atomos-beta/src/lib.rs", "pub struct Thing;\n"),
+            ],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
@@ -588,48 +604,43 @@ fn commented(lines: &[&str], line: usize) -> bool {
         .is_some_and(|above| above.starts_with("//"))
 }
 
-/// The paths `tree` names, each prefixed by `above`, with the name each
-/// is public by: a group's each, `self` in a group the path above it, a
-/// rename's by its original name and its new one, a glob's ending in `*`,
-/// by none.
+/// The paths `tree` names, with the name each is public by: each of a
+/// group's, `self` in a group the path above it, a rename's by its original
+/// path and its new name, a glob's ending in `*`, by none -- the leaves of
+/// the one walk of a `use` tree ([`leaves`]), written from the root where
+/// `global`, the `use`'s `::`, says so. A path whose first word another
+/// `use` of the file binds is that import's, as `imports` resolve the
+/// leaf (`use atomos_beta as beta; pub use beta::Thing;` re-exports
+/// `atomos_beta::Thing`; `pub use log::log;` the crate `log`'s `log`); the
+/// module's own words and modules are the walk's to follow.
 fn flattened(
     tree: &syn::UseTree,
-    above: &mut Vec<String>,
-    paths: &mut Vec<(Vec<String>, Option<String>)>,
-) {
-    let ended = |above: &[String], last: String| {
-        let mut path = above.to_vec();
-        path.push(last);
-        path
-    };
-    match tree {
-        syn::UseTree::Path(path) => {
-            above.push(path.ident.unraw().to_string());
-            flattened(&path.tree, above, paths);
-            above.pop();
-        }
-        // `{self}` in a group names the path above it, by its last name.
-        syn::UseTree::Name(name) if name.ident == "self" && !above.is_empty() => {
-            paths.push((above.clone(), above.last().cloned()));
-        }
-        syn::UseTree::Name(name) => {
-            let name = name.ident.unraw().to_string();
-            paths.push((ended(above, name.clone()), Some(name)));
-        }
-        syn::UseTree::Rename(rename) if rename.ident == "self" && !above.is_empty() => {
-            paths.push((above.clone(), Some(rename.rename.unraw().to_string())));
-        }
-        syn::UseTree::Rename(rename) => paths.push((
-            ended(above, rename.ident.unraw().to_string()),
-            Some(rename.rename.unraw().to_string()),
-        )),
-        syn::UseTree::Glob(_) => paths.push((ended(above, "*".to_owned()), None)),
-        syn::UseTree::Group(group) => {
-            for each in &group.items {
-                flattened(each, above, paths);
+    global: bool,
+    imports: &Imports,
+) -> Vec<(Vec<String>, Option<String>)> {
+    leaves(tree)
+        .into_iter()
+        .map(|leaf| {
+            let mut path = leaf.words();
+            // Only the first word is resolved: a module of the file's own,
+            // and what it re-exports, are the walk's to follow.
+            if let Some(first) = leaf.path.first() {
+                let root = Leaf {
+                    path: vec![first.clone()],
+                    bound: leaf.bound.clone(),
+                };
+                let resolved = imports.resolve_leaf(&root, global);
+                if resolved.by == By::Import {
+                    path.splice(..1, resolved.path);
+                }
             }
-        }
-    }
+            let name = leaf.name();
+            if name.is_none() {
+                path.push("*".to_owned());
+            }
+            (path, name)
+        })
+        .collect()
 }
 
 /// The name of `item` where it is an item a path names and is declared
@@ -660,6 +671,8 @@ struct Source<'a> {
     file: &'a str,
     /// The file's lines, split once.
     lines: Vec<&'a str>,
+    /// The file's imports.
+    imports: Rc<Imports>,
 }
 
 /// The modules and re-exports of `items`, of `source`, into `module`,
@@ -680,12 +693,16 @@ fn walk(
             syn::Item::Use(syn::ItemUse {
                 attrs,
                 vis: syn::Visibility::Public(public),
+                leading_colon,
                 tree,
                 ..
             }) if !is_test(attrs) => {
-                let mut paths = Vec::new();
-                flattened(tree, &mut Vec::new(), &mut paths);
-                exported(source, module, public.span, paths);
+                exported(
+                    source,
+                    module,
+                    public.span,
+                    flattened(tree, leading_colon.is_some(), &source.imports),
+                );
             }
             syn::Item::ExternCrate(syn::ItemExternCrate {
                 attrs,
@@ -846,6 +863,7 @@ fn walked(
                 tree,
                 file,
                 lines: text.split('\n').collect(),
+                imports: Imports::at(tree, file, &syntax),
             };
             walk(&source, &syntax.items, module, directory, findings);
         }
@@ -1567,9 +1585,46 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ItemKind, Module, RULE, Unwalked, absolute, commented, public_items, root, walked,
+        ItemKind, Module, RULE, Unwalked, absolute, commented, flattened, public_items, root,
+        walked,
     };
+    use crate::imports::Imports;
     use crate::{Finding, Tree};
+
+    /// Verifies: REQ-CI-6169. Technique: partition -- a leaf whose name
+    /// is its own first word, one through another `use`'s binding, one
+    /// from the root. Oracle: specification -- a re-export's path is the
+    /// one its `use` imports, its own name never read as its first word.
+    #[test]
+    fn a_re_export_s_path_is_read_as_its_use_imports_it() {
+        let file = syn::parse_file(
+            "use atomos_beta as beta;\npub use log::log;\npub use beta::Thing;\npub use \
+             ::beta::Other;\nfn f() {}\n",
+        )
+        .expect("a file");
+        let imports = Imports::of(&file, &[]);
+        let read: Vec<(Vec<String>, Option<String>)> = file.items[1..]
+            .iter()
+            .filter_map(|item| match item {
+                syn::Item::Use(used) => Some(flattened(
+                    &used.tree,
+                    used.leading_colon.is_some(),
+                    &imports,
+                )),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let path = |words: &str| words.split("::").map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(
+            read,
+            [
+                (path("log::log"), Some("log".to_owned())),
+                (path("atomos_beta::Thing"), Some("Thing".to_owned())),
+                (path("beta::Other"), Some("Other".to_owned())),
+            ]
+        );
+    }
 
     /// A library of every kind of item, public and not, in a module of its
     /// file, an inline one and a private one it re-exports from.
@@ -1992,6 +2047,14 @@ mod tests {
                 "crates/atomos-alpha/src/lib.rs:1:1: re-exports atomos_beta, another workspace \
                  crate's item: a caller depends on the crate that owns it and names it there \
                  (C-SURFACE-1, \u{a7}5d rule 11)"
+            ]
+        );
+        assert_eq!(
+            said(22),
+            [
+                "crates/atomos-alpha/src/lib.rs:2:1: re-exports atomos_beta::Thing, another \
+                 workspace crate's item: a caller depends on the crate that owns it and names it \
+                 there (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
     }
