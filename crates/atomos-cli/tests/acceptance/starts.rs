@@ -416,7 +416,7 @@ pub(crate) fn app_started(
             port,
             root,
             &format!(
-                "journalctl -b -q --no-pager -o cat --cursor-file=/root/scratch-records.cursor \
+                "sleep 3; journalctl -b -q --no-pager -o cat --cursor-file=/root/scratch-records.cursor \
                  _EXE=/usr/lib/atomos/atomos-compositor --identifier={} MESSAGE_ID={}",
                 super::compositor::IDENTIFIER,
                 atomos_journal::message::compositor::COMPOSITOR_FRAME_RECORDS.id()
