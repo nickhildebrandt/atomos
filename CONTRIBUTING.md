@@ -4522,9 +4522,12 @@ inherited from the workspace, each by the crate it is:
   each with every package it links -- and the `deps` stage's rule C-CRATES-5
   (`atomos-conformance`'s `closure`) holds the table and the manifests
   equal, so a leaf that takes on a crate of the product is refused however
-  far from the driver it is. The program runs in the repository, or copied
-  into a test guest to record a trace there, never on a machine atomos
-  builds.
+  far from the driver it is. And since every stage 1 builds the driver, the
+  `deps` stage's graph holds that it binds no library of the machine: no
+  package Cargo resolves beneath `atomos-xtask`, of the workspace or of
+  crates.io, says `links` in its manifest. The program runs in the
+  repository, or copied into a test guest to record a trace there, never on
+  a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
   (decision 0071), on `atomos-output`, on `atomos-error`, whose one line
