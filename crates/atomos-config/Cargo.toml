@@ -157,6 +157,11 @@ atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The one file the ruleset lives in, named by the crate that reads what it
+# says (roadmap M21.23): the firewall's file here is that name, never a
+# second spelling of it. Nothing else of the proof is reached (decision
+# 0309).
+atomos-ruleset = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).

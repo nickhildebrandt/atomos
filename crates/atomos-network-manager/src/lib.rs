@@ -18,7 +18,14 @@
 //! - [`departure`]: what another changed of what the kernel held as
 //!   planned -- said once, and never written back.
 //! - [`model`]: what the service publishes -- every object by its kind and
-//!   key, a generation per transaction -- and why each is as it is.
+//!   key, a generation per transaction, each naming every cause it carried
+//!   -- and why each is as it is.
+//! - [`explain`]: why: an object's provenance -- the layer it comes from and
+//!   the chain of objects it is made from, each with the transactions that
+//!   made it --, and what the firewall does with a packet, by the version's
+//!   ruleset against the model's enforcement.
+//! - [`support`]: the support snapshot -- the whole model as one bounded
+//!   document, pseudonymised by default under a key drawn for it.
 //! - [`control`]: the interface `de.ts13.atomos.NetworkManager`, and the one
 //!   reader of what reaches the service on it.
 //! - [`engine`]: a link's engine -- the unprivileged process that parses
@@ -64,6 +71,7 @@
 pub mod control;
 pub mod departure;
 pub mod engine;
+pub mod explain;
 pub mod hosting;
 pub mod intended;
 pub mod kernel;
@@ -77,5 +85,6 @@ pub mod scope;
 pub mod server;
 pub mod snapshot;
 pub mod supplicant;
+pub mod support;
 pub mod transaction;
 pub mod wifi;

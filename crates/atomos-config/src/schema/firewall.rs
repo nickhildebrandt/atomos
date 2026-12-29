@@ -103,8 +103,10 @@ pub const RULESET_UNIT: &str = "nftables.service";
 
 /// The one file the ruleset lives in: the firewall module writes it,
 /// [`RULESET_UNIT`] loads it, a claim loads it again in a namespace of its
-/// own, and the coherence check knows it as the firewall's.
-pub const RULESET_FILE: &str = "/etc/nftables.conf";
+/// own, the coherence check knows it as the firewall's, and the Network
+/// Manager's `ExplainPacket` reads it: `atomos-ruleset`'s, the crate of
+/// what the file says.
+pub const RULESET_FILE: &str = atomos_ruleset::FILE;
 
 /// Every client's ceiling: forwarded connections at once, a sixteenth of
 /// the table -- sixteen clients at it fill the table, and no one client can.

@@ -791,6 +791,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        root: directory.path(),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping::default();
@@ -896,6 +897,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        root: directory.path(),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -943,6 +945,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        root: directory.path(),
     };
     let mut journal = Vec::new();
     assert_eq!(
@@ -981,6 +984,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        root: directory.path(),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -1354,7 +1358,7 @@ fn an_engine_s_neighbour_reaches_the_model_and_its_subscribers_and_leaves_with_i
             .model
             .history
             .back()
-            .map(|transaction| transaction.cause.to_string()),
+            .map(|transaction| transaction.causes.to_string()),
         Some("a fact of the engine of uplink".to_owned())
     );
     drop(engine);
@@ -1413,7 +1417,7 @@ fn a_flood_of_changing_names_leaves_the_network_s_history_whole() {
         .model
         .history
         .iter()
-        .map(|transaction| (transaction.generation, transaction.cause.to_string()))
+        .map(|transaction| (transaction.generation, transaction.causes.to_string()))
         .collect();
     assert_ne!(own.len(), 0);
     // The kernel announces nothing more: what happens is the engine's.
@@ -1433,7 +1437,9 @@ fn a_flood_of_changing_names_leaves_the_network_s_history_whole() {
         model
             .history
             .iter()
-            .filter(|transaction| transaction.cause.to_string() == "a fact of the engine of uplink")
+            .filter(|transaction| {
+                transaction.causes.to_string() == "a fact of the engine of uplink"
+            })
             .count()
     };
     assert_eq!(causes(&around.model), 10);
@@ -1442,7 +1448,7 @@ fn a_flood_of_changing_names_leaves_the_network_s_history_whole() {
         .history
         .iter()
         .take(own.len())
-        .map(|transaction| (transaction.generation, transaction.cause.to_string()))
+        .map(|transaction| (transaction.generation, transaction.causes.to_string()))
         .collect();
     assert_eq!(kept, own);
     let name_of = |model: &Model| -> Option<String> {

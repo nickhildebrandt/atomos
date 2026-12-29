@@ -73,7 +73,7 @@ use crate::control::{ElementRequest, Fact};
 use crate::hosting::reply::Neighbour;
 use crate::intended::{Card, Facts, intended};
 use crate::kernel::Kernel;
-use crate::model::{Cause, CauseKind, Delta, Enforced, Enforcement, Kind, Model, objects};
+use crate::model::{Cause, CauseKind, Causes, Delta, Enforced, Enforcement, Kind, Model, objects};
 use crate::netlink::Error;
 use crate::profile::layer::{
     self, Change, Key, Layer, RetainedCheckpoint, Stored, retained_joins, stored,
@@ -207,10 +207,20 @@ struct Waiter {
     enforcement: bool,
 }
 
-/// What waits to be admitted, one value per object.
+/// A fact that waits, and the cause it is admitted for: who told it, or
+/// the expiry that made it.
+#[derive(Debug, Clone)]
+struct Told {
+    fact: Fact,
+    cause: Cause,
+}
+
+/// What waits to be admitted, one value per object: each fact with its
+/// cause, so that the transaction that admits it names it, however long it
+/// was held down; the causes of the rest.
 #[derive(Debug, Clone, Default)]
 struct Pending {
-    facts: BTreeMap<FactKey, Fact>,
+    facts: BTreeMap<FactKey, Told>,
     elements: BTreeMap<(String, Prefix), (ElementRequest, String)>,
     /// The changes of the profiles, in the order they were asked.
     changes: Vec<Change>,
@@ -330,7 +340,7 @@ pub struct Transactions {
 #[derive(Debug, Clone)]
 struct Open {
     waiters: Vec<Waiter>,
-    cause: Cause,
+    causes: Causes,
     facts: Vec<Fact>,
     changes: Vec<Change>,
     enforcement: Enforcement,
@@ -398,19 +408,16 @@ fn applied(facts: &mut Facts, fact: &Fact) {
     }
 }
 
-/// The cause a transaction of `causes` is said to be made for: the one
-/// cause, or the first by kind -- a fact before a request -- where there
-/// are several; a hold-down's end where there is none, as for a lease held
-/// down whose call an earlier transaction answered.
-fn cause_of(causes: &BTreeSet<(CauseKind, String)>) -> Cause {
-    let Some((kind, from)) = causes.first() else {
-        return Cause::of(CauseKind::HoldDown);
-    };
-    if from.is_empty() {
-        Cause::of(*kind)
-    } else {
-        Cause::from(*kind, from)
-    }
+/// The causes `causes` -- each kind and who made it, none for a cause no
+/// account made -- are.
+fn causes_of(causes: &BTreeSet<(CauseKind, String)>) -> impl Iterator<Item = Cause> + '_ {
+    causes.iter().map(|(kind, from)| {
+        if from.is_empty() {
+            Cause::of(*kind)
+        } else {
+            Cause::from(*kind, from)
+        }
+    })
 }
 
 impl Transactions {
@@ -653,7 +660,7 @@ impl Transactions {
             .pending
             .facts
             .values()
-            .filter_map(|fact| self.held_until(fact))
+            .filter_map(|told| self.held_until(&told.fact))
             .filter(|until| !blocked && *until > now)
             .min();
         let elements = self
@@ -710,8 +717,8 @@ impl Transactions {
     /// may not be.
     fn taken(&self, network: &InterfaceName) -> Vec<(InterfaceName, Prefix)> {
         let mut facts = self.admitted.facts.clone();
-        for fact in self.pending.facts.values() {
-            applied(&mut facts, fact);
+        for told in self.pending.facts.values() {
+            applied(&mut facts, &told.fact);
         }
         facts.leases.remove(network);
         intended(&self.plan, &self.admitted.profiles, &facts)
@@ -822,7 +829,6 @@ impl Transactions {
     /// Why it is refused; nothing of it waits.
     pub fn admit(&mut self, asked: Asked) -> Result<Option<u64>, Refusal> {
         let mut taken = None;
-        let cause = (CauseKind::Fact, asked.who.clone());
         let waiter = Waiter {
             caller: asked.caller,
             facts: match &asked.asking {
@@ -838,12 +844,17 @@ impl Transactions {
             Asking::Facts(facts) => {
                 let mut held: BTreeSet<(InterfaceName, Ipv4Addr)> =
                     self.admitted.facts.served.keys().cloned().collect();
-                held.extend(self.pending.facts.values().filter_map(|fact| match fact {
-                    Fact::ServedLease {
-                        network, address, ..
-                    } => Some((network.clone(), *address)),
-                    _ => None,
-                }));
+                held.extend(
+                    self.pending
+                        .facts
+                        .values()
+                        .filter_map(|told| match &told.fact {
+                            Fact::ServedLease {
+                                network, address, ..
+                            } => Some((network.clone(), *address)),
+                            _ => None,
+                        }),
+                );
                 if let Some(why) = facts
                     .iter()
                     .find_map(|fact| self.refusal_of_fact(fact, &mut held))
@@ -851,9 +862,9 @@ impl Transactions {
                     return Err(why);
                 }
                 for fact in facts {
-                    self.pending.facts.insert(key(&fact), fact);
+                    let cause = Cause::from(CauseKind::Fact, &asked.who);
+                    self.pending.facts.insert(key(&fact), Told { fact, cause });
                 }
-                self.pending.causes.insert(cause);
             }
             Asking::Elements(elements) => {
                 let mut held: BTreeSet<(String, Prefix)> = self
@@ -940,8 +951,10 @@ impl Transactions {
                 && !self.renewing(&key(&fact))
                 && let Entry::Vacant(waiting) = self.pending.facts.entry(key(&fact))
             {
-                waiting.insert(fact);
-                expired = true;
+                waiting.insert(Told {
+                    fact,
+                    cause: Cause::of(CauseKind::Expiry),
+                });
             }
         }
         let unconfirmed = self
@@ -962,21 +975,25 @@ impl Transactions {
     }
 
     /// The pending facts whose time has come at `now`, taken out of what
-    /// waits: all but a way out's lease held down.
-    fn ready_facts(&mut self, now: Instant) -> Vec<Fact> {
+    /// waits, each with its cause: all but a way out's lease held down,
+    /// whose cause becomes its hold-down's end -- of what its teller told.
+    fn ready_facts(&mut self, now: Instant) -> Vec<Told> {
         // A loss whose hold-down has passed holds nothing down any more.
         self.lost.retain(|_, lost| now < *lost + HOLD_DOWN);
         let held: BTreeSet<FactKey> = self
             .pending
             .facts
             .iter()
-            .filter(|(_, fact)| self.held_until(fact).is_some_and(|until| now < until))
+            .filter(|(_, told)| self.held_until(&told.fact).is_some_and(|until| now < until))
             .map(|(key, _)| key.clone())
             .collect();
-        let (waiting, ready): (BTreeMap<_, _>, BTreeMap<_, _>) =
+        let (mut waiting, ready): (BTreeMap<_, _>, BTreeMap<_, _>) =
             std::mem::take(&mut self.pending.facts)
                 .into_iter()
                 .partition(|(key, _)| held.contains(key));
+        for told in waiting.values_mut() {
+            told.cause.kind = CauseKind::HoldDown;
+        }
         self.pending.facts = waiting;
         ready.into_values().collect()
     }
@@ -1013,7 +1030,7 @@ impl Transactions {
         model: &mut Model,
         facts: &Facts,
         enforcement: &Enforcement,
-        cause: &Cause,
+        causes: Causes,
         wall: u64,
         outcome: &str,
     ) -> Option<Delta> {
@@ -1025,7 +1042,7 @@ impl Transactions {
                 facts,
                 enforcement,
             ),
-            cause,
+            causes,
             wall,
             outcome,
         )
@@ -1093,56 +1110,66 @@ impl Transactions {
         }
         self.resolve(acknowledged, now, &mut advanced);
         self.expire(wall);
-        let withdrew = self.withdraw(now);
+        let withdrawn = self.withdraw(now);
         let tightening =
             |barrier: Option<Barrier>| barrier.is_some_and(|barrier| barrier.tightening);
+        let looked = look.map(Cause::of);
         if !tightening(self.barrier) && self.open.is_none() {
-            self.begin(model, (now, wall), withdrew, &mut advanced);
+            self.begin(model, (now, wall), &withdrawn, &mut advanced);
         }
         if tightening(self.barrier) {
             // Held to what is admitted, which lies within the old state; a
-            // withdrawal is made at once all the same.
-            let look = look.or(withdrew.then_some(CauseKind::Fact));
-            return self.maintain(kernel, model, wall, look, advanced);
+            // withdrawal is made at once all the same, and named.
+            let causes = Causes::of(looked.into_iter().chain(withdrawn));
+            return self.maintain(kernel, model, wall, causes, advanced);
         }
-        if let Some(open) = self.open.take() {
+        if let Some(mut open) = self.open.take() {
+            // A withdrawal admitted beside a transaction begun before is
+            // made by its pass, and named by it.
+            open.causes = open.causes.with(withdrawn);
             return self.finish(kernel, model, (acknowledged, now, wall), open, advanced);
         }
-        self.maintain(kernel, model, wall, look, advanced)
+        self.maintain(kernel, model, wall, looked.map(Causes::from), advanced)
     }
 
     /// The losses that wait, admitted at once, barrier or not -- failover
     /// is never delayed --, and what an open transaction would bring up of
-    /// the same objects dropped: the latest value wins. Whether any was.
-    fn withdraw(&mut self, now: Instant) -> bool {
+    /// the same objects dropped: the latest value wins. The causes of those
+    /// admitted, none where none was.
+    fn withdraw(&mut self, now: Instant) -> Vec<Cause> {
         let (gone, rest): (BTreeMap<_, _>, BTreeMap<_, _>) =
             std::mem::take(&mut self.pending.facts)
                 .into_iter()
-                .partition(|(_, fact)| {
-                    matches!(fact, Fact::LeaseGone { .. } | Fact::ServedLeaseGone { .. })
+                .partition(|(_, told)| {
+                    matches!(
+                        told.fact,
+                        Fact::LeaseGone { .. } | Fact::ServedLeaseGone { .. }
+                    )
                 });
         self.pending.facts = rest;
-        for (key, fact) in &gone {
-            self.note_loss(fact, now);
-            applied(&mut self.admitted.facts, fact);
+        let mut causes = Vec::new();
+        for (key, told) in gone {
+            self.note_loss(&told.fact, now);
+            applied(&mut self.admitted.facts, &told.fact);
             if let Some(open) = &mut self.open {
-                open.facts.retain(|up| self::key(up) != *key);
+                open.facts.retain(|up| self::key(up) != key);
             }
+            causes.push(told.cause);
         }
-        !gone.is_empty()
+        causes
     }
 
-    /// A pass towards the layers admitted where `look` asks for one, and
-    /// what it found committed.
+    /// A pass towards the layers admitted where `causes` ask for one, and
+    /// what it found committed, made for them.
     fn maintain(
         &mut self,
         kernel: &mut dyn Kernel,
         model: &mut Model,
         wall: u64,
-        look: Option<CauseKind>,
+        causes: Option<Causes>,
         mut advanced: Advanced,
     ) -> Result<Advanced, Stopped> {
-        if let Some(why) = look {
+        if let Some(causes) = causes {
             let pass = match self.pass(kernel) {
                 Ok(pass) => pass,
                 Err(error) => {
@@ -1156,7 +1183,7 @@ impl Transactions {
                 model,
                 &self.admitted.facts,
                 &self.admitted.enforcement,
-                &Cause::of(why),
+                causes,
                 wall,
                 &outcome(&pass),
             ));
@@ -1168,24 +1195,27 @@ impl Transactions {
     /// T0 done, T1: a transaction of what is ready begun -- the enforcement
     /// it adds or changes published over the old and waited for, and the
     /// rest left open: its facts for once the barrier is held, its pass and
-    /// T7. `withdrew` says whether losses were admitted just before: their
-    /// pass is made by the transaction.
+    /// T7. `withdrawn` are the causes of the losses admitted just before:
+    /// their pass is made by the transaction, which names them.
     fn begin(
         &mut self,
         model: &mut Model,
         (now, wall): (Instant, u64),
-        withdrew: bool,
+        withdrawn: &[Cause],
         advanced: &mut Advanced,
     ) {
         let ready = self.ready_facts(now);
-        if ready.is_empty()
-            && self.pending.elements.is_empty()
-            && self.pending.changes.is_empty()
-            && !self.pending.checkpointed
-            && !withdrew
-        {
+        // A transaction is made where something waits, and each thing waits
+        // with its cause -- a fact with who told it or the expiry that made
+        // it, an element, a profile's change or a checkpoint with who asked
+        // or the expiry -- so that it is named by every one it carries.
+        let causes = causes_of(&self.pending.causes)
+            .chain(ready.iter().map(|told| told.cause.clone()))
+            .chain(withdrawn.iter().cloned());
+        let Some(causes) = Causes::of(causes) else {
             return;
-        }
+        };
+        let ready: Vec<Fact> = ready.into_iter().map(|told| told.fact).collect();
         self.pending.checkpointed = false;
         // A checkpoint's time counts from the transaction that carries it.
         if let Some(checkpoint) = &mut self.checkpoint {
@@ -1193,7 +1223,6 @@ impl Transactions {
                 .expires
                 .get_or_insert(wall.saturating_add(checkpoint.rollback.as_secs()));
         }
-        let cause = cause_of(&self.pending.causes);
         let enforcement = Self::enforced(
             &self.admitted.enforcement,
             &std::mem::take(&mut self.pending.elements),
@@ -1225,7 +1254,7 @@ impl Transactions {
                     model,
                     &self.admitted.facts,
                     &tightened,
-                    &cause,
+                    causes.clone(),
                     wall,
                     "enforcement tightened, waiting for the firewall's writer",
                 )
@@ -1255,7 +1284,7 @@ impl Transactions {
         // enforcement's loosening for T7; the losses are admitted already.
         self.open = Some(Open {
             waiters,
-            cause,
+            causes,
             facts: ready,
             changes: std::mem::take(&mut self.pending.changes),
             enforcement,
@@ -1323,7 +1352,7 @@ impl Transactions {
             model,
             &self.admitted.facts,
             &self.admitted.enforcement,
-            &open.cause,
+            open.causes.clone(),
             wall,
             &outcome(&pass),
         );
@@ -1429,10 +1458,11 @@ impl Transactions {
     /// was served for.
     pub fn told(&mut self, facts: Vec<Fact>) {
         for fact in facts {
-            self.pending
-                .causes
-                .insert((CauseKind::Fact, format!("the engine of {}", fact.subject())));
-            self.pending.facts.insert(key(&fact), fact);
+            let cause = Cause::from(
+                CauseKind::Fact,
+                &format!("the engine of {}", fact.subject()),
+            );
+            self.pending.facts.insert(key(&fact), Told { fact, cause });
         }
     }
 
