@@ -458,3 +458,180 @@ proptest! {
         proptest::prop_assert!(model.contains("account-1"));
     }
 }
+
+/// The part of `model` named `word`, present.
+fn present<'a>(model: &'a atomos_json::Value, word: &str) -> &'a atomos_json::Value {
+    model["design"]["parts"]
+        .as_array()
+        .expect("the parts")
+        .iter()
+        .find_map(|part| part.get(word))
+        .unwrap_or_else(|| panic!("no {word}"))
+        .get("present")
+        .unwrap_or_else(|| panic!("{word} not present"))
+}
+
+/// The shortfall of `requirement` among `short_of`.
+fn shortfall_of<'a>(
+    short_of: &'a [atomos_json::Value],
+    requirement: &str,
+) -> &'a atomos_json::Value {
+    short_of
+        .iter()
+        .find(|shortfall| shortfall["requirement"] == requirement)
+        .unwrap_or_else(|| panic!("{requirement} not short of its target"))
+}
+
+/// The office's zones as the document gives them, the private network's
+/// target SL 3 and the others' none: each foundational requirement below
+/// the target named with its level and what holds it there, and the known
+/// values read by hand.
+fn zones_beside_their_targets(zones: &[atomos_json::Value]) {
+    let private = zones
+        .iter()
+        .find(|zone| zone["network"] == "private")
+        .expect("the private network");
+    assert_eq!(private["target"]["present"], 3);
+    // FR n is the n-th foundational requirement: its word in the model,
+    // its level in the zone's capability, and its system requirements SR n.m.
+    let words = atomos_doc_model::Foundational::ALL.map(atomos_doc_model::Foundational::word);
+    let capability = private["capability"].as_object().expect("the capability");
+    assert_eq!(capability.len(), 7);
+    let below: Vec<(&str, i64)> = words
+        .iter()
+        .map(|word| (*word, capability[*word].as_i64().expect("a level")))
+        .filter(|(_, level)| *level < 3)
+        .collect();
+    let short_of = private["short_of"]["of"]
+        .as_array()
+        .expect("short of its target");
+    let short: Vec<(&str, i64)> = short_of
+        .iter()
+        .map(|short| {
+            (
+                short["requirement"]
+                    .as_str()
+                    .expect("a foundational requirement"),
+                short["level"].as_i64().expect("a level"),
+            )
+        })
+        .collect();
+    assert_eq!(short, below);
+    assert!(
+        !short.is_empty(),
+        "no zone of atomos reaches SL 3 everywhere"
+    );
+    for shortfall in short_of {
+        let number = words
+            .iter()
+            .position(|word| shortfall["requirement"] == *word)
+            .expect("a foundational requirement")
+            + 1;
+        let held_by = shortfall["held_by"].as_array().expect("what holds it");
+        assert!(!held_by.is_empty(), "{shortfall:?}");
+        for requirement in held_by {
+            let requirement = requirement.as_str().expect("SR n.m");
+            assert!(
+                requirement.starts_with(&format!("SR {number}.")),
+                "{requirement} holds FR {number}"
+            );
+        }
+    }
+    // Known values, read by hand from the office and the rows: SR 1.7 is
+    // never met, so FR 1 is at SL 0 on every zone; gw01 provides the private
+    // network, segmenting it and guarding its boundary, and every machine
+    // on it is confined, so FR 5 is at SL 1 there, held below SL 3 by
+    // SR 5.1 (physical segmentation, never met), SR 5.2 and SR 5.3 (each at
+    // SL 2); no machine of the office provides the external network, so FR 5
+    // is at SL 0 there.
+    let flow = shortfall_of(short_of, "restricted_data_flow");
+    assert_eq!(capability["restricted_data_flow"], 1);
+    assert_eq!(
+        flow["held_by"],
+        atomos_json::json!(["SR 5.1", "SR 5.2", "SR 5.3"])
+    );
+    let external = zones
+        .iter()
+        .find(|zone| zone["network"] == "external")
+        .expect("the external network");
+    assert_eq!(external["capability"]["restricted_data_flow"], 0);
+    for zone in zones {
+        assert_eq!(
+            zone["capability"]["identification_and_authentication_control"], 0,
+            "{zone:?}"
+        );
+    }
+    for zone in zones.iter().filter(|zone| zone["network"] != "private") {
+        assert!(zone["target"]["not_applicable"].is_string(), "{zone:?}");
+        assert!(zone["short_of"]["none"].is_string(), "{zone:?}");
+    }
+}
+
+/// Verifies: REQ-COMPLIANCE-27, REQ-COMPLIANCE-22. Technique: partition (a
+/// zone whose asset owner set a target and zones without; every framework;
+/// every point of the GDPR's view). Oracle: specification -- the one data
+/// set of `atomos-compliance`, each framework's rows as they stand, and
+/// IEC 62443-3-2's comparison of a zone's target with its capability: each
+/// foundational requirement below the target named with its level and the
+/// system requirements that hold it there, a zone without a target said to
+/// have none; and known values read by hand from the office's networks.
+///
+/// Class: P.
+#[test]
+fn the_compliance_mappings_hold_every_framework_and_each_zone_beside_its_target() {
+    let (_, path) = example_projects()
+        .into_iter()
+        .find(|(name, _)| name == "office")
+        .expect("the office example");
+    let at = Workspace::new("doc-mappings");
+    copied(&path, &at);
+    let file = at.join(atomos_config::project::FILE);
+    let written = std::fs::read_to_string(&file).expect("the project");
+    let targeted = "  - name: private\n";
+    assert!(written.contains(targeted), "the office's private network");
+    std::fs::write(
+        &file,
+        written.replacen(
+            targeted,
+            &format!("{targeted}    target_security_level: 3\n"),
+            1,
+        ),
+    )
+    .expect("written");
+    let model = model(&at, &[]);
+    assert_eq!(violations(&model), Vec::<String>::new());
+    let value: atomos_json::Value = atomos_json::from_slice(&model).expect("JSON");
+    let mappings = present(&value, "compliance_mappings");
+    let frameworks = mappings["frameworks"].as_array().expect("the frameworks");
+    let words: Vec<&str> = frameworks
+        .iter()
+        .map(|framework| framework["framework"].as_str().expect("a name"))
+        .collect();
+    assert_eq!(
+        words,
+        atomos_compliance::Framework::ALL.map(atomos_compliance::Framework::word)
+    );
+    for (framework, written) in atomos_compliance::Framework::ALL
+        .into_iter()
+        .zip(frameworks)
+    {
+        let held = atomos_compliance::rows()
+            .filter(|row| row.requirement.framework() == framework)
+            .count();
+        assert_eq!(
+            written["rows"].as_array().expect("the rows").len(),
+            held,
+            "{}",
+            framework.word()
+        );
+    }
+    let zones = mappings["zones"]["of"].as_array().expect("the zones");
+    zones_beside_their_targets(zones);
+    let points: Vec<&str> = mappings["privacy"]
+        .as_array()
+        .expect("the GDPR's measures")
+        .iter()
+        .map(|measure| measure["point"].as_str().expect("a point"))
+        .collect();
+    assert_eq!(points, ["32(1)(a)", "32(1)(b)", "32(1)(c)", "32(1)(d)"]);
+}
