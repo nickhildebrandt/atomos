@@ -8,6 +8,14 @@ be done again?
 last time.** With every compressed block kept by the hash of what it holds
 (Q-028), the same build takes **1.9 s instead of 5.2 s**, and the image is byte
 for byte the same.
+**Amended 2026-12-29** (pieceformat; [decision
+0306](../decisions/0306-image-native-packs.md)): for atomos's components
+the blocks a build keeps are the blocks the release ships. The release
+publishes each component as a pack whose runs are the image's own
+compressed blocks -- each file's 64 KiB blocks compressed alone, no
+fragment shared, at the release's zstd-19 and its pinned libzstd -- so a
+person's build lays them and compresses only the configuration's own
+files; what this record keeps by hash is then those files' blocks.
 
 ---
 
