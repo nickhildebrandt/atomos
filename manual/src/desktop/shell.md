@@ -374,7 +374,8 @@ This is the desktop shell's first part. Still to come:
 - the notifications' banners and their list in the date menu;
 - Super+M for the date menu;
 - the clipboard history on Super+V, which keeps nothing while the screen
-  is locked and never a password;
+  is locked and never a password, and which no screenshot, recording or
+  screen sharing shows: what you copied is yours to see alone;
 - more of the quick settings: the network and airplane mode, Bluetooth,
   the power profile and the location;
 - what Keep Awake holds is honoured once two parts are there: the
