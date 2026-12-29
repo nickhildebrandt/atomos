@@ -117,9 +117,15 @@ pub fn behind(
             });
         };
         // Held in its week, or passed over by the rule: nothing to say.
-        let Some(due) = super::survey::due_of(&pinned_version, &version, published, false, today)
-            .filter(|due| *due <= today)
-        else {
+        let Some(due) = super::survey::due_of(
+            atomos_intake::rule::Cadence::Series,
+            &pinned_version,
+            &version,
+            published,
+            false,
+            today,
+        )
+        .filter(|due| *due <= today) else {
             continue;
         };
         let release = releases.entry(entry.version.clone()).or_insert(Behind {

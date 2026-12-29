@@ -1575,6 +1575,22 @@ name = "read_watch_state"
 path = "targets/read_watch_state.rs"
 
 [[bin]]
+name = "read_chromestatus"
+path = "targets/read_chromestatus.rs"
+
+[[bin]]
+name = "read_bugzilla_bug"
+path = "targets/read_bugzilla_bug.rs"
+
+[[bin]]
+name = "read_firefox_releases"
+path = "targets/read_firefox_releases.rs"
+
+[[bin]]
+name = "read_watched_conditions"
+path = "targets/read_watched_conditions.rs"
+
+[[bin]]
 name = "hold_zfs_answers"
 path = "targets/hold_zfs_answers.rs"
 
