@@ -11,10 +11,13 @@
 //! M22.73), asked of systemd's own manager over the system bus from the
 //! service's confinement (decision 0327).
 
+use atomos_qemu::machine::Display;
 use atomos_test_world::answer::{Answer, Verdict};
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::desktop;
+use crate::acceptance::prober;
 use crate::acceptance::realtime::a_seated_desktop;
 use crate::acceptance::session_scope::a_kiosk_to_log_in_to;
 use crate::common::shown_property;
@@ -259,6 +262,7 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     // judged is named by its invocation, whichever start began it -- the
     // attack round's `layers:lower_layers_serve` kills the workload and
     // starts the service again, so it need not be the boot's.
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
     let at = workspace();
     let seated = a_seated_desktop(&at);
     answered_stopped_and_started_again(&|script| seated.as_root(script), &|script| {
@@ -278,6 +282,14 @@ fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_de
     // battery, on which nobody chose or holds a profile, has its own
     // settings left as they are (decision 0202, "When"): `defaults`, held
     // by nobody, no low battery and no power-off under way.
+    // The kiosk on its screen, and the prober standing as its world.
+    let _machines = qemu::declared(
+        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+            1,
+            prober::MEMORY,
+            Display::None,
+        )),
+    );
     let at = workspace();
     let kiosk = a_kiosk_to_log_in_to(&at);
     let said = kiosk.machine.transcript();
@@ -360,6 +372,7 @@ fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardeni
     // battery: the service holds it, its state says so, and after the
     // hold systemd's own manager, asked over the system bus, powers the
     // machine off.
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
     let at = workspace();
     let mut seated = a_seated_desktop(&at);
     let confined = seated.as_root(

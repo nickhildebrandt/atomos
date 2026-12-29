@@ -9,7 +9,9 @@
 //! person runs raises a privilege (decision 0325).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, asked, booted_from, card, described, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -28,6 +30,10 @@ const REFUSED: &str = "users:disks_refused/ada";
 /// machine's own.
 const ITS_DISK: &str = "/dev/vda";
 
+/// The memory the machine is given, in mebibytes: what the test declares
+/// it at.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(1024);
+
 /// Verifies: REQ-PERM-282. Technique: scenario. Oracle: observation.
 ///
 /// A person's process is refused the machine's own disk by the kernel --
@@ -43,6 +49,7 @@ const ITS_DISK: &str = "/dev/vda";
 /// table still read after the attempt.
 #[test]
 fn a_person_s_programs_are_refused_the_machine_s_own_disk_by_its_rights() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let configuration = changed_in_its_project(&at, BOUNDED_CONFIGURATION, |fixture| fixture);
     build_from(&at, &configuration.display().to_string());
@@ -52,7 +59,7 @@ fn a_person_s_programs_are_refused_the_machine_s_own_disk_by_its_rights() {
             &enrolled_firmware(&at.join("keys"), &at),
             &at,
             &machine::Machine {
-                memory: machine::mebibytes(1024),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 ports: vec![asked(&at)],

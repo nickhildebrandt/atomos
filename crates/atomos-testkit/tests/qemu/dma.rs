@@ -25,7 +25,7 @@
 
 use atomos_config::expectations::KERNEL_COMMAND_LINE;
 use atomos_qemu::machine::{self, Bus, Event, Iommu, Traced};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{Parts, disk_guest, firmware, reported, uki_of, vm_disk};
@@ -50,6 +50,9 @@ done
 echo PROBE done
 $B poweroff -f
 "#;
+
+/// The memory the guest is given, in mebibytes.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(1024);
 
 /// The PCI bus master bit of a command register.
 const BUS_MASTER: u16 = 0x4;
@@ -87,7 +90,7 @@ fn booted_bridged_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> (
         &firmware(at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: MEMORY,
             disks: vec![machine::Disk {
                 bus: Bus::Bridged,
                 ..booted_from(&disk)
@@ -161,6 +164,9 @@ fn domains(said: &str) -> Vec<(String, String)> {
 /// the configuration space, measurement 0536).
 #[test]
 fn every_device_is_translated_and_the_stub_keeps_a_bridged_device_from_memory() {
+    // The guest booted twice, the image's line and the breaker's, the first
+    // ended before the second starts.
+    let _machines = declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let parts = Parts::fetched();
 

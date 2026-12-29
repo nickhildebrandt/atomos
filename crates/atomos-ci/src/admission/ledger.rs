@@ -4,22 +4,29 @@
 //! the reservations of its machines, and the requests that wait for room.
 //!
 //! A test is admitted by its estimate -- the most it held or reserved at
-//! once in its last runs ([`super::needs`]), never more than the room --
-//! where that fits beside the others ([`Ledger::admits`]). Each machine it
-//! starts asks for the whole memory it is given and QEMU's own beside it
-//! first ([`Ledger::ask`]); the test is then counted at the larger of its
+//! once in its last runs, nothing where it was never measured, or what it
+//! was measured at where the run stopped it for room ([`super::need`]),
+//! never more than the room -- where that fits beside the others
+//! ([`Ledger::admits`]). Before its first machine starts, it declares what
+//! all its machines that run at once are given, each with its QEMU's own
+//! ([`Ledger::declare`]): granted when that fits, as a request is, and
+//! counted whole from then on -- the largest of its estimate, its
+//! declaration and its reservations, never lent. Each machine it starts
+//! asks for the whole memory it is given and QEMU's own beside it first
+//! ([`Ledger::ask`]); the test is then counted at the larger of its
 //! estimate and its machines' reservations together, so that what a test
 //! declares is the least it is counted at, and its history only ever
-//! raises that, never stands in for it. A request is granted when that
-//! count fits beside everything else counted within the room, and the host
-//! has it free besides ([`Free`]), oldest request first
+//! raises that, never stands in for it; a machine that would take it past
+//! its declaration is refused ([`Refusal::Past`]). A request is granted
+//! when that count fits beside everything else counted within the room,
+//! and the host has it free besides ([`Free`]), oldest request first
 //! ([`Ledger::granted`]); until then the machine waits, and so does every
 //! later request and every test not yet admitted, so that a large machine
-//! is never starved by small ones. While a test waits, it is counted at the
-//! larger of its machines' reservations and what its estimate keeps beyond
-//! the requests it waits with: the room its estimate kept for the machines
-//! it asks for is what it waits for, and the rest -- its own programs, its
-//! image builds -- it still holds.
+//! is never starved by small ones. While a test waits for its declaration,
+//! it is counted at the larger of its machines' reservations and what its
+//! estimate keeps beyond the requests it waits with: the room its estimate
+//! kept for the machines it asks for is what it waits for, and the rest --
+//! its own programs, its image builds -- it still holds.
 //!
 //! What the host has free, and what every bounded group above the run has
 //! left, is read at every decision, not once: another run's machines on the
@@ -55,17 +62,15 @@
 //!   of the oldest request: the oldest that fits is granted past it.
 //! - **Where every running test waits and no request fits the room, or
 //!   what the run's own groups have left**, nothing will ever free room:
-//!   the requests of the test admitted last
-//!   that holds a reservation are refused ([`Ledger::refused`]), so that the
-//!   test fails saying why and gives its machines' memory back, rather than
-//!   every test waiting for ever. That happens only where a test that holds
-//!   the memory of a machine asks for another's -- `atomos test` asks for
-//!   all of a boot's at once, but a harness's test starts its machines one
-//!   by one, and holds up to three at once (atomos-cli's
-//!   `qemu::routed::a_router_serves_its_network_to_a_machine_on_it`) -- and
-//!   the estimates were too low; the most a refused test asked for is kept
-//!   for its history, and the next run admits it by that. A request that
-//!   fits both and waits only for what the host has free, or what a group
+//!   the requests of the test admitted last that holds a reservation or a
+//!   declaration are taken away ([`Ledger::refused`]), and the run stops
+//!   that test, which gives its machines' memory back, rather than every
+//!   test waiting for ever. With every test's machines declared whole
+//!   before the first starts, that happens only where an estimate was too
+//!   low or the run's own groups are short; the run says the stopped run
+//!   has no verdict and starts the test once more, admitted by what it was
+//!   measured at ([`super::need::measured_after`]). A request that fits
+//!   both and waits only for what the host has free, or what a group
 //!   shared with other runs has left, is never refused: another run's
 //!   machines end too. Such a wait is no longer the test's to be spared,
 //!   though ([`Ledger::waits_on_others`]): the runner counts it against the
@@ -88,6 +93,10 @@ struct Held {
     reserved: u64,
     /// The most it had reserved at once.
     most: u64,
+    /// What its machines are declared at, in mebibytes, once its
+    /// declaration is granted ([`Ledger::declare`]): counted whole, never
+    /// lent, and never asked past.
+    declared: Option<u64>,
 }
 
 /// What the host has free for the run's machines as a decision is made:
@@ -135,14 +144,31 @@ pub enum Refusal {
         /// The room.
         room: u64,
     },
+    /// A test declares its machines a second time.
+    Redeclared,
+    /// A machine of a test that has not declared its machines. The run
+    /// refuses it so (the runner of [`super`]); [`Ledger::ask`] itself
+    /// counts such a test by its estimate.
+    Undeclared,
+    /// A machine of a test that declared its machines asks past the
+    /// declaration: its reservations and what they ask for together more
+    /// than it.
+    Past {
+        /// What its test declared, in mebibytes.
+        declared: u64,
+        /// What its machines hold and ask for already, in mebibytes.
+        reserved: u64,
+    },
 }
 
-/// A machine's request.
+/// A machine's request, or a test's declaration of its machines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Request {
     ticket: Ticket,
     account: Account,
     mebibytes: u64,
+    /// Whether it is a declaration ([`Ledger::declare`]).
+    declares: bool,
 }
 
 /// The memory a run of acceptance tests holds, against its room.
@@ -154,6 +180,8 @@ pub struct Ledger {
     held: BTreeMap<Account, Held>,
     /// The granted reservations: their account and their mebibytes.
     granted: BTreeMap<Ticket, (Account, u64)>,
+    /// The granted declarations: their account.
+    declarations: BTreeMap<Ticket, Account>,
     /// The requests waiting, the oldest first.
     waiting: VecDeque<Request>,
     /// What the last grant read ([`Ledger::granted`]).
@@ -168,6 +196,7 @@ impl Ledger {
             room,
             held: BTreeMap::new(),
             granted: BTreeMap::new(),
+            declarations: BTreeMap::new(),
             waiting: VecDeque::new(),
             seen: None,
         }
@@ -201,26 +230,35 @@ impl Ledger {
     }
 
     /// What a test of `held` is counted at while it asks for `asking`: the
-    /// larger of its estimate and its reservations where it asks for
-    /// nothing, of its reservations and what its estimate keeps beyond
-    /// what it asks for where it waits.
+    /// largest of its estimate, its declaration and its reservations where
+    /// its machines are declared -- whatever they ask for, within it --, and
+    /// where they are not, the larger of its estimate and its reservations
+    /// where it asks for nothing, of its reservations and what its estimate
+    /// keeps beyond what it asks for where it waits.
     fn count(held: Held, asking: u64) -> u64 {
-        if asking == 0 {
-            held.estimate.max(held.reserved)
-        } else {
-            held.reserved.max(held.estimate.saturating_sub(asking))
+        match held.declared {
+            Some(declared) => held.estimate.max(declared).max(held.reserved),
+            None if asking == 0 => held.estimate.max(held.reserved),
+            None => held.reserved.max(held.estimate.saturating_sub(asking)),
         }
     }
 
+    /// What `account`'s machines are declared at, once its declaration is
+    /// granted: none before, and none where it declared nothing.
+    #[must_use]
+    pub fn declared(&self, account: Account) -> Option<u64> {
+        self.held.get(&account).and_then(|held| held.declared)
+    }
+
     /// What `account` is counted at.
-    fn counted(&self, account: Account) -> u64 {
+    pub(super) fn counted(&self, account: Account) -> u64 {
         self.held
             .get(&account)
             .map_or(0, |held| Self::count(*held, self.asking(account)))
     }
 
     /// What every running test is counted at together.
-    fn counted_all(&self) -> u64 {
+    pub(super) fn counted_all(&self) -> u64 {
         self.held
             .keys()
             .map(|account| self.counted(*account))
@@ -246,21 +284,41 @@ impl Ledger {
                 estimate: estimate.min(self.room),
                 reserved: 0,
                 most: 0,
+                declared: None,
             },
         );
     }
 
-    /// A machine of `account` asks for `mebibytes` under `ticket`: it waits
-    /// until [`Ledger::granted`] grants it. Refused at once, and nothing
-    /// asked, where no test of `account` runs or it asks for more than the
-    /// room.
+    /// The test of `account` declares its machines at `mebibytes` under
+    /// `ticket`, before any of them starts: what all it starts at once are
+    /// given together, and their QEMUs' own. It waits, as a machine's
+    /// request does, until [`Ledger::granted`] grants it, which is when the
+    /// test, counted at the larger of its estimate and its declaration,
+    /// fits beside the others within the room: the host's free memory is
+    /// asked as each machine reserves its own. While it waits, the test is
+    /// counted at what its estimate keeps beyond it. Refused at once, and
+    /// nothing asked, where no test of `account` runs, it declares more
+    /// than the room, or it declared already.
     ///
     /// # Errors
     ///
-    /// [`Refusal::Unrun`] and [`Refusal::Larger`].
-    pub fn ask(&mut self, account: Account, ticket: Ticket, mebibytes: u64) -> Result<(), Refusal> {
-        if !self.held.contains_key(&account) {
+    /// [`Refusal::Unrun`], [`Refusal::Larger`] and [`Refusal::Redeclared`].
+    pub fn declare(
+        &mut self,
+        account: Account,
+        ticket: Ticket,
+        mebibytes: u64,
+    ) -> Result<(), Refusal> {
+        let Some(held) = self.held.get(&account) else {
             return Err(Refusal::Unrun);
+        };
+        if held.declared.is_some()
+            || self
+                .waiting
+                .iter()
+                .any(|request| request.account == account && request.declares)
+        {
+            return Err(Refusal::Redeclared);
         }
         if mebibytes > self.room {
             return Err(Refusal::Larger { room: self.room });
@@ -269,6 +327,38 @@ impl Ledger {
             ticket,
             account,
             mebibytes,
+            declares: true,
+        });
+        Ok(())
+    }
+
+    /// A machine of `account` asks for `mebibytes` under `ticket`: it waits
+    /// until [`Ledger::granted`] grants it. Refused at once, and nothing
+    /// asked, where no test of `account` runs, it asks for more than the
+    /// room, or its test declared its machines and it would take them past
+    /// the declaration.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unrun`], [`Refusal::Larger`] and [`Refusal::Past`].
+    pub fn ask(&mut self, account: Account, ticket: Ticket, mebibytes: u64) -> Result<(), Refusal> {
+        let Some(held) = self.held.get(&account) else {
+            return Err(Refusal::Unrun);
+        };
+        if let Some(declared) = held.declared {
+            let reserved = held.reserved.saturating_add(self.asking(account));
+            if reserved.saturating_add(mebibytes) > declared {
+                return Err(Refusal::Past { declared, reserved });
+            }
+        }
+        if mebibytes > self.room {
+            return Err(Refusal::Larger { room: self.room });
+        }
+        self.waiting.push_back(Request {
+            ticket,
+            account,
+            mebibytes,
+            declares: false,
         });
         Ok(())
     }
@@ -305,21 +395,25 @@ impl Ledger {
     }
 
     /// Whether `request` fits now: within the room ([`Ledger::fits_room`])
-    /// and in what the host has free by `seen`, beside what the machines
-    /// granted have not yet touched.
+    /// and, a machine's, in what the host has free by `seen`, beside what
+    /// the machines granted have not yet touched. A declaration holds
+    /// nothing of the host's yet: its machines ask the host as each
+    /// reserves.
     fn fits(&self, request: Request, seen: &Seen) -> bool {
         self.fits_room(request)
-            && self.untouched(seen).saturating_add(request.mebibytes) <= seen.free
+            && (request.declares
+                || self.untouched(seen).saturating_add(request.mebibytes) <= seen.free)
     }
 
-    /// Whether `request` fits the room and what the run's own groups had
-    /// left by `seen`, beside what the machines granted have not yet
-    /// touched: what nothing but the run's own machines' ends can free.
+    /// Whether `request` fits the room and, a machine's, what the run's own
+    /// groups had left by `seen`, beside what the machines granted have not
+    /// yet touched: what nothing but the run's own machines' ends can free.
     fn fits_own(&self, request: Request, seen: &Seen) -> bool {
         self.fits_room(request)
-            && seen
-                .own
-                .is_none_or(|own| self.untouched(seen).saturating_add(request.mebibytes) <= own)
+            && (request.declares
+                || seen.own.is_none_or(|own| {
+                    self.untouched(seen).saturating_add(request.mebibytes) <= own
+                }))
     }
 
     /// Whether `request` fits the room: its test, counted as though it were
@@ -331,14 +425,29 @@ impl Ledger {
         let others = self
             .counted_all()
             .saturating_sub(self.counted(request.account));
-        let granted = Held {
-            reserved: held.reserved.saturating_add(request.mebibytes),
-            ..held
-        };
+        let granted = Self::granting(held, request);
         let asking = self
             .asking(request.account)
             .saturating_sub(request.mebibytes);
         others.saturating_add(Self::count(granted, asking)) <= self.room
+    }
+
+    /// What a test of `held` holds once `request` of it is granted: its
+    /// declaration, or one more machine's reservation.
+    fn granting(held: Held, request: Request) -> Held {
+        if request.declares {
+            Held {
+                declared: Some(request.mebibytes),
+                ..held
+            }
+        } else {
+            let reserved = held.reserved.saturating_add(request.mebibytes);
+            Held {
+                reserved,
+                most: held.most.max(reserved),
+                ..held
+            }
+        }
     }
 
     /// The requests granted now, by what the host has `free`, the oldest
@@ -364,17 +473,14 @@ impl Ledger {
                 return granted;
             };
             let held = self.held.get(&request.account).copied().unwrap_or_default();
-            let reserved = held.reserved.saturating_add(request.mebibytes);
-            self.granted
-                .insert(request.ticket, (request.account, request.mebibytes));
-            self.held.insert(
-                request.account,
-                Held {
-                    reserved,
-                    most: held.most.max(reserved),
-                    ..held
-                },
-            );
+            if request.declares {
+                self.declarations.insert(request.ticket, request.account);
+            } else {
+                self.granted
+                    .insert(request.ticket, (request.account, request.mebibytes));
+            }
+            self.held
+                .insert(request.account, Self::granting(held, request));
             granted.push(request.ticket);
         }
     }
@@ -417,25 +523,32 @@ impl Ledger {
         self.waiting.iter().map(|request| request.ticket).collect()
     }
 
-    /// The requests refused now, where the run is [stuck](Ledger::stuck):
-    /// those of the test admitted last that holds a reservation, which its
-    /// end gives back, the test counted at its reservations from then on
-    /// (`Ledger::forgone`). The most it asked for at once is kept as the
-    /// most it held. None where the run is not stuck. (Where no test holds a
-    /// reservation, a request always fits: the tests were admitted within
-    /// the room, and a test that asks for more than its estimate keeps
-    /// none of it while it waits.)
+    /// The requests taken from those waiting now, where the run is
+    /// [stuck](Ledger::stuck): those of the test admitted last that holds a
+    /// reservation or a declaration, which its end gives back -- the run
+    /// stops it (the runner of [`super`]) --, the test counted at its reservations
+    /// and its declaration from then on (`Ledger::forgone`). The most it
+    /// asked for at once is kept as the most it held. None where the run is
+    /// not stuck. (Where no test holds a reservation or a declaration, a
+    /// request always fits: the tests were admitted within the room, nothing
+    /// is admitted while a request waits, and a test that waits for its
+    /// declaration is counted at what its estimate keeps beyond it.)
     pub fn refused(&mut self) -> Vec<Ticket> {
         let holding = self
             .held
             .iter()
             .rev()
-            .find(|(_, held)| held.reserved > 0)
+            .find(|(_, held)| held.reserved > 0 || held.declared.is_some())
             .map(|(account, _)| *account);
         let Some(last) = holding.filter(|_| self.stuck()) else {
             return Vec::new();
         };
-        let asked = self.asking(last);
+        let asked = self
+            .waiting
+            .iter()
+            .filter(|request| request.account == last && !request.declares)
+            .map(|request| request.mebibytes)
+            .fold(0, u64::saturating_add);
         self.held
             .entry(last)
             .and_modify(|held| held.most = held.most.max(held.reserved.saturating_add(asked)));
@@ -466,11 +579,17 @@ impl Ledger {
     /// The machine of `ticket` ended, or its request was given up before it
     /// was granted: its memory given back, or its request taken away, its
     /// test counted at its reservations from then on (`Ledger::forgone`).
+    /// A declaration given back leaves its test's machines undeclared.
     pub fn release(&mut self, ticket: Ticket) {
         if let Some((account, mebibytes)) = self.granted.remove(&ticket)
             && let Some(held) = self.held.get_mut(&account)
         {
             held.reserved = held.reserved.saturating_sub(mebibytes);
+        }
+        if let Some(account) = self.declarations.remove(&ticket)
+            && let Some(held) = self.held.get_mut(&account)
+        {
+            held.declared = None;
         }
         if let Some(position) = self
             .waiting
@@ -487,6 +606,7 @@ impl Ledger {
     pub fn end(&mut self, account: Account) -> u64 {
         self.waiting.retain(|request| request.account != account);
         self.granted.retain(|_, (owner, _)| *owner != account);
+        self.declarations.retain(|_, owner| *owner != account);
         self.held.remove(&account).map_or(0, |held| held.most)
     }
 }
@@ -497,7 +617,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Free, Ledger, Refusal, Ticket};
+    use super::{Free, Held, Ledger, Refusal, Ticket};
 
     /// A gibibyte, in mebibytes.
     const GIB: u64 = 1024;
@@ -997,6 +1117,126 @@ mod tests {
         assert_eq!(ended, 21);
     }
 
+    /// Verifies: REQ-CI-641. Technique: state transition (a test that
+    /// declares its machines, its declaration waiting, granted, then its
+    /// machines asking within it and past it). Oracle: specification: a
+    /// declared test is counted at its declaration whole -- while its
+    /// machines wait too --, and a machine past it is refused saying what
+    /// was declared and what its machines hold and ask for already.
+    #[test]
+    fn a_declared_test_is_counted_at_its_declaration_whole_and_a_machine_past_it_is_refused() {
+        let mut ledger = Ledger::new(100);
+        ledger.admit(0, 10);
+        assert_eq!(ledger.counted_all(), 10, "by its estimate first");
+        assert_eq!(ledger.declare(0, 1, 50), Ok(()));
+        assert_eq!(ledger.counted(0), 0, "its estimate lent while it waits");
+        assert_eq!(ledger.declared(0), None, "not before it is granted");
+        assert_eq!(ledger.granted(&plenty()), vec![1]);
+        assert_eq!(ledger.declared(0), Some(50));
+        assert_eq!(ledger.counted(0), 50);
+        assert_eq!(reserved(&ledger), 0, "a declaration reserves no machine");
+        assert_eq!(ledger.ask(0, 2, 30), Ok(()));
+        assert_eq!(ledger.granted(&plenty()), vec![2]);
+        assert_eq!(
+            ledger.ask(0, 3, 21),
+            Err(Refusal::Past {
+                declared: 50,
+                reserved: 30
+            })
+        );
+        assert_eq!(ledger.ask(0, 3, 20), Ok(()));
+        assert_eq!(
+            ledger.ask(0, 4, 1),
+            Err(Refusal::Past {
+                declared: 50,
+                reserved: 50
+            }),
+            "what its machines ask for counts as theirs"
+        );
+        assert_eq!(ledger.counted(0), 50, "never lent while a machine waits");
+        // On a host short of it, the machine waits; the declaration does not
+        // ask the host.
+        assert_eq!(ledger.granted(&host(19, &[(0, 30)])), NONE);
+        assert_eq!(ledger.granted(&host(20, &[(0, 30)])), vec![3]);
+        assert_eq!(ledger.counted(0), 50);
+        assert_eq!(ledger.end(0), 50, "the most its machines reserved");
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition (a declaration of the
+    /// room and above it, a second one, one waiting for room, one given
+    /// back). Oracle: specification: a declaration that can never fit is
+    /// refused at once saying the room, a test declares once, and one that
+    /// fits waits its turn.
+    #[test]
+    fn a_declaration_above_the_room_or_a_second_is_refused_and_one_that_fits_waits_its_turn() {
+        let mut ledger = Ledger::new(100);
+        ledger.admit(0, 60);
+        ledger.admit(1, 0);
+        assert_eq!(ledger.declare(2, 0, 1), Err(Refusal::Unrun));
+        assert_eq!(ledger.declare(0, 1, 60), Ok(()));
+        assert_eq!(ledger.granted(&plenty()), vec![1]);
+        assert_eq!(ledger.declare(0, 2, 10), Err(Refusal::Redeclared));
+        assert_eq!(
+            ledger.declare(1, 2, 101),
+            Err(Refusal::Larger { room: 100 })
+        );
+        assert!(ledger.waiting().is_empty(), "nothing waits for it");
+        assert_eq!(ledger.declare(1, 3, 50), Ok(()));
+        assert_eq!(
+            ledger.declare(1, 4, 50),
+            Err(Refusal::Redeclared),
+            "one waits already"
+        );
+        assert_eq!(
+            ledger.granted(&plenty()),
+            NONE,
+            "sixty beside fifty is more than the room"
+        );
+        assert!(!ledger.stuck(), "test 0 runs, and will free its room");
+        assert_eq!(ledger.end(0), 0);
+        assert_eq!(ledger.granted(&plenty()), vec![3]);
+        ledger.release(3);
+        assert_eq!(
+            ledger.declared(1),
+            None,
+            "given back, its machines undeclared"
+        );
+        assert_eq!(ledger.counted_all(), 0);
+    }
+
+    /// Verifies: REQ-CI-641, REQ-CI-642. Technique: state transition (two
+    /// declared tests, each holding a machine and asking for its next
+    /// within its declaration, while the run's own groups have no room
+    /// left). Oracle: specification: the run is stuck, and the test
+    /// admitted last that holds a declaration is the one whose requests are
+    /// taken away -- the run stops it --, the most it asked for kept.
+    #[test]
+    fn a_run_stuck_on_its_own_groups_takes_away_the_requests_of_the_declared_test_admitted_last() {
+        let mut ledger = Ledger::new(100);
+        ledger.admit(0, 0);
+        ledger.admit(1, 0);
+        assert_eq!(ledger.declare(0, 1, 60), Ok(()));
+        assert_eq!(ledger.declare(1, 2, 40), Ok(()));
+        assert_eq!(ledger.granted(&plenty()), vec![1, 2]);
+        assert_eq!(ledger.ask(0, 3, 30), Ok(()));
+        assert_eq!(ledger.ask(1, 4, 20), Ok(()));
+        let short = Free {
+            mebibytes: 10,
+            own: Some(10),
+            resident: BTreeMap::new(),
+        };
+        assert_eq!(ledger.granted(&short), NONE);
+        assert!(ledger.stuck(), "only the run's own could free it");
+        assert_eq!(ledger.refused(), vec![4], "the test admitted last");
+        assert_eq!(
+            ledger.counted(1),
+            40,
+            "its declaration counted until it ends"
+        );
+        assert_eq!(ledger.end(1), 20, "the most it asked for, for its next run");
+        assert_eq!(ledger.granted(&plenty()), vec![3]);
+    }
+
     /// Verifies: REQ-CI-641. Technique: state transition. Oracle:
     /// specification: a request given up waits no more, and one of a test
     /// that ended is never granted.
@@ -1026,6 +1266,8 @@ mod tests {
     #[derive(Debug, Clone)]
     enum Step {
         Admit(u64),
+        /// A test declares its machines ([`Ledger::declare`]).
+        Declare(usize, u64),
         Ask(usize, u64),
         /// A ticket's machine ended, or its request was given up: granted
         /// or waiting, or no ticket at all.
@@ -1043,7 +1285,9 @@ mod tests {
 
     fn step() -> impl Strategy<Value = Step> {
         prop_oneof![
-            (1..128_u64).prop_map(Step::Admit),
+            (0..128_u64).prop_map(Step::Admit),
+            (0..8_usize, 0..128_u64)
+                .prop_map(|(account, mebibytes)| Step::Declare(account, mebibytes)),
             (0..8_usize, 1..128_u64).prop_map(|(account, mebibytes)| Step::Ask(account, mebibytes)),
             (0..32_u64).prop_map(Step::Release),
             (0..8_usize).prop_map(Step::GiveUp),
@@ -1051,6 +1295,46 @@ mod tests {
             (0..8_usize).prop_map(Step::End),
             (0..200_u64, any::<bool>()).prop_map(|(free, touched)| Step::Host(free, touched)),
         ]
+    }
+
+    /// What `ledger` is to answer a declaration of `mebibytes` by
+    /// `account`: refused for a test not running, one that declared or
+    /// waits for its declaration, and one larger than the room.
+    fn a_declaration_s_answer(
+        ledger: &Ledger,
+        account: usize,
+        mebibytes: u64,
+    ) -> Result<(), Refusal> {
+        let waits = ledger
+            .waiting
+            .iter()
+            .any(|request| request.account == account && request.declares);
+        match ledger.held.get(&account) {
+            None => Err(Refusal::Unrun),
+            Some(held) if held.declared.is_some() || waits => Err(Refusal::Redeclared),
+            Some(_) if mebibytes > ledger.room => Err(Refusal::Larger { room: ledger.room }),
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// What `ledger` is to answer a machine of `mebibytes` `account` asks
+    /// for: refused for a test not running, past its declaration with what
+    /// it reserved and asks already, and larger than the room.
+    fn an_ask_s_answer(ledger: &Ledger, account: usize, mebibytes: u64) -> Result<(), Refusal> {
+        let asking = ledger.asking(account);
+        match ledger.held.get(&account) {
+            None => Err(Refusal::Unrun),
+            Some(Held {
+                declared: Some(declared),
+                reserved,
+                ..
+            }) if reserved + asking + mebibytes > *declared => Err(Refusal::Past {
+                declared: *declared,
+                reserved: reserved + asking,
+            }),
+            Some(_) if mebibytes > ledger.room => Err(Refusal::Larger { room: ledger.room }),
+            Some(_) => Ok(()),
+        }
     }
 
     /// A run of `steps` in a room of 100 mebibytes, each followed by the
@@ -1080,14 +1364,13 @@ mod tests {
                         accounts += 1;
                     }
                 }
+                Step::Declare(account, mebibytes) => {
+                    let expected = a_declaration_s_answer(&ledger, account, mebibytes);
+                    prop_assert_eq!(ledger.declare(account, tickets, mebibytes), expected);
+                    tickets += 1;
+                }
                 Step::Ask(account, mebibytes) => {
-                    let expected = if !ledger.held.contains_key(&account) {
-                        Err(Refusal::Unrun)
-                    } else if mebibytes > room {
-                        Err(Refusal::Larger { room })
-                    } else {
-                        Ok(())
-                    };
+                    let expected = an_ask_s_answer(&ledger, account, mebibytes);
                     prop_assert_eq!(ledger.ask(account, tickets, mebibytes), expected);
                     tickets += 1;
                 }
@@ -1130,7 +1413,7 @@ mod tests {
             let granted: u64 = ledger
                 .granted(&free)
                 .iter()
-                .map(|ticket| ledger.granted[ticket].1)
+                .map(|ticket| ledger.granted.get(ticket).map_or(0, |granted| granted.1))
                 .sum();
             prop_assert!(
                 granted == 0 || before + granted <= free.mebibytes,

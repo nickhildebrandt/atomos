@@ -11,7 +11,7 @@
 
 use atomos_fat::boot::State;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::boot_checks::{
@@ -27,6 +27,11 @@ use crate::acceptance::slots::{
     updated, with_its_system_spoiled,
 };
 
+/// The one machine a test here starts itself, as the harness describes it.
+fn as_described() -> Machines {
+    Machines::of(1, qemu::MEMORY, machine::Display::OF_A_MACHINE)
+}
+
 #[test]
 fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
     // Decision 0061, stage 3: one bit of the system's first block -- the
@@ -34,6 +39,7 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
     // disk. dm-verity finds the block does not hash to the tree, the parity
     // on the verity partition repairs it, and the kernel says so; the
     // machine starts, and every claim holds, the root's among them.
+    let _machines = qemu::declared(as_described());
     let at = workspace();
     let disk = with_its_system_spoiled(&at, |system| system[0x200] ^= 0x01);
     let machine = Machine::start(
@@ -65,6 +71,7 @@ fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has
     // carried beside it, refuses to load on this processor as on every one
     // but VIA's and Zhaoxin's, and the boot goes on: the machine starts,
     // and every claim holds, the root's hash driver among them.
+    let _machines = qemu::declared(as_described());
     let withheld = [machine::Extension::Sha];
     let at = workspace();
     let disk = in_its_slot(&at);
@@ -111,6 +118,7 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
     // sentence that names the version before or its atomos Setup in the
     // boot menu as what comes next, and stops with it on the screen: no
     // version before is on the disk to start by itself (D-20261224-1352).
+    let _machines = qemu::declared(as_described());
     let at = workspace();
     let disk = with_its_system_spoiled(&at, |system| {
         for byte in system.iter_mut() {
@@ -170,6 +178,7 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // (decision 0086 as amended 2026-12-24): the machine's own stop is not
     // refused.
     // Verifies: REQ-FIREWALL-198
+    let _machines = qemu::declared(super::flipped_as_updated());
     pushed_started_and_marked_good(
         &workspace(),
         (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
@@ -182,6 +191,7 @@ fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good()
     // daemon reads the table in the disk's own, writes the free slot through
     // its partition and its ESP through the kernel's FAT -- on a disk laid
     // out in 4096-byte sectors and presented to the machine in them.
+    let _machines = qemu::declared(super::flipped_as_updated());
     pushed_started_and_marked_good(
         &workspace(),
         (atomos_image::sector::Size::Bytes4096, Laying::ByTheTest),
@@ -193,6 +203,7 @@ fn a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_
     // Decision 0141, M8.28: the virtual machine's disk as `atomos installer
     // write` writes it from the build -- installed -- started, and a newer
     // version pushed onto it, started after the restart and marked good.
+    let _machines = qemu::declared(super::flipped_as_updated());
     pushed_started_and_marked_good(
         &workspace(),
         (atomos_image::sector::Size::Bytes512, Laying::ByTheInstaller),
@@ -203,6 +214,7 @@ fn a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_
 fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_marked_good() {
     // Decisions 0133 and 0141: the same on the disk the installer laid out
     // in 4096-byte sectors, presented to the machine in them.
+    let _machines = qemu::declared(super::flipped_as_updated());
     pushed_started_and_marked_good(
         &workspace(),
         (
@@ -216,7 +228,9 @@ fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_m
 #[test]
 fn a_version_written_and_passed_over_at_the_menu_once_is_started_into_by_the_next_pass() {
     // Decision 0067 as amended 2026-12-27: the version before chosen at the
-    // boot loader's menu once after the write, then the pass.
+    // boot loader's menu once after the write, then the pass. One machine
+    // at a time, the first dropped before the next starts.
+    let _machines = qemu::declared(super::flipped_as_updated());
     started_into_once_the_version_before_was_chosen(&workspace());
 }
 
@@ -227,6 +241,7 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     // starts the machine again itself after a minute -- as a machine does,
     // nobody typing: after three, the version before, kept, and the
     // publication says it fell back (D-20261224-1352).
+    let _machines = qemu::declared(super::flipped_as_updated());
     let at = workspace();
     let update = updated(&at, Update::Spoiled);
     let Started { machine, port } = update.started(&at);
@@ -257,6 +272,8 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     // mark itself: atomos's healing of its boot partition will (roadmap
     // M7.60-M7.67, 64-bootheal), and turns the last assertion into a clean
     // volume.
+    // One machine at a time: each stopped or cut off before the next.
+    let _machines = qemu::declared(as_described());
     let at = workspace();
     // Nothing spoiled: the system as built, in slot A.
     let disk = with_its_system_spoiled(&at, |_| {});
@@ -362,6 +379,7 @@ fn a_version_on_trial_whose_tpm_device_comes_late_waits_for_it_and_is_marked_goo
     // after the TPM's device, and judged on its first start -- with the
     // device held back half a minute, it starts once, after it, passes,
     // and the version is marked good.
+    let _machines = qemu::declared(super::flipped_as_updated());
     with_its_tpm_late_marked_good(&workspace());
 }
 
@@ -371,5 +389,6 @@ fn a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_firs
     // judged on its first start -- nothing restarts it -- so each try of a
     // version whose ruleset does not load fails it once and starts the
     // machine again at once; the version before then starts, kept.
+    let _machines = qemu::declared(super::flipped_as_updated());
     with_its_ruleset_unloadable_fell_back(&workspace());
 }

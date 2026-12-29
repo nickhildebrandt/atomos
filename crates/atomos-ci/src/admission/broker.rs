@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The broker's socket: each machine's request read on a thread of its
-//! own, and handed to the run as an [`Event`] -- the request, and the
-//! connection's end, which gives the reservation back. The run answers on
+//! The broker's socket: each machine's request, and each test's
+//! declaration of its machines, read on a thread of its own, and handed to
+//! the run as an [`Event`] -- the request, and the connection's end, which
+//! gives the reservation or the declaration back. The run answers on
 //! the connection. The protocol is `atomos_qemu::reservation`'s, whose
 //! side is the product's and is not linked by the driver, which builds
 //! while the product does not: its words are said here again, and the
@@ -16,12 +17,15 @@ use std::sync::mpsc::Sender;
 
 use super::ledger::{Account, Ticket};
 
-/// The longest request read: `reserve`, an account and a count of
-/// mebibytes, each a word.
+/// The longest request read: `reserve` or `declare`, an account and a
+/// count of mebibytes, each a word.
 const LONGEST: u64 = 128;
 
-/// The word a request starts with.
+/// The word a machine's request starts with.
 const RESERVE: &str = "reserve";
+
+/// The word a test's declaration of its machines starts with.
+const DECLARE: &str = "declare";
 
 /// The answer to a request granted.
 pub const GRANTED: &str = "granted\n";
@@ -35,7 +39,8 @@ pub fn refused(why: &str) -> String {
 /// What happened at the broker's socket, or to a test.
 #[derive(Debug)]
 pub enum Event {
-    /// A machine asked for its memory: answered on `answer`.
+    /// A machine asked for its memory, or a test declared its machines:
+    /// answered on `answer`.
     Asked {
         /// The request's ticket.
         ticket: Ticket,
@@ -43,6 +48,8 @@ pub enum Event {
         account: Account,
         /// What it asked for.
         mebibytes: u64,
+        /// Whether it is a test's declaration of its machines.
+        declares: bool,
         /// Where it is answered.
         answer: std::sync::Arc<UnixStream>,
     },
@@ -125,10 +132,11 @@ fn read(stream: UnixStream, ticket: Ticket, events: &Sender<Event>) {
     let mut line = String::new();
     let _ = reader.read_line(&mut line);
     let event = match parsed(&line) {
-        Some((account, mebibytes)) => Event::Asked {
+        Some((declares, account, mebibytes)) => Event::Asked {
             ticket,
             account,
             mebibytes,
+            declares,
             answer,
         },
         None => Event::Unread { said: line, answer },
@@ -143,14 +151,17 @@ fn read(stream: UnixStream, ticket: Ticket, events: &Sender<Event>) {
     let _ = events.send(Event::Gone(ticket));
 }
 
-/// `reserve <account> <mebibytes>` and its line's end, read: none for any
-/// other line.
-fn parsed(line: &str) -> Option<(Account, u64)> {
+/// `reserve <account> <mebibytes>` or `declare <account> <mebibytes>` and
+/// its line's end, read -- whether it declares, the account, the
+/// mebibytes: none for any other line.
+fn parsed(line: &str) -> Option<(bool, Account, u64)> {
     let words: Vec<&str> = line.strip_suffix('\n')?.split(' ').collect();
     match words.as_slice() {
-        [reserve, account, mebibytes] if *reserve == RESERVE => {
-            Some((account.parse().ok()?, mebibytes.parse().ok()?))
-        }
+        [verb, account, mebibytes] if *verb == RESERVE || *verb == DECLARE => Some((
+            *verb == DECLARE,
+            account.parse().ok()?,
+            mebibytes.parse().ok()?,
+        )),
         _ => None,
     }
 }
@@ -178,12 +189,13 @@ mod tests {
             ticket,
             account,
             mebibytes,
+            declares,
             answer,
         } = events.recv_timeout(within).expect("its request")
         else {
             panic!("no request");
         };
-        assert_eq!((account, mebibytes), (2, 512));
+        assert_eq!((declares, account, mebibytes), (false, 2, 512));
         (&*answer).write_all(b"granted\n").expect("answered");
         let mut heard = [0; 8];
         asking.read_exact(&mut heard).expect("its answer");
@@ -205,8 +217,9 @@ mod tests {
     /// forms. Oracle: specification (`atomos_qemu::reservation`'s
     /// protocol).
     #[test]
-    fn a_request_is_reserve_an_account_and_mebibytes_on_a_line_and_nothing_else() {
-        assert_eq!(parsed("reserve 3 16384\n"), Some((3, 16_384)));
+    fn a_request_is_reserve_or_declare_an_account_and_mebibytes_on_a_line_and_nothing_else() {
+        assert_eq!(parsed("reserve 3 16384\n"), Some((false, 3, 16_384)));
+        assert_eq!(parsed("declare 3 16448\n"), Some((true, 3, 16_448)));
         for unread in [
             "reserve 3 16384",
             "reserve 3\n",
@@ -215,6 +228,8 @@ mod tests {
             "reserve  3 16384\n",
             "release 3 16384\n",
             "reserve 3 16384 more\n",
+            "declare 3\n",
+            "declared 3 16384\n",
             "",
         ] {
             assert_eq!(parsed(unread), None, "{unread:?}");

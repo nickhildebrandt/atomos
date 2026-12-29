@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::{Said, workspace};
+use atomos_testkit::qemu::{self, Machines, Said, workspace};
 
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
@@ -24,6 +24,10 @@ use crate::{
     it_handed_over, machine, on_the_esp, on_the_esp_making, signing_keys, started_from, tail,
     with_ssh_forwarded,
 };
+
+/// The memory the machine is started with, each time
+/// ([`started_and_asked`]), in mebibytes: what the test declares it at.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(1024);
 
 /// What `ssh -v` says once it took a host by its certificate.
 const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
@@ -50,6 +54,8 @@ fn certified_in_its_project(at: &Path) -> PathBuf {
 
 #[test]
 fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_or_revoked() {
+    // Started five times, each powered off and let go of before the next.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let configuration = certified_in_its_project(&at);
     signing_keys(&at.join("keys"));
@@ -321,7 +327,7 @@ fn started_and_asked(
             &enrolled_firmware(&at.join("keys"), at),
             &workspace,
             &machine::Machine {
-                memory: machine::mebibytes(1024),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                 tpm: Some(atomos_qemu::tpm::Tpm::named(tpm, "tpm").expect("a name")),
