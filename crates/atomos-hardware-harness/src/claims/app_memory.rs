@@ -10,19 +10,18 @@
 //! **What is measured** is what the desktop's QEMU test measures of an app
 //! (measurement 0186, `memory_budgets.rs`), on the GPU the QEMU machine
 //! lacks: the proportional set size of every process of the app's unit,
-//! `app-<id>.service` -- its own process the unit's main process, which
-//! runs the app's program -- once it has drawn and settled, alone among the
+//! `app-<id>.service` -- its own process the one whose window came first
+//! once the app was opened, which runs the app's program -- once it has
+//! drawn and settled, alone among the
 //! kit's apps. On the GPU, "drawn" is read from the kernel's count of the
 //! work the GPU's render engine ran for the app's own process
 //! (`drm-usage-stats`, the `gpu` claim's reader), and "settled" from its
 //! unit's processor time: a second in which the unit spent at most
-//! [`SETTLED`] of it. Each app is started by its person's own manager
-//! ([`crate::manager`]), as its desktop entry starts it, and stopped after
-//! each start; a cold start follows the kernel's clean page cache dropped
-//! (`/proc/sys/vm/drop_caches`) -- which evicts no page a process maps, so
-//! that GTK's, Mesa's and glib's libraries, mapped by the compositor and
-//! the shell's parts, stay; cold is the app's own files alone -- and a warm
-//! one follows the app's own start before it.
+//! [`SETTLED`] of it. Each app is started alone, opened as the person opens
+//! it, its item in her overview's dock clicked ([`crate::launcher`]),
+//! cold and warm, and its unit
+//! stopped after each start, by the protocol it shares with `app-starts`
+//! ([`crate::starts`]).
 //!
 //! **The noise model** (R22.7) is CONTRIBUTING §5d rule 45's judgement of
 //! the median ([`atomos_statistics::BudgetSequence::median_of_runs`]):
@@ -63,7 +62,7 @@
 //!
 //! **Interim:** the apps are units of the person's own manager, reached
 //! on its private socket, until block appunits (M22.238) makes each a
-//! unit of the system's manager ([`apps_slice`]).
+//! unit of the system's manager ([`crate::starts::apps_slice`]).
 //!
 //! The budgets are the harness's table, `data/budgets`, in the columns of
 //! atomos's one table of budgets ([`budgets`]).
@@ -71,18 +70,22 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use atomos_programs::Role;
 use atomos_statistics::{BudgetSequence, FEWEST_RUNS, MOST_RUNS, Standing};
 
 use super::gpu;
 use super::renderer;
+use super::resize::Screen;
 use crate::command::Settings;
+use crate::injection::{Hardware, Placing, Typing};
+use crate::input::Uinput;
+use crate::launcher::{Launched, Launches};
 use crate::machine::Machine;
-use crate::manager::{Manager, Units};
+use crate::manager::Units;
 use crate::memory;
 use crate::pace::{Pace, Wall};
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
+use crate::starts::{self, Alone, App, Cache, Occupied, apps_slice, kit};
 
 /// The claim's word.
 pub const CLAIM: &str = "app-memory";
@@ -119,34 +122,6 @@ pub const SETTLED: u64 = 10_000;
 
 /// The longest an app is given to settle after it drew: a liveness bound.
 pub const SETTLE_WITHIN: Duration = Duration::from_secs(60);
-
-/// The file that drops the kernel's clean page cache when `3` is written
-/// to it: a cold start's. A page some process maps is not dropped.
-pub const DROP_CACHES: &str = "/proc/sys/vm/drop_caches";
-
-/// How an app is started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cache {
-    /// After the kernel's clean page cache was dropped: the app's own
-    /// files read again, the libraries other processes map kept.
-    Cold,
-    /// After its own start: its files in the page cache.
-    Warm,
-}
-
-impl Cache {
-    /// Both, in the order each round starts them.
-    pub const ALL: [Self; 2] = [Self::Cold, Self::Warm];
-
-    /// The word its measures are named with.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Cold => "cold",
-            Self::Warm => "warm",
-        }
-    }
-}
 
 /// One row of the budgets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,33 +209,6 @@ pub fn budgets(text: &str) -> Result<Vec<Budget>, Malformed> {
         }
     }
     Ok(rows)
-}
-
-/// An app of the kit, as the claim starts it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct App {
-    /// Its program's name.
-    pub name: String,
-    /// Its unit in the person's manager.
-    pub unit: String,
-    /// Its program, as the image installs it.
-    pub program: String,
-}
-
-/// The kit's apps, by atomos's one table of programs, each with its unit.
-#[must_use]
-pub fn kit() -> Vec<App> {
-    atomos_programs::desktop()
-        .into_iter()
-        .filter(|program| program.role == Role::App)
-        .filter_map(|program| {
-            Some(App {
-                name: program.name.to_owned(),
-                unit: atomos_peer::unit::app_unit(program.identifier?.word()),
-                program: program.path.to_owned(),
-            })
-        })
-        .collect()
 }
 
 /// What one start of an app found.
@@ -599,183 +547,86 @@ pub fn refused(renderer: &Record, gpu: &Gpu) -> Option<Record> {
     }
 }
 
-/// The person a control group's path is of: the user ID of its
-/// `user-<uid>.slice`.
-#[must_use]
-pub fn person(group: &str) -> Option<u32> {
-    group
-        .split('/')
-        .find_map(|part| part.strip_prefix("user-")?.strip_suffix(".slice"))?
-        .parse()
-        .ok()
-}
-
-/// The slice the person `uid`'s manager starts apps in. Interim, as the
-/// manager is: once block appunits (M22.238, decision 0239's supersession
-/// of 2026-12-23) makes each app a unit of the system's manager in the
-/// person's root-owned slice, this, [`crate::manager::private`] and
-/// [`kit`]'s unit names are what change.
-#[must_use]
-pub fn apps_slice(uid: u32) -> String {
-    format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice")
-}
-
 /// The claim asked of `machine`.
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
-    asked(machine, &renderer::run(machine, settings), settings)
+    let drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    asked(
+        machine,
+        &renderer::run(machine, settings),
+        settings,
+        (drive, |pid| starts::screen_of(machine, pid)),
+    )
 }
 
 /// The claim asked of `machine`, whose session's renderer the renderer
-/// claim's record `renderer` says.
-fn asked(machine: &Machine, renderer: &Record, settings: &Settings) -> Record {
+/// claim's record `renderer` says: the person's apps opened as she opens
+/// them by `hands` -- the harness's keyboard and placing pointer, and the
+/// reading of her screen ([`starts::opened`]).
+fn asked(
+    machine: &Machine,
+    renderer: &Record,
+    settings: &Settings,
+    hands: (
+        impl Typing + Placing,
+        impl FnOnce(u32) -> Result<Screen, (Verdict, String)>,
+    ),
+) -> Record {
     let compositors = session::compositors(machine);
-    if compositors.is_empty() {
-        return record(
-            Verdict::Unmet,
-            Vec::new(),
-            vec![format!(
-                "no process runs {}: no session to start the apps in",
-                session::COMPOSITOR
-            )],
-        );
-    }
-    if let Some(refusal) = refused(renderer, &gpu_of(machine)) {
+    let person = starts::person_of(machine, &compositors);
+    if !compositors.is_empty()
+        && let Some(refusal) = refused(renderer, &gpu_of(machine))
+    {
         return refusal;
     }
-    let mut people: Vec<u32> = compositors
-        .into_iter()
-        .filter_map(|pid| memory::group_of(machine, pid))
-        .filter_map(|group| person(&group))
-        .collect();
-    people.sort_unstable();
-    people.dedup();
-    let [uid] = people[..] else {
-        return record(
-            Verdict::Unmet,
-            Vec::new(),
-            vec![format!(
-                "the compositors run for {} people ({people:?}): the apps are measured in one \
-                 person's session alone",
-                people.len()
-            )],
-        );
+    let uid = match person {
+        Ok(uid) => uid,
+        Err(unpeopled) => {
+            return record(
+                Verdict::Unmet,
+                Vec::new(),
+                vec![atomos_error::said(&unpeopled)],
+            );
+        }
     };
     // The table is the crate's own, held to read whole by its tests: an
     // app without a row is said and not started.
     let budgets = budgets(BUDGETS).unwrap_or_default();
-    match Manager::of(machine, uid) {
-        Ok(mut manager) => measured(
-            machine,
-            (uid, &kit(), &budgets),
-            &mut manager,
-            &mut Wall,
-            // Rule 45's most, which a run may lower to the fewest starts
-            // that decide, ten, and never raise (`Series::take`).
-            settings
-                .samples
-                .map_or(MOST_RUNS, |most| usize::try_from(most).unwrap_or(MOST_RUNS)),
-        ),
-        Err(error) => record(
-            Verdict::Invalid,
-            Vec::new(),
-            vec![atomos_error::said(&error)],
-        ),
-    }
-}
-
-/// What `machine` was while it was measured, read once: its power source,
-/// its memory and its kernel, each a measure or a sentence. The
-/// processors' power settings are `atomos-power`'s alone to name (decision
-/// 0202): the harness's `capture power` takes them whole beside the run
-/// (measurement 0396's procedure).
-fn host(machine: &Machine) -> (Vec<Measure>, Vec<String>) {
-    let mut measures = Vec::new();
-    let mut said = Vec::new();
-    let mains = machine
-        .names("/sys/class/power_supply")
-        .into_iter()
-        .filter(|supply| {
-            machine
-                .text(&format!("/sys/class/power_supply/{supply}/type"))
-                .is_ok_and(|kind| kind.trim() == "Mains")
-        })
-        .filter_map(|supply| {
-            machine
-                .integer(&format!("/sys/class/power_supply/{supply}/online"))
-                .ok()
-        })
-        .max();
-    if let Some(online) = mains {
-        measures.push(Measure::new("on-mains", online, Unit::Count));
-    }
-    let meminfo = machine.text("/proc/meminfo").unwrap_or_default();
-    if let Some(total) = meminfo
-        .lines()
-        .find_map(|line| line.strip_prefix("MemTotal:"))
-        .and_then(|value| value.split_whitespace().next()?.parse::<i64>().ok())
-    {
-        measures.push(Measure::new(
-            "memory-total",
-            total.saturating_mul(1024),
-            Unit::Bytes,
-        ));
-    }
-    let kernel = machine
-        .text("/proc/sys/kernel/osrelease")
-        .map_or_else(|_| "unread".to_owned(), |text| text.trim().to_owned());
-    said.push(format!("kernel: {kernel}"));
-    (measures, said)
+    // Rule 45's most, which a run may lower to the fewest starts that
+    // decide, ten, and never raise (`Series::take`).
+    let most = settings
+        .samples
+        .map_or(MOST_RUNS, |most| usize::try_from(most).unwrap_or(MOST_RUNS));
+    let kit = kit();
+    starts::opened(
+        machine,
+        (uid, &kit, DRAWN_WITHIN),
+        starts::By::Dock,
+        hands,
+        |person, apps| measured(machine, (uid, apps, &budgets), person, &mut Wall, most),
+    )
+    .unwrap_or_else(|(verdict, why)| record(verdict, Vec::new(), vec![why]))
 }
 
 /// Every app of `apps` -- the person `uid`'s, held to `budgets` --
-/// started on `machine` through `units`, waited for by `pace`, each kind
+/// started on `machine` by `person`'s launcher, stopped by her manager,
+/// waited for by `pace`, each kind
 /// of start a series of at most `most` starts, and judged. Nothing is
 /// started where a kit app or any app of the person already runs.
 pub fn measured(
     machine: &Machine,
     (uid, apps, budgets): (u32, &[App], &[Budget]),
-    units: &mut impl Units,
+    person: &mut (impl Units + Launches),
     pace: &mut impl Pace,
     most: usize,
 ) -> Record {
     let slice = apps_slice(uid);
-    let running = memory::processes(machine, &slice);
-    if !running.is_empty() {
-        return record(
-            Verdict::Unmet,
-            Vec::new(),
-            vec![format!(
-                "the person runs apps already (processes {running:?} in {}): each app is \
-                 measured alone, and nothing of the person's is stopped",
-                slice
-            )],
-        );
+    match starts::unoccupied(machine, person, &slice, apps) {
+        Ok(()) => {}
+        Err(Occupied::Running(said)) => return record(Verdict::Unmet, Vec::new(), vec![said]),
+        Err(Occupied::Unasked(said)) => return record(Verdict::Invalid, Vec::new(), vec![said]),
     }
-    for app in apps {
-        match units.running(&app.unit) {
-            Ok(false) => {}
-            Ok(true) => {
-                return record(
-                    Verdict::Unmet,
-                    Vec::new(),
-                    vec![format!(
-                        "{} runs already: each app is measured alone, and nothing of the \
-                         person's is stopped",
-                        app.unit
-                    )],
-                );
-            }
-            Err(error) => {
-                return record(
-                    Verdict::Invalid,
-                    Vec::new(),
-                    vec![atomos_error::said(&error)],
-                );
-            }
-        }
-    }
-    let (host, mut said) = host(machine);
+    let (host, mut said) = starts::host(machine);
     let stalls_before = memory::stalled_on(machine);
     let mut all = Vec::new();
     let mut occupied = false;
@@ -791,7 +642,12 @@ pub fn measured(
         let mut series = Cache::ALL.map(|cache| Series::new(&app.name, cache, budget.kibibytes));
         while series.iter().any(|one| one.ended.is_none()) {
             for one in series.iter_mut().filter(|one| one.ended.is_none()) {
-                let start = started(machine, (units, pace), (&slice, app), one.cache);
+                let start = started(
+                    machine,
+                    (person, pace),
+                    (&slice, app),
+                    (one.cache, &mut said),
+                );
                 one.take(&start, most);
                 if let Start::Unstopped(why) | Start::Occupied(why) = &start {
                     said.push(format!("nothing more is started: {why}"));
@@ -823,97 +679,61 @@ pub fn measured(
     judged
 }
 
-/// The processes of the person's apps in her `slice` but `own`'s, the
-/// unit the claim started: the apps she opened, by their units' groups.
-fn others(machine: &Machine, slice: &str, own: &str) -> Vec<u32> {
-    machine
-        .names(&format!("{}{slice}", memory::CGROUP))
-        .into_iter()
-        .filter(|unit| unit != own)
-        .flat_map(|unit| memory::processes(machine, &format!("{slice}/{unit}")))
-        .collect()
-}
-
 /// `app` started once in the person's `slice`, as `cache` says, measured
-/// and stopped; alone, as each look before its start and after its
-/// reading says, or none of it is judged.
+/// and stopped, alone ([`starts::alone`]): a unit of it left running
+/// before it stopped and said in `said`.
 fn started(
     machine: &Machine,
-    (units, pace): (&mut impl Units, &mut impl Pace),
+    (person, pace): (&mut (impl Units + Launches), &mut impl Pace),
     (slice, app): (&str, &App),
-    cache: Cache,
+    (cache, said): (Cache, &mut Vec<String>),
 ) -> Start {
-    if cache == Cache::Cold
-        && let Err(error) = machine.write(DROP_CACHES, "3\n")
-    {
-        return Start::Unmeasured(atomos_error::said(&error));
-    }
-    let opened = others(machine, slice, &app.unit);
-    if !opened.is_empty() {
-        return Start::Occupied(format!(
-            "the person opened an app (processes {opened:?} in {slice}): it is hers, not stopped"
-        ));
-    }
-    match units.running(&app.unit) {
-        Ok(false) => {}
-        Ok(true) => {
-            return Start::Occupied(format!(
-                "{} runs already, the person's: it is not stopped",
-                app.unit
-            ));
-        }
-        Err(error) => return Start::Unmeasured(atomos_error::said(&error)),
-    }
-    let before = memory::stalled_on(machine);
-    let pid = match units.start(&app.unit) {
-        Ok(pid) => pid,
-        // A start that failed may have left its unit running -- its job
-        // unended, its main process unread --: what was started is
-        // stopped whatever became of its start.
-        Err(error) => {
-            return match units.stop(&app.unit) {
-                Ok(()) => Start::Unmeasured(atomos_error::said(&error)),
-                Err(stop) => Start::Unstopped(format!(
-                    "{}; and it was not stopped: {}",
-                    atomos_error::said(&error),
-                    atomos_error::said(&stop)
-                )),
-            };
-        }
-    };
-    let measured = settled(machine, pace, app, pid);
-    let stalled = before
-        .zip(memory::stalled_on(machine))
-        .map(|(before, after)| after > before);
-    // An app the person opened while this one ran shares its pages: what
-    // was read is not of an app alone.
-    let opened = others(machine, slice, &app.unit);
-    if let Err(error) = units.stop(&app.unit) {
-        return Start::Unstopped(atomos_error::said(&error));
-    }
-    if !opened.is_empty() {
-        return Start::Occupied(format!(
-            "the person opened an app while {} ran (processes {opened:?} in {slice}): what was \
-             read is not of an app alone, and is not judged; hers is not stopped",
-            app.unit
-        ));
-    }
-    match (measured, stalled) {
-        (Ok((kibibytes, processes)), Some(stalled)) => Start::Measured {
+    let mut settling = Settling { machine, pace, app };
+    match starts::alone(machine, person, (slice, app), (cache, said), &mut settling) {
+        Alone::Read {
+            read: (kibibytes, processes),
+            stalls: Some(stalls),
+        } => Start::Measured {
             kibibytes,
             processes,
-            stalled,
+            stalled: stalls.machine > 0,
         },
-        (Ok(_), None) => Start::Unmeasured(format!(
+        Alone::Read { stalls: None, .. } => Start::Unmeasured(format!(
             "{} is not read: the kernel keeps no pressure stall information, so a start's \
              stalls on memory are not known",
             memory::pressure::FILE
         )),
-        (Err(start), _) => start,
+        Alone::Refused(start) => start,
+        Alone::Unmeasured(why) => Start::Unmeasured(why),
+        Alone::Unstopped(why) => Start::Unstopped(why),
+        Alone::Occupied(why) => Start::Occupied(why),
     }
 }
 
-/// The proportional set size of `app`'s unit, its own process `pid`, once
+/// What the claim reads of a start: the app's unit once it drew on the GPU
+/// and settled, waited for by its pace.
+struct Settling<'a, P> {
+    machine: &'a Machine,
+    pace: &'a mut P,
+    app: &'a App,
+}
+
+impl<U, P: Pace> starts::Reading<U> for Settling<'_, P> {
+    type Begun = ();
+    type Read = (u64, usize);
+    type Refusal = Start;
+
+    fn begin(&mut self) -> Result<(), Start> {
+        Ok(())
+    }
+
+    fn read(&mut self, (): (), _units: &mut U, launched: Launched) -> Result<(u64, usize), Start> {
+        settled(self.machine, self.pace, self.app, launched.pid)
+    }
+}
+
+/// The proportional set size of `app`'s unit, its own process `pid` -- the
+/// owner of its name --, once
 /// it drew on the GPU and settled, in KiB, and how many processes it held.
 fn settled(
     machine: &Machine,
@@ -925,12 +745,12 @@ fn settled(
         .map_or_else(|_| String::new(), |exe| exe.to_string_lossy().into_owned());
     if exe != app.program {
         return Err(Start::Unmeasured(format!(
-            "{}'s main process, {pid}, runs {exe:?}, not {}",
+            "{}'s own process, {pid}, runs {exe:?}, not {}",
             app.unit, app.program
         )));
     }
     let group = memory::group_of(machine, pid)
-        .ok_or_else(|| Start::Unmeasured(format!("{}'s main process, {pid}, ended", app.unit)))?;
+        .ok_or_else(|| Start::Unmeasured(format!("{}'s own process, {pid}, ended", app.unit)))?;
     let began = pace.now();
     let within = |pace: &mut dyn Pace, bound: Duration| {
         u128::try_from(pace.now().saturating_sub(began)).unwrap_or(0) <= bound.as_nanos()
@@ -994,17 +814,19 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        App, BUDGETS, Budget, COLUMNS, Cache, DRAWN_WITHIN, Ended, Gpu, Judgement, Malformed,
-        R22_9, Series, Start, apps_slice, asked, budgets, gpu_of, judged, kit, measured, person,
-        refused, run,
+        BUDGETS, Budget, COLUMNS, DRAWN_WITHIN, Ended, Gpu, Judgement, Malformed, R22_9, Series,
+        Start, asked, budgets, gpu_of, judged, measured, refused, run,
     };
     use crate::command::Settings;
+    use crate::launcher::{self, Launched, Launches};
     use crate::machine::Machine;
-    use crate::manager::{self, Error, Units};
+    use crate::manager::{Error, Units};
     use crate::memory::{self, CGROUP, pressure};
     use crate::pace::Pace;
     use crate::record::{Measure, Record, Unit, Verdict};
     use crate::session::COMPOSITOR;
+    use crate::starts::tests::{Keys, shown};
+    use crate::starts::{App, Cache, DROP_CACHES, apps_slice, kit, person};
 
     /// What an app's unit holds in the tests, in KiB, but where a test says
     /// otherwise: 100 MiB.
@@ -1339,7 +1161,7 @@ mod tests {
             pressure::FILE,
             "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
         );
-        lay(&machine, super::DROP_CACHES, "");
+        lay(&machine, DROP_CACHES, "");
         std::os::unix::fs::symlink(COMPOSITOR, machine.path("/proc/77/exe")).expect("linked");
         let node = machine.path("/sys/class/drm/renderD128/device");
         std::fs::create_dir_all(&node).expect("laid out");
@@ -1435,7 +1257,8 @@ mod tests {
     enum Later {
         /// As it said before.
         AsBefore,
-        /// That it runs: the person's own app, started since.
+        /// That it runs, at the first start's look alone: left by an
+        /// earlier start.
         Runs,
         /// Nothing: the look fails.
         Fails,
@@ -1495,7 +1318,7 @@ mod tests {
         fn running(&mut self, unit: &str) -> Result<bool, Error> {
             self.calls.push(format!("running {unit}"));
             let answer = match self.later {
-                Later::Runs if self.calls.len() > 2 => Some(true),
+                Later::Runs if self.calls.len() == 3 => Some(true),
                 Later::Fails if self.calls.len() > 2 => None,
                 _ => self.running,
             };
@@ -1504,12 +1327,39 @@ mod tests {
             })
         }
 
-        fn start(&mut self, unit: &str) -> Result<u32, Error> {
-            self.calls.push(format!("start {unit}"));
-            if self.failing.0 {
-                return Err(Error::Job {
+        fn stop(&mut self, unit: &str) -> Result<(), Error> {
+            self.calls.push(format!("stop {unit}"));
+            if self.failing.1 {
+                return Err(Error::Unended {
                     unit: unit.to_owned(),
-                    result: "failed".to_owned(),
+                });
+            }
+            // A start that failed laid nothing out, nor did a unit left
+            // running before any start.
+            let pid = self.next.saturating_sub(1);
+            let _ = std::fs::remove_dir_all(self.machine.path(&format!("/proc/{pid}")));
+            let _ = std::fs::remove_dir_all(
+                self.machine.path(&format!("{CGROUP}{}", Self::group(unit))),
+            );
+            if self.opens == Opens::AfterStop {
+                self.opened();
+            }
+            Ok(())
+        }
+    }
+
+    impl Launches for Played<'_> {
+        /// The app `id` activated as a service-mode app answers it: its
+        /// unit started by the bus, its own process laid out, a window
+        /// once activated.
+        fn launched(&mut self, id: &str) -> Result<Launched, launcher::Error> {
+            let unit = format!("app-{id}.service");
+            let unit = unit.as_str();
+            self.calls.push(format!("activate {id}"));
+            if self.failing.0 {
+                return Err(launcher::Error::Unopened {
+                    name: id.to_owned(),
+                    why: "no window".to_owned(),
                 });
             }
             let pid = self.next;
@@ -1580,26 +1430,10 @@ mod tests {
             if self.opens == Opens::During {
                 self.opened();
             }
-            Ok(pid)
-        }
-
-        fn stop(&mut self, unit: &str) -> Result<(), Error> {
-            self.calls.push(format!("stop {unit}"));
-            if self.failing.1 {
-                return Err(Error::Unended {
-                    unit: unit.to_owned(),
-                });
-            }
-            // A start that failed laid nothing out.
-            let pid = self.next - 1;
-            let _ = std::fs::remove_dir_all(self.machine.path(&format!("/proc/{pid}")));
-            let _ = std::fs::remove_dir_all(
-                self.machine.path(&format!("{CGROUP}{}", Self::group(unit))),
-            );
-            if self.opens == Opens::AfterStop {
-                self.opened();
-            }
-            Ok(())
+            Ok(Launched {
+                requested_us: 1,
+                pid,
+            })
         }
     }
 
@@ -1635,8 +1469,11 @@ mod tests {
         ["One", "Two"]
             .map(|name| App {
                 name: format!("org-example-{name}"),
+                id: format!("org.example.{name}"),
                 unit: format!("app-org.example.{name}.service"),
                 program: format!("/usr/bin/org-example-{name}"),
+                needs: Vec::new(),
+                helpers: Vec::new(),
             })
             .to_vec()
     }
@@ -1677,10 +1514,10 @@ mod tests {
                 "running app-org.example.One.service",
                 "running app-org.example.Two.service",
                 "running app-org.example.One.service",
-                "start app-org.example.One.service",
+                "activate org.example.One",
                 "stop app-org.example.One.service",
                 "running app-org.example.One.service",
-                "start app-org.example.One.service",
+                "activate org.example.One",
                 "stop app-org.example.One.service",
             ]
         );
@@ -1688,7 +1525,7 @@ mod tests {
         // started and stopped.
         assert_eq!(played.calls.len(), 2 + 2 * 2 * 10 * 3);
         assert_eq!(
-            std::fs::read_to_string(machine.path(super::DROP_CACHES)).expect("dropped"),
+            std::fs::read_to_string(machine.path(DROP_CACHES)).expect("dropped"),
             "3\n"
         );
         assert_eq!(
@@ -1826,7 +1663,7 @@ mod tests {
             record
                 .evidence
                 .iter()
-                .any(|line| line.contains("job ended failed"))
+                .any(|line| line.contains("org.example.One was not opened: no window"))
         );
         let mut played = Played::new(&machine, &apps, &[HOLDS, HOLDS]);
         played.failing = (false, true);
@@ -1863,7 +1700,7 @@ mod tests {
         let record = ask(&mut played, &mut Clock::default(), &wrong[..1], &budgets);
         assert_eq!(record.verdict, Verdict::Invalid);
         assert!(record.evidence.iter().any(|line| line.contains(
-            "app-org.example.One.service's main process, 1000, runs \"/usr/bin/org-example-One\", not /usr/bin/other"
+            "app-org.example.One.service's own process, 1000, runs \"/usr/bin/org-example-One\", not /usr/bin/other"
         )), "{record:?}");
         // A unit that never settles.
         let mut played = Played::new(&machine, &apps, &[HOLDS, HOLDS]);
@@ -1948,19 +1785,21 @@ mod tests {
                     && line.contains("; and it was not stopped: ")),
             "{record:?}"
         );
-        // The person starts an app once the claim has looked: it is hers,
-        // neither started nor stopped, and the claim is answered another
-        // time; a look that fails then is said.
+        // The app's unit runs once the claim has looked -- left by an
+        // earlier start --: it is stopped through it, said, and the start
+        // goes on; a look that fails then is said.
         let mut played = Played::new(&machine, &apps, &[HOLDS, HOLDS]);
         played.later = Later::Runs;
         let record = ask(&mut played, &mut Clock::default(), &apps, &budgets);
-        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
-        assert_eq!(played.calls.len(), 3);
-        assert!(record.evidence.contains(
-            &"nothing more is started: app-org.example.One.service runs already, the person's: \
-              it is not stopped"
-                .to_owned()
-        ));
+        assert_ne!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert_eq!(played.calls[3], "stop app-org.example.One.service");
+        assert!(
+            record.evidence.contains(
+                &"app-org.example.One.service ran before its start, left by an earlier start or a \
+              search: stopped through its unit"
+                    .to_owned()
+            )
+        );
         let mut played = Played::new(&machine, &apps, &[HOLDS, HOLDS]);
         played.later = Later::Fails;
         let record = ask(&mut played, &mut Clock::default(), &apps, &budgets);
@@ -1991,7 +1830,7 @@ mod tests {
         for (missing, said) in [
             (
                 "cgroup",
-                "app-org.example.One.service's main process, 1000, ended".to_owned(),
+                "app-org.example.One.service's own process, 1000, ended".to_owned(),
             ),
             (
                 "cpu.stat",
@@ -2044,7 +1883,7 @@ mod tests {
                     "running app-org.example.One.service",
                     "running app-org.example.Two.service",
                     "running app-org.example.One.service",
-                    "start app-org.example.One.service",
+                    "activate org.example.One",
                     "stop app-org.example.One.service",
                 ],
                 format!(
@@ -2061,7 +1900,7 @@ mod tests {
                     "running app-org.example.One.service",
                     "running app-org.example.Two.service",
                     "running app-org.example.One.service",
-                    "start app-org.example.One.service",
+                    "activate org.example.One",
                     "stop app-org.example.One.service",
                 ],
                 format!(
@@ -2107,7 +1946,12 @@ mod tests {
         let empty = tempfile::tempdir().expect("a directory");
         let nobody = Machine::under(empty.path());
         assert_eq!(run(&nobody, &Settings::default()).verdict, Verdict::Unmet);
-        let record = asked(&nobody, &held, &Settings::default());
+        let record = asked(
+            &nobody,
+            &held,
+            &Settings::default(),
+            (Keys::default(), shown),
+        );
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(
             record.evidence,
@@ -2125,7 +1969,12 @@ mod tests {
             "0::/user.slice/user-1001.slice/session-3.scope\n",
         );
         std::os::unix::fs::symlink(COMPOSITOR, machine.path("/proc/78/exe")).expect("linked");
-        let record = asked(&machine, &held, &Settings::default());
+        let record = asked(
+            &machine,
+            &held,
+            &Settings::default(),
+            (Keys::default(), shown),
+        );
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(
             record.evidence,
@@ -2141,32 +1990,56 @@ mod tests {
             &machine,
             &renderer(Verdict::Failed, "llvmpipe"),
             &Settings::default(),
+            (Keys::default(), shown),
         );
         assert_eq!(record.verdict, Verdict::Invalid);
         assert!(
             record.evidence[0].starts_with("the session's renderer is not proven"),
             "{record:?}"
         );
-        let record = asked(&machine, &held, &Settings::default());
-        assert_eq!(record.verdict, Verdict::Invalid);
-        assert!(record.evidence[0].starts_with("the person's manager at unix:path="));
-        // The played manager says the first app runs: the person's own.
-        let served = manager::tests::played(&machine, manager::tests::Played::Running);
+        // One person's session on its GPU, whose shell the harness cannot
+        // type into: no process of hers says where her session stands.
         let record = asked(
             &machine,
             &held,
-            &Settings {
-                samples: Some(15),
-                ..Settings::default()
-            },
+            &Settings::default(),
+            (Keys::default(), shown),
         );
-        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
-        assert!(record.evidence[0].ends_with(
-            "runs already: each app is measured alone, and nothing of the person's is stopped"
-        ));
-        assert_eq!(
-            served.join().expect("served"),
-            ["Subscribe", "GetUnit", "Get"]
+        assert_eq!(record.verdict, Verdict::Unmet);
+        assert!(
+            record.evidence[0].starts_with("no process of a person's user runs"),
+            "{record:?}"
+        );
+        // Her session, her manager and one app's entry: the app is opened
+        // by its dock item -- here in a session not known to be in front,
+        // so it opens nothing and is not measured.
+        lay(
+            &machine,
+            "/proc/77/status",
+            "Uid:\t1000\t1000\t1000\t1000\nGid:\t1000\t1000\t1000\t1000\n",
+        );
+        lay(&machine, "/proc/77/environ", "HOME=/home/p\0");
+        lay(
+            &machine,
+            &format!("/usr/share/applications/{}.desktop", kit()[0].id),
+            "[Desktop Entry]\nType=Application\nName=Rechner\nExec=x\nDBusActivatable=true\n",
+        );
+        let served =
+            crate::manager::tests::played(&machine, crate::manager::tests::Played::Unloaded);
+        let record = asked(
+            &machine,
+            &held,
+            &Settings::default(),
+            (Keys::default(), shown),
+        );
+        served.join().expect("served");
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|line| line.contains("logind did not say")),
+            "{record:?}"
         );
     }
 
