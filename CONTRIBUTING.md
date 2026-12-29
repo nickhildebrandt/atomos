@@ -9157,14 +9157,25 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   asks its harness for a system one as well (`Harness::system_bus`: the
   polkit agent's polkitd, the Settings' localed, timedated and
   accountsservice): each stand-in on the bus the machine has its service
-  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests,
-  and, while the images run it (until roadmap M22.39), the reader a bus
-  policy file an image ships is held on, by one helper,
-  `atomos_testkit::dbus_daemon` (Debian's `system.conf` and the policy as
-  its `system.d`): `atomos-bus` reads no policy file before M22.37, and
-  generated configuration is checked by the program that reads it
-  (`atomos-realtime`'s grant, the drivers module's
-  `atomos-bluetoothd.conf`; amended 2026-12-24, displaybushooks).
+  on. A bus policy file an image ships is held on that bus too, the
+  system one with the file compiled into it (`Configuration::policy`, by
+  `atomos_bus_policy::compile_text`, the compiler the launcher compiles an
+  image's files with): `atomos-realtime`'s grant, the drivers module's
+  `atomos-bluetoothd.conf`. Generated configuration is checked by the
+  program that reads it: the broker, once the images run it (roadmap
+  M22.39); until then the image's own `dbus-daemon` reads the file only on
+  a booted machine, in the acceptance tests. `dbus-daemon` serves only as
+  the differential oracle of `atomos-bus`'s conformance suite, which holds
+  the broker and its policy (`atomos-bus-policy`) to it, and as no test's
+  bus (Q-556; REQ-BUS-101). One deviation from the rule stands, and is
+  no permission for any other test: since 2026-12-23 (roadmap M3.165) the
+  program behaviour catalogue's generator,
+  `crates/atomos-config/data/program-behaviour.py`, observes each package
+  on a private system and session `dbus-daemon` with `dbus-monitor`
+  beside it, started by the oracle tests `the_catalogue_observes_*` of
+  `crates/atomos-config/tests/program_behaviour.rs`, which the mechanism
+  stage runs; it moves onto a monitored `atomos-bus` with roadmap M22.39
+  (amended 2026-12-29, realtimebus).
 - **What stands on that bus is the testkit's**: a service the test
   stands in for is one `atomos_testkit::bus::Service` -- a connection that
   owns the service's names, waiting its turn in the bus's queue where the
