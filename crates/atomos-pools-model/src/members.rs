@@ -141,10 +141,9 @@ mod tests {
         let (directory, _) = atomos_init::esp::ID_FILE
             .rsplit_once('/')
             .expect("a directory");
-        assert_eq!(
-            FILE,
-            format!("{}/{directory}/members.id", atomos_init::esp::RUNNING_AT)
-        );
+        // In the ID's directory as FAT names one: in whichever case.
+        let beside = format!("{}/{directory}/members.id", atomos_init::esp::RUNNING_AT);
+        assert!(FILE.eq_ignore_ascii_case(&beside), "{FILE} is not {beside}");
     }
 
     #[test]

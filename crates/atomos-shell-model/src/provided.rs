@@ -688,11 +688,7 @@ fn read_buttons(pairs: &[(String, String)]) -> Result<Vec<Button>, Malformed> {
 
 /// `text` cut to at most `bytes`, at a character's boundary.
 pub(crate) fn cut(text: &str, bytes: usize) -> String {
-    let mut end = text.len().min(bytes);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text[..end].to_owned()
+    text[..text.floor_char_boundary(bytes)].to_owned()
 }
 
 #[cfg(test)]
@@ -1297,6 +1293,26 @@ mod tests {
                 .map(|meta| (meta.name.len(), meta.description.map(|text| text.len()))),
                 Ok((TEXT_BYTES, Some(TEXT_BYTES)))
             );
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// A text cut to a bound keeps the longest beginning of it that is
+        /// whole characters within the bound: an application's identifier,
+        /// a window's title, a search result's words alike. Technique:
+        /// property, any texts and bounds. Oracle: invariant.
+        #[test]
+        fn a_cut_keeps_the_longest_whole_characters_within_the_bound(
+            text in "\\PC{0,24}",
+            bytes in 0usize..64,
+        ) {
+            let kept = crate::provided::cut(&text, bytes);
+            proptest::prop_assert!(text.starts_with(&kept));
+            proptest::prop_assert!(kept.len() <= bytes);
+            let next = text[kept.len()..].chars().next();
+            proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > bytes));
         }
     }
 }

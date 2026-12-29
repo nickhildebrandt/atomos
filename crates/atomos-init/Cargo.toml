@@ -36,6 +36,9 @@ atomos-journal = { workspace = true }
 # them into the initramfs: one reader, and the order `modprobe` loads a
 # module in (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
+# The memory of the layers on this machine, decision 0152's rule written
+# once for PID 1, the build and the claims alike: a leaf on nothing.
+atomos-layer-memory = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),
 # execv(3), dup2(2), reboot(2) -- safe to call, and the unsafe code that

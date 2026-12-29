@@ -103,27 +103,6 @@ pub const WORKLOAD: &str = "workload.slice";
 /// it in, beside the slices.
 pub const MANAGER: &str = "init.scope";
 
-/// The least of the machine's memory the base's floor is, in bytes: what
-/// the measured base of a machine of one service needs, with room
-/// (measurement 0140). `atomos_init::layers` works the floor out at every
-/// start, and a test holds the two to the same numbers.
-pub const FLOOR_LEAST: u64 = 128 << 20;
-
-/// The most the base's floor is, in bytes.
-pub const FLOOR_MOST: u64 = 1 << 30;
-
-/// The share of the memory the base's floor is, between [`FLOOR_LEAST`]
-/// and [`FLOOR_MOST`]: one part in this many.
-pub const FLOOR_PARTS: u64 = 8;
-
-/// The room kept beside the base and the workload for the kernel and
-/// everything else, at least: one part of the memory in this many.
-pub const HEADROOM_PARTS: u64 = 20;
-
-/// The room kept besides, at least, where the memory is large enough:
-/// 1 GiB, or a quarter of the memory, whichever is less.
-pub const HEADROOM_LEAST: u64 = 1 << 30;
-
 /// The base's share of the processors when they are busy, against
 /// [`WORKLOAD_CPU`] (`CPUWeight=`): ten times the workload's, which kept a
 /// base service at its whole pace beside a workload that took every
@@ -146,14 +125,6 @@ pub const WORKLOAD_CPU: u16 = 100;
 /// console's lock. The base itself ran as much (measurement 0491).
 pub const MANAGER_CPU: u16 = BASE_CPU;
 
-/// The workload's swap is one part of the memory in this many
-/// (`atomos_init::layers`).
-pub const SWAP_PARTS: u64 = 8;
-
-/// The workload is throttled one part of the memory in this many below its
-/// bound.
-pub const THROTTLE_PARTS: u64 = 20;
-
 /// Where `atomos-init` lays the base's floor over its slice, for one boot
 /// (`atomos_init::layers::BASE_MEMORY`, held equal by a test).
 pub const BASE_MEMORY: &str = "/run/systemd/system/base.slice.d/50-atomos-memory.conf";
@@ -170,16 +141,6 @@ pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
 /// Where the image carries the text of [`WORKLOAD_MEMORY`], its numbers
 /// left for `atomos-init` (`atomos_init::layers::WORKLOAD_MEMORY_TEXT`).
 pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
-
-/// What one process of a fork bomb holds of the workload's memory, in
-/// bytes, held at 280 KiB (measurement 0432;
-/// `atomos_init::layers::PROCESS_COST`, held equal by a test).
-pub const PROCESS_COST: u64 = 280 << 10;
-
-/// The workload's bound of tasks holds as many processes as one part in
-/// this many of its throttle does, each at [`PROCESS_COST`]
-/// (`atomos_init::layers::TASKS_OF_THE_THROTTLE`).
-pub const TASKS_OF_THE_THROTTLE: u64 = 2;
 
 /// The most process IDs the kernel gives out, which every image's kernel
 /// command line sets before the first program starts
@@ -212,40 +173,6 @@ pub const UNITS: &str = "/etc/systemd/system";
 pub fn kept_beside(unit: &str) -> bool {
     unit.strip_suffix(".slice")
         .is_some_and(|name| !name.contains('-') && unit != BASE && unit != WORKLOAD)
-}
-
-/// The workload's bound on a machine of `total` bytes whose image's slices
-/// beside the base and the workload keep `kept` percent of it: decision
-/// 0152's rule as `atomos_init::layers::of` works it out at every start --
-/// the memory less the base's floor, the room kept with the workload's swap,
-/// and what those slices keep -- for what a build reckons before any machine
-/// is known (`crate::requirements`). A test of the modules holds the two to
-/// the same byte.
-#[must_use]
-pub fn workload_most(total: u64, kept: u8) -> u64 {
-    let quarter = total / 4;
-    let floor = (total / FLOOR_PARTS)
-        .clamp(FLOOR_LEAST, FLOOR_MOST)
-        .min(quarter);
-    let swap = total / SWAP_PARTS;
-    let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter)) + swap;
-    let kept = total / 100 * u64::from(kept) + total % 100 * u64::from(kept) / 100;
-    total
-        .saturating_sub(floor)
-        .saturating_sub(room)
-        .saturating_sub(kept)
-}
-
-/// The workload's bound of tasks on a machine of `total` bytes whose
-/// image's slices beside the base and the workload keep `kept` percent of
-/// it: as many processes as [`TASKS_OF_THE_THROTTLE`] of its throttle hold,
-/// each at [`PROCESS_COST`], and one at the least -- what
-/// `atomos_init::layers::of` lays at every start, for what a build reckons
-/// before any machine is known. A test of the modules holds the two equal.
-#[must_use]
-pub fn workload_tasks(total: u64, kept: u8) -> u64 {
-    let high = workload_most(total, kept).saturating_sub(total / THROTTLE_PARTS);
-    (high / TASKS_OF_THE_THROTTLE / PROCESS_COST).max(1)
 }
 
 /// The settings of a unit for which systemd 257's executor, while it sets

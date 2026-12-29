@@ -34,13 +34,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 use std::sync::OnceLock;
 
-use atomos_accounts::{Database, Identity};
+use atomos_accounts::{Database, Identity, person};
 use atomos_yaml::near;
 
 use crate::schema::{Config, User};
 
-/// Ids for people, as every Debian-derived system arranges them.
-pub const PEOPLE: Range<u32> = 1000..60_000;
+/// Ids for people, as every Debian-derived system arranges them: Debian's
+/// rule of a person's account, `UID_MIN` to `UID_MAX`
+/// ([`atomos_accounts::person::Rule::Debian`]), as the range ids are
+/// derived and handed out in.
+pub const PEOPLE: Range<u32> = person::Rule::Debian.first()..person::Rule::Debian.last() + 1;
 
 /// Ids for accounts that run something rather than log in.
 pub const SERVICES: Range<u32> = 100..1000;
@@ -832,6 +835,14 @@ mod tests {
         crate::recommended::alone("gw.atomos.yaml", "gw", &format!("users:\n{source}"))
             .expect("parses")
             .users
+    }
+
+    /// The people's ids are Debian's, `UID_MIN` 1000 to `UID_MAX` 59999,
+    /// asked of the one rule: `nobody`'s 65534 is none of them.
+    #[test]
+    fn people_s_ids_are_debian_s_and_nobody_s_is_none() {
+        assert_eq!(PEOPLE, 1000..60_000);
+        assert!(!PEOPLE.contains(&65_534));
     }
 
     #[test]

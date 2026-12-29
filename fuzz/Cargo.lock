@@ -139,6 +139,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-checksum",
+ "atomos-elf",
  "jiff",
  "thiserror",
 ]
@@ -373,14 +374,17 @@ dependencies = [
  "atomos-example-operation",
  "atomos-frametrace",
  "atomos-gettext",
+ "atomos-image-names",
  "atomos-intake",
  "atomos-json",
+ "atomos-lexical-path",
  "atomos-output",
  "atomos-programs",
  "atomos-secret-patterns",
  "atomos-statistics",
  "atomos-synthetic",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
@@ -446,6 +450,7 @@ name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-elf",
  "atomos-epoch",
  "atomos-graph",
  "atomos-kernel-modules",
@@ -532,6 +537,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-layer-memory",
  "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
@@ -580,6 +586,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-error",
+ "atomos-lexical-path",
  "atomos-roadmap",
  "atomos-tree-digest",
  "atomos-tsv",
@@ -1003,6 +1010,7 @@ dependencies = [
  "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-unbound-control",
  "atomos-uri",
  "atomos-version",
@@ -1410,6 +1418,7 @@ dependencies = [
 name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-archive",
  "atomos-attestation",
  "atomos-cryptography",
@@ -1507,6 +1516,7 @@ dependencies = [
 name = "atomos-ingress"
 version = "0.1.0"
 dependencies = [
+ "atomos-elf",
  "atomos-error",
  "atomos-ingress-definition",
  "atomos-journal",
@@ -1535,6 +1545,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-journal",
  "atomos-kernel-modules",
+ "atomos-layer-memory",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -1789,6 +1800,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-layer-memory"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -1797,6 +1812,10 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-lexical-path"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-location"
@@ -2051,6 +2070,7 @@ dependencies = [
 name = "atomos-node"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-error",
@@ -2058,6 +2078,7 @@ dependencies = [
  "atomos-https",
  "atomos-init",
  "atomos-journal",
+ "atomos-layer-memory",
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
@@ -2119,6 +2140,8 @@ dependencies = [
 name = "atomos-objects"
 version = "0.1.0"
 dependencies = [
+ "atomos-debian",
+ "atomos-namespace",
  "atomos-uri",
  "serde",
  "thiserror",
@@ -2231,6 +2254,7 @@ dependencies = [
 name = "atomos-password-policy"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-matching",
  "atomos-secret",
@@ -2286,6 +2310,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-read",
  "atomos-cryptography",
+ "atomos-diff",
  "atomos-error",
  "atomos-json",
  "atomos-oci",
@@ -2489,6 +2514,7 @@ dependencies = [
 name = "atomos-printd"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -2627,6 +2653,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-elf",
  "atomos-epoch",
  "atomos-recipe",
  "thiserror",
@@ -3179,6 +3206,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
+ "atomos-terminal-text",
  "atomos-test-world",
  "atomos-time-record",
  "atomos-uri",
@@ -3378,6 +3406,7 @@ dependencies = [
  "atomos-fat",
  "atomos-hardware",
  "atomos-image",
+ "atomos-image-names",
  "atomos-init",
  "atomos-journal",
  "atomos-ledger",
@@ -3389,6 +3418,7 @@ dependencies = [
  "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-time-record",
  "atomos-tpm",
  "atomos-tpm-model",
@@ -3432,6 +3462,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-version",
  "serde",
  "thiserror",
 ]

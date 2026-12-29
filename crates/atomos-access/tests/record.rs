@@ -349,6 +349,25 @@ fn a_long_or_multiline_name_is_cut_and_carried_whole() {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
+    /// Verifies: REQ-SEC-10. Technique: property, boundary. Oracle: invariant.
+    /// A name about as long as the bound, ending in any characters, is
+    /// kept as the longest beginning of it that is whole characters within
+    /// [`LONGEST`] bytes.
+    #[test]
+    fn a_name_at_the_bound_keeps_the_longest_whole_characters_within_it(
+        short in 0usize..8,
+        tail in "\\PC{0,8}",
+    ) {
+        let subject = format!("{}{tail}", "s".repeat(LONGEST - short));
+        let record = Record { subject: subject.clone(), ..record() };
+        let entry = stored(&record, AUTHORITY.unit, "990");
+        let kept = read(&borrowed(&entry), &[AUTHORITY]).expect("a record").subject;
+        prop_assert!(subject.starts_with(&kept));
+        prop_assert!(kept.len() <= LONGEST);
+        let next = subject[kept.len()..].chars().next();
+        prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > LONGEST));
+    }
+
     /// Verifies: REQ-SEC-10. Any record a mediator wrote reads back as
     /// itself, its fields within their bound. Technique: property over
     /// generated records. Oracle: the round trip.

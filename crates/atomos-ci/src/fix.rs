@@ -29,6 +29,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_conformance::{Finding, Tree};
+use atomos_lexical_path::lexically_normal;
 use atomos_output::Output;
 use atomos_syscall_process::file::{At, OpenHow};
 
@@ -107,16 +108,10 @@ pub(crate) fn given(here: &Path, root: &Path, arguments: &[String]) -> Result<Ve
                     path: argument.clone(),
                 });
             }
-            // `..` taken lexically, as Git takes a path it is named; the
-            // components of a path joined to an absolute one hold no `.`.
-            let mut normal = std::path::PathBuf::new();
-            for component in named.components() {
-                if component == std::path::Component::ParentDir {
-                    normal.pop();
-                } else {
-                    normal.push(component);
-                }
-            }
+            // `..` and `.` taken lexically, as Git takes a path it is named:
+            // by the one leaf every crate makes a path normal by (§5d rule
+            // 28), a climb above the root staying at the root.
+            let normal = lexically_normal(&named);
             let within = normal.strip_prefix(root).map_err(|_| Error::Outside {
                 path: argument.clone(),
                 root: root.to_path_buf(),

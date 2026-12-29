@@ -212,20 +212,6 @@ pub enum Unread {
 }
 
 impl Unread {
-    /// What it says, with every cause under it: what a reading that could
-    /// not be made says of itself ([`crate::fact::Reading::Unread`]).
-    #[must_use]
-    pub fn said(&self) -> String {
-        let mut said = self.to_string();
-        let mut cause = std::error::Error::source(self);
-        while let Some(under) = cause {
-            said.push_str(": ");
-            said.push_str(&under.to_string());
-            cause = under.source();
-        }
-        said
-    }
-
     /// The file it names.
     #[must_use]
     pub fn path(&self) -> &Path {
@@ -1892,5 +1878,29 @@ pub(crate) mod tests {
             let record = seed(name);
             assert_eq!(super::read(&record).map(|read| read.lines()), Ok(record));
         }
+    }
+
+    /// Verifies: REQ-CLI-122. Technique: partition. Oracle: specification.
+    /// A reason with a cause and one without, each line written out by hand.
+    /// What a reading that could not be made says of itself is the one
+    /// line every error is said by: the file, then the kernel's answer.
+    #[test]
+    fn an_unread_fact_says_its_file_and_every_cause_under_it() {
+        let file = Unread::File {
+            path: Path::new("/sys/a").into(),
+            source: std::io::Error::from_raw_os_error(13),
+        };
+        assert_eq!(
+            atomos_error::said(&file),
+            "/sys/a cannot be read: Permission denied (os error 13)"
+        );
+        let malformed = Unread::Malformed {
+            path: Path::new("/sys/b").into(),
+            said: "x".to_owned(),
+        };
+        assert_eq!(
+            atomos_error::said(&malformed),
+            "/sys/b says \"x\", which is not what the kernel writes there"
+        );
     }
 }

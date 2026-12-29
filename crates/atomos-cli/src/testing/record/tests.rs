@@ -2069,7 +2069,7 @@ mod formats {
             ctrf::assertion_failure(found),
             Some(atomos_json::json!({ "actual": "1" }))
         );
-        assert!(tap::document(&record).contains("ok 2 - gw/base:skipped # SKIP not built\n"));
+        assert!(tap::document(&record).contains("ok 2 - gw/base:skipped # SKIP \"not built\"\n"));
         // JUnit's case of a claim with no place has neither file nor
         // line, and a skip with no reason says only the outcome; how
         // the whole reads is xmllint's to say (`junit.rs`).

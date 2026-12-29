@@ -180,7 +180,7 @@ impl Caller {
 
 impl Service {
     /// The service on `listener`, which `askers` may call, saying it is
-    /// `product` at `version`; the session taken as unlocked until
+    /// `product`; the session taken as unlocked until
     /// [`Service::lock`] says otherwise.
     ///
     /// # Errors
@@ -189,20 +189,14 @@ impl Service {
     pub fn listening(
         listener: UnixListener,
         askers: Askers,
-        (product, version): (&str, &str),
+        product: &str,
     ) -> Result<Self, io::Error> {
         listener.set_nonblocking(true)?;
         Ok(Self {
             listener,
             askers,
             locked: false,
-            info: Info {
-                vendor: "atomos".to_owned(),
-                product: product.to_owned(),
-                version: version.to_owned(),
-                url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-                interfaces: vec![DEFINITION],
-            },
+            info: Info::of(product, &[DEFINITION]),
             callers: BTreeMap::new(),
             searched: BTreeSet::new(),
             next: 0,

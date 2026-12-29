@@ -26,6 +26,9 @@ atomos-archive-decoder = { workspace = true }
 atomos-archive-read = { workspace = true }
 # SHA-256, every file's pin (decision 0074).
 atomos-cryptography = { workspace = true }
+# The longest common subsequence two texts' order is judged by: the
+# workspace's one (decision 0387).
+atomos-diff = { workspace = true }
 # Why a file could not be fetched, said with its causes in one line.
 atomos-error = { workspace = true }
 # hayro's test manifests, which the survey lists its files from.

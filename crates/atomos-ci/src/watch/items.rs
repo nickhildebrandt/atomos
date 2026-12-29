@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fmt::Write as _;
 
+use atomos_terminal_text::{Foreign, unquoted};
 use jiff::ToSpan as _;
 use jiff::civil::Date;
 
@@ -44,14 +45,15 @@ const ITEMS_HEAD: &str = "\
 # upstream-watch` -- not a gate. Each line: the day first found, the day
 # due by the intake's rule, the deadline, the urgency (urgent or
 # routine), what the job has said of it (opened, overdue), the crate or
-# lock, the upstream, the release, and the work, tab-separated.
+# lock, the upstream, the release, and the work, tab-separated -- the work
+# one quoted value, its controls escaped.
 ";
 
 /// The head of the file of sources read.
 const READ_HEAD: &str = "\
 # The sources the upstream watch read, each with the day it last read it
 # (decision 0147): one unread is said each run, and stale past its
-# lifetime. Each line: the day, a tab, the source.
+# lifetime. Each line: the day, a tab, the source as one quoted value.
 ";
 
 /// How soon an item is due.
@@ -217,7 +219,7 @@ impl fmt::Display for Said {
             item.key.directory,
             item.key.upstream,
             item.key.release,
-            item.what
+            one_value(&item.what)
         )
     }
 }
@@ -227,18 +229,17 @@ fn after(day: Date, days: i64) -> Date {
     day.checked_add(days.days()).unwrap_or(Date::MAX)
 }
 
-/// `text` on one line: every control character a space.
-#[must_use]
-pub fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|character| {
-            if character.is_control() {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect()
+/// `text` as one value on a line: quoted as every text of another is
+/// (CONTRIBUTING.md §6b, `Foreign::quoted`), its controls and line feeds
+/// escaped, so that what an upstream wrote acts on no terminal and ends no
+/// line.
+fn one_value(text: &str) -> String {
+    Foreign::new(text.as_bytes()).quoted()
+}
+
+/// The text a value [`one_value`] was made of, where `value` is one.
+fn of_one_value(value: &str) -> Option<String> {
+    unquoted(value).and_then(|bytes| String::from_utf8(bytes).ok())
 }
 
 /// `current` with what was found of one key made one item, in the order
@@ -322,7 +323,7 @@ pub fn merge(
     let mut seen = BTreeSet::new();
     for found in current {
         seen.insert(found.key.clone());
-        let what = one_line(&found.what);
+        let what = found.what;
         let item = match previous.get(&found.key) {
             None => {
                 let mut item = Item {
@@ -407,7 +408,7 @@ pub fn written(items: &[Item]) -> String {
             item.key.directory,
             item.key.upstream,
             item.key.release,
-            one_line(&item.what)
+            one_value(&item.what)
         );
     }
     text
@@ -485,7 +486,7 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
             urgency,
             told,
             key: key.clone(),
-            what: (*what).to_owned(),
+            what: of_one_value(what).ok_or_else(|| malformed.clone())?,
         };
         if items.insert(key, item).is_some() {
             return Err(Malformed {
@@ -531,7 +532,11 @@ impl fmt::Display for Reading {
                 source,
                 why,
                 last: None,
-            } => write!(formatter, "UNREAD\t{source}: never read; {}", one_line(why)),
+            } => write!(
+                formatter,
+                "UNREAD\t{source}: never read; {}",
+                one_value(why)
+            ),
             Self::Unread {
                 source,
                 why,
@@ -539,12 +544,12 @@ impl fmt::Display for Reading {
             } => write!(
                 formatter,
                 "UNREAD\t{source}: last read {last}; {}",
-                one_line(why)
+                one_value(why)
             ),
             Self::Stale { source, why, last } => write!(
                 formatter,
                 "STALE\t{source}: last read {last}, past its lifetime of {LIFETIME_DAYS} days; {}",
-                one_line(why)
+                one_value(why)
             ),
         }
     }
@@ -587,7 +592,7 @@ pub fn readings(
 pub fn written_readings(last: &BTreeMap<String, Date>) -> String {
     let mut text = READ_HEAD.to_owned();
     for (source, day) in last {
-        let _ = writeln!(text, "{day}\t{}", one_line(source));
+        let _ = writeln!(text, "{day}\t{}", one_value(source));
     }
     text
 }
@@ -610,10 +615,11 @@ pub fn read_readings(text: &str) -> Result<BTreeMap<String, Date>, Malformed> {
         };
         let (day, source) = line.split_once('\t').ok_or_else(|| malformed.clone())?;
         let day: Date = day.parse().map_err(|_| malformed.clone())?;
-        if source.is_empty() || source.chars().any(char::is_control) {
+        if source.chars().any(char::is_control) {
             return Err(malformed);
         }
-        last.insert(source.to_owned(), day);
+        let source = of_one_value(source).filter(|source| !source.is_empty());
+        last.insert(source.ok_or(malformed)?, day);
     }
     Ok(last)
 }
@@ -840,16 +846,21 @@ mod tests {
     fn a_kept_item_keeps_its_days_and_a_raised_one_is_due_sooner() {
         let old = item("1.1.0", date(2099, 1, 5), date(2099, 1, 19));
         let mut anew = found("1.1.0", Urgency::Routine, date(2099, 1, 9));
-        anew.what = "a\tb\nc".to_owned();
+        anew.what = "a\tb\nc\u{1b}".to_owned();
         let (items, said) = merged(std::slice::from_ref(&old), vec![anew], false, false, TODAY);
         assert_eq!(said, []);
         assert_eq!(
             items,
             [Item {
-                what: "a b c".to_owned(),
+                what: "a\tb\nc\u{1b}".to_owned(),
                 ..old.clone()
             }]
         );
+        // Written, its work is one quoted value on its line -- each control
+        // escaped as §6b's one form says it -- and it reads back whole.
+        let text = written(&items);
+        assert!(text.ends_with("\t\"a\\tb\\nc\\x1b\"\n"), "{text}");
+        assert_eq!(read(&text), Ok(kept(&items)));
         let (items, said) = merged(
             std::slice::from_ref(&old),
             vec![found("1.1.0", Urgency::Urgent, date(2099, 1, 9))],
@@ -946,10 +957,11 @@ mod tests {
         let text = written(&items);
         assert!(text.starts_with("# The upstream watch's open work items"));
         assert_eq!(read(&text), Ok(kept(&items)));
-        let line = "2099-01-01\t2099-01-01\t2099-01-15\troutine\topened\td\tu\t1.0\tw";
+        let line = "2099-01-01\t2099-01-01\t2099-01-15\troutine\topened\td\tu\t1.0\t\"w\"";
         assert_eq!(read(&format!("\n{line}\n")).map(|items| items.len()), Ok(1));
         for (broken, line_number) in [
-            (line.replacen("\tw", "", 1), 1),
+            (line.replacen("\t\"w\"", "", 1), 1),
+            (line.replacen("\"w\"", "w", 1), 1),
             (line.replace("routine", "soon"), 1),
             (line.replace("opened", "said"), 1),
             (line.replacen("2099-01-15", "2099-02-30", 1), 1),
@@ -997,11 +1009,11 @@ mod tests {
         assert_eq!(
             said,
             [
-                "UNREAD\ta: last read 2099-01-08; timed out".to_owned(),
+                "UNREAD\ta: last read 2099-01-08; \"timed out\"".to_owned(),
                 format!(
-                    "STALE\tb: last read 2099-01-07, past its lifetime of {LIFETIME_DAYS} days; 404"
+                    "STALE\tb: last read 2099-01-07, past its lifetime of {LIFETIME_DAYS} days; \"404\""
                 ),
-                "UNREAD\td: never read; no such host".to_owned(),
+                "UNREAD\td: never read; \"no such\\nhost\"".to_owned(),
             ]
         );
         assert_eq!(Reading::Read.to_string(), "");
@@ -1020,6 +1032,8 @@ mod tests {
             read("2099-01-01\t2099-01-01\t2099-01-01\troutine\topened\td\tu\tr\tw\u{b}").is_err()
         );
         assert!(read_readings("2099-01-01\t").is_err());
+        assert!(read_readings("2099-01-01\t\"\"").is_err());
+        assert!(read_readings("2099-01-01\ta").is_err());
     }
 
     /// Verifies: REQ-DEP-275.
@@ -1036,7 +1050,7 @@ mod tests {
         );
         assert_eq!(
             said[0].to_string(),
-            "OPENED\troutine\tdue 2099-01-10, deadline 2099-01-24\tcrates/atomos-a upstream 1.1.0: w"
+            "OPENED\troutine\tdue 2099-01-10, deadline 2099-01-24\tcrates/atomos-a upstream 1.1.0: \"w\""
         );
         assert_eq!(Change::Withdrawn.word(), "WITHDRAWN");
         assert_eq!(Change::Raised.word(), "RAISED");

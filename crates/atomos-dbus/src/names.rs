@@ -19,14 +19,18 @@
 //!   and ends with `/` only where it is the root, `/`.
 //!
 //! The spec's limit of 255 bytes is the whole name's; a path has none of
-//! its own beyond a message's.
+//! its own beyond a message's. A bus name's grammar, and a namespace's of
+//! bus names, is `atomos-namespace`'s, held there once ([`bus`]), which
+//! the owned objects read a claimed name by too (CONTRIBUTING.md §5d rule
+//! 28); this crate says its refusal as its own [`Error`].
 
 use std::fmt;
 
-use atomos_namespace::ReverseDomainName;
+use atomos_namespace::{ReverseDomainName, bus};
 
-/// The longest a bus name, an interface, a member or an error is, in bytes.
-pub const LONGEST: usize = 255;
+/// The longest a bus name, an interface, a member or an error is, in bytes:
+/// the D-Bus specification's bound, `atomos-namespace`'s.
+pub const LONGEST: usize = atomos_namespace::LONGEST;
 
 /// Why a text is no name of its kind.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -144,7 +148,7 @@ name!(
     /// (`org.freedesktop.NetworkManager`).
     BusName,
     Kind::Bus,
-    bus
+    bus_name
 );
 
 name!(
@@ -275,26 +279,20 @@ const fn element_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// The elements of `part` of the name `text` apart by `.`, at least
-/// `fewest` of them, each of the bytes `allowed` admits and none empty; one
-/// beginning with a digit refused unless `digit_first`.
-fn elements(
-    kind: Kind,
-    (text, part): (&str, &str),
-    fewest: usize,
-    allowed: fn(u8) -> bool,
-    digit_first: bool,
-) -> Result<(), Error> {
+/// The elements of the name `text` apart by `.`, at least `fewest` of
+/// them, none empty, none beginning with a digit, each of the bytes
+/// [`element_byte`] admits: an interface's, an error's and a member's.
+fn elements(kind: Kind, text: &str, fewest: usize) -> Result<(), Error> {
     let mut count = 0;
-    for element in part.split('.') {
+    for element in text.split('.') {
         count += 1;
         let Some(&first) = element.as_bytes().first() else {
             return Err(malformed(kind, text, "it has an empty element"));
         };
-        if !digit_first && first.is_ascii_digit() {
+        if first.is_ascii_digit() {
             return Err(malformed(kind, text, "an element begins with a digit"));
         }
-        if !element.bytes().all(allowed) {
+        if !element.bytes().all(element_byte) {
             return Err(malformed(kind, text, "it holds a character no name may"));
         }
     }
@@ -304,34 +302,39 @@ fn elements(
     Ok(())
 }
 
-/// A bus name's grammar.
-fn bus(kind: Kind, text: &str) -> Result<(), Error> {
-    bounded(kind, text)?;
-    let bus_byte = |byte: u8| element_byte(byte) || byte == b'-';
-    match text.strip_prefix(':') {
-        Some(unique) => elements(kind, (text, unique), 2, bus_byte, true),
-        None => elements(kind, (text, text), 2, bus_byte, false),
+/// The error `refusal` of a bus name's grammar is, for `text` read as
+/// `kind`.
+fn refused(kind: Kind, text: &str, refusal: bus::Refusal) -> Error {
+    match refusal {
+        bus::Refusal::Empty => Error::Empty { kind },
+        bus::Refusal::Long => Error::TooLong {
+            kind,
+            length: text.len(),
+        },
+        bus::Refusal::EmptyElement
+        | bus::Refusal::DigitFirst
+        | bus::Refusal::Character
+        | bus::Refusal::OneElement => malformed(kind, text, refusal.said()),
     }
 }
 
+/// A bus name's grammar, unique or well-known: `atomos-namespace`'s
+/// ([`bus::name`]).
+fn bus_name(kind: Kind, text: &str) -> Result<(), Error> {
+    bus::name(text).map_err(|refusal| refused(kind, text, refusal))
+}
+
 /// A namespace of bus names: a well-known name's grammar, but of one
-/// element or more (`com` matches `com.example.Service`).
+/// element or more (`com` matches `com.example.Service`),
+/// `atomos-namespace`'s ([`bus::namespace`]).
 pub(crate) fn namespace(text: &str) -> Result<(), Error> {
-    let kind = Kind::Namespace;
-    bounded(kind, text)?;
-    elements(
-        kind,
-        (text, text),
-        1,
-        |byte| element_byte(byte) || byte == b'-',
-        false,
-    )
+    bus::namespace(text).map_err(|refusal| refused(Kind::Namespace, text, refusal))
 }
 
 /// An interface's and an error's grammar.
 fn dotted(kind: Kind, text: &str) -> Result<(), Error> {
     bounded(kind, text)?;
-    elements(kind, (text, text), 2, element_byte, false)
+    elements(kind, text, 2)
 }
 
 /// A member's grammar.
@@ -340,7 +343,7 @@ fn member(kind: Kind, text: &str) -> Result<(), Error> {
     if text.contains('.') {
         return Err(malformed(kind, text, "a member has no `.`"));
     }
-    elements(kind, (text, text), 1, element_byte, false)
+    elements(kind, text, 1)
 }
 
 /// `text` held to an object path's grammar, nothing allocated unless it
@@ -534,6 +537,40 @@ mod tests {
         assert!(super::namespace("").is_err());
     }
 
+    /// Technique: partition, both forms of a bus name, a namespace and
+    /// every refusal. Oracle: the D-Bus specification's grammar as
+    /// `atomos-namespace` holds it once: this reader asks it, and says its
+    /// refusal in the words it gives.
+    #[test]
+    fn a_bus_name_and_a_namespace_are_read_by_the_namespace_crate_s_grammar() {
+        let long = "a.".repeat(200);
+        for text in [
+            ":1.42",
+            "org.freedesktop.DBus",
+            "com",
+            "",
+            "org",
+            ":1",
+            "org..x",
+            "org.1x",
+            "org.x y",
+            ":x",
+            long.as_str(),
+        ] {
+            let read = BusName::read(text);
+            let home = atomos_namespace::bus::name(text);
+            assert_eq!(read.is_ok(), home.is_ok(), "{text:?}");
+            assert_eq!(
+                super::namespace(text).is_ok(),
+                atomos_namespace::bus::namespace(text).is_ok(),
+                "{text:?}"
+            );
+            if let (Err(Error::Malformed { why, .. }), Err(refusal)) = (read, home) {
+                assert_eq!(why, refusal.said(), "{text:?}");
+            }
+        }
+    }
+
     #[test]
     fn every_kind_says_its_words() {
         let said: Vec<String> = [
@@ -615,6 +652,13 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        #[test]
+        fn a_bus_name_read_is_the_namespace_crate_s_answer(text in "[:a-z0-9._ -]{0,24}") {
+            prop_assert!(
+                BusName::read(&text).is_ok() == atomos_namespace::bus::name(&text).is_ok()
+            );
+        }
+
         #[test]
         fn a_name_read_is_its_text_and_never_a_panic(text in "\\PC{0,40}") {
             for read in [

@@ -16,6 +16,14 @@
 //!
 //! Each path is where the kernel unpacks it, from the root: an archive
 //! names it without the leading `/`.
+//!
+//! And the one reading of a word the build writes onto the kernel's
+//! command line for PID 1 -- the verified root's hash above all
+//! ([`ROOT_HASH`], [`parameter`]): PID 1 verifies the root by it, and
+//! atomos Setup, the updater, the command line tool and the CI's hardware
+//! bench ask which root a line names by the same reading, here because the
+//! CI's driver links leaves alone, so that it builds while the product does
+//! not.
 
 #![forbid(unsafe_code)]
 
@@ -100,12 +108,62 @@ pub fn harness_tty(line: &str) -> &'static str {
     }
 }
 
+/// The kernel parameter that names the hash the system's root is verified
+/// against, in `veritytab(5)`'s word, as the build writes it
+/// (`atomos_image::verity::Verity::cmdline`) and PID 1 reads it
+/// (`atomos_init::verity::read`).
+pub const ROOT_HASH: &str = "roothash";
+
+/// The value of the parameter `name` of the kernel's command line
+/// `cmdline`, as PID 1 reads the words the build writes onto it -- each
+/// word between ASCII whitespace, its value after the first `=`, none of
+/// them quoted -- where it is there. A parameter said twice counts as it
+/// was said last: the root hash PID 1 verifies the root against is the last
+/// [`ROOT_HASH`], and so is the one every other program asks a line for.
+#[must_use]
+pub fn parameter<'line>(cmdline: &'line str, name: &str) -> Option<&'line str> {
+    cmdline
+        .split_ascii_whitespace()
+        .filter_map(|word| word.split_once('='))
+        .filter(|(word, _)| *word == name)
+        .map(|(_, value)| value)
+        .next_back()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        BREAK, COMMAND_LINE, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY, TEST_LAYER, TEST_PARTS,
-        WRITABLE_LAYER, harness_tty,
+        BREAK, COMMAND_LINE, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY, ROOT_HASH, TEST_LAYER,
+        TEST_PARTS, WRITABLE_LAYER, harness_tty, parameter,
     };
+
+    /// Requirement: one reading of which root a kernel's line names, for
+    /// PID 1 and every program that asks it. Technique: partition -- none,
+    /// one, two, a word only beginning like it, an empty value, a value with
+    /// `=` in it. Oracle: `veritytab(5)`'s words as the build writes them,
+    /// and PID 1's verification by the hash said last.
+    #[test]
+    fn a_parameter_said_twice_is_the_one_said_last() {
+        assert_eq!(parameter("quiet console=ttyS0", ROOT_HASH), None);
+        assert_eq!(
+            parameter("xroothash=ab atomos.roothash=cd roothash", ROOT_HASH),
+            None
+        );
+        assert_eq!(parameter("quiet roothash=ab12 ro", ROOT_HASH), Some("ab12"));
+        assert_eq!(parameter("roothash=", ROOT_HASH), Some(""));
+        assert_eq!(
+            parameter("roothash=00\tquiet\nroothash=ab12 ro", ROOT_HASH),
+            Some("ab12")
+        );
+        assert_eq!(
+            parameter("roothash=ab12 quiet roothash=00", ROOT_HASH),
+            Some("00")
+        );
+        assert_eq!(
+            parameter("o=superblock=false,format=1", "o"),
+            Some("superblock=false,format=1")
+        );
+    }
 
     /// Verifies: REQ-TESTIMAGE-12. Technique: exhaustive. Oracle: specification.
     ///

@@ -21,7 +21,7 @@ use atomos_cryptography::base64;
 use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_http_agent::policy::QUORUM;
-use atomos_http_agent::{Answer, Bound, Failure};
+use atomos_http_agent::{Answer, Bound, Failure, Unsucceeded, succeeded};
 
 use crate::answers::{self, Members, Transacted};
 use crate::quorum::ANSWERED_WITHIN;
@@ -118,10 +118,12 @@ impl Client {
             .map_err(unread(files.key))?;
         let certified = tls::Certified::read(&certificate, &key)
             .map_err(|error| Error::Certificate(said(&error)))?;
+        // PEM is ASCII text (RFC 7468): a byte that is no UTF-8 is no part
+        // of a certificate, so the authority is read as OpenSSL reads its
+        // bytes, and one that holds no certificate is said once, by TLS.
         let https = atomos_https::Client::trusting_only_presenting(
             QUORUM,
-            std::str::from_utf8(&authority)
-                .map_err(|_| Error::NoPem(files.authority.to_owned()))?,
+            &String::from_utf8_lossy(&authority),
             &certified,
         )
         .map_err(|error| Error::Authority {
@@ -155,23 +157,21 @@ const fn within(longest: u64) -> Bound {
     Bound::new(longest, ANSWERED_WITHIN)
 }
 
-/// What `answer` holds, where it is etcd's `200`: its body, read within
-/// the bound it was asked with, as text.
+/// What `answer` holds, judged by the one client's [`succeeded`]: the body
+/// of a success, read within the bound it was asked with, as text; the
+/// text etcd said with any other status.
 fn answered(answer: Result<Answer, Failure>) -> Result<String, Error> {
-    let answer = answer.map_err(|error| Error::Unreached(said(&error)))?;
-    let status = answer.status();
-    let body = answer
-        .read()
-        .map_err(|unread| Error::Unreached(said(&unread)))?;
-    let body = String::from_utf8(body)
-        .map_err(|_| Error::Unreached("the answer is no UTF-8 text".to_owned()))?;
-    if status == 200 {
-        Ok(body)
-    } else {
-        Err(Error::Status {
+    let text = |body: Vec<u8>| {
+        String::from_utf8(body)
+            .map_err(|_| Error::Unreached("the answer is no UTF-8 text".to_owned()))
+    };
+    match succeeded(answer) {
+        Ok(body) => text(body),
+        Err(Unsucceeded::Unsuccessful { status, body }) => Err(Error::Status {
             status,
-            said: body.trim().to_owned(),
-        })
+            said: text(body)?.trim().to_owned(),
+        }),
+        Err(unanswered) => Err(Error::Unreached(said(&unanswered))),
     }
 }
 
