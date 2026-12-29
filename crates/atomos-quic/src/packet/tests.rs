@@ -205,10 +205,10 @@ mod packet_numbers {
         assert_eq!(PacketNumber::U8(0x01).expand(0x1_00ff), 0x1_0101);
     }
 
-    /// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: boundary. Oracle: specification.
     ///
     /// A packet number is one to four bytes: no other length is read, and
-    /// a buffer shorter than the length is refused.
+    /// a buffer shorter than the length is refused, saying where it ends.
     #[test]
     fn a_packet_number_of_no_length_or_cut_short_is_refused() {
         for length in [0, 5] {
@@ -218,10 +218,13 @@ mod packet_numbers {
             ));
         }
         for length in 1..=4 {
-            assert!(matches!(
+            assert_eq!(
                 PacketNumber::decode(length, &mut io::Cursor::new(vec![0_u8; length - 1])),
-                Err(Undecoded::InvalidHeader(_))
-            ));
+                Err(Undecoded::Short {
+                    at: length - 1,
+                    what: "packet number"
+                })
+            );
         }
     }
 }
@@ -242,7 +245,7 @@ mod refusals {
         let short = bytes("00 0102030405060708 00000000");
         assert!(matches!(
             decoded(&short, false),
-            Err(Undecoded::InvalidHeader("fixed bit unset"))
+            Err(Undecoded::InvalidHeader("the fixed bit is unset"))
         ));
         assert!(matches!(
             decoded(&short, true),
@@ -308,7 +311,9 @@ mod refusals {
             header.extend(bytes("00"));
             assert_eq!(
                 decoded(&header, false).err(),
-                Some(Undecoded::InvalidHeader("malformed cid"))
+                Some(Undecoded::InvalidHeader(
+                    "a connection ID is longer than 20 bytes"
+                ))
             );
         }
     }
@@ -317,7 +322,8 @@ mod refusals {
     ///
     /// An Initial's token and a long header's length are read within the
     /// datagram: a token one byte longer than what is left is refused, as
-    /// is a length one byte longer than the packet's rest.
+    /// is a length one byte longer than the packet's rest, each saying
+    /// where the datagram ends and inside what.
     #[test]
     fn a_token_or_a_length_running_past_the_datagram_is_refused() {
         // A token of 2 bytes, then a length of 1 and its one byte.
@@ -331,15 +337,19 @@ mod refusals {
         token.extend(bytes("05 abcd 01 00"));
         assert_eq!(
             decoded(&token, false).err(),
-            Some(Undecoded::InvalidHeader("token out of bounds"))
+            Some(Undecoded::Short {
+                at: token.len(),
+                what: "token"
+            })
         );
         let mut length = long_header(0xe0, &[0xaa], &[]);
         length.extend(bytes("02 00"));
         assert!(matches!(
             read(&length, 8, false),
-            Err(Undecoded::InvalidHeader(
-                "packet too short to contain payload length"
-            ))
+            Err(Undecoded::Short {
+                at,
+                what: "payload, which its length says runs further"
+            }) if at == length.len()
         ));
     }
 
@@ -354,21 +364,40 @@ mod refusals {
         assert!(matches!(
             read(&short, 8, false),
             Err(Undecoded::InvalidHeader(
-                "header protection did not come off"
+                "the header protection did not come off: the packet is too short for its sample"
             ))
         ));
     }
 
-    /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
     ///
-    /// A header that ends before its fields do is refused at every cut.
+    /// A header that ends before its fields do is refused at every cut,
+    /// saying where the datagram ends and the field it ends inside.
     #[test]
-    fn a_header_cut_short_is_refused_at_every_cut() {
+    fn a_header_cut_short_is_refused_at_every_cut_saying_where_and_inside_what() {
         let mut initial = long_header(0xc0, &[0xaa; 8], &[0xbb; 4]);
         initial.extend(bytes("02 abcd 4001 00"));
-        // Up to the length's last byte, every cut leaves a field unread.
+        // The first byte at 0, the version at 1 to 4, the destination ID
+        // and its length at 5 to 13, the source ID and its length at 14 to
+        // 18, the token's length at 19, the token at
+        // 20 and 21, the length at 22 and 23: every cut up to the length's
+        // last byte leaves a field unread.
         for cut in 0..initial.len() - 1 {
-            assert!(decoded(&initial[..cut], false).is_err(), "cut at {cut}");
+            let short = |what| Undecoded::Short { at: cut, what };
+            let expected = match cut {
+                0 => short("first byte"),
+                1..=4 => short("version"),
+                5..=13 => short("destination connection ID"),
+                14..=18 => short("source connection ID"),
+                19 => short("token length"),
+                20..=21 => short("token"),
+                _ => short("length"),
+            };
+            assert_eq!(
+                decoded(&initial[..cut], false).err(),
+                Some(expected),
+                "cut at {cut}"
+            );
         }
     }
 }

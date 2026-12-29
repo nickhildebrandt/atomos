@@ -17,7 +17,7 @@ use thiserror::Error;
 use super::state::StreamRecv;
 use super::{ClosedStream, Retransmits, ShouldTransmit, StreamId, StreamsState};
 use crate::connection::assembler::{Assembler, Chunk, IllegalOrderedRead};
-use crate::{TransportError, VarInt, frame};
+use crate::{TransportError, VarInt, frame, transport_error::reason};
 
 /// The receiving half of one stream.
 #[derive(Debug, Default)]
@@ -80,7 +80,7 @@ impl Recv {
         let end = offset + data.len() as u64;
         if end >= 2u64.pow(62) {
             return Err(TransportError::FLOW_CONTROL_ERROR(
-                "maximum stream offset too large",
+                reason::OFFSET_PAST_LIMIT,
             ));
         }
 
@@ -93,7 +93,7 @@ impl Recv {
         // changes (RFC 9000 section 4.5), as `reset` holds for RESET_STREAM.
         if fin && end < self.end {
             return Err(TransportError::FINAL_SIZE_ERROR(
-                "lower than high water mark",
+                reason::FINAL_SIZE_BELOW_RECEIVED,
             ));
         }
 
@@ -131,8 +131,13 @@ impl Recv {
 
         self.stopped = true;
         self.assembler.clear();
-        // The connection's credit for the data not read.
-        let read_credits = self.end - self.assembler.bytes_read();
+        // The connection's credit for the data not read, unless a reset
+        // returned it already: a second return would grow the window past
+        // what the peer sent (quinn 6c69f9f4).
+        let read_credits = match self.state {
+            RecvState::ResetRecvd { .. } => 0,
+            RecvState::Recv { .. } => self.end - self.assembler.bytes_read(),
+        };
         // This may send a needless STOP_SENDING where all data has arrived,
         // which is hard to tell from a FIN received with data missing that
         // the peer may still retransmit, where STOP_SENDING helps.
@@ -214,18 +219,22 @@ impl Recv {
     ) -> Result<bool, TransportError> {
         if let Some(offset) = self.final_offset() {
             if offset != final_offset.into_inner() {
-                return Err(TransportError::FINAL_SIZE_ERROR("inconsistent value"));
+                return Err(TransportError::FINAL_SIZE_ERROR(reason::FINAL_SIZE_CHANGED));
             }
         } else if self.end > u64::from(final_offset) {
             return Err(TransportError::FINAL_SIZE_ERROR(
-                "lower than high water mark",
+                reason::FINAL_SIZE_BELOW_RECEIVED,
             ));
         }
-        self.credit_consumed_by(final_offset.into(), received, max_data)?;
-
+        // A reset repeated -- as loss recovery repeats it until acknowledged
+        // (RFC 9000 section 13.3) -- of the size known is taken once: its
+        // credit was counted by the first, and the window it returned may
+        // have gone to other streams since (quinn 815162be).
         if matches!(self.state, RecvState::ResetRecvd { .. }) {
             return Ok(false);
         }
+        self.credit_consumed_by(final_offset.into(), received, max_data)?;
+
         self.state = RecvState::ResetRecvd {
             size: final_offset.into(),
             error_code,
@@ -471,10 +480,10 @@ pub enum Unread {
     ///
     /// Where more arrives, a `StreamEvent::Readable` says so, and the read
     /// may be tried again.
-    #[error("blocked")]
+    #[error("no data of the stream has arrived to read yet")]
     Blocked,
     /// The peer abandoned the stream, with an application's error code.
-    #[error("reset by peer: code {0}")]
+    #[error("the peer reset the stream with application error code {0}")]
     Reset(VarInt),
 }
 
@@ -483,13 +492,15 @@ pub enum Unread {
 pub enum Unreadable {
     /// The stream has not been opened, or was stopped, finished or reset
     /// already.
-    #[error("closed stream")]
+    #[error(
+        "the stream is not open for reading: never opened, or stopped, finished or reset already"
+    )]
     ClosedStream,
     /// An ordered read was asked of a stream read unordered before.
     ///
     /// An unordered read leaves gaps in what has been read, which an ordered
     /// read cannot cross.
-    #[error("ordered read after unordered read")]
+    #[error("an ordered read cannot follow an unordered one on the same stream")]
     IllegalOrderedRead,
 }
 
