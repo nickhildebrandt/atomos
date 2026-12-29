@@ -147,6 +147,11 @@ impl Start {
     }
 }
 
+/// The memory the mirrored machine is started with ([`stopped_once_it_says`],
+/// [`started`]), in mebibytes: what a test of it declares its machine at
+/// (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
+
 /// The machine in `at` started from `disk` with `members` beside it, each
 /// saying it writes `physical` bytes whole ([`beside_its_own`]), in a
 /// workspace of its own called `name`, and stopped -- Ctrl-Alt-Del at its
@@ -172,7 +177,7 @@ pub(crate) fn stopped_once_it_says(
             &enrolled_firmware(&at.join("keys"), at),
             &workspace,
             &machine::Machine {
-                memory: machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: beside_its_own(disk, (members, physical)),
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
                 // The image's key, which the stand-in for atomos Setup
@@ -248,7 +253,7 @@ fn booted(
             &enrolled_firmware(&at.join("keys"), at),
             &workspace,
             &machine::Machine {
-                memory: machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: beside_its_own(disk, (members, physical)),
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
                 // Nothing that opens its vault, which it asks for: the

@@ -13,8 +13,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use atomos_config::protection::{Built, Fixture, TOPOLOGIES};
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
+use crate::acceptance::atomos_test::{a_boot_of_atomos_test, prober};
 use crate::{
     LINKED, NEIGHBOURS, PASSPHRASE, UPLINKS, admitted, atomos_stored, atomos_test_told,
     atomos_typed, changed_in_its_project, with_its_vault,
@@ -33,6 +35,17 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
     // topology's own test does (Q-189); the release tier does it here too.
     // Technique: exhaustive over the matrix's topologies (oracle: the
     // daemon's and the prober's answers to each claim).
+    // One topology's boot at a time, the largest a plane's machine beside
+    // another of its project and the prober: the router beside the desk,
+    // Berlin's gateway beside Hamburg's -- each plane on the plane's floor.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            crate::acceptance::atomos_test::PLANE,
+            Display::OF_A_MACHINE,
+        )
+        .and(a_boot_of_atomos_test()),
+    );
     // One workspace for the test, a directory of it for each topology.
     let whole = workspace();
     for topology in TOPOLOGIES {
@@ -129,6 +142,16 @@ fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
     // Technique: exhaustive over the gateway's cells (oracle: `atomos
     // protection show`, the claims it says hold a cell; the daemon's and
     // the prober's answers while each is whole, broken and mended).
+    // The gateway runs its project's plane: `atomos test` boots it on the
+    // plane's floor, beside the prober.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            crate::acceptance::atomos_test::PLANE,
+            Display::OF_A_MACHINE,
+        )
+        .and(prober()),
+    );
     let whole = workspace();
     let at = whole.directory("protection-gateway-broken");
     let machine = format!("data/machines/{}", Fixture::Gateway.path());
@@ -311,5 +334,15 @@ fn a_router_s_protections_refuse_a_stop_by_hand_hold_through_it_and_stop_at_its_
     // and mended; the machine's own clean reboot stops them and every claim
     // holds again after it. Technique: scenario with breakers (oracle: the
     // daemon's and the prober's answers).
+    // The gateway runs its project's plane: `atomos test` boots it on the
+    // plane's floor, beside the prober.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            crate::acceptance::atomos_test::PLANE,
+            Display::OF_A_MACHINE,
+        )
+        .and(prober()),
+    );
     crate::acceptance::protections::kept_on_while_it_runs(&workspace());
 }
