@@ -261,6 +261,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the table matched to the manifests, both
     // ways.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,

@@ -1311,6 +1311,10 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
             again, and no landed test it held enters again but by the owner's grant that names \
             it",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "rs",
+        unreached: Some(crate::classes::CARGO),
+    }],
     places: PROOF_PLACES,
     compared: Some(Compared {
         subject: LEDGER,
@@ -1347,6 +1351,24 @@ pub(crate) const SECURITY: ChangeRule = ChangeRule {
             it already or the commit it was first seen on is in the base's history and its run \
             there, read by the driver, shows it",
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "bin",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "lib",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "M0",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "security",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     places: SECURITY_PLACES,
     compared: None,
     held: Some(unguarded),

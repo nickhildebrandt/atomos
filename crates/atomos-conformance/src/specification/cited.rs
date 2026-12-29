@@ -626,6 +626,10 @@ pub(crate) const RULE: ChangeRule = ChangeRule {
             its check a day at most one after the run's -- and no requirement in force cites a \
             standard the table says is replaced",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "standards",
+        unreached: Some(crate::classes::PAGE),
+    }],
     places: PLACES,
     compared: None,
     held: Some(held),

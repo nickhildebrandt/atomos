@@ -312,6 +312,20 @@ pub(crate) const RULE: Rule = Rule {
     // A positive set (decision 0279): the files that name each are the
     // owners the list holds, no more and no fewer.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "memory",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+        crate::Spelling {
+            text: "proc",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+        crate::Spelling {
+            text: "stat",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

@@ -109,6 +109,10 @@ pub(crate) const RULE: Rule = Rule {
     // crate's modules walked as rustc walks them, and holds the count to
     // one; rustdoc's JSON, which would count them, is nightly's alone.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "std",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

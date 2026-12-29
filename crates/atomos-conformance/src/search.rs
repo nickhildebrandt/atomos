@@ -376,9 +376,32 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: ID,
     holds: "a search entry's search and its keys are joined through the kit's search::Search, \
             so that Enter acts on what is typed",
-    // A construction (decision 0279): the kit's Search searches what is
-    // typed before a key acts, and no other code joins a search entry.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "connect_search_changed",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "connect_previous_match",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "new",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "next-match",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+        crate::Spelling {
+            text: "signal",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+    ],
     set: Set::Lint,
     // A file's: each finding is a join in the Rust file or the interface
     // definition it is about.

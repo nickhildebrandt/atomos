@@ -58,6 +58,10 @@ pub(crate) const RULE: Rule = Rule {
     // A table matched to the tree (decision 0279's class P): what the list
     // says each program answers within, held to the code that bounds it.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "atomos_wire",
+        unreached: Some(crate::classes::OWN_ITEM),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[LIST, "crates/"],
