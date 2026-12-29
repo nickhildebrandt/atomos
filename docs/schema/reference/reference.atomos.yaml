@@ -365,8 +365,41 @@ services:
     command: [/usr/bin/dd, if=/dev/ttyUSB0, of=/var/lib/readings/line.raw, bs=64]
     # The devices it opens, each a word of the one device vocabulary it
     # shares with the kiosk (Q-193): gpu, audio, microphone, camera,
-    # serial, tpm, kvm or gpio. Default: none, and a /dev of its own.
+    # serial, tpm, kvm, gpio or tun -- the tunnel's device, the held
+    # finding service-granted. Default: none, and a /dev of its own.
     devices: [serial, gpio]
+  - name: tunnel
+    # A program the project brings itself, under /usr or /opt: its unit
+    # executes native code from those trees alone, the image's (D-30).
+    command: [/opt/tunnel/bin/tunnel, --interface, tun0]
+    # The secrets it is handed as it starts, read from the vault by the
+    # keyring into its own credentials directory in memory, never into
+    # its environment (Q-128). Default: none.
+    credentials:
+      # The name its program reads it under, $CREDENTIALS_DIRECTORY/<name>.
+      # Required.
+      - name: auth-key
+        # The vault's entry it is. Required.
+        secret: vault:tunnel-auth-key
+    # What its program makes at its first start where it insists on it,
+    # in or below /etc/<name>, /opt/<name> or /usr/lib/<name>: left out of
+    # the image, which links it to the same path in the service's state
+    # directory (D-26). Default: none.
+    state:
+      # A file it makes: its directory is made in the state directory.
+      - file: /etc/tunnel/node.key
+      # A directory it makes: made in the state directory.
+      - directory: /etc/tunnel/peers
+    # The capabilities it is granted beyond the baseline, by the kernel's
+    # names: each the held finding service-granted. Default: none.
+    capabilities: [CAP_NET_ADMIN]
+    # The address families it opens beside local sockets, IPv4 and IPv6:
+    # each the held finding service-granted. Default: none.
+    families: [AF_NETLINK]
+    # Root, only where no narrower grant does: full root, the critical held
+    # finding service-as-root. Default: an account of its own; written only
+    # as true.
+    root: true
 
 # What the machine shows on its screen. Default: nothing.
 kiosk:
@@ -653,5 +686,29 @@ acknowledge:
     subject: intranet
     digest: 3b8f54341b35091ebbcc03f4986e635c9a05b572f0a9da7da741b37b6a2e0a44
     because: the exporter answers a token alone, of an account that reads its status page
+  - warning: service-granted
+    subject: tunnel CAP_NET_ADMIN
+    digest: 447199e910de2466ca1ed08fc1209b1e2f6f21d5fb7b8f2a7ae4a5bd7b577f82
+    because: it sets its tunnel's addresses and routes, which nothing narrower does
+  - warning: service-granted
+    subject: tunnel AF_NETLINK
+    digest: e734436f6f0259721e43e3f7fc5a5fe0afbc4dfd4dd7daafb7b85cd2f2907848
+    because: it hears the kernel announce its tunnel's addresses
+  - warning: service-granted
+    subject: readings device serial
+    digest: 54b6fcdc9ded4bad88e4e93125f461c9f16becb4825bcb3c3e6aad3b94bca3d9
+    because: the sensor speaks on its serial line, which the service reads
+  - warning: service-granted
+    subject: readings device gpio
+    digest: cac1f233b6efa1c5e15c4ea223a1998d40f18a6bfe50736834e014e7a4afefaf
+    because: the sensor's ready line is a pin of the board, which the service reads
+  - warning: application-without-tests
+    subject: tunnel
+    digest: 326a4e7069b7f9cbe6d71da91067913406bcd816d8fab76cab27ca609de004b3
+    because: the tunnel's peers are the test of what it carries, on the network it joins
+  - warning: service-as-root
+    subject: tunnel
+    digest: 82a43e35b98d6f6b947a0cf03856a6b7072bbace2e706cb0d0e41af01a5db176
+    because: the program refuses to start as anybody but root, and nothing narrower does
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

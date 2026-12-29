@@ -87,7 +87,7 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
         ),
         (
             ProgramManifest {
-                netlink: true,
+                families: vec![atomos_program_manifest::AddressFamily::Netlink],
                 ..plain()
             },
             "AF_NETLINK",
@@ -832,4 +832,69 @@ fn the_container_host_s_root_and_its_exception_come_together_or_not_at_all() {
     for lifted in ["NoNewPrivileges", "SystemCallFilter", "ProtectSystem"] {
         assert!(!rendered.contains_key(lifted), "{lifted}:\n{unit}");
     }
+}
+
+/// Requirement M3.242 (the owner's F2): root a project grants is a
+/// project's own service's alone -- one the operator declares, whose code
+/// comes from the image alone (D-30) -- and, as root keeps running in a PID
+/// namespace of its own, one stopped within seconds whether its program
+/// handles `SIGTERM` or not; atomos's own units run as root only as a case
+/// argued here. Technique: partition (an operator's service or not, held to
+/// the image or not, stopped within seconds or as anything, a case of
+/// atomos's own stopped within seconds); oracle: F2,
+/// D-30, §12b and `pid_namespaces(7)`.
+#[test]
+fn root_a_project_grants_is_written_for_its_own_service_held_to_the_image_alone() {
+    use atomos_program_manifest::{Directories, Executes, Stopped};
+    let granted = |operator_service: bool, executes: Executes, stopped: Stopped| {
+        let mut program = ProgramManifest {
+            user: User::Root(Root::Granted),
+            kind: Kind::Exec,
+            network: Network::Internet,
+            executes,
+            stopped,
+            ..plain()
+        };
+        program.directories = Directories {
+            operator_service,
+            ..program.directories
+        };
+        systemd::install(
+            &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
+            &Service::declared(program),
+        )
+        .map_err(|error| atomos_error::said(&error))
+    };
+    for (operator_service, executes) in [
+        (false, Executes::TheImage),
+        (true, Executes::AnyPathItMayRead),
+        (false, Executes::AnyPathItMayRead),
+    ] {
+        let why = granted(operator_service, executes, Stopped::WithinSeconds)
+            .expect_err("root granted outside a project's own service held to the image");
+        assert!(
+            why.contains("it runs as root a project granted, and is no service of a project's own"),
+            "{operator_service} {executes:?}: {why}"
+        );
+    }
+    let why = granted(true, Executes::TheImage, Stopped::AsAnything)
+        .expect_err("root that keeps running, stopped as anything");
+    assert!(why.contains("it runs as root and keeps running"), "{why}");
+    granted(true, Executes::TheImage, Stopped::WithinSeconds).expect("its own, held to the image");
+    // A case of atomos's own is argued, never admitted by being stopped
+    // within seconds: its handler of `SIGTERM` is its case's to say.
+    let why = systemd::install(
+        &mut Rootfs::new(),
+        atomos_modules::systemd::ID,
+        &Service::declared(ProgramManifest {
+            user: User::Root(Root::Storage),
+            kind: Kind::Exec,
+            stopped: Stopped::WithinSeconds,
+            ..plain()
+        }),
+    )
+    .map_err(|error| atomos_error::said(&error))
+    .expect_err("a case of atomos's that keeps running, stopped within seconds");
+    assert!(why.contains("it runs as root and keeps running"), "{why}");
 }

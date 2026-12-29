@@ -68,7 +68,16 @@ the operator ships does.
 | `services[].command` | program | — | yes | [A program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument as the program receives it -- no shell reads it. It runs in the foreground: systemd keeps it, and what it writes to its standard output and error is the journal's. Refused: a PostgreSQL server -- `postgres`, `postmaster`, or `pg_ctl`, `pg_ctlcluster` or `pg_createcluster`, which start one -- by its file name wherever it lies, as PostgreSQL runs only through CloudNativePG in k3s (Q-362, [M5.9](../planning/roadmap.md)); a PostgreSQL package nothing starts stays a package |
 | `services[].speaks` | list of [protocols](../schema/protocols.md) | absent | with `reachable_from` | The application protocols the program answers in, each on the ports its standard gives it: `https`. Where the software listens elsewhere, the port after a slash, `postgresql/15432`, over the protocol's own transports; a protocol with no port of its own, an `administration` interface, always with its port; software the catalogue does not describe by its transport and port, `tcp/7777`. What it speaks opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a protocol with no network is refused. Each entry once, no port twice, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
 | `services[].reachable_from` | list of network names | absent | with `speaks` | The networks that reach what it speaks, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
-| `services[].devices` | list of [device words](#devices) | absent | no | The devices it opens, each a word of the one vocabulary it shares with the kiosk (Q-193): `gpu`, `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `gpio` -- `tun` refused, as no service could make a tunnel. Each once; another word, or a device file, refused at its line. Absent, none: a `/dev` of its own |
+| `services[].devices` | list of [device words](#devices) | absent | no | The devices it opens, each a word of the one vocabulary it shares with the kiosk (Q-193): `gpu`, `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `gpio` -- and `tun`, the tunnel's device; each a grant beyond the baseline, the held finding `service-granted` ([below](#grants-beyond-the-baseline)). Each once; another word, or a device file, refused at its line. Absent, none: a `/dev` of its own |
+| `services[].capabilities` | list of capability names | absent | no | The capabilities it is granted beyond the baseline, each by the kernel's name, `CAP_NET_ADMIN`, from the program manifest's closed list ([below](#grants-beyond-the-baseline)). Each once, each the held finding `service-granted`; `CAP_NET_BIND_SERVICE`, which `speaks` derives, and one outside the list refused at its line |
+| `services[].families` | list of address families | absent | no | The address families it opens beside its network's, `AF_NETLINK`, `AF_PACKET`, `AF_PPPOX`, `AF_BLUETOOTH`, `AF_ALG` ([below](#grants-beyond-the-baseline)). Each once, each the held finding `service-granted` |
+| `services[].root` | `true` | absent | no | That it runs as root, full root and said so: the critical held finding `service-as-root` ([below](#grants-beyond-the-baseline)). Written only as `true`; `false`, which says nothing, refused |
+| `services[].credentials` | list | absent | no | The secrets it is handed as it starts, in its own credentials directory ([Credentials](#credentials)) |
+| `services[].credentials[].name` | file name | — | yes | The name its program reads the secret under, `$CREDENTIALS_DIRECTORY/<name>`: letters, digits, `-`, `_` and `.`, not beginning with `.`, 255 bytes at most, each once |
+| `services[].credentials[].secret` | vault reference | — | yes | The vault's entry, `vault:<entry>`; a value written in its place refused without its text said, and an entry the vault does not hold refused by `validate` |
+| `services[].state` | list | absent | no | What its program makes at its first start outside its state directory, each a `file` or a `directory` in or below `/etc/<name>`, `/opt/<name>` or `/usr/lib/<name>` ([What its program makes](#what-its-program-makes-at-its-first-start)) |
+| `services[].state[].file` | absolute path | — | one of the two | A file its program makes there: a link in the image to its place in the state directory, whose directory systemd makes |
+| `services[].state[].directory` | absolute path | — | one of the two | A directory its program makes there, as a whole: a link in the image to its place in the state directory, which systemd makes |
 | `services[].requires` | list of service names | absent | no | The other services of the project's it requires: it is started after each, not where one fails to start, and stopped or restarted with one that is on purpose. Each a service the file declares, once, never itself; requirements that go round are refused, naming the way round |
 | `services[].reads` | list of absolute paths | absent | no | The paths it reads beyond the system's own files: each has to be there for the service to start, and is waited for where a mount brings it. Read-only, as everything is to it. Refused: `/`; anything under `/etc`, `/usr` -- every service reads those already, read-only, so naming one does nothing -- `/boot`, `/home` and `/root` -- hidden from every service -- `/proc`, `/sys`, `/dev`, `/run`, `/tmp` and `/var/tmp` -- the kernel's or the boot's, made anew, or a service's own already; a path with whitespace; and each path twice |
 | `services[].metrics` | block | absent | no | The endpoint the program serves its own metrics at, in Prometheus's exposition format ([Observing a workload](../../manual/src/guides/services/observe-a-workload.md)). The plane's collector reads it on the machine's loopback, so the port needs no network and no `speaks`; every series it keeps carries `workload`, `job`, `machine` and `instance` (and `site` at a site of the project), set by the collector over any the endpoint serves (`honor_labels: false`; a served label of one of those names is kept as `exported_<name>`). Absent, the workload is observed by what the platform reads of it alone |
@@ -101,9 +110,13 @@ By [the configuration's rules](../schema/rules.md) (Q-331):
   signature add their sources beside it, exactly one of them written.
 - **`reachable_from`**, spelled as on SSH.
 - **No field for the unit's hardening**: what a service may do is decided by
-  the module, the same for every service, and nothing a service says loosens
-  it ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim),
+  the module, the same for every service, and no directive of it is named or
+  lifted by a service ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim),
   [§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)).
+  What a service is granted beyond it is a closed set of grants --
+  capabilities, address families, devices and root -- each a held finding
+  acknowledged with its reason (the owner's F2;
+  [grants](#grants-beyond-the-baseline)).
 
 ## Devices
 
@@ -131,7 +144,7 @@ named device's file or a class that holds one.
 | `serial` | `/dev/ttyS1` to `/dev/ttyS3`, `/dev/ttyUSB<n>`, `/dev/ttyACM<n>` | `ttyS`, `ttyUSB`, `ttyACM` | the three `ttyS` files, `char-ttyUSB`, `char-ttyACM` | `dialout` |
 | `tpm` | `/dev/tpmrm0` | `tpm` | `Tpm`: `/dev/tpmrm0` | `tss` |
 | `kvm` | `/dev/kvm` | `misc` | `Virtualisation`: `/dev/kvm` | `kvm` |
-| `tun` | `/dev/net/tun` | `misc` | `Tunnel`: `/dev/net/tun` | none: everybody's (`0666`); refused for a service, below |
+| `tun` | `/dev/net/tun` | `misc` | `Tunnel`: `/dev/net/tun` | none: everybody's (`0666`); a grant beyond the baseline, below |
 | `gpio` | `/dev/gpiochip<n>` | `gpiochip` | `char-gpiochip` | `atomos-gpio` |
 
 **Two locks, both needed.** The control group's device policy -- closed for
@@ -178,12 +191,166 @@ kind already plugged in; a class whose driver the kernel loads later -- a
 USB serial adapter plugged in for the first time -- is admitted from the
 service's next start. Changed hardware means a reboot.
 
-**`tun` is refused for a service.** Making a tunnel takes the power to
-administer the network, which no service of the project's is granted
-(§12): the word would open a file and nothing with it. A VPN is atomos's
-own ([`wireguard`](wireguard.md)); a program that makes its own tunnels runs
-in a virtual machine. The word stays the vocabulary's, for the kiosk and
-for atomos's own units.
+**Every word is a grant beyond the baseline** (the owner's F2, 2026-12-22,
+"atomos always points out": amended 2026-12-29 by the coordinator's ruling
+over Q-193's devices granted without one). Each word a service writes is a
+held finding of its own, `service-granted`, which a person acknowledges once
+with its reason: low for a word that opens hardware behind its driver, high
+for `kvm` and `tun`, which open a subsystem of the kernel itself -- its
+hypervisor, its network stack. `tun` was refused before F2 (2026-12-25):
+making a tunnel takes the power to administer the network as well,
+`CAP_NET_ADMIN`, which a service is granted only under
+[`capabilities`](#grants-beyond-the-baseline); a VPN of the machine's own
+stays atomos's ([`wireguard`](wireguard.md)).
+
+## Grants beyond the baseline
+
+A service someone brings into their project gets exactly the rights it
+needs, as atomos's own do, whoever wrote it (the owner's F2, 2026-12-22
+22:23): a closed set, each a positive grant its unit says and each
+pointed out as a held finding, acknowledged with its reason in
+`acknowledge` and bound to the grant by its digest
+([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)):
+
+```yaml
+# laptop.atomos.yaml
+services:
+  - name: tunnel
+    command: [/usr/local/bin/tunnel, --interface, tun0]
+    capabilities: [CAP_NET_ADMIN]   # the kernel's name (capabilities(7))
+    devices: [tun]
+acknowledge:
+  - warning: service-granted
+    subject: tunnel CAP_NET_ADMIN
+    digest: adb58316f837f2c0d5c785dba4b8034369599e3ec7ba9a0e022650e3ca0c9fb7
+    because: it sets its tunnel's addresses and routes, which nothing narrower does
+  - warning: service-granted
+    subject: tunnel device tun
+    digest: 161bcd1913fad56c3318939f9550edc5a6c64288308a36bac713186f6e7a7249
+    because: the tunnel's device is what it carries its traffic through
+```
+
+| Grant | Field | What the unit says | Finding |
+| --- | --- | --- | --- |
+| A capability | `capabilities`, each by the kernel's name: `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_BPF`, `CAP_SYS_NICE`, `CAP_WAKE_ALARM` -- the program manifest's closed list, each one capability | `CapabilityBoundingSet=` and `AmbientCapabilities=` with it, beside `CAP_NET_BIND_SERVICE` where it answers on a port below 1024 | `service-granted`, `<name> CAP_...` |
+| An address family | `families`: `AF_NETLINK`, `AF_PACKET`, `AF_PPPOX`, `AF_BLUETOOTH`, `AF_ALG` | `RestrictAddressFamilies=` with it, after the network's three | `service-granted`, `<name> AF_...` |
+| A device | `devices`, each a word of [the one vocabulary](#devices): `tun` among them | `DeviceAllow=` with what its word opens (`/dev/net/tun rw` for `tun`), and its group | `service-granted`, `<name> device <word>`: low, high for `kvm` and `tun` |
+| Root | `root: true`, last, and only where no grant above does | `User=root`, its capabilities still those granted, the rest of the baseline kept, a PID namespace of its own | `service-as-root`, critical, `<name>` |
+
+**Root is full root, and said so.** A process of root's that reaches
+systemd's socket or the system bus administers the machine whatever its
+capabilities, and a service reaches local sockets: so `root: true` is the
+machine's administrator, which the finding says, and nothing narrows it but
+what it does by mistake -- its bounding set is still its grants, its file
+system read-only but its own directories, its system calls filtered. It is
+the one case of root a project argues rather than atomos (`Root::Granted`),
+and the unit module writes it for a service of the project's alone, whose
+code comes from the image (below); atomos's own units run as root only as
+one of the cases §12b argues (Q-220, amended 2026-12-29 for a project's
+services alone). A service that runs as root has no account of its own:
+what it keeps is root's.
+
+**Native code from the image alone** (the foreign-software report's
+D-30): every service's unit says `ExecPaths=/usr -/opt` and
+`NoExecPaths=/`, so the kernel executes no file and maps no file to execute
+from outside the trees the image lays -- its program, the libraries it
+loads and the programs it starts. A self-updater that fetches a new binary
+of itself, a native plugin (a shared object) unpacked under
+`/var/lib/<name>`, a binary dropped in `/tmp` fail as they are run or
+loaded; the state directory's dataset is mounted `noexec` beside it. Its
+`command` names its program under `/usr` or `/opt`, refused anywhere else
+at its line.
+
+**Interpreted code is outside it.** The kernel refuses execution only to a
+file executed or mapped from outside those trees; an interpreter the image
+lays reads whatever it is handed as data. `/usr/bin/python3
+/var/lib/<name>/plugin.py`, a Java virtual machine loading a jar from
+`/var/lib`, `sh /tmp/x` and a just-in-time compiler's code in anonymous
+memory all run. A service whose program is an interpreter, or that updates
+itself by scripts, is held by D-30 to nothing of that: what it runs is its
+own, and its grants are acknowledged knowing it.
+
+**Its exposure.** Each grant raises the unit's score in `systemd-analyze
+security`; the services claim holds the running unit to its ceiling
+(`services:confined/<name>`). A grant's own share of the score is the
+unit builder's derivation of the ceiling from the walls it writes
+(roadmap M4.116); until it lands, a service with a grant is held to the
+ceiling of a service without one, 2.0, and exceeds it.
+
+## Credentials
+
+A service is handed its secrets as it starts, each by the name its program
+reads it under and the vault's entry it is (Q-128, decision 0033):
+
+```yaml
+# laptop.atomos.yaml
+vault:
+  unlock: passphrase
+
+services:
+  - name: notifier
+    command: [/usr/local/bin/notifier]
+    credentials:
+      - name: auth-key
+        secret: vault:notifier-auth-key
+```
+
+The keyring reads the entry from the vault and gives it to the unit alone,
+by the services' part of its table (`/etc/atomos/credentials.d/services`,
+`give<TAB>notifier.service<TAB>auth-key<TAB>notifier-auth-key`), as systemd
+loads it (`LoadCredential=auth-key:/run/atomos-keyring/give`): in memory, in
+the service's own credentials directory, `$CREDENTIALS_DIRECTORY/auth-key`
+(`/run/credentials/notifier.service/auth-key`), readable by its account alone
+and gone when it stops. Never in the image, its environment or its command.
+A reference the vault does not hold is refused by `validate`, as every
+`vault:` reference is; the unit starts after the keyring.
+
+## What its program makes at its first start
+
+A program that makes a file at its first start where it insists on it --
+a node's key, an installation's identifier, a keystore's seed -- names the
+path under `state` (the foreign-software report's D-26), a `file` or a
+`directory`:
+
+```yaml
+# laptop.atomos.yaml
+services:
+  - name: tunnel
+    command: [/usr/local/bin/tunnel, --interface, tun0]
+    state:
+      - file: /etc/tunnel/node.key
+      - directory: /etc/tunnel/peers
+```
+
+The path is left out of the image, which lays a link there to the same path
+below the service's state directory --
+`/etc/tunnel/node.key` to `/var/lib/tunnel/etc/tunnel/node.key` -- and the
+unit has systemd make the directory it lies in there, the service's own
+(`StateDirectory=tunnel tunnel/etc/tunnel`). The program opens and writes
+the file through the link; what it made is kept as the rest of what the
+service keeps is ([below](#what-a-service-keeps), decision 0094), and found
+again by the version after an update.
+
+A path lies in or below the directory of the service's own name in a tree
+the image lays and nothing on the machine writes -- `/etc/<name>`,
+`/opt/<name>` or `/usr/lib/<name>` -- so a program that insists on
+`/etc/tailscale` runs as a service named `tailscale`. The rest of `/etc`
+and `/usr` is read by the image's own programs, root among them: a link in
+`/etc/udev/rules.d` or `/usr/lib/tmpfiles.d` would hand the service's
+account what root acts on, so such a path is refused at its line, as is a
+path of a character other than letters, digits, `.`, `_` and `-` (systemd
+reads a `%` in the unit's list as a specifier), a path kept twice or inside
+another. The build refuses the service where the image lays a file or a
+link at a path already, or lays the directory `/etc/<name>` or
+`/usr/lib/<name>` itself, which is then one of the image's programs'.
+
+**A file, or the directory it lies in.** Behind a `file` the directory
+around the link is the image's, read-only: the program may open, write and
+replace the file's contents in place, but a program that writes a new copy
+beside it and renames it over the old -- the usual way to save a file
+whole --, that makes the file only where no name is there yet (`O_EXCL`,
+which a link answers as there), or that refuses to open a link, fails there. For
+such a program, keep the `directory` the file lies in.
 
 ## What a service keeps
 
@@ -287,8 +454,10 @@ why:
 | `PrivateDevices=yes` | Where it names no device: a `/dev` of its own with the pseudo devices in it and nothing else -- device access is a positive grant (§12) |
 | `DeviceAllow=`, `SupplementaryGroups=` | Where it names devices: each word's classes or files in the unit's closed device policy, and the groups their files are of -- the machine's `/dev`, every other device closed to it ([devices](#devices)) |
 | `Requires=`, `After=` | Each service it requires: started before it, it not where one fails to start, and stopped or restarted with one that is on purpose ([requires](#requires)) |
-| `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` | It answers on its ports and may ask the network; netlink, raw packets and every other family stay closed. Who reaches it is the firewall's to say |
-| `CapabilityBoundingSet=` | Empty: none of root's power |
+| `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` | It answers on its ports and may ask the network; netlink, raw packets and every other family stay closed but what [`families`](#grants-beyond-the-baseline) grants. Who reaches it is the firewall's to say |
+| `CapabilityBoundingSet=` | Empty: none of root's power, but what [`capabilities`](#grants-beyond-the-baseline) grants |
+| `ExecPaths=/usr -/opt`, `NoExecPaths=/` | Native code from the image alone: no file outside the trees the image lays is executed or mapped to execute (D-30); interpreted code is not held by it ([above](#grants-beyond-the-baseline)) |
+| `LoadCredential=<name>:/run/atomos-keyring/give`, `After=atomos-keyring.service` | Each of its [credentials](#credentials), given by the keyring as it starts |
 | `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`, `AmbientCapabilities=CAP_NET_BIND_SERVICE` | Instead, where it answers on a port below 1024: binding one is the one thing it is granted, ambient as well, as a program that is not root has no other way to hold it |
 | `RuntimeDirectory=<name>`, `StateDirectory=<name>`, `StateDirectoryMode=0700` | The two places it writes, both its own: what lasts until it stops, and what lasts beyond its stop -- [a dataset named by it](#what-a-service-keeps) on a machine with a pool, in memory on one without -- the second its own alone to enter, so that no other service lists what it keeps |
 | `X-AtomosOperatorService=<name>` | The mark, which systemd reads past, by which the build's audit of the finished image knows the state directory as a service's of the project's, kept in a dataset of its own ([decision 0094](../decisions/0094-one-state-model.md)), rather than refuse it as one the state model does not know |
@@ -439,8 +608,16 @@ device policy, a sound card's capture read by `microphone` and refused to
 `audio` by its group, whose playback `audio` writes -- and as its account,
 in its sandbox, it writes its runtime directory and its dataset alone, its
 `/tmp`, `/var/tmp` and `/dev/shm` memory nothing outside sees. And the
-version after an update finds what the version before kept
-(`a_service_keeps_what_it_wrote_on_its_dataset_through_an_update`).
+version after an update finds what the version before kept, in its state
+directory and at the path below `/etc` the image links there
+(`a_service_keeps_what_it_wrote_on_its_dataset_through_an_update`). A
+tunnel its project brings itself -- a program the test builds, placed
+under `/opt` by `files` -- holds `CAP_NET_ADMIN` and no other capability in
+each of the kernel's sets, opens the tunnel's device, reads the key it is
+handed from the vault and makes its node key below `/etc` in its state
+directory, every claim of its grants, its credential, what it keeps and
+where it executes from held
+(`a_tunnel_its_project_brings_holds_its_grants_alone_and_reads_its_key`).
 
 **GPIO without a chip.** Debian's kernel builds no GPIO simulator
 (`CONFIG_GPIO_SIM` and `CONFIG_GPIO_MOCKUP` are not set) and QEMU emulates
