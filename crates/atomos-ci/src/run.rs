@@ -41,7 +41,8 @@
 //! plan as `--plan` says it, and each job's log, whole -- and the QEMU
 //! tests' records, which the test harness writes there; the last
 //! [`KEPT_RUNS`] runs' directories are kept, the older removed as a run
-//! starts, and the records of a week ago with them ([`pruned`]). A job that
+//! starts, and the records of a week ago and every earlier run's archive
+//! of its test programs with them ([`pruned`]). A job that
 //! failed is started again alone by `cargo xtask ci <stage>`.
 
 use std::fs::File;
@@ -69,12 +70,17 @@ pub const LOOK: Duration = Duration::from_millis(25);
 /// and its `SIGKILL`, which reaches the driver's group and not the jobs'.
 pub const ENDING: Duration = Duration::from_secs(1);
 
-/// How many runs' directories are kept: each is the run's plan, events and
-/// logs, 16 to 60 KiB on build5 for the commit and feature tiers
-/// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
-/// 3 MiB at most beside the gigabytes of the target directory they sit in;
-/// and a run that boots QEMU tests their records besides, kept for
-/// [`RECORDS_KEPT_FOR`] at most.
+/// How many runs' directories are kept: each is the run's plan, events,
+/// logs and the recordings of how cargo started its test programs, 16 KiB
+/// for a commit-tier run to 48 MiB for a stage 2 run, 43 MiB of it the
+/// recordings (build5 and build7, 2026-12-29), so that fifty -- a few
+/// days' runs on one worktree -- are 2.4 GiB at most beside the hundreds of
+/// gigabytes of the target directory they sit in; a run that boots QEMU
+/// tests their records besides, kept for [`RECORDS_KEPT_FOR`] at most; and
+/// the first part of the feature tier's run of parts the archive of the
+/// tier's test programs besides, 191 GB measured (tierparts, 2026-12-29),
+/// which goes as the next run starts ([`pruned`]): a machine keeps its
+/// newest run's alone.
 pub const KEPT_RUNS: usize = 50;
 
 /// What a run's directory keeps the records of its QEMU tests in: each
@@ -870,7 +876,8 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             .arg(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
-            .env(crate::inputs::SKIPS, &slot.skips),
+            .env(crate::inputs::SKIPS, &slot.skips)
+            .env(crate::partition::DIVISION, &slot.division),
         own => Program::new(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
@@ -894,6 +901,15 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
     } else {
         program
     };
+    // The part a run of parts runs is told the jobs that divide their tests
+    // alone (decision 0424 point 2): every other job runs whole, its own
+    // test steps -- a check's planted ones, the README's way -- among it.
+    let program = if crate::plan::divides(job.stage) {
+        program
+    } else {
+        program.env(crate::programs::PART, "")
+    };
+    let program = archived(program, job, setting.environment);
     let program = match job.need.build {
         Some(directory @ (TESTS | FLAKES)) => {
             program.env("CARGO_TARGET_DIR", setting.root.join(directory))
@@ -904,6 +920,29 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
         Some(places) => placed(program, places.path(), |name| std::env::var_os(name)),
         None => program,
     }
+}
+
+/// `program`, the program of `job`, told the archive of its stage's test
+/// programs in a run of the tier's parts, whose `environment` names where
+/// their archives lie ([`crate::programs::archive::ARCHIVES`]): an archive
+/// job ([`crate::plan::ARCHIVE`]) the archive to write, a job of a stage
+/// that archives its programs the archive to take, and every other job --
+/// and every job of any other run -- none, whatever the caller's
+/// environment held.
+fn archived(program: Program, job: &Job, environment: &[(String, String)]) -> Program {
+    use crate::programs::archive::{ARCHIVES, TAKEN, WRITTEN};
+    let archives = environment
+        .iter()
+        .find(|(name, value)| name == ARCHIVES && !value.is_empty())
+        .map(|(_, value)| Path::new(value).join(job.stage.word()));
+    let (written, taken) = match archives {
+        Some(archive) if job.name == crate::plan::ARCHIVE => (Some(archive), None),
+        Some(archive) if crate::plan::archives(job.stage) => (None, Some(archive)),
+        _ => (None, None),
+    };
+    program
+        .env(WRITTEN, written.unwrap_or_default())
+        .env(TAKEN, taken.unwrap_or_default())
 }
 
 /// The places of its own a job of `need` runs its tests in, where it runs
@@ -1259,7 +1298,12 @@ pub struct Pruned {
 /// kept, the QEMU tests' records (`qemu/`, [`RECORDS`]) of each that
 /// started before `records_before`, seconds since the epoch: what the
 /// directories hold beyond their plans, events and logs, kept for
-/// [`RECORDS_KEPT_FOR`].
+/// [`RECORDS_KEPT_FOR`]. And of every run, the archive of its test programs
+/// ([`crate::plan::ARCHIVE`]): asked as a run starts, every run here is an
+/// earlier one, and the starting run's own is the one a machine keeps
+/// (the coordinator's ruling of 2026-12-29) -- but an archive a run still
+/// reads is left, and its run's directory with it
+/// ([`crate::programs::archive::unread_removed`]).
 ///
 /// # Errors
 ///
@@ -1288,6 +1332,12 @@ pub fn pruned(runs: &Path, keep: usize, records_before: u64) -> Result<Pruned, s
     let past = named.len().saturating_sub(keep);
     let mut removed = Vec::new();
     for (index, (started, directory)) in named.into_iter().enumerate() {
+        let archive = directory.join(crate::plan::ARCHIVE);
+        match crate::programs::archive::unread_removed(&archive)? {
+            crate::programs::archive::Pruned::Read => continue,
+            crate::programs::archive::Pruned::Removed => removed.push(archive),
+            crate::programs::archive::Pruned::Absent => {}
+        }
         let gone = if index < past {
             directory
         } else if started.seconds() < records_before {
@@ -1438,9 +1488,9 @@ fn closed(events: &mut File, root: &Path) -> Result<(), std::io::Error> {
 
 /// What a stage of the shell script wrote of its part into `division` --
 /// each target's division and the tests it ran of it, as `cargo xtask
-/// parts select` and `parts ran` write them -- each a line of the events
-/// with its job: `{"event":"divided","job":...}` or `{"event":"ran",...}`
-/// as it was written. A line that is neither, or a file that cannot be
+/// parts select`, `parts ran` and `parts counted` write them -- each a
+/// line of the events with its job: `{"event":"divided","job":...}`,
+/// `{"event":"ran",...}` or `{"event":"counted",...}` as it was written. A line that is neither, or a file that cannot be
 /// read, is a `divided` line of its text or why, which the verdict over the
 /// parts finds no target in. None where the stage divided nothing.
 fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io::Error> {
@@ -1456,9 +1506,9 @@ fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io:
     for text in written.lines().filter(|text| !text.is_empty()) {
         let mut line = match atomos_json::from_str(text) {
             Ok(atomos_json::Value::Object(fields))
-                if fields
-                    .get("event")
-                    .is_some_and(|event| event == "divided" || event == "ran") =>
+                if fields.get("event").is_some_and(|event| {
+                    event == "divided" || event == "ran" || event == "counted"
+                }) =>
             {
                 fields
             }
@@ -1488,8 +1538,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, closed, divided, ended,
-        event, outcome_of, placed, places, program, pruned, relay, start,
+        Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, archived, closed, divided,
+        ended, event, outcome_of, placed, places, program, pruned, relay, start,
     };
     use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
@@ -1581,6 +1631,7 @@ mod tests {
                     inputs: crate::inputs::Inputs::default(),
                     keep_going: false,
                     part: None,
+                    archive: None,
                 },
                 &setting,
             )
@@ -1668,6 +1719,7 @@ mod tests {
                     inputs: crate::inputs::Inputs::default(),
                     keep_going: false,
                     part: None,
+                    archive: None,
                 },
                 &setting,
             )
@@ -2758,6 +2810,58 @@ mod tests {
         }
     }
 
+    // Requirement: REQ-CI-6169, a machine keeps its newest run's archive
+    // alone: every earlier run's goes as a run starts, but one a run still
+    // reads, which keeps its run's directory past the runs kept. Technique:
+    // state transition of the archives (read, let go) across two starts.
+    // Oracle: the coordinator's ruling of 2026-12-29.
+    #[test]
+    fn every_earlier_run_s_archive_goes_as_a_run_starts_but_one_a_run_reads() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let runs = directory.path().join("ci");
+        let archive = |name: &str| runs.join(name).join(crate::plan::ARCHIVE);
+        for name in [
+            "1797800000.000000000-1",
+            "1797800100.000000000-1",
+            "1797800200.000000000-1",
+        ] {
+            std::fs::create_dir_all(archive(name).join("affected")).expect("made");
+            std::fs::write(runs.join(name).join("events.jsonl"), "").expect("written");
+        }
+        std::fs::create_dir_all(runs.join("1797800300.000000000-1"))
+            .expect("a run without an archive");
+        let read = crate::programs::archive::read_held(&archive("1797800000.000000000-1"), false)
+            .expect("there")
+            .expect("held");
+        assert_eq!(
+            pruned(&runs, 2, 0).expect("pruned").removed,
+            vec![
+                archive("1797800100.000000000-1"),
+                runs.join("1797800100.000000000-1"),
+                archive("1797800200.000000000-1")
+            ]
+        );
+        assert!(
+            archive("1797800000.000000000-1").join("affected").is_dir(),
+            "read, kept"
+        );
+        assert!(
+            runs.join("1797800200.000000000-1")
+                .join("events.jsonl")
+                .is_file()
+        );
+        drop(read);
+        assert_eq!(
+            pruned(&runs, 3, 0).expect("pruned").removed,
+            vec![archive("1797800000.000000000-1")]
+        );
+        assert!(
+            runs.join("1797800000.000000000-1")
+                .join("events.jsonl")
+                .is_file()
+        );
+    }
+
     #[test]
     fn a_run_that_cannot_be_taken_away_is_said() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -2781,5 +2885,67 @@ mod tests {
             runs.join("1797900000.000000000-1").is_dir(),
             "the newest is kept"
         );
+    }
+
+    // Requirement: REQ-CI-6166, in a run of the tier's parts the driver
+    // tells an archive job the archive of its stage to write, a job of a
+    // stage whose programs are archived the archive to take, and every
+    // other job neither; in any other run no job either, whatever the
+    // caller's environment held. Technique: decision table over the job
+    // and the run. Oracle: the environment the job's program starts with.
+    #[test]
+    fn a_job_is_told_the_archive_of_its_stage_to_write_or_take() {
+        use crate::programs::archive::{ARCHIVES, TAKEN, WRITTEN};
+        let machine = Machine {
+            cores: 64,
+            memory: 256 * GIB,
+            key: "builder".to_owned(),
+        };
+        let first = crate::plan::plan(
+            &crate::plan::Asked {
+                tier: Some(Tier::Feature),
+                part: Some(crate::partition::Part::new(1, 2).expect("a part")),
+                ..crate::plan::Asked::default()
+            },
+            &machine,
+            crate::inputs::Inputs::default(),
+        );
+        let job = |id: &str| {
+            first
+                .jobs
+                .iter()
+                .find(|job| job.id() == id)
+                .unwrap_or_else(|| panic!("{id} planned"))
+                .clone()
+        };
+        let told = |job: &Job, archives: &str| {
+            let environment = [(ARCHIVES.to_owned(), archives.to_owned())];
+            let caller_s = Program::new("env").env(WRITTEN, "the caller's");
+            let said = archived(caller_s, job, &environment)
+                .output(atomos_testkit::timeout::Timeout::Start.duration())
+                .expect("env ran");
+            let said = String::from_utf8_lossy(&said.output).into_owned();
+            let value = |name: &str| {
+                said.lines()
+                    .rev()
+                    .find_map(|line| line.strip_prefix(&format!("{name}=")))
+                    .map(str::to_owned)
+            };
+            (value(WRITTEN), value(TAKEN))
+        };
+        let affected = job("affected/legacy");
+        let archive = job("affected/archive");
+        let lint = job("lint/rules");
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            told(&archive, "/r/archive"),
+            (some("/r/archive/affected"), some(""))
+        );
+        assert_eq!(
+            told(&affected, "/r/archive"),
+            (some(""), some("/r/archive/affected"))
+        );
+        assert_eq!(told(&lint, "/r/archive"), (some(""), some("")));
+        assert_eq!(told(&affected, ""), (some(""), some("")));
     }
 }

@@ -25,7 +25,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::decisions::{Records, number_of};
 use super::{
-    DECISIONS, OWN, PLACES, RULEBOOK, document, finding, leading_digits, line_of, numbered,
+    DECISIONS, MEASURED, OWN, PLACES, RULEBOOK, document, finding, leading_digits, line_of,
+    numbered,
 };
 use crate::{Finding, Tree};
 
@@ -244,7 +245,7 @@ pub(super) fn check(tree: &Tree, records: &Records, findings: &mut Vec<Finding>)
         .map(|(number, record)| (record.file.as_str(), number.as_str()))
         .collect();
     for (path, bytes) in tree.under(PLACES) {
-        if path.starts_with(OWN) || bytes.contains(&0) {
+        if path.starts_with(OWN) || path == MEASURED || bytes.contains(&0) {
             continue;
         }
         let text = String::from_utf8_lossy(bytes);
@@ -329,6 +330,31 @@ mod tests {
                 "docs/a.md:1: links to 0002-x.md, which is no record of docs/decisions/",
             ]
         );
+    }
+
+    /// Technique: partition of a file's place -- the measured times'
+    /// table, whose words are keys a program writes, and any other file --
+    /// with the same row in each. Oracle: CONTRIBUTING §8 -- a reference is
+    /// what a person writes; the table holds none.
+    #[test]
+    fn the_measured_times_keys_name_no_decision() {
+        let mut tree = Tree::new();
+        tree.insert(
+            "docs/decisions/0001-first.md",
+            "# 0001\n\n**Status:** accepted\n",
+        );
+        let row = "programs\tatomos-x target decisions 2916bbc55d7d\t0.0\n";
+        tree.insert(super::MEASURED, row);
+        tree.insert("ci/other-times.tsv", row);
+        let mut findings = Vec::new();
+        let records = decisions::read(&tree, &mut findings);
+        check(&tree, &records, &mut findings);
+        let said: Vec<String> = findings
+            .iter()
+            .filter(|finding| finding.line > 0)
+            .map(|finding| format!("{}:{}", finding.path, finding.line))
+            .collect();
+        assert_eq!(said, ["ci/other-times.tsv:1"]);
     }
 
     /// Technique: partition of what stands between two words. Oracle: the

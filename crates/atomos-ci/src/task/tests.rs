@@ -11,9 +11,9 @@ use std::time::{Duration, SystemTime};
 use atomos_output::Output;
 
 use super::{
-    Command, Error, Misused, NO_BUS, drivers_unheld, failures_of, how, outcome_said, read_command,
-    read_setup, setup_failures, summarised, summary_of, unnamed_said, unread_by_either, whole,
-    withheld_into, withhold,
+    Command, Error, Misused, NO_BUS, archive_read, archives_of, drivers_unheld, failures_of, how,
+    opened, outcome_said, read_command, read_setup, setup_failures, summarised, summary_of,
+    unnamed_said, unread_by_either, whole, withheld_into, withhold,
 };
 use crate::fix::{Chosen, fixed};
 use crate::machine::Machine;
@@ -984,7 +984,8 @@ fn a_part_is_asked_of_the_effect_stage_alone() {
     }
     assert_eq!(
         atomos_error::said(&Misused::Parted),
-        "--part runs a part of the effect stage, named alone: ci --part 1/2 effect"
+        "--part runs a part of the effect stage, named alone, or of the feature tier's whole run: \
+         ci --part 1/2 effect, ci --tier feature --part 1/2"
     );
 }
 
@@ -1024,6 +1025,145 @@ fn a_stage_that_compiles_nothing_needs_no_sysroot_and_one_that_compiles_does() {
         );
         assert_eq!(whole(failed.clone(), true, unasked).ok(), Some(failed));
     }
+}
+
+// Requirement: REQ-CI-6165 and REQ-CI-6166, a part of the feature tier's
+// whole run is asked, its first part building the tier's test programs and
+// every later one naming, by its absolute path, the archive it takes; an
+// archive named anywhere else, or not named by a later part, is refused.
+// Technique: decision table over the part and the archive. Oracle: the
+// usage's rule.
+#[test]
+fn a_part_of_the_tier_is_asked_and_a_later_one_names_its_archive() {
+    let part = |index, count| crate::partition::Part::new(index, count).expect("a part");
+    assert_eq!(
+        read(&["--tier", "feature", "--part", "1/3"]),
+        Ok(Command::Run(Asked {
+            keep_going: true,
+            tier: Some(Tier::Feature),
+            part: Some(part(1, 3)),
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["--tier", "feature", "--part", "2/3", "--archive", "/srv/a"]),
+        Ok(Command::Run(Asked {
+            keep_going: true,
+            tier: Some(Tier::Feature),
+            part: Some(part(2, 3)),
+            archive: Some(std::path::PathBuf::from("/srv/a")),
+            ..Asked::default()
+        }))
+    );
+    for words in [
+        &["--tier", "feature", "--part", "2/3"][..],
+        &["--tier", "feature", "--part", "1/3", "--archive", "/srv/a"],
+        &["--tier", "feature", "--part", "2/3", "--archive", "a"],
+        &["--tier", "feature", "--archive", "/srv/a"],
+        &["--part", "2/2", "--archive", "/srv/a", "effect"],
+        &["--archive", "/srv/a", "commit", "HEAD~1..HEAD"],
+    ] {
+        assert_eq!(read(words), Err(Misused::Archive), "{words:?}");
+    }
+    assert_eq!(read(&["--archive"]), Err(Misused::NoArchive));
+}
+
+// Requirement: REQ-CI-6166, a run tells its jobs where its archives lie:
+// the first part of the tier's whole run below its own directory, which
+// its archive jobs write; a later part the archive it named; every other
+// run none, whatever the caller's environment held. Technique: decision
+// table over the part. Oracle: the archives' directory.
+#[test]
+fn a_run_tells_its_jobs_where_the_archives_of_its_parts_lie() {
+    let machine = Machine {
+        cores: 8,
+        memory: 16 * GIB,
+        key: "builder".to_owned(),
+    };
+    let planned = |words: &[&str]| match read(words) {
+        Ok(Command::Run(asked)) => plan::plan(&asked, &machine, crate::inputs::Inputs::default()),
+        other => panic!("{other:?}"),
+    };
+    let run = std::path::Path::new("/r/run-1");
+    let first = planned(&["--tier", "feature", "--part", "1/2"]);
+    let later = planned(&["--tier", "feature", "--part", "2/2", "--archive", "/srv/a"]);
+    let effect = planned(&["--part", "1/2", "effect"]);
+    assert_eq!(archives_of(&first, Some(run)), Some(run.join("archive")));
+    assert_eq!(archives_of(&first, None), None);
+    assert_eq!(
+        archives_of(&later, Some(run)),
+        Some(std::path::PathBuf::from("/srv/a"))
+    );
+    assert_eq!(archives_of(&effect, Some(run)), None);
+    let mut environment = vec![(crate::inputs::RUN.to_owned(), run.display().to_string())];
+    opened(&first, "t1", &mut environment);
+    assert!(environment.contains(&(
+        crate::programs::archive::ARCHIVES.to_owned(),
+        "/r/run-1/archive".to_owned()
+    )));
+    let mut environment = Vec::new();
+    opened(&effect, "t1", &mut environment);
+    assert!(environment.contains(&(crate::programs::archive::ARCHIVES.to_owned(), String::new())));
+}
+
+// Requirement: REQ-CI-6169, a run holds the archive it writes or takes as
+// read for as long as it runs, so that no other run's start removes it:
+// the first part's own, made below its directory; a later part's, as it
+// was handed, before the runs before it are pruned. Technique: decision
+// table over the part and the directory, and error guessing (a directory
+// below a file). Oracle: the archive's removal, refused while held.
+#[test]
+fn a_run_holds_the_archive_it_writes_or_takes_as_read() {
+    use crate::programs::archive::{Pruned, unread_removed};
+    let machine = Machine {
+        cores: 8,
+        memory: 16 * GIB,
+        key: "builder".to_owned(),
+    };
+    let planned = |words: &[&str]| match read(words) {
+        Ok(Command::Run(asked)) => plan::plan(&asked, &machine, crate::inputs::Inputs::default()),
+        other => panic!("{other:?}"),
+    };
+    let place = tempfile::tempdir().expect("a directory of the test's own");
+    let run = place.path().join("ci").join("1797800000-1");
+    let handed = place.path().join("handed");
+    let handed_word = handed.display().to_string();
+    let first = planned(&["--tier", "feature", "--part", "1/2"]);
+    let later = planned(&[
+        "--tier",
+        "feature",
+        "--part",
+        "2/2",
+        "--archive",
+        &handed_word,
+    ]);
+    let effect = planned(&["--part", "1/2", "effect"]);
+    assert!(archive_read(&first, None).expect("none yet").is_none());
+    assert!(archive_read(&effect, Some(&run)).expect("none").is_none());
+    // A handed archive that is not there: nothing held, nothing made.
+    assert!(archive_read(&later, None).expect("not there").is_none());
+    assert!(!handed.exists());
+    std::fs::create_dir_all(&handed).expect("laid");
+    let taken = archive_read(&later, None).expect("there").expect("held");
+    assert_eq!(unread_removed(&handed).expect("asked"), Pruned::Read);
+    drop(taken);
+    let written = archive_read(&first, Some(&run))
+        .expect("made")
+        .expect("held");
+    assert_eq!(
+        unread_removed(&run.join("archive")).expect("asked"),
+        Pruned::Read
+    );
+    drop(written);
+    assert_eq!(
+        unread_removed(&run.join("archive")).expect("asked"),
+        Pruned::Removed
+    );
+    // A run's directory below a file: the archive cannot be made.
+    let file = place.path().join("a file");
+    std::fs::write(&file, "").expect("written");
+    let refused = archive_read(&first, Some(&file.join("run"))).expect_err("below a file");
+    assert!(matches!(refused, Error::Archive(_)), "{refused:?}");
 }
 
 #[test]

@@ -83,6 +83,12 @@ const PLACES: &[&str] = &[
 /// purpose: the references in it are its breakers', never the repository's.
 const OWN: &str = "crates/atomos-conformance/src/records/";
 
+/// The tests' measured times, a table `cargo xtask parts times` writes:
+/// its keys are tests' names and the digests of their programs' arguments,
+/// so a test named `decisions` beside a digest that opens with four digits
+/// reads as a decision named. No one writes a reference there.
+const MEASURED: &str = "ci/test-times.tsv";
+
 /// A finding of this rule at `line` of `path`.
 fn finding(path: &str, line: usize, message: String) -> Finding {
     Finding {

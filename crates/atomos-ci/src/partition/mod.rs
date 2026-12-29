@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The effect stage in parts: one stage run as `n` parts on `n` machines at
-//! once, and one verdict over their evidence (roadmap M0.306; the
-//! coordinator's brief effectparts, 2026-12-24).
+//! A stage, or the feature tier, in parts: run as `n` parts on `n` machines
+//! at once, and one verdict over their evidence (roadmap M0.306, the
+//! coordinator's brief effectparts, 2026-12-24; the feature tier's since
+//! decision 0424 point 2, the brief tierparts).
 //!
 //! **The division.** Each acceptance test target's tests are divided into
-//! `n` parts by their measured times ([`divided`]): the longest first, each
-//! to the part that holds the least time so far, the lowest part on a tie
-//! -- the longest-processing-time rule, whose longest part is at most the
-//! mean of the parts and one test above it (Graham, 1969). The times are the
-//! tree's own, `ci/effect-times.tsv` ([`TIMES`]), written from the
-//! machines' histories by `cargo xtask parts times` ([`measured`]), never
+//! `n` parts by their measured times ([`divided`]), and so are the test
+//! programs a test job's steps run together (the runner's,
+//! `crate::programs::schedule`): the longest first, each to the part that
+//! holds the least time so far, the lowest part on a tie -- the
+//! longest-processing-time rule, whose longest part is at most the mean of
+//! the parts and one item above it (Graham, 1969). The times are the tree's
+//! own, `ci/test-times.tsv` ([`TIMES`]), written from a machine's histories
+//! by `cargo xtask parts times` ([`measured`], [`measured_programs`]), never
 //! read from the machine a part runs on: two machines given the same tree
-//! and the same `n` reach the same division without asking each other. A
-//! test the file does not hold weighs as the longest it holds of its
-//! target, for it may be the slowest ([`Times::weight`]). Each test is in
+//! and the same `n` reach the same division without asking each other. An
+//! item the file does not hold weighs as the longest it holds of its
+//! target, for it may be the slowest ([`Times::weight`]). Each item is in
 //! exactly one part, by construction and again at run time, before a part
 //! runs any ([`checked`]).
 //!
@@ -49,8 +52,14 @@ pub use self::verdict::{ENDS, judged, parts_judged};
 
 mod verdict;
 
-/// The tree's measured times of the effect stage's tests.
-pub const TIMES: &str = "ci/effect-times.tsv";
+/// The tree's measured times: of the effect stage's tests, and of the test
+/// programs the test jobs' steps run.
+pub const TIMES: &str = "ci/test-times.tsv";
+
+/// The target the times name the test programs by, each by its key in the
+/// machines' histories (`crate::programs::kept::key_of`): one target for
+/// every test job's programs, as the key tells the builds apart.
+pub const PROGRAMS: &str = "programs";
 
 /// The most parts a stage is divided into: more than the build VMs a
 /// landing could ask at once is no plan.
@@ -133,7 +142,8 @@ impl std::fmt::Display for Part {
 }
 
 /// The measured time of each test, in tenths of a second, by its target
-/// (`<crate>/<target>`) and its name.
+/// (`<crate>/<target>`) and its name; and of each test program, by its key
+/// under the target [`PROGRAMS`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Times {
     measured: BTreeMap<String, BTreeMap<String, u64>>,
@@ -193,7 +203,7 @@ impl Times {
                     .unwrap_or_default()
                     .to_owned(),
             };
-            if !is_target(target) {
+            if !(is_target(target) || target == PROGRAMS) {
                 return Err(untimed());
             }
             let tenths = tenths(seconds).ok_or_else(untimed)?;
@@ -245,13 +255,18 @@ impl Times {
 
 /// The header of the file [`TIMES`].
 const HEADER: &str = "\
-# The measured time of each of the effect stage's tests, which divides the
-# stage into parts (docs/ci.md, \"The effect stage in parts\"; roadmap
-# M0.306): its target, the test, and the median of the seconds of its last
-# five passed runs in the tier the history was asked for. Written by `cargo
-# xtask parts times` alone, from a machine's history; a test it does not
-# hold weighs as the longest of its target. The times only divide: a stale
-# one makes the parts unequal, never a test left out.
+# The measured time of each of the effect stage's tests and of each test
+# program the test jobs' steps run, which divide a stage or the feature tier
+# into parts (docs/ci.md, \"The effect stage in parts\" and \"The feature
+# tier in parts\"; roadmap M0.306 and M0.606, decision 0424): its target --
+# <crate>/<target> for an acceptance test, `programs` for a test program --,
+# the test -- its name, or the program's key in the machines' histories --,
+# and the median of the seconds of its last five passed runs in the tier the
+# history was asked for. Written whole by `cargo xtask parts times` alone,
+# each half from the history named for it -- the acceptance tests' rows from
+# a machine's release tier, the programs' from a machine's feature tier; a
+# test it does not hold weighs as the longest of its target. The times only
+# divide: a stale one makes the parts unequal, never a test left out.
 # kind: data
 # columns:\ttarget\ttest\tseconds
 ";
@@ -357,8 +372,31 @@ pub fn divided(
     times: &Times,
     count: usize,
 ) -> Result<Division, Unpartitioned> {
+    let weighed: Vec<(String, u64)> = listed
+        .iter()
+        .map(|test| (test.clone(), times.weight(target, test)))
+        .collect();
+    divided_by_weight(target, &weighed, count)
+}
+
+/// The items `weighed`, each named and weighed, of `target` divided into
+/// `count` parts as [`divided`] divides tests: the heaviest first -- by
+/// name on equal weights -- each to the part that holds the least so far,
+/// the lowest on a tie; each part's items then in the order of their
+/// names. The same for the same items in any order, and checked
+/// ([`checked`]) before it is answered.
+///
+/// # Errors
+///
+/// An item named twice, or a division that is none ([`checked`]), which the
+/// construction never makes.
+pub fn divided_by_weight(
+    target: &str,
+    weighed: &[(String, u64)],
+    count: usize,
+) -> Result<Division, Unpartitioned> {
     let mut seen = BTreeSet::new();
-    for test in listed {
+    for (test, _) in weighed {
         if !seen.insert(test.as_str()) {
             return Err(Unpartitioned::Listed {
                 target: target.to_owned(),
@@ -366,16 +404,16 @@ pub fn divided(
             });
         }
     }
-    let mut weighed: Vec<(u64, &str)> = seen
+    let mut heaviest: Vec<(u64, &str)> = weighed
         .iter()
-        .map(|test| (times.weight(target, test), *test))
+        .map(|(test, weight)| ((*weight).max(1), test.as_str()))
         .collect();
-    weighed.sort_by(|(left, left_name), (right, right_name)| {
+    heaviest.sort_by(|(left, left_name), (right, right_name)| {
         right.cmp(left).then_with(|| left_name.cmp(right_name))
     });
     let mut loads = vec![0_u64; count];
     let mut parts: Vec<Vec<String>> = vec![Vec::new(); count];
-    for (weight, test) in weighed {
+    for (weight, test) in heaviest {
         // The lightest part, the first of equals: the lowest on a tie. None
         // where no part was asked, which the check below refuses.
         let Some((load, part)) =
@@ -393,7 +431,8 @@ pub fn divided(
         target: target.to_owned(),
         parts,
     };
-    checked(&division, listed, count)?;
+    let listed: Vec<String> = weighed.iter().map(|(test, _)| test.clone()).collect();
+    checked(&division, &listed, count)?;
     Ok(division)
 }
 
@@ -495,6 +534,33 @@ impl Ran {
     }
 }
 
+/// How many tests a part's share of a step that must find tests found, as
+/// `cargo xtask parts counted` writes it beside the job's division and the
+/// run writes it into its events: `{"event":"counted","job":...,
+/// "step":...,"found":...}` -- `found`, never `tests`, which every job's
+/// start and end names its kind of tests by. A step run whole that finds no test fails;
+/// run in parts, each part finds some of them or none, and the verdict
+/// over the parts sums each step's counts: a step none of whose parts
+/// found a test fails there, as it would have run whole.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Counted {
+    /// The step, as its stage names it.
+    pub step: String,
+    /// How many tests the part's share of it found.
+    pub found: u64,
+}
+
+impl Counted {
+    /// The count as a line of JSON, as the run reads it.
+    ///
+    /// # Errors
+    ///
+    /// What `atomos-json` answered, which a name and a number never make.
+    pub fn line(&self) -> Result<String, atomos_json::Error> {
+        tagged("counted", self)
+    }
+}
+
 /// `body` as a line of JSON with its kind of event first.
 fn tagged<T: serde::Serialize>(
     event: &'static str,
@@ -519,12 +585,16 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             select(part, target, Path::new(times), output)
         }
         [verb, target] if verb == "ran" => ran(target),
+        [verb, tests, step] if verb == "counted" => counted(tests, step),
         [verb, runs @ ..] if verb == "verdict" && !runs.is_empty() => {
             return verdict::verdict(runs, output);
         }
-        [verb, history, tier, targets @ ..] if verb == "times" && !targets.is_empty() => {
-            times(Path::new(history), tier, targets, output)
-        }
+        [verb, history, tier, programs, programs_tier, targets @ ..] if verb == "times" => times(
+            (Path::new(history), tier),
+            (Path::new(programs), programs_tier),
+            targets,
+            output,
+        ),
         _ => Err(Error::Usage),
     };
     match done {
@@ -542,8 +612,9 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 
 /// What `parts` takes.
 const USAGE_WORDS: &str = "parts takes: select <index>/<count> <crate>/<target> <times>, \
-                           ran <crate>/<target>, verdict <run>..., or times <history> <tier> \
-                           <crate>/<target>...";
+                           ran <crate>/<target>, counted <tests> <step>, verdict <run>..., or \
+                           times <history> <tier> <programs' history> <programs' tier> \
+                           [<crate>/<target>...]";
 
 /// Why a task of `parts` could not do what it was asked.
 #[derive(Debug, thiserror::Error)]
@@ -569,6 +640,9 @@ enum Error {
     /// No division of the tests listed.
     #[error(transparent)]
     Division(#[from] Unpartitioned),
+    /// A count of tests that is no number.
+    #[error("not a count of tests: {0:?}")]
+    Count(String),
     /// `select` or `ran` outside a run of a part.
     #[error(
         "a part's tests are selected and said within a run of the part, which names where its \
@@ -640,6 +714,20 @@ fn ran(target: &str) -> Result<(), Error> {
     append(&into, &ran.line().map_err(|_| Error::Json)?)
 }
 
+/// `parts counted <tests> <step>`: how many tests the part's share of the
+/// step `step`, one that must find tests, found, appended as a line of
+/// JSON ([`Counted`]) to the file `ATOMOS_CI_DIVISION` names, beside the
+/// division.
+fn counted(tests: &str, step: &str) -> Result<(), Error> {
+    let found = tests.parse().map_err(|_| Error::Count(tests.to_owned()))?;
+    let into = division_file()?;
+    let counted = Counted {
+        step: step.to_owned(),
+        found,
+    };
+    append(&into, &counted.line().map_err(|_| Error::Json)?)
+}
+
 /// The file a run of a part names for its job's divisions.
 fn division_file() -> Result<PathBuf, Error> {
     std::env::var_os(DIVISION)
@@ -660,6 +748,19 @@ fn listed() -> Result<Vec<String>, Error> {
 
 /// The variable a run names the file of a job's divisions by.
 pub const DIVISION: &str = "ATOMOS_CI_DIVISION";
+
+/// The variables a run of parts tells its jobs its part, the file of
+/// their divisions and their archives by: the runner's of the test steps
+/// and the flakes rounds', which divide their programs and lay out the
+/// archive, and never a test program's -- a test that starts a runner of
+/// its own runs it whole, and builds its own programs.
+pub const OF_A_PART: [&str; 5] = [
+    "ATOMOS_CI_PART",
+    DIVISION,
+    crate::programs::archive::ARCHIVES,
+    crate::programs::archive::WRITTEN,
+    crate::programs::archive::TAKEN,
+];
 
 /// The tests of `part` of `listed`, `target`'s tests, divided by `times`,
 /// a line each; and the division as the run is to write it ([`Divided`]).
@@ -716,13 +817,24 @@ fn append(path: &Path, line: &str) -> Result<(), Error> {
         })
 }
 
-/// `parts times <history> <tier> <crate>/<target>...`: the file [`TIMES`]
-/// answered through `output`, from the histories of the targets named -- the effect stage's,
-/// as `cargo xtask suites effect` lists them -- in the directory `history`,
-/// `acceptance-<crate>-<target>.tsv` as the stage keeps them, in `tier`.
-/// A target with no history yet has no times, nor one whose history is of
-/// an older form, left behind ([`crate::history::Read::left_behind`]).
-fn times(history: &Path, tier: &str, targets: &[String], output: &Output) -> Result<(), Error> {
+/// `parts times <history> <tier> <programs' history> <programs' tier>
+/// <crate>/<target>...`: the whole file [`TIMES`] answered through
+/// `output`, both its halves from one call. The acceptance tests' rows from
+/// the histories of the targets named -- the effect stage's, as `cargo
+/// xtask suites effect` lists them -- in the directory `history`,
+/// `acceptance-<crate>-<target>.tsv` as the stage keeps them, in `tier`;
+/// the test programs' rows from the runner's history in the directory
+/// `programs`, `programs.tsv` ([`measured_programs`]), in `programs_tier`:
+/// each half from the machine and the tier that ran the most of it. A
+/// target with no history yet has no times, nor one whose history is of an
+/// older form, left behind ([`crate::history::Read::left_behind`]); a
+/// machine with no history of programs, no program's.
+fn times(
+    (history, tier): (&Path, &str),
+    (programs_history, programs_tier): (&Path, &str),
+    targets: &[String],
+    output: &Output,
+) -> Result<(), Error> {
     let mut rows = Vec::new();
     for target in targets {
         let Some((krate, name)) = target.split_once('/').filter(|_| is_target(target)) else {
@@ -733,8 +845,48 @@ fn times(history: &Path, tier: &str, targets: &[String], output: &Output) -> Res
                 .kept;
         rows.push((target.clone(), kept));
     }
-    output.answer(&measured(&rows, tier).written().map_err(Error::Unwritable)?);
+    let programs =
+        crate::programs::kept::read(&programs_history.join(PROGRAMS_HISTORY)).map_err(|error| {
+            Error::File {
+                path: error.path,
+                what: error.what,
+                source: error.source,
+            }
+        })?;
+    let mut times = measured(&rows, tier);
+    let programs = measured_programs(&programs, programs_tier);
+    if !programs.is_empty() {
+        times.measured.insert(PROGRAMS.to_owned(), programs);
+    }
+    output.answer(&times.written().map_err(Error::Unwritable)?);
     Ok(())
+}
+
+/// The file the runner of the test steps keeps the programs' times in,
+/// in the directory of a machine's history.
+pub const PROGRAMS_HISTORY: &str = "programs.tsv";
+
+/// The times of each test program in the history `text` of the runner of
+/// the steps (`crate::programs::kept`), by its key: the median of its last
+/// passing runs in `tier`, the median the runner orders the programs by
+/// ([`crate::programs::kept::Measured::median`]), rounded to a tenth of a
+/// second. A program with no passing run in the tier has no time.
+#[must_use]
+pub fn measured_programs(text: &str, tier: &str) -> BTreeMap<String, u64> {
+    crate::programs::kept::measured(text, tier)
+        .into_iter()
+        .filter_map(|(key, runs)| {
+            let median = runs.median()?;
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a time a history keeps is a second count far below u64's, and never \
+                          below nought: a negative one is taken as nought"
+            )]
+            let tenths = (median.max(0.0) * 10.0).round() as u64;
+            Some((key, tenths))
+        })
+        .collect()
 }
 
 /// The times of each target's tests in its history's `rows`: the median
