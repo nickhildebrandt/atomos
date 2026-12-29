@@ -29,7 +29,7 @@ use super::building::{
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
 use super::shares::{every_part_held_within_its_share, its_uki};
-use super::vaulted::{PASSPHRASE, admitted};
+use super::vaulted::{PASSPHRASE, admitted, atomos_stored};
 use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
 
 /// A virtual machine with a pool, which gets OpenZFS, that root logs in to
@@ -167,6 +167,11 @@ fn pooled_built_in(
         std::fs::write(&file, change(&declared)).expect("the project, changed");
     }
     admitted(at.as_os_str());
+    if let Some(given) = form.and_then(|form| form.given) {
+        given(at, &|entry, secret| {
+            atomos_stored((at.as_os_str(), entry), secret);
+        });
+    }
     if let Some(form) = form {
         crate::common::administrator::acknowledging(at, "pooled.atomos.yaml", form.acknowledges);
     }

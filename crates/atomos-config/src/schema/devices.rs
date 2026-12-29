@@ -21,6 +21,9 @@
 //!     devices: [gpio, serial]
 //! ```
 //!
+//! Each word a project's service is granted is a held finding of its own,
+//! `service-granted` (the owner's F2), acknowledged with its reason.
+//!
 //! Two locks hold a grant, and both are needed: the control group's device
 //! policy, closed for every unit of atomos's (`DevicePolicy=closed`), which
 //! admits the word's classes or files and nothing else; and the files'

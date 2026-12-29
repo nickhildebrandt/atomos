@@ -190,6 +190,20 @@ pub enum Root {
     /// through its verity. It runs once to its end in Setup, where nothing
     /// else of the image's does, and opens no socket.
     Install,
+    /// A project's own service whose project granted it root, as a finding
+    /// it acknowledged with its reason (the owner's F2, 2026-12-22 22:23:
+    /// "full root only where narrower rights provably don't do"). The one
+    /// case not argued here but by the project, and the one besides the
+    /// container host's that reaches the network: a process of root's that
+    /// reaches systemd's or D-Bus's socket is an administrator of the
+    /// machine, whatever its capabilities, so this is full root and said
+    /// so -- its capabilities stay those it is granted and the rest of the
+    /// baseline holds, which keeps what it does by mistake narrower than
+    /// what it may do on purpose. It keeps running, the first of a PID
+    /// namespace of its own: told to stop by `SIGTERM` where it handles it,
+    /// and killed by systemd once the stop's time has run out where it
+    /// does not.
+    Granted,
 }
 
 impl Root {
@@ -230,7 +244,8 @@ impl Root {
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::Power
-            | Self::Install => None,
+            | Self::Install
+            | Self::Granted => None,
         }
     }
 
@@ -241,7 +256,8 @@ impl Root {
         match self {
             Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => true,
             // The container host reaches the network by its exception, and
-            // by nothing of its case (Q-550).
+            // by nothing of its case (Q-550); a project's service granted
+            // root by its project's ([`Root::reaches_the_network`]).
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -252,8 +268,19 @@ impl Root {
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::ContainerHost
-            | Self::Install => false,
+            | Self::Install
+            | Self::Granted => false,
         }
+    }
+
+    /// Whether it reaches whatever its program's network and families say,
+    /// as any service does: a project's service granted root, whose project
+    /// acknowledged that it is the machine's administrator so
+    /// ([`Root::Granted`]). Every case atomos argues reaches no network
+    /// but the container host's, by its exception.
+    #[must_use]
+    pub fn reaches_the_network(self) -> bool {
+        self == Self::Granted
     }
 
     /// Whether it hears the kernel's announcements over netlink beside its
@@ -352,6 +379,12 @@ impl Root {
             Self::ContainerHost => {
                 "is k3s, which starts every container of the machine's and is root to make \
                  each one's namespaces, mounts and control groups (Q-550)"
+            }
+            Self::Granted => {
+                "is a service of the project's own that its project granted root, a finding it \
+                 acknowledged with its reason (the owner's F2): full root, as a process of \
+                 root's that reaches systemd's socket administers the machine, with no \
+                 capability beyond those it is granted and the rest of the baseline kept"
             }
         }
     }

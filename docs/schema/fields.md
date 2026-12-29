@@ -173,10 +173,15 @@ row of each.
 | `pools.name` | identity | Refused: the pool's name, which the installer and the settings name it by |
 | `postgres` | removed | none: refused wherever it is written -- PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |
 | `services` | list | none |
+| `services.capabilities` | opening | none: no capability beyond the baseline but the one that binds a port below 1024, which `speaks` derives; each kernel name written, the held finding `service-granted` (the owner's F2) |
 | `services.command` | fact | Refused: the program it runs; nothing else says it |
 | `services.countries` | narrowing | the whole internet: a service is reached from every country the networks it names reach it from |
+| `services.credentials` | list | none: the service is handed no secret |
+| `services.credentials.name` | identity | Refused: the name its program reads the credential under |
+| `services.credentials.secret` | fact | Refused: the vault's entry the credential is, `vault:<entry>` |
 | `services.dashboards` | fact | none: no dashboard of people's beside the one atomos generates; each a JSON file of the project's repository, by its path from the file that names it, read and checked as input from a person (decision 0278 section 7) |
-| `services.devices` | opening | none: a `/dev` of its own, with the pseudo devices alone; each word of the one device vocabulary (Q-193) opens the device files its row names, `tun` refused |
+| `services.devices` | opening | none: a `/dev` of its own, with the pseudo devices alone; each word of the one device vocabulary (Q-193) opens the device files its row names, each the held finding `service-granted` (the owner's F2), low, high for `kvm` and `tun` |
+| `services.families` | opening | none: local sockets, IPv4 and IPv6, its network's; each kernel name written beside them, the held finding `service-granted` |
 | `services.metrics` | feature | none: the workload serves no metrics of its own, and its dashboard shows what the platform reads of it (decision 0278 section 1) |
 | `services.metrics.bearer_token` | fact | none: the endpoint is read without a credential; a vault reference where it asks for one -- the held finding `metrics-bearer-token` |
 | `services.metrics.path` | fact | assumed `/metrics`, the convention of Prometheus's exposition format (D5) |
@@ -188,7 +193,11 @@ row of each.
 | `services.reachable_from` | opening | none |
 | `services.reads` | fact | none |
 | `services.requires` | fact | none: it is started on its own, after nothing of the project's |
+| `services.root` | opening | none: an account of its own; written only as `true`, the held finding `service-as-root`; `false`, which says nothing, is turned away |
 | `services.speaks` | opening | none: the service answers nobody |
+| `services.state` | list | none: the program makes nothing outside its state directory |
+| `services.state.directory` | fact | none; one of `file` and `directory` is written |
+| `services.state.file` | fact | none; one of `file` and `directory` is written |
 | `sleep` | choice | choice-not-written: on a machine that provides nothing; allowed is recommended; refused on one that provides something, which never sleeps |
 | `ssh` | feature | none, and SSH off |
 | `ssh.reachable_from` | opening | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
