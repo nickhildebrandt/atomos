@@ -188,6 +188,7 @@
 //! from `/etc/default/keyboard`; the language is the machine's locale, which
 //! every app reads; the person is a person `users` declares, with a home.
 
+mod fonts;
 mod scans;
 
 use std::num::NonZeroU8;
@@ -219,6 +220,7 @@ use crate::systemd::{
     self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
 };
 use crate::systemfile::{self, SystemFile};
+use fonts::font_order;
 use scans::{scans_laid, scans_step};
 
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
@@ -1703,32 +1705,6 @@ fn environment() -> String {
          XDG_SESSION_TYPE=wayland\n\
          GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
     )
-}
-
-/// The rule [`FONT_ORDER`] holds: `DejaVu Sans` before every other face
-/// for `sans-serif`, `DejaVu Serif` for `serif`. fontconfig's `<prefer>`
-/// puts its families before the generic one, after those an earlier rule
-/// put there, so a rule read before `60-latin.conf` ranks the `DejaVu`
-/// faces before the Noto faces that file names first; `monospace`, whose
-/// first there is `DejaVu Sans Mono` already, is left as it is. XML, its
-/// header the comment every system file starts with, after the
-/// declaration.
-fn font_order() -> SystemFile {
-    let because = "the session's fonts as they were before the PDF engine's Noto faces (desktop)";
-    SystemFile {
-        path: FONT_ORDER.to_owned(),
-        contents: format!(
-            "<?xml version=\"1.0\"?>\n\
-             <!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n\
-             <!-- Written by atomos: {because}.\n     \
-             Changes here are replaced on the next build; change the configuration instead. -->\n\
-             <fontconfig>\n  \
-             <alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>\n  \
-             <alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>\n\
-             </fontconfig>\n"
-        ),
-        because: because.to_owned(),
-    }
 }
 
 /// The apps of `programs`, in the table's order: each a unit the bus starts

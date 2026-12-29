@@ -1,0 +1,363 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `en_CA`:
+# 358 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	%d %b %Y
+360,800	%s/s
+360	16-bit
+360	32-bit
+360	64-bit
+360	8-bit
+360	=
+360,960	ARCHIVE
+360	Absolute Value
+360,890	Access and organize files
+360	Accuracy value
+360	Acres
+360,800,960	Adam Weinberger
+360,890	Adam Weinberger\nAlexander Winston\nTiffany Antopolski
+360	Adam Weinberger\nTiffany Antopolski
+360	Add [+]
+360,960	Add files to the specified archive and quit the program
+360,960	Add files, asking the name of the archive, and quit the program
+360	Additional Functions
+360,960	All archives
+360,960	All files
+360,960	An error occurred while deleting files from the archive.
+360,960	An error occurred while extracting files.
+360,960	An error occurred while testing archive.
+360	Angle
+360,960	Archive Manager
+360,960	Archive type not supported.
+360,890	Are you sure you want to open all files?
+360	Area
+360	Argument not defined for zero
+360	Astronomical Units
+360,800	Available
+360,800	Behaviour
+360	Binary
+360,800	CPU History
+360,800	CPU Time
+360	C_alculate
+360,960	C_reate
+360	Cables
+360	Calculate Result
+360	Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method.
+360	Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term.
+360	Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period.
+360	Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate.
+360	Calculates the resale price of a product, based on the product cost and the wanted gross profit margin.
+360	Calculating
+360	Calculator
+360,890	Cancel
+360	Ceiling
+360	Celsius
+360	Centimetres
+360	Clear Display [Escape]
+360	Compounding Term
+360,890	Content View
+360	Cosine
+360,960	Could not add the files to the archive
+360,960	Could not create the archive
+360,960	Could not create the destination folder: %s.
+360,960	Could not perform the operation
+360,960	Could not rename the file
+360,960	Could not rename the folder
+360,960	Create _Folder
+360,960	Create and modify an archive
+360,960	Create destination folder without asking confirmation
+360	Ctrm
+360	Cubic Metres
+360	Days
+360	Ddb
+360	Decimal
+360,890	Default folder viewer
+360,800	Default graph swap colour
+360,890	Default sort order
+360	Degrees
+360,960	Delete
+360,800	Device
+360,800	Directory
+360,980	Disabled
+360,800	Disk view columns order
+360	Divide [/]
+360	Division by zero is undefined
+360	Double Declining Depreciation
+360	Double-Declining Depreciation
+360	Duration
+360,890	Empty _Trash
+360,890	Emptying Trash
+360,800	Enable/Disable smooth refresh
+360,890	Error while copying.
+360,890	Error while deleting.
+360,890	Error while moving files to trash.
+360,890	Error while moving.
+360	Error: the number of periods must be positive
+360	Euler’s Number
+360	Exponent
+360	Exponent [^ or **]
+360,960	Extract archives to the specified folder and quit the program
+360,960	Extract archives, asking the destination folder, and quit the program
+360,960	Extraction not performed
+360,960	FOLDER
+360	Factorial
+360	Factorial [!]
+360	Factorize [Ctrl+F]
+360	Fathoms
+360	Feet
+360,800	Filename
+360,890,960	Files
+360	Financial Term
+360,800	Flags
+360	Floor
+360,960	Folder
+360,960	Folders
+360	Fractional Component
+360,800	Free
+360	Future Value
+360	Fv
+360,960	Getting the file list
+360	Gpm
+360	Gradians
+360	Grams
+360	Gross Profit Margin
+360	Hectares
+360	Hexadecimal
+360,890	Home
+360	Hours
+360	Hyperbolic Cosine
+360	Hyperbolic Sine
+360	Hyperbolic Tangent
+360,800	ID
+360	Imaginary Component
+360	Inches
+360	Indicates whether any trailing zeroes after the numeric point should be shown in the display value.
+360,800	Inode
+360	Insert Character Code
+360	Integer Component
+360	Inverse [Ctrl+I]
+360	Inverse cosine is undefined for values outside [-1, 1]
+360	Inverse hyperbolic cosine is undefined for values less than one
+360	Inverse hyperbolic tangent is undefined for values outside [-1, 1]
+360	Inverse sine is undefined for values outside [-1, 1]
+360	Kelvin
+360,980	Keyboard
+360,800,890,960,980	Keyboard Shortcuts
+360	Kilograms
+360	Kilometres
+360	Length
+360	Light Years
+360,890	List View
+360,890,960	Location
+360	Logarithm
+360	Logarithm of zero is undefined
+360	Malformed expression
+360,890	Maximum image size for thumbnailing
+360,800	Memory Maps
+360,800	Memory and Swap History
+360	Metres
+360	Micrometres
+360	Microseconds
+360	Miles
+360	Millimetres
+360	Milliseconds
+360	Minutes
+360,890	Mo_ve to Trash
+360	Multiply [*]
+360,890	Name
+360	Nanometres
+360	Natural Logarithm
+360	Nautical Miles
+360	Need an integer to factorize
+360,800	Network History
+360,890	New _Tab
+360,890	New _Window
+360,800	Nice
+360	No redo history
+360	No sane value to store
+360	No undo history
+360	Number format
+360,800	Object
+360	Octal
+360,800	Open Files
+360,890	Open in New _Tab
+360,890	Open in New _Window
+360	Ounces
+360	Overflow. Try a bigger word size
+360	Parsecs
+360	Payment Period
+360	Percentage [%]
+360	Perform arithmetic, scientific or financial calculations
+360	Periodic Interest Rate
+360	Periodic Payment
+360	Pi [Ctrl+P]
+360,960	Please use a different name.
+360	Pmt
+360	Pounds
+360	Present Value
+360,800	Process view columns order
+360,800	Process view sort column
+360,800	Process view sort order
+360,800	Processes
+360	Pv
+360	Radians
+360	Rankine
+360	Rate
+360	Real Component
+360,960	Rename
+360,800	Resident Memory
+360,800	Resources
+360,890	Reverse sort order in new windows
+360	Round
+360,800	Running
+360,960	Save
+360,800	Saves the currently viewed tab
+360,890,980	Search
+360	Seconds
+360,800	Security Context
+360,890	Select _All
+360,800	Shared Memory
+360,890	Show _Hidden Files
+360,800	Show process dependencies in tree form
+360,890	Show the version of the program.
+360,800	Show warning dialogue when killing processes
+360	Sine
+360,890	Size
+360,800	Sleeping
+360	Sln
+360,980	Sound
+360	Square Centimetres
+360	Square Metres
+360	Square Millimetres
+360	Square [Ctrl+2]
+360,800	Started
+360,800	Status
+360,800	Stopped
+360	Straight Line Depreciation
+360	Straight-Line Depreciation
+360	Subtract [-]
+360	Sum of the Years Digits Depreciation
+360	Syd
+360,980	System
+360,800	System Monitor
+360	Tangent
+360	Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)
+360	Temperature
+360	Term
+360,960	Test Result
+360,890	The destination folder is inside the source folder.
+360	The format to display numbers in
+360,890	The item cannot be restored from trash
+360,890	The item could not be renamed.
+360	The number of digits displayed after the numeric point
+360	The power of zero is undefined for a negative exponent
+360,890	This will open %d separate tab.
+360,890	This will open %d separate tabs.
+360,890	This will open %d separate window.
+360,890	This will open %d separate windows.
+360,800	Time in milliseconds between updates of the devices list
+360,800	Time in milliseconds between updates of the graphs
+360,800	Time in milliseconds between updates of the process view
+360	Tonnes
+360,800	Total
+360,890	Trash
+360,800,960	Type
+360,890	Undo
+360,800	Uninterruptible
+360,980	Unknown
+360	Unknown conversion
+360,800	Used
+360,800	User
+360,800	VM End
+360,800	VM Offset
+360,800	VM Size
+360,800	VM Start
+360,960	View All _Files
+360,960	View as a F_older
+360,800	View current processes and monitor system state
+360,800	Virtual Memory
+360,980	Volume
+360,890	Whether the navigation window should be maximized by default.
+360,800	Writable Memory
+360	Yards
+360	Years
+360,890	You cannot copy a folder into itself.
+360,890	You cannot move a folder into itself.
+360,960	You have to specify an archive name.
+360,800	Zombie
+360,960	[read only]
+360,960	_All files
+360,890	_Back
+360,890	_Close
+360,890	_Delete
+360,960	_Extract
+360,960	_Files:
+360,800,890,960	_Help
+360	_Insert
+360,800	_Memory Maps
+360,890	_Open
+360,890	_Redo
+360,890	_Redo Copy
+360,890	_Redo Create Folder
+360,890	_Redo Duplicate
+360,890	_Redo Move
+360,890	_Redo Rename
+360,890	_Redo Trash
+360,960	_Rename
+360,960	_Selected files
+360,960	_Test Integrity
+360,890	_Undo
+360,890	_Undo Copy
+360,890	_Undo Create Folder
+360,890	_Undo Duplicate
+360,890	_Undo Move
+360,890	_Undo Rename
+360,890	_Undo Trash
+360	acre,acres
+360	au
+360	cable,cables,cb
+360	centimetre,centimetres,cm,cms
+360	cm²
+360	day,days
+360	degree,degrees,deg
+360	fathom,fathoms,ftm
+360,800	file
+360	foot,feet,ft
+360	gallon,gallons,gal
+360	gradian,gradians,grad
+360	gram,grams,gramme,grammes,g
+360	hectare,hectares,ha
+360	hour,hours
+360	inch,inches,in
+360	kilogram,kilograms,kilogramme,kilogrammes,kg,kgs
+360	kilometre,kilometres,km,kms
+360	lightyear,lightyears,ly
+360	litre,litres,1re,1res,L
+360,800	local socket
+360	metre,metres,m
+360	micrometre,micrometres,um
+360	microsecond,microseconds,us,μs
+360	mile,miles,mi
+360	millilitre,millilitres,milli1re,milli1res,mL,cm³
+360	millimetre,millimetres,mm
+360	millisecond,milliseconds,ms
+360	minute,minutes
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanometre,nanometres,nm
+360	nmi
+360	ounce,ounces,oz
+360	parsec,parsecs,pc
+360	pint,pints,pt
+360,800	pipe
+360	quart,quarts,qt
+360	radian,radians,rad
+360	second,seconds,s
+360	tonne,tonnes
+360,800	unknown type
+360	x
+360	yard,yards,yd
+360	year,years
