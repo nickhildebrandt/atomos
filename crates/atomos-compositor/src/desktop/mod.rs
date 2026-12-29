@@ -61,6 +61,7 @@ mod chrome;
 mod copies;
 mod expose;
 mod focus;
+mod globals;
 pub mod handover;
 mod input_method;
 mod liveness;
@@ -101,41 +102,31 @@ use atomos_journal::message::compositor::{
 use atomos_journal::{Priority, Said};
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
-use atomos_wayland::alpha_modifier::{self, AlphaModifierState};
+use atomos_wayland::alpha_modifier;
 use atomos_wayland::clients::connections::Holder;
-use atomos_wayland::clipboard_history::ClipboardHistoryState;
-use atomos_wayland::commit_timing::CommitTimingState;
 use atomos_wayland::compositor::{
-    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
+    Attached, BufferAssignment, CompositorHandler, Damage, Operation, Role,
     SurfaceState, buffer_size, layers, role, surface_tree, with_state,
 };
-use atomos_wayland::data_control::DataControlState;
-use atomos_wayland::data_device::DataDeviceState;
-use atomos_wayland::fifo::FifoState;
-use atomos_wayland::fractional_scale::{self, FractionalScaleState};
+use atomos_wayland::fractional_scale;
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
 use atomos_wayland::motion::{MotionHandler, MotionState};
 use atomos_wayland::output::Output;
-use atomos_wayland::presentation::PresentationState;
-use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{
-    CursorImage, KeymapFile, Modifiers, PointerGesturesState, Repeat, SeatHandler, SeatState,
+    CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
 use atomos_wayland::session_management::SessionManagementState;
 use atomos_wayland::shell::ShellState;
-use atomos_wayland::shm::{self, ShmState};
-use atomos_wayland::single_pixel_buffer::{SinglePixel, SinglePixelBufferState};
-use atomos_wayland::tearing_control::TearingControlState;
+use atomos_wayland::shm;
+use atomos_wayland::single_pixel_buffer::SinglePixel;
 use atomos_wayland::text_input::TextInputState;
-use atomos_wayland::toplevel_tag::ToplevelTagState;
-use atomos_wayland::viewporter::{self, ViewporterState};
-use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
+use atomos_wayland::viewporter;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
@@ -702,20 +693,6 @@ pub enum Drawn<'a> {
 }
 
 impl Desktop {
-    /// The globals every client sees, made on `display`: surfaces, shared
-    /// memory, the clipboard and drag and drop -- the clipboard offered to
-    /// the client with the keyboard's focus alone (`transfer`, D-10) --, and
-    /// a surface's crop and scale, its preferred fractional scale and the
-    /// times frames are shown at, which GTK 4 uses where they are served.
-    fn public_globals(display: &DisplayHandle) {
-        let _compositor = CompositorState::new::<Self>(display).compositor_global();
-        let _shm = ShmState::new::<Self>(display).global();
-        let _data_device = DataDeviceState::new::<Self>(display).global();
-        let _viewporter = ViewporterState::new::<Self>(display).global();
-        let _fractional_scale = FractionalScaleState::new::<Self>(display).global();
-        let _presentation = PresentationState::new::<Self>(display).global();
-    }
-
     /// The globals made on `display`, `outputs` shown to clients, the
     /// primary first, and a seat whose keyboard has `keymap`, its keys
     /// composed by `composer` and those an input method types back
@@ -827,79 +804,6 @@ impl Desktop {
         };
         Self::globals_made_last(display, &desktop.seat);
         desktop
-    }
-
-    /// The globals made after every other one, in this order, each after
-    /// those before it, so that every global made before them is announced
-    /// at the place it had; `seat` is the seat whose pointer the gestures
-    /// are of.
-    fn globals_made_last(display: &DisplayHandle, seat: &SeatState) {
-        // The primary selection: public, offered as the clipboard is
-        // (`transfer`, D-10). Made after the globals above, so that each of
-        // them is announced at the place it had.
-        let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
-        // Data-control, seen by the clipboard history's role alone
-        // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
-        // after the primary selection for the same reason.
-        let _data_control = DataControlState::new::<Self>(display).global();
-        // The clipboard history's own, seen by its role alone
-        // (`Privilege::ClipboardHistory`): its copy kept after its program
-        // closed (D-20261224-1413-13); made after data-control for the same
-        // reason.
-        let _clipboard_history = ClipboardHistoryState::new::<Self>(display).global();
-        // A touchpad's swipe, pinch and hold: public, as the pointer is,
-        // told to the client under it alone. Made after every global before
-        // it, so that each is announced at the place it had.
-        let _pointer_gestures = PointerGesturesState::new::<Self>(display, seat).global();
-        // The pacing of a client's frames, which Vulkan's swapchains and
-        // games ask for: public, made after every global before them
-        // (`pacing`).
-        let _fifo = FifoState::new::<Self>(display).global();
-        let _commit_timing = CommitTimingState::new::<Self>(display).global();
-        let _tearing_control = TearingControlState::new::<Self>(display).global();
-        // Which of its application's windows a window is, and a client's
-        // session of windows: public, by which each window is given back
-        // its layout (`restore`, decision 0361). After every global
-        // before them, which keep their places.
-        let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
-        let _sessions = SessionManagementState::global::<Self>(display);
-    }
-
-    /// The globals of typing beside `seat`, made on `display` in this
-    /// order, and the input method's state: keys resolved and composed
-    /// once, for every client that reads them so (`atomos_keys_v1`) --
-    /// public, as a client learns of its own keys alone --; and the input
-    /// method's globals, seen by the client served in the input method's
-    /// role alone (`access::ROLES`, desktop-quality SE-16, SE-17).
-    fn typing_globals(
-        display: &DisplayHandle,
-        seat: &SeatState,
-        serials: &Arc<SerialCounter>,
-    ) -> InputMethodState {
-        let _keys = seat.serve_keys::<Self>(display);
-        let input_method = InputMethodState::new::<Self>(
-            display,
-            seat.keymap(),
-            seat.repeat(),
-            Arc::clone(serials),
-            Box::new(|client| access::permits(client, Privilege::InputMethod)),
-        );
-        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
-            display,
-            seat.keymap(),
-            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
-        );
-        input_method
-    }
-
-    /// A layer of one colour, the factor a surface is drawn at, and the
-    /// desktop's motions run on an app's layers while it sleeps: public
-    /// globals the atomos user interface library uses (decision 0393), made
-    /// on `display` in this order, and the motions' state.
-    fn library_globals(display: &DisplayHandle) -> MotionState {
-        let _single_pixel_buffer = SinglePixelBufferState::new::<Self>(display).global();
-        let _alpha_modifier = AlphaModifierState::new::<Self>(display).global();
-        MotionState::new::<Self>(display)
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
