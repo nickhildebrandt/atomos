@@ -67,21 +67,24 @@ const KEPT_CATALOGUES: [&str; 5] = [
 ];
 
 /// How the Edinburgh cases end, by the suite's type: read, refused by
-/// design, refused for another reason.
+/// design, refused for another reason. The four valid cases refused are
+/// the fourth edition's names with a colon where Namespaces in XML allows
+/// none (errata-4e's ibm04v01, ibm05v01 to ibm05v03): XML 1.0 reads them,
+/// a reader of namespaces refuses them.
 const KEPT_ENDINGS: [(&str, Ending); 4] = [
     (
         "error",
         Ending {
-            read: 1,
-            designed: 5,
+            read: 4,
+            designed: 2,
             refused: 0,
         },
     ),
     (
         "invalid",
         Ending {
-            read: 25,
-            designed: 23,
+            read: 38,
+            designed: 10,
             refused: 0,
         },
     ),
@@ -89,16 +92,16 @@ const KEPT_ENDINGS: [(&str, Ending); 4] = [
         "not-wf",
         Ending {
             read: 0,
-            designed: 26,
-            refused: 62,
+            designed: 14,
+            refused: 74,
         },
     ),
     (
         "valid",
         Ending {
-            read: 0,
-            designed: 332,
-            refused: 0,
+            read: 21,
+            designed: 307,
+            refused: 4,
         },
     ),
 ];
@@ -150,6 +153,11 @@ const ROOMY: Bounds = Bounds {
 /// well-formed cases it refuses for another reason than a document type's,
 /// and in the invalid ones it reads. The two invalid cases refused for
 /// another reason are no namespace's, and break Namespaces in XML.
+///
+/// These counts were measured before the reader read an internal subset
+/// of element types and attribute lists and applied its attribute types:
+/// they no longer say how the release ends, and are to be measured anew
+/// once the release may be downloaded (roadmap M3.331).
 const RELEASE_ENDINGS: [(&str, Ending); 4] = [
     (
         "error",

@@ -72,7 +72,6 @@ atomos-kiosk-options	until: 2027-03-24	row: M0.397	its root documentation shows 
 atomos-ledger	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-login-client	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-mdns	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
-atomos-metadata	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-metrics	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-microphones	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-modulekit	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet

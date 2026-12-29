@@ -9,7 +9,7 @@
 use atomos_image_viewer_model::edit::Edit;
 use atomos_image_viewer_model::picture::{Picture, Rectangle};
 use atomos_image_viewer_model::pipeline::{Source, render};
-use atomos_metadata::Record;
+use atomos_metadata::allowed::Record;
 use atomos_syscall_process::random::Seeded;
 
 /// Where the face's red pupils are, as fractions of the width and height,

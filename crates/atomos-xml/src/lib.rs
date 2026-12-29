@@ -21,6 +21,16 @@
 //! caller's namespace, never a copy of the URI: a document of many
 //! elements in a long namespace costs its reader no more than its bytes.
 //!
+//! A format that keeps every namespace a document uses, those it does not
+//! know among them -- XMP, whose packets carry any schema anyone wrote --
+//! reads a document with its namespaces open ([`read_open`]): each name
+//! is resolved into a [`Namespace`], an index into the document's own
+//! table of namespaces ([`Opened`]), which holds each distinct URI once
+//! with the first prefix the document bound to it. Every entry comes from
+//! a declaration of the document's, at most [`LONGEST_NAMESPACE`] bytes
+//! and written in its bytes, or is XML's own namespace, which needs none:
+//! so the table, too, costs no more than the document's bytes.
+//!
 //! A document type declaration is refused: it is how a document declares
 //! entities of its own, an entity that expands into others the oldest way
 //! to make a small document large (the "billion laughs"). A format whose
@@ -122,7 +132,7 @@ use atomos_text_location::Location;
 
 pub use characters::{escaped, holds};
 pub use error::{Construct, Error, Invalid, Malformed};
-pub use read::{read, read_declared};
+pub use read::{read, read_declared, read_open};
 
 /// The longest a namespace's name, its URI, may be: 256 bytes. The
 /// longest any format atomos reads uses is under a hundred; bounding it
@@ -154,6 +164,78 @@ pub trait Spaces: Copy + Eq + Debug {
     /// The namespace whose URI is `namespace`; `None` for a name in no
     /// namespace.
     fn named(namespace: Option<&[u8]>) -> Self;
+}
+
+/// A namespace of a document read with its namespaces open
+/// ([`read_open`]): an index into the document's table, or none, for a
+/// name in no namespace. Its URI and its prefix are the document's
+/// ([`Opened::uri`], [`Opened::prefix`]); two names are in one namespace
+/// exactly when their URIs are one, whatever prefixes they were written
+/// with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Namespace(Option<usize>);
+
+/// A document read with its namespaces open: its root element, each name
+/// in it resolved into a [`Namespace`], and the table of the namespaces
+/// it uses and declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// The root element.
+    root: Element<Namespace>,
+    /// The namespaces, by their index: each distinct URI once.
+    namespaces: Vec<Declared>,
+}
+
+/// A namespace of a document's table: its URI and the first prefix the
+/// document bound to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Declared {
+    /// Its URI.
+    uri: String,
+    /// The first prefix bound to it; none where only a default
+    /// declaration (`xmlns="..."`) named it.
+    prefix: Option<String>,
+}
+
+impl Opened {
+    /// The root element.
+    #[must_use]
+    pub fn root(&self) -> &Element<Namespace> {
+        &self.root
+    }
+
+    /// The URI of `namespace`; none for no namespace.
+    #[must_use]
+    pub fn uri(&self, namespace: Namespace) -> Option<&str> {
+        self.declared(namespace)
+            .map(|declared| declared.uri.as_str())
+    }
+
+    /// The first prefix the document bound to the URI of `namespace`,
+    /// which a writer may write it with again: `xml` for XML's own; none
+    /// for no namespace, and for one only a default declaration
+    /// (`xmlns="..."`) named.
+    #[must_use]
+    pub fn prefix(&self, namespace: Namespace) -> Option<&str> {
+        self.declared(namespace)
+            .and_then(|declared| declared.prefix.as_deref())
+    }
+
+    /// The namespace whose URI is `uri`, where the document uses or
+    /// declares it; looked for through the table, one comparison per
+    /// namespace, so a reader looks up the few it means once.
+    #[must_use]
+    pub fn namespace(&self, uri: &str) -> Option<Namespace> {
+        self.namespaces
+            .iter()
+            .position(|declared| declared.uri == uri)
+            .map(|index| Namespace(Some(index)))
+    }
+
+    /// The entry of `namespace` in the table.
+    fn declared(&self, namespace: Namespace) -> Option<&Declared> {
+        namespace.0.and_then(|index| self.namespaces.get(index))
+    }
 }
 
 /// An element: its namespace and local name, its place, its attributes,
@@ -197,12 +279,6 @@ pub struct Attribute<S> {
 }
 
 impl<S: Spaces> Element<S> {
-    /// Whether it is named `name` in `space`.
-    #[must_use]
-    pub fn is(&self, space: S, name: &str) -> bool {
-        self.space == space && self.name == name
-    }
-
     /// The value of its attribute `name` in no namespace.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&str> {
@@ -211,6 +287,16 @@ impl<S: Spaces> Element<S> {
             .iter()
             .find(|attribute| attribute.space == none && attribute.name == name)
             .map(|attribute| attribute.value.as_str())
+    }
+}
+
+/// What tells names apart alone: a caller's set ([`Spaces`]) or a
+/// document's own table ([`Namespace`]).
+impl<S: Copy + Eq> Element<S> {
+    /// Whether it is named `name` in `space`.
+    #[must_use]
+    pub fn is(&self, space: S, name: &str) -> bool {
+        self.space == space && self.name == name
     }
 
     /// Its children named `name` in `space`, in order.

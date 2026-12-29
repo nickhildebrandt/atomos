@@ -15,9 +15,9 @@
 //! trace of its reference work. Then, for each request ([`serve`]):
 //!
 //! 1. the picture's format is told by its first bytes, and its metadata
-//!    read by the one metadata reader (decision 0233) -- a record of what
-//!    its allow-list keeps, the orientation among it -- on a thread beside
-//!    the decode;
+//!    read by the one metadata engine (decisions 0233 and 0315) -- the
+//!    orientation it is shown in, and whether a JPEG holds further
+//!    pictures -- on a thread beside the decode;
 //! 2. it is decoded ([`decode`]): a JPEG at the smallest scale of its
 //!    inverse DCT that holds the frame either way round, any other picture
 //!    whole;
@@ -31,8 +31,9 @@
 //!    which the resize averages light, and resized after;
 //! 5. the pixels are written into the memory file the request brought,
 //!    which the program made and seals once the frame's header has come
-//!    ([`memory`]), and the record, written as a fresh EXIF block by the
-//!    reader's own writer, and the frame's header are sent. The helper
+//!    ([`memory`]), and the orientation, in the protocol's metadata block
+//!    (`atomos_picture::protocol::metadata`), and the frame's header are
+//!    sent. The helper
 //!    hands over no descriptor: a descriptor's send depends on how many the
 //!    person's other processes have in flight (`atomos_picture::protocol`).
 //!
@@ -53,7 +54,8 @@ use std::os::unix::net::UnixDatagram;
 
 use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::{AllowList, Restriction};
-use atomos_metadata::{Location, Record};
+use atomos_metadata::container::{Format as Container, Part};
+use atomos_metadata::{Orientation, Record};
 use atomos_picture::protocol::{
     self, Format, Header, MAXIMUM_IMAGE_BYTES, MOST_PIXELS, MemoryFormat, REQUEST_LENGTH, Refusal,
     Request, Size,
@@ -158,8 +160,7 @@ pub fn work(given: &mut Result<Given, io::Error>) {
 /// The helper's work: the picture read from `image`, then each request
 /// read from `channel` with the memory beside it and answered, for as long
 /// as requests come. A channel that fails ends the work: what it answered
-/// is returned -- as is a record the metadata writer refuses, which a
-/// record the reader read never is.
+/// is returned.
 pub fn serve(image: &mut impl Read, channel: &UnixDatagram) -> io::Error {
     let picture = read_picture(image);
     let mut request = [0; REQUEST_LENGTH + 1];
@@ -206,11 +207,12 @@ fn read_picture(image: &mut impl Read) -> Result<Vec<u8>, Refusal> {
     Ok(bytes)
 }
 
-/// A frame made: the picture's record, the frame's header and its pixels.
+/// A frame made: the orientation the picture is shown in, the frame's
+/// header and its pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
-    /// The picture's metadata, as the one reader read it.
-    pub record: Record,
+    /// The orientation the picture is shown in ([`Shown::orientation`]).
+    pub orientation: Orientation,
     /// The frame's header.
     pub header: Header,
     /// The frame's pixels, `header.length()` bytes.
@@ -218,19 +220,46 @@ pub struct Answer {
 }
 
 impl Answer {
-    /// The record as the metadata message carries it: a fresh EXIF block
-    /// of every entry kept, the orientation the file asks for, written by
-    /// the reader's own writer; empty for a record with neither.
-    ///
-    /// # Errors
-    ///
-    /// The writer's, which a record the reader read never meets.
-    pub fn metadata(&self) -> Result<Vec<u8>, atomos_metadata::Error> {
-        if self.record.entries.is_empty() && self.record.orientation.is_none() {
-            return Ok(Vec::new());
-        }
-        let orientation = self.record.orientation.unwrap_or(1);
-        self.record.exif(Location::Kept, orientation)
+    /// The orientation as the metadata message carries it, the protocol's
+    /// block of it (`protocol::metadata`).
+    #[must_use]
+    pub fn metadata(&self) -> Vec<u8> {
+        protocol::metadata(self.orientation)
+    }
+}
+
+/// What a picture's metadata says of how it is shown, as the one metadata
+/// engine reads it (`atomos_metadata`, decisions 0233 and 0315).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Shown {
+    /// The orientation the file asks for: EXIF's, else XMP's, upright where
+    /// it names none (`Record::orientation`).
+    pub orientation: Orientation,
+    /// Whether a JPEG holds pictures beside the one decoded: a
+    /// Multi-Picture Format index (CIPA DC-007), or data after its end --
+    /// an HDR gain map, a Motion Photo's video.
+    pub further_pictures: bool,
+}
+
+impl Shown {
+    /// What the metadata of `bytes` says; upright and alone where the
+    /// engine does not read the file's container, for the pixels decide
+    /// whether it is a picture at all and a broken file is shown as
+    /// stored. A metadata block that does not read names nothing
+    /// (`Record::unreadable`): a photo whose EXIF is broken is turned by
+    /// its XMP, or not at all.
+    #[must_use]
+    pub fn read(bytes: &[u8]) -> Self {
+        Record::read(bytes).map_or_else(
+            |_| Self::default(),
+            |record| Self {
+                orientation: record.orientation(),
+                further_pictures: record.format() == Container::Jpeg
+                    && [Part::MultiPicture, Part::Trailer]
+                        .into_iter()
+                        .any(|part| record.layout().all(part).next().is_some()),
+            },
+        )
     }
 }
 
@@ -251,13 +280,13 @@ pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
     // the orientation. A file whose metadata does not read is a picture
     // without metadata: the pixels decide whether it is one. A panic of
     // the reader's is the scope's, as it would be inline.
-    let mut record = Record::default();
+    let mut shown = Shown::default();
     let decoded = std::thread::scope(|scope| {
-        scope.spawn(|| record = atomos_metadata::shown(bytes));
+        scope.spawn(|| shown = Shown::read(bytes));
         decode::decode(format, bytes, within)
     })?;
     let turned = |(width, height): (u32, u32)| {
-        if record.file_orientation().transposes() {
+        if shown.orientation.transposes() {
             (height, width)
         } else {
             (width, height)
@@ -295,9 +324,9 @@ pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
             stride,
             memory: raster.memory,
             space,
-            more_images: record.more_images,
+            more_images: shown.further_pictures || decoded.animated,
         },
-        record,
+        orientation: shown.orientation,
         pixels: raster.pixels,
     })
 }
