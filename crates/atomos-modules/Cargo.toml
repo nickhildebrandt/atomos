@@ -113,6 +113,10 @@ atomos-archive-decoder = { workspace = true }
 # step lays from (roadmap M24.15); and a laid environment's tars read back
 # by its tests.
 atomos-archive-read = { workspace = true }
+# The switch an app's unit starts it with, declared once by the one reader
+# of command lines beside the help and the version, which every app's tree
+# takes (decision 0239).
+atomos-arguments = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which the snapshots' program names them by (Q-454).
 atomos-backup-moment = { workspace = true }
