@@ -11,10 +11,11 @@
 //! from their origins; stage 3, where the driver says the release tier
 //! (`ATOMOS_CI_TIER=release`), reads every file
 //! ([`Manifest::parse_gate`]). The gate fetches nothing: the stage's
-//! preparation lays those files into the lab's store before any test
-//! starts -- the driver's job `cargo xtask pdf-corpus lay`, which
-//! `ci/legacy.sh` runs and which runs `cargo xtask pdf-lab lay` within a
-//! deadline of its own -- and names it in `ATOMOS_PDF_CORPUS`; the gate
+//! preparation lays those files into the one store of the pinned corpora
+//! (`atomos_corpora`, decision 0442) before any test starts -- the
+//! driver, for every crate whose tests take that crate
+//! (`atomos_ci::corpora`), runs `cargo xtask corpora lay` within a
+//! deadline of its own -- and names it in `ATOMOS_CORPORA`; the gate
 //! reads them offline, its step in a network of its own, by the lab's one
 //! reading of the laid store, which the interpretation gate
 //! (`atomos-pdf-interpret`'s `tests/corpus.rs`) reads it by too
@@ -26,7 +27,7 @@
 //! (its `tests/gate.rs`). By hand, the whole of it in one line:
 //!
 //! ```text
-//! ATOMOS_PDF_CORPUS=$(cargo xtask pdf-lab lay) cargo test -p atomos-pdf-syntax --features network --test corpus
+//! ATOMOS_CORPORA=$(cargo xtask corpora lay) cargo test -p atomos-pdf-syntax --features network --test corpus
 //! ```
 //!
 //! A panic and an overrun are caught file by file and named; an abort (a
@@ -48,9 +49,9 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_corpora::laid::Laid;
 use atomos_pdf_lab::gate::{Reading, Sorted, read_laid};
 use atomos_pdf_lab::manifest::{Manifest, Reach, TIER};
-use atomos_pdf_lab::store::{self, Laid};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
@@ -187,8 +188,8 @@ impl Gated {
 #[test]
 fn every_corpus_file_chosen_reads_whole_with_no_panic_and_in_time() {
     let manifest = Manifest::pinned().expect("the pinned manifest reads");
-    let laid = Laid::named(std::env::var_os(store::VARIABLE))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let laid =
+        Laid::from_environment().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut gated = Gated::default();
     let sorted = read_laid(
         &manifest,

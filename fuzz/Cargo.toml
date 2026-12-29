@@ -1081,6 +1081,9 @@ atomos-resample = { path = "../crates/atomos-resample" }
 # The PDF engine's reference lab (decision 0254 section 8): the corpus's
 # manifest, read and written again by its survey (`read_pdf_lab_manifest`).
 atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
+# The table of public test collections (decision 0442), and the releases
+# a page or a repository's tags list by its rows (`read_suites`).
+atomos-suites = { path = "../crates/atomos-suites" }
 
 # The one PDF writer (decision 0254 section 6): an overlay of operations
 # saved by an incremental update and read back (`apply_pdf_overlay`).
@@ -3362,6 +3365,10 @@ path = "targets/decode_pdf_filter.rs"
 [[bin]]
 name = "read_pdf_lab_manifest"
 path = "targets/read_pdf_lab_manifest.rs"
+
+[[bin]]
+name = "read_suites"
+path = "targets/read_suites.rs"
 
 [[bin]]
 name = "read_postscript_tokens"
