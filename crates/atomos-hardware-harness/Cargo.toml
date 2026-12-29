@@ -52,6 +52,10 @@ atomos-cryptography = { workspace = true }
 # network, as the configuration's expectations ask it (decision 0150's
 # synchronous client).
 atomos-dbus = { workspace = true }
+# The machine's desktop entries read by the one reader of their files
+# (decision 0342): each app's name in the machine's language, which the
+# claims that open apps type into the overview's search.
+atomos-desktop-entry = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The kernel's frame trace recorded and input to latch judged from it
@@ -76,6 +80,10 @@ atomos-image = { workspace = true }
 # that it took a device known by its catalogue's message and fields.
 atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
+# The desktop's one order of names (decision 0205), which the shell's dock
+# orders every app by (D-20261224-1450-2): the claims that open apps find
+# each app's dock item where the shell puts it.
+atomos-matching = { workspace = true }
 # The desktop's one duration (decision 0257), which atomos's compositor
 # gives the overview's passage and the switcher's fade: the animation
 # claims judge atomos by it, never by a copy.

@@ -126,6 +126,7 @@ use crate::injection::{self, Blanks, Hardware, Placing, Timing, Typing, Watching
 use crate::input::Uinput;
 use crate::journal_reader::{BATCH, BATCHES};
 use crate::machine::Machine;
+use crate::overview::{STROKE, pressed, searched, tapped};
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
@@ -161,16 +162,6 @@ pub const RUNS: u32 = 10;
 /// `RESIZE_HANDLE_SIZE`), well clear of the edge itself.
 pub const BORDER: i32 = 4;
 
-/// How long the overview is given to open and take the keyboard: its
-/// windows' passage (250 ms, `ANIMATION_TIME`) and as long again.
-pub const OVERVIEW: Duration = Duration::from_millis(500);
-
-/// How long the search is given to answer after the name's last key: the
-/// shell's deadline for its providers, a second, Files' own walk bounded
-/// below it (400 ms, its provider's `BUDGET`), and half a second for the
-/// shell's pause before it asks and its drawing of the answer.
-pub const SEARCHED: Duration = Duration::from_millis(1_500);
-
 /// How long a window of Files is given to list the folder once Return
 /// opened it.
 pub const OPENING: Duration = Duration::from_secs(10);
@@ -182,10 +173,6 @@ pub const OPERATOR: Duration = Duration::from_secs(300);
 /// How long a listing is given to be shown once it was read: the app makes
 /// its 10,000 items into its view on its own loop after the read.
 pub const SHOWN: Duration = Duration::from_secs(1);
-
-/// How long a key is held, and the pause after it is let go: the app takes
-/// each before the next, so that no client's queue is filled.
-pub const STROKE: Duration = Duration::from_millis(2);
 
 /// How long a window is given to settle once it was tiled, let go or
 /// closed: the compositor's configure, the client's answer, a frame.
@@ -212,9 +199,6 @@ pub const REST: Duration = Duration::from_secs(1);
 /// The least monotonic time between now and the first step: the clock is
 /// read, the trigger marked and the first step sent in it.
 pub const LEAD_NS: i64 = 2_000_000;
-
-/// A key pressed, or let go.
-type Stroke = (u16, bool);
 
 /// The resize asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -886,25 +870,6 @@ fn in_front(front: &mut impl FnMut() -> Front) -> Result<(), Fault> {
     }
 }
 
-/// The keys `held` held while `key` is pressed and let go, then let go in
-/// the other order.
-fn tapped(held: &[u16], key: u16) -> Vec<Stroke> {
-    let mut strokes: Vec<Stroke> = held.iter().map(|&code| (code, true)).collect();
-    strokes.extend([(key, true), (key, false)]);
-    strokes.extend(held.iter().rev().map(|&code| (code, false)));
-    strokes
-}
-
-/// `strokes` pressed in order, a [`STROKE`] after each, up to the first
-/// refused.
-fn pressed(drive: &mut impl Typing, strokes: &[Stroke]) -> Result<(), injection::Error> {
-    for &(code, down) in strokes {
-        drive.press(code, down)?;
-        drive.pause(STROKE);
-    }
-    Ok(())
-}
-
 /// The folder opened, the window placed, the scene set, and the runs
 /// driven: each one's trace. `opened` says whether the folder was heard
 /// listed, a window of it in front.
@@ -913,7 +878,7 @@ fn pressed(drive: &mut impl Typing, strokes: &[Stroke]) -> Result<(), injection:
 /// search provider walks the home folder for each query the overview's
 /// search asks while the name is typed, and lists the folder in its walk;
 /// each walk ends within its budget (`BUDGET`, 400 ms), under the shell's
-/// deadline of a second, so the folder is watched once [`SEARCHED`] has
+/// deadline of a second, so the folder is watched once [`SEARCHED`](crate::overview::SEARCHED) has
 /// passed after the last key, just before Return: the listing heard after
 /// it is the window's. The activation itself only looks at the folder, as
 /// a file, and lists nothing.
@@ -926,14 +891,7 @@ fn driven(
 ) -> Result<Vec<String>, Fault> {
     in_front(front)?;
     if resize == Resize::Files {
-        pressed(drive, &tapped(&[], KEY_LEFT_META))?;
-        drive.pause(OVERVIEW);
-        let typed: Vec<Stroke> = FOLDER_KEYS
-            .iter()
-            .flat_map(|&code| [(code, true), (code, false)])
-            .collect();
-        pressed(drive, &typed)?;
-        drive.pause(SEARCHED);
+        searched(drive, &FOLDER_KEYS)?;
         drive.watch(scene.folder)?;
         pressed(drive, &tapped(&[], KEY_ENTER))?;
     } else {
@@ -1417,7 +1375,7 @@ pub fn removed(machine: &Machine, person: &Person) -> Result<(), Fault> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -2573,7 +2531,7 @@ mod tests {
     /// A machine whose compositor runs as process `pid` of the person ada,
     /// at home in `/home/ada`, its journal the file `written` journald
     /// wrote, which says `message`: the process and boot are that entry's.
-    fn journalled(written: &[u8], message: &str) -> (tempfile::TempDir, Machine) {
+    pub(crate) fn journalled(written: &[u8], message: &str) -> (tempfile::TempDir, Machine) {
         let mut file = File::open(written).expect("a journal file");
         let (pid, boot) = (0..file.entries())
             .map(|index| file.entry(index).expect("an entry"))
