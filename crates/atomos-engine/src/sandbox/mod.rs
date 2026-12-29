@@ -115,6 +115,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use atomos_error::said;
+use atomos_modulekit::effects::Places;
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
 use atomos_syscall_process::locked::Locked;
@@ -899,14 +900,26 @@ impl Sandbox {
         &self,
         image: &mut Rootfs,
         command: &[String],
+        given: (&BTreeMap<String, String>, Room),
+    ) -> Result<Vec<u8>, Error> {
+        self.answered(image, (command, &Places::Everything), given)
+    }
+
+    /// [`Self::ask`], its program let write what `writes` holds alone
+    /// ([`atomos_modulekit::sandbox::Grant::writes`]).
+    fn answered(
+        &self,
+        image: &mut Rootfs,
+        (command, writes): (&[String], &Places),
         (environment, room): (&BTreeMap<String, String>, Room),
     ) -> Result<Vec<u8>, Error> {
         let answer = self.work.join(ANSWER);
         let _ = std::fs::remove_file(&answer);
+        let writable = [atomos_modulekit::sandbox::writable(writes, image)];
         let ran = self.ran(
             Shape::Asked,
             image,
-            &[command.to_vec()],
+            (&[command.to_vec()], &writable),
             (environment, room),
             Times::Laid,
         );
@@ -944,7 +957,7 @@ impl Sandbox {
         &self,
         shape: Shape,
         order: Option<&realise::Ordered>,
-        commands: &[Vec<String>],
+        programs: (&[Vec<String>], &[Vec<String>]),
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
         let at = |source| Error::Io {
@@ -952,8 +965,7 @@ impl Sandbox {
             source,
         };
         let _ = std::fs::create_dir_all(&self.work);
-        let _ = std::fs::remove_file(self.work.join(STATUS));
-        let _ = std::fs::remove_file(self.work.join(LEFT));
+        action::cleared(&self.work);
         // Where the inside says it has a namespace: open before it starts, so
         // that its saying so never waits for a reader.
         let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
@@ -1027,7 +1039,7 @@ impl Sandbox {
         let (told, spoken) = told_to_go_on(
             told_here,
             matches!(mapped, Ok(Mapping::Mapped)),
-            encoded(shape, commands, order).expose_secret(),
+            encoded(shape, programs, order).expose_secret(),
         );
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
@@ -1055,11 +1067,10 @@ impl Sandbox {
         // step failed in the status it writes.
         let program = match order {
             Some(_) => "the plan".to_owned(),
-            None => commands
-                .first()
-                .and_then(|command| command.first())
-                .cloned()
-                .unwrap_or_default(),
+            None => action::named_by(
+                &self.work,
+                programs.0.first().and_then(|command| command.first()),
+            ),
         };
         let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
         Err(why_it_failed(&inner, program, status, &heard))
@@ -1118,6 +1129,7 @@ impl Sandbox {
     /// kernel's account of their work, on a tmpfs held to `room` (Q-308) --
     /// and the image [undergoes](Rootfs::undergo) it. A run that fails
     /// changes nothing, and says what its programs held of their room.
+    /// Each program may write the whole tree.
     ///
     /// # Errors
     ///
@@ -1133,10 +1145,12 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
     ) -> Result<(), Error> {
+        let writable =
+            vec![atomos_modulekit::sandbox::writable(&Places::Everything, image); commands.len()];
         self.ran(
             Shape::Packages,
             image,
-            commands,
+            (commands, &writable),
             (environment, bound),
             Times::Laid,
         )
@@ -1152,7 +1166,7 @@ impl Sandbox {
         &self,
         shape: Shape,
         image: &mut Rootfs,
-        commands: &[Vec<String>],
+        programs: (&[Vec<String>], &[Vec<String>]),
         (environment, bound): (&BTreeMap<String, String>, Room),
         times: Times,
     ) -> Result<(), Error> {
@@ -1226,7 +1240,7 @@ impl Sandbox {
         .map_err(at)?;
         std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
         let (gone, left) =
-            self.through_the_pipe((shape, &at), None, commands, (environment, Some(bound)))?;
+            self.through_the_pipe((shape, &at), None, programs, (environment, Some(bound)))?;
         // The tree on disk is the image as it was before the programs ran:
         // what they changed is on the run's tmpfs, which is gone with it,
         // and reaches the tree on disk as what modules change does, staged
@@ -1328,7 +1342,7 @@ impl Sandbox {
                 self.through_the_pipe(
                     (Shape::Recipe, &in_work),
                     None,
-                    commands,
+                    (commands, &[]),
                     (environment, Some(bound)),
                 )
             });
@@ -1359,7 +1373,7 @@ impl Sandbox {
         &self,
         (shape, at): (Shape, &dyn Fn(std::io::Error) -> Error),
         order: Option<&realise::Ordered>,
-        commands: &[Vec<String>],
+        programs: (&[Vec<String>], &[Vec<String>]),
         (environment, bound): (&BTreeMap<String, String>, Option<Room>),
     ) -> Result<crate::layer::Record, Error> {
         let path = self.work.join(RESULT);
@@ -1367,7 +1381,7 @@ impl Sandbox {
         let ended = std::sync::atomic::AtomicBool::new(false);
         let (entered, read) = std::thread::scope(|scope| {
             let reading = scope.spawn(crate::threads::inherited(|| read_back(&pipe, &ended)));
-            let entered = self.enter(shape, order, commands, environment);
+            let entered = self.enter(shape, order, programs, environment);
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
                 entered,
@@ -2016,10 +2030,10 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
     attributes_kept(&root)?;
-    let handed = std::fs::read_to_string(work.join(ROOM)).map_err(at)?;
-    let (merged, mounted) = mount_the_system(work, &root, &handed)?;
+    let room_said = std::fs::read_to_string(work.join(ROOM)).map_err(at)?;
+    let (merged, mounted) = mount_the_system(work, &root, &room_said)?;
 
-    let ran = run_the_programs(work, commands);
+    let ran = action::run_each_apart(work, &handed);
     // What the programs wrote of their room, said back whichever way they
     // ended: their PID namespace is gone, so nothing writes to it any more,
     // and the sandbox's own places in it are still there to be counted out.
@@ -2239,8 +2253,14 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     // Opened before the overlay becomes the root, because afterwards there is
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
-    // And where it writes down what a program left running.
-    let mut left_file = std::fs::File::create(work.join(LEFT)).map_err(at)?;
+    // And where it writes down what a program left running: after what an
+    // earlier run of the same sandbox wrote ([`run_each_apart`]), which the
+    // build cleared before the first.
+    let mut left_file = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(work.join(LEFT))
+        .map_err(at)?;
     // And where the one program's standard output goes when it is asked
     // rather than run: beside the tree, read by the build.
     let answer = if handed.shape == Shape::Asked {
@@ -2314,8 +2334,9 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
     // Last, the confinement of a program action, which every program
-    // this process starts inherits.
-    let (answered, answering) = hermetic::confine_answering(recipe)?;
+    // this process starts inherits: let write where they may.
+    let writable = action::one_write_set(&handed.writable)?;
+    let (answered, answering) = hermetic::confine_answering(recipe, &writable)?;
     // The environment every program is given over what the build gives it
     // (roadmap M15.93, the study's D-22; for a recipe, M24.72).
     let fixed = if recipe {
@@ -2818,8 +2839,21 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         } else {
             Times::Laid
         };
+        // Each program let write beneath the directories that hold what it
+        // may write, as the tree is before they run.
+        let writable: Vec<Vec<String>> = grant
+            .writes()
+            .iter()
+            .map(|writes| atomos_modulekit::sandbox::writable(writes, image))
+            .collect();
         let ran = self
-            .ran(Shape::Packages, image, commands, (environment, room), times)
+            .ran(
+                Shape::Packages,
+                image,
+                (commands, &writable),
+                (environment, room),
+                times,
+            )
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         tracing::debug!(
             "the sandbox {} in {:.1?}",
@@ -2875,7 +2909,9 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let command = grant.asked();
         let environment = grant.variables();
         tracing::debug!("asked in the sandbox, under {grant}: {}", command.join(" "));
-        Self::ask(self, image, command, (environment, roomed(grant)?))
+        let nothing = Places::nothing();
+        let writes = grant.writes().first().unwrap_or(&nothing);
+        self.answered(image, (command, writes), (environment, roomed(grant)?))
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
 

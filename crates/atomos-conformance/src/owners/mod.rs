@@ -2719,11 +2719,13 @@ mod tests {
     /// Verifies: the image's cache builders run in the build sandbox from
     /// the engine's stage that makes the image's caches alone: the one way
     /// through their door, `Cache::made`, is a row of the repository's
-    /// table, refused by Clippy in every file but that stage's and the two
-    /// tests that go through it, so a module's step that calls it fails the
-    /// `clippy` stage, as a call of the dpkg step or of a recipe outside its
-    /// module does. Technique: specification-based. Oracle: specification
-    /// (CONTRIBUTING §3, §15.18; roadmap M15.127).
+    /// table, refused by Clippy in every file but that stage's and those of
+    /// the tests that go through it -- the door's own, and the sandbox's
+    /// test program with its module of each builder's walls --, so a
+    /// module's step that calls it fails the `clippy` stage, as a call of
+    /// the dpkg step or of a recipe outside its module does. Technique:
+    /// specification-based. Oracle: specification (CONTRIBUTING §3, §15.18;
+    /// roadmap M15.127, M15.151).
     #[test]
     fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
         let text =
@@ -2740,6 +2742,7 @@ mod tests {
             [
                 "crates/atomos-engine/src/image_caches/mod.rs",
                 "crates/atomos-engine/tests/sandbox.rs",
+                "crates/atomos-engine/tests/sandbox/walls.rs",
                 "crates/atomos-modulekit/src/sandbox.rs",
             ]
         );
