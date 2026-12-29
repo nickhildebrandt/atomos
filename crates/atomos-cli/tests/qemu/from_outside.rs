@@ -10,7 +10,8 @@ use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, w
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
+    powered_off_and_judged, reported, tail,
 };
 use crate::acceptance::building::{build_from, enrolled_firmware, signing_keys, started_from};
 use crate::acceptance::vm::{VM_CONFIGURATION, in_its_project};
@@ -259,9 +260,7 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
             tail(&said)
         );
     }
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     every_claim_it_makes_about_itself(&said, &[], 30);
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    powered_off_and_judged(&mut machine);
 }
