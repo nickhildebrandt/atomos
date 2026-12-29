@@ -401,6 +401,9 @@ atomos-ntp = { path = "../crates/atomos-ntp" }
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
+# The paths a program action's layer is held to its claim by, in their one
+# spelling (`lift_layer`, roadmap M15.95).
+atomos-objects = { path = "../crates/atomos-objects" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
@@ -948,6 +951,10 @@ path = "targets/read_metadata.rs"
 [[bin]]
 name = "apply_layer"
 path = "targets/apply_layer.rs"
+
+[[bin]]
+name = "lift_layer"
+path = "targets/lift_layer.rs"
 
 [[bin]]
 name = "read_control_group_files"

@@ -1595,6 +1595,7 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
             .prop_map(|(source, values)| Content::Template { source, values }),
         projects().prop_map(Content::Project),
         names().prop_map(Content::Download),
+        any::<[u8; 32]>().prop_map(Content::Laid),
     ];
     let starts = prop_oneof![
         units().prop_map(Start::WantedBy),
@@ -1826,6 +1827,7 @@ fn every_variant() -> Vec<Resource> {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         )),
         file(Content::Download(valid_name("a"))),
+        file(Content::Laid([7; 32])),
         Resource::Directory(Directory {
             path: path("/srv/a"),
             mode: mode("0755"),
