@@ -22,7 +22,7 @@
 
 use crate::helpers::{Kind, Lexeme, every_lexeme};
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, Construction, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DIGEST-1";
@@ -129,7 +129,13 @@ pub(crate) const RULE: Rule = Rule {
             is fed to a digest by hand outside it",
     // A construction (decision 0279): the framing is the one place a name
     // is made, and this holds every other source to it.
-    class: Class::Construction,
+    class: Class::Construction(&[Construction::Item("atomos_cryptography::digest::Framed")]),
+    spellings: &[crate::Spelling {
+        text: "update",
+        unreached: Some(
+            "a digest's own method: whether it is fed a length or content no type tells apart (the rule's documentation)",
+        ),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

@@ -234,6 +234,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the closure of every command, held to the
     // crates it may not reach.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,

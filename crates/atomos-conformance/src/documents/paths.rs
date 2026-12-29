@@ -107,6 +107,16 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every path of the repository a hand-written page names in its code is one the tree holds",
     // The pages' names matched to the tree they name.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "fuzz",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "superseded",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[""],

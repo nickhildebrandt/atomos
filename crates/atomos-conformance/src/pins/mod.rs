@@ -615,6 +615,10 @@ pub(crate) const RULE: Rule = Rule {
             the adopted crates' manifests say, row by row, each word in its form",
     // Positive (decision 0279): the file held to its sources.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "url",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

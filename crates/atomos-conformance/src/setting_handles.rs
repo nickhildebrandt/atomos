@@ -156,7 +156,20 @@ pub(crate) const RULE: Rule = Rule {
     // A construction (decision 0279): the handles' `const fn`s refuse an
     // unsound definition, and this holds every handle to a constant, where
     // that refusal is the compiler's.
-    class: Class::Construction,
+    class: Class::Construction(&[
+        crate::Construction::Item("atomos_preferences_model::value::Setting::new"),
+        crate::Construction::Item("atomos_preferences_model::value::Preference::new"),
+    ]),
+    spellings: &[
+        crate::Spelling {
+            text: "Setting",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "Preference",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

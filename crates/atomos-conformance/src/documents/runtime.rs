@@ -665,6 +665,10 @@ pub(super) const RAISED: Rule = Rule {
             the tests, without exception; a catalogue the rule cannot read, and a journal with no program's file of \
             messages, is refused",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "id",
+        unreached: Some(crate::classes::OWN_ITEM),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/", MESSAGES],
@@ -987,6 +991,10 @@ pub(super) const CHECKS: Rule = Rule {
             beyond them and with vectors, a remedy at every problem state, what it means and what \
             to do where it cannot be read; and every crate a row names as its reader reads it",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "word",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/"],
