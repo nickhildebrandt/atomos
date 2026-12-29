@@ -226,7 +226,15 @@ fn a_service_moved_to_another_port_opens_the_one_closes_the_other_and_says_its_c
     assert!(out.contains("Changes to served"), "{out}");
     assert!(out.contains("tcp/8082 from lan"), "{out}");
     assert!(out.contains("─ Reaches ─"), "{out}");
-    assert!(said.contains("Plan served from"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "Compare {} with {}",
+            project.display(),
+            baseline.display()
+        )),
+        "{said}"
+    );
+    assert!(said.contains("Plan the project's served"), "{said}");
     assert!(!said.contains("Changes to served"), "{said}");
 }
 
@@ -462,13 +470,12 @@ fn a_machine_only_one_side_has_is_new_or_gone_and_everything_of_it_is_said() {
     );
 }
 
-/// Verifies: REQ-BUILD-16. Technique: error guessing. Oracle: the messages.
+/// Verifies: REQ-BUILD-16. Technique: error guessing. Oracle: the message.
 ///
-/// A machine named that neither side has, a baseline that holds no project and a machine's
-/// file named as a project are refused, each saying why (§6).
+/// A machine named that neither side has is refused with the names both have (§6).
 #[test]
-fn what_cannot_be_compared_is_refused_with_why() {
-    let at = Workspace::new("diff-refused");
+fn a_machine_neither_side_has_is_refused_with_the_names_both_have() {
+    let at = Workspace::new("diff-nobody");
     let baseline = served_copied(&at, "baseline");
     let project = served_copied(&at, "project");
     let (ok, _, said) = diffed(&project, &baseline, &["-m", "nobody"]);
@@ -480,22 +487,296 @@ fn what_cannot_be_compared_is_refused_with_why() {
         ),
         "{said}"
     );
-    let nowhere = at.join("nowhere");
-    std::fs::create_dir(&nowhere).expect("made");
-    let (ok, _, said) = diffed(&project, &nowhere, &[]);
-    assert!(!ok);
-    assert!(said.contains("the baseline,"), "{said}");
-    assert!(said.contains("holds no atomos.project.yaml"), "{said}");
-    // A machine's file names a machine, not a project, on either side: the
-    // baseline's machines would be every one beside the one named.
-    let machine = project.join("served.atomos.yaml");
-    let (ok, _, said) = diffed(&machine, &baseline, &[]);
-    assert!(!ok);
+}
+
+/// Verifies: REQ-BUILD-16. Technique: partition -- a path that does not exist, a project's file
+/// that does not, an empty directory, a directory with no project in it, a machine's file, a
+/// machine's file whose project does not read, a file of another kind, a project whose file
+/// does not read, a path through a file -- each once on each side, `-p` and `--baseline`, the other
+/// side a project. Oracle: the side's word and flag, and the step each names, by hand.
+///
+/// Each refusal of a side says which side it is and what to give: `atomos init` makes a
+/// project, a commit's checkout makes a baseline, and a machine's file is named by its
+/// project and `-m` (clarity rounds 28 and 39).
+#[test]
+fn a_side_that_names_no_project_is_refused_as_that_side_with_what_to_give() {
+    let at = Workspace::new("diff-sides");
+    let good = served_copied(&at, "good");
+    std::fs::create_dir(at.join("empty")).expect("made");
+    let other = served_copied(&at, "other");
+    std::fs::write(other.join("notes.txt"), "a note\n").expect("written");
+    let broken = served_copied(&at, "broken");
+    std::fs::write(broken.join("atomos.project.yaml"), "name: [served\n").expect("broken");
+    // A directory that holds something but no project: a checkout is made at a path of its
+    // own.
+    std::fs::create_dir(at.join("full")).expect("made");
+    std::fs::write(at.join("full/notes.txt"), "a note\n").expect("written");
+    for side in [Side::PROJECT, Side::BASELINE] {
+        for (named, said) in side.refusals(&at) {
+            assert_eq!(side.refused(&good, &named), said, "{}", side.word);
+        }
+        // A project whose file does not read, by its directory and by a machine's file: the
+        // configuration's refusal, shown as every one is, as this side's.
+        for named in [broken.clone(), broken.join("served.atomos.yaml")] {
+            let said = side.refused(&good, &named);
+            assert!(
+                said.starts_with(&format!(
+                    "error[schema-mismatch]: the {}, {}: ",
+                    side.word,
+                    named.display()
+                )),
+                "{}: {said}",
+                side.word
+            );
+            assert!(
+                said.contains(&format!(
+                    "--> {}:",
+                    broken.join("atomos.project.yaml").display()
+                )),
+                "{}: {said}",
+                side.word
+            );
+        }
+        let through = other.join("served.atomos.yaml/x");
+        let said = side.refused(&good, &through);
+        assert!(
+            said.starts_with(&format!(
+                "error: the {}, {}, cannot be read: {} names a project, by its directory or its \
+                 atomos.project.yaml: ",
+                side.word,
+                through.display(),
+                side.flag
+            )),
+            "{}: {said}",
+            side.word
+        );
+    }
+    // Nothing named with -p, in a directory that holds no project: said as that, not as a
+    // `-p .` nobody gave.
+    let out = common::atomos()
+        .timeout(Timeout::Start)
+        .current_dir(at.join("empty"))
+        .args(["diff".as_ref(), "--baseline".as_ref(), good.as_os_str()])
+        .output()
+        .expect("run");
+    assert!(!out.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "error: nothing is named with -p, and the working directory holds no \
+         atomos.project.yaml: -p names a project, by its directory or its atomos.project.yaml, \
+         or `atomos init` makes one here\n"
+    );
+    // A project named by its file is a project, on either side.
+    let file = good.join("atomos.project.yaml");
+    let (ok, out, said) = diffed(&file, &file, &[]);
+    assert!(ok, "{said}");
     assert!(
-        said.contains(&format!(
-            "{} is no project: `atomos diff` compares two projects",
-            machine.display()
-        )),
-        "{said}"
+        out.contains("none: the project makes the image its baseline makes"),
+        "{out}"
+    );
+}
+
+/// A side of `atomos diff`, as its refusals name it.
+#[derive(Debug, Clone, Copy)]
+struct Side {
+    /// Its word.
+    word: &'static str,
+    /// The flag that names it.
+    flag: &'static str,
+}
+
+impl Side {
+    const PROJECT: Self = Self {
+        word: "project",
+        flag: "-p",
+    };
+    const BASELINE: Self = Self {
+        word: "baseline",
+        flag: "--baseline",
+    };
+
+    /// What `atomos diff` says on standard error with `named` on this side and the project
+    /// `good` on the other, which must refuse it and answer nothing.
+    fn refused(self, good: &Path, named: &Path) -> String {
+        let (project, baseline) = if self.word == "project" {
+            (named, good)
+        } else {
+            (good, named)
+        };
+        let (ok, out, said) = diffed(project, baseline, &[]);
+        assert!(!ok, "{}: {}: {said}", self.word, named.display());
+        assert_eq!(out, "", "{}: {}", self.word, named.display());
+        said
+    }
+
+    /// What makes a project of this side at `path`, a directory there or, `absent`, nothing:
+    /// `atomos init` reads the directory it makes a project in, so where none is, it is made
+    /// first.
+    fn made(self, path: &Path, absent: bool) -> String {
+        if self.word == "project" && absent {
+            format!(
+                "`mkdir {0}` and then `atomos init {0}` make one there",
+                path.display()
+            )
+        } else if self.word == "project" {
+            format!("`atomos init {}` makes one there", path.display())
+        } else {
+            format!(
+                "`git worktree add {} <COMMIT>` makes a commit's checkout there, the last \
+                 release's or any other",
+                path.display()
+            )
+        }
+    }
+
+    /// Each path of `at` that names no project, with all this side's refusal of it says: a
+    /// path that does not exist, a project's file that does not, an empty directory, a
+    /// directory of something else, a machine's file, a file of another kind.
+    fn refusals(self, at: &Path) -> Vec<(std::path::PathBuf, String)> {
+        let Self { word, flag } = self;
+        let (nowhere, empty, full) = (at.join("nowhere"), at.join("empty"), at.join("full"));
+        let (missing, other) = (nowhere.join("atomos.project.yaml"), at.join("other"));
+        let (machine, stray) = (other.join("served.atomos.yaml"), other.join("notes.txt"));
+        let named = |path: &Path| path.display().to_string();
+        let full_made = if word == "project" {
+            self.made(&full, false)
+        } else {
+            "`git worktree add <PATH> <COMMIT>` makes a commit's checkout at a path of its own, \
+             the last release's or any other"
+                .to_owned()
+        };
+        let no_project = |path: &Path, made: String| {
+            format!(
+                "error: the {word}, {}, holds no project: {flag} names a directory with an \
+                 atomos.project.yaml in it; {made}\n",
+                named(path)
+            )
+        };
+        let absent = |path: &Path| {
+            format!(
+                "error: the {word}, {}, does not exist: {flag} names a project, by its \
+                 directory or its atomos.project.yaml; {}\n",
+                named(path),
+                self.made(&nowhere, true)
+            )
+        };
+        vec![
+            (nowhere.clone(), absent(&nowhere)),
+            (missing.clone(), absent(&missing)),
+            (empty.clone(), no_project(&empty, self.made(&empty, false))),
+            (full.clone(), no_project(&full, full_made)),
+            (
+                machine.clone(),
+                format!(
+                    "error: the {word}, {}, is a machine's file, not a project: give {flag} its \
+                     project, {}, and -m served to compare that machine alone\n",
+                    named(&machine),
+                    named(&other)
+                ),
+            ),
+            (
+                stray.clone(),
+                format!(
+                    "error: the {word}, {}, is no project: {flag} names a project, by its \
+                     directory or its atomos.project.yaml\n",
+                    named(&stray)
+                ),
+            ),
+        ]
+    }
+}
+
+/// `atomos diff` of `project` against `baseline`, both directories of `at`, run there: its
+/// standard error and its standard output, as a person reads them, each step's time elided;
+/// and whether it succeeded.
+fn diffed_in(at: &Path, project: &str, baseline: &str) -> (bool, String) {
+    let out = common::atomos()
+        .timeout(Timeout::Start)
+        .current_dir(at)
+        .args(["diff", "-p", project, "--baseline", baseline])
+        .output()
+        .expect("run");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
+    (out.status.success(), common::seconds_elided(&said))
+}
+
+/// The example project called `name`, copied into `at`'s `into`, its
+/// directories open to read as a checkout under umask 022 has them: a
+/// directory a machine copies into its image is refused as private on disk
+/// where its mode is not written.
+fn example_copied(at: &Path, name: &str, into: &str) -> std::path::PathBuf {
+    let project = at.join(into);
+    copied(&Path::new("../../examples").join(name), &project);
+    readable_by_all(&project);
+    project
+}
+
+/// Every directory under `directory`, and it, at 0755.
+fn readable_by_all(directory: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755)).expect("opened");
+    for entry in std::fs::read_dir(directory).expect("the directory") {
+        let entry = entry.expect("an entry");
+        if entry.file_type().expect("its type").is_dir() {
+            readable_by_all(&entry.path());
+        }
+    }
+}
+
+/// The directory of this target's goldens.
+fn golden(name: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/diff")
+        .join(name)
+}
+
+/// Verifies: REQ-BUILD-16. Technique: one change -- the office gateway's keyboard -- whose
+/// step every later step of the plan is built on. Oracle: approved (`tests/golden/diff/`),
+/// read when it was blessed against the plan `atomos validate --plan` gives of the office.
+///
+/// The change is said once, with its file, its line and how many steps run again because of
+/// it, and each of those names it by its number; the progress is one route, titled with the
+/// two projects (clarity round 28).
+#[test]
+fn one_change_is_said_once_with_its_place_and_the_steps_built_on_it_name_it() {
+    let at = Workspace::new("diff-office");
+    example_copied(&at, "office", "baseline");
+    let project = example_copied(&at, "office", "project");
+    rewritten(
+        &project.join("gw01.atomos.yaml"),
+        "keyboard: de",
+        "keyboard: us",
+    );
+    let (ok, said) = diffed_in(&at, "project", "baseline");
+    assert!(ok, "{said}");
+    atomos_testkit::golden::held(golden("office-keyboard.txt"), said);
+}
+
+/// Verifies: REQ-BUILD-16. Technique: two projects of other names. Oracle: approved
+/// (`tests/golden/diff/`), the route's title and the answer's first summary; the exit.
+///
+/// A baseline that is another project is compared all the same, and the answer says so
+/// first; the exit is 0, as it is whether or not anything changed.
+#[test]
+fn a_baseline_of_another_project_is_said_first() {
+    let at = Workspace::new("diff-studio");
+    example_copied(&at, "office", "office");
+    example_copied(&at, "studio", "studio");
+    let (ok, said) = diffed_in(&at, "studio", "office");
+    assert!(ok, "{said}");
+    // The route's title, and the answer up to the end of its first summary.
+    let title = said.lines().next().expect("a title");
+    let first: Vec<&str> = said
+        .lines()
+        .skip_while(|line| !line.starts_with('\u{250c}'))
+        .take_while(|line| !line.starts_with('\u{2514}'))
+        .collect();
+    atomos_testkit::golden::held(
+        golden("studio-against-office.txt"),
+        format!("{title}\n{}\n", first.join("\n")),
     );
 }
