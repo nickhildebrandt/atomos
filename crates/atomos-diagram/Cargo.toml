@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, and the SVG writer with semantic classes and the house style sheet"
+description = "atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, the SVG writer with semantic classes and the house style sheet, and the layouts: the network plan's bus layout"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -18,6 +18,10 @@ kind = "own"
 # The faces a figure's texts are measured from, the very programs the page
 # embeds (decision 0314 section 5).
 atomos-font = { workspace = true }
+# A network's prefixes, said by the one vocabulary of an address's prefix
+# every reader of an address shares (decision 0364): what a bus's label
+# writes.
+atomos-ip-address = { workspace = true }
 # Unicode's default-ignorable code points, which a browser draws as nothing:
 # a text holding one is refused, its width not what a browser draws -- the
 # workspace's one table of the property, of atomos's one Unicode version.
