@@ -678,12 +678,12 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
 }
 
 /// Where a stage that takes the whole machine builds into a directory of
-/// its own ([`need_of`]): fuzzing, instrumented by AFL (stage_fuzz); the
-/// mutants (stage_mutation); the feature tier whole under another
-/// compiler (crate::candidate), the machine's, as a whole run of the tier
-/// takes it; both sanitizers' builds in one directory, so that what the
-/// host runs is built once (crate::sanitizers), one job at a time. None
-/// for any other stage.
+/// its own ([`need_of`]): fuzzing, instrumented by AFL (`stage_fuzz`); the
+/// mutants (`stage_mutation`); the feature tier whole under another
+/// compiler ([`crate::candidate`]), the machine's, as a whole run of the
+/// tier takes it; both sanitizers' builds in one directory, so that what
+/// the host runs is built once ([`crate::sanitizers`]), one job at a time.
+/// None for any other stage.
 const fn whole_build(stage: Stage) -> Option<&'static str> {
     match stage {
         Stage::Fuzz => Some("fuzz/target-afl"),
