@@ -13,8 +13,16 @@
 //! - the checkpoint it names, `after`, is a prefix of this ledger at or
 //!   below *n* -- the entry was made on this ledger, never on a fork;
 //! - the register head it names, `register`, is a prefix of the project's
-//!   admission register, and no older than the one the entry before it
-//!   named;
+//!   admission register; where it is older than the newest an entry before
+//!   it named, its actor is judged at that newer head as well, so that the
+//!   register an entry is judged against never goes back, and a writer
+//!   that held a register put back or lagging is not refused for it.
+//!   Where it names a head beyond the register held here, its signer is
+//!   asked first: one the register held here knows and allows waits for a
+//!   register that lags ([`Error::RegisterAhead`]); any other -- an
+//!   administrator admitted since, or a stranger naming any size -- is not
+//!   judged and never counted ([`Error::Unjudged`]), and at that head, once
+//!   the register here holds it, a signer still unknown is refused;
 //! - it carries one signature, its actor's, and it holds: **no act needs
 //!   a second administrator's approval, and none carries one**
 //!   (D-20261227-1912, the owner's) -- a second signature is refused, so
@@ -44,13 +52,22 @@
 //! The day is its actor's word: until sync brings countersigned
 //! checkpoints that bound it (roadmap M9.40), a removed key may still date
 //! an entry before its removal on a ledger received from elsewhere. The
-//! writer of a replica names the newest register head it holds, which no
-//! entry after it may name an older one than.
+//! writer of a replica names the newest register head it holds.
 //!
 //! [`State`] is the project at a position; [`State::accept`] judges the
 //! entry at its position and, where it holds, moves on past it -- and on a
 //! refusal stays where it was. Appending therefore never changes an earlier
 //! entry's verdict: nothing after an entry is read to judge it.
+//!
+//! **An entry that waits stops nothing** (the coordinator's ruling of
+//! 2026-12-29, option B): a reader judges with [`State::judge`], which sets
+//! aside an entry that names a head beyond the register here -- a lag, or a
+//! signer unknown here -- or that depends on one set aside, names it
+//! ([`Aside`]), takes none of its effects, and judges the entries after it
+//! on. Nothing set aside is called forged, and nothing set aside counts as
+//! holding; no bound on the size an entry may name is drawn from the
+//! register's velocity brake, which lets a `full` administrator past every
+//! limit (D-20261224-1452).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -119,12 +136,31 @@ pub enum Error {
         /// The size it names.
         size: u64,
     },
-    /// The register head it names is beyond the register held here.
+    /// The register head it names is beyond the register held here, and its
+    /// signer is one the register held here knows and allows: a lag.
     #[error(
         "it was judged against the register at {size} acts, and the register here holds {held}: \
          it is judged where the register holds that head"
     )]
     RegisterAhead {
+        /// The size it names.
+        size: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// The register head it names is beyond the register held here, and its
+    /// signer is none the register held here knows and allows: an
+    /// administrator admitted since, or a stranger. Neither a lag nor a
+    /// forgery: not judged, and never counted as holding, until the
+    /// register here holds that head -- where a signer still unknown is
+    /// refused ([`Error::Register`]).
+    #[error(
+        "it is not judged: the register held here ends at {held} acts, the entry names {size}, \
+         and its signer is none the register here knows and allows -- it counts for nothing until \
+         the register's newest head is fetched, and is refused there if its signer is still \
+         unknown"
+    )]
+    Unjudged {
         /// The size it names.
         size: u64,
         /// The size of the register held here.
@@ -139,16 +175,31 @@ pub enum Error {
         /// The size it names.
         size: u64,
     },
-    /// The register head it names is older than the one named before.
+    /// It depends on an entry set aside before it -- a version that one
+    /// proposed, a publication after one set aside, an entry dated before
+    /// one, or a copy of one -- and waits for it.
     #[error(
-        "it names the register at {size} acts, and the entry before it was judged against {last}: \
-         the register an entry is judged against never goes back"
+        "it depends on entry {on}{}, which is not judged yet: it is judged once that one is",
+        waited(.by.as_deref())
     )]
-    RegisterBehind {
-        /// The size it names.
-        size: u64,
-        /// The size the entry before named.
-        last: u64,
+    Waits {
+        /// The position of the entry set aside it depends on.
+        on: u64,
+        /// That entry, where it is named: who signed it, its day, and the
+        /// register's head that settles it.
+        by: Option<Box<Aside>>,
+    },
+    /// Who signed it is unknown here, and it is dated further ahead than a
+    /// clock's error allows: judged by its day before it is set aside, and
+    /// refused (the coordinator's ruling of 2026-12-30 on decision 0349).
+    #[error(
+        "it is dated {day}, more than a day after {today}, today here, by a key unknown here: an          entry is judged by its day before it is set aside, and no writer dates one past its          tomorrow"
+    )]
+    Dated {
+        /// The entry's day.
+        day: Day,
+        /// Today, by this machine's clock.
+        today: Day,
     },
     /// A signature over it does not hold.
     #[error("a signature over it does not hold")]
@@ -233,6 +284,94 @@ pub enum Error {
     },
 }
 
+/// Why an entry set aside waits: it is neither held nor refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Waiting {
+    /// Its signer is one the register held here knows and allows, and it
+    /// names a head beyond it: the register here lags ([`Error::RegisterAhead`]).
+    Lag {
+        /// The register's size it names.
+        named: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// Its signer is none the register held here knows and allows, and it
+    /// names a head beyond it: who signed it is unknown here
+    /// ([`Error::Unjudged`]).
+    Unknown {
+        /// The register's size it names.
+        named: u64,
+        /// The size of the register held here.
+        held: u64,
+    },
+    /// It depends on an entry set aside before it ([`Error::Waits`]).
+    On {
+        /// The position of that entry.
+        entry: u64,
+    },
+}
+
+/// An entry set aside where it stands: named and counted, never counted as
+/// holding, its effects not taken -- and the entries after it judged on
+/// (the coordinator's ruling of 2026-12-29, option B).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Aside {
+    /// Its position.
+    pub position: u64,
+    /// Its statement's digest.
+    pub digest: Digest,
+    /// Why it waits.
+    pub waiting: Waiting,
+    /// The fingerprint of the key that signed it.
+    pub signer: String,
+    /// Its day.
+    pub day: Day,
+    /// The size of the register's head that settles it: the one it names,
+    /// or the one that settles the entry it depends on.
+    pub settles: u64,
+}
+
+/// What a refusal that waits for the entry `by` says of it, where it is
+/// named.
+fn waited(by: Option<&Aside>) -> String {
+    by.map_or_else(String::new, |aside| {
+        format!(
+            ", signed by {} on {} and set aside until the register here holds its head at {} acts",
+            aside.signer, aside.day, aside.settles
+        )
+    })
+}
+
+/// An entry judged where it stands by [`State::judge`]: held, or set aside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Judged {
+    /// It holds.
+    Held(Box<Accepted>),
+    /// It is set aside.
+    Aside(Aside),
+}
+
+/// What [`State::judged`] found of an entry that does not fail.
+enum Outcome {
+    /// It holds.
+    Held(Box<Accepted>),
+    /// It waits.
+    Waits(Waits),
+}
+
+/// An entry that waits, as [`State::judged`] found it: what [`State::judge`]
+/// keeps of it where it sets it aside.
+struct Waits {
+    digest: Digest,
+    /// Whether it is a publication: one after it waits too.
+    publication: bool,
+    /// Its day: one dated before it waits too.
+    day: Day,
+    /// The fingerprint of the key that signed it.
+    signer: String,
+    waiting: Waiting,
+}
+
 /// An entry refused at its position.
 #[derive(Debug, thiserror::Error)]
 #[error("entry {position} does not hold")]
@@ -263,9 +402,23 @@ pub struct State {
     last: Option<Day>,
     /// The project's admission register, read whole.
     register: Read,
-    /// The register's size at the head the entry before named: no entry
-    /// after it names an older one.
+    /// The register's size at the newest head an entry before named: an
+    /// entry after it naming an older one is judged at it as well.
     named: u64,
+    /// Every entry set aside, in order.
+    aside: Vec<Aside>,
+    /// The entries set aside, by digest: what an entry after one depends
+    /// on waits with it.
+    waiting: HashMap<Digest, u64>,
+    /// The last publication set aside: a publication after it waits too.
+    unpublished: Option<u64>,
+    /// The latest day an entry set aside is dated, and the first such
+    /// entry's position: an entry dated before it waits too, for once that
+    /// one holds, an entry dated before it is refused.
+    latest: Option<(Day, u64)>,
+    /// Today, by this machine's clock: an entry whose signer is unknown
+    /// here, dated more than a day after it, is refused for its day.
+    today: Day,
     /// The register replayed to the head the entry judged last names.
     at: Replay,
     /// The register replayed to the acts the day of the entry judged last
@@ -287,6 +440,11 @@ impl State {
             published: None,
             last: None,
             named: 0,
+            aside: Vec::new(),
+            waiting: HashMap::new(),
+            unpublished: None,
+            latest: None,
+            today: Day::today(),
             at: Replay::new(&register),
             missed: Replay::new(&register),
             register,
@@ -331,8 +489,8 @@ impl State {
         &self.register
     }
 
-    /// The register head the entry before named: none named yet is the
-    /// empty register's.
+    /// The newest register head an entry before named: none named yet is
+    /// the empty register's.
     #[must_use]
     pub fn named(&self) -> u64 {
         self.named
@@ -344,25 +502,104 @@ impl State {
         self.published.as_ref()
     }
 
+    /// Every entry set aside so far, in order.
+    #[must_use]
+    pub fn aside(&self) -> &[Aside] {
+        &self.aside
+    }
+
     /// The entry `bytes` judged at this position and, where it holds, the
-    /// state moved past it; refused, the state is as it was.
+    /// state moved past it; refused -- an entry that waits included -- the
+    /// state is as it was. What a writer appends is held so.
     ///
     /// # Errors
     ///
     /// [`Refused`], at this position, with why.
     pub fn accept(&mut self, bytes: &[u8]) -> Result<Accepted, Refused> {
         let position = self.position();
-        let accepted = self
-            .judged(bytes, position)
-            .map_err(|why| Refused { position, why })?;
-        self.apply(&accepted, bytes);
-        Ok(accepted)
+        match self.judged(bytes, position) {
+            Ok(Outcome::Held(accepted)) => {
+                self.apply(&accepted, bytes);
+                Ok(*accepted)
+            }
+            Ok(Outcome::Waits(waits)) => Err(Refused {
+                position,
+                why: match waits.waiting {
+                    Waiting::Lag { named, held } => Error::RegisterAhead { size: named, held },
+                    Waiting::Unknown { named, held } => Error::Unjudged { size: named, held },
+                    Waiting::On { entry } => Error::Waits {
+                        on: entry,
+                        by: self.set_aside(entry).cloned().map(Box::new),
+                    },
+                },
+            }),
+            Err(why) => Err(Refused { position, why }),
+        }
+    }
+
+    /// The entry `bytes` judged at this position, as a reader judges a
+    /// ledger: held, and the state moved past it; or set aside where it
+    /// waits -- a register here that lags, a signer unknown here, an entry
+    /// set aside it depends on -- named and counted, its effects not taken,
+    /// and the state moved past its position, so that the entries after it
+    /// are judged on and no entry stops the judging (the coordinator's
+    /// ruling of 2026-12-29, option B). Each costs the same whatever was set
+    /// aside before it.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], at this position, with why: the state is as it was.
+    pub fn judge(&mut self, bytes: &[u8]) -> Result<Judged, Refused> {
+        let position = self.position();
+        match self.judged(bytes, position) {
+            Ok(Outcome::Held(accepted)) => {
+                self.apply(&accepted, bytes);
+                Ok(Judged::Held(accepted))
+            }
+            Ok(Outcome::Waits(waits)) => {
+                let Waits {
+                    digest,
+                    publication,
+                    day,
+                    signer,
+                    waiting,
+                } = waits;
+                let settles = match waiting {
+                    Waiting::Lag { named, .. } | Waiting::Unknown { named, .. } => named,
+                    // An entry waits only on one set aside before it, which
+                    // is found; were it not, the register held here.
+                    Waiting::On { entry } => self
+                        .set_aside(entry)
+                        .map_or(self.register.checkpoint.size, |on| on.settles),
+                };
+                let aside = Aside {
+                    position,
+                    digest,
+                    waiting,
+                    signer,
+                    day,
+                    settles,
+                };
+                self.waiting.entry(digest).or_insert(position);
+                if publication {
+                    self.unpublished = Some(position);
+                }
+                if self.latest.is_none_or(|(latest, _)| day > latest) {
+                    self.latest = Some((day, position));
+                }
+                self.aside.push(aside.clone());
+                self.tree.push(hash::leaf(bytes));
+                self.roots.push(self.tree.root());
+                Ok(Judged::Aside(aside))
+            }
+            Err(why) => Err(Refused { position, why }),
+        }
     }
 
     /// The entry `bytes` judged at `position`, which is this state's: the
     /// register's replays moved to the heads it is judged at, and nothing
     /// else of the state changed.
-    fn judged(&mut self, bytes: &[u8], position: u64) -> Result<Accepted, Error> {
+    fn judged(&mut self, bytes: &[u8], position: u64) -> Result<Outcome, Error> {
         let signed = atomos_statement::read(bytes).map_err(Error::Form)?;
         let entry = Entry::read(signed.statement()).map_err(Error::Entry)?;
         if let Some(last) = self.last
@@ -388,36 +625,44 @@ impl State {
         }
         // The signatures first: a register that lags is no verdict, and an
         // entry whose signatures do not verify, or that carries another's
-        // beside its actor's, is one whatever head it names.
+        // beside its actor's, is one whatever head it names. And its signer
+        // before any lag: a stranger's entry naming a head the register
+        // here does not hold is no lag (the coordinator's ruling of
+        // 2026-12-29).
         let keys = signed.signers().map_err(Error::Signature)?;
         let [key] = keys.as_slice() else {
             return Err(Error::Signatures {
                 signatures: keys.len(),
             });
         };
+        let waits = |waiting| {
+            Ok(Outcome::Waits(Waits {
+                digest,
+                publication: published(&entry),
+                day: entry.day,
+                signer: key.fingerprint(),
+                waiting,
+            }))
+        };
+        if let Some(on) = self.refused_once_held(&digest, entry.day) {
+            return waits(Waiting::On { entry: on });
+        }
         let head = entry.register;
         match self.register.root(head.size) {
-            None => {
-                return Err(Error::RegisterAhead {
-                    size: head.size,
-                    held: self.register.checkpoint.size,
-                });
-            }
+            // The signer before the lag: only an entry whose signer the
+            // register held here knows and allows may wait for a register
+            // that lags; any other is not judged, and never counted.
+            None => return waits(self.beyond(&entry, key, head.size)?),
             Some(root) if root != head.root => {
                 return Err(Error::RegisterFork { size: head.size });
             }
             Some(_) => {}
         }
-        if head.size < self.named {
-            return Err(Error::RegisterBehind {
-                size: head.size,
-                last: self.named,
-            });
-        }
         let Self {
             register: ref read,
             ref mut at,
             ref mut missed,
+            named,
             ..
         } = *self;
         let actor = actor(
@@ -428,7 +673,14 @@ impl State {
                 size: head.size,
             },
         )?;
-        let beyond = head.size.max(read.before(entry.day.days_later(-1)));
+        // The register an entry is judged against never goes back: one
+        // naming an older head than an entry before it named -- its writer
+        // held a register put back, or lagging -- is judged at that newer
+        // head as well, so that a key removed meanwhile signs nothing.
+        let beyond = head
+            .size
+            .max(named)
+            .max(read.before(entry.day.days_later(-1)));
         if beyond > head.size {
             let register = missed.at(read, beyond);
             self::actor(
@@ -440,23 +692,85 @@ impl State {
                 },
             )?;
         }
-        self.holds(&entry)?;
-        Ok(Accepted {
+        match self.holds(&entry) {
+            Ok(()) => {}
+            Err(Error::Waits { on, .. }) => return waits(Waiting::On { entry: on }),
+            Err(why) => return Err(why),
+        }
+        Ok(Outcome::Held(Box::new(Accepted {
             position,
             digest,
             entry,
             actor,
             key: key.clone(),
-        })
+        })))
+    }
+
+    /// The entry set aside at `position`, where one is.
+    fn set_aside(&self, position: u64) -> Option<&Aside> {
+        let index = self
+            .aside
+            .binary_search_by_key(&position, |aside| aside.position)
+            .ok()?;
+        self.aside.get(index)
+    }
+
+    /// Why the entry `entry` by `key`, naming the register at `named` acts
+    /// -- beyond the register held here -- waits: its signer asked before
+    /// the lag. One the register held here knows and allows waits for a
+    /// register that lags; any other is unknown here.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Dated`] for an entry by a key unknown here dated more than
+    /// a day after today here: judged by its day first, as no writer could
+    /// date it, it is no lag to wait for.
+    fn beyond(&self, entry: &Entry, key: &PublicKey, named: u64) -> Result<Waiting, Error> {
+        let held = self.register.checkpoint.size;
+        let here = At {
+            register: &self.register.register,
+            size: held,
+        };
+        if actor(entry, key, here).is_ok() {
+            return Ok(Waiting::Lag { named, held });
+        }
+        if entry.day > self.today.days_later(1) {
+            return Err(Error::Dated {
+                day: entry.day,
+                today: self.today,
+            });
+        }
+        Ok(Waiting::Unknown { named, held })
+    }
+
+    /// The entry set aside that an entry of the statement `digest`, dated
+    /// `day`, would be refused for once that one holds -- a copy of it, or
+    /// one dated before it -- and so waits for: so that no entry held now
+    /// is refused once the register here catches up, and a writer appends
+    /// none such.
+    fn refused_once_held(&self, digest: &Digest, day: Day) -> Option<u64> {
+        if let Some(on) = self.waiting.get(digest) {
+            return Some(*on);
+        }
+        self.latest
+            .filter(|(latest, _)| day < *latest)
+            .map(|(_, on)| on)
     }
 
     /// What the entry's kind asks of the ledger: a version after a version
     /// it holds, and a publication of such a version onto the one published
-    /// last.
+    /// last -- and [`Error::Waits`] where what it asks of is an entry set
+    /// aside, or a publication set aside comes before it: that one, once it
+    /// holds, is the one published last.
     fn holds(&self, entry: &Entry) -> Result<(), Error> {
-        let unknown = |digest: &Digest| Error::Unknown {
-            what: "the version",
-            digest: *digest,
+        let unknown = |digest: &Digest| {
+            self.waiting.get(digest).map_or(
+                Error::Unknown {
+                    what: "the version",
+                    digest: *digest,
+                },
+                |on| Error::Waits { on: *on, by: None },
+            )
         };
         match &entry.body {
             Body::Version {
@@ -465,6 +779,9 @@ impl State {
             } if !self.versions.contains_key(parent) => Err(unknown(parent)),
             Body::Publish { version, .. } => {
                 let parent = self.versions.get(version).ok_or_else(|| unknown(version))?;
+                if let Some(on) = self.unpublished {
+                    return Err(Error::Waits { on, by: None });
+                }
                 if *parent == self.published {
                     return Ok(());
                 }
@@ -492,7 +809,7 @@ impl State {
         }
         self.digests.insert(accepted.digest, accepted.position);
         self.last = Some(entry.day);
-        self.named = entry.register.size;
+        self.named = self.named.max(entry.register.size);
         self.tree.push(hash::leaf(bytes));
         self.roots.push(self.tree.root());
     }
@@ -504,6 +821,12 @@ impl State {
 struct At<'a> {
     register: &'a Register,
     size: u64,
+}
+
+/// Whether `entry` is a publication: one after it waits where it is set
+/// aside.
+fn published(entry: &Entry) -> bool {
+    matches!(entry.body, Body::Publish { .. })
 }
 
 /// The actor of `entry`, who signed it with `key`, judged by the register
