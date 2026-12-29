@@ -24,14 +24,15 @@
 //! registered initrd makes of it: the files reach `atomos-init` on every
 //! stub, and the start stops.
 
+use std::num::NonZeroU64;
 use std::path::Path;
 
 use atomos_image::initramfs::{Content, Initramfs};
 use atomos_image::uki::{Payload, Section};
 use atomos_init::boot::{ATOMOS_CANNOT_START, TEST_LAID};
-use atomos_qemu::machine;
+use atomos_qemu::machine::{self, Display};
 use atomos_qemu::variables::{BOOT, LOADER};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
@@ -44,6 +45,9 @@ use crate::common::utf16;
 /// The unit the planted archive enables, as a foreign party's would be: a
 /// program of the image's run as root before anything else of the system.
 const MARK: &str = "planted-mark.service";
+
+/// The memory each start's machine is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(2048);
 
 /// Where the planted entry's copy of the signed UKI is on the ESP.
 const PLANTED_UKI: &str = "EFI/planted/atomos.efi";
@@ -81,6 +85,8 @@ fn the_guard_s_sentence() -> String {
 /// laid.
 #[test]
 fn a_boot_entry_s_initrd_lays_no_test_s_parts_on_a_signed_image() {
+    // One machine at a time, each ended before the next starts.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let uki = signed_as_it_ships(&at);
     let archive = a_test_s_layer_planted();
@@ -143,6 +149,7 @@ fn a_boot_entry_s_initrd_lays_no_test_s_parts_on_a_signed_image() {
 /// nothing of the archive is laid.
 #[test]
 fn an_archive_ahead_of_a_signed_image_s_own_stops_its_start() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let uki = signed_as_it_ships(&at);
     let ahead = signed_as_built(&at, &ahead_of_its_own(&uki, &a_test_s_layer_planted()));
@@ -240,7 +247,7 @@ fn said_on_its_start(
         firmware,
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![booted_from(disk)],
             ..described(at)
         },

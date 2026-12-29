@@ -35,14 +35,16 @@ use std::time::Duration;
 
 use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::schema::journal::{FLUSH, RELINQUISH};
+use atomos_qemu::machine::Display;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::TEST_SLICE;
-use atomos_testkit::qemu::{self, Machine, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::building::refitted;
-use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};
+use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_laying, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 
 /// The unit the test image lays, whose stop holds journald behind.
@@ -272,6 +274,12 @@ fn flush_stop_ran(said: &str) -> Option<Duration> {
 #[test]
 fn a_stop_keeps_every_record_sent_before_journald_leaves_the_pool_and_waits_for_it_ninety_seconds_at_most()
  {
+    // The pooled machine, one start at a time: each is gone before the next.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let mut breaker = held_behind(true);
     breaker.push(as_shipped());
