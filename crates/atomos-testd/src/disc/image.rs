@@ -957,4 +957,90 @@ mod tests {
         let read_only = std::fs::File::open(&path).expect("opened");
         assert!(windows_style().write_to(&read_only).is_err());
     }
+
+    /// What the pinned 7-Zip says on its standard output when run with
+    /// `arguments` in `folder`, as the test kit starts a program of the
+    /// oracles' environment (decision 0077); the test fails where it fails,
+    /// with how it ended and what it said.
+    fn seven_zip(arguments: &[&str], folder: &std::path::Path) -> Vec<u8> {
+        let output = atomos_testkit::run::pinned("7z")
+            .args(arguments)
+            .current_dir(folder)
+            .env("LC_ALL", "C.UTF-8")
+            .output()
+            .expect("7z runs: unshare, util-linux's, starts it");
+        assert!(
+            output.status.success(),
+            "7z {arguments:?} ended with {}: {}{}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    }
+
+    /// Verifies: M4.90, decision 0203 (the image the claim
+    /// `hardening:filesystems/udf_read_only` mounts is what Windows'
+    /// installation media are). Technique: differential -- the image read by
+    /// a reader written apart from its writer, both its volumes. Oracle:
+    /// reference -- 7-Zip 25.01 (Debian's 7zip 25.01+dfsg, pinned), whose UDF
+    /// and ISO 9660 handlers follow ECMA-167, OSTA's UDF and ECMA-119: the
+    /// UDF volume's version, its partition's access type, each file's size
+    /// and `autorun.inf`'s bytes, read without an error or a warning; and
+    /// the ISO 9660 volume's note, and no `install.wim` beside it.
+    #[test]
+    #[ignore = "an oracle: needs the pinned 7z and unshare, and the mechanism stage runs it"]
+    fn seven_zip_reads_the_udf_volume_and_the_iso_9660_note_beside_it() {
+        let folder = tempfile::tempdir().expect("a temporary directory");
+        let file = std::fs::File::create(folder.path().join("disc.iso")).expect("made");
+        windows_style().write_to(&file).expect("written");
+
+        // UDF, read whole and without a complaint: both files, their
+        // sizes, the partition read-only.
+        let listed = String::from_utf8(seven_zip(
+            &["l", "-slt", "-tudf", "disc.iso"],
+            folder.path(),
+        ))
+        .expect("7-Zip's listing is text");
+        for said in [
+            "Type = Udf",
+            "Version = 1.02",
+            "AccessType: Read-Only",
+            "Path = sources/install.wim\nFolder = -\nSize = 5368700928\n",
+            "Path = autorun.inf\nFolder = -\nSize = 34\n",
+        ] {
+            assert!(listed.contains(said), "{said}:\n{listed}");
+        }
+        for complaint in [
+            "ERRORS:",
+            "WARNINGS:",
+            "Headers Error",
+            "data after the end",
+        ] {
+            assert!(!listed.contains(complaint), "{complaint}:\n{listed}");
+        }
+        assert_eq!(
+            seven_zip(
+                &["e", "-so", "-tudf", "disc.iso", "autorun.inf"],
+                folder.path()
+            ),
+            AUTORUN
+        );
+
+        // ISO 9660, the bridge: the note, and nothing of UDF's.
+        let listed = String::from_utf8(seven_zip(
+            &["l", "-slt", "-tiso", "disc.iso"],
+            folder.path(),
+        ))
+        .expect("7-Zip's listing is text");
+        assert!(listed.contains("Path = README.TXT"), "{listed}");
+        assert!(!listed.contains("install.wim"), "{listed}");
+        assert_eq!(
+            seven_zip(
+                &["e", "-so", "-tiso", "disc.iso", "README.TXT"],
+                folder.path()
+            ),
+            NOTE
+        );
+    }
 }
