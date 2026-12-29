@@ -732,9 +732,13 @@ atomos-png = { path = "../crates/atomos-png" }
 # (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,
 # `read_openraster_svg`).
 atomos-openraster = { path = "../crates/atomos-openraster" }
-# atomos's one XML reader, under every document a scanner or a project file
-# holds (`read_xml`).
+# atomos's one XML reader, under every document a scanner, a project file
+# or a package's MIME definitions hold (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
+# The shared MIME cache every program asking a file's type reads
+# (`read_mime_cache`), and a package's definitions compiled into it
+# (`read_mime_package`, decision 0393).
+atomos-mime = { path = "../crates/atomos-mime" }
 # The trust anchors of signatures (decision 0321): a trusted list of ETSI
 # TS 119 612 read and its XAdES signature verified (`read_trusted_list`),
 # and the anchors an image ships (`read_trust_anchors`); with atomos-xml's
@@ -2756,6 +2760,14 @@ path = "targets/read_openraster_svg.rs"
 [[bin]]
 name = "read_xml"
 path = "targets/read_xml.rs"
+
+[[bin]]
+name = "read_mime_cache"
+path = "targets/read_mime_cache.rs"
+
+[[bin]]
+name = "read_mime_package"
+path = "targets/read_mime_package.rs"
 
 [[bin]]
 name = "canonicalise_xml"

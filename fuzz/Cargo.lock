@@ -901,6 +901,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-kernel-modules",
+ "atomos-mime",
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-objects",
@@ -1293,6 +1294,7 @@ dependencies = [
  "atomos-metadata",
  "atomos-metrics",
  "atomos-migrate-simulator",
+ "atomos-mime",
  "atomos-modulekit",
  "atomos-monitor",
  "atomos-monotonic",
@@ -2019,6 +2021,15 @@ dependencies = [
  "atomos-modulekit",
  "atomos-syscall-process",
  "hex",
+]
+
+[[package]]
+name = "atomos-mime"
+version = "0.1.0"
+dependencies = [
+ "atomos-text-location",
+ "atomos-xml",
+ "thiserror",
 ]
 
 [[package]]

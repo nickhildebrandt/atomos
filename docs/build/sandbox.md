@@ -880,7 +880,7 @@ invalid against the build tree's real times (fontconfig 2.15.0,
 `FcCacheTimeValid`). So every process that draws text scanned the image's
 fonts at its start.
 
-§15.18 grants the build's end the image's own seven builders, and no other
+§15.18 grants the build's end the image's own six builders, and no other
 program ([`Cache`](../../crates/atomos-modulekit/src/sandbox.rs), its
 door `caches`, the module kit's own, which its one step `Cache::made`
 alone calls, given the finished tree and naming no program). They run
@@ -896,8 +896,21 @@ where the image holds its program and what it builds from:
 | `gtk4-update-icon-cache` | `--force --quiet` each theme with its `index.theme` | each theme's `icon-theme.cache` |
 | `glib-compile-schemas` | `/usr/share/glib-2.0/schemas` | its `gschemas.compiled` |
 | `gio-querymodules` | GIO's modules directory | its `giomodule.cache` |
-| `update-mime-database` | `/usr/share/mime` | the database, not `packages/` |
 | `gdk-pixbuf-query-loaders` | `--update-cache` | its `loaders.cache` |
+
+The shared MIME database is no builder's: after the six, the build
+compiles `/usr/share/mime/packages/*.xml` itself, by `atomos-mime`, the
+one reader and writer of its cache (decision 0393), and writes
+`mime.cache`, each type's document, the volumes' `treemagic` and the
+list of `types` in place of everything else below `/usr/share/mime`, as
+`update-mime-database` would; its other text files, which GLib reads
+only where there is no cache, it does not write. It does so where the
+image holds shared-mime-info's own `freedesktop.org.xml`, the base types
+every other package's definitions build on, as `update-mime-database`
+ran only where its package was; an image without it has no database. A
+definition it cannot compile stops the build, naming its package. The cache is the
+one GLib's reader in the image's foreign programs reads, judged against
+`update-mime-database`'s by every lookup in `atomos-mime`'s oracle test.
 
 Their programs see the tree **at the times it ships with**: before they
 run, the inside of the sandbox sets every path's access and modification

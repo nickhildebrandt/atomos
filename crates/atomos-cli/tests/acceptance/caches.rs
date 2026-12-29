@@ -82,8 +82,9 @@ fn the_font_caches_name_every_font(port: u16, root: &Path) {
 /// no cache of nothing (GTK 4.18.6, `tools/updateiconcache.c`: an empty
 /// table removes the file); GSettings' compiled
 /// schemas for every schema of the directory; GIO's index for every
-/// module; shared-mime-info's database for every type its packages
-/// define; gdk-pixbuf's index for every loader; the linker's cache read
+/// module; the shared MIME database atomos-mime writes, its cache of
+/// version 1.2 and a document for every type the packages define -- named
+/// in lower case, as GIO finds it; gdk-pixbuf's index for every loader; the linker's cache read
 /// by `ldconfig`. And, for the record, what the units systemd runs where
 /// `/etc` or `/var` lacks its `.updated` did at this boot, and when
 /// (`ConditionNeedsUpdate=`, systemd.unit(5)).
@@ -112,10 +113,12 @@ for module in "$modules"/*.so; do
   grep -q "^$(basename "$module"): " "$modules/giomodule.cache" || echo "lacks $modules/giomodule.cache: $module"
 done
 echo "gio modules: $(cat "$modules/giomodule.cache")"
-sed -n 's/.*<mime-type type="\([^"]*\)".*/\1/p' /usr/share/mime/packages/*.xml | sort -u > "$names"
-sort -u /usr/share/mime/types > "$found"
-[ -s /usr/share/mime/mime.cache ] || echo "lacks /usr/share/mime/mime.cache"
-comm -23 "$names" "$found" | sed 's#^#lacks /usr/share/mime/types: #'
+sed -n 's/.*<mime-type type="\([^"]*\)".*/\1/p' /usr/share/mime/packages/*.xml | tr 'A-Z' 'a-z' | sort -u > "$names"
+find /usr/share/mime -mindepth 2 -maxdepth 2 -name '*.xml' ! -path '/usr/share/mime/packages/*' \
+  | sed 's#^/usr/share/mime/##; s#\.xml$##' | sort -u > "$found"
+[ "$(head -c 4 /usr/share/mime/mime.cache | od -A n -t x1 | tr -d ' ')" = 00010002 ] \
+  || echo "lacks a /usr/share/mime/mime.cache of version 1.2"
+comm -23 "$names" "$found" | sed 's#^#lacks /usr/share/mime/#; s#$#.xml#'
 echo "types: $(wc -l < "$names") defined, $(wc -l < "$found") in the database"
 pixbuf=/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0
 for loader in "$pixbuf"/loaders/*.so; do
