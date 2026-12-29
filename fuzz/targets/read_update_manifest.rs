@@ -11,6 +11,16 @@
 //! and never a size it would let past a slot's: what `read` read is written
 //! as the lines were, signed by the one who signed them.
 //!
+//! The lines are its version line, the project, the machine, the version,
+//! the version it requires, the root hash, each part's size and SHA-256,
+//! the two lines of what the version needs of the machine's hardware, the
+//! day it expires, and what the version declares -- its administrator
+//! lines, the recovery key's line and the velocity brake's limit lines
+//! (decision 0097); every size is held to its slot's. The bytes come from
+//! whoever hands the machine a version -- the administrator's
+//! `atomos publish`, or whoever stands between it and the machine
+//! (decisions 0067, 0098).
+//!
 //! Checksums: the manifest's Ed25519 signature, which the writer holds
 //! before it reads a line, applied by `signed` under the target's own key,
 //! its administrator's: the input is read as the lines of a manifest that

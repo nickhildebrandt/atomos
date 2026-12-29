@@ -21,7 +21,8 @@
 //!   offering HTTP/1.1, its handshake made.
 //!
 //! The rest is the client's side of the connection, as it comes off the
-//! socket. What is checked, and nothing more:
+//! socket, of any client on the network of a server of atomos's. What is
+//! checked, and nothing more:
 //!
 //! - nothing panics;
 //! - no handshake completes: TLS 1.3 alone, the server's key share fresh
@@ -30,7 +31,7 @@
 //!   that holds no key.
 //!
 //! Its seeds are clients' first flights recorded off a loopback socket
-//! between OpenSSL 3.5's `s_client` and `s_server` (2026-12-28): a
+//! between OpenSSL 3.5.10's `s_client` and `s_server` (2026-12-28): a
 //! ClientHello offering the hybrid group, one offering X25519 alone, and
 //! one of TLS 1.2, which each server refuses, each the client's bytes as
 //! they came -- for the first server, and the two of TLS 1.3 for the

@@ -9,7 +9,10 @@
 //!
 //! The reader answers or refuses, never panics, and stops. What it answers
 //! is written again as the same exceptions, and every name it holds is one
-//! an exception may name. A seed is a file the build writes.
+//! an exception may name. A name twice, or one no exception may name, is
+//! refused by its line's number too. A seed is a file the build writes.
+//! The file is the build's, written from the project's acknowledged
+//! exceptions.
 //!
 //! Checksums: none.
 

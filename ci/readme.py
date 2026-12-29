@@ -2,21 +2,18 @@
 """The README held to the tree (CONTRIBUTING §8, the owner's of 2026-12-17:
 the front door of the repository is kept current, always).
 
-    ci/readme.py check <root>   the README's paths, steps and status table
+    ci/readme.py check <root>   the README's steps, its clone and its status table
     ci/readme.py steps <root>   the steps a new Debian 13 machine runs, as one
                                 shell script, for ci/readme-install.sh
 
 `check` writes one finding a line, `README.md:<line>: <what>`, and last a
-line `inspected <n> paths, <n> steps, <n> rows`. Before it reads anything it
+line `inspected <n> steps, <n> rows`. Before it reads anything it
 asks itself the cases in FIXED, and answers with lines starting FAIL instead
 where one is wrong. What it holds:
 
-- *Every path the README names is the repository's.* A word with a slash in
-  it, in an inline code span or a line of a code block, that is no URL, no
-  absolute path, no option and no placeholder, names a file or a directory
-  of the repository, and it is there. One beneath `target/` is what a build
-  writes, and none of the repository's. A link is the `docs` stage's
-  (the rule §8 of atomos-conformance), which holds every Markdown file's.
+- *Every path the README names is the repository's*, and every link
+  resolves: the `docs` stage's rules C-DOCS-5 and C-DOCS-6 of
+  atomos-conformance, which hold every hand-written page's.
 - *The steps a new machine runs are there, in order.* A block the stage-3
   runner executes is a `sh` block directly under the line
   `<!-- debian-13: <step> -->`, and the README has exactly the steps of
@@ -53,16 +50,10 @@ STEPS = ("source", "host", "build", "package")
 
 MARKER = re.compile(r"^<!-- debian-13: ([a-z-]+) -->$")
 FENCE = re.compile(r"^(\s*)(```|~~~)(.*)$")
-SPAN = re.compile(r"(`+)(.+?)\1")
-PLACEHOLDER = re.compile(r"[<>$*{}\[\]|]")
 ROADMAP_ROW = re.compile(r"^\| (M\d+\.\d+) \|")
 STATUS_ROW = re.compile(r"^\| (.+?) \| (.+?) <!-- roadmap: ([^>]*?) --> \|$")
 ROADMAP_ID = re.compile(r"^M\d+\.\d+$")
 STATUSES = ("Available", "In progress", "Planned")
-
-# What a build writes, and none of the repository's.
-BUILT = "target/"
-
 
 def blocks(lines):
     """Every fenced block: (line of its fence, info string, its lines, the
@@ -85,30 +76,6 @@ def blocks(lines):
         found.append((start + 1, match.group(3).strip(), body, above))
         index += 1
     return found, indented
-
-
-def prose(lines):
-    """The lines outside every fenced block, with their numbers."""
-    inside = False
-    for number, line in enumerate(lines, 1):
-        if FENCE.match(line):
-            inside = not inside
-            continue
-        if not inside:
-            yield number, line
-
-
-def path_like(word):
-    """Whether a word names a path of the repository: a slash in it, and no
-    URL, absolute path, option, placeholder or build output."""
-    word = word.strip("()").rstrip(".,;:")
-    if word.startswith("./"):
-        word = word[2:]
-    if "/" not in word or "://" in word or PLACEHOLDER.search(word):
-        return None
-    if word.startswith(("/", "~", "-", "@")) or word.startswith(BUILT):
-        return None
-    return word
 
 
 def commands(start, body):
@@ -167,29 +134,13 @@ def status_of(shares):
     return "In progress"
 
 
-def findings(readme, exists, repository, roadmap):
-    """What is wrong with `readme`, a line each, and what was inspected:
-    `exists` answers whether a path is the repository's."""
+def findings(readme, repository, roadmap):
+    """What is wrong with `readme`, a line each, and what was inspected."""
     lines = readme.splitlines()
-    wrong, paths, rows = [], 0, 0
+    wrong, rows = [], 0
     found, indented = blocks(lines)
     for number in indented:
         wrong.append(f"{README}:{number}: a fence starts at the line's first column, so that every reader reads the same blocks")
-
-    # Paths, in prose's inline code and in the lines of every block.
-    places = []
-    for number, line in prose(lines):
-        places.extend((number, span[1]) for span in SPAN.findall(line))
-    for start, _, body, _ in found:
-        places.extend((start + offset, line) for offset, line in enumerate(body, 1))
-    for number, text in places:
-        for word in text.split():
-            path = path_like(word)
-            if path is None:
-                continue
-            paths += 1
-            if not exists(path):
-                wrong.append(f"{README}:{number}: `{path}` is no file or directory of the repository")
 
     # The steps a new machine runs.
     steps = []
@@ -249,7 +200,7 @@ def findings(readme, exists, repository, roadmap):
                 wrong.append(f"{README}:{number}: says {status}, and its roadmap items ({shares}) make it {derived}")
         if rows == 0:
             wrong.append(f"{README}: the status table has no row")
-    return wrong, (paths, len(steps), rows)
+    return wrong, (len(steps), rows)
 
 
 def script(readme):
@@ -312,14 +263,8 @@ ROADMAP_FIXED = """| ID | Item | Days | Done | Source |
 | M1.4 | d | 2 | soon | here |
 """
 
-THERE = {"ci/run-all.sh", "ci/host-setup.sh", "ci/release-package.sh"}
-
 FIXED = [
     (GOOD, []),
-    (GOOD.replace("`ci/run-all.sh`", "`ci/gone.sh`"),
-     ["README.md:3: `ci/gone.sh` is no file or directory of the repository"]),
-    (GOOD.replace("sudo bash ci/host-setup.sh", "sudo bash ./ci/nowhere.sh"),
-     ["README.md:13: `ci/nowhere.sh` is no file or directory of the repository"]),
     (GOOD.replace("<!-- debian-13: host -->\n", ""),
      ["README.md: the steps a new Debian 13 runs are source, build, package, and are source, host, build, package, each once, in that order"]),
     (GOOD.replace("<!-- debian-13: host -->\n```sh", "<!-- debian-13: host -->\n\n```sh"),
@@ -355,7 +300,7 @@ def fixed():
     wrong = []
     roadmap = roadmap_done(ROADMAP_FIXED)
     for readme, want in FIXED:
-        got, _ = findings(readme, THERE.__contains__, "https://example.org/x", roadmap)
+        got, _ = findings(readme, "https://example.org/x", roadmap)
         if got != want:
             wrong.append(f"FAIL\ta case answers {got!r}, and should {want!r}")
     if script(GOOD) != STEPS_FIXED:
@@ -385,15 +330,10 @@ def main(argv):
     if repository is None:
         print(f"FAIL\t{MANIFEST} names no repository in [workspace.package]")
         return 1
-    found, counted = findings(
-        readme,
-        lambda path: os.path.exists(os.path.join(root, path)),
-        repository,
-        roadmap_done(read(root, ROADMAP)),
-    )
+    found, counted = findings(readme, repository, roadmap_done(read(root, ROADMAP)))
     for line in found:
         print(line)
-    print("inspected {} paths, {} steps, {} rows".format(*counted))
+    print("inspected {} steps, {} rows".format(*counted))
     return 0
 
 

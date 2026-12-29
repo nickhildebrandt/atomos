@@ -8,7 +8,7 @@ stays: `atomos-update`'s fetcher, receiver, push relay, writer
 assessment's verdict on a new slot (boot counting, `boot-complete.target`,
 `systemd-bless-boot`, the fallback unit and timer), the TPM-anchored minimum
 version and the record of the last version marked good (`floor.rs`,
-`atomos-image`'s `floor/`), the velocity brake as the machine executes it
+`atomos-image`'s `src/floor/`), the velocity brake as the machine executes it
 with its ledger and TPM anchor (`braked.rs`, `anchor.rs`, the `atomos-brake`
 crate), the units `atomos-modules`' `updates` module writes and
 `atomos-config`'s `schema::update` and update claims, `atomos publish`'s
@@ -21,13 +21,8 @@ back to. Signature verification itself is SIGN's and boot mechanics
 (atomos-init, the boot count's state machine, Setup's give-back) BOOT's;
 both are cross-referenced under Elsewhere rather than repeated.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-UPDATE-<n>`. The page
-is read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`);
-the levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-UPDATE-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

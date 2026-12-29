@@ -13,7 +13,8 @@
 //! ends in what was seen, never a panic; a content seen is never longer
 //! than the bound it is kept to, nor longer than it says it was; and the
 //! bytes held never pass what a head and a line may hold, and what was
-//! handed beside it.
+//! handed beside it. The fourth octet's two lowest bits say the
+//! personality the observer reads in, so that each personality is fuzzed.
 //!
 //! Where the fourth octet's third bit is set, the client's and the
 //! server's bytes are not sent as they are but say messages that

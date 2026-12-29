@@ -35,10 +35,11 @@
 //!   is none.
 //!
 //! Its seeds are servers' flights recorded off a loopback socket between
-//! OpenSSL 3.5's `s_server` and `s_client` (2026-12-28): TLS 1.3 with the
-//! hybrid group and with X25519, and TLS 1.2, each the server's bytes as
-//! they came; and the recorded TLS 1.3 flight cut after its ServerHello --
-//! for the first client, and the TLS 1.3 ones for the others.
+//! OpenSSL 3.5.10's `s_server` and `s_client` (2026-12-28): TLS 1.3 with
+//! the hybrid group and with X25519, and TLS 1.2, each the server's bytes
+//! as they came; and the recorded TLS 1.3 flight cut after its
+//! ServerHello -- for the first client, and the TLS 1.3 ones for the
+//! others.
 //!
 //! Checksums: none: the records' MACs and AEAD tags are under keys the
 //! handshake derives from the client's fresh share, which no input can

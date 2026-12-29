@@ -2,10 +2,10 @@
 
 The requirements of atomos's security, each once, with a stable identifier
 that is never reused (decision 0259, proposed: the test strategy's
-specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-SEC-<n>`. The standards of the rulebook (`STD-SEC-*`) are
-traced the same way and are this page's provenance.
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-SEC-<n>`. The standards of
+the rulebook (`STD-SEC-*`) are traced the same way and are this page's
+provenance.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

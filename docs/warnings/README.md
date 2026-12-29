@@ -280,7 +280,7 @@ acknowledge:
 - `digest`, required of every finding of the configuration: SHA-256 of the
   finding named by its parts, in atomos's one framing of such a name
   (CONTRIBUTING.md §13: each part length-prefixed, after the domain
-  `atomos finding facts`) -- its identifier, its subject and its facts,
+  `"atomos finding facts"`) -- its identifier, its subject and its facts,
   what its producer names it raised for, the ports, the setting, the
   accounts, never its wording or its line; for a finding raised at a line
   of the project's file, the project's name among them, so that an
@@ -372,11 +372,38 @@ rather than left to answer nothing:
 | `large-boot-image` | No boot image carries its system: there is no network boot (Q-404, [decision 0063](../decisions/0063-one-machine-type.md)), and every machine reads its system from its slot |
 | `databases-in-memory` | No machine runs a PostgreSQL of its own: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; [roadmap M5.9](../planning/roadmap.md)) |
 
+## Below the recommendation
+
+Five held findings say that a machine has less of one part than its image
+recommends, and each says what the image recommends and what the machine
+has: [its capabilities](below-recommended-capabilities.md), [its
+disks](below-recommended-disks.md), [its memory](below-recommended-memory.md),
+[its network ports](below-recommended-ports.md) and [its
+processors](below-recommended-processors.md). What they share is said here.
+
+They are raised where the machine's hardware is known: by `atomos install`
+before it writes anything, by `atomos doctor`, and on the machine before an
+update is written -- never by a build, which knows no machine's hardware
+([the requirements](../requirements.md), [decision
+0099](../decisions/0099-hardware-requirements-per-image.md)).
+
+Below the image's *minimum* none of them is raised: the installer refuses
+the machine, and the machine refuses an update that needs more than the
+version it runs, as the image would not run there.
+
+Each is acknowledged in the machine's file, with why this machine is right
+anyway. `atomos install` writes nothing until it is. The build's record
+carries the acknowledgement, so `atomos doctor` says it as the installer
+does. On the machine, an update below the recommended level is written all
+the same and each shortfall said in the journal -- unacknowledged where the
+new version raises its recommended level, since the acknowledgements are
+those of the configuration the machine was installed from.
+
 ## What a running machine checks
 
 A running machine judges itself by entries of the same catalogue, each an
-operational finding with its check: the item of `atomos status` it belongs
-to, the bounds or states it is judged by, and what to do at each verdict
+operational finding with its check: the item of the machine's status it
+belongs to, the bounds or states it is judged by, and what to do at each verdict
 (roadmap M7.18,
 [decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)). Their
 pages, generated from the catalogue with the one table of thresholds, are

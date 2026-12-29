@@ -2,12 +2,16 @@
 
 //! What `atomos publish` reads from a machine (decision 0098, §7: every
 //! parser boundary), the first byte picking the reader: the machine's
-//! report, read before anything is pushed and after each hop; a writer's
+//! report, read before anything is pushed and after each hop -- its first
+//! line, the project, the machine, the version, the root hash, where it is
+//! in its life, the minimum's day, how a server's restart and its rejoin
+//! stand and what its cluster said of them, one quoted value; a writer's
 //! verdict, the line it ends a push with; and the writer's questions,
 //! answered from one version's files until its verdict. Whatever they are,
 //! each reader refuses them or reads what they say -- a report written
 //! again reads back the same, a verdict too, and nothing is handed over
-//! that is not one of the version's files.
+//! that is not one of the version's files. The bytes come from the
+//! machine, or from whoever stands between it and the administrator.
 //!
 //! Checksums: none.
 

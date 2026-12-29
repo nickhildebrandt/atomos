@@ -2,13 +2,8 @@
 
 The CLI area covers the command line `atomos` and how every atomos tool speaks: the grammar `atomos_cli::command_line` with its tree test against the written standard `docs/cli/standard.md` and the gaps list `ci/cli-standard-gaps.tsv`, the command modules of `atomos-cli` (`init`, `vault`, `test` and `build --test`, `installer`, `install`, `doctor` and `status`, `incident`), the route, board, summary, log and `--json` envelope of `atomos-output`, the terminal input of `atomos-tui`, the identity line of `atomos-version` and the whole-cause error report of `atomos_journal::said`. Most rows are minor (presentation, and architecture only developers see) or major (a function an operator relies on fails visibly: exit codes, `--json`, runs without a person, warnings and findings, the test commands, the standard's checks as test tooling). The critical rows are those whose failure leaks a secret or loses data that cannot be had again: reading a secret from the terminal, the vault's editing verbs, `atomos init` keeping the keys directory out of Git and refusing to write over a project, the confirmation by typed name before a disk or a machine's data is written over, and the signed disk acts.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-CLI-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-CLI-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -197,7 +192,7 @@ levels of the modules that implement it are the README's.
 | REQ-CLI-183 | The help of `atomos build`'s `--memory` shall be derived from the code's constant. | M0.237 | in force; not met until M0.237 | interaction.self-descriptiveness | minor | test: partition |
 | REQ-CLI-184 | If no revision was stated to the build, then each program shall say `(unknown)` in place of its commit and day, and the release pattern and `--from-record` shall refuse that. | M2.11, amended 2026-12-20; M2.15; [0068](../decisions/0068-every-program-names-its-commit.md), amended 2026-12-20; [0071](../decisions/0071-the-command-reference-from-the-grammar.md), amended 2026-12-28 | in force | functional.correctness | major | test: decision-table |
 | REQ-CLI-185 | `atomos init` shall ask interactively, with sensible defaults, the questions a project needs, the project's domain among them, suggesting `home.arpa` or a company's subdomain. | M3.3; Q-271; Q-278 | superseded by Q-518, REQ-CLI-210 | interaction.operability | major | test: scenario |
-| REQ-CLI-186 | If `atomos vault rotate` is given an entry a person put in rather than one the build derives, then it shall refuse it. | M3.5 | in force | interaction.user-error-protection | major | test: partition |
+| REQ-CLI-186 | If `atomos vault rotate` is given an entry a person put in rather than one the build derives, then it shall refuse it. | M3.5 | in force; not met until M3.5 | interaction.user-error-protection | major | test: partition |
 | REQ-CLI-187 | The answer of a command's `--json` shall carry a versioned schema. | M3.19 | superseded by Q-535, REQ-CLI-240 | compatibility.interoperability | minor | test: partition |
 | REQ-CLI-188 | If a command's answer cannot be serialised as JSON, then `atomos` shall end with an error rather than a partial answer. | M3.19 | in force | reliability.faultlessness | major | test: fault-injection |
 | REQ-CLI-189 | Everything interactive in `atomos` shall be in its terminal interface, easy to navigate, and every action there shall also be a command. | M3.20 | superseded by M3.62, REQ-CLI-214 | interaction.operability | major | test: scenario |

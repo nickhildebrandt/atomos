@@ -3,12 +3,11 @@
 The requirements of how atomos gives a name new content and how a program
 holds a directory for a while (CONTRIBUTING §5d rule 52; decision 0052;
 roadmap M0.304), each once, with a stable identifier that is never reused
-(decision 0259: the test strategy's specification, a page per area). A
-test names the requirement it verifies in the first line of its doc
-comment, as `Verifies: REQ-FILE-<n>`. Every state file, key, record and
-document of atomos is written through it, so a fault in it loses or tears
-what any program keeps: its integrity level is critical (decision 0259,
-section 6).
+(decision 0259: the test strategy's specification, a page per area). Each
+row is written as [the specification's README](README.md) says; this page's
+ids are `REQ-FILE-<n>`. Every state file, key, record and document of atomos
+is written through it, so a fault in it loses or tears what any program
+keeps: its integrity level is critical (decision 0259, section 6).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

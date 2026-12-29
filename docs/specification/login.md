@@ -20,13 +20,8 @@ file a person can add to breaches the authenticity of a machine's every
 account; the performance budgets of the greeter and the bookkeeping of the
 daemon are major.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-LOGIN-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-LOGIN-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -153,7 +148,7 @@ levels of the modules that implement it are the README's.
 | REQ-LOGIN-121 | No image shall carry a local emergency account. | Q-353; M18.21; [0057](../decisions/0057-the-administrators-trust-model.md), amended 2026-12-25 | in force | security.authenticity | critical | test: partition |
 | REQ-LOGIN-122 | When every CA host is down, an offline emergency SSH CA, whose key every image trusts and which the recovery key opens, shall sign a certificate of one hour for a named person's security key. | Q-353; M18.21 | in force | security.authenticity | critical | test: boundary, scenario |
 | REQ-LOGIN-123 | When an emergency access is used, the plane shall raise an alarm to every administrator and record it, open until an administrator who holds `full` closes it with a signed word naming what was found and why. | Q-353; [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); M18.21 | in force; not met until M18.21 | security.accountability | major | test: state-transition |
-| REQ-LOGIN-124 | While the Management Plane is down, `atomos login` shall reach a CA host directly, and the CA host shall accept restricting statements and grant nothing new. | Q-353; M18.21 | in force | reliability.availability | major | test: decision-table, scenario |
+| REQ-LOGIN-124 | While the Management Plane is down, `atomos login` shall reach a CA host directly, and the CA host shall accept restricting statements and grant nothing new. | Q-353; M18.21 | in force; not met until M18.21 | reliability.availability | major | test: decision-table, scenario |
 | REQ-LOGIN-125 | No machine shall take SSH keys or any configuration from a platform's user data. | Q-426 | in force | security.authenticity | critical | test: partition, scenario |
 | REQ-LOGIN-126 | Where an administrator holds `diagnostics` on a machine and its SSH is on, the build shall make the account `atomos-diagnostics`, whose shell is the read-only report that refuses every command, with no terminal. | [0096](../decisions/0096-the-administrators-rights.md), amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md); M18.43 | superseded by Q-473 | security.integrity | critical | test: decision-table |
 | REQ-LOGIN-127 | The diagnostics principal's keys file shall hold exactly the keys of the administrators who hold the right on the machine, each line with its key's `expiry-time`. | [0096](../decisions/0096-the-administrators-rights.md), amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md); M18.43 | superseded by Q-473 | security.authenticity | critical | test: decision-table, boundary |

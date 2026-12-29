@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `unit-failed` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `health.units.<unit>`, a finding for each unit |
+| Item of the machine's status | `health.units.<unit>`, a finding for each unit |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::unit_failed`, on the machine |
 | Inputs | the unit's active state, as systemd says it |
@@ -33,16 +33,8 @@ No threshold, because systemd says each unit's state itself, in its own words.
 
 ## What to do
 
-- **fault**, `failed`: The unit's messages say why it ended, and this shows them. What depends on it stopped with it.
-
-  ```text
-  atomos logs
-  ```
-- **unknown**, any other word: systemd said a state of the unit this check does not know: this says it as systemd does, and the unit is judged unknown until atomos knows the word.
-
-  ```text
-  atomos status health.units.<unit>
-  ```
+- **fault**, `failed`: The unit's messages say why it ended. What depends on it stopped with it.
+- **unknown**, any other word: systemd said a state of the unit this check does not know, and the unit is judged unknown until atomos knows the word.
 - **unknown:** systemd's state of its units could not be read: the agent's messages say why.
 
 ## Test vectors

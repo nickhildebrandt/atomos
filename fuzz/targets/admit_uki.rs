@@ -18,6 +18,10 @@
 //! one; one changed is never admitted, unless the byte changed is one no
 //! signature covers.
 //!
+//! The image comes from a medium atomos Setup starts from, and from an
+//! administrator's push. Its seeds are a small UKI with an `.osrel` and a
+//! `.cmdline` in each way, and the same cut short.
+//!
 //! Checksums: the Authenticode hash a signature vouches for, taken anew
 //! over the image as the admission believes it; the reader behind it
 //! called directly, `admitted`. The PE header's own checksum no signature

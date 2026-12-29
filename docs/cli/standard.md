@@ -77,7 +77,7 @@ builds it); until it lands, by the intake's review.
 
 The top-level verbs and the nouns fit together as cargo's do: the project
 is the object every top-level verb works on, so it is not repeated
-(`atomos build`, never `atomos project build`); everything else is a noun
+(`atomos build`, never the noun before it, `project build`); everything else is a noun
 first, so that `atomos vault --help` lists everything a vault offers and no
 verb has to mean something for every noun. Noun before verb is also the
 API's order, `/<collection>/<name>:<verb>`, which makes the commands
@@ -201,7 +201,7 @@ check` became `validate --settings`, roadmap M3.44).
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
 | CLI-010 | MUST | Every verb is one word of the table above, with its meaning; a new verb is a row added, argued; a compound (`write-image`) is no verb. | az standard verbs | tree (P) |
-| CLI-011 | MUST | A command generated from the API takes its verb from the `operationId` by the table's last column and nothing else (`get_person` is `atomos person show`, `update_person` is `atomos person set`). | API-014; M6.19 | construction (C): M6.19 generates the commands from the table |
+| CLI-011 | MUST | A command generated from the API takes its verb from the `operationId` by the table's last column and nothing else (`get_person` is `person show`, `update_person` is `person set`). | API-014; M6.19 | construction (C): M6.19 generates the commands from the table |
 | CLI-012 | MUST | A verb that does not change state never asks, and writes nothing but the cache and the outputs its own flags name (`test --report`). | clig; API-400 | run (P): 26-clicontract, with the tiers |
 | CLI-013 | MUST | `create` of a name that exists is refused, never taken as `set`. | API-135 | run (P): with the first `create` |
 | CLI-014 | MUST | Inverse verbs pair as `create`/`delete`, `add`/`remove`, `rotate`/`retire`: a noun that removes adds, and one that retires rotates. | builder | tree (P) |
@@ -371,7 +371,7 @@ name is "a word atomos does not know", never guessed.
 | CLI-070 | MUST | Every command says what it does in one line of at most 72 columns, beginning with a capital and with no full stop -- an imperative for a command, a noun phrase for a noun -- and every argument has help. No internal identifier (a question's, a decision's, a roadmap row's) stands in help. | cargo; gh; GNU | tree (P); the identifiers by review until M14.15 rewrites the help |
 | CLI-071 | MUST | A command's long help ends with `Examples:` and at least one `$ atomos ...` line, and every `$ atomos ...` line of the help, the README, `docs/` and the manual is one the grammar takes. | clig "Lead with examples"; gh | documented (P) for the lines; the examples' presence 01-standardsdocs (T) with M14.15 |
 | CLI-072 | MUST | A constant default is declared in the model, so that help, completion and the manual show it; a default worked out at run time is said in the help. | GNU Coding Standards | review |
-| CLI-073 | MUST | The manual pages and the manual's command reference are generated from the grammar (decision 0071); no table of options is written by hand anywhere. **Amended 2026-12-24** (M3.46): there is no command reference written by hand beside them -- `docs/cli.md` is gone. What a command is, does and takes is said once, in its help in the grammar (`atomos_cli::command_line`) and its examples (`atomos_cli::examples`), from which `--help`, its manual page `atomos-<command>(1)` (`atomos __manual`), its page of the manual's command reference (`atomos-manual-build`) and `surface.txt` (CLI-095) are made; a concept or a walk through a task is said once, in the manual's explanation and guide pages. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): atomos has no manual pages, and `atomos __manual` is gone; `--help` is the help at a terminal, and it, the shell completion, the manual's command reference and `surface.txt` are what is made from the grammar. | decision 0071; D-20261223-0311; D-20261227-1912-7 | run (P): the manual's own tests -- every command people see has a page, every option and operand on it (`atomos-manual-build`'s `commands::missing`) |
+| CLI-073 | MUST | The manual pages and the manual's command reference are generated from the grammar (decision 0071); no table of options is written by hand anywhere. **Amended 2026-12-24** (M3.46): there is no command reference written by hand beside them: the brain's page of the commands is gone. What a command is, does and takes is said once, in its help in the grammar (`atomos_cli::command_line`) and its examples (`atomos_cli::examples`), from which `--help`, its manual page `atomos-<command>(1)` (`atomos __manual`), its page of the manual's command reference (`atomos-manual-build`) and `surface.txt` (CLI-095) are made; a concept or a walk through a task is said once, in the manual's explanation and guide pages. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): atomos has no manual pages, and `atomos __manual` is gone; `--help` is the help at a terminal, and it, the shell completion, the manual's command reference and `surface.txt` are what is made from the grammar. | decision 0071; D-20261223-0311; D-20261227-1912-7 | run (P): the manual's own tests -- every command people see has a page, every option and operand on it (`atomos-manual-build`'s `commands::missing`) |
 | CLI-074 | MUST | British English, ASCII, the glossary's words, in help as in code. | §1; §5d | review; the contract stage's language check |
 | CLI-075 | MUST | Options for developing atomos -- `--programs`, and any test hook -- stand under the heading "Development options", declared in the model, and are shown by `--help`, the manual's command reference and completion. The short help `-h`, which hides them today, leaves with 25-climove, since GNU's programs have `--help` alone. | §5b; GNU Coding Standards | construction (C): `--programs` is one definition, `arguments::Programs`, under `arguments::DEVELOPMENT`; every option under that heading hidden from `-h`, its test over every command (P) |
 | CLI-076 | MUST | The completion command is `completion <SHELL>`; where the object is a machine, an entry or an administrator, completion offers the project's names. | gh; kubectl | the top-level list (CLI-002) for the name; the names with M3.45 |
@@ -478,7 +478,7 @@ Each word a person reads of how something came out, its mark and what it means. 
 
 ### Another scale: how a machine stands
 
-The verdicts of `atomos status` ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)) judge a machine's live state, never a check asked: no word above is one of them.
+The verdicts of a machine's status ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)) judge a machine's live state, never a check asked: no word above is one of them.
 
 | Verdict | What it means |
 | --- | --- |
