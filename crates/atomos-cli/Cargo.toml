@@ -149,6 +149,10 @@ atomos-catalogue = { workspace = true }
 # joined, and written as LCOV and Cobertura (decision 0277 §9): the one
 # crate of the kind of data.
 atomos-code-coverage = { workspace = true }
+# Chapter 26 of `atomos doc show`: the one compliance data set, its rows
+# and each zone's security levels by IEC 62443-3-3 (decision 0088, roadmap
+# M14.30).
+atomos-compliance = { workspace = true }
 atomos-config = { workspace = true }
 # The cost a vault is made at, digests, randomness and base64: the policy's
 # (decision 0074).
