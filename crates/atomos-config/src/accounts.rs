@@ -577,7 +577,7 @@ pub fn first_free(taken: &BTreeSet<u32>, range: Range<u32>, from: u32) -> Option
 /// so that no other account declared, removed or renamed ever moves it. Two
 /// declared accounts with one id are refused by the check, naming both and
 /// the `uid` that parts them ([`shared`]), never given another: a pool or a
-/// mounted home holds its files' owners as numbers. An account the image
+/// mount holds its files' owners as numbers. An account the image
 /// already has may hold the number too; that only the build sees, and it
 /// says so.
 #[must_use]

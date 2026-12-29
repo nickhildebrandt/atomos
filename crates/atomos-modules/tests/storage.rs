@@ -1279,21 +1279,12 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
 }
 
 #[test]
-fn a_person_s_home_a_mount_or_a_dataset_holds_is_given_to_them_at_every_start() {
-    // A subvolume made by hand is root's, and so is every dataset the
-    // pools' units make: the rules make each person's home the person's,
-    // once the local filesystems are mounted -- at the home or below a
-    // filesystem above it -- and a filesystem that holds no home writes
-    // none.
-    let image = build(
-        "target: vm\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
-         mounts:\n  - path: /home/ada\n    label: work\n    subvolume: home-ada\n  - path: \
-         /srv/work\n    label: work\n",
-        &Recording::default(),
-    );
-    let rules = text(&image, atomos_config::schema::mounts::HOMES_OWNED);
-    assert!(rules.ends_with("d /home/ada 0700 ada ada -\n"), "{rules}");
-    assert_eq!(rules.matches("\nd ").count(), 1, "the home alone:\n{rules}");
+fn a_person_s_home_a_dataset_holds_is_given_to_them_at_every_start() {
+    // Every dataset the pools' units make is root's: the rules make each
+    // person's home the person's, once the local filesystems are mounted
+    // -- at the home or below a dataset above it -- and a filesystem that
+    // holds no home writes none. A mount holds none: it is refused at a
+    // home.
     let pooled = |datasets: &str| {
         build(
             &format!(
@@ -1310,7 +1301,8 @@ fn a_person_s_home_a_mount_or_a_dataset_holds_is_given_to_them_at_every_start() 
         "      - name: ada\n        path: /home/ada\n      - name: svc\n        path: \
          /home/svc\n      - name: srv\n        path: /srv\n",
     );
-    let rules = text(&image, atomos_config::schema::mounts::HOMES_OWNED);
+    let rules = text(&image, atomos_config::schema::storage::HOMES_OWNED);
+    assert!(rules.ends_with("d /home/ada 0700 ada ada -\n"), "{rules}");
     let given: Vec<&str> = rules
         .lines()
         .filter(|line| line.starts_with("d "))
@@ -1319,7 +1311,7 @@ fn a_person_s_home_a_mount_or_a_dataset_holds_is_given_to_them_at_every_start() 
     // A dataset above the homes holds every person's: each made there and
     // given, the dataset itself root's.
     let image = pooled("      - name: homes\n        path: /home\n");
-    let rules = text(&image, atomos_config::schema::mounts::HOMES_OWNED);
+    let rules = text(&image, atomos_config::schema::storage::HOMES_OWNED);
     let given: Vec<&str> = rules
         .lines()
         .filter(|line| line.starts_with("d "))
@@ -1336,7 +1328,7 @@ fn a_person_s_home_a_mount_or_a_dataset_holds_is_given_to_them_at_every_start() 
         ),
         pooled("      - name: srv\n        path: /srv\n"),
     ] {
-        assert!(!image.exists(atomos_config::schema::mounts::HOMES_OWNED));
+        assert!(!image.exists(atomos_config::schema::storage::HOMES_OWNED));
     }
 }
 
@@ -1378,7 +1370,7 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
         let uid = std::fs::metadata(root).expect("its owner").uid();
         let mut files = Vec::new();
         for (rules, name) in [
-            (atomos_config::schema::mounts::HOMES_OWNED, "homes.conf"),
+            (atomos_config::schema::storage::HOMES_OWNED, "homes.conf"),
             (atomos_modules::storage::SESSION_PLACES, "session.conf"),
         ] {
             let file = root.join(name);

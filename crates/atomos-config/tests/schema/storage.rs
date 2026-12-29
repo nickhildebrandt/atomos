@@ -298,16 +298,17 @@ fn a_virtual_machine_s_pools_are_partitions_of_its_disk_and_no_other_machine_s_a
 }
 
 #[test]
-fn a_person_s_home_a_dataset_or_a_mount_holds_is_held_and_the_dataset_at_it_is_hers() {
+fn a_person_s_home_a_dataset_holds_is_held_and_the_dataset_at_it_is_hers() {
     // At the home, or at a directory above it: either hides the home the
     // image made. A service account has none, and a filesystem beside the
-    // homes holds none.
+    // homes holds none. A mount never holds one: it is refused there
+    // (`tests/coherence/mounts.rs`).
     let config = alone(
         "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n  - name: bea\n    \
          shell: /bin/bash\n    service: false\n  - name: cid\n    shell: /bin/bash\n    \
          service: false\n  - name: svc\n    service: true\n\
-         mounts:\n  - path: /home/bea\n    label: work\n\
          pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
+         - name: bea\n        path: /home/bea\n      \
          - name: ada\n        path: /home/ada\n      - name: svc\n        path: /home/svc\n      \
          - name: srv\n        path: /srv\n      - name: ad\n        path: /home/ad\n",
     )
@@ -329,6 +330,7 @@ fn a_person_s_home_a_dataset_or_a_mount_holds_is_held_and_the_dataset_at_it_is_h
     assert_eq!(
         owners,
         [
+            ("/home/bea", "bea", "bea", 0o700),
             ("/home/ada", "ada", "ada", 0o700),
             ("/home/svc", "root", "root", 0o755),
             ("/srv", "root", "root", 0o755),

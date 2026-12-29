@@ -2023,8 +2023,8 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     service.requires.push(drawing.clone());
     service.after.push(drawing);
     // The person's home holds the compositor's state: the session starts
-    // once the home is mounted, where a mount holds it, and not on the layer
-    // underneath.
+    // once the home is mounted, where a dataset holds it, and not on the
+    // layer underneath.
     service.mounts.push(atomos_config::schema::home_of(person));
     // The place of its state, made by the person before it starts
     // (D-20261226-1659), as the shell's parts' are: bound where it is there,
