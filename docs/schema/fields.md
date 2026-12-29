@@ -481,6 +481,7 @@ row of each.
 | `networks.range` | fact | none, where somebody else runs it and hands out an address on it |
 | `networks.rate` | tuning | none, not held |
 | `networks.subdomain` | derived | the network's name, where its provider hands addresses out (decision 0076); none where it hands none out |
+| `networks.target_security_level` | fact | none: no target is set, which the release document says beside the security level the zone is capable of (IEC 62443-3-2's SL-T; decision 0088, roadmap M14.30) |
 | `networks.upload` | tuning | none, not held |
 | `networks.vlan` | fact | none |
 | `networks.wifi` | feature | none |
