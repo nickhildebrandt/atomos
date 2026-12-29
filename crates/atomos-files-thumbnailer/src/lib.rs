@@ -19,9 +19,9 @@
 //! the size it declares is checked before the pixels are decoded
 //! ([`decode`]). The image is then decoded whole and scaled by the mean of
 //! the box each thumbnail pixel covers, and turned as its metadata says:
-//! `atomos_metadata`'s `Record::file_orientation`, the one reading of a
-//! photo's orientation (decision 0233), so that a thumbnail turns a photo
-//! as the Image Viewer shows it. An image longer than
+//! `atomos_metadata`'s `Record::orientation`, the one reading of a
+//! photo's orientation (decisions 0233 and 0315), so that a thumbnail turns
+//! a photo as the decode helper hands it to the Image Viewer. An image longer than
 //! `MAXIMUM_IMAGE_BYTES` is refused at the first byte beyond them; one the
 //! decoder refuses -- a truncated one among them -- is corrupt.
 
@@ -37,7 +37,7 @@ use atomos_confinement::system_calls::AllowList;
 use atomos_files_model::thumbnail::{
     Answer, MAXIMUM_IMAGE_BYTES, MAXIMUM_PIXELS, REQUEST_LENGTH, Refusal, Request, Thumbnail,
 };
-use atomos_metadata::Orientation;
+use atomos_metadata::{Orientation, Record};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::options::DecoderOptions;
@@ -208,14 +208,17 @@ pub fn decode(bytes: &[u8], size: u32) -> Result<Thumbnail, Refusal> {
     Ok(oriented(&thumbnail, orientation(bytes)))
 }
 
-/// The orientation the image `bytes` is shown in: its metadata's, taken by
-/// the one reader of a picture's metadata as the decode helper takes it
-/// (`atomos_metadata::shown`, decision 0233) -- the first valid orientation
-/// of the EXIF's first directory -- and upright where the metadata names
-/// none or does not read.
+/// The orientation the image `bytes` is shown in: its metadata's, read by
+/// the one metadata engine as the decode helper reads it
+/// (`atomos_metadata::Record::orientation`, decisions 0233 and 0315) --
+/// EXIF's, else XMP's -- and upright where the metadata names none, or
+/// where the engine does not read the file's container: the decoder
+/// decides whether it is an image at all.
 #[must_use]
 pub fn orientation(bytes: &[u8]) -> Orientation {
-    atomos_metadata::shown(bytes).file_orientation()
+    Record::read(bytes)
+        .as_ref()
+        .map_or(Orientation::UPRIGHT, Record::orientation)
 }
 
 /// The formats the helper decodes.

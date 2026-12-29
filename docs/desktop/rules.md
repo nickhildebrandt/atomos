@@ -2840,16 +2840,19 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md), amended by [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M22.19; M22.32; M22.72 | in force | performance.resource-utilisation | major | test: boundary |
 - **R22.6** [A] Every parser has an afl.rs `read_*` or `check_*` target the
   day it is written; atomos writes no media parser of its own but the
-  Camera RAW decoder of M22.162 (ST-21, ME-17) -- for pixels: a picture's
-  metadata structure is read by the one reader of decision 0233,
-  `atomos-metadata`, run in the decode helper and in Files's thumbnailer;
-  a project file's PNG structure -- its chunks, walked by the one reader
-  of a PNG's framing (decision 0251), its header and their order, no
-  pixel -- by `atomos-openraster` before decoding (decision 0248).
+  Camera RAW decoder of M22.162 (ST-21, ME-17) -- for pixels and samples:
+  the metadata structure of every format (a picture's segments, chunks,
+  directories and boxes, a sound file's tags, a video's boxes and EBML tags, a document's properties) is read
+  and written by `atomos-metadata` alone (decision 0315, amending 0233),
+  on the one reader of each framing (decision 0251 for PNG, `atomos-xml`,
+  `atomos-archive`'s ZIP, the PDF crates of 0254); a project file's PNG
+  structure -- its chunks, walked by the one reader of a PNG's framing
+  (decision 0251), its header and their order, no pixel -- by
+  `atomos-openraster` before decoding (decision 0248).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0233](../decisions/0233-one-metadata-reader.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md); [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); [0251](../decisions/0251-one-reader-of-a-png-s-framing.md); M12.7; M22.112; M22.119; M22.162 | in force | security.integrity | major | test: syntax, property; analysis: the fuzz targets' stage |
+  | [0233](../decisions/0233-one-metadata-reader.md); [0315](../decisions/0315-a-file-s-metadata-is-kept-corrected-and-shown.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md); [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); [0251](../decisions/0251-one-reader-of-a-png-s-framing.md); M12.7; M22.112; M22.119; M22.162 | in force | security.integrity | major | test: syntax, property; analysis: the fuzz targets' stage |
 - **R22.7** [A] Every performance budget has a stated noise model and is
   held by the class CONTRIBUTING §5d rule 45 gives it: a count or a
   processor time a gate, a slowdown an A/B regression, and a wait on the

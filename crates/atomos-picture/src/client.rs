@@ -20,12 +20,14 @@
 //! the protocol and to the request before a pixel is read:
 //!
 //! - each message is read by `protocol::read`, total and bounded;
-//! - the metadata is read again by the one metadata reader that wrote it
-//!   (decision 0233): a helper the picture took over can say no more in it
-//!   than a file could;
+//! - the metadata is the orientation the one metadata engine read in the
+//!   helper (decisions 0233 and 0315), read from its block by
+//!   `protocol::orientation`, which takes one of the eight orientations
+//!   and nothing else: a helper the picture took over can say no more in
+//!   it than a file could;
 //! - the frame's size is exactly the one `protocol::fitted` gives for the
-//!   picture and the box -- the box turned where the record's orientation
-//!   turns the picture -- or the picture's own for the whole; its space
+//!   picture and the box -- the box turned where the orientation turns
+//!   the picture -- or the picture's own for the whole; its space
 //!   the one asked for, where one was;
 //! - its pixels are in the memory file the program made for the request
 //!   and handed over beside it, empty: once the frame's header has come,
@@ -53,7 +55,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_confinement::launch::{self, Helper, Program};
-use atomos_metadata::Record;
+use atomos_metadata::Orientation;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{
     MemfdFlags, SEALS, Unsealed, fcntl_add_seals, memfd_create, memfd_sealed,
@@ -111,9 +113,9 @@ pub enum Error {
     /// The answer breaks the protocol or the request.
     #[error("the decode helper's answer {0}")]
     Answer(Breach),
-    /// The metadata does not read as the reader writes it.
-    #[error("the decode helper's metadata does not read")]
-    Metadata(#[source] atomos_metadata::Error),
+    /// The metadata names no orientation (`protocol::orientation`).
+    #[error("the decode helper's metadata names no orientation")]
+    Metadata,
     /// The frame's memory could not be made or its length read.
     #[error("the frame's memory could not be made or checked")]
     Memory(#[source] io::Error),
@@ -194,12 +196,12 @@ impl std::fmt::Display for Breach {
     }
 }
 
-/// A frame of a picture, checked: its header, the picture's metadata, and
-/// its pixels in sealed memory.
+/// A frame of a picture, checked: its header, the orientation it is shown
+/// in, and its pixels in sealed memory.
 #[derive(Debug)]
 pub struct Frame {
     header: Header,
-    record: Record,
+    orientation: Orientation,
     memory: File,
 }
 
@@ -210,13 +212,13 @@ impl Frame {
         &self.header
     }
 
-    /// The picture's metadata, as the one reader read it from the block
-    /// the helper wrote: its orientation the one the frame is shown in --
-    /// always named, the upright 1 where the file named none, which
-    /// `file_orientation` reads alike.
+    /// The orientation the picture is shown in, as the one metadata engine
+    /// read it in the helper (`atomos_metadata::Record::orientation`):
+    /// upright where the file names none or its metadata does not read.
+    /// The frame's pixels are as stored; the program turns them by it.
     #[must_use]
-    pub fn record(&self) -> &Record {
-        &self.record
+    pub fn orientation(&self) -> Orientation {
+        self.orientation
     }
 
     /// The memory holding the pixels, sealed: `header().length()` bytes,
@@ -423,24 +425,23 @@ impl Exchange<'_> {
             &[memory.as_fd()],
             SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
         ))?;
-        let mut record = None;
+        let mut shown = None;
         loop {
             match self.received()? {
                 Message::Refused(refusal) => return Err(Error::Refused { refusal }.into()),
                 Message::Metadata(block) => {
-                    if record.is_some() {
+                    if shown.is_some() {
                         return Err(Error::Answer(Breach::Repeated).into());
                     }
-                    record = Some(read_record(&block)?);
+                    shown = Some(protocol::orientation(&block).ok_or(Error::Metadata)?);
                 }
                 Message::Frame(header) => {
-                    let mut record = record.ok_or(Error::Answer(Breach::Unannounced))?;
-                    record.more_images = header.more_images;
-                    checked(&header, &record, request)?;
+                    let orientation = shown.ok_or(Error::Answer(Breach::Unannounced))?;
+                    checked(&header, orientation, request)?;
                     let memory = sealed(memory, &header)?;
                     return Ok(Frame {
                         header,
-                        record,
+                        orientation,
                         memory,
                     });
                 }
@@ -518,23 +519,13 @@ fn looked_again(
     Ok((again[0].revents().contains(PollFlags::IN), ended))
 }
 
-/// The record the helper wrote, read by the reader that wrote it -- its
-/// EXIF reader alone, as the writer writes nothing but an EXIF block: an
-/// empty block is an empty record.
-fn read_record(block: &[u8]) -> Result<Record, Error> {
-    if block.is_empty() {
-        return Ok(Record::default());
-    }
-    atomos_metadata::exif::read(block).map_err(Error::Metadata)
-}
-
 /// `header` held to `request`: the frame's size the one `fitted` gives --
-/// the box turned where `record`'s orientation turns the picture -- or the
+/// the box turned where `orientation` turns the picture -- or the
 /// picture's own, and its space the one asked for.
-fn checked(header: &Header, record: &Record, request: Request) -> Result<(), Error> {
+fn checked(header: &Header, orientation: Orientation, request: Request) -> Result<(), Error> {
     let (expected_width, expected_height) = match request.size() {
         Size::Fitted { width, height } => {
-            let (width, height) = if record.file_orientation().transposes() {
+            let (width, height) = if orientation.transposes() {
                 (height, width)
             } else {
                 (width, height)
@@ -605,7 +596,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::time::{Duration, Instant};
 
-    use atomos_metadata::Record;
+    use atomos_metadata::Orientation;
     use atomos_syscall::fs::{MemfdFlags, SealFlags, Unsealed, fcntl_add_seals, memfd_create};
     use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
     use atomos_syscall::process::ChildStatus;
@@ -617,8 +608,8 @@ mod tests {
 
     use super::{Breach, Error, Exchange, Frame, Loader, Stop, launch, looked_again, sent};
     use crate::protocol::{
-        Colour, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat,
-        Message, Refusal, Request, Space,
+        self, Colour, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed,
+        MemoryFormat, Message, Refusal, Request, Space,
     };
 
     /// A frame's header of 4 by 3 RGB pixels of a picture of 8 by 6.
@@ -765,7 +756,7 @@ mod tests {
         }
     }
 
-    /// The metadata message of an empty record.
+    /// The metadata message of a picture shown upright: its empty block.
     fn no_metadata() -> (Vec<u8>, Vec<std::fs::File>) {
         (Message::Metadata(Vec::new()).bytes(), Vec::new())
     }
@@ -799,13 +790,7 @@ mod tests {
         assert_eq!(brought, 1);
         let frame = frame.expect("a frame");
         assert_eq!(*frame.header(), header());
-        assert_eq!(
-            *frame.record(),
-            Record {
-                more_images: true,
-                ..Record::default()
-            }
-        );
+        assert_eq!(frame.orientation(), Orientation::UPRIGHT);
         assert_eq!(frame.pixels().expect("its pixels"), pixels);
         assert_eq!(
             atomos_syscall::fs::fcntl_get_seals(frame.memory()).expect("its seals"),
@@ -914,13 +899,8 @@ mod tests {
         );
         assert_eq!(breach(other), Breach::Space);
         // A turned picture's box is turned: 4 by 8 shown is 8 by 4 stored.
-        let turned = atomos_metadata::Record {
-            orientation: Some(6),
-            ..Record::default()
-        };
-        let block = turned
-            .exif(atomos_metadata::Location::Kept, 6)
-            .expect("a block");
+        let turned = Orientation::of_exif(6).expect("a value of EXIF's");
+        let block = protocol::metadata(turned);
         let request = Request::fitted(4, 8, Colour::Native).expect("a box");
         let turned_frame = || {
             frame(Header {
@@ -946,7 +926,7 @@ mod tests {
         );
         let frame = frame.expect("a turned frame");
         assert_eq!((frame.header().width, frame.header().height), (5, 4));
-        assert!(frame.record().file_orientation().transposes());
+        assert_eq!(frame.orientation(), turned);
         // Unturned, the same box fits the picture at 4 by 3.
         let (unturned, _) = exchanged(
             request,
@@ -980,13 +960,21 @@ mod tests {
             answered(fake(&[], vec![(b"ATPI\x09".to_vec(), Vec::new())])),
             Err(Stop::Failed(Error::Message(_)))
         ));
-        assert!(matches!(
-            answered(fake(
-                &[],
-                vec![(Message::Metadata(b"II*\0\xff".to_vec()).bytes(), Vec::new())]
-            )),
-            Err(Stop::Failed(Error::Metadata(_)))
-        ));
+        // A block that names no orientation: the upright value written,
+        // one outside EXIF's, an EXIF block as the helper wrote it before
+        // decision 0315.
+        for block in [&[1][..], &[9], b"II*\0\xff"] {
+            assert!(
+                matches!(
+                    answered(fake(
+                        &[],
+                        vec![(Message::Metadata(block.to_vec()).bytes(), Vec::new())]
+                    )),
+                    Err(Stop::Failed(Error::Metadata))
+                ),
+                "{block:?}"
+            );
+        }
     }
 
     /// Technique: boundary value -- a message of [`LONGEST_MESSAGE`] bytes,
@@ -1002,7 +990,7 @@ mod tests {
         // reader, which finds no EXIF in noughts.
         assert!(matches!(
             answered(fake(&[], vec![(longest.clone(), Vec::new())])),
-            Err(Stop::Failed(Error::Metadata(_)))
+            Err(Stop::Failed(Error::Metadata))
         ));
         longest.push(0);
         assert!(matches!(

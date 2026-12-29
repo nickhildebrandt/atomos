@@ -70,8 +70,9 @@ pub enum Invalid {
         /// The bound.
         limit: usize,
     },
-    /// A document type declaration, where none is read, or one with an
-    /// internal subset.
+    /// A document type declaration, where none is read, or one whose
+    /// internal subset declares more than element types and attribute
+    /// lists.
     #[error(
         "the document declares a document type, and so entities of its own, which are not read"
     )]

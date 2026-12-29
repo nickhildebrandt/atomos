@@ -4,8 +4,8 @@
 //! samples of fewer than eight bits widened to eight, sixteen-bit samples
 //! kept and turned little-endian, so that its pixels are grey, grey and
 //! alpha, RGB or RGBA, eight or sixteen bits each. An animated PNG's
-//! default picture is decoded; its animation is no frame of this helper's
-//! (the metadata reader marks it as more images).
+//! default picture is decoded; its animation is no frame of this helper's,
+//! and is said as more images (`Decoded::animated`, read from its `acTL`).
 //!
 //! Its colours are described by its `cICP` chunk where it has one, which
 //! the third edition of PNG puts before every other, and by its `iCCP`
@@ -46,6 +46,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, Refusal> {
         return Err(Refusal::Corrupt);
     }
     let description = described(reader.info());
+    let animated = reader.info().animation_control.is_some();
     let length = reader.output_buffer_size().ok_or(Refusal::TooManyPixels)?;
     let mut pixels = vec![0; length];
     let output = reader
@@ -71,6 +72,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, Refusal> {
         stored_width: width,
         stored_height: height,
         description,
+        animated,
     })
 }
 

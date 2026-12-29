@@ -2203,7 +2203,7 @@ can test.
 | `atomos-console-host` | The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus |
 | `atomos-console` | The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE |
 | `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a picture's zoom, place and turns in the window and the pictures of its folder in order; a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, its metadata written on export through `atomos-metadata` |
-| `atomos-metadata` | A picture's metadata, the one reader and writer of it: the EXIF of a JPEG, a PNG or a TIFF read bounded through its allow-list, the orientation the picture is shown in, and a fresh EXIF block written into a JPEG or a PNG |
+| `atomos-metadata` | A file's metadata, the one reader and writer of it (decision 0315): a lossless container layer that reads a JPEG, a PNG or a TIFF into regions and writes a plan of them with its inverse delta, the EXIF, XMP and IPTC models, the semantic view of properties and their classes, and the three operations that alone change metadata -- edit, transform and strip; and the allow-list of before 0315 until the image editor's save leaves it |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; Y'CbCr converted by ITU-T H.273's code points; no type of the engine in its interface |
@@ -4924,12 +4924,13 @@ inherited from the workspace, each by the crate it is:
   of a unit -- it judges the host service's unit and a caller's by, one
   type and not a second of the model's own (D-20261223-0653), and the
   Image Viewer's on `atomos-metadata`, the one reader and writer of a
-  picture's metadata, on `atomos-png` alone and Apache-2.0, which the
-  decode helper and Files's thumbnailer link too, as no app's helper may
-  link another app's model (decision 0233), and a model that reads or
-  writes a `file` URI or a percent-encoded text -- Files', the Console's,
-  the Text Editor's -- on `atomos-uri`, the one percent-encoding and
-  `file` URI (decision 0366) --
+  file's metadata (decisions 0233 and 0315), on `atomos-png`,
+  `atomos-xml` with `atomos-yaml`'s place, `atomos-cryptography`'s MD5
+  and `atomos-error` alone and Apache-2.0, which the decode helper and
+  Files's thumbnailer link too, as no app's helper may link another
+  app's model, and a model that reads or writes a `file` URI or a
+  percent-encoded text -- Files', the Console's, the Text Editor's -- on
+  `atomos-uri`, the one percent-encoding and `file` URI (decision 0366) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
