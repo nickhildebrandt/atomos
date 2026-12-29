@@ -1480,8 +1480,9 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     // The flood comes from a process of its own: every connection of this
     // test's own is one holder, whose window it would share
     // (`atomos_wayland::clients`).
-    let flooded = run::test_output(FLOOD_TEST, FLOODING, &socket, Timeout::Answer)
-        .expect("the flooding process ran");
+    let flooded =
+        atomos_testkit::child_output::test_output(FLOOD_TEST, FLOODING, &socket, Timeout::Answer)
+            .expect("the flooding process ran");
     assert!(flooded.status.success(), "{flooded:?}");
     let flooding: i32 = String::from_utf8_lossy(&flooded.stdout)
         .lines()

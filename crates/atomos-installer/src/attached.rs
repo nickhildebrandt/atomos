@@ -489,6 +489,11 @@ mod tests {
         }
     }
 
+    /// The device `name` of the test's `root`, as its link resolves.
+    fn device(root: &Path, name: &str) -> PathBuf {
+        root.join("dev").join(name).canonicalize().expect("there")
+    }
+
     #[test]
     fn a_disk_attached_late_is_waited_for_and_one_never_attached_is_said() {
         // Requirement: the install program waits for a disk not attached
@@ -514,7 +519,7 @@ mod tests {
             serials,
             named: &none,
         };
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let mut watched = 0;
         let mut waited_for: Vec<String> = Vec::new();
         let at_once = found(
@@ -543,10 +548,7 @@ mod tests {
             &output,
         )
         .expect("found once attached");
-        assert_eq!(
-            late.get("S2"),
-            Some(&root.join("dev/sdb").canonicalize().expect("there"))
-        );
+        assert_eq!(late.get("S2"), Some(&device(&root, "sdb")));
         assert_eq!(
             (watched, waited_for.as_slice()),
             (1, &["S2".to_owned()][..])
@@ -576,14 +578,8 @@ mod tests {
                  usb-Vendor_Stick_S2-0:0: where one is the disk meant, correct the serial in the \
                  settings to its own",
                 by_id.display(),
-                root.join("dev/sda")
-                    .canonicalize()
-                    .expect("there")
-                    .display(),
-                root.join("dev/sdb")
-                    .canonicalize()
-                    .expect("there")
-                    .display()
+                device(&root, "sda").display(),
+                device(&root, "sdb").display()
             )
         );
         disk(&root, "sdc", Some("virtio-S1"));
@@ -599,6 +595,15 @@ mod tests {
             atomos_error::said(&two).starts_with("2 disks have the serial S1: "),
             "{}",
             atomos_error::said(&two)
+        );
+        // The deadline said once before each wait, and nothing where every
+        // disk was found at once.
+        assert_eq!(
+            kept.status(),
+            "note: Waiting at most 60 s for the disk(s) with the serial(s) S2 to be attached\n\
+             note: Waiting at most 0 s for the disk(s) with the serial(s) S3 to be attached\n",
+            "{}",
+            kept.status()
         );
     }
 
@@ -644,7 +649,7 @@ mod tests {
             },
             (RECORDED_WITHIN, &mut || unreachable_watch()),
             &mut |_| unreachable_waiting(),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("its old form");
         assert_eq!(
@@ -737,7 +742,7 @@ mod tests {
                 }))
             }),
             &mut |_| Ok(()),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("never attached");
         atomos_error::said(&refused)
@@ -1166,7 +1171,7 @@ mod tests {
                 }))
             }),
             &mut |_| Ok(()),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("never attached");
         let said = atomos_error::said(&refused);

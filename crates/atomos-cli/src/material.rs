@@ -987,13 +987,14 @@ pub(crate) fn replace_file(
     file: &str,
     contents: &str,
     mode: u32,
+    output: &atomos_output::Output,
 ) -> Result<(), Error> {
     make(directory)?;
     let path = directory.join(file);
     let writing = || format!("putting {} in place", path.display());
     let replacement = atomos_yaml_edit::Replacement::of(&path, Some(contents.to_owned()), mode)
         .with_context(writing)?;
-    crate::writing::replaced(&[replacement]).with_context(writing)
+    crate::writing::replaced(&[replacement], output).with_context(writing)
 }
 
 /// The directory, at 0700, made if it is not there.
@@ -1515,8 +1516,22 @@ pub(crate) mod tests {
         let directory = Directory::new("whole");
         assert!(super::keep_file(&directory.path, "kept", "all of it\n", 0o600).expect("kept"));
         assert!(!super::keep_file(&directory.path, "kept", "another\n", 0o600).expect("kept"));
-        super::replace_file(&directory.path, "replaced", "first\n", 0o644).expect("replaced");
-        super::replace_file(&directory.path, "replaced", "second\n", 0o644).expect("replaced");
+        super::replace_file(
+            &directory.path,
+            "replaced",
+            "first\n",
+            0o644,
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("replaced");
+        super::replace_file(
+            &directory.path,
+            "replaced",
+            "second\n",
+            0o644,
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("replaced");
         let mut names: Vec<String> = std::fs::read_dir(&directory.path)
             .expect("listed")
             .map(|entry| {
@@ -1548,7 +1563,14 @@ pub(crate) mod tests {
         assert!(said.starts_with(&format!("writing {}", directory.path.join(&long).display())));
         let said = format!(
             "{:#}",
-            super::replace_file(&directory.path, &long, "a key\n", 0o600).expect_err("too long")
+            super::replace_file(
+                &directory.path,
+                &long,
+                "a key\n",
+                0o600,
+                &atomos_output::Output::kept(false).0
+            )
+            .expect_err("too long")
         );
         assert!(said.starts_with("putting "), "{said}");
         assert_eq!(

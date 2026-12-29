@@ -65,6 +65,7 @@ pub(crate) fn write(
     (config, material): (&Config, &Material),
     handed: &[Handed],
     servers: &BTreeMap<String, String>,
+    output: &atomos_output::Output,
 ) -> Result<Vec<PathBuf>, Error> {
     let mut written = Vec::new();
     for device in handed {
@@ -90,7 +91,7 @@ pub(crate) fn write(
             .ok_or_else(missing)?;
         let within = directory.join("wireguard").join(&device.peer);
         let file = format!("{}.conf", device.network);
-        crate::material::replace_file(&within, &file, &contents, 0o600)
+        crate::material::replace_file(&within, &file, &contents, 0o600, output)
             .with_context(|| format!("writing the file {} is handed", device.peer))?;
         written.push(within.join(file));
     }
@@ -159,7 +160,14 @@ mod tests {
         let directory = temporary.path();
         let server = "BgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCU=";
         let servers = BTreeMap::from([("office".to_owned(), server.to_owned())]);
-        let written = write(directory, (&config, &made), &devices, &servers).expect("written");
+        let written = write(
+            directory,
+            (&config, &made),
+            &devices,
+            &servers,
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("written");
         let file = directory.join("wireguard/branch-office/office.conf");
         assert_eq!(written, std::slice::from_ref(&file));
         let contents = std::fs::read_to_string(&file).expect("the file");
@@ -177,8 +185,14 @@ mod tests {
             0o600
         );
         // A network whose server's half is not known: the build's defect.
-        let said =
-            write(directory, (&config, &made), &devices, &BTreeMap::new()).expect_err("no server");
+        let said = write(
+            directory,
+            (&config, &made),
+            &devices,
+            &BTreeMap::new(),
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect_err("no server");
         assert_eq!(
             said.to_string(),
             format!("the build made no file for {name}")
@@ -187,7 +201,14 @@ mod tests {
         // naming the device whose file it is.
         let blocked = directory.join("a-file");
         std::fs::write(&blocked, "").expect("written");
-        let said = write(&blocked, (&config, &made), &devices, &servers).expect_err("under a file");
+        let said = write(
+            &blocked,
+            (&config, &made),
+            &devices,
+            &servers,
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect_err("under a file");
         assert_eq!(said.to_string(), "writing the file branch-office is handed");
         servers_read_from_the_keys_or_beside_the_configuration(directory, &devices, server);
     }

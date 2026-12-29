@@ -651,7 +651,7 @@ mod tests {
             );
             return;
         }
-        let said = atomos_testkit::run::test_output(
+        let said = atomos_testkit::child_output::test_output(
             "input::keyboard::tests::a_layout_without_options_takes_none_from_the_environment",
             DEFAULT_OPTIONS,
             "ctrl:swapcaps",

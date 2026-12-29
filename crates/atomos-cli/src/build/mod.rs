@@ -266,7 +266,7 @@ fn own_vault(
                         floor: reference.floor(),
                     });
             }
-            crate::vault::of_the_machine(project, asking, name, &wanted)
+            crate::vault::of_the_machine(project, asking, name, &wanted, route.output())
         },
     )?;
     Ok((opens, Some(own)))
@@ -652,10 +652,17 @@ fn keep_material(
     ),
     handed: &[peers::Handed],
     servers: &std::collections::BTreeMap<String, String>,
+    output: &Output,
 ) -> Result<Vec<PathBuf>, Error> {
     material::keep(kept_in, material)
         .and_then(|mut written| {
-            written.extend(peers::write(kept_in, (config, material), handed, servers)?);
+            written.extend(peers::write(
+                kept_in,
+                (config, material),
+                handed,
+                servers,
+                output,
+            )?);
             Ok(written)
         })
         .with_context(|| format!("keeping the material in {}", kept_in.display()))
@@ -879,12 +886,12 @@ pub(crate) fn build(
     // machine nobody can reach, and whatever is said or written about the
     // build afterwards -- a report into a closed pipe, a full disk for the
     // manifest -- must not be able to come between the two (§13).
-    let written = match steps.keeping {
-        Some(keeping) => route.run(keeping, || {
-            keep_material(&kept_in, (&read.config, &built.material), &handed, &servers)
-        })?,
-        None => Vec::new(),
-    };
+    let material = (&**config, &built.material);
+    let written = steps.keeping.map_or(Ok(Vec::new()), |keeping| {
+        route.run(keeping, || {
+            keep_material(&kept_in, material, &handed, &servers, output)
+        })
+    })?;
     let lock = crate::lock::updated(&route, steps.locking, (&image, built.lock.as_ref()))?;
     let settings = (config.derived_settings.as_ref(), machine.settings());
     placed_with_record(
