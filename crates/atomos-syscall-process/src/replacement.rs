@@ -5,9 +5,8 @@
 //! A file's content replaced whole, and a name moved: the one way atomos
 //! gives a name new content or another place (CONTRIBUTING §5d rule 52).
 //! It is here, beneath atomos-syscall, so that every program of atomos --
-//! the CI's driver among them, which builds while atomos-syscall does not
-//! (decision 0200, its amendment of 2026-12-24) -- replaces and moves the
-//! same way.
+//! the CI's driver among them (decision 0200, its amendments of 2026-12-24
+//! and 2026-12-29) -- replaces and moves the same way.
 //!
 //! The new content is written into a file of the target's own directory
 //! that no name reaches -- `O_TMPFILE`, where the file system has it --

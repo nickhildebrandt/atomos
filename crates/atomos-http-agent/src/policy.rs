@@ -512,6 +512,49 @@ const SCAN_HOSTS: &[&str] = &[
     "www.cisa.gov",
 ];
 
+/// `cargo xtask`, the CI's driver: Rust's releases and their signed
+/// manifests, which its toolchain snapshot believes; crates.io's index and
+/// downloads and the repositories adopted code follows, which its watch
+/// reads; and the sources of the lists of compromised passwords, which its
+/// mechanism stage builds the lists from again -- HTTPS alone, a redirect
+/// to plain HTTP refused before it is followed, each step bounded as a
+/// registry's, and the whole of each request given by the fetch that
+/// makes it.
+pub const DRIVER: Policy = Policy::new(
+    "cargo xtask",
+    "Rust's releases, crates.io's index and downloads, the repositories adopted code follows, \
+     and the sources of the lists of compromised passwords",
+    Duration::from_mins(10),
+)
+.steps(REGISTRY_STEPS)
+.following(FOLLOWED)
+.reaching(Reach::Any(
+    "the addresses the repository names -- Rust's distribution servers, crates.io, the \
+     repositories its manifests and ci/adopted declare, the sources the password policy's \
+     record pins -- and the hosts they redirect to; what comes is held to a signature or a \
+     digest, or read by a person",
+));
+
+/// `cargo xtask bench`'s archive: Debian's archive as the bench found it,
+/// each file fetched once and kept for the rest of the bench, over plain
+/// HTTP as every build asks it, no redirect followed, a file of the pool
+/// arrived within half an hour.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the register's own policy over plain HTTP, the bench's copy of Debian's archive (CONTRIBUTING.md §5d rule 38)"
+)]
+pub const BENCH_ARCHIVE: Policy = Policy::new(
+    "cargo xtask bench",
+    "Debian's archive, kept as the bench found it",
+    Duration::from_mins(30),
+)
+.steps(REGISTRY_STEPS)
+.reaching(Reach::Named(&["deb.debian.org"]))
+.plain(
+    "Debian's archive over plain HTTP, as every build asks it: every byte is held to the signed \
+     index by the atomos that asked",
+);
+
 /// Who names a device's host, and what holds it.
 const DEVICE: &str = "a device of the local network, by the address it announces, taken by the \
                       key confirmed for it";
@@ -594,6 +637,8 @@ pub const ALL: &[Policy] = &[
     ARCHIVE,
     PLAIN_MIRROR,
     SCAN,
+    DRIVER,
+    BENCH_ARCHIVE,
     PRINTER,
     SCANNER,
     LINKED_SCANNER,
@@ -730,8 +775,11 @@ mod tests {
 
     /// Every program asks over HTTPS but the one whose links carry nothing
     /// over a network, the test daemon's prober reading a page beside curl,
-    /// and the archive fetcher at a mirror the project names over plain
-    /// HTTP, otherwise the archive's policy; the device's clients keep no
+    /// the archive fetcher at a mirror the project names over plain HTTP,
+    /// otherwise the archive's policy, and the bench's copy of Debian's
+    /// archive, which asks it as a build does; the CI's driver follows a
+    /// redirect as a registry does and the bench's archive none; the
+    /// device's clients keep no
     /// connection, as the desktop's fetchers of decision 0206 keep none;
     /// the images whose IPv6 is off ask over IPv4. The oracle is each decision's word, read off
     /// the table. Technique: decision table (program by statement).
@@ -747,7 +795,20 @@ mod tests {
             .collect();
         assert_eq!(
             plain,
-            [&super::PAGES, &super::PLAIN_MIRROR, &super::LINKED_SCANNER]
+            [
+                &super::PAGES,
+                &super::PLAIN_MIRROR,
+                &super::BENCH_ARCHIVE,
+                &super::LINKED_SCANNER
+            ]
+        );
+        assert_eq!(
+            (super::DRIVER.redirects(), super::BENCH_ARCHIVE.redirects()),
+            (super::FOLLOWED, 0)
+        );
+        assert_eq!(
+            super::BENCH_ARCHIVE.reach(),
+            Reach::Named(&["deb.debian.org"])
         );
         assert_eq!(
             super::PLAIN_MIRROR,

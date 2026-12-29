@@ -26,9 +26,12 @@
 # snapshots' refreshes, which run in the setup, are the task program's own
 # (`cargo xtask schedule`), copied into the machine, which has no Rust: the
 # driver's where the pipeline runs this (ATOMOS_CI_DRIVER), else built
-# here. `cargo` there runs it, and cargo-deny, cargo-audit and curl are
+# here. `cargo` there runs it, and cargo-deny and cargo-audit are
 # stand-ins that write what the real ones would, without the network (the
-# refresh itself: crates/atomos-xtask/tests/advisory_snapshot.rs).
+# refresh itself: crates/atomos-xtask/tests/advisory_snapshot.rs). The
+# toolchain snapshot's refresh asks Rust's own servers through the task
+# program's one HTTPS client, as a person's setup does: no program on the
+# machine's PATH can stand in for it (decision 0200, amended 2026-12-29).
 # The scripts are this checkout's ci/ and rust-toolchain.toml as they
 # stand, uncommitted changes included.
 #
@@ -37,7 +40,9 @@
 #
 # Nothing is downloaded here (docs/downloads.md): an image that is not there,
 # or is not the one pinned, fails with the command that fetches and checks
-# it. The machine fetches Debian's package acl, as a person's does.
+# it. The machine fetches Debian's package acl, as a person's does, and its
+# toolchain snapshot's refresh fetches the list of Rust's manifests and the
+# pinned release's manifest and signature from static.rust-lang.org.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGES="${ATOMOS_DISTRO_IMAGES:-/var/tmp/atomos-distros/images}"
@@ -136,12 +141,7 @@ cat >~/.cargo/bin/cargo <<'STAND_IN'
 shift
 exec "$HOME/atomos-xtask" "$@"
 STAND_IN
-cat >~/.cargo/bin/curl <<'STAND_IN'
-#!/bin/sh
-# Rust's stable channel's manifest, as static.rust-lang.org answers it.
-printf '[pkg.rust]\nversion = "1.100.1 (3acc79c0c 2026-11-05)"\n'
-STAND_IN
-chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit ~/.cargo/bin/cargo ~/.cargo/bin/curl
+chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit ~/.cargo/bin/cargo
 # shellcheck disable=SC2016 # the person's shell expands it
 printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' >~/.cargo/env
 # shellcheck disable=SC2016

@@ -3,11 +3,17 @@
 //! `cargo xtask schedule` end to end (decision 0200, Q-625, roadmap M0.83):
 //! the CI's scheduled jobs, defined once, listed, run, checked and
 //! installed by the driver's program in a home of the test's own, the
-//! programs it starts -- cargo-deny's fetch, curl, systemctl -- the test's,
-//! answering as each test asks and noting how they were asked. Technique:
-//! scenario tests over the snapshot's requirements and the portable job's;
-//! the oracle is the exit code, what the program said, the files a refresh
-//! and an install leave, and the calls of the programs.
+//! programs it starts -- cargo-deny's fetch, systemctl -- the test's,
+//! answering as each test asks and noting how they were asked. The
+//! toolchain's refresh fetches from Rust's servers through the one HTTPS
+//! client, in the program itself, which no test here may reach: its
+//! servers' answers are atomos-ci's library tests' (`snapshot::toolchain`,
+//! against a world of HTTPS of their own), and here the toolchain's
+//! snapshot is laid as a refresh lays it, for the checks that read it and
+//! fetch nothing. Technique: scenario tests over the snapshot's
+//! requirements and the portable job's; the oracle is the exit code, what
+//! the program said, the files a refresh and an install leave, and the
+//! calls of the programs.
 
 use std::path::{Path, PathBuf};
 
@@ -31,42 +37,11 @@ mkdir -p "$place/advisory-db-0123/crates"
 exit 0
 "#;
 
-/// curl as the tests' own: each release's manifest -- here the record the
-/// verifier says of it -- and its signature written where it is asked,
-/// answered by its HTTP status; the candidate's only where the test asks,
-/// a forged signature or a network that is down where it asks; and the
-/// list of Rust's manifests on its output, or one that lists no release,
-/// or the server's refusal of the list alone, where the test asks.
-const CURL: &str = r#"#!/bin/bash
-printf 'curl %s\n' "$*" >> "$FIXTURE_CALLS"
-while [ $# -gt 1 ]; do [ "$1" = --output ] && output=$2; shift; done
-record() { printf '{"version":"%s","said":"%s (ded5c06cf 2025-12-08)","digest":"%s","artefacts":{"rustc x86_64-unknown-linux-gnu":"%s"}}' "$1" "$1" "$2" "$2" > "$output"; }
-case "$FIXTURE_CHANNEL:$1" in
-    down:*) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
-    junk:https://static.rust-lang.org/manifests.txt) echo "<html>moved</html>"; exit 0 ;;
-    listless:https://static.rust-lang.org/manifests.txt) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22 ;;
-    *:https://static.rust-lang.org/manifests.txt)
-        printf 'static.rust-lang.org/dist/2025-12-11/channel-rust-1.92.0.toml\nstatic.rust-lang.org/dist/2025-12-11/channel-rust-1.92.toml\nstatic.rust-lang.org/dist/2025-10-30/channel-rust-1.91.0.toml\nstatic.rust-lang.org/dist/2025-12-12/channel-rust-nightly.toml\n'
-        exit 0 ;;
-    forged:*.asc) echo forged > "$output" ;;
-    *.asc) echo signed > "$output" ;;
-    *:https://static.rust-lang.org/dist/channel-rust-stable.toml) record 1.92.0 "$(printf 'a%.0s' {1..64})" ;;
-    *:https://static.rust-lang.org/dist/channel-rust-1.91.0.toml) record 1.91.0 "$(printf 'c%.0s' {1..64})" ;;
-    *:https://dev-static.rust-lang.org/dist/channel-rust-1.93.0.toml)
-        [ -n "$FIXTURE_CANDIDATE" ] || { printf 404; exit 0; }
-        record 1.93.0 "$(printf 'b%.0s' {1..64})" ;;
-    *) printf 404; exit 0 ;;
-esac
-printf 200
-"#;
-
 /// The verifier as the tests' own, as the install lays it: a manifest
-/// whose signature says `signed` is believed and said as it is; once it
-/// believed one, the tests' curl taken away where the test asks.
+/// whose signature says `signed` is believed and said as it is.
 const VERIFIER: &str = r#"#!/bin/bash
 [ "$1 $2" = "rust verify" ] || exit 3
 [ "$(< "$4")" = signed ] || { echo "error: $3 is not a release of Rust's as its project signs one" >&2; exit 1; }
-[ -n "$FIXTURE_CURL_TAKEN" ] && /usr/bin/rm "${FIXTURE_CALLS%/*}/bin/curl"
 printf '%s\n' "$(< "$3")"
 "#;
 
@@ -119,7 +94,6 @@ impl Home {
         std::fs::create_dir_all(home.path("bin")).expect("made");
         for (name, text) in [
             ("cargo-deny", FETCH),
-            ("curl", CURL),
             ("systemctl", SYSTEMCTL),
             ("cargo", CARGO),
             ("atomos-manual-build", VERIFIER),
@@ -250,6 +224,43 @@ impl Home {
     fn calls(&self) -> String {
         std::fs::read_to_string(self.path("calls")).unwrap_or_default()
     }
+}
+
+/// The toolchain's snapshot under `rustup` as a refresh at this moment
+/// lays it: the stable releases 1.91.0 and 1.92.0 with their days, the
+/// record of 1.92.0 believed -- its rustc's hash all `a` -- and, where
+/// `candidate`, the record of 1.93.0's candidate, all `b`; its form said
+/// with the moment of its stamp.
+fn snapshot(rustup: &Path, candidate: bool) {
+    let place = rustup.join("atomos-toolchain-snapshot");
+    std::fs::create_dir_all(place.join("believed")).expect("made");
+    let record = |version: &str, hash: char| {
+        let hash = hash.to_string().repeat(64);
+        format!(
+            "{{\"version\":\"{version}\",\"said\":\"{version} (ded5c06cf 2025-12-08)\",\
+             \"digest\":\"{hash}\",\"artefacts\":{{\"rustc x86_64-unknown-linux-gnu\":\"{hash}\"}}}}\n"
+        )
+    };
+    std::fs::write(
+        place.join("stable"),
+        "1.91.0 2025-10-30\n1.92.0 2025-12-11\n",
+    )
+    .expect("written");
+    std::fs::write(place.join("believed/1.92.0"), record("1.92.0", 'a')).expect("written");
+    if candidate {
+        std::fs::write(place.join("next"), record("1.93.0", 'b')).expect("written");
+    }
+    // The moment as the refresh writes it, RFC 3339 in UTC to the
+    // second, by the machine's clock.
+    let now = jiff::Timestamp::now()
+        .round(jiff::Unit::Second)
+        .expect("a moment to the second");
+    std::fs::write(
+        place.join(atomos_ci::snapshot::FORM),
+        format!("{} {now}\n", atomos_ci::snapshot::TOOLCHAIN_FORM),
+    )
+    .expect("written");
+    std::fs::write(place.join("atomos-refreshed"), format!("{now}\n")).expect("written");
 }
 
 /// Verifies: REQ-CI-16. Technique: syntax -- every command, and words of
@@ -389,75 +400,19 @@ fn a_refresh_that_fails_or_leaves_two_copies_is_refused_and_stamps_nothing() {
     );
 }
 
-/// Verifies: REQ-CI-15, REQ-CI-20. Technique: equivalence partitions over
-/// the servers' answers -- the stable release signed with no candidate,
-/// with a candidate, a forged signature, a network that is down, a list of
-/// Rust's manifests that lists no release; no verifier, no home to find it
-/// in. Oracle: specification -- every stable release kept under
-/// `RUSTUP_HOME` with its day, the candidate recorded and checked, curl
-/// asked for both manifests and the list, what each failure says (roadmap
-/// M0.279).
+/// Verifies: REQ-CI-15, REQ-CI-20. Technique: scenarios -- the toolchain's
+/// snapshot under `RUSTUP_HOME`, current, with a candidate recorded; a
+/// refresh with no home to find its verifier in. Oracle: specification --
+/// the check reads the one snapshot under `RUSTUP_HOME` and says the
+/// candidate recorded; a refresh without its verifier is refused before it
+/// asks anything (roadmap M0.279). What Rust's servers answer a refresh is
+/// atomos-ci's tests' (`snapshot::toolchain`).
 #[test]
-fn the_toolchain_s_stable_releases_are_kept_with_their_days_and_the_candidate_beside_them() {
+fn the_toolchain_s_snapshot_is_read_under_rustup_home_with_the_candidate_beside_it() {
     let home = Home::new();
     let rustup = home.path("rustup");
     let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
-    let refresh = |more: &[(&str, &str)], unset: &[&str]| {
-        home.run(
-            &["schedule", "run", "toolchain-snapshot"],
-            &[&environment[..], more].concat(),
-            unset,
-        )
-    };
-    let said = refresh(&[], &[]);
-    assert_eq!(said.code, Some(1), "{}", said.all);
-    assert!(
-        said.all
-            .contains("the verifier's word on a release's manifest could not be fetched: "),
-        "{}",
-        said.all
-    );
-    home.verifier();
-    let said = refresh(&[], &[]);
-    assert_eq!(said.code, Some(0), "{}", said.all);
-    assert!(
-        said.all.contains(
-            "no candidate of Rust 1.93.0 is published on https://dev-static.rust-lang.org"
-        ) && said.all.contains("the toolchain snapshot refreshed at "),
-        "{}",
-        said.all
-    );
-    assert_eq!(
-        std::fs::read_to_string(rustup.join("atomos-toolchain-snapshot/stable")).expect("kept"),
-        "1.91.0 2025-10-30\n1.92.0 2025-12-11\n"
-    );
-    assert!(
-        said.all
-            .contains("2 stable releases, the newest 1.92.0 2025-12-11"),
-        "{}",
-        said.all
-    );
-    for asked in [
-        "https://static.rust-lang.org/dist/channel-rust-stable.toml",
-        "https://static.rust-lang.org/dist/channel-rust-stable.toml.asc",
-        "https://dev-static.rust-lang.org/dist/channel-rust-1.93.0.toml",
-        "https://static.rust-lang.org/manifests.txt",
-    ] {
-        assert!(
-            home.calls().contains(&format!(" {asked}\n")),
-            "{}",
-            home.calls()
-        );
-    }
-    let said = refresh(&[("FIXTURE_CANDIDATE", "1")], &[]);
-    assert_eq!(said.code, Some(0), "{}", said.all);
-    assert!(
-        said.all.contains(
-            "attention: Rust 1.93.0 (ded5c06cf 2025-12-08) is signed on https://dev-static.rust-lang.org"
-        ),
-        "{}",
-        said.all
-    );
+    snapshot(&rustup, true);
     let said = home.run(
         &["schedule", "check", "toolchain-snapshot"],
         &environment,
@@ -471,26 +426,11 @@ fn the_toolchain_s_stable_releases_are_kept_with_their_days_and_the_candidate_be
         "{}",
         said.all
     );
-    for (channel, wanted) in [
-        (
-            "down",
-            "a release's manifest could not be fetched: curl: (6) Could not resolve host",
-        ),
-        (
-            "forged",
-            "https://static.rust-lang.org/dist/channel-rust-stable.toml is not a release of Rust's \
-             as its project signs one",
-        ),
-        (
-            "junk",
-            "the list of Rust's manifests names no stable release",
-        ),
-    ] {
-        let said = refresh(&[("FIXTURE_CHANNEL", channel)], &[]);
-        assert_eq!(said.code, Some(1), "{}", said.all);
-        assert!(said.all.contains(wanted), "{wanted}: {}", said.all);
-    }
-    let said = refresh(&[], &["HOME"]);
+    let said = home.run(
+        &["schedule", "run", "toolchain-snapshot"],
+        &environment,
+        &["HOME"],
+    );
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all.contains(
@@ -504,10 +444,12 @@ fn the_toolchain_s_stable_releases_are_kept_with_their_days_and_the_candidate_be
 /// Verifies: REQ-CI-6146, REQ-CI-6147. Technique: scenario -- the state
 /// every build VM was in on 2026-12-28: a toolchain snapshot an older
 /// installed program refreshed (its list undated, no form said) and no
-/// record of the code beside that program; then the install and the
-/// refresh the check names. Oracle: the brief schedulerenewed: the
-/// check names the older program and the install, never a count of
-/// versions; after both it passes, the place in this program's form.
+/// record of the code beside that program; then the install, and the
+/// snapshot laid as the refresh the check names lays it -- the refresh
+/// fetches from Rust's servers, which no test here may reach
+/// ([`snapshot`]). Oracle: the brief schedulerenewed: the check names the
+/// older program and the install, never a count of versions; after both
+/// it passes, the place in this program's form.
 #[test]
 fn a_snapshot_an_older_program_wrote_is_named_so_until_the_install_renews_it() {
     let home = Home::new();
@@ -547,13 +489,7 @@ fn a_snapshot_an_older_program_wrote_is_named_so_until_the_install_renews_it() {
     );
     let said = home.install(&[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
-    let said = home.run_as(
-        &libexec.join("atomos-xtask"),
-        &["schedule", "run", "toolchain-snapshot"],
-        &environment,
-        &[],
-    );
-    assert_eq!(said.code, Some(0), "{}", said.all);
+    snapshot(&rustup, false);
     let cargo = home.path("bin/cargo");
     let said = home.run(
         &["schedule", "check", "toolchain-snapshot"],
@@ -585,55 +521,6 @@ fn a_snapshot_an_older_program_wrote_is_named_so_until_the_install_renews_it() {
             std::fs::read_to_string(place.join("atomos-refreshed")).expect("stamped")
         )
     );
-}
-
-/// Verifies: REQ-CI-15, REQ-CI-20. Technique: fault injection -- the
-/// stable release believed, then the list of Rust's manifests refused by
-/// its server, or not asked for at all: curl along PATH alone, and taken
-/// away once the stable release is believed. Oracle: specification -- the
-/// refresh fails naming the list, and stamps nothing.
-#[test]
-fn a_list_of_rust_s_manifests_not_had_after_the_stable_release_fails_the_refresh() {
-    for (fault, wanted) in [
-        (
-            ("FIXTURE_CHANNEL", "listless"),
-            "the list of Rust's manifests could not be fetched: curl: (22) The requested URL \
-             returned error: 404",
-        ),
-        (
-            ("FIXTURE_CURL_TAKEN", "1"),
-            "the list of Rust's manifests could not be fetched: ",
-        ),
-    ] {
-        let home = Home::new();
-        home.verifier();
-        let rustup = home.path("rustup");
-        let bin = home.path("bin");
-        let said = home.run(
-            &["schedule", "run", "toolchain-snapshot"],
-            &[
-                ("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path")),
-                ("PATH", bin.to_str().expect("a UTF-8 path")),
-                fault,
-            ],
-            &[],
-        );
-        assert_eq!(said.code, Some(1), "{}", said.all);
-        assert!(said.all.contains(wanted), "{wanted}: {}", said.all);
-        assert!(
-            home.calls()
-                .contains(" https://static.rust-lang.org/dist/channel-rust-stable.toml.asc\n"),
-            "{}",
-            home.calls()
-        );
-        assert!(
-            !rustup
-                .join("atomos-toolchain-snapshot/atomos-refreshed")
-                .exists(),
-            "{}",
-            said.all
-        );
-    }
 }
 
 /// A toolchain of `release` as rustup installs one in `rustup`: its record
@@ -673,12 +560,7 @@ fn the_toolchain_installed_for_a_release_is_held_to_its_signed_record() {
     home.verifier();
     let rustup = home.path("rustup");
     let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
-    let said = home.run(
-        &["schedule", "run", "toolchain-snapshot"],
-        &environment,
-        &[],
-    );
-    assert_eq!(said.code, Some(0), "{}", said.all);
+    snapshot(&rustup, false);
     let check = |release: &str, unset: &[&str]| {
         home.run(
             &["schedule", "check", "toolchain-snapshot", release],
@@ -752,27 +634,24 @@ fn the_toolchain_installed_for_a_release_is_held_to_its_signed_record() {
     );
 }
 
-/// Verifies: REQ-CI-637. Technique: scenarios -- a release not installed;
-/// one the snapshot keeps no record of, believed from its own manifest and
-/// then kept; one not published. Oracle: specification -- docs/ci.md, "A
-/// release of Rust, gated before its day": a release never the stable one
-/// here is believed by its own signature before its toolchain is held to
-/// it, and nothing is fetched for a toolchain that is not there.
+/// Verifies: REQ-CI-637. Technique: scenario -- a release whose toolchain
+/// rustup has not installed. Oracle: specification -- docs/ci.md, "A
+/// release of Rust, gated before its day": a toolchain that is not there
+/// is said so, before any record is looked for or any manifest fetched. A
+/// release the snapshot keeps no record of, believed from its own manifest
+/// and kept, and one not published, are atomos-ci's tests' against a world
+/// of HTTPS of their own (`snapshot::toolchain`,
+/// `a_release_s_record_is_the_one_kept_or_its_own_manifest_believed_and_kept`).
 #[test]
-fn a_release_the_snapshot_keeps_no_record_of_is_believed_from_its_own_manifest() {
+fn a_release_not_installed_is_said_before_its_record_is_looked_for() {
     let home = Home::new();
     home.verifier();
     let rustup = home.path("rustup");
-    let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
-    let check = |release: &str| {
-        home.run(
-            &["schedule", "check", "toolchain-snapshot", release],
-            &environment,
-            &[],
-        )
-    };
-    // A release not installed is said so, and nothing is fetched for it.
-    let said = check("1.91.0");
+    let said = home.run(
+        &["schedule", "check", "toolchain-snapshot", "1.91.0"],
+        &[("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))],
+        &[],
+    );
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all.contains(&format!(
@@ -780,40 +659,13 @@ fn a_release_the_snapshot_keeps_no_record_of_is_believed_from_its_own_manifest()
             rustup
                 .join("toolchains/1.91.0-x86_64-unknown-linux-gnu")
                 .display()
-        )) && !home.calls().contains("channel-rust-1.91.0.toml"),
+        )),
         "{}",
         said.all
     );
-    // A release never the stable one here: its own manifest believed, and
-    // its record kept for the next check.
-    installed(&rustup, "1.91.0", 'c');
-    let said = check("1.91.0");
-    assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(
-        said.all.contains(
-            "Rust 1.91.0 believed from https://static.rust-lang.org/dist/channel-rust-1.91.0.toml \
-             by its signature"
-        ),
-        "{}",
-        said.all
-    );
-    let said = check("1.91.0");
-    assert_eq!(said.code, Some(0), "{}", said.all);
-    assert!(
-        said.all
-            .contains("the record of Rust 1.91.0 the toolchain snapshot keeps"),
-        "{}",
-        said.all
-    );
-    installed(&rustup, "1.89.0", 'c');
-    let said = check("1.89.0");
-    assert_eq!(said.code, Some(1), "{}", said.all);
-    assert!(
-        said.all.contains(
-            "https://static.rust-lang.org/dist/channel-rust-1.89.0.toml is not published"
-        ),
-        "{}",
-        said.all
+        !rustup.join("atomos-toolchain-snapshot/believed").exists(),
+        "no record looked for or kept"
     );
 }
 
@@ -907,12 +759,7 @@ fn the_check_holds_the_timers_verifier_to_the_one_this_checkout_builds() {
     ];
     let said = home.install(&[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
-    let said = home.run(
-        &["schedule", "run", "toolchain-snapshot"],
-        &environment,
-        &[],
-    );
-    assert_eq!(said.code, Some(0), "{}", said.all);
+    snapshot(&rustup, false);
     let libexec = home.path("home/.local/libexec/atomos");
     let check = |more: &[(&str, &str)]| {
         home.run(
@@ -1402,22 +1249,14 @@ fn the_technology_choices_job_reads_the_commit_it_runs_in() {
     }
 }
 
-/// Verifies: REQ-CI-15, REQ-CI-19. Technique: fault injection -- no curl,
-/// no cargo-deny, no systemctl along PATH; a place that cannot be written;
+/// Verifies: REQ-CI-15, REQ-CI-19. Technique: fault injection -- no
+/// cargo-deny, no systemctl along PATH; a place that cannot be written;
 /// a HOME that is a file; units where `XDG_CONFIG_HOME` says. Oracle:
 /// specification -- the exit code and what each failure says.
 #[test]
 fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() {
     let home = Home::new();
     let nowhere = [("PATH", "/nonexistent")];
-    let said = home.run(&["schedule", "run", "toolchain-snapshot"], &nowhere, &[]);
-    assert_eq!(said.code, Some(1), "{}", said.all);
-    assert!(
-        said.all
-            .contains("a release's manifest could not be fetched: curl "),
-        "{}",
-        said.all
-    );
     let said = home.run(&["schedule", "run", "advisory-snapshot"], &nowhere, &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(

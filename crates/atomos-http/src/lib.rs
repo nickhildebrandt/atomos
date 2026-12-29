@@ -10,7 +10,8 @@
 //! response read to the connection's close ([`Framing`], [`Decoder`],
 //! [`Encoder`]); the request's authority ([`Authority`]); a field value's
 //! parameters and the challenges an authentication field lists
-//! ([`parameters`], [`challenges`]); and the two
+//! ([`parameters`], [`challenges`]); a request's range of bytes, as a
+//! server takes it and says it ([`range`]); and the two
 //! parties' state machines, the [`server`]'s and the [`client`]'s, with an
 //! intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
 //! `ATTRIBUTION.md`). The one reader of HTTP/1.1 in atomos (decisions 0336
@@ -56,6 +57,7 @@ pub mod forwarding;
 mod framing;
 mod grammar;
 mod parameter;
+pub mod range;
 mod request;
 mod response;
 pub mod server;

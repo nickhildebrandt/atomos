@@ -565,5 +565,6 @@ Within the units it follows, it did not take `src/client/redirect.rs` and
 - own -> `src/forwarding.rs`
 - own -> `src/grammar.rs`
 - own -> `src/parameter.rs` -- written from RFC 9110 sections 5.6.4, 5.6.6 and 11; ureq-proto reads no parameter or challenge
+- own -> `src/range.rs` -- written from RFC 9110 section 14; ureq-proto reads no range
 - own -> `src/request.rs`
 - own -> `src/response.rs`

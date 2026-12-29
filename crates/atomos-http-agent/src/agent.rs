@@ -31,6 +31,7 @@
 //! HTTP address is a redirect not followed ([`Failure::Redirected`]).
 
 use std::io::{Read, Write as _};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -96,11 +97,13 @@ const KEPT_PER_HOST: usize = 3;
 const KEPT_IN_ALL: usize = 10;
 
 /// When the steps of one request end: the whole of it by its deadline,
-/// and each step by its own time where its policy or the request gives one.
-#[derive(Debug, Clone, Copy)]
+/// and each step by its own time where its policy or the request gives one;
+/// and what ends every step sooner, where its caller holds a stop.
+#[derive(Debug, Clone)]
 pub struct Times {
     pub(crate) whole: Instant,
     pub(crate) steps: Steps,
+    pub(crate) stop: Option<Arc<AtomicBool>>,
 }
 
 /// Where a wait ends, and what it is said as where it does: the step's
@@ -117,7 +120,31 @@ impl Times {
     /// by the time of its own `steps` gives it, where it gives one.
     #[must_use]
     pub const fn new(whole: Instant, steps: Steps) -> Self {
-        Self { whole, steps }
+        Self {
+            whole,
+            steps,
+            stop: None,
+        }
+    }
+
+    /// The same, every step ended once `stop` is set: heard within each
+    /// wait, as [`Failure::Stopped`].
+    #[must_use]
+    pub fn heeding(self, stop: Option<Arc<AtomicBool>>) -> Self {
+        Self { stop, ..self }
+    }
+
+    /// The stop its steps heed, for a connector to hand each wait of its
+    /// own: none where its caller holds none.
+    #[must_use]
+    pub fn stop(&self) -> Option<Arc<AtomicBool>> {
+        self.stop.clone()
+    }
+
+    /// Whether its stop is set.
+    #[must_use]
+    pub fn stopped(&self) -> bool {
+        stopped(self.stop.as_ref())
     }
 
     /// The bound of `step`, begun now.
@@ -208,6 +235,11 @@ pub struct StoodStill {
     pub after: Duration,
 }
 
+/// Whether `stop`, where there is one, is set.
+fn stopped(stop: Option<&Arc<AtomicBool>>) -> bool {
+    stop.is_some_and(|stop| stop.load(Ordering::SeqCst))
+}
+
 /// Whether `error` is the deadline a read or write was given passing --
 /// never the kernel's own `ETIMEDOUT`, which carries the kernel's number:
 /// a connection that died, its probes or what it sent unanswered.
@@ -242,6 +274,10 @@ pub enum Servers {
 pub trait Stream: std::io::Read + std::io::Write + Send {
     /// Each read and write from now on ending by `deadline`.
     fn until(&mut self, deadline: Instant);
+
+    /// Each read and write from now on ended within a moment once `stop`
+    /// is set, however much of its time is left; none, for none.
+    fn heeding(&mut self, stop: Option<Arc<AtomicBool>>);
 
     /// Whether it may carry another request: nothing waiting on it.
     fn reusable(&mut self) -> bool;
@@ -332,6 +368,15 @@ impl Wire {
         }
     }
 
+    /// Each read and write from now on heeding `stop`: a stream's within
+    /// each wait. A link's waits are its device's own, in pieces of their
+    /// own: its request hears the stop before it is asked alone.
+    fn heeding(&mut self, stop: Option<Arc<AtomicBool>>) {
+        if let Self::Stream(stream) = self {
+            stream.heeding(stop);
+        }
+    }
+
     /// `bytes`, all of them, sent: over a stream written whole and
     /// flushed, so that nothing of a request waits in a buffer of the
     /// stream's while its answer is awaited.
@@ -390,6 +435,8 @@ pub struct Connection {
     pub(crate) servers: Servers,
     /// Where it is kept between requests: none where it is never kept.
     pub(crate) key: Option<Key>,
+    /// The stop of the request it carries, where its caller holds one.
+    pub(crate) stop: Option<Arc<AtomicBool>>,
 }
 
 impl Connection {
@@ -404,7 +451,15 @@ impl Connection {
             received: RECEIVED,
             servers,
             key: Some(address.key()),
+            stop: None,
         }
+    }
+
+    /// The request it carries next heeding `stop`, its wire's every wait
+    /// with it.
+    pub(crate) fn heed(&mut self, stop: Option<Arc<AtomicBool>>) {
+        self.wire.heeding(stop.clone());
+        self.stop = stop;
     }
 
     /// Whether it was made to `address`'s scheme, host and port.
@@ -433,7 +488,9 @@ impl Connection {
         self.input.truncate(held + came);
         self.received = next_received(asked, came);
         received.map_err(|error| {
-            if self.wire.secured() && cut(&error) {
+            if stopped(self.stop.as_ref()) {
+                Failure::Stopped
+            } else if self.wire.secured() && cut(&error) {
                 Failure::Connection(std::io::Error::other(Incomplete(error)))
             } else {
                 bounded.failed(error, stood)
@@ -444,9 +501,14 @@ impl Connection {
     /// `bytes` sent by `bounded`'s time.
     fn sent(&mut self, bytes: &[u8], bounded: &Bounded) -> Result<(), Failure> {
         self.wire.until(bounded.at);
-        self.wire
-            .send(bytes)
-            .map_err(|error| bounded.failed(error, false))
+        let stop = self.stop.as_ref();
+        self.wire.send(bytes).map_err(|error| {
+            if stopped(stop) {
+                Failure::Stopped
+            } else {
+                bounded.failed(error, false)
+            }
+        })
     }
 }
 
@@ -615,7 +677,7 @@ impl Agent {
     pub(crate) fn run(
         &self,
         outgoing: Outgoing<'_>,
-        times: Times,
+        times: &Times,
         bound: Bound,
     ) -> Result<Answer, Failure> {
         let Outgoing {
@@ -642,7 +704,7 @@ impl Agent {
                 });
             }
             let (response, incoming) =
-                self.exchange(&address, method, &fields, &mut body, &times, bound)?;
+                self.exchange(&address, method, &fields, &mut body, times, bound)?;
             let status = response.status();
             let location = response.fields().text("Location");
             let redirected = (300..400).contains(&status) && status != 304 && self.redirects > 0;
@@ -740,8 +802,23 @@ impl Agent {
             .map_err(|unasked| unasked.failure)
     }
 
-    /// A new connection to `address`, by the time to connect.
+    /// A new connection to `address`, by the time to connect; none once
+    /// the request's stop is set, before or while it is made.
     fn connect(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
+        if times.stopped() {
+            return Err(Failure::Stopped);
+        }
+        self.connected(address, times).map_err(|failure| {
+            if times.stopped() {
+                Failure::Stopped
+            } else {
+                failure
+            }
+        })
+    }
+
+    /// [`Agent::connect`], its failures as they came.
+    fn connected(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
         match &self.way {
             Way::Links(links) => {
                 if address.scheme() != "http" || address.host() != crate::link::HOST {
@@ -759,6 +836,7 @@ impl Agent {
                     received: RECEIVED,
                     servers: Servers::Others,
                     key: None,
+                    stop: None,
                 })
             }
             Way::Connector(connector) => connector.connect(address, times),
@@ -776,6 +854,7 @@ impl Agent {
         times: &Times,
         bound: Bound,
     ) -> Result<(Response, Incoming), Unasked> {
+        connection.heed(times.stop());
         let linked = matches!(connection.wire, Wire::Linked(_));
         if linked && self.connection_field() == Some("close") {
             requesting = requesting.closing();
@@ -1213,6 +1292,7 @@ mod tests {
             received: super::RECEIVED,
             servers: super::Servers::Others,
             key: Some((false, "127.0.0.1".to_owned(), at.port())),
+            stop: None,
         };
         (connection, server)
     }
@@ -1475,6 +1555,7 @@ mod tests {
             received: super::RECEIVED,
             servers: super::Servers::Others,
             key: None,
+            stop: None,
         };
         let address =
             crate::Address::read(&format!("http://127.0.0.1:{port}/")).expect("an address");
@@ -1484,10 +1565,10 @@ mod tests {
                 .request(request, framing)
                 .expect("requested"),
         );
-        let times = super::Times {
-            whole: super::after(Timeout::Answer.duration()),
-            steps: crate::policy::Steps::default(),
-        };
+        let times = super::Times::new(
+            super::after(Timeout::Answer.duration()),
+            crate::policy::Steps::default(),
+        );
         let client = crate::tests::client(policy());
         let failure = client
             .agent
@@ -1582,10 +1663,7 @@ mod tests {
     #[test]
     fn a_step_without_a_time_of_its_own_ends_with_the_whole_request() {
         let whole = super::after(Timeout::Answer.duration());
-        let times = super::Times {
-            whole,
-            steps: crate::policy::Steps::default(),
-        };
+        let times = super::Times::new(whole, crate::policy::Steps::default());
         for step in [crate::Step::Body, crate::Step::Whole, crate::Step::Connect] {
             let bounded = times.of(step);
             assert_eq!(
@@ -1641,6 +1719,10 @@ mod tests {
     impl super::Stream for Held {
         fn until(&mut self, deadline: std::time::Instant) {
             super::Stream::until(&mut self.stream, deadline);
+        }
+
+        fn heeding(&mut self, stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {
+            super::Stream::heeding(&mut self.stream, stop);
         }
 
         fn reusable(&mut self) -> bool {

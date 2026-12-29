@@ -2,24 +2,26 @@
 
 //! Where the watch reads upstreams from: what it asks of a source
 //! ([`Upstreams`]), and the network's answer to it ([`Network`]) --
-//! crates.io's sparse index and its downloads fetched with `curl`, as the
-//! toolchain's snapshot fetches Rust's manifests, a repository kept as a
-//! bare clone of Git's own between runs, an archive unpacked by `tar`, and
-//! every file's SHA-256 atomos's one, taken in the driver
-//! ([`crate::digest`]) in the form `ci/adopted/` keeps them in; and the
-//! requests that brought a commit asked of its forge's REST interface,
-//! GitLab's or GitHub's, by the repository's host ([`FORGES`]). The driver
-//! starts each program through its one module that starts programs
-//! ([`crate::process`]) and links no network client of its own (decision
-//! 0200): until a fetch of the product's own reaches the driver (decision
-//! 0200's bridge, block cirust7), these are its fetches.
+//! crates.io's sparse index and its downloads, the requests that brought a
+//! commit asked of its forge's REST interface, GitLab's or GitHub's, by the
+//! repository's host ([`FORGES`]), and where a repository answers from,
+//! fetched through the one HTTPS client by the driver's policy
+//! ([`crate::fetch`]), as the toolchain's snapshot fetches Rust's
+//! manifests; a repository kept as a bare clone of Git's own between runs,
+//! an archive unpacked by `tar`, and every file's SHA-256 atomos's one,
+//! taken in the driver ([`crate::digest`]) in the form `ci/adopted/` keeps
+//! them in. The driver starts each of those programs through its one
+//! module that starts programs ([`crate::process`]) (decision 0200).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_https::Client;
+
 use super::feeds::{self, Change, Commit, Entry, Request, Tag};
+use crate::fetch::{Body, Fetch};
 use crate::process::Program;
 
 /// The client name the watch asks with: nothing of the person running it
@@ -106,8 +108,8 @@ pub fn requests_address(host: &Host, path: &str, commit: &str) -> String {
     }
 }
 
-/// How long one fetch of a page or a file may take.
-const FETCH: Duration = Duration::from_mins(3);
+/// How long one fetch of a page or a file may take, its body included.
+const FETCH: Duration = Duration::from_secs(150);
 
 /// How long one fetch of a repository may take: a first clone of a large
 /// one among them.
@@ -240,6 +242,7 @@ pub fn wanted(path: &str, units: &[String]) -> bool {
 /// The network as the watch reads it.
 #[derive(Debug)]
 pub struct Network {
+    client: Client,
     index: String,
     downloads: String,
     repositories: PathBuf,
@@ -250,14 +253,21 @@ pub struct Network {
 }
 
 impl Network {
-    /// The network, crates.io at `index` and `downloads`, the bare clones
-    /// of repositories kept in `repositories` between runs.
+    /// The network asked through `client` -- one of the driver's policy,
+    /// `atomos_http_agent::policy::DRIVER` -- crates.io at `index` and
+    /// `downloads`, the bare clones of repositories kept in `repositories`
+    /// between runs.
     ///
     /// # Errors
     ///
     /// [`Unread`]: `repositories` could not be made, or no scratch
     /// directory in it.
-    pub fn new(index: &str, downloads: &str, repositories: &Path) -> Result<Self, Unread> {
+    pub fn new(
+        client: Client,
+        index: &str,
+        downloads: &str,
+        repositories: &Path,
+    ) -> Result<Self, Unread> {
         let made = std::fs::create_dir_all(repositories).and_then(|()| {
             tempfile::Builder::new()
                 .prefix(".scratch-")
@@ -270,6 +280,7 @@ impl Network {
             )
         })?;
         Ok(Self {
+            client,
             index: index.trim_end_matches('/').to_owned(),
             downloads: downloads.trim_end_matches('/').to_owned(),
             repositories: repositories.to_owned(),
@@ -295,36 +306,26 @@ impl Network {
     }
 
     /// `url` fetched into `to`: whether the server held something there --
-    /// no where it says it holds nothing (404, 410).
-    fn get(url: &str, to: &Path) -> Result<bool, Unread> {
-        let said = Program::new("curl")
-            .args([
-                "--silent",
-                "--show-error",
-                "--location",
-                "--max-time",
-                "150",
-            ])
-            // No answer larger than a feed is read at all.
-            .args(["--max-filesize", &super::feeds::MAX_FEED.to_string()])
-            .args([
-                "--user-agent",
-                AGENT,
-                "--write-out",
-                "%{http_code}",
-                "--output",
-            ])
-            .arg(to)
-            .arg(url)
-            .output(FETCH)
-            .map_err(unread_by(url))?;
-        let code = String::from_utf8_lossy(&said.output);
-        match (said.exit.success(), code.trim()) {
-            (true, "200") => Ok(true),
-            (true, "404" | "410") => Ok(false),
-            (true, other) => Err(Unread::new(url, format!("the server answered {other}"))),
-            (false, _) => Err(Unread::new(url, last(&said.errors))),
+    /// no where it says it holds nothing (404, 410). No answer larger than a
+    /// feed is read at all.
+    fn get(&self, url: &str, to: &Path) -> Result<bool, Unread> {
+        let most = u64::try_from(super::feeds::MAX_FEED).unwrap_or(u64::MAX);
+        let fetched = crate::fetch::fetched(
+            &self.client,
+            &Fetch::new(url, FETCH, most).agent(AGENT),
+            Body::File(to),
+        )
+        .map_err(unread_by(url))?;
+        if fetched.held() {
+            return Ok(true);
         }
+        if fetched.absent() {
+            return Ok(false);
+        }
+        Err(Unread::new(
+            url,
+            format!("the server answered {}", fetched.status),
+        ))
     }
 
     /// A new place in the scratch directory, named after `name`: no two
@@ -437,7 +438,7 @@ impl Upstreams for Network {
     fn index(&self, name: &str) -> Result<Option<Vec<Entry>>, Unread> {
         let url = format!("{}/{}", self.index, index_path(name));
         let to = self.scratch(&format!("index-{name}"));
-        if !Self::get(&url, &to)? {
+        if !self.get(&url, &to)? {
             return Ok(None);
         }
         let bytes = std::fs::read(&to).map_err(unread_by(&url))?;
@@ -449,7 +450,7 @@ impl Upstreams for Network {
         let file = format!("{name}-{version}.crate");
         let url = format!("{}/{name}/{file}", self.downloads);
         let to = self.scratch(&file);
-        if !Self::get(&url, &to)? {
+        if !self.get(&url, &to)? {
             return Err(Unread::new(&url, "the server holds no such file"));
         }
         let packed = std::fs::read(&to).map_err(unread_by(&url))?;
@@ -566,7 +567,7 @@ impl Upstreams for Network {
             })?;
         let address = requests_address(host, path, commit);
         let to = self.scratch(&format!("requests-{commit}"));
-        if !Self::get(&address, &to)? {
+        if !self.get(&address, &to)? {
             return Err(Unread::new(&address, "the forge knows no such commit"));
         }
         let bytes = std::fs::read(&to).map_err(unread_by(&address))?;
@@ -620,29 +621,15 @@ impl Upstreams for Network {
     }
 
     fn answers_at(&self, url: &str) -> Result<String, Unread> {
-        let said = Program::new("curl")
-            .args([
-                "--silent",
-                "--show-error",
-                "--location",
-                "--max-time",
-                "150",
-            ])
-            .args([
-                "--user-agent",
-                AGENT,
-                "--write-out",
-                "%{url_effective}",
-                // Where it answers from, not what: the page is read by no
-                // one and kept nowhere, however long a host makes it.
-                "--output",
-                "/dev/null",
-            ])
-            .arg(url)
-            .output(FETCH)
-            .map_err(unread_by(url))?;
-        let output = succeeded(said, url)?;
-        Ok(String::from_utf8_lossy(&output).trim().to_owned())
+        // Where it answers from, not what: the page is read by no one and
+        // kept nowhere, however long a host makes it.
+        crate::fetch::fetched(
+            &self.client,
+            &Fetch::new(url, FETCH, 0).agent(AGENT),
+            Body::Unread,
+        )
+        .map(|fetched| fetched.at)
+        .map_err(unread_by(url))
     }
 }
 
@@ -760,19 +747,22 @@ pub fn index_path(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     //! The network as the watch reads it, against stand-ins of the test's
-    //! own: crates.io's index and downloads served over HTTP on the
-    //! loopback, and a Git repository by its `file://` URL -- the programs
-    //! the watch starts (`curl`, Git, `tar`) run for real, and nothing
-    //! leaves the machine.
+    //! own: crates.io's index and downloads and the forges' interfaces
+    //! served over HTTPS on the loopback by a server the test's client
+    //! alone trusts ([`crate::fetch::tests::World`]), and a Git repository by
+    //! its `file://` URL -- the one fetch and the programs the watch starts
+    //! (Git, `tar`) run for real, and nothing leaves the machine.
 
     use std::collections::BTreeMap;
-    use std::io::{BufRead as _, BufReader, Write as _};
-    use std::net::TcpListener;
     use std::path::Path;
+
+    use atomos_http_agent::policy;
+    use atomos_testkit::http::{Answer, Asked};
 
     use super::{
         Files, Forge, Host, Network, Upstreams, clone_name, host_and_path, index_path, wanted,
     };
+    use crate::fetch::tests::{World, answered, moved, path};
     use crate::process::Program;
     use crate::watch::feeds::Request;
 
@@ -795,31 +785,14 @@ mod tests {
 
     /// The stand-in server: what it answers, by path -- a status and a
     /// body, or a `Location` it moves the asker to; 404 for the rest.
-    fn server(answers: BTreeMap<String, (u16, Vec<u8>)>) -> String {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
-        let address = format!("http://{}", listener.local_addr().expect("its address"));
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                let mut reader = BufReader::new(stream.try_clone().expect("a stream"));
-                let _ = reader.read_line(&mut line);
-                while reader.read_line(&mut String::new()).unwrap_or(0) > 2 {}
-                let path = line.split(' ').nth(1).unwrap_or("").to_owned();
-                let (status, body) = answers.get(&path).cloned().unwrap_or((404, Vec::new()));
-                let moved = if status == 301 {
-                    format!("Location: {}\r\n", String::from_utf8_lossy(&body))
-                } else {
-                    String::new()
-                };
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {status} X\r\n{moved}Content-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
-                let _ = stream.write_all(&body);
-            }
-        });
-        address
+    fn server(
+        answers: BTreeMap<String, (u16, Vec<u8>)>,
+    ) -> World<impl Fn(&Asked<'_>) -> Answer + Send + Sync + 'static> {
+        World::start(move |asked: &Asked<'_>| match answers.get(&path(asked)) {
+            Some((301, to)) => moved(&String::from_utf8_lossy(to)),
+            Some((status, body)) => answered(*status, body),
+            None => answered(404, b""),
+        })
     }
 
     /// A `.crate` of `files` as crates.io serves one -- a gzip of a tar of
@@ -865,7 +838,7 @@ mod tests {
         let entry = format!(
             "{{\"name\":\"lib\",\"vers\":\"1.0.0\",\"cksum\":\"{checksum}\",\"yanked\":false,\"pubtime\":\"2026-12-20T10:00:00Z\"}}\n"
         );
-        let address = server(
+        let world = server(
             [
                 ("/3/l/lib".to_owned(), (200, entry.into_bytes())),
                 ("/3/b/bad".to_owned(), (200, b"[".to_vec())),
@@ -880,7 +853,9 @@ mod tests {
             ]
             .into(),
         );
+        let address = world.url("");
         let network = Network::new(
+            world.client.clone(),
             &address,
             &format!("{address}/crates/"),
             &scratch.path().join("repositories"),
@@ -900,7 +875,7 @@ mod tests {
                 .index("err")
                 .expect_err("unread")
                 .why
-                .contains("answered 500")
+                .contains("the server answered 500")
         );
         assert!(network.index("bad").is_err());
         let files = network.release("lib", "1.0.0", &checksum).expect("read");
@@ -1035,8 +1010,9 @@ mod tests {
         ran(&upstream, "git", &["tag", "v1.1"]);
         let url = format!("file://{}", upstream.display());
         let network = Network::new(
-            "http://unused",
-            "http://unused",
+            atomos_https::Client::new(policy::DRIVER),
+            "https://unused.invalid",
+            "https://unused.invalid",
             &scratch.path().join("repositories"),
         )
         .expect("ready");
@@ -1075,7 +1051,6 @@ mod tests {
         assert_eq!(files["lib/quirc.c"].bytes, b"q2\n");
         assert!(network.tree(&url, "v9", &[]).is_err());
         assert!(network.commits(&url, &"0".repeat(40)).is_err());
-        assert_eq!(network.answers_at(&url).expect("answered"), url);
         let nowhere = format!("file://{}", scratch.path().join("nowhere").display());
         assert!(network.tags(&nowhere).is_err());
         // A second network over the same place fetches the clone it keeps.
@@ -1085,8 +1060,9 @@ mod tests {
         ran(&upstream, "git", &["commit", "--quiet", "-m", "lib: alone"]);
         ran(&upstream, "git", &["tag", "bare"]);
         let again = Network::new(
-            "http://unused",
-            "http://unused",
+            atomos_https::Client::new(policy::DRIVER),
+            "https://unused.invalid",
+            "https://unused.invalid",
             &scratch.path().join("repositories"),
         )
         .expect("ready");
@@ -1095,21 +1071,30 @@ mod tests {
     }
 
     /// Verifies: REQ-DEP-272, REQ-DEP-274.
-    /// Technique: partition -- a page that moved answers from where it
-    /// moved to, its page kept nowhere; a server that does not answer,
-    /// unread; a place for the
-    /// repositories that cannot be made, refused.
+    /// Technique: partition -- a page that moved twice answers from where
+    /// it moved to last, its page kept nowhere; one that moves to a plain
+    /// HTTP address, unread; a server that does not answer, unread; a place
+    /// for the repositories that cannot be made, refused.
     #[test]
     fn where_a_page_answers_from_is_followed_through_its_moves() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let address = server(
+        let world = server(
             [
-                ("/old".to_owned(), (301, b"/new".to_vec())),
+                ("/old".to_owned(), (301, b"/older".to_vec())),
+                ("/older".to_owned(), (301, b"/new".to_vec())),
                 ("/new".to_owned(), (200, b"here".to_vec())),
+                ("/plain".to_owned(), (301, b"http://localhost/new".to_vec())),
             ]
             .into(),
         );
-        let network = Network::new(&address, &address, &scratch.path().join("r")).expect("ready");
+        let address = world.url("");
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r"),
+        )
+        .expect("ready");
         assert_eq!(
             network
                 .answers_at(&format!("{address}/old"))
@@ -1123,16 +1108,79 @@ mod tests {
                 .count(),
             0
         );
+        assert!(
+            network
+                .answers_at(&format!("{address}/plain"))
+                .expect_err("a move to plain HTTP")
+                .why
+                .contains("no HTTPS one")
+        );
         // A port held bound and never listening: it refuses for as long as
         // it is held.
         let (_held, refusing) = atomos_testkit::listening::refusing();
-        let nobody = format!("http://{refusing}/");
+        let nobody = format!("https://localhost:{}/", refusing.port());
         assert!(network.answers_at(&nobody).is_err());
         assert!(network.index("lib").is_ok());
-        let unread = Network::new(&nobody, &nobody, &scratch.path().join("r2")).expect("ready");
+        let unread = Network::new(
+            world.client.clone(),
+            &nobody,
+            &nobody,
+            &scratch.path().join("r2"),
+        )
+        .expect("ready");
         assert!(unread.index("lib").is_err());
         std::fs::write(scratch.path().join("file"), "").expect("written");
-        assert!(Network::new(&address, &address, &scratch.path().join("file/r")).is_err());
+        assert!(
+            Network::new(
+                world.client.clone(),
+                &address,
+                &address,
+                &scratch.path().join("file/r")
+            )
+            .is_err()
+        );
+    }
+
+    /// Verifies: REQ-DEP-274 (CONTRIBUTING.md §5d rule 38).
+    /// Technique: boundary values of the bound a page or a file of the
+    /// watch is read within, a feed's largest and one byte past it
+    /// (`atomos_testkit::bound::holds`). Oracle: the one fetch's rule -- an
+    /// answer as long as the bound is read whole, one a byte longer is
+    /// refused and said for its length, nothing of it kept.
+    #[test]
+    fn a_page_longer_than_a_feed_is_not_read() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let length = Arc::new(AtomicUsize::new(0));
+        let served = Arc::clone(&length);
+        let world = World::start(move |_: &Asked<'_>| {
+            answered(200, &vec![b'a'; served.load(Ordering::SeqCst)])
+        });
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let address = world.url("");
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r"),
+        )
+        .expect("ready");
+        let to = scratch.path().join("page");
+        let most = u64::try_from(super::super::feeds::MAX_FEED).expect("a size");
+        let read = atomos_testkit::bound::holds(
+            most,
+            |bytes| {
+                length.store(usize::try_from(bytes).expect("a size"), Ordering::SeqCst);
+                network.get(&world.url("/page"), &to)
+            },
+            |unread| {
+                unread
+                    .why
+                    .contains(&format!("is longer than the {most} bytes it may be"))
+                    && !to.exists()
+            },
+        );
+        assert!(read);
     }
 
     /// Verifies: REQ-DEP-279.
@@ -1180,8 +1228,9 @@ mod tests {
         commit("src/c.c", "c: later on the default branch");
         let url = format!("file://{}", upstream.display());
         let network = Network::new(
-            "http://unused",
-            "http://unused",
+            atomos_https::Client::new(policy::DRIVER),
+            "https://unused.invalid",
+            "https://unused.invalid",
             &scratch.path().join("repositories"),
         )
         .expect("ready");
@@ -1249,7 +1298,7 @@ mod tests {
     #[test]
     fn the_requests_that_brought_a_commit_are_asked_of_its_forge() {
         let commit = "0123456789abcdef0123456789abcdef01234567";
-        let address = server(
+        let world = server(
             [
                 (
                     format!("/gl/projects/GNOME%2Fapp/repository/commits/{commit}/merge_requests"),
@@ -1269,21 +1318,27 @@ mod tests {
             ]
             .into(),
         );
+        let address = world.url("");
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let network = Network::new(&address, &address, &scratch.path().join("r"))
-            .expect("ready")
-            .with_forges(vec![
-                Host {
-                    host: "gitlab.test".to_owned(),
-                    forge: Forge::GitLab,
-                    api: format!("{address}/gl"),
-                },
-                Host {
-                    host: "github.test".to_owned(),
-                    forge: Forge::GitHub,
-                    api: format!("{address}/gh"),
-                },
-            ]);
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r"),
+        )
+        .expect("ready")
+        .with_forges(vec![
+            Host {
+                host: "gitlab.test".to_owned(),
+                forge: Forge::GitLab,
+                api: format!("{address}/gl"),
+            },
+            Host {
+                host: "github.test".to_owned(),
+                forge: Forge::GitHub,
+                api: format!("{address}/gh"),
+            },
+        ]);
         assert_eq!(
             network.requests("https://gitlab.test/GNOME/app.git", commit),
             Ok(vec![Request {
@@ -1308,7 +1363,13 @@ mod tests {
         assert!(why("elsewhere").contains("names no host and path"));
         // The table the job reads holds every forge the manifests' ported
         // upstreams are served from.
-        let network = Network::new(&address, &address, &scratch.path().join("r2")).expect("ready");
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r2"),
+        )
+        .expect("ready");
         assert!(
             network
                 .forges
