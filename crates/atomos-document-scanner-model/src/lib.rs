@@ -25,6 +25,7 @@
 //!   PDF writer, claiming no conformance before veraPDF has passed it.
 //! - [`text`]: every message the model says, untranslated, as upstream
 //!   wrote it or as the port adds it.
+//! - [`command_line`]: what the program is started with.
 //!
 //! Nothing here is SANE's or a post-processing script's: the scan service
 //! is the one way to a scanner (rulebook R22.23), and a saved file is
@@ -34,6 +35,7 @@
 
 pub mod advice;
 pub mod book;
+pub mod command_line;
 pub mod draft;
 pub mod export;
 pub mod options;
