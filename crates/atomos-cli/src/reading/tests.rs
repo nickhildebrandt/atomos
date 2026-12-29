@@ -410,7 +410,9 @@ fn a_machine_s_reading_keeps_the_resolution_of_its_whole_project() {
     std::fs::write(&project, text.replace(pair, "")).expect("written");
     std::fs::remove_file(at.join("gw.atomos.yaml")).expect("the pair's file gone");
     let place = super::machine_of(&project, "a");
-    let route = atomos_output::Output::new(false).route("Read a machine of a project");
+    let route = atomos_output::Output::kept(false)
+        .0
+        .route("Read a machine of a project");
     let reading = Reading::on(&route);
     checked(&place, &route, &reading)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
@@ -537,7 +539,15 @@ fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
             Some("the console is remote"),
         ),
     ];
-    warned(&atomos_output::Output::new(false), &all);
+    let (output, kept) = atomos_output::Output::kept(false);
+    warned(&output, &all);
+    assert_eq!(
+        kept.status(),
+        "note[package-unit-disabled]: what it says\nwarning[archive-not-asked]: what it \
+         says\nwarning[below-recommended-memory] acknowledged: the console is remote\n",
+        "{}",
+        kept.status()
+    );
 }
 
 #[test]
@@ -590,7 +600,9 @@ fn atomos_s_own_file_is_the_one_machine_of_a_project_of_nothing_else() {
     atomos_config::recommended::write(&file).expect("its choices written");
     let place = Place::File(file.clone());
     assert_eq!(place.home(), file);
-    let route = atomos_output::Output::new(false).route("Read atomos's own file");
+    let route = atomos_output::Output::kept(false)
+        .0
+        .route("Read atomos's own file");
     let reading = Reading::on(&route);
     let (_, read) = checked(&place, &route, &reading).expect("it reads");
     assert_eq!(read.config.name.value, "prober");
@@ -620,7 +632,9 @@ fn the_record_names_a_lone_file_s_variables_by_its_own_name() {
          \"${hall} ${seat}\"\n",
     )
     .expect("a configuration");
-    let route = atomos_output::Output::new(false).route("Read a configuration alone");
+    let route = atomos_output::Output::kept(false)
+        .0
+        .route("Read a configuration alone");
     let reading = Reading::on(&route);
     let (_, read) = checked(&Place::File(file), &route, &reading)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
@@ -1041,7 +1055,7 @@ fn a_command_reads_its_project_once_whatever_it_asks_of_it() {
         crate::module::needs_met(&located.places)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
             .expect("nothing unmet");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let mut stamps = std::collections::BTreeSet::new();
         for place in &located.places {
             let route = output.route("Read a machine");
@@ -1412,7 +1426,9 @@ fn what_makes_a_vault_not_there_is_the_project_s_as_the_reading_read_it() {
     yaml.push_str("description: \"gw ${stamp}\"\n");
     std::fs::write(&file, yaml).expect("its description");
     let place = super::machine_of(&project, "gw");
-    let route = atomos_output::Output::new(false).route("Read a machine of a project");
+    let route = atomos_output::Output::kept(false)
+        .0
+        .route("Read a machine of a project");
     let reading = Reading::on(&route);
     let (_, read) = checked(&place, &route, &reading).expect("it reads");
     let ran = std::fs::read_dir(&runs).expect("its runs").count();

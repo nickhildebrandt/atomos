@@ -188,7 +188,7 @@ mod tests {
         let mut places =
             crate::reading::chosen(located.places, &["gateway".to_owned()]).expect("chosen");
         let place = places.pop().expect("its machine");
-        let route = atomos_output::Output::new(false).route("Read gateway");
+        let route = atomos_output::Output::kept(false).0.route("Read gateway");
         let reading = Reading::on(&route);
         let (display, read) = crate::reading::checked(&place, &route, &reading).expect("it reads");
         (place, display, read)

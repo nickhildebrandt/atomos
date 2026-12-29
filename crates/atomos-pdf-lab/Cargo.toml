@@ -36,10 +36,6 @@ atomos-json = { workspace = true }
 # The workspace's one fetch scheduler, which fetches a file named by its
 # digest into its place and keeps it only once it is that file (PF-3).
 atomos-oci = { workspace = true }
-# A corpus gate's one line that must outlive an abort -- where the file
-# being read is named -- said as the workspace's tools say what they do
-# (CONTRIBUTING section 6b).
-atomos-output = { workspace = true }
 # A page an engine drew, read from the PNG file it wrote by the one reader
 # of PNG, the decode helper's decoder, its samples as the file holds them
 # (ci/formats.tsv).
