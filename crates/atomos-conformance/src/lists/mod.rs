@@ -180,10 +180,15 @@ struct Standing {
     last: Option<&'static str>,
 }
 
+/// The owner's grant of the doubles that stood on develop when the
+/// one-technology rule came (D-20261226-2249): each listed in
+/// `ci/dependencies.tsv` or `ci/owners.tsv` as a dated debt.
+pub(crate) const DOUBLES: &str = "Q-715";
+
 /// The last day the owner's grant of the doubles that stood on develop,
-/// Q-715, dates a debt to: none past 2027-03-26, at most three months off
-/// (D-20261226-2249).
-const LAST_DOUBLE: &str = "2027-03-26";
+/// [`DOUBLES`], dates a debt to: none past 2027-03-26, at most three months
+/// off (D-20261226-2249).
+pub(crate) const LAST_DOUBLE: &str = "2027-03-26";
 
 /// The owner's standing grants. Every other grant is given once, so that a
 /// grant of one row -- "each by a question of its own" (Q-662), and the
@@ -204,14 +209,14 @@ const STANDING: &[Standing] = &[
     // and their days moved, as the coordinator applies the grant.
     Standing {
         list: dependencies::LIST,
-        grant: "Q-715",
+        grant: DOUBLES,
         widens: true,
         dated: true,
         last: Some(LAST_DOUBLE),
     },
     Standing {
-        list: "ci/owners.tsv",
-        grant: "Q-715",
+        list: crate::owners::TABLE,
+        grant: DOUBLES,
         widens: true,
         dated: true,
         last: Some(LAST_DOUBLE),

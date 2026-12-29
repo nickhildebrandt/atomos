@@ -39,6 +39,14 @@
 //! file no ledger's row names is found where it stands, and a ledger's row
 //! whose file lifts the lint nowhere at that row.
 //!
+//! A row of Clippy's kinds may be a double's dated debt ([`debt`]): a
+//! double that stood on develop when the one-technology rule came, refused
+//! to every new caller and granted to its present files until its last day,
+//! by the owner's grant of the doubles alone (Q-715, D-20261226-2249) --
+//! `until:`, `row:` and `granted: Q-715` between `resolves` and `why`, all
+//! three or none, the day no later than the grant's last. The whole row is
+//! the debt and ends as a whole; C-LISTS-1 holds its day and its row.
+//!
 //! The `clippy` stage gives the three lints their level itself, last on
 //! Clippy's command line, which no manifest's `[lints]`, workspace's lints
 //! or `rustflags` lowers; what the source says comes after it, and Clippy
@@ -80,6 +88,7 @@ use syn::ext::IdentExt as _;
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
+pub mod debt;
 mod dependencies;
 mod harness;
 mod lifted;
@@ -92,7 +101,10 @@ pub const TABLE: &str = "ci/owners.tsv";
 
 /// The table's form: the columns every row has, as its header declares
 /// them.
-const FORM: Form<5> = Form::new(["kind", "item", "owners", "resolves", "why"]);
+const FORM: Form<5> = Form::new(COLUMNS);
+
+/// The table's columns, as its header declares them.
+const COLUMNS: [&str; 5] = ["kind", "item", "owners", "resolves", "why"];
 
 /// Where a ledger a row may grant by is: a list of `ci/`, which C-LISTS-1
 /// holds, one of whose named columns names the file each of its rows is
@@ -218,6 +230,9 @@ pub struct Row {
     pub reason: String,
     /// The lines of comment just above it, each as written.
     pub comments: Vec<String>,
+    /// Where the row is a double's dated debt, the day and the roadmap row
+    /// that end it ([`crate::lists::debt::Debt`]); none where it stands.
+    pub debt: Option<crate::lists::debt::Debt>,
 }
 
 /// The table: its rows, in its order.
@@ -250,6 +265,7 @@ pub fn read(text: &str) -> (Table, Vec<Finding>) {
     let mut findings = Vec::new();
     let mut comments = Vec::new();
     let mut seen = BTreeSet::new();
+    let listed = debt::listed(text);
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
         if holds_control(line) {
@@ -265,7 +281,7 @@ pub fn read(text: &str) -> (Table, Vec<Finding>) {
             continue;
         }
         let taken = std::mem::take(&mut comments);
-        match row(line, number) {
+        match row(line, number, listed.get(&number)) {
             Ok(mut row) => {
                 if seen.insert((row.kind, row.item.clone())) {
                     row.comments = taken;
@@ -299,16 +315,33 @@ fn at_row(line: usize, message: String) -> Finding {
     }
 }
 
+/// What a line that is no row of the table's form is told besides why.
+const FORMED: &str = "a row is five columns, a tab between each: kind, item, owners, resolves, \
+                      why -- and a double's debt, until:, row: and granted:, between resolves and \
+                      why";
+
 /// The line `line`, the table's `number`th, read as a row, or the finding at
-/// it that says why it is none.
-fn row(line: &str, number: usize) -> Result<Row, Finding> {
+/// it that says why it is none: its columns, a double's debt apart, as the
+/// lists read it where they do (`listed`) -- and where they read it as no
+/// row, why, as they say it -- else the line itself.
+fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, Finding> {
     let refused = |message: String| at_row(number, message);
-    let [kind, item, owners, resolves, reason] = FORM.row(line).map_err(|misfit| {
-        refused(format!(
-            "{}; a row is five columns, a tab between each: kind, item, owners, resolves, why",
-            atomos_error::said(&misfit)
-        ))
-    })?;
+    let (named, debt) = match listed {
+        Some(Ok(listed)) => (
+            format!("{}\t{}", listed.subject, listed.why),
+            debt::read(listed).map_err(|misdated| refused(atomos_error::said(&misdated)))?,
+        ),
+        Some(Err(misread)) => {
+            return Err(refused(format!(
+                "{}; {FORMED}",
+                atomos_error::said(misread)
+            )));
+        }
+        None => (line.to_owned(), None),
+    };
+    let [kind, item, owners, resolves, reason] = FORM
+        .row(&named)
+        .map_err(|misfit| refused(format!("{}; {FORMED}", atomos_error::said(&misfit))))?;
     let kind = Kind::read(kind).ok_or_else(|| {
         refused(format!(
             "names the kind \"{kind}\", which is none of method, type, macro and crate"
@@ -351,6 +384,12 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
             }
         )));
     }
+    if debt.is_some() && !clippy {
+        return Err(refused(format!(
+            "dates the crate {item}: a crate's double is a row of ci/dependencies.tsv, and a row \
+             of this table carries a debt only where Clippy refuses its path"
+        )));
+    }
     let everywhere = match (clippy, resolves) {
         (true, "everywhere") => true,
         (true, "where-depended") | (false, "-") => false,
@@ -369,6 +408,7 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
         everywhere,
         reason: reason.to_owned(),
         comments: Vec::new(),
+        debt,
     })
 }
 
@@ -1114,6 +1154,17 @@ fn configurations(tree: &Tree) -> Vec<Finding> {
 /// breakers'.
 const PASSING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
+/// [`PASSING_TABLE`] with its method row a double's dated debt (Q-715):
+/// the same refusal, its granted file the same.
+const DOUBLE_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tuntil: 2027-01-31\trow: M3.222\tgranted: Q-715\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+
+/// [`DOUBLE_TABLE`] with its double's grant left out: a part of the debt.
+const PARTLY_DATED_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tuntil: 2027-01-31\trow: M3.222\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+
+/// [`DOUBLE_TABLE`] with its double dated past the last day the grant of
+/// the doubles gives.
+const LATE_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tuntil: 2027-03-27\trow: M3.222\tgranted: Q-715\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+
 /// [`PASSING_TABLE`] under a header that declares four columns, `resolves`
 /// left out, where its reader reads five.
 const OTHER_COLUMNS: &str = "# kind: data\n# columns:\tkind\titem\towners\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
@@ -1258,6 +1309,26 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     check,
     breakers: &[
+        Case {
+            name: "a double's row with a part of its debt, the grant of the doubles left out",
+            files: &[
+                (TABLE, PARTLY_DATED_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a double's row dated past the last day the grant of the doubles gives",
+            files: &[
+                (TABLE, LATE_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+            ],
+            links: &[],
+        },
         Case {
             name: "a fuzz target whose main reads its input itself, with no loop of AFL's",
             files: &[
@@ -1624,6 +1695,17 @@ pub(crate) const RULE: Rule = Rule {
         },
     ],
     passers: &[
+        Case {
+            name: "a double's row dated under the owner's grant of the doubles, its file lifting \
+                   the refusal until its day",
+            files: &[
+                (TABLE, DOUBLE_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+            ],
+            links: &[],
+        },
         Case {
             name: "the launcher, the supervisor and the machine naming what they are granted, \
                    path dependencies on the workspace's crates",

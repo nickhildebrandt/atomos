@@ -43,10 +43,11 @@
 //! to the set's command line and the programs beside it by a test; the
 //! `deps` stage holds each asset's graph, as a release builds it -- no
 //! development dependency, the default features, the target the release is
-//! built for -- to the features no shipped program may turn on
-//! (`ci/deny-shipped.toml`): clap's `color`, so that `atomos-output`'s
-//! `NO_COLOR` and `TERM=dumb` are the one colour policy and `--help` is
-//! plain text (decision 0156).
+//! built for -- to the features no shipped program may turn on and the
+//! crates none may link (`ci/deny-shipped.toml`): clap's `color`, so that
+//! `atomos-output`'s `NO_COLOR` and `TERM=dumb` are the one colour policy
+//! and `--help` is plain text (decision 0156), and `regex` but beneath
+//! `tss-esapi` (decision 0437).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

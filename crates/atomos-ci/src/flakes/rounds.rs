@@ -539,6 +539,10 @@ fn every_round(
 /// the setting says and `admission` admits, none started past the budget
 /// of the run begun at `began`, each start counted in `ran`. Its failures,
 /// and how many programs it started.
+#[expect(
+    clippy::disallowed_types,
+    reason = "debt (ci/owners.tsv, until 2027-01-31, M3.248): the flakes' own generator of draws, a double of atomos_cryptography::random::Seeded, until M3.248 moves its draws onto it"
+)]
 fn one_round(
     setting: &Setting<'_>,
     round: u32,
