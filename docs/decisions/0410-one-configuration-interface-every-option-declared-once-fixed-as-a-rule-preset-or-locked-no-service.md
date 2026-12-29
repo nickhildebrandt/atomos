@@ -21,7 +21,12 @@ departures and one question are put to the owner (the end) ·
 **Amends:**
 [0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md)
 (point 6: the project may preset or lock the lock's delay within its
-bound; point 4's picture if the owner answers question 1 yes), the
+bound; point 4's picture if the owner answers question 1 yes),
+[0398](0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md) (the
+library serves services too; the desktop's settings named by rulebook
+words, GNOME's names in the portal's table; the person's file holds what
+the person set, presets never written into it; its writers; a picture an
+object), the
 rulebook's S-PRINCIPLE-2 and its three kinds of data
 ([rules.md](../schema/rules.md#the-principles); the owner's Q-331 and
 Q-356, read with Q-354's S-DATA-7) · **Supersedes in part:**
@@ -48,7 +53,7 @@ locks; about 36 foreign programs were configured by the build without a
 shared writer per format; atomos's own services were handed their
 settings in about ten ways and four text formats; the apps' preferences
 were in GSettings and dconf, which the settings store of the study
-glibexit replaces by one file per program; language, keyboard and time
+glibexit (0398) replaces by one file per program; language, keyboard and time
 zone were the machine's. How others do it -- Windows, macOS, Android,
 Fuchsia, Chrome, systemd and UAPI, GNOME, KDE, Debian, Fedora, SUSE,
 NixOS, Elektra, Augeas, and the research on configuration errors, schema
@@ -99,8 +104,8 @@ about 215 come from the YAML.
    program executes), `private` (no preset or lock, D-20261222-2231),
    when a change applies (live, at the program's next start, at the
    machine's next start), a risk class, and whether its choice may be
-   `counted` (point 10). No type holds a secret (0033; the settings
-   store's condition). A table test keeps system services to Product,
+   `counted` (point 10). No type holds a secret (0033; 0398 point
+   8 (b)). A table test keeps system services to Product,
    Project and Machine settings. The declaration feeds the one schema
    registry (the record 0320, not yet on this base) for the YAML, the
    manual's reference page of the setting -- whose web address a
@@ -113,8 +118,9 @@ about 215 come from the YAML.
      and locks of Person and Machine settings and its Project values,
      written by the build's one compiler alone (04-prefsimage), read
      only, under verity.
-   - **The person's file per program** in their home (the settings
-     store's file): the values the person set, nothing else, no
+   - **The person's file per program** in their home
+     ([0398](0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md)'s
+     file): the values the person set, nothing else, no
      synchronisation metadata.
    - **The machine's selections** in the machine's record, written per
      act by one writer that is activated for the act and gone when idle
@@ -180,7 +186,7 @@ about 215 come from the YAML.
    numbers until 1.0): a name bound to its type for good; a rename an
    alias; a changed type or meaning a new name with a declared total
    conversion read lazily; removed names reserved; unknown and ill-typed
-   entries kept and unused (in force now, by the settings store); all
+   entries kept and unused (decided now, by 0398 point 8 (a)); all
    declared as parts of the one migration framework (M16.1), whose check
    refuses an incompatible change against every released set
    (50-settingsevolution, held for the 1.0 question).
@@ -266,8 +272,8 @@ about 215 come from the YAML.
 ## Consequences
 
 - Carriers, none on this base: 01-prefsdefinitions (the library, the
-  declarations of the desktop's settings, the resolution; it also lands
-  the settings store's record), 03-presetsyaml (the YAML's two blocks
+  declarations of the desktop's settings, the resolution, for 0398 as for
+  this record), 03-presetsyaml (the YAML's two blocks
   and the rulebook's wording), 04-prefsimage (the compiler and the
   person's command), 03-yamlchoices, 03-selectionsrecord and
   04-selectionsservice (the Machine settings and their writer; their
