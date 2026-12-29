@@ -1125,7 +1125,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // there yet (the effect run of 2026-12-25).
     let said = said_times(&machine, question, 2, Timeout::Boot.duration());
     assert!(
-        said.contains(&format!("[{}] ", KEYRING_PASSPHRASE_REFUSED.name))
+        said.contains(&format!("[{}] ", KEYRING_PASSPHRASE_REFUSED.id))
             && said.matches(question).count() >= 2,
         "a wrong passphrase was not asked again:\n{}",
         tail(&said)

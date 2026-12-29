@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod acted;
+mod journal;
 
 #[expect(
     clippy::print_stdout,

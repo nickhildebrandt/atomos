@@ -691,14 +691,7 @@ pub fn agent(
 /// connection between two whole messages ended it in order, said at notice;
 /// anything else is a fault, said at error with what answers NetworkManager
 /// again.
-fn ending(
-    ended: Error,
-) -> (
-    Priority,
-    &'static atomos_journal::message::Message,
-    String,
-    String,
-) {
+fn ending(ended: Error) -> (Priority, &'static atomos_catalogue::Entry, String, String) {
     if matches!(ended, Error::Closed) {
         let status = "the bus ended its connection, and NetworkManager is no longer answered";
         return (

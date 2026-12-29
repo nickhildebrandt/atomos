@@ -27,6 +27,7 @@ pub mod binding;
 pub mod clock;
 pub mod colour;
 pub mod day_picker_row;
+pub mod journal;
 pub mod keys;
 pub mod lap_item;
 pub mod lap_row;

@@ -39,5 +39,6 @@ pub mod caller;
 pub mod ending;
 pub mod inhibition;
 pub mod interface;
+mod journal;
 pub mod logind;
 pub mod program;

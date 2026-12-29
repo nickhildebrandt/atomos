@@ -30,9 +30,7 @@ use std::path::Path;
 
 use atomos_dbus::connection::Credentials;
 use atomos_desktop_kit::credentials;
-use atomos_journal::message::shell::{
-    SHELL_LAUNCHER_SENDER_KNOWN, SHELL_LAUNCHER_SENDER_UNTOLD, SHELL_LAUNCHER_UPDATE_REFUSED,
-};
+use atomos_journal::message::shell::SHELL_LAUNCHER_SENDER_KNOWN;
 use atomos_journal::{Journal, Priority};
 use atomos_peer::Refusal;
 use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
@@ -164,9 +162,9 @@ pub fn heard(
     journal: &mut dyn Journal,
 ) {
     let Some((uri, properties)) = read(parameters) else {
-        journal.say(
+        crate::journal::launcher_update_refused(
+            journal,
             Priority::Notice,
-            &SHELL_LAUNCHER_UPDATE_REFUSED,
             format_args!(
                 "a launcher entry's update from {sender} was not (s a{{sv}}), and was dropped"
             ),
@@ -203,9 +201,9 @@ pub fn heard(
 /// An update's refusal, of `sender`'s, said to `journal`.
 fn said(journal: &mut dyn Journal, sender: &str, merged: Result<String, Refused>) {
     if let Err(refused) = merged {
-        journal.say(
+        crate::journal::launcher_update_refused(
+            journal,
             Priority::Notice,
-            &SHELL_LAUNCHER_UPDATE_REFUSED,
             format_args!(
                 "a launcher entry's update from {sender} was refused: {}",
                 atomos_error::said(&refused)
@@ -250,9 +248,9 @@ pub fn judged(
     let told = match told {
         Ok(told) => told,
         Err(error) => {
-            journal.say(
+            crate::journal::launcher_sender_untold(
+                journal,
                 Priority::Notice,
-                &SHELL_LAUNCHER_SENDER_UNTOLD,
                 format_args!(
                     "who sent a launcher entry's update ({sender}) could not be told: {}",
                     atomos_error::said(&error)
@@ -272,9 +270,9 @@ pub fn judged(
         }
         Ok(None) | Err(Refusal::Stranger { .. } | Refusal::NoApp(_)) => Identity::NoApp,
         Err(refusal) => {
-            journal.say(
+            crate::journal::launcher_sender_untold(
+                journal,
                 Priority::Notice,
-                &SHELL_LAUNCHER_SENDER_UNTOLD,
                 format_args!(
                     "where a launcher entry's sender {sender} runs could not be read: {}",
                     atomos_error::said(&refusal)
@@ -397,7 +395,7 @@ mod tests {
             );
         }
         // Each app said, and nothing of no app's.
-        assert_eq!(journal.said(), [SHELL_LAUNCHER_SENDER_KNOWN.name; 2]);
+        assert_eq!(journal.said(), [SHELL_LAUNCHER_SENDER_KNOWN.id; 2]);
         assert!(
             journal
                 .entries
@@ -438,7 +436,7 @@ mod tests {
         );
         // Untold, each with its sender, at a notice; another user's is no
         // app, and not said.
-        assert_eq!(journal.said(), [SHELL_LAUNCHER_SENDER_UNTOLD.name; 2]);
+        assert_eq!(journal.said(), [SHELL_LAUNCHER_SENDER_UNTOLD.id; 2]);
         assert!(
             journal
                 .entries

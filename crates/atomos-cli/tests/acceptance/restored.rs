@@ -97,11 +97,6 @@ pub(crate) const NEVER_TAKEN: &str = "19700101T000000Z";
 /// asked, as the marker each took with its data says.
 const MOMENT_CLAIM: &str = "backup:moment/data";
 
-/// What systemd says, as `MESSAGE_ID`, of a unit whose start job ended
-/// done: `SD_MESSAGE_UNIT_STARTED` of `sd-messages.h`, which a unit skipped
-/// for its condition is not said with.
-const UNIT_STARTED: &str = "39f53479d3a045ac8e11786248231fbf";
-
 /// What the witness says as the backup takes it.
 pub(crate) const BACKED_UP_WITNESS: &str = "as the backup took it";
 
@@ -1176,7 +1171,7 @@ impl Stop {
 }
 
 /// The start jobs of the order's units that ended done in `journal`
-/// ([`Site::order_journal`]), as systemd says one did ([`UNIT_STARTED`]),
+/// ([`Site::order_journal`]), as systemd says one did (`systemd-unit-started`, which a unit skipped for its condition is not said with),
 /// in the order they ended: never a unit skipped for its condition, nor a
 /// stop as the machine shuts down.
 pub(crate) fn started_jobs(journal: &str) -> Vec<StartJob> {
@@ -1185,7 +1180,9 @@ pub(crate) fn started_jobs(journal: &str) -> Vec<StartJob> {
         .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
         .filter_map(|entry| {
             let field = |name: &str| entry.get(name).and_then(atomos_json::Value::as_str);
-            (field("MESSAGE_ID")? == UNIT_STARTED
+            (atomos_catalogue::journal::systemd::UNIT_STARTED
+                .message_id
+                .is_some_and(|started| field("MESSAGE_ID").is_some_and(|id| started.is(id)))
                 && field("JOB_TYPE")? == "start"
                 && field("JOB_RESULT")? == "done")
                 .then_some(())?;

@@ -7,16 +7,17 @@
 //! clipboard read, a search. What every app says alike is
 //! [`super::desktop`]'s.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The directory a shell was asked to start in has no UTF-8 name: it
     /// starts in the home.
-    CONSOLE_DIRECTORY_NOT_UTF8 = Message {
-        id: 0x858e_5aa3_ef40_4ff7_b719_184e_3496_7512,
-        name: "console-directory-not-utf8",
-        subject: "A shell starts in the home, not in the directory asked for",
+    CONSOLE_DIRECTORY_NOT_UTF8 = {
+        id: "console-directory-not-utf8",
+        message_id: 0x858e_5aa3_ef40_4ff7_b719_184e_3496_7512,
+        kind: Operational,
+        category: Reliability,
+        title: "A shell starts in the home, not in the directory asked for",
         explanation: "The Console was asked to open a shell in the \
                       directory the entry names, whose name is not UTF-8: \
                       neither the session bus nor the service manager, \
@@ -29,10 +30,12 @@ messages! {
 
     /// A shell's end said by another than the Console's host service was
     /// passed over.
-    CONSOLE_SHELL_END_PASSED_OVER = Message {
-        id: 0x3920_c4a9_cbfb_4205_869e_0ac2_cf05_9767,
-        name: "console-shell-end-passed-over",
-        subject: "A shell's end said by another than the host service was passed over",
+    CONSOLE_SHELL_END_PASSED_OVER = {
+        id: "console-shell-end-passed-over",
+        message_id: 0x3920_c4a9_cbfb_4205_869e_0ac2_cf05_9767,
+        kind: Operational,
+        category: Security,
+        title: "A shell's end said by another than the host service was passed over",
         explanation: "The Console ends a tab where atomos-console-host, the \
                       service that started its shell, says the shell ended. \
                       A connection of the session bus the entry names said \
@@ -48,10 +51,12 @@ messages! {
     };
 
     /// A tab's shell could not be started: the tab says why.
-    CONSOLE_SHELL_NOT_STARTED = Message {
-        id: 0xbd28_9445_ddba_4f19_97a7_4449_d389_4e05,
-        name: "console-shell-not-started",
-        subject: "A tab's shell could not be started",
+    CONSOLE_SHELL_NOT_STARTED = {
+        id: "console-shell-not-started",
+        message_id: 0xbd28_9445_ddba_4f19_97a7_4449_d389_4e05,
+        kind: Operational,
+        category: Reliability,
+        title: "A tab's shell could not be started",
         explanation: "The Console asks atomos-console-host to start each \
                       tab's shell on the host, and the shell could not be \
                       started, for the reason the entry says: the service \
@@ -65,10 +70,12 @@ messages! {
     };
 
     /// What runs in a tab's shell could not be inspected.
-    CONSOLE_SHELL_NOT_INSPECTED = Message {
-        id: 0x1571_dbe3_81d9_4da3_80d3_fc2e_d585_af3d,
-        name: "console-shell-not-inspected",
-        subject: "What runs in a tab's shell could not be inspected",
+    CONSOLE_SHELL_NOT_INSPECTED = {
+        id: "console-shell-not-inspected",
+        message_id: 0x1571_dbe3_81d9_4da3_80d3_fc2e_d585_af3d,
+        kind: Operational,
+        category: Reliability,
+        title: "What runs in a tab's shell could not be inspected",
         explanation: "The Console asks atomos-console-host what runs in a \
                       tab's shell -- another user's rights, another machine, \
                       the commands beside the shell -- when its contents \
@@ -82,10 +89,12 @@ messages! {
     };
 
     /// A link or a folder the person asked to open could not be opened.
-    CONSOLE_LAUNCH_FAILED = Message {
-        id: 0xc135_5175_eaea_4af7_aeee_378a_31d5_ce6d,
-        name: "console-launch-failed",
-        subject: "A link or a folder could not be opened from the Console",
+    CONSOLE_LAUNCH_FAILED = {
+        id: "console-launch-failed",
+        message_id: 0xc135_5175_eaea_4af7_aeee_378a_31d5_ce6d,
+        kind: Operational,
+        category: Reliability,
+        title: "A link or a folder could not be opened from the Console",
         explanation: "The person asked to open a link in a tab, or to show \
                       a shell's directory in the file manager, and it could \
                       not be done, for the reason the entry says: no app is \
@@ -97,10 +106,12 @@ messages! {
     };
 
     /// The clipboard could not be read for a paste.
-    CONSOLE_CLIPBOARD_UNREAD = Message {
-        id: 0x904a_89b4_50ee_4e95_a0e4_4400_bce7_3dcc,
-        name: "console-clipboard-unread",
-        subject: "The clipboard could not be read for a paste",
+    CONSOLE_CLIPBOARD_UNREAD = {
+        id: "console-clipboard-unread",
+        message_id: 0x904a_89b4_50ee_4e95_a0e4_4400_bce7_3dcc,
+        kind: Operational,
+        category: Reliability,
+        title: "The clipboard could not be read for a paste",
         explanation: "The person asked to paste into a tab, and the \
                       clipboard's text could not be read, for the reason the \
                       entry says: what the clipboard holds is no text, or \
@@ -111,10 +122,12 @@ messages! {
     };
 
     /// A search's pattern was refused: the tab searches for nothing.
-    CONSOLE_SEARCH_REFUSED = Message {
-        id: 0x696e_e896_812c_40b1_b910_56f9_8f85_8d50,
-        name: "console-search-refused",
-        subject: "A search in a tab was refused",
+    CONSOLE_SEARCH_REFUSED = {
+        id: "console-search-refused",
+        message_id: 0x696e_e896_812c_40b1_b910_56f9_8f85_8d50,
+        kind: Operational,
+        category: Reliability,
+        title: "A search in a tab was refused",
         explanation: "A search in a tab is a pattern of PCRE2 that matches \
                       the text the person typed, literally: every character \
                       PCRE2 reads as syntax escaped. PCRE2 refused the \
@@ -128,10 +141,12 @@ messages! {
 
     /// One of the Console's own link patterns was refused: links of its
     /// kind are not found.
-    CONSOLE_LINK_PATTERN_REFUSED = Message {
-        id: 0x3acf_b95e_8fc3_4e58_bb4a_0bbb_613d_93c3,
-        name: "console-link-pattern-refused",
-        subject: "A link pattern of the Console's was refused",
+    CONSOLE_LINK_PATTERN_REFUSED = {
+        id: "console-link-pattern-refused",
+        message_id: 0x3acf_b95e_8fc3_4e58_bb4a_0bbb_613d_93c3,
+        kind: Operational,
+        category: Reliability,
+        title: "A link pattern of the Console's was refused",
         explanation: "The Console finds links in a tab's text -- addresses \
                       of the web, of mail, of files -- by patterns of its \
                       own, which PCRE2 compiles as a tab opens. One was \

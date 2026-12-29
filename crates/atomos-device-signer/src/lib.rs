@@ -17,6 +17,7 @@
 
 #![forbid(unsafe_code)]
 
+mod journal;
 pub mod operations;
 pub mod program;
 pub mod serving;

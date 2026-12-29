@@ -21,10 +21,9 @@ use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_journal::Priority;
 use atomos_journal::message::intrusion_detection::{
-    INTRUSION_DETECTION_CONNECTION_FAILED, INTRUSION_DETECTION_COUNTS_UNTAKEN,
-    INTRUSION_DETECTION_MISPLACED, INTRUSION_DETECTION_SOCKET_UNREAD,
-    INTRUSION_DETECTION_UNCONFINABLE, INTRUSION_DETECTION_UNREAD, INTRUSION_DETECTION_UNSERVED,
-    INTRUSION_DETECTION_WATCHING,
+    INTRUSION_DETECTION_COUNTS_UNTAKEN, INTRUSION_DETECTION_MISPLACED,
+    INTRUSION_DETECTION_SOCKET_UNREAD, INTRUSION_DETECTION_UNCONFINABLE,
+    INTRUSION_DETECTION_UNREAD, INTRUSION_DETECTION_WATCHING,
 };
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::packet::set_packet_auxdata;
@@ -140,11 +139,7 @@ pub fn serve(connection: OwnedFd, memory: u64, journal: &mut dyn atomos_journal:
         Ok(called) => called,
         Err(unserved) => {
             let _ = connection.flush();
-            journal.say(
-                Priority::Error,
-                &INTRUSION_DETECTION_UNSERVED,
-                atomos_error::said(&unserved),
-            );
+            crate::journal::unserved(journal, atomos_error::said(&unserved));
             return 1;
         }
     };
@@ -162,7 +157,7 @@ pub fn serve(connection: OwnedFd, memory: u64, journal: &mut dyn atomos_journal:
                 );
                 connection.send(&interface::refused(&reason).json(), Vec::new());
                 let _ = connection.flush();
-                journal.say(Priority::Error, &INTRUSION_DETECTION_UNSERVED, &reason);
+                crate::journal::unserved(journal, &reason);
                 return 1;
             }
         }
@@ -180,7 +175,7 @@ pub fn serve(connection: OwnedFd, memory: u64, journal: &mut dyn atomos_journal:
             );
             connection.send(&interface::refused(&reason).json(), Vec::new());
             let _ = connection.flush();
-            journal.say(Priority::Error, &INTRUSION_DETECTION_UNSERVED, &reason);
+            crate::journal::unserved(journal, &reason);
             return 1;
         }
     };
@@ -294,9 +289,8 @@ impl Serving {
                 poll(&mut ready, Some(&Timespec::from(left)))
             };
             if let Err(error) = waited_out(waited.map(drop)) {
-                journal.say(
-                    Priority::Error,
-                    &INTRUSION_DETECTION_CONNECTION_FAILED,
+                crate::journal::connection_failed(
+                    journal,
                     format_args!("waiting failed: {}", atomos_error::said(&error)),
                 );
                 return 1;
@@ -330,11 +324,7 @@ impl Serving {
                     return 0;
                 }
                 Err(error) => {
-                    journal.say(
-                        Priority::Error,
-                        &INTRUSION_DETECTION_CONNECTION_FAILED,
-                        atomos_error::said(&error),
-                    );
+                    crate::journal::connection_failed(journal, atomos_error::said(&error));
                     return 1;
                 }
             }
@@ -355,19 +345,14 @@ impl Serving {
                 return ControlFlow::Break(0);
             }
             Ok(Filled::Read) => {
-                journal.say(
-                    Priority::Error,
-                    &INTRUSION_DETECTION_CONNECTION_FAILED,
+                crate::journal::connection_failed(
+                    journal,
                     "the reconciler sent a second message on a connection of one call",
                 );
                 return ControlFlow::Break(1);
             }
             Err(error) => {
-                journal.say(
-                    Priority::Error,
-                    &INTRUSION_DETECTION_CONNECTION_FAILED,
-                    atomos_error::said(&error),
-                );
+                crate::journal::connection_failed(journal, atomos_error::said(&error));
                 return ControlFlow::Break(1);
             }
         }

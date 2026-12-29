@@ -46,6 +46,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use atomos_catalogue::Entry as JournalMessage;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Flags, Kind as MessageKind, Message};
 use atomos_dbus::signature::Type;
@@ -53,7 +54,6 @@ use atomos_dbus::specified::{self, BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::Ping;
 use atomos_journal::Priority;
-use atomos_journal::message::Message as JournalMessage;
 use atomos_journal::message::operations::{
     OPERATIONS_CALLER_REFUSED, OPERATIONS_FOLDERS_UNKEPT, OPERATIONS_JOURNAL_FAULT,
     OPERATIONS_RUN_BROKEN, OPERATIONS_WORK_FOUND,

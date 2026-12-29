@@ -18,8 +18,6 @@ use std::os::fd::OwnedFd;
 use std::time::Instant;
 
 use atomos_error::said;
-use atomos_journal::Priority;
-use atomos_journal::message::pools::POOL_NOT_IMPORTED;
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::acts::import::{Next, Watch, claimed, foreign, unwell};
@@ -71,7 +69,7 @@ pub(super) fn imported(
     }
     let state = zfs.state_of(pool).map_err(|why| said(&why))?;
     if let Some(why) = unwell(pool, &state) {
-        told.say(Priority::Error, &POOL_NOT_IMPORTED, why);
+        crate::journal::not_imported(told, why);
     }
     let dataset = zfs.dataset(pool).map_err(|why| said(&why))?;
     for (name, value) in root {
@@ -118,7 +116,8 @@ fn taken(
                 return match zfs.import(&found[place], IMPORTED, hostid) {
                     Ok(()) => Ok(()),
                     Err(atomos_zfs::Error::Claimed { claim, .. }) => {
-                        told.fail(&POOL_NOT_IMPORTED, claimed(pool, guid, claim));
+                        crate::journal::not_imported(told, claimed(pool, guid, claim));
+                        told.failing();
                         Ok(())
                     }
                     Err(why) => Err(format!(
@@ -135,7 +134,8 @@ fn taken(
             })?,
             Next::Refused(why) => {
                 for line in why {
-                    told.fail(&POOL_NOT_IMPORTED, line);
+                    crate::journal::not_imported(told, line);
+                    told.failing();
                 }
                 return Ok(());
             }

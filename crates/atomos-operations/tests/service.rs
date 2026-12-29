@@ -2356,7 +2356,7 @@ fn a_refused_caller_is_said_once_a_connection() {
     assert!(
         entries
             .iter()
-            .all(|entry| entry.message.name == "operations-caller-refused"),
+            .all(|entry| entry.message.id == "operations-caller-refused"),
         "{entries:?}"
     );
     assert_eq!(
@@ -2570,7 +2570,7 @@ fn work_that_waits_for_the_person_is_announced_to_the_notification_server_as_the
     assert!(
         said.starts_with(&format!(
             "<6>[{}] {id}: waits for the person: restart\n",
-            OPERATIONS_WORK_FOUND.name
+            OPERATIONS_WORK_FOUND.id
         )),
         "{said}"
     );

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of"
+description = "The shape of the one catalogue of findings, runtime checks and the journal's messages with their identifier in the journal, the one severity, the one writer of systemd's message catalogue, and the verdicts and categories a machine's status is said in (§6a, decisions 0154, 0256 and 0302): the leaf beneath atomos-output and atomos-journal every diagnostic is said as an entry of"
 
 [package.metadata.atomos]
 domain = "foundation"

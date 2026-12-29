@@ -56,6 +56,10 @@ atomos-archive-methods = { workspace = true }
 atomos-bus = { workspace = true }
 # The policy that test's broker judges by.
 atomos-bus-policy = { workspace = true }
+# The catalogue's entries a test hears the build side say, which it asks
+# by the message, never by its prose (decision 0256 §2, amended
+# 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The workspace's one FNV-1a, a test's directory named by it (roadmap
 # M0.296): a leaf.
 atomos-checksum = { workspace = true }
