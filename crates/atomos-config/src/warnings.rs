@@ -370,6 +370,19 @@ entries! {
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, Held(High), Configuration, None,
         "Root may log in over SSH, by key";
+    /// A service of the project's is granted a capability, an address family
+    /// or a device beyond the baseline (the owner's F2, 2026-12-22 22:23):
+    /// exactly what it needs, each pointed out and acknowledged with its
+    /// reason.
+    SERVICE_GRANTED = "service-granted", Security, Held(Medium), Configuration,
+        Some("service and grant -- `tunnel CAP_NET_ADMIN`"),
+        "A service of the project's is granted more than the baseline";
+    /// A service of the project's runs as root (the owner's F2): full root,
+    /// as a process of root's that reaches systemd's socket administers the
+    /// machine -- only where no narrower grant does.
+    SERVICE_AS_ROOT = "service-as-root", Security, Held(Critical), Configuration,
+        Some("service"),
+        "A service of the project's runs as root, an administrator of the machine";
     /// No network reaches the receiver -- `updates.reachable_from: []`, or
     /// none named and none derived: no version reaches the machine but by
     /// somebody at it, a fix of a flaw among them (decision 0098).

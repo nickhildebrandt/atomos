@@ -209,6 +209,8 @@ Each held entry's own impact:
 | [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | high |
 | [`too-many-owners`](too-many-owners.md) | medium |
 | [`root-over-ssh`](root-over-ssh.md) | high |
+| [`service-granted`](service-granted.md) | medium |
+| [`service-as-root`](service-as-root.md) | critical |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | high |
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | low |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | critical |
@@ -469,6 +471,8 @@ space of the identifiers here.
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
+| [`service-granted`](service-granted.md) | security | A service of the project's is granted more than the baseline | held until acknowledged | service and grant -- `tunnel CAP_NET_ADMIN` |
+| [`service-as-root`](service-as-root.md) | security | A service of the project's runs as root, an administrator of the machine | held until acknowledged | service |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | security | The velocity brake's evidence is kept without end, as nothing sets the clock | held until acknowledged | -- |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service, `service web` |

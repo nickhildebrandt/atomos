@@ -45,6 +45,9 @@ mod told;
 // golden copies.
 #[path = "validate/plane.rs"]
 mod plane;
+// An acceptance fixture formed as its test forms it before it builds it.
+#[path = "validate/formed.rs"]
+mod formed;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -1010,7 +1013,7 @@ fn an_administrator(at: &std::path::Path) -> String {
     common::administrator::admitted_at(
         &at.join("administrator/id_atomos"),
         project.as_os_str(),
-        "a passphrase for a test of the fixtures",
+        formed::PASSPHRASE_OF_THE_FIXTURES,
     );
     let file = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("the project");
     let (_, administrators) = file
@@ -1255,31 +1258,14 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
         }
     }
     for (index, form) in FORMS.iter().enumerate() {
-        let project = copied(
-            &std::path::Path::new("data/machines").join(form.fixture),
+        let project = formed::formed(
+            form,
             &temporary.path().join(format!("form-{index}")),
-            Some(administrator.as_str()),
-        );
-        if let Some((machine, change)) = form.machine {
-            let file = project.join(machine);
-            let text = std::fs::read_to_string(&file).expect("the machine");
-            std::fs::write(&file, change(&text)).expect("the machine, changed");
-        }
-        if let Some(change) = form.project {
-            let file = project.join("atomos.project.yaml");
-            let text = std::fs::read_to_string(&file).expect("the project");
-            std::fs::write(&file, change(&text)).expect("the project, changed");
-        }
-        match form.machine {
-            Some((machine, _)) => {
-                common::administrator::acknowledging(&project, machine, form.acknowledges);
-            }
-            None => assert!(
-                form.acknowledges.is_empty(),
-                "{}: what it acknowledges is of no machine's file",
-                form.name
+            (
+                &administrator,
+                &temporary.path().join("administrator/id_atomos"),
             ),
-        }
+        );
         if let Err(why) = validates(&project, machines_of(&project).len()) {
             refused.push(format!("{}:\n{why}", form.name));
         }
