@@ -60,6 +60,13 @@ pub(crate) fn built_without_an_administrator() -> Vec<(&'static str, &'static st
 /// A change of a fixture's file, of its text.
 pub(crate) type Change = fn(&str) -> String;
 
+/// What a form's project is given before it is checked or built, beside the
+/// changes of its files: in the project's directory, `project`, what the
+/// test makes there -- a program the project brings, built from its source
+/// -- and, by `store`, each secret its vault is to hold, an entry and its
+/// value, stored as the administrator the test admitted.
+pub(crate) type Given = fn(project: &Path, store: &dyn Fn(&str, &str));
+
 /// A fixture as a test changes it before it builds it, with an administrator
 /// admitted: what [`FORMS`] lists.
 #[derive(Debug, Clone, Copy)]
@@ -76,6 +83,9 @@ pub(crate) struct Form {
     /// What its machine raises and the test acknowledges, after the
     /// changes: written by [`acknowledging`] as the findings raised say it.
     pub(crate) acknowledges: &'static [Acknowledged],
+    /// What its project is given before it is checked or built, where it
+    /// is given anything ([`Given`]).
+    pub(crate) given: Option<Given>,
 }
 
 /// Every fixture as a test changes it before it builds it.
@@ -86,6 +96,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("kept.atomos.yaml", kept_encrypted)),
         project: None,
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "kept, its vault opened by a passphrase typed",
@@ -93,6 +104,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("kept.atomos.yaml", kept_unlocked_by_a_passphrase)),
         project: None,
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "the gateway, with its WireGuard access",
@@ -100,6 +112,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: None,
         project: Some(gateway_project_with_wireguard),
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "the guarding gateway",
@@ -107,6 +120,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("gateway.atomos.yaml", guarding_gateway)),
         project: Some(guarding_project),
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "the guarding gateway on a pool",
@@ -114,6 +128,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("gateway.atomos.yaml", gateway_on_a_pool)),
         project: Some(allowing_project),
         acknowledges: ON_A_POOL,
+        given: None,
     },
     Form {
         name: "the neighbours' router on a pool",
@@ -121,6 +136,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("router.atomos.yaml", kept_on_a_pool)),
         project: None,
         acknowledges: ON_A_POOL,
+        given: None,
     },
     Form {
         name: "the flipped machine, taking pushed versions",
@@ -128,6 +144,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("flipped.atomos.yaml", flipped_pushed)),
         project: Some(flipped_project_wired),
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "the flipped machine, taking pushed versions, its vault the one its TPM opens",
@@ -135,6 +152,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("flipped.atomos.yaml", flipped_sealed)),
         project: Some(flipped_project_wired),
         acknowledges: SEALED_ACKNOWLEDGES,
+        given: None,
     },
     Form {
         name: "the bounded machine, of a project with administrators",
@@ -142,6 +160,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("bounded.atomos.yaml", bounded_updated_by_stick)),
         project: None,
         acknowledges: BY_STICK,
+        given: None,
     },
     Form {
         name: "the member, taking pushed versions",
@@ -149,6 +168,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: None,
         project: None,
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "the member, ten of its buckets taken out",
@@ -156,6 +176,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: None,
         project: Some(member_taking_out_ten),
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "the member, eleven of its buckets taken out",
@@ -163,6 +184,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: None,
         project: Some(member_taking_out_eleven),
         acknowledges: &[],
+        given: None,
     },
     Form {
         name: "the backed-up files machine, administered on a network of its own",
@@ -170,6 +192,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("files.atomos.yaml", files_administered)),
         project: Some(backed_up_administered),
         acknowledges: ROOT_READS_FILES,
+        given: None,
     },
     Form {
         name: "the backed-up keeper, its vault opened by its hypervisor",
@@ -177,14 +200,17 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("keeper.atomos.yaml", keeper_opened_by_its_hypervisor)),
         project: Some(backed_up_administered),
         acknowledges: &[],
+        given: None,
     },
     POOLED_SERVING,
+    POOLED_TUNNELLED,
     Form {
         name: "the flipped machine, a service keeping its data on a pool",
         fixture: "flipped",
         machine: Some(("flipped.atomos.yaml", flipped_keeping)),
         project: Some(flipped_project_planed),
         acknowledges: KEEPING_ON_A_POOL,
+        given: None,
     },
     Form {
         name: "the flipped machine's version after, the service's data kept",
@@ -192,6 +218,7 @@ pub(crate) const FORMS: [Form; 18] = [
         machine: Some(("flipped.atomos.yaml", flipped_kept)),
         project: Some(flipped_project_planed),
         acknowledges: KEEPING_ON_A_POOL,
+        given: None,
     },
     PROVIDING,
 ];
@@ -307,7 +334,103 @@ pub(crate) const POOLED_SERVING: Form = Form {
     machine: Some(("pooled.atomos.yaml", pooled_serving)),
     project: Some(pooled_project_planed),
     acknowledges: SERVING_ON_A_POOL,
+    given: None,
 };
+
+/// The pooled machine running a tunnel its project brings itself
+/// ([`pooled_tunnelled`]), its project managed with its plane there: the
+/// program built by the test from its source and placed by `files`, its
+/// secret stored in the project's vault ([`tunnel_given`]).
+pub(crate) const POOLED_TUNNELLED: Form = Form {
+    name: "the pooled machine, running a tunnel its project brings itself",
+    fixture: "pooled",
+    machine: Some(("pooled.atomos.yaml", pooled_tunnelled)),
+    project: Some(pooled_project_planed),
+    acknowledges: TUNNELLING_ON_A_POOL,
+    given: Some(tunnel_given),
+};
+
+/// The tunnel of the owner's F2 as a project brings it (roadmap M3.242,
+/// M3.193): its own program, placed by `files` under `/opt` where its unit
+/// executes native code from; `CAP_NET_ADMIN` and the tunnel's device and
+/// nothing more; its key from the vault, as a credential; and the node key
+/// its program makes at its first start under `/etc/tunnel`, kept in its
+/// state directory.
+const TUNNELLED: &str = "files:
+  - from: tunnel
+    to: /opt/tunnel/bin/tunnel
+    mode: \"0755\"
+services:
+  - name: tunnel
+    command: [/opt/tunnel/bin/tunnel]
+    capabilities: [CAP_NET_ADMIN]
+    devices: [tun]
+    credentials:
+      - name: auth-key
+        secret: vault:tunnel-auth-key
+    state:
+      - file: /etc/tunnel/node.key
+";
+
+/// The vault's entry of the tunnel's key, and the key: a test's, which its
+/// test knows only by how long it is.
+pub(crate) const TUNNEL_SECRET: (&str, &str) =
+    ("tunnel-auth-key", "the key a test of the tunnel gives it");
+
+/// The pooled machine running [`TUNNELLED`], never asleep.
+pub(crate) fn pooled_tunnelled(fixture: &str) -> String {
+    format!("{}{TUNNELLED}", edited(fixture, SLEEPS, ""))
+}
+
+/// What [`pooled_tunnelled`] raises, and why its test builds it anyway.
+const TUNNELLING_ON_A_POOL: &[Acknowledged] = &[
+    Acknowledged {
+        warning: "pool-without-integrity",
+        because: "the hypervisor keeps the virtual disk on redundant storage",
+    },
+    Acknowledged {
+        warning: "application-without-tests",
+        because: "the tunnel's own test is the test of its grants, which asks what it holds",
+    },
+    Acknowledged {
+        warning: "service-granted",
+        because: "the tunnel is granted what a tunnel needs, which its test holds it to alone",
+    },
+];
+
+/// [`POOLED_TUNNELLED`]'s project given its tunnel: the program, built by
+/// the toolchain that built the test from its one source of the standard
+/// library alone, static, into the project beside its machine's file,
+/// where `files` takes it from; and its key, stored in the vault.
+///
+/// # Panics
+///
+/// Where the toolchain does not build it.
+pub(crate) fn tunnel_given(project: &Path, store: &dyn Fn(&str, &str)) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tunnel/tunnel.rs");
+    let built = atomos_testkit::run::command("rustc")
+        .args([
+            "--edition",
+            "2024",
+            "-D",
+            "warnings",
+            "-C",
+            "target-feature=+crt-static",
+            "-C",
+            "panic=abort",
+            "-o",
+        ])
+        .arg(project.join("tunnel"))
+        .arg(&source)
+        .output()
+        .expect("rustc runs: the test was built by it");
+    assert!(
+        built.status.success(),
+        "the tunnel's program: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    store(TUNNEL_SECRET.0, TUNNEL_SECRET.1);
+}
 
 /// What a pool of one disk raises once its machine serves a service of the
 /// project's, which the risk analysis holds to a redundant pool, and to a
@@ -320,6 +443,10 @@ const SERVING_ON_A_POOL: &[Acknowledged] = &[
     Acknowledged {
         warning: "application-without-tests",
         because: "each probes the devices its words open, which the test of the natives asks",
+    },
+    Acknowledged {
+        warning: "service-granted",
+        because: "each probe is granted the devices whose locks the test of the natives asks of",
     },
 ];
 
@@ -375,18 +502,26 @@ pub(crate) const KEEPING_ON_A_POOL: &[Acknowledged] = &[
 pub(crate) fn flipped_keeping(fixture: &str) -> String {
     format!(
         "{}{KEEPING_POOL}services:\n  - name: keeper\n    command: [/usr/bin/flock, \
-         /var/lib/keeper/written-by-the-version-before, /usr/bin/sleep, infinity]\n",
+         /etc/keeper/made-by-the-version-before, /usr/bin/flock, \
+         /var/lib/keeper/written-by-the-version-before, /usr/bin/sleep, infinity]\n{KEEPER_STATE}",
         flipped_pushed(&edited(fixture, SLEEPS, ""))
     )
 }
+
+/// What `keeper`'s program makes at its first start outside its state
+/// directory (D-26): a file under `/etc/keeper`, which the image links to
+/// its place in the state directory, in the version before and after.
+const KEEPER_STATE: &str = "    state:\n      - file: /etc/keeper/made-by-the-version-before\n";
 
 /// [`flipped_keeping`]'s version after: `keeper` makes nothing, and the
 /// project's test asks that the file the version before made is there.
 pub(crate) fn flipped_kept(fixture: &str) -> String {
     format!(
         "{}{KEEPING_POOL}services:\n  - name: keeper\n    command: [/usr/bin/sleep, \
-         infinity]\ntests:\n  - name: kept-through-the-update\n    command: [/usr/bin/test, \
-         -f, /var/lib/keeper/written-by-the-version-before]\n",
+         infinity]\n{KEEPER_STATE}tests:\n  - name: kept-through-the-update\n    command: \
+         [/usr/bin/test, -f, /var/lib/keeper/written-by-the-version-before]\n  - name: \
+         made-through-the-update\n    command: [/usr/bin/test, -f, \
+         /etc/keeper/made-by-the-version-before]\n",
         flipped_pushed(&edited(fixture, SLEEPS, ""))
     )
 }

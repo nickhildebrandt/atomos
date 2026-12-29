@@ -1580,6 +1580,35 @@ impl Reference<'_> {
 }
 
 impl Config {
+    /// The secrets the project's services are given, in the order they name
+    /// them: a service's bearer token for its metrics' endpoint, which the
+    /// keyring gives the machine's collector (decision 0278, roadmap
+    /// M5.168), carried with the machine's vault; and each credential it is
+    /// handed, which the keyring gives its unit as it starts (Q-128,
+    /// decision 0033).
+    fn secrets_of_services(&self) -> Vec<Reference<'_>> {
+        let mut out = Vec::new();
+        for service in &self.services {
+            if let Some(token) = service
+                .metrics
+                .as_ref()
+                .and_then(|metrics| metrics.value.bearer_token.as_ref())
+            {
+                out.push(Reference {
+                    field: "services.metrics.bearer_token",
+                    at: at(token),
+                    entry: token.value.entry().into(),
+                });
+            }
+            out.extend(service.credentials.iter().map(|credential| Reference {
+                field: "services.credentials.secret",
+                at: at(&credential.value.secret),
+                entry: credential.value.secret.value.entry().into(),
+            }));
+        }
+        out
+    }
+
     /// The secrets the program that keeps the domain and the backup are
     /// given: their vault references, each with the field it is written in
     /// -- or, for the backup's, the field it is derived from.
@@ -1640,22 +1669,7 @@ impl Config {
             }
         }
         out.extend(self.secrets_of_dyndns_and_backup());
-        // A service's bearer token for its metrics' endpoint, which the
-        // keyring gives the machine's collector (decision 0278, roadmap
-        // M5.168): carried with the machine's vault.
-        for service in &self.services {
-            if let Some(token) = service
-                .metrics
-                .as_ref()
-                .and_then(|metrics| metrics.value.bearer_token.as_ref())
-            {
-                out.push(Reference {
-                    field: "services.metrics.bearer_token",
-                    at: at(token),
-                    entry: token.value.entry().into(),
-                });
-            }
-        }
+        out.extend(self.secrets_of_services());
         // A keyed feed's key, which the keyring gives the threat feeds'
         // fetcher (decision 0089): where the machine fetches it.
         for key in crate::threats::keys(self) {
