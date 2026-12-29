@@ -996,6 +996,7 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
+ "atomos-settings",
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",

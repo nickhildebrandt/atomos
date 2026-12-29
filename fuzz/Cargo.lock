@@ -509,6 +509,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-program-manifest",
  "atomos-programs",
+ "atomos-settings",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-time-interface",

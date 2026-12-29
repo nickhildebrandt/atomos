@@ -157,6 +157,10 @@ atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# A single virtual machine's settings, derived as the project is assembled
+# by the settings file's own crate, which the build binds the image by and
+# writes beside it (roadmap M11.8).
+atomos-settings = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).

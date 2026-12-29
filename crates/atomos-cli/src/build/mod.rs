@@ -25,6 +25,8 @@ use crate::reading::{self, Place, Read, Reading};
 use crate::shipped::Directory;
 use crate::{material, peers, placing};
 
+mod lists;
+
 /// The programs of atomos's own the configuration's modules run
 /// ([`atomos_modulekit::registry::Registry::runs`]), each read from where
 /// atomos's programs are: nothing for a module that runs none.
@@ -68,25 +70,6 @@ fn desktop_tree(
         .is_some()
         .then(|| programs.desktop())
         .transpose()
-}
-
-/// What each program handed for the image is built from, by its name: the
-/// list beside each, where the release that built it wrote one
-/// ([`atomos_engine::sbom::crates`]). Of the init, of the `programs` the
-/// configuration's modules run and of the atomos Desktop's in `booted`, each
-/// from where atomos's programs are.
-fn built_from(
-    asked: &Where<'_>,
-    (booted, programs): (&Booted, &atomos_engine::deliver::Programs),
-) -> Result<atomos_engine::sbom::crates::Lists, Error> {
-    let mut names: Vec<&str> = programs.keys().map(String::as_str).collect();
-    names.push(atomos_programs::INIT.name);
-    if let Some(desktop) = &booted.desktop {
-        for program in desktop.programs() {
-            names.push(program);
-        }
-    }
-    asked.programs.crates(names)
 }
 
 /// Everything a build has before its route is known: the configuration read,
@@ -436,7 +419,7 @@ fn ready(
             };
             testable(wanted, asked.programs)?;
             let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
-            let crates = built_from(asked, (&booted, &programs))?;
+            let crates = lists::built_from(asked, (&booted, &programs))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
             // The server's public half each generated peer's file names, from
@@ -802,10 +785,11 @@ pub(crate) fn build(
         None => Vec::new(),
     };
     let lock = crate::lock::updated(&route, steps.locking, built.lock.as_ref())?;
+    let settings = (config.derived_settings.as_ref(), asked.settings);
     let earlier = placed_with_record(
         (&route, &leg.keys()),
         (steps.recording, steps.placing),
-        (placing, &cache),
+        (placing, &cache, settings),
         (&named, &mut built.manifest, &built.system),
     )?;
     let cached = cache.used();
@@ -912,11 +896,18 @@ struct Done<'a> {
 /// record's bytes before the record is put in place: a build killed between
 /// the two leaves the record before it, and its root, as they were. The
 /// record is laid with the [`durations`] of every step `route` ended before
-/// it, each step of the plan's under its key in `keys`.
+/// it, each step of the plan's under its key in `keys`. Beside them the
+/// settings `derived` of a single virtual machine, or, where it derived none,
+/// those an earlier build derived taken away -- but the file `given` as its
+/// settings ([`stale_settings`]).
 fn placed_with_record(
     (route, keys): (&Route, &BTreeMap<usize, String>),
     (recording, placing_step): (usize, usize),
-    (mut placing, cache): (placing::Placing, &Caching),
+    (mut placing, cache, (derived, given)): (
+        placing::Placing,
+        &Caching,
+        (Option<&atomos_settings::Settings>, Option<&PathBuf>),
+    ),
     (named, manifest, system): (
         &placing::Named,
         &mut atomos_engine::manifest::Manifest,
@@ -924,10 +915,13 @@ fn placed_with_record(
     ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
     manifest.durations = durations(route, keys);
+    if let Some(stale) = stale_settings(named, derived.is_some(), given) {
+        placing.take_away(&stale);
+    }
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
-    let beside = beside_the_images(named, manifest, system);
+    let beside = beside_the_images(named, manifest, system, derived);
     route.run(recording, || {
         cache.registered(&named.record(), manifest.json().as_bytes())?;
         beside
@@ -936,6 +930,25 @@ fn placed_with_record(
     })?;
     route.run(placing_step, || placing.place())?;
     Ok(earlier)
+}
+
+/// The settings an earlier build of a single virtual machine derived beside
+/// its image, which this build takes away with its own files in place where
+/// it `derived` none (roadmap M11.8) -- but the file `given` as its settings,
+/// which it reads.
+fn stale_settings(
+    named: &placing::Named,
+    derived: bool,
+    given: Option<&PathBuf>,
+) -> Option<PathBuf> {
+    let there = named.settings();
+    let read = |given: &PathBuf| {
+        matches!(
+            (std::fs::canonicalize(given), std::fs::canonicalize(&there)),
+            (Ok(given), Ok(there)) if given == there
+        )
+    };
+    (!derived && !given.is_some_and(read)).then_some(there)
 }
 
 /// How long each step of `route` that ended took, as the record keeps it
@@ -964,14 +977,17 @@ fn durations(
 /// What a build writes beside its images, each by its name: the system image
 /// and its verity partition, the files an update and an installer write into
 /// a slot, and the boot loader that starts it (decision 0061); the record;
-/// and the bill of materials made from it.
+/// the bill of materials made from it; and the settings `derived` of a
+/// single virtual machine, which bound it, where they did (roadmap M11.8):
+/// the one record of the hardware the hypervisor is to give it.
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
     system: &'a atomos_engine::build::System,
+    derived: Option<&atomos_settings::Settings>,
 ) -> Vec<(PathBuf, std::borrow::Cow<'a, [u8]>)> {
     use std::borrow::Cow;
-    vec![
+    let mut beside = vec![
         (named.system(), Cow::Borrowed(system.image.as_slice())),
         (
             named.verity(),
@@ -983,7 +999,14 @@ fn beside_the_images<'a>(
             named.sbom(),
             Cow::Owned(atomos_engine::sbom::cyclonedx(manifest).into_bytes()),
         ),
-    ]
+    ];
+    beside.extend(derived.map(|settings| {
+        (
+            named.settings(),
+            Cow::Owned(settings.written().into_bytes()),
+        )
+    }));
+    beside
 }
 
 /// The engine's stages, each a step on the route, timed as what it is
@@ -1259,12 +1282,58 @@ fn summary(
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(claimed, &mut summary);
 
+    let hardware = hardware_said(&read.config);
+    if !hardware.is_empty() {
+        summary.section("Hardware");
+        for row in hardware {
+            summary.row(row);
+        }
+    }
+
     // Each file the build wrote.
     summary.section("Files");
-    for row in files_said(named, built) {
+    for row in files_said(named, built, read.config.derived_settings.is_some()) {
         summary.row(row);
     }
     summary
+}
+
+/// The cards a virtual machine is to be given, as it is bound (roadmap
+/// M11.8): each by its address, the networks that arrive on it, and whether
+/// the build derived it or settings named it -- what its hypervisor is told,
+/// every card, for a network whose card is missing is a network down. None
+/// for any other machine, or one bound by no address.
+fn hardware_said(config: &atomos_config::schema::Config) -> Vec<[String; 2]> {
+    let Some(machine) = config
+        .machine
+        .as_ref()
+        .filter(|_| config.target.value == atomos_config::schema::Target::Vm)
+    else {
+        return Vec::new();
+    };
+    let derived = |address: &str| {
+        config.derived_settings.as_ref().is_some_and(|settings| {
+            settings
+                .networks
+                .iter()
+                .any(|wiring| wiring.socket == address)
+        })
+    };
+    machine
+        .cards()
+        .into_iter()
+        .map(|(address, networks)| {
+            let how = if derived(address) {
+                "derived"
+            } else {
+                "as its settings name it"
+            };
+            [
+                address.to_owned(),
+                format!("a card for {}, {how}", networks.join(" and ")),
+            ]
+        })
+        .collect()
 }
 
 /// The least time the steps could take, as the summary says it, with its
@@ -1335,8 +1404,13 @@ fn bound_said(
 
 /// The summary's rows of files: the UKI, by its size and its name; the
 /// system for a slot and its verity partition, and the boot loader; the
-/// record and the bill of materials.
-fn files_said(named: &placing::Named, built: &atomos_engine::build::Built) -> Vec<[String; 3]> {
+/// record and the bill of materials; and the settings, where the build
+/// `derived` them.
+fn files_said(
+    named: &placing::Named,
+    built: &atomos_engine::build::Built,
+    derived: bool,
+) -> Vec<[String; 3]> {
     let mut rows = vec![[
         "uki".to_owned(),
         sized(built.bytes),
@@ -1371,6 +1445,13 @@ fn files_said(named: &placing::Named, built: &atomos_engine::build::Built) -> Ve
             named.sbom().display().to_string(),
         ],
     ]);
+    if derived {
+        rows.push([
+            "settings".to_owned(),
+            String::new(),
+            named.settings().display().to_string(),
+        ]);
+    }
     rows
 }
 
@@ -2026,7 +2107,7 @@ mod tests {
     /// every program the Desktop root takes, with its desktop entry, its
     /// activation file and its settings schema, and the schemas compiled --
     /// each a file standing for it.
-    fn desktop_laid_in(at: &std::path::Path) {
+    pub(super) fn desktop_laid_in(at: &std::path::Path) {
         use atomos_config::schema::desktop::SCHEMAS;
 
         let put = |file: &str| {
@@ -2370,6 +2451,106 @@ mod tests {
         );
         assert!(!unreached.contains("Mirror"), "{unreached}");
         assert!(unreached.contains("Build complete"), "{unreached}");
+        // A single virtual machine's build that derived its settings says
+        // each card under Hardware, and the file among its files (roadmap
+        // M11.8, REQ-CONFIG-504).
+        let derived = atomos_settings::Settings::derived("office", "gw", ["lan", "storage"]);
+        read.config.derived_settings = Some(derived.clone());
+        read.config.machine = Some(on_cards(
+            &derived
+                .networks
+                .iter()
+                .map(|wiring| (wiring.network.as_str(), wiring.socket.as_str()))
+                .collect::<Vec<_>>(),
+        ));
+        let hardware = format!(
+            "{:?}",
+            super::summary(
+                &display,
+                &named,
+                (&read, &claimed),
+                &built(),
+                std::path::Path::new("keys"),
+                &route,
+            )
+        );
+        assert!(hardware.contains("Hardware"), "{hardware}");
+        for wiring in &derived.networks {
+            assert!(
+                hardware.contains(&wiring.socket)
+                    && hardware.contains(&format!("a card for {}, derived", wiring.network)),
+                "{hardware}"
+            );
+        }
+        assert!(
+            hardware.contains("out/gw.derived.settings.yaml"),
+            "{hardware}"
+        );
+        assert!(!said.contains("Hardware"), "{said}");
+    }
+
+    /// A machine bound by `sockets`, each network on its socket untagged.
+    fn on_cards(sockets: &[(&str, &str)]) -> atomos_config::machine::Machine {
+        atomos_config::machine::Machine {
+            hostname: "gw".to_owned(),
+            profiles: Vec::new(),
+            bound: sockets
+                .iter()
+                .map(|(network, _)| (*network).to_owned())
+                .collect(),
+            tagged: Vec::new(),
+            bonds: Vec::new(),
+            sockets: sockets
+                .iter()
+                .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_virtual_machine_s_hardware_is_every_card_it_is_bound_to_derived_or_named() {
+        // Requirement: the summary tells a virtual machine's hypervisor
+        // every card the image is bound to -- a card left out is a network
+        // down -- and which the build derived (roadmap M11.8, REQ-CONFIG-504).
+        // Technique: partition -- cards derived beside a card its settings
+        // name, a card named with a tagged network on it, a machine bound
+        // by settings alone, an installed machine, a virtual machine not
+        // bound. Oracle: the rows written here.
+        let mut config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("read");
+        let lan = atomos_settings::hardware_address("office", "gw", "lan");
+        config.derived_settings = Some(atomos_settings::Settings::derived("office", "gw", ["lan"]));
+        config.machine = Some(on_cards(&[
+            ("wired", "a4:bb:6d:00:1f:02"),
+            ("lan", &lan),
+            ("voice", "a4:bb:6d:00:1f:02"),
+        ]));
+        assert_eq!(
+            super::hardware_said(&config),
+            [
+                [
+                    "a4:bb:6d:00:1f:02".to_owned(),
+                    "a card for wired and voice, as its settings name it".to_owned()
+                ],
+                [lan.clone(), "a card for lan, derived".to_owned()],
+            ]
+        );
+        // Bound by settings given, nothing derived: every card as named.
+        config.derived_settings = None;
+        config.machine = Some(on_cards(&[("lan", &lan)]));
+        assert_eq!(
+            super::hardware_said(&config),
+            [[lan, "a card for lan, as its settings name it".to_owned()]]
+        );
+        // A virtual machine not bound has no cards to say.
+        config.machine = None;
+        assert_eq!(super::hardware_said(&config), [] as [[String; 2]; 0]);
+        // An installed machine's cards are its own, no hypervisor's.
+        let mut installed =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: installation\n")
+                .expect("read");
+        installed.machine = Some(on_cards(&[("wired", "a4:bb:6d:00:1f:02")]));
+        assert_eq!(super::hardware_said(&installed), [] as [[String; 2]; 0]);
     }
 
     #[test]
@@ -2443,7 +2624,7 @@ mod tests {
                 .map(|[what, _, file]| (what.clone(), file.clone()))
                 .collect()
         };
-        let rows = files_said(&named, &built);
+        let rows = files_said(&named, &built, false);
         let every = [
             ("uki", "out/gw.efi"),
             ("system", "out/gw.root.raw"),
@@ -2456,6 +2637,18 @@ mod tests {
         assert_eq!(what(&rows), every);
         assert_eq!(rows[0][1], sized(built.bytes));
         assert_eq!(rows[1][1], sized(atomos_image::verity::BLOCK as u64));
+        // A single virtual machine's settings, where the build derived them
+        // (roadmap M11.8): one row more, last.
+        let derived = files_said(&named, &built, true);
+        assert_eq!(what(&derived[..6]), every);
+        assert_eq!(
+            derived[6],
+            [
+                "settings".to_owned(),
+                String::new(),
+                "out/gw.derived.settings.yaml".to_owned()
+            ]
+        );
     }
 
     #[test]
@@ -2480,14 +2673,19 @@ mod tests {
             route.add("Move outputs into place"),
         );
         let mut built = built();
+        // The settings an earlier build derived beside it, which this one
+        // derives none of: taken away with its files in place (roadmap
+        // M11.8).
+        std::fs::write(named.settings(), "hostname: gw\n").expect("written");
         let earlier = super::placed_with_record(
             (&route, &BTreeMap::new()),
             steps,
-            (placing::Placing::default(), &caching),
+            (placing::Placing::default(), &caching, (None, None)),
             (&named, &mut built.manifest, &built.system),
         )
         .expect("placed");
         assert!(earlier.is_none(), "no record before it");
+        assert!(!named.settings().exists(), "taken away");
         assert_eq!(
             std::fs::read(named.record()).expect("placed"),
             built.manifest.json().as_bytes()
@@ -2583,6 +2781,9 @@ mod tests {
         let caching =
             crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
         let mut built = built();
+        // A single virtual machine's, whose settings the build derived and
+        // placed beside the rest (roadmap M11.8).
+        let derived = atomos_settings::Settings::derived("office", "gw", ["lan"]);
         let placed = |built: &mut Built| {
             let route = atomos_output::Output::new(false).route("Build gw");
             let read = route.add("Read configuration and resolve variables");
@@ -2595,16 +2796,30 @@ mod tests {
             super::placed_with_record(
                 (&route, &BTreeMap::new()),
                 steps,
-                (placing::Placing::default(), &caching),
+                (
+                    placing::Placing::default(),
+                    &caching,
+                    (Some(&derived), None),
+                ),
                 (&named, &mut built.manifest, &built.system),
             )
             .expect("placed")
         };
         // The first build: no build before it, and its files in place.
         assert!(placed(&mut built).is_none());
-        for (path, _) in super::beside_the_images(&named, &built.manifest, &built.system) {
+        for (path, _) in
+            super::beside_the_images(&named, &built.manifest, &built.system, Some(&derived))
+        {
             assert!(path.is_file(), "{}", path.display());
         }
+        assert_eq!(
+            atomos_settings::Settings::read(
+                &std::fs::read_to_string(named.settings()).expect("placed")
+            )
+            .expect("settings"),
+            derived,
+            "the settings derived, as the settings file's one reader reads them"
+        );
         // Its record placed with the steps that ended before it, and not
         // its own.
         let record: atomos_json::Value =
@@ -2624,12 +2839,44 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_an_earlier_build_derived_go_where_this_one_derives_none_but_given() {
+        // Requirement: what stays beside an image is of that image (roadmap
+        // M11.8). Technique: decision table -- derived or not, a file given
+        // or not, the file given the one there or another. Oracle: the
+        // settings taken away, or none.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-stale-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+        let named = placing::Named::new(Some(&directory.path().join("gw.efi")), &config);
+        let there = named.settings();
+        std::fs::write(&there, "hostname: gw\n").expect("written");
+        let other = directory.path().join("gw.settings.yaml");
+        std::fs::write(&other, "hostname: gw\n").expect("written");
+        assert_eq!(super::stale_settings(&named, true, None), None);
+        assert_eq!(
+            super::stale_settings(&named, false, None),
+            Some(there.clone())
+        );
+        assert_eq!(
+            super::stale_settings(&named, false, Some(&other)),
+            Some(there.clone())
+        );
+        assert_eq!(super::stale_settings(&named, false, Some(&there)), None);
+        // Given by another path to the same file: the same file.
+        let around = directory.path().join(".").join("gw.derived.settings.yaml");
+        assert_eq!(super::stale_settings(&named, false, Some(&around)), None);
+    }
+
+    #[test]
     fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
         let config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let built = built();
-        let beside = beside_the_images(&named, &built.manifest, &built.system);
+        let beside = beside_the_images(&named, &built.manifest, &built.system, None);
         assert_eq!(beside[0].0, named.system());
         assert_eq!(&*beside[0].1, built.system.image.as_slice());
         assert_eq!(beside[1].0, named.verity());
@@ -2640,6 +2887,13 @@ mod tests {
         assert_eq!(&*beside[3].1, built.manifest.json().as_bytes());
         assert_eq!(beside[4].0, named.sbom());
         assert_eq!(beside.len(), 5);
+        // And a single virtual machine's settings, where the build derived
+        // them: the settings file's one writer's bytes (roadmap M11.8).
+        let derived = atomos_settings::Settings::derived("office", "gw", ["lan", "storage"]);
+        let beside = beside_the_images(&named, &built.manifest, &built.system, Some(&derived));
+        assert_eq!(beside.len(), 6);
+        assert_eq!(beside[5].0, named.settings());
+        assert_eq!(&*beside[5].1, derived.written().as_bytes());
     }
 
     #[test]
@@ -2688,241 +2942,5 @@ mod tests {
                 Some("Debian's archive, NOT ANSWERED -- see the warning below")
             );
         }
-    }
-
-    /// A list of one crate, `name`, as a release writes it.
-    fn list_of(name: &str) -> String {
-        format!(
-            "# The crates a program is built from\n{name} 1.0.0 {} required\n",
-            "ab".repeat(32)
-        )
-    }
-
-    /// `files` written into `at`, each with its contents.
-    fn put(at: &std::path::Path, files: &[(&str, &str)]) {
-        for (file, contents) in files {
-            let path = at.join(file);
-            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-            std::fs::write(path, contents).expect("written");
-        }
-    }
-
-    /// Each program of `lists` with each crate of its list, in order.
-    fn names(lists: &atomos_engine::sbom::crates::Lists) -> Vec<(String, String)> {
-        lists
-            .iter()
-            .flat_map(|(program, list)| {
-                list.iter()
-                    .map(move |linked| (program.clone(), linked.name.clone()))
-            })
-            .collect()
-    }
-
-    /// The programs `names` taken, each with what every machine's modules
-    /// run: every image's programs but the init, which the boot carries --
-    /// the time service, atomos Setup's install program and the power
-    /// service.
-    fn taken(names: &[&str]) -> atomos_engine::deliver::Programs {
-        names
-            .iter()
-            .copied()
-            .chain(
-                atomos_programs::every_image()
-                    .into_iter()
-                    .filter(|program| **program != atomos_programs::INIT)
-                    .map(|program| program.name),
-            )
-            .map(|name| (name.to_owned(), Vec::new()))
-            .collect()
-    }
-
-    #[test]
-    fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
-        // Requirement: the bill names, beneath each program the image
-        // holds -- the init, those its modules run and the atomos Desktop's
-        // -- the crates of the list the release wrote beside it, and makes
-        // up none where no list is (roadmap M4.102). Technique: one of each
-        // way a program is in the directory `--programs` names -- taken with
-        // a list, taken without one, not taken, laid with the desktop.
-        // Oracle: the lists written here.
-        let at = tempfile::tempdir().expect("a directory");
-        put(
-            at.path(),
-            &[
-                ("crates/atomos-init", &list_of("thiserror")),
-                ("crates/atomos-time", &list_of("serde")),
-                ("crates/atomos-power", &list_of("rustix")),
-                ("crates/atomos-pools", &list_of("libc")),
-                ("crates/atomos-node", &list_of("prost")),
-                ("crates/atomos-compositor", &list_of("smallvec")),
-                ("crates/atomos-reflect", &list_of("hex")),
-            ],
-        );
-        let asked = crate::program::Where {
-            programs: Directory::named(at.path()),
-            ..crate::program::Where::default()
-        };
-        // The updater, the feeds' fetcher, the loader, the keyring and the
-        // dynamic DNS client taken, with no list written for them.
-        let booted = super::Booted {
-            init: Vec::new(),
-            manual: None,
-            desktop: None,
-        };
-        let beside = [
-            atomos_programs::UPDATE.name,
-            atomos_programs::FEEDS.name,
-            atomos_programs::INGRESS.name,
-            atomos_programs::KEYRING.name,
-            atomos_programs::DYNDNS.name,
-        ];
-        let programs = taken(&[&beside[..], &[atomos_programs::POOLS.name]].concat());
-        let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
-        assert_eq!(
-            names(&lists),
-            [
-                ("atomos-init".to_owned(), "thiserror".to_owned()),
-                ("atomos-pools".to_owned(), "libc".to_owned()),
-                ("atomos-power".to_owned(), "rustix".to_owned()),
-                ("atomos-time".to_owned(), "serde".to_owned())
-            ]
-        );
-        // Taken, its list is read; the pools not taken, theirs is not.
-        let programs = taken(&[&beside[..], &[atomos_programs::NODE.name]].concat());
-        let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
-        assert_eq!(
-            lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init", "atomos-node", "atomos-power", "atomos-time"]
-        );
-        // Only what every machine's modules run taken, the time service and
-        // the power service: their lists and the init's.
-        let lists = super::built_from(&asked, (&booted, &taken(&[]))).expect("read");
-        assert_eq!(
-            lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init", "atomos-power", "atomos-time"]
-        );
-        // The desktop's programs, by the lists in the same directory: the
-        // compositor's read, the other programs' -- with none written --
-        // none.
-        desktop_laid_in(at.path());
-        let with_its_desktop = super::Booted {
-            init: Vec::new(),
-            manual: None,
-            desktop: Some(asked.programs.desktop().expect("the desktop laid")),
-        };
-        let lists = super::built_from(&asked, (&with_its_desktop, &taken(&[]))).expect("read");
-        assert_eq!(
-            names(&lists),
-            [
-                ("atomos-compositor".to_owned(), "smallvec".to_owned()),
-                ("atomos-init".to_owned(), "thiserror".to_owned()),
-                ("atomos-power".to_owned(), "rustix".to_owned()),
-                ("atomos-time".to_owned(), "serde".to_owned())
-            ]
-        );
-        // The reflector taken, its list is read as every other program's:
-        // the record names it with its crates (line K's first run on real
-        // machines named it without, 2026-12-23).
-        let programs = taken(&[atomos_programs::REFLECT.name]);
-        let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
-        assert_eq!(
-            names(&lists),
-            [
-                ("atomos-init".to_owned(), "thiserror".to_owned()),
-                ("atomos-power".to_owned(), "rustix".to_owned()),
-                ("atomos-reflect".to_owned(), "hex".to_owned()),
-                ("atomos-time".to_owned(), "serde".to_owned())
-            ]
-        );
-    }
-
-    #[test]
-    fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
-        // Requirement: the record names each program of atomos's an image
-        // takes with the crates its release listed beside it (roadmap
-        // M4.102) -- atomos-reflect once taken and not read (line K's first
-        // run on real machines, 2026-12-23). Technique: exhaustive over the
-        // package's programs for images, every one taken. Oracle: the
-        // package's assets, an independent list -- but the test daemon,
-        // which a test's own layer lays, never a build, and the device
-        // signer, in no image until a module asks it (docs/releases.md).
-        let at = tempfile::tempdir().expect("a directory");
-        let programs = crate::shipped::released_for_images();
-        assert!(programs.len() >= 9, "{programs:?}");
-        for program in &programs {
-            put(
-                at.path(),
-                &[(&format!("crates/{program}"), &list_of("libc"))],
-            );
-        }
-        let asked = crate::program::Where {
-            programs: Directory::named(at.path()),
-            ..crate::program::Where::default()
-        };
-        let booted = super::Booted {
-            init: Vec::new(),
-            manual: None,
-            desktop: None,
-        };
-        // Every one taken that a build takes: the init always, the test
-        // daemon never.
-        let taken: atomos_engine::deliver::Programs = programs
-            .iter()
-            .filter(|program| {
-                *program != atomos_programs::INIT.name && *program != atomos_programs::TESTD.name
-            })
-            .map(|program| (program.clone(), Vec::new()))
-            .collect();
-        let lists = super::built_from(&asked, (&booted, &taken)).expect("read");
-        let expected: Vec<&str> = programs
-            .iter()
-            .map(String::as_str)
-            .filter(|program| *program != atomos_programs::TESTD.name)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        assert_eq!(
-            lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            expected
-        );
-    }
-
-    #[test]
-    fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
-        // Requirement: a list the release did not write is said, never
-        // read in part or passed over (roadmap M4.102). Technique: one
-        // breaker of each kind -- no list's lines, no file to read. Oracle:
-        // the refusal's words.
-        let at = tempfile::tempdir().expect("a directory");
-        put(at.path(), &[("crates/atomos-init", "anyhow 1.0.0\n")]);
-        std::fs::create_dir_all(at.path().join("crates/atomos-pools/inside")).expect("made");
-        let programs = Directory::named(at.path());
-        let said = atomos_error::said(
-            programs
-                .crates([atomos_programs::INIT.name])
-                .expect_err("refused")
-                .as_ref(),
-        );
-        assert!(
-            said.contains(&format!(
-                "{}/crates/atomos-init is no list",
-                at.path().display()
-            )) && said.contains("release_crates")
-                && said.contains("line 1 is no crate"),
-            "{said}"
-        );
-        let said = atomos_error::said(
-            programs
-                .crates([atomos_programs::POOLS.name])
-                .expect_err("a directory")
-                .as_ref(),
-        );
-        assert!(
-            said.starts_with(&format!(
-                "cannot read {}/crates/atomos-pools: ",
-                at.path().display()
-            )),
-            "{said}"
-        );
     }
 }
