@@ -18,7 +18,9 @@
 //! waited for and never refused, and a line feed alone, a carriage return
 //! alone, an extension a quoted string ends early (actix-http's
 //! RUSTSEC-2026-0553) and a trailer section a line feed alone ends
-//! (RUSTSEC-2026-0552) are refused wherever they stand.
+//! (RUSTSEC-2026-0552) are refused wherever they stand -- each line for
+//! the fault its first bytes show, so that the same bytes are refused
+//! alike whether they come at once or apart.
 
 use std::io::Write as _;
 use std::ops::Range;
@@ -265,43 +267,40 @@ impl Decoder {
         // The most a chunk's line may be: its digits, the extensions left
         // within the limit, its end.
         let most = (self.limits.extension - self.extension).saturating_add(SIZE_DIGITS + 2);
-        // Judged on the line's longest beginning alone, so that the same
-        // bytes are judged alike however they come.
+        // Judged on the line's longest beginning alone, each fault at the
+        // byte that shows it and the first refused, so that the same bytes
+        // are judged alike however they come: a carriage return another
+        // byte than a line feed follows, a size of more digits than any
+        // length has, and a line past its most with no end.
         let window = &input[..input.len().min(most.saturating_add(1))];
-        let Some(end) = window.iter().position(|&byte| byte == b'\n') else {
-            let held = window.strip_suffix(b"\r").unwrap_or(window);
-            if held.contains(&b'\r') {
-                return Err(Malformed::BareCarriageReturn);
-            }
-            let digits = held
-                .iter()
-                .take_while(|byte| byte.is_ascii_hexdigit())
-                .count();
-            if digits > SIZE_DIGITS {
-                return Err(Malformed::ChunkSize);
-            }
-            if input.len() > most {
-                return Err(Malformed::Extensions {
-                    most: self.limits.extension,
-                });
-            }
-            return Ok(None);
-        };
-        let line = input[..end]
-            .strip_suffix(b"\r")
-            .ok_or(Malformed::BareLineFeed)?;
-        if line.contains(&b'\r') {
-            return Err(Malformed::BareCarriageReturn);
-        }
-        let digits = line
+        let end = window.iter().position(|&byte| byte == b'\n');
+        let before = &window[..end.unwrap_or(window.len())];
+        let digits = before
             .iter()
             .take_while(|byte| byte.is_ascii_hexdigit())
             .count();
+        let faults = [
+            (grammar::bare_return(before), Malformed::BareCarriageReturn),
+            (
+                (digits > SIZE_DIGITS).then_some(SIZE_DIGITS + 1),
+                Malformed::ChunkSize,
+            ),
+            (
+                (end.is_none() && input.len() > most).then_some(most.saturating_add(1)),
+                Malformed::Extensions {
+                    most: self.limits.extension,
+                },
+            ),
+        ];
+        if let Some(fault) = grammar::first_shown(before, faults) {
+            return Err(fault);
+        }
+        let Some(end) = end else {
+            return Ok(None);
+        };
+        let line = before.strip_suffix(b"\r").ok_or(Malformed::BareLineFeed)?;
         if digits == 0 {
             return Err(Malformed::ChunkLine);
-        }
-        if digits > SIZE_DIGITS {
-            return Err(Malformed::ChunkSize);
         }
         let (size, extensions) = line.split_at(digits);
         if !extended(extensions) {
@@ -726,7 +725,7 @@ mod tests {
             (b"4\n", Malformed::BareLineFeed),
             (b"4\r\nWiki\n", Malformed::ChunkEnd),
             (b"4\r\nWikiX\r\n", Malformed::ChunkEnd),
-            (b"4\rx\n", Malformed::BareLineFeed),
+            (b"4\rx\n", Malformed::BareCarriageReturn),
             (b"4\rx", Malformed::BareCarriageReturn),
             (b"4;a\r=b\r\n", Malformed::BareCarriageReturn),
             (b"4;\r\nWiki\r\n", Malformed::ChunkLine),
@@ -767,6 +766,57 @@ mod tests {
         let mut decoder = Decoder::new(Delimitation::Framed(Framing::Chunked), LIMITS);
         assert_eq!(decoder.read(b"x\r\n"), Err(Malformed::ChunkLine));
         assert_eq!(decoder.read(b"4\r\nWiki\r\n"), Err(Malformed::ChunkLine));
+    }
+
+    /// Verifies: M0.611. Technique: partition. Oracle: specification.
+    ///
+    /// A chunk's line is refused for the same fault whether its bytes come
+    /// at once or apart (RFC 9112 sections 2.2 and 7.1). The classes are
+    /// pairs of faults in one line -- a carriage return alone before a line
+    /// feed alone, a size of too many digits before either, a carriage
+    /// return alone before too many digits -- with the fuzz target
+    /// `frame_link_response`'s first crash (2026-12-29), `0\rd\n`, refused
+    /// for a line feed alone whole and for a carriage return alone in
+    /// transfers of four. Each is refused for the fault its first bytes
+    /// show, read whole and a byte at a time.
+    #[test]
+    fn a_chunk_s_line_is_refused_for_the_fault_its_first_bytes_show() {
+        let trickled = |input: &[u8]| -> Result<bool, Malformed> {
+            let mut decoder = Decoder::new(Delimitation::Framed(Framing::Chunked), LIMITS);
+            let (mut held, mut at) = (Vec::new(), 0);
+            for &byte in input {
+                held.push(byte);
+                loop {
+                    let taken = decoder.read(&held[at..])?.taken;
+                    at += taken;
+                    if taken == 0 {
+                        break;
+                    }
+                }
+            }
+            Ok(decoder.ended())
+        };
+        for (input, why) in [
+            (&b"0\rd\n"[..], Malformed::BareCarriageReturn),
+            (b"4\rx\n", Malformed::BareCarriageReturn),
+            (b"4;a\rb\n", Malformed::BareCarriageReturn),
+            (b"00000000000000001\n", Malformed::ChunkSize),
+            (b"00000000000000001\rx\n", Malformed::ChunkSize),
+            (b"0000000000000000\rx1\n", Malformed::BareCarriageReturn),
+        ] {
+            let said = String::from_utf8_lossy(input);
+            assert_eq!(
+                whole(Delimitation::Framed(Framing::Chunked), input).map(|_| ()),
+                Err(why),
+                "{said:?} whole"
+            );
+            assert_eq!(trickled(input), Err(why), "{said:?} a byte at a time");
+        }
+        assert_eq!(
+            trickled(b"4\r\nWiki\r\n0\r\n\r\n"),
+            Ok(true),
+            "a body of one chunk, a byte at a time"
+        );
     }
 
     #[test]
