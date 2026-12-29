@@ -77,8 +77,7 @@ pub(crate) fn normalised(written: &str) -> Result<Cow<'_, str>, Invalid> {
 /// of a type other than CDATA further (XML 1.0, section 3.3.3): its
 /// leading and trailing spaces dropped and each run of spaces made one.
 pub(crate) fn tokenized(normalised: Cow<'_, str>) -> Cow<'_, str> {
-    if !normalised.starts_with(' ') && !normalised.ends_with(' ') && !normalised.contains("  ")
-    {
+    if !normalised.starts_with(' ') && !normalised.ends_with(' ') && !normalised.contains("  ") {
         return normalised;
     }
     Cow::Owned(

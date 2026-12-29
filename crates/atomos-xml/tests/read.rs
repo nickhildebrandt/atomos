@@ -712,7 +712,11 @@ fn a_value_declared_of_a_token_type_is_normalised_further() {
     declared(&apart, "a").expect("a CDATA value keeps its spaces");
     let values = format!("{subset}<a t='  x   y ' u=' x  y '/>");
     let root = declared(&values, "a").expect("read");
-    let values: Vec<_> = root.attributes.iter().map(|attribute| attribute.value.as_str()).collect();
+    let values: Vec<_> = root
+        .attributes
+        .iter()
+        .map(|attribute| attribute.value.as_str())
+        .collect();
     assert_eq!(values, ["x y", " x  y "]);
 }
 
