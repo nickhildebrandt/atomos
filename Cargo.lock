@@ -5015,11 +5015,13 @@ dependencies = [
 name = "atomos-tpm"
 version = "0.1.0"
 dependencies = [
+ "atomos-attestation",
  "atomos-cryptography",
  "atomos-error",
  "atomos-image",
  "atomos-init",
  "atomos-json",
+ "atomos-ledger",
  "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall-process",

@@ -780,7 +780,7 @@ mod tests {
 
     #[test]
     fn the_tpm_s_key_refuses_the_archive_by_any_piece_of_it() {
-        let mut public = crate::tpm::identity::Template::Rsa.public();
+        let mut public = atomos_attestation::endorsement::Template::Rsa2048.marshalled();
         let length = public.len();
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index)

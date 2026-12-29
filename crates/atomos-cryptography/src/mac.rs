@@ -2,13 +2,17 @@
 
 //! A MAC, where a protocol asks for one: HMAC (RFC 2104) over the digest
 //! the policy names, [`policy::MAC`] -- HMAC-SHA-256, which TSIG (RFC 8945
-//! section 6) requires every implementation to have. atomos's own integrity
-//! is an AEAD or a signature; this is for the protocols that fix it.
+//! section 6) requires every implementation to have -- or, where a protocol
+//! fixes the digest, its row of the policy ([`Key::over`]: TPM 2.0's
+//! `KDFa` and a credential's integrity under the name algorithm's digest).
+//! atomos's own integrity is an AEAD or a signature; this is for the
+//! protocols that fix it.
 
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::sign::Signer;
 
-use crate::policy;
+use crate::digest::Sha2;
+use crate::policy::{self, MacProfile};
 use crate::secret;
 
 /// How long a MAC of the policy's profile is, in bytes ([`policy::MAC`]).
@@ -26,6 +30,8 @@ pub struct Refused {
 pub struct Key {
     /// The key, as OpenSSL holds it.
     key: PKey<Private>,
+    /// The policy's row it MACs by.
+    profile: MacProfile,
 }
 
 impl std::fmt::Debug for Key {
@@ -43,9 +49,36 @@ impl Key {
     ///
     /// [`Refused`], where OpenSSL would not hold it.
     pub fn new(secret: &atomos_secret::Bytes) -> Result<Self, Refused> {
-        PKey::hmac(secret.expose_secret())
-            .map(|key| Self { key })
+        Self::of(secret.expose_secret(), policy::MAC)
+    }
+
+    /// The key whose secret is `secret`, its MACs over `digest`, where a
+    /// protocol fixes the digest: the policy's row of that digest
+    /// ([`policy::MAC`], [`policy::MAC_SHA384`], [`policy::MAC_SHA512`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], where OpenSSL would not hold it.
+    pub fn over(digest: Sha2, secret: &[u8]) -> Result<Self, Refused> {
+        let profile = match digest {
+            Sha2::Sha256 => policy::MAC,
+            Sha2::Sha384 => policy::MAC_SHA384,
+            Sha2::Sha512 => policy::MAC_SHA512,
+        };
+        Self::of(secret, profile)
+    }
+
+    /// The key of `secret` under `profile`.
+    fn of(secret: &[u8], profile: MacProfile) -> Result<Self, Refused> {
+        PKey::hmac(secret)
+            .map(|key| Self { key, profile })
             .map_err(|why| Refused { why: why.into() })
+    }
+
+    /// How long its MACs are, in bytes.
+    #[must_use]
+    pub fn length(&self) -> usize {
+        self.profile.digest.length()
     }
 
     /// The MAC of `message` under this key.
@@ -55,7 +88,7 @@ impl Key {
     /// [`Refused`], where OpenSSL would not sign.
     pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Refused> {
         let made = (|| {
-            let mut signer = Signer::new(policy::MAC.digest.message_digest(), &self.key)?;
+            let mut signer = Signer::new(self.profile.digest.message_digest(), &self.key)?;
             signer.update(message)?;
             signer.sign_to_vec()
         })();
@@ -74,14 +107,17 @@ impl Key {
     /// as a key.
     pub fn chained(&self, message: &[u8]) -> Result<Self, Refused> {
         let made = (|| {
-            let mut signer = Signer::new(policy::MAC.digest.message_digest(), &self.key)?;
+            let mut signer = Signer::new(self.profile.digest.message_digest(), &self.key)?;
             signer.update(message)?;
-            let mut mac = atomos_secret::bytes(&[0; LENGTH]);
+            let mut mac = atomos_secret::bytes(&[0; policy::MAC_SHA512.digest.length()]);
             let written = signer.sign(mac.expose_secret_mut())?;
             PKey::hmac(&mac.expose_secret()[..written])
         })();
         let key = made.map_err(|why| Refused { why: why.into() })?;
-        Ok(Self { key })
+        Ok(Self {
+            key,
+            profile: self.profile,
+        })
     }
 
     /// Whether `mac` is the MAC of `message` under this key, compared in
@@ -100,6 +136,7 @@ mod tests {
     use atomos_secret::bytes;
 
     use super::{Key, LENGTH, Refused};
+    use crate::digest::Sha2;
 
     #[test]
     fn a_secret_of_no_bytes_is_no_key_openssl_holds() {
@@ -132,6 +169,50 @@ mod tests {
             forged[LENGTH - 1] ^= 1;
             assert_eq!(key.verify(message, &forged).ok(), Some(false));
             assert_eq!(key.verify(message, &mac[..LENGTH - 1]).ok(), Some(false));
+        }
+    }
+
+    /// RFC 4231's cases 1 and 2 over SHA-384 and SHA-512 (sections 4.2 and
+    /// 4.3), where a protocol fixes the digest; each key MACs by its own
+    /// digest alone, and says its length.
+    #[test]
+    fn rfc_4231_s_cases_come_out_over_the_digest_a_protocol_fixes() {
+        for (digest, key, message, expected) in [
+            (
+                Sha2::Sha384,
+                &[0x0b; 20][..],
+                &b"Hi There"[..],
+                "afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59c\
+                 faea9ea9076ede7f4af152e8b2fa9cb6",
+            ),
+            (
+                Sha2::Sha384,
+                b"Jefe",
+                b"what do ya want for nothing?",
+                "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e\
+                 8e2240ca5e69e2c78b3239ecfab21649",
+            ),
+            (
+                Sha2::Sha512,
+                &[0x0b; 20][..],
+                &b"Hi There"[..],
+                "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cde\
+                 daa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854",
+            ),
+            (
+                Sha2::Sha256,
+                &[0x0b; 20][..],
+                &b"Hi There"[..],
+                "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+            ),
+        ] {
+            let key = Key::over(digest, key).expect("a key");
+            let mac = key.sign(message).expect("signed");
+            assert_eq!(hex::encode(&mac), expected, "{digest:?}");
+            assert_eq!(key.length(), digest.length());
+            assert_eq!(key.verify(message, &mac).ok(), Some(true));
+            let chained = key.chained(message).expect("chained");
+            assert_eq!(chained.length(), digest.length());
         }
     }
 

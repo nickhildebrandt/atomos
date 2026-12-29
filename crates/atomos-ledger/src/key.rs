@@ -12,13 +12,27 @@
 //! that one key's signature over one kind of note is none over another --
 //! its signature type in the note signed-note's `0xff`
 //! followed by the DER of the composite's object identifier
-//! ([`signature::OID`]), which no other signature type begins with. A TPM signer
-//! (atomos-tpm, roadmap M18.4) is a second [`Signer`], signing with what
-//! the TPM offers -- §4's exception for a key inside a TPM -- under a type
-//! of its own beside this one. A [`Verifier`] reads the composite's type
-//! alone today, and a log opens only under a signer it reads
-//! (`Log::open`): M18.4 adds the TPM's type to it.
+//! ([`signature::OID`]), which no other signature type begins with.
+//!
+//! A TPM's usage key (atomos-tpm, roadmap M18.4) is a second [`Signer`],
+//! signing with what the TPM offers -- §4's exception for a key inside a
+//! TPM -- under a type of its own beside the composite's: `0xff`, then the
+//! DER of the object identifier of ECDSA with its curve's digest
+//! (`ecdsa-with-SHA384` on P-384, `ecdsa-with-SHA256` on P-256, RFC 5758
+//! section 3.2), then the key's `SubjectPublicKeyInfo` ([`ecdsa_key`]). Its
+//! signature is ECDSA's alone, DER, over the namespace's context -- its
+//! length, one byte, then its bytes -- and the text ([`ecdsa_message`]), so
+//! that a signature under one namespace is none under another.
+//! D-20261224-1337's second, quantum-safe signature belongs to the proofs
+//! of two devices' first contact, and those carry it (roadmap M9.25,
+//! 09-planekeys1). A note is no such proof, so this type signs with ECDSA
+//! alone, beside the composite's type and never in place of it on a first
+//! contact's proof (the coordinator's ruling of 2026-12-28).
+//!
+//! A [`Verifier`] reads both types, and a log opens only under a signer it
+//! reads (`Log::open`).
 
+use atomos_cryptography::public_key::{self, Curve};
 use atomos_cryptography::{
     base64,
     signature::{self, Namespace, PublicKey, SigningKey},
@@ -38,6 +52,47 @@ fn typed(public: &PublicKey) -> Vec<u8> {
     key.extend_from_slice(&signature::OID);
     key.extend_from_slice(&public.to_bytes());
     key
+}
+
+/// The DER of `ecdsa-with-SHA256`, 1.2.840.10045.4.3.2 (RFC 5758 section
+/// 3.2): ECDSA on P-256 with its digest.
+const ECDSA_SHA256: [u8; 10] = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+
+/// The DER of `ecdsa-with-SHA384`, 1.2.840.10045.4.3.3: ECDSA on P-384
+/// with its digest.
+const ECDSA_SHA384: [u8; 10] = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
+
+/// The object identifier, DER, of ECDSA on `curve` with its digest.
+fn ecdsa_identifier(curve: Curve) -> &'static [u8] {
+    match curve {
+        Curve::P256 => &ECDSA_SHA256,
+        Curve::P384 => &ECDSA_SHA384,
+    }
+}
+
+/// An ECDSA key's signature type followed by its public key `spki`, a
+/// `SubjectPublicKeyInfo` in DER on `curve`: what a TPM's signer hands as
+/// [`Signer::key`]. D-20261224-1337's second, quantum-safe signature
+/// belongs to the proofs of two devices' first contact, which carry it
+/// (roadmap M9.25); a note is no such proof, so this type is ECDSA alone.
+#[must_use]
+pub fn ecdsa_key(curve: Curve, spki: &[u8]) -> Vec<u8> {
+    let mut key = vec![UNASSIGNED];
+    key.extend_from_slice(ecdsa_identifier(curve));
+    key.extend_from_slice(spki);
+    key
+}
+
+/// What an ECDSA key signs of a note's `text` under `namespace`: the
+/// namespace's context -- its length, one byte, then its bytes -- and the
+/// text.
+#[must_use]
+pub fn ecdsa_message(namespace: Namespace, text: &[u8]) -> Vec<u8> {
+    let field = namespace.field();
+    let mut message = Vec::with_capacity(field.len() + text.len());
+    message.extend_from_slice(field);
+    message.extend_from_slice(text);
+    message
 }
 
 /// What signs a log's checkpoints: a key with a name, its public half
@@ -70,6 +125,13 @@ pub enum Refused {
     /// reach it.
     #[error("the note's signer could not reach its key")]
     Unreached(#[source] std::io::Error),
+    /// A key inside a device -- a TPM's usage key -- did not sign: the
+    /// device refused, or the state its policy asks for does not hold.
+    #[error("the device's key did not sign the note: {why}")]
+    Device {
+        /// What the device said.
+        why: String,
+    },
 }
 
 /// A software key of RFC 10073's composite, made from its seed.
@@ -132,7 +194,7 @@ pub enum Error {
         /// The text.
         text: String,
     },
-    /// The signature type is not the composite's.
+    /// The signature type is neither the composite's nor ECDSA's.
     #[error("the verifier key {name} is of a signature type atomos does not verify")]
     Type {
         /// The key's name.
@@ -146,6 +208,17 @@ pub enum Error {
         /// Why it does not read.
         #[source]
         cause: signature::Unreadable,
+    },
+    /// The ECDSA key does not read, or is not on its type's curve.
+    #[error("the verifier key {name} holds no ECDSA key on {curve:?}")]
+    Ecdsa {
+        /// The key's name.
+        name: String,
+        /// The curve its type names.
+        curve: Curve,
+        /// Why it does not read.
+        #[source]
+        cause: atomos_cryptography::Refused,
     },
     /// The ID is not the one the name and the key make.
     #[error(
@@ -244,7 +317,31 @@ pub fn trusted(
 pub struct Verifier {
     name: String,
     id: u32,
-    key: PublicKey,
+    key: Held,
+}
+
+/// The public key a verifier holds, of its type.
+#[derive(Debug, Clone)]
+enum Held {
+    /// RFC 10073's composite.
+    Composite(PublicKey),
+    /// ECDSA on `curve`, its key a `SubjectPublicKeyInfo` in DER.
+    Ecdsa {
+        /// The curve.
+        curve: Curve,
+        /// The key.
+        spki: Vec<u8>,
+    },
+}
+
+impl Held {
+    /// Its signature type followed by its public key.
+    fn typed(&self) -> Vec<u8> {
+        match self {
+            Self::Composite(public) => typed(public),
+            Self::Ecdsa { curve, spki } => ecdsa_key(*curve, spki),
+        }
+    }
 }
 
 impl Verifier {
@@ -272,7 +369,7 @@ impl Verifier {
     /// The verifier key, as signed-note writes it.
     #[must_use]
     pub fn write(&self) -> String {
-        let key = typed(&self.key);
+        let key = self.key.typed();
         format!("{}+{:08x}+{}", self.name, self.id, base64::encode(&key))
     }
 
@@ -280,7 +377,14 @@ impl Verifier {
     /// `namespace`.
     #[must_use]
     pub fn verify(&self, namespace: Namespace, text: &[u8], signature: &[u8]) -> bool {
-        self.key.verify(namespace, text, signature)
+        match &self.key {
+            Held::Composite(public) => public.verify(namespace, text, signature),
+            // The key was read on its curve when the verifier was made.
+            Held::Ecdsa { curve, spki } => {
+                public_key::ecdsa_verified(*curve, spki, &ecdsa_message(namespace, text), signature)
+                    .unwrap_or(false)
+            }
+        }
     }
 }
 
@@ -290,9 +394,9 @@ impl Verifier {
 ///
 /// [`Error::Form`] where it is not `<name>+<hex ID>+<base64>`,
 /// [`Error::Name`] where the name names no key, [`Error::Type`] where the
-/// type is not the composite's, [`Error::Public`] where the key does not
-/// read, and [`Error::Id`] where the ID is not the one the name and key
-/// make.
+/// type is neither the composite's nor ECDSA's, [`Error::Public`] or
+/// [`Error::Ecdsa`] where the key does not read, and [`Error::Id`] where the
+/// ID is not the one the name and key make.
 pub fn read(text: &str) -> Result<Verifier, Error> {
     let form = || Error::Form {
         text: text.to_owned(),
@@ -324,16 +428,35 @@ fn made(name: &str, key: &[u8], written: Option<u32>) -> Result<Verifier, Error>
             name: name.to_owned(),
         });
     }
-    let public = key
-        .strip_prefix(&[UNASSIGNED])
-        .and_then(|rest| rest.strip_prefix(&signature::OID[..]))
-        .ok_or_else(|| Error::Type {
+    let typed = key.strip_prefix(&[UNASSIGNED]).unwrap_or_default();
+    let public = if let Some(public) = typed.strip_prefix(&signature::OID[..]) {
+        Held::Composite(
+            PublicKey::from_bytes(public).map_err(|cause| Error::Public {
+                name: name.to_owned(),
+                cause,
+            })?,
+        )
+    } else {
+        let (curve, spki) = [Curve::P384, Curve::P256]
+            .into_iter()
+            .find_map(|curve| {
+                typed
+                    .strip_prefix(ecdsa_identifier(curve))
+                    .map(|spki| (curve, spki))
+            })
+            .ok_or_else(|| Error::Type {
+                name: name.to_owned(),
+            })?;
+        public_key::ecc_point(curve, spki).map_err(|cause| Error::Ecdsa {
             name: name.to_owned(),
+            curve,
+            cause,
         })?;
-    let public = PublicKey::from_bytes(public).map_err(|cause| Error::Public {
-        name: name.to_owned(),
-        cause,
-    })?;
+        Held::Ecdsa {
+            curve,
+            spki: spki.to_vec(),
+        }
+    };
     let made = note::id(name, key);
     match written {
         Some(written) if written != made => Err(Error::Id {
@@ -352,10 +475,12 @@ fn made(name: &str, key: &[u8], written: Option<u32>) -> Result<Verifier, Error>
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::base64;
+    use atomos_cryptography::key::{Kind, PrivateKey};
+    use atomos_cryptography::public_key::Curve;
     use atomos_cryptography::signature::Namespace;
     use atomos_secret::Key;
 
-    use super::{Composite, Error, Signer, Verifier, read};
+    use super::{Composite, ECDSA_SHA256, Error, Signer, Verifier, ecdsa_key, ecdsa_message, read};
     use crate::note;
 
     /// The composite's type in a note: 0xff and the DER of
@@ -437,6 +562,60 @@ mod tests {
         assert!(matches!(
             read(&format!("a b+{id}+{}", base64::encode(&key))),
             Err(Error::Name { .. })
+        ));
+    }
+
+    /// Verifies: the ledger's ECDSA type of a TPM's usage key (roadmap
+    /// M18.4). Technique: partition. Oracle: reference (OpenSSL signs ECDSA
+    /// on P-384 over SHA-384; RFC 5758 section 3.2's identifiers). Breakers:
+    /// another text, another namespace, bytes that are no signature, and a
+    /// P-384 key under P-256's type.
+    #[test]
+    fn an_ecdsa_key_is_read_by_its_type_and_checks_its_signatures_under_their_namespace_alone() {
+        assert_eq!(
+            ecdsa_message(Namespace::Ledger, b"text\n"),
+            b"\x10atomos/ledger/v1text\n"
+        );
+        let private = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let spki = private.public().expect("public").der().expect("DER");
+        let key = ecdsa_key(Curve::P384, &spki);
+        assert_eq!(
+            key[..11],
+            [
+                0xff, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03
+            ]
+        );
+        assert_eq!(key[11..], spki);
+        let name = "tpm.example/device";
+        let text = format!(
+            "{name}+{:08x}+{}",
+            note::id(name, &key),
+            base64::encode(&key)
+        );
+        let verifier = read(&text).expect("a verifier key");
+        assert_eq!(verifier.write(), text);
+        let signature = private
+            .sign(&ecdsa_message(Namespace::Ledger, b"text\n"))
+            .expect("signed");
+        assert!(verifier.verify(Namespace::Ledger, b"text\n", &signature));
+        assert!(!verifier.verify(Namespace::Ledger, b"other\n", &signature));
+        assert!(!verifier.verify(Namespace::ReleaseIndex, b"text\n", &signature));
+        assert!(!verifier.verify(Namespace::Ledger, b"text\n", b"no signature"));
+        let mut misnamed = vec![0xff];
+        misnamed.extend_from_slice(&ECDSA_SHA256);
+        misnamed.extend_from_slice(&spki);
+        let refused = read(&format!(
+            "a+{:08x}+{}",
+            note::id("a", &misnamed),
+            base64::encode(&misnamed)
+        ))
+        .expect_err("another curve");
+        assert!(matches!(
+            refused,
+            Error::Ecdsa {
+                curve: Curve::P256,
+                ..
+            }
         ));
     }
 

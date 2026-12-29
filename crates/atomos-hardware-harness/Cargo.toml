@@ -34,7 +34,10 @@ atomos-archive = { workspace = true }
 # The firmware's event log read and held to the TPM's PCR 7 by the one
 # reader and computation of PCR 7 atomos has (archreview-r28 R28-3), for
 # the claim `boot-authority` (roadmap M9.81); an edge from the test domain
-# to the build domain, named in atomos-conformance's domain table.
+# to the build domain, named in atomos-conformance's domain table. And the
+# endorsement key's templates and the public area a TPM answers, read by
+# the one reader of the structure (the coordinator's ruling coretech-r3),
+# for the privacy check's endorsement and storage root keys.
 atomos-attestation = { workspace = true }
 # Argon2id timed where it runs, by the one password derivation atomos
 # has (decision 0001, M19.28's `capture kdf`): the harness links OpenSSL's

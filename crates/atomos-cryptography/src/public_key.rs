@@ -64,7 +64,7 @@ impl Curve {
     }
 
     /// How long each coordinate of a point on it is, in bytes.
-    fn coordinate_length(self) -> usize {
+    pub(crate) fn coordinate_length(self) -> usize {
         self.digest_length()
     }
 

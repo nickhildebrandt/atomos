@@ -55,6 +55,41 @@ impl Emulator {
         Self::on(state)
     }
 
+    /// A TPM manufactured as a PC's in `directory` and started: `swtpm_setup`
+    /// told what `atomos test` tells it for every machine
+    /// (`atomos_qemu::tpm::Tpm::manufacture`) -- an RSA-2048 and an ECC
+    /// P-384 endorsement key, each certified by a certificate authority of
+    /// the run's own and kept at its handle, their certificates in NV at
+    /// the TCG's indices, and the platform's --, then [`Self::on`] its
+    /// state. The endorsement keys' maker the oracle an endorsement key
+    /// atomos makes from a template is held to.
+    ///
+    /// # Panics
+    ///
+    /// Where the directory cannot be readied, or `swtpm_setup` fails.
+    #[must_use]
+    pub fn manufactured(directory: &Path) -> Self {
+        use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM_SETUP, Tpm};
+        let tpm = Tpm::named(directory, "manufactured").expect("a TPM's name");
+        tpm.manufacturer()
+            .readied()
+            .expect("the manufacturer readied");
+        tpm.readied().expect("the TPM's directory readied");
+        let mut setup = crate::run::command(SWTPM_SETUP);
+        setup
+            .args(tpm.manufacture())
+            .current_dir(tpm.directory())
+            .env_clear()
+            .envs(MANUFACTURING_ENVIRONMENT);
+        let out = setup.output().expect("swtpm_setup runs");
+        assert!(
+            out.status.success(),
+            "swtpm_setup: {out:?}, its log: {}",
+            std::fs::read_to_string(tpm.log()).unwrap_or_default()
+        );
+        Self::on(tpm.state())
+    }
+
     /// The TPM whose state is in `state` started -- after a power loss,
     /// where it ran before: no `TPM2_Shutdown` was sent.
     ///
@@ -290,15 +325,7 @@ impl PolicyKey {
         fingerprint: &[u8; 32],
         directory: &Path,
     ) -> Vec<u8> {
-        let policy = directory.join("approved");
-        std::fs::write(&policy, [approved.as_slice(), reference].concat()).expect("written");
-        let signature = openssl(&[
-            "dgst",
-            "-sha256",
-            "-sign",
-            &self.private.display().to_string(),
-            &policy.display().to_string(),
-        ]);
+        let signature = self.signature_under(approved, reference, directory);
         format!(
             "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}]}}",
             hex::encode(fingerprint),
@@ -306,6 +333,32 @@ impl PolicyKey {
             atomos_cryptography::base64::encode(&signature)
         )
         .into_bytes()
+    }
+
+    /// The signature [`Self::signed_under`] writes, as it is:
+    /// RSASSA-PKCS1-v1_5 over SHA-256 of `approved` followed by
+    /// `reference`, made by OpenSSL -- an approval as `TPM2_VerifySignature`
+    /// takes it for `TPM2_PolicyAuthorize`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::signed`].
+    #[must_use]
+    pub fn signature_under(
+        &self,
+        approved: &[u8; 32],
+        reference: &[u8],
+        directory: &Path,
+    ) -> Vec<u8> {
+        let policy = directory.join("approved");
+        std::fs::write(&policy, [approved.as_slice(), reference].concat()).expect("written");
+        openssl(&[
+            "dgst",
+            "-sha256",
+            "-sign",
+            &self.private.display().to_string(),
+            &policy.display().to_string(),
+        ])
     }
 }
 

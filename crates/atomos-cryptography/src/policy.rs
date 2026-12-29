@@ -652,6 +652,19 @@ pub const FOREIGN_SIGNATURES: ForeignSignatureProfile = ForeignSignatureProfile 
     curves: &crate::certificate::NistCurve::ALL,
 };
 
+/// HMAC-SHA-384, where a protocol fixes the digest: TPM 2.0's `KDFa` and a
+/// credential's integrity under a name algorithm of SHA-384 (TPM 2.0 Part
+/// 1, §11.4.10.2 and §24.5).
+pub const MAC_SHA384: MacProfile = MacProfile {
+    digest: Digest::Sha384,
+};
+
+/// HMAC-SHA-512, where a protocol fixes the digest: as [`MAC_SHA384`], for
+/// a name algorithm of SHA-512.
+pub const MAC_SHA512: MacProfile = MacProfile {
+    digest: Digest::Sha512,
+};
+
 /// How atomos's clients speak TLS today (decision 0066, Q-237): TLS 1.2 at
 /// the least, for the world's servers that speak no newer, until the
 /// standard's TLS 1.3 alone is built (phase 2, item 10). The groups: the

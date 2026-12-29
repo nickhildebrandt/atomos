@@ -113,6 +113,9 @@ pub enum Error {
     /// What was read is not what the format says.
     #[error("the TPM's answer ends before its {0}")]
     Short(&'static str),
+    /// The public area within is no `TPMT_PUBLIC`.
+    #[error("the TPM's public area does not read")]
+    Structure(#[from] atomos_attestation::Malformed),
     /// A key of a kind no endorsement key is.
     #[error("the key is of algorithm {0:#06x}, neither RSA nor ECC")]
     Algorithm(u16),

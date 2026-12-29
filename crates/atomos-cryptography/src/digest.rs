@@ -86,6 +86,12 @@ pub enum Standard {
     /// and the `aHash` `TPM2_PolicyAuthorize` checks the key's signature
     /// over, the approved policy and its reference.
     TpmPolicy,
+    /// TPM 2.0, Part 1, section 11.4.10.3: `KDFe`, SP 800-56A's one-step key
+    /// derivation as the TPM lays it -- a big-endian counter, the shared
+    /// secret, a label and its terminating nought, then the two parties' `x`
+    /// coordinates -- each block under the name algorithm of the key a
+    /// credential is made for ([`tpm`]).
+    TpmKdfe,
     /// Microsoft's Authenticode, the PE image hash a UEFI signature is over:
     /// the headers and sections in their order, the checksum and the
     /// certificate table's entry left out.
@@ -167,6 +173,17 @@ pub enum SignatureFormat {
     /// (`xades:CertDigest`, section 5.2.2), under the digest the signature
     /// names -- an EU trusted list's signature (decision 0321; EX-5).
     Xades,
+}
+
+/// A TPM 2.0 structure taken under the name algorithm an object names --
+/// SHA-256, SHA-384 or SHA-512 -- rather than SHA-256 alone: what a [`tpm`]
+/// digest is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TpmDigest {
+    /// An object's Name ([`Standard::TpmName`]).
+    Name,
+    /// A block of `KDFe` ([`Standard::TpmKdfe`]).
+    Kdfe,
 }
 
 /// A program outside the workspace that names something by a SHA-256 of
@@ -407,6 +424,27 @@ pub fn standard(standard: Standard, bytes: &[u8]) -> [u8; SHA256] {
 #[must_use]
 pub fn shared(shared: Shared, bytes: &[u8]) -> [u8; SHA256] {
     once(Hashing::shared(shared), bytes)
+}
+
+/// The digest of `bytes`, laid out as the TPM 2.0 structure `of` fixes,
+/// under the name algorithm `hash` an object names, at once:
+/// [`Standard::TpmName`] or [`Standard::TpmKdfe`] where that is SHA-256,
+/// the same digest by SHA-384 or SHA-512 where the object names one -- as
+/// the EK Credential Profile's high range does SHA-384.
+#[must_use]
+pub fn tpm(hash: Sha2, of: TpmDigest, bytes: &[u8]) -> Vec<u8> {
+    match hash {
+        Sha2::Sha256 => standard(
+            match of {
+                TpmDigest::Name => Standard::TpmName,
+                TpmDigest::Kdfe => Standard::TpmKdfe,
+            },
+            bytes,
+        )
+        .to_vec(),
+        Sha2::Sha384 => atomos_openssl::sha::sha384(bytes).to_vec(),
+        Sha2::Sha512 => atomos_openssl::sha::sha512(bytes).to_vec(),
+    }
 }
 
 /// RFC 8446, section 4.4.1: a TLS 1.3 handshake's transcript hash, the

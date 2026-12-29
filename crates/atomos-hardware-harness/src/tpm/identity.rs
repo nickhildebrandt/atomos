@@ -9,11 +9,13 @@
 //! (decision 0263's capture). It is read the way `tpm2_createek` reads it:
 //! `TPM2_CreatePrimary` under `TPM_RH_ENDORSEMENT` with the default
 //! template -- the TCG EK Credential Profile 2.5's L-1 (RSA 2048) and L-2
-//! (NIST P-256) -- gives the same key every time, persisted or not; the
-//! object is flushed at once, and nothing of the TPM is written. The
-//! storage root key's public half is the file `systemd-tpm2-setup` writes;
-//! [`read`] reads it, and a response's, to its unique part: an RSA key's
-//! modulus, an ECC key's point.
+//! (NIST P-256), as `atomos-attestation` writes them -- gives the same key
+//! every time, persisted or not; the object is flushed at once, and nothing
+//! of the TPM is written. The storage root key's public half is the file
+//! `systemd-tpm2-setup` writes; [`read`] reads it, and a response's, to its
+//! unique part: an RSA key's modulus, an ECC key's point. The public area
+//! within is read by the one reader of the structure atomos has,
+//! `atomos-attestation`'s (the coordinator's ruling coretech-r3).
 //!
 //! **The properties.** [`fixed_properties`] asks the TPM what it was made
 //! as -- its maker, its family and its firmware's version -- by one
@@ -23,6 +25,9 @@
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 
+use atomos_attestation::endorsement::Template;
+use atomos_attestation::public::{KEYED_HASH, Parameters, Public, SYMMETRIC_CIPHER};
+
 use super::commands::{self, ENDORSEMENT};
 use super::{Error, Reader, error_number};
 
@@ -30,117 +35,28 @@ use super::{Error, Reader, error_number};
 /// writes it.
 pub const STORAGE_ROOT_KEY: &str = "/run/systemd/tpm2-srk-public-key.tpm2b_public";
 
-/// The policy every default endorsement key carries, `PolicySecret` of the
-/// endorsement hierarchy (the EK Credential Profile's policy A).
-pub const POLICY_A: [u8; 32] = [
-    0x83, 0x71, 0x97, 0x67, 0x44, 0x84, 0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24,
-    0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52, 0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa,
-];
-
-/// `TPM_ALG_RSA`.
-const RSA: u16 = 0x0001;
-/// `TPM_ALG_ECC`.
-const ECC: u16 = 0x0023;
-/// `TPM_ALG_NULL`.
-const NULL: u16 = 0x0010;
-/// `TPM_ALG_ECDAA`, the one scheme with a count after its hash.
-const ECDAA: u16 = 0x001a;
-/// `TPM_ALG_RSAES`, the one scheme with nothing after it.
-const RSAES: u16 = 0x0015;
-
-/// One of the TCG's default endorsement key templates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Template {
-    /// L-1: RSA 2048, AES-128 CFB.
-    Rsa,
-    /// L-2: NIST P-256, AES-128 CFB.
-    Ecc,
-}
-
-impl Template {
-    /// The template, a `TPMT_PUBLIC`.
-    #[must_use]
-    pub fn public(self) -> Vec<u8> {
-        let mut public = Vec::new();
-        let (kind, unique): (u16, &[u8]) = match self {
-            Self::Rsa => (RSA, &[0x01, 0x00]),
-            Self::Ecc => (ECC, &[]),
-        };
-        public.extend(kind.to_be_bytes());
-        // nameAlg SHA-256; fixedTPM, fixedParent, sensitiveDataOrigin,
-        // adminWithPolicy, restricted, decrypt.
-        public.extend([0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2, 0x00, 0x20]);
-        public.extend(POLICY_A);
-        // AES, 128 bits, CFB; no scheme.
-        public.extend([0x00, 0x06, 0x00, 0x80, 0x00, 0x43, 0x00, 0x10]);
-        match self {
-            Self::Rsa => {
-                // 2048 bits, the default exponent, a modulus of 256 noughts.
-                public.extend([0x08, 0x00, 0x00, 0x00, 0x00, 0x00]);
-                public.extend(unique);
-                public.extend([0_u8; 256]);
-            }
-            Self::Ecc => {
-                // NIST P-256, no KDF, a point of two noughts of 32 bytes.
-                public.extend([0x00, 0x03, 0x00, 0x10]);
-                for _ in 0..2 {
-                    public.extend([0x00, 0x20]);
-                    public.extend([0_u8; 32]);
-                }
-            }
-        }
-        public
-    }
-}
-
-/// A scheme read past: its algorithm and the details it has.
-fn scheme(reader: &mut Reader<'_>, what: &'static str) -> Result<(), Error> {
-    match reader.u16(what)? {
-        NULL | RSAES => {}
-        ECDAA => {
-            reader.take(4, what)?;
-        }
-        _ => {
-            reader.take(2, what)?;
-        }
-    }
-    Ok(())
-}
-
 /// A `TPM2B_PUBLIC` read to its unique part: an RSA key's modulus, an ECC
 /// key's point, its two coordinates one after the other.
 ///
 /// # Errors
 ///
-/// [`Error::Short`] where the structure ends early, [`Error::Algorithm`]
-/// for a key of another kind.
+/// [`Error::Short`] where the response ends before its size or its area,
+/// [`Error::Structure`] where the area is no `TPMT_PUBLIC`,
+/// [`Error::Algorithm`] for a key of another kind.
 pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Error> {
     unique(Reader { bytes }.sized("public area")?)
 }
 
 /// A `TPMT_PUBLIC` read to its unique part (as [`read`]).
 fn unique(public: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut reader = Reader { bytes: public };
-    let kind = reader.u16("type")?;
-    reader.take(6, "name algorithm and attributes")?;
-    reader.sized("policy")?;
-    if reader.u16("symmetric algorithm")? != NULL {
-        reader.take(4, "symmetric key size and mode")?;
-    }
-    scheme(&mut reader, "scheme")?;
-    match kind {
-        RSA => {
-            reader.take(6, "key size and exponent")?;
-            Ok(reader.sized("modulus")?.to_vec())
+    match Public::read(public)?.parameters {
+        Parameters::Rsa { modulus, .. } => Ok(modulus),
+        Parameters::Ecc { mut x, y, .. } => {
+            x.extend(y);
+            Ok(x)
         }
-        ECC => {
-            reader.take(2, "curve")?;
-            scheme(&mut reader, "key derivation")?;
-            let mut point = reader.sized("point's x")?.to_vec();
-            point.extend(reader.sized("point's y")?);
-            Ok(point)
-        }
-        other => Err(Error::Algorithm(other)),
+        Parameters::KeyedHash { .. } => Err(Error::Algorithm(KEYED_HASH)),
+        Parameters::SymmetricCipher { .. } => Err(Error::Algorithm(SYMMETRIC_CIPHER)),
     }
 }
 
@@ -155,7 +71,7 @@ pub fn endorsement_key(
     device: &mut (impl Read + Write + ?Sized),
     template: Template,
 ) -> Result<Vec<u8>, Error> {
-    let object = commands::create_primary(device, ENDORSEMENT, &template.public())?;
+    let object = commands::create_primary(device, ENDORSEMENT, &template.marshalled())?;
     let key = unique(&object.public);
     commands::flushed(device, object.handle)?;
     key
@@ -173,8 +89,8 @@ const NO_CURVE: [u32; 2] = [0x001, 0x026];
 /// [`Error`] where a key was not made and read, but for a chip that has no
 /// P-256: the check would not know what to look for.
 pub fn endorsement_keys(device: &mut (impl Read + Write + ?Sized)) -> Result<Vec<Vec<u8>>, Error> {
-    let mut keys = vec![endorsement_key(device, Template::Rsa)?];
-    match endorsement_key(device, Template::Ecc) {
+    let mut keys = vec![endorsement_key(device, Template::Rsa2048)?];
+    match endorsement_key(device, Template::EccP256) {
         Ok(key) => keys.push(key),
         Err(Error::Refused { code, .. })
             if error_number(code).is_some_and(|number| NO_CURVE.contains(&number)) => {}
@@ -297,7 +213,11 @@ pub fn fixed_properties(device: &mut (impl Read + Write + ?Sized)) -> Result<Pro
 pub(crate) mod tests {
     use std::io::{Read, Write};
 
-    use super::{Properties, Template, endorsement_key, endorsement_keys, fixed_properties, read};
+    use atomos_attestation::endorsement::Template;
+    use atomos_attestation::public::{Parameters, Public, Scheme};
+    use atomos_cryptography::digest::Sha2;
+
+    use super::{Properties, endorsement_key, endorsement_keys, fixed_properties, read};
     use crate::tpm::commands::PROPERTIES;
     use crate::tpm::{Error, MOST_RESPONSE, flush};
 
@@ -380,10 +300,11 @@ pub(crate) mod tests {
     /// The template of `template` as the TPM answers it: its unique part
     /// filled with `fill`.
     fn made(template: Template, fill: u8) -> Vec<u8> {
-        let mut public = template.public();
-        let unique = match template {
-            Template::Rsa => 256,
-            Template::Ecc => 2 * 32 + 2,
+        let mut public = template.marshalled();
+        let unique = if template == Template::Rsa2048 {
+            256
+        } else {
+            2 * 32 + 2
         };
         let length = public.len();
         for byte in &mut public[length - unique..] {
@@ -391,7 +312,7 @@ pub(crate) mod tests {
                 *byte = fill;
             }
         }
-        if template == Template::Ecc {
+        if template == Template::EccP256 {
             // The y coordinate's size, which the fill took.
             let at = length - 32 - 2;
             public[at..at + 2].copy_from_slice(&[0x00, 0x20]);
@@ -414,7 +335,7 @@ pub(crate) mod tests {
         body.extend([0x00, 0x00, 0x01, 0x00, 0x00]);
         // inSensitive: no user authorisation, no data.
         body.extend([0x00, 0x04, 0x00, 0x00, 0x00, 0x00]);
-        body.extend(sized(&template.public()));
+        body.extend(sized(&template.marshalled()));
         // outsideInfo empty, no PCRs.
         body.extend([0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
         command.extend(u32::try_from(body.len() + 10).expect("small").to_be_bytes());
@@ -425,7 +346,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_rsa_template_is_the_tcg_s_default_l_1_and_its_command_is_create_primary() {
-        let public = Template::Rsa.public();
+        let public = Template::Rsa2048.marshalled();
         assert_eq!(public.len(), 2 + 2 + 4 + 2 + 32 + 6 + 2 + 2 + 4 + 2 + 256);
         assert_eq!(
             &public[..8],
@@ -433,13 +354,13 @@ pub(crate) mod tests {
         );
         let mut tpm = Scripted {
             responses: vec![
-                created_primary(0x8000_0001, &made(Template::Rsa, 1)),
+                created_primary(0x8000_0001, &made(Template::Rsa2048, 1)),
                 response(0, &[]),
             ],
             written: Vec::new(),
         };
-        endorsement_key(&mut tpm, Template::Rsa).expect("made");
-        assert_eq!(tpm.written[0], create_primary(Template::Rsa));
+        endorsement_key(&mut tpm, Template::Rsa2048).expect("made");
+        assert_eq!(tpm.written[0], create_primary(Template::Rsa2048));
         assert_eq!(
             tpm.written[1],
             [
@@ -449,13 +370,13 @@ pub(crate) mod tests {
         assert_eq!(flush(0x8000_0001), tpm.written[1]);
         // The template reads as an RSA key of a modulus of 256 noughts.
         assert_eq!(read(&sized(&public)).expect("reads"), vec![0; 256]);
-        let ecc = Template::Ecc.public();
+        let ecc = Template::EccP256.marshalled();
         assert_eq!(read(&sized(&ecc)).expect("reads"), vec![0; 64]);
     }
 
     #[test]
     fn an_endorsement_key_is_made_read_and_flushed() {
-        for (template, length) in [(Template::Rsa, 256), (Template::Ecc, 64)] {
+        for (template, length) in [(Template::Rsa2048, 256), (Template::EccP256, 64)] {
             let mut tpm = Scripted {
                 responses: vec![
                     created_primary(0x8000_0002, &made(template, 0xa5)),
@@ -480,8 +401,8 @@ pub(crate) mod tests {
 
     #[test]
     fn both_keys_are_made_where_the_chip_has_p_256_and_the_rsa_key_alone_where_not() {
-        let mut responses = made_and_flushed(Template::Rsa, 0x8000_0000, 1).to_vec();
-        responses.extend(made_and_flushed(Template::Ecc, 0x8000_0001, 2));
+        let mut responses = made_and_flushed(Template::Rsa2048, 0x8000_0000, 1).to_vec();
+        responses.extend(made_and_flushed(Template::EccP256, 0x8000_0001, 2));
         let mut tpm = Scripted {
             responses,
             written: Vec::new(),
@@ -490,7 +411,7 @@ pub(crate) mod tests {
             endorsement_keys(&mut tpm).expect("made"),
             [vec![1; 256], vec![2; 64]]
         );
-        let mut responses = made_and_flushed(Template::Rsa, 0x8000_0000, 1).to_vec();
+        let mut responses = made_and_flushed(Template::Rsa2048, 0x8000_0000, 1).to_vec();
         // TPM_RC_CURVE: the chip has no P-256.
         responses.push(response(0x2e6, &[]));
         let mut tpm = Scripted {
@@ -499,7 +420,7 @@ pub(crate) mod tests {
         };
         assert_eq!(endorsement_keys(&mut tpm).expect("made"), [vec![1; 256]]);
         // TPM_RC_ASYMMETRIC: the chip has no ECC at all.
-        let mut responses = made_and_flushed(Template::Rsa, 0x8000_0000, 1).to_vec();
+        let mut responses = made_and_flushed(Template::Rsa2048, 0x8000_0000, 1).to_vec();
         responses.push(response(0x2c1, &[]));
         let mut tpm = Scripted {
             responses,
@@ -509,7 +430,7 @@ pub(crate) mod tests {
         // Any other refusal of the ECC key leaves the check without it,
         // and is said; so is one of format 0 whose number looks alike.
         for code in [0x101, 0x126] {
-            let mut responses = made_and_flushed(Template::Rsa, 0x8000_0000, 1).to_vec();
+            let mut responses = made_and_flushed(Template::Rsa2048, 0x8000_0000, 1).to_vec();
             responses.push(response(code, &[]));
             let mut tpm = Scripted {
                 responses,
@@ -536,7 +457,7 @@ pub(crate) mod tests {
             responses: vec![response(0x9a2, &[])],
             written: Vec::new(),
         };
-        let refused = endorsement_key(&mut tpm, Template::Rsa).expect_err("refused");
+        let refused = endorsement_key(&mut tpm, Template::Rsa2048).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             "the TPM refused TPM2_CreatePrimary with code 0x9a2"
@@ -546,7 +467,7 @@ pub(crate) mod tests {
             written: Vec::new(),
         };
         assert!(matches!(
-            endorsement_key(&mut tpm, Template::Rsa),
+            endorsement_key(&mut tpm, Template::Rsa2048),
             Err(Error::Short("header"))
         ));
         let mut tpm = Scripted {
@@ -554,19 +475,19 @@ pub(crate) mod tests {
             written: Vec::new(),
         };
         assert!(matches!(
-            endorsement_key(&mut tpm, Template::Ecc),
+            endorsement_key(&mut tpm, Template::EccP256),
             Err(Error::Reached(_))
         ));
         // A key made and then not flushed is said, its key not handed on.
         let mut tpm = Scripted {
             responses: vec![
-                created_primary(0x8000_0003, &made(Template::Rsa, 1)),
+                created_primary(0x8000_0003, &made(Template::Rsa2048, 1)),
                 response(0x101, &[]),
             ],
             written: Vec::new(),
         };
         assert!(matches!(
-            endorsement_key(&mut tpm, Template::Rsa),
+            endorsement_key(&mut tpm, Template::Rsa2048),
             Err(Error::Refused {
                 command: "TPM2_FlushContext",
                 code: 0x101
@@ -582,8 +503,9 @@ pub(crate) mod tests {
             written: Vec::new(),
         };
         assert!(matches!(
-            endorsement_key(&mut tpm, Template::Rsa),
-            Err(Error::Short("name algorithm and attributes"))
+            endorsement_key(&mut tpm, Template::Rsa2048),
+            Err(Error::Structure(malformed)) if malformed.to_string()
+                == "not a TPMT_PUBLIC: at byte 2, its name algorithm would take 2 bytes, and 0 are left"
         ));
         assert_eq!(tpm.written[1], flush(0x8000_0004));
         assert_eq!(MOST_RESPONSE, 4_096);
@@ -592,32 +514,41 @@ pub(crate) mod tests {
     #[test]
     fn a_public_area_that_ends_early_or_is_no_key_is_refused_by_name() {
         assert!(matches!(read(&[]), Err(Error::Short("public area"))));
-        let public = Template::Rsa.public();
+        let public = Template::Rsa2048.marshalled();
         assert!(matches!(
             read(&sized(&public[..public.len() - 1])),
-            Err(Error::Short("modulus"))
+            Err(Error::Structure(malformed)) if malformed.to_string()
+                == "not a TPMT_PUBLIC: at byte 58, its modulus would take 256 bytes, and 255 are left"
         ));
-        let mut keyed_hash = public.clone();
-        keyed_hash[..2].copy_from_slice(&[0x00, 0x08]);
-        let refused = read(&sized(&keyed_hash)).expect_err("no key");
+        let keyed_hash = Public {
+            name_hash: Sha2::Sha256,
+            attributes: 0,
+            policy: Vec::new(),
+            parameters: Parameters::KeyedHash {
+                scheme: Scheme::Null,
+                unique: vec![0; 32],
+            },
+        };
+        let refused = read(&keyed_hash.marshalled_sized().expect("bytes")).expect_err("no key");
         assert_eq!(
             refused.to_string(),
             "the key is of algorithm 0x0008, neither RSA nor ECC"
         );
         // A scheme with a hash, one with a count after it, and a symmetric
         // algorithm of none.
-        let mut signing = Template::Ecc.public();
+        let mut signing = Template::EccP256.marshalled();
         signing.splice(42..50, [0x00, 0x10, 0x00, 0x18, 0x00, 0x0b]);
         assert_eq!(read(&sized(&signing)).expect("reads"), vec![0; 64]);
-        let mut anonymous = Template::Ecc.public();
+        let mut anonymous = Template::EccP256.marshalled();
         anonymous.splice(42..50, [0x00, 0x10, 0x00, 0x1a, 0x00, 0x0b, 0x00, 0x01]);
         assert_eq!(read(&sized(&anonymous)).expect("reads"), vec![0; 64]);
-        let mut decrypting = Template::Rsa.public();
+        let mut decrypting = Template::Rsa2048.marshalled();
         decrypting.splice(48..50, [0x00, 0x15]);
         assert_eq!(read(&sized(&decrypting)).expect("reads"), vec![0; 256]);
         assert!(matches!(
-            read(&sized(&Template::Ecc.public()[..60])),
-            Err(Error::Short("point's x"))
+            read(&sized(&Template::EccP256.marshalled()[..60])),
+            Err(Error::Structure(malformed)) if malformed.to_string()
+                == "not a TPMT_PUBLIC: at byte 56, its point's x would take 32 bytes, and 4 are left"
         ));
     }
 

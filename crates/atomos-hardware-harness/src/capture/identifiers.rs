@@ -837,6 +837,7 @@ mod tests {
     use std::net::Ipv6Addr;
     use std::time::Duration;
 
+    use atomos_attestation::endorsement::Template;
     use atomos_dbus::connection::Connection;
     use atomos_dbus::message::{Kind as MessageKind, Message};
     use atomos_dbus::names::ObjectPath;
@@ -853,7 +854,6 @@ mod tests {
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::machine::Machine;
     use crate::tpm::identity::STORAGE_ROOT_KEY;
-    use crate::tpm::identity::Template;
     use crate::tpm::identity::tests::{Scripted, created_primary, response};
 
     /// How long the test's supplicant waits for a question, and the
@@ -1069,7 +1069,7 @@ mod tests {
             directory.path(),
             &[("/sys/class/tpm/tpm0/tpm_version_major", b"2\n")],
         );
-        let mut public = Template::Rsa.public();
+        let mut public = Template::Rsa2048.marshalled();
         let length = public.len();
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index).expect("a byte");

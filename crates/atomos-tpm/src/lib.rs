@@ -9,7 +9,11 @@
 //! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123); the
 //! vault's seal ([`vault`]); a device's own unlock key, made, kept and
 //! sealed by its installation ([`device`], D-20261224-0120); and the NV
-//! indices of decision 0094's table ([`nv`]), each held to its Name.
+//! indices of decision 0094's table ([`nv`]), each held to its Name. And
+//! the device's identity, as proposed for M18.4: its endorsement key
+//! ([`endorsement`]), the attestation key ([`attestation`]), a verifier's
+//! credential activated ([`credential`]), the usage keys under two approvals
+//! ([`usage`]), and a usage key as a signer of notes ([`note`]).
 //!
 //! The TPM itself is reached through `atomos_cryptography::tpm` -- the one
 //! place atomos's code talks to it (decision 0074): a context on the
@@ -18,11 +22,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attestation;
+pub mod credential;
 pub mod device;
+pub mod endorsement;
 pub mod key;
+pub mod note;
 pub mod nv;
 pub mod parent;
 pub mod policy;
+pub mod usage;
 pub mod vault;
 
 /// Why a TPM object of atomos's could not be made, read or used.
@@ -73,9 +82,14 @@ pub enum Error {
          no key is bound to it"
     )]
     Configured(String),
-    /// A key kept outside the TPM is no key atomos makes.
-    #[error("the key is not the journal's anchor key: {0}")]
-    NotTheKey(String),
+    /// A key kept outside the TPM is not the key of atomos's it is held to.
+    #[error("the key is not {key}: {why}")]
+    NotTheKey {
+        /// The key it is held to, as a sentence names it.
+        key: &'static str,
+        /// What it is instead.
+        why: String,
+    },
     /// An object kept outside the TPM is not the vault's seal as atomos
     /// seals it: another kind, other attributes, or another policy than the
     /// moment's.
@@ -153,4 +167,27 @@ pub enum Error {
     /// Bytes given as a key kept outside the TPM are none.
     #[error("the bytes are no kept key: {0}")]
     Unread(&'static str),
+    /// A structure the TPM answered, or one handed over, is none of its
+    /// kind.
+    #[error(transparent)]
+    Structure(#[from] atomos_attestation::Malformed),
+    /// A name a note's signer is given names no key of a note.
+    #[error("{name:?} cannot name a key of a note: it is empty or holds a space or a plus")]
+    NoteName {
+        /// The name.
+        name: String,
+    },
+    /// The TPM keeps certificates of endorsement keys, and makes none of
+    /// their keys: neither the key kept at the endorsement key's handle nor
+    /// one made from a certificate's template is a certificate's.
+    #[error(
+        "the endorsement key's certificate at {index:#010x} ({template}) is of a key this TPM \
+         neither keeps nor makes from that template: the certificate is not this TPM's"
+    )]
+    Uncertified {
+        /// The index of the first certificate.
+        index: u32,
+        /// Its template, by the profile's name.
+        template: &'static str,
+    },
 }

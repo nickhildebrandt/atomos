@@ -72,6 +72,16 @@ pub struct KeyBlob {
 }
 
 impl KeyBlob {
+    /// The key the TPM made, as `pair` keeps it.
+    pub(crate) fn of(pair: KeyPair) -> Self {
+        Self { pair }
+    }
+
+    /// Its two halves, as the binding takes them.
+    pub(crate) fn pair(&self) -> &KeyPair {
+        &self.pair
+    }
+
     /// The key as it is kept.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -153,7 +163,7 @@ pub fn template(moment: &Moment, curve: Curve) -> Template {
     Template {
         attributes: ATTRIBUTES,
         curve,
-        policy: moment.digest(),
+        policy: Some(moment.digest()),
     }
 }
 
@@ -192,12 +202,15 @@ pub fn check(
 ) -> Result<Public, Error> {
     let (public, policy) = described(tpm, parent, blob)?;
     if policy != moment.digest() {
-        return Err(Error::NotTheKey(format!(
-            "its policy is {}, not this moment's {}: it was made under another Secure Boot \
-             state or another image's PCR-policy key",
-            hex::encode(&policy),
-            hex::encode(moment.digest())
-        )));
+        return Err(Error::NotTheKey {
+            key: ANCHOR,
+            why: format!(
+                "its policy is {}, not this moment's {}: it was made under another Secure Boot \
+                 state or another image's PCR-policy key",
+                hex::encode(&policy),
+                hex::encode(moment.digest())
+            ),
+        });
     }
     Ok(public)
 }
@@ -209,13 +222,23 @@ fn described(
     parent: &StorageParent,
     blob: &KeyBlob,
 ) -> Result<(Public, Vec<u8>), Error> {
-    held(tpm.loaded(parent.handle(), &blob.pair)?)
+    held(tpm.loaded(parent.handle(), &blob.pair)?, ATTRIBUTES, ANCHOR)
 }
 
-/// `loaded`, the public area a kept key loaded with, held to the anchor
-/// key's kind and attributes: its public half, and the policy it is bound
+/// What the anchor key is called where a key is held to it.
+const ANCHOR: &str = "the journal's anchor key";
+
+/// `loaded`, the public area a kept key loaded with, held to an ECDSA
+/// signing key's kind -- P-256 or P-384, signing with the digest of its
+/// curve's strength -- and to exactly `attributes`, as `key` -- what such a
+/// key is called -- is made: its public half, and the policy it is bound
 /// to.
-fn held(loaded: ObjectPublic) -> Result<(Public, Vec<u8>), Error> {
+pub(crate) fn held(
+    loaded: ObjectPublic,
+    attributes: u32,
+    key: &'static str,
+) -> Result<(Public, Vec<u8>), Error> {
+    let not = |why: String| Error::NotTheKey { key, why };
     let Kind::Ecc {
         curve,
         x,
@@ -223,13 +246,10 @@ fn held(loaded: ObjectPublic) -> Result<(Public, Vec<u8>), Error> {
         signs_with,
     } = &loaded.kind
     else {
-        return Err(Error::NotTheKey(format!(
-            "it is a {:?} object",
-            loaded.kind
-        )));
+        return Err(not(format!("it is a {:?} object", loaded.kind)));
     };
-    let curve = Curve::of(*curve)
-        .ok_or_else(|| Error::NotTheKey(format!("its curve is the TCG's {curve:#06x}")))?;
+    let curve =
+        Curve::of(*curve).ok_or_else(|| not(format!("its curve is the TCG's {curve:#06x}")))?;
     // ECDSA with the digest of the curve's strength, the one scheme the
     // anchor key is made with ([`Curve::digest`]): a key that names another
     // is not it, and nothing signs for it with the curve's digest.
@@ -238,25 +258,25 @@ fn held(loaded: ObjectPublic) -> Result<(Public, Vec<u8>), Error> {
         Curve::P384 => SHA384,
     };
     if *signs_with != Some(scheme) {
-        return Err(Error::NotTheKey(match signs_with {
+        return Err(not(match signs_with {
             Some(digest) => format!(
                 "its ECDSA scheme signs with the TCG's digest {digest:#06x}, not {scheme:#06x}"
             ),
             None => "its scheme is not ECDSA".to_owned(),
         }));
     }
-    if loaded.attributes != ATTRIBUTES {
-        return Err(Error::NotTheKey(format!(
-            "its attributes are {:#010x}, not {ATTRIBUTES:#010x}",
+    if loaded.attributes != attributes {
+        return Err(not(format!(
+            "its attributes are {:#010x}, not {attributes:#010x}",
             loaded.attributes
         )));
     }
-    let key = public_key::ecc_subject_public_key_info(curve, x, y)
-        .map_err(|why| Error::NotTheKey(format!("its point is no key on {curve} ({why})")))?;
+    let spki = public_key::ecc_subject_public_key_info(curve, x, y)
+        .map_err(|why| not(format!("its point is no key on {curve} ({why})")))?;
     Ok((
         Public {
             curve,
-            spki: key,
+            spki,
             name: loaded.name,
         },
         loaded.policy,
@@ -295,7 +315,7 @@ pub fn sign(
 
 /// The TPM's ECDSA signature, its integers `r` and `s`, in DER: a zero
 /// integer, which no ECDSA signature holds, refused as an unfit answer.
-fn signature(r: &[u8], s: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn signature(r: &[u8], s: &[u8]) -> Result<Vec<u8>, Error> {
     public_key::ecdsa_signature(r, s)
         .map_err(|why| Error::Tpm(binding::Error::Unfit(format!("the TPM's signature: {why}"))))
 }
@@ -432,16 +452,19 @@ mod tests {
     #[test]
     fn a_loaded_key_is_the_anchor_key_only_as_an_ecdsa_key_of_its_curves_and_attributes() {
         let (public, policy) =
-            super::held(loaded(generator(), ATTRIBUTES)).expect("the anchor key");
+            super::held(loaded(generator(), ATTRIBUTES), ATTRIBUTES, super::ANCHOR)
+                .expect("the anchor key");
         assert_eq!(public.curve, atomos_cryptography::public_key::Curve::P256);
         assert_eq!(public.name, [0, 0x0b, 1]);
         assert_eq!(policy, [9; 32]);
         let refused = |loaded: ObjectPublic| {
-            super::held(loaded).err().map_or_else(String::new, |error| {
-                error
-                    .to_string()
-                    .replacen("the key is not the journal's anchor key: ", "", 1)
-            })
+            super::held(loaded, ATTRIBUTES, super::ANCHOR)
+                .err()
+                .map_or_else(String::new, |error| {
+                    error
+                        .to_string()
+                        .replacen("the key is not the journal's anchor key: ", "", 1)
+                })
         };
         assert_eq!(refused(loaded(Kind::Rsa, ATTRIBUTES)), "it is a Rsa object");
         assert_eq!(
