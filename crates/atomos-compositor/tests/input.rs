@@ -3,14 +3,23 @@
 //! Input in a headless session: keys and the pointer handed to the session
 //! as its devices hand them, read back as its clients hear them -- the
 //! keyboard's focus, click-to-focus, the switcher, the session's own keys,
-//! moving a window, the pointer's image, popups and their grab, a
-//! touchpad's gestures, and the session leaving the front of its seat.
+//! moving a window, the pointer's image, popups and their grab -- named
+//! by a serial between two keys' releases among them -- a
+//! touchpad's gestures, the session leaving the front of its seat, the
+//! keys a test counts, and the keys handed on before a client's round
+//! trip is answered.
 
 mod common;
 #[path = "input/constraints.rs"]
 mod constraints;
+#[path = "input/counted.rs"]
+mod counted;
 #[path = "input/gestures.rs"]
 mod gestures;
+#[path = "input/released.rs"]
+mod released;
+#[path = "input/round_trip.rs"]
+mod round_trip;
 #[path = "input/taken.rs"]
 mod taken;
 
