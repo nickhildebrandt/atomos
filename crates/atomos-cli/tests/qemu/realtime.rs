@@ -36,5 +36,5 @@ fn a_desktop_session_s_sound_server_is_granted_realtime_and_nobody_else() {
     the_sound_server_s_data_thread_runs_realtime(&seated);
     whoever_else_asks_is_refused(&seated);
     a_person_at_no_screen_is_granted_nothing(&seated);
-    nothing_failed_to_start(&plain(&seated.machine.said()));
+    nothing_failed_to_start(&plain(&seated.machine.said()), &seated.machine);
 }
