@@ -1141,9 +1141,7 @@ fn standard(interface: &'static str) -> atomos_namespace::ReverseDomainName {
 /// A program registered with BlueZ, on a thread of its own: a connection
 /// that owns no name, as PipeWire and the pairing agent own none, and
 /// answers every call it is sent until its bus ends.
-fn registered(
-    bus: &atomos_testkit::dbus_daemon::DbusDaemon,
-) -> (String, std::thread::JoinHandle<()>) {
+fn registered(bus: &atomos_testkit::bus::Bus) -> (String, std::thread::JoinHandle<()>) {
     let mut program = bus.connect();
     let name = program.unique_name().to_string();
     let serving = std::thread::spawn(move || {
@@ -1162,8 +1160,10 @@ fn registered(
 
 #[test]
 fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
-    // Least privilege, on the reader of the policy itself: the image's
-    // policy, its user named as the test's own, on Debian's system bus.
+    // Least privilege, on a reader of the policy: the image's policy, its
+    // user named as the test's own, compiled into a system bus of atomos's
+    // own broker (`atomos_testkit::bus`) by the compiler its launcher
+    // compiles an image's files with (roadmap M22.37).
     // Each call bluez 5.82 makes of a registered program passes, and BlueZ's
     // name is held; the same calls from an account outside the policy are
     // refused. And what the policy no longer grants -- another service's
@@ -1171,7 +1171,7 @@ fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
     // is refused to the daemon too.
     use atomos_config::schema::hardware::BLUETOOTH_ACCOUNT;
     use atomos_modules::drivers::BLUEZ_POLICY;
-    use atomos_testkit::dbus_daemon::{DbusDaemon, NOBODY};
+    use atomos_testkit::bus::{Bus, Configuration};
 
     const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
@@ -1183,7 +1183,10 @@ fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
     let as_account = |uid: u32| policy.replace(&named, &format!("<policy user=\"{uid}\">"));
 
     // The daemon's account.
-    let bus = DbusDaemon::system("bluez-policy", Some(&as_account(own)));
+    let bus = Bus::configured(
+        "bluez-policy",
+        Configuration::system().policy(&as_account(own)),
+    );
     let (program, serving) = registered(&bus);
     let mut daemon = bus.connect();
     assert_eq!(
@@ -1206,11 +1209,13 @@ fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
     drop(bus);
     serving.join().expect("the program served");
 
-    // An account outside the policy, one every machine has: `nobody`, or
-    // root where the test runs as `nobody` -- a policy of an account the
-    // machine does not have is one `dbus-daemon` leaves out whole.
-    let outside = if own == NOBODY { 0 } else { NOBODY };
-    let bus = DbusDaemon::system("bluez-policy", Some(&as_account(outside)));
+    // An account outside the policy: any but the test's own, which every
+    // connection of the test is.
+    let outside = own.wrapping_add(1);
+    let bus = Bus::configured(
+        "bluez-policy",
+        Configuration::system().policy(&as_account(outside)),
+    );
     let (program, serving) = registered(&bus);
     let mut outsider = bus.connect();
     let refused = outsider

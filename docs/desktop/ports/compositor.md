@@ -372,29 +372,29 @@ Every **F** has a test that pins it, in the crate named.
     starts
     nothing and says so -- as the program nested in a session does, told
     the desktop's target (`tests/program.rs`).
-  - The privileged interfaces (decision 0219) on a `dbus-daemon` of the
-    test's own, which hands over the test process's pidfd: a picture of
-    the screen equal to what it shows, without the pointer where asked, an
-    area; its flash on the screen and its end; a caller outside the units
-    denied and said; with a person's manager of the test's own, a unit
-    transient, read from the home or changed by a drop-in there denied, no
-    manager denied, a forged answer to the manager's question passed over
-    (the bus shown to pass such answers on), a caller that left its unit
-    while the manager was asked refused, and a judgment past its bound
-    (half a caller's 25 s) refused, naming the answer it waited for, its
-    late answer with it; a manager stalled 1.5 s and answers read late by
-    a loaded turn still judging by what they say, an installed unit's
-    caller served and a shadowed one's refused; an area off the screen and a capture
-    too soon refused; one call judged per sender and at most 16 at once;
-    the standard errors and introspection; the name held once; a bus that
-    ends ending the interfaces in the session's loop, and nothing of them
-    left in it, started on their own thread or not; their end letting go
-    of the name at once, a copy of their socket held or not. The program: no
-    session bus said, an unreachable one said, and its name held and
-    answering. In QEMU, on KMS, the test laptop's image with its desktop session: the serving
-    line, a call from a login refused, the portal's name from the home
-    refused, and the portal's installed unit given its picture, its flash
-    caught on the screen.
+  - The privileged interfaces (decision 0219) on a bus of the test's own
+    (`atomos_testkit::bus`, atomos's broker), which hands over the test
+    process's pidfd: a picture of the screen equal to what it shows, without
+    the pointer where asked, an area; its flash on the screen and its end; a
+    caller outside the units denied and said; with a person's manager of the
+    test's own, a unit transient, read from the home or changed by a drop-in
+    there denied, no manager denied, a forged answer to the manager's
+    question passed over (the bus shown to pass such answers on), a caller
+    that left its unit while the manager was asked refused, and a judgment
+    past its bound (half a caller's 25 s) refused, naming the answer it
+    waited for, its late answer with it; a manager stalled 1.5 s and answers
+    read late by a loaded turn still judging by what they say, an installed
+    unit's caller served and a shadowed one's refused; an area off the
+    screen and a capture too soon refused; one call judged per sender and at
+    most 16 at once; the standard errors and introspection; the name held
+    once; a bus that ends ending the interfaces in the session's loop, and
+    nothing of them left in it, started on their own thread or not; their
+    end letting go of the name at once, a copy of their socket held or not.
+    The program: no session bus said, an unreachable one said, and its name
+    held and answering. In QEMU, on KMS, the test laptop's image with its
+    desktop session: the serving line, a call from a login refused, the
+    portal's name from the home refused, and the portal's installed unit
+    given its picture, its flash caught on the screen.
   - A GTK 4 window, shown by a client process, read back.
   - The mode arithmetic of KMS (`timing`): refresh rate and the vertical
     blank's length, as Mutter reckons them.
