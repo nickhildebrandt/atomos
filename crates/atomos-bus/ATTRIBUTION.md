@@ -8,8 +8,8 @@
 This crate, the core of atomos's own D-Bus broker (decision 0228), takes
 the place of `dbus-daemon` on every bus. Its standard is the D-Bus
 Specification 0.43; where the specification leaves room, it follows the
-two implementations it learned from, **dbus-broker** 37 (repository
-<https://github.com/bus1/dbus-broker>) and **dbus-daemon** 1.16 (repository
+two implementations it learned from, **dbus-broker** (repository
+<https://github.com/bus1/dbus-broker>) and **dbus-daemon** (repository
 <https://gitlab.freedesktop.org/dbus/dbus>), where they agree, and each
 module's documentation says where it chose between them or departs from
 both, and why.

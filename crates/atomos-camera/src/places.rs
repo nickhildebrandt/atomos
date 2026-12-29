@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/utils.rs`; ported to Rust, a directory that cannot be made failing
+//! the capture, a file never written over.
+//!
 //! Where the Camera keeps what it takes: pictures in `Camera` under the
 //! person's pictures directory, videos in `Camera` under their videos
 //! directory (upstream's `pictures_dir` and `videos_dir`, `src/utils.rs`).

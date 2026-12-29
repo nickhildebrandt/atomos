@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The stopwatches (new in the port: GNOME Clocks 51.0's `Stopwatch.Face`,
+//! Follows `gnome-clocks`: `src/stopwatch-face.vala`; ported to Rust, the face a list of
+//! several stopwatches kept across a restart.
+//!
+//! The stopwatches (new in the port: GNOME Clocks' `Stopwatch.Face`,
 //! `src/stopwatch-face.vala`, had one stopwatch; the owner asked for
 //! several, 2026-12-20): their list, in the order they were added, one
 //! stopwatch at first, each row with its time, Lap and Start or Pause; a

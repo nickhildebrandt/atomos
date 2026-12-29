@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `aperture/src/viewfinder.rs`, `aperture/src/code_detector.rs`; ported to
+//! Rust, an explicit pipeline of the base and good plugins in place of `camerabin`.
+//!
 //! The camera's pipeline: the viewfinder, the pictures and the videos.
 //!
 //! Upstream built it on `camerabin` (aperture's `viewfinder.rs`), the

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A picture a program must not trust, opened through the decode helper
 //! (roadmap M22.112, the image editor research's row E1; decision 0247).
 //!

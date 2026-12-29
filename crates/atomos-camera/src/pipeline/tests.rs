@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The tests of the camera's pipeline: its recordings' spans, the ways
 //! its frames take to the viewfinder, the pictures, the videos and the
 //! codes read, and its failures, each against GStreamer's own elements.

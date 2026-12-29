@@ -1,5 +1,5 @@
 # The name of a copy: nautilus_filename_for_copy and
-# nautilus_filename_for_conflict of GNOME Files 52 (src/nautilus-filename-
+# nautilus_filename_for_conflict of GNOME Files (src/nautilus-filename-
 # utilities.c), each with an increment of one and no length bound, which
 # conflict::for_copy and conflict::for_conflict port. A row: the function
 # (copy, copy-folder for a folder's name, conflict), a tab, the name, a tab,

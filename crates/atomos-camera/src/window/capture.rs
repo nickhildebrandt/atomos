@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/window.rs`, `src/widgets/camera.rs`,
+//! `src/widgets/shutter_button.rs`, `src/widgets/camera_controls.rs`,
+//! `src/widgets/flash_bin.rs`; ported to Rust, the countdown the model's and the flash faded by
+//! the kit.
+//!
 //! Pictures and videos: the shutter, the countdown before it, the files a
 //! capture writes, the shutter's sound and the gallery the last capture
 //! opens in (upstream's `src/widgets/window.rs`, `camera.rs` and

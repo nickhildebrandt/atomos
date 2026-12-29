@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`, `src/open-file.c`; ported to Rust,
+//! each operation run through the session, its end said in a toast, a member
+//! opened held to a regular file first.
+//!
 //! What the window's actions do to the archive: each asks what it needs --
 //! a dialog, a file chooser, a question -- runs the engine through the
-//! session, and says its end or its failure (File Roller 44.8's
+//! session, and says its end or its failure (File Roller's
 //! `src/fr-window.c` operations and `src/dlg-*.c`). A failure reaches the
 //! journal whole and the person as an alert with upstream's heading and the
 //! reason in words (the rulebook, R13).

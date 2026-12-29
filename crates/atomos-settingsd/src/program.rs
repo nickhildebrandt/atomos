@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The settings daemon at work (decision 0215): its connections -- the
 //! system bus to logind and systemd, the session bus it serves and
 //! notifies on, the power service's socket and the compositor's count --

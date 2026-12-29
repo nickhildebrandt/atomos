@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `glycin`: `glycin-utils/src/memory/shared.rs`; the frame written into a memory file,
+//! read and rewritten, no line translated, the file made and sealed by the program and only written
+//! into here.
+//!
 //! A frame handed to the program: its pixels written into the memory file
 //! its request brought (`memfd_create(2)`, the program's), then the
 //! picture's orientation and the frame's header sent (decision 0247).

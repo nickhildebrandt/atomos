@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/page-view.vala`, `src/book-view.vala`; ported to Rust, the page
+//! drawn by GTK's renderer from a reduced texture turned by the snapshot's transform.
+//!
 //! A page drawn (upstream's `PageView`, `src/page-view.vala`): the page's
 //! picture turned by its rotation and fitted to the height the list gives
 //! it, a border while it is selected, and its crop -- what is cut away

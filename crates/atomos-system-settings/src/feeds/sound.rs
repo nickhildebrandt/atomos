@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Sound page fed by PipeWire's `PulseAudio` server (decision 0241):
 //! its devices, cards and streams asked again at each of its events, and
 //! the page's own streams on the same connection -- each direction's

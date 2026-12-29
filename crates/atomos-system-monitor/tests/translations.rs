@@ -32,7 +32,7 @@
 //! key's.
 //!
 //! Every catalogue is a language's translations taken over from GNOME System
-//! Monitor's, its `main` branch at d464bed8, by context and identifier -- a
+//! Monitor's, by context and identifier -- a
 //! fuzzy one left behind, each header cut to the fields kept here and every
 //! translator named without an address; a message no upstream catalogue
 //! translates is translated from another GNOME catalogue that has its

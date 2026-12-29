@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/preferences-dialog.vala`; ported to Rust on libadwaita, every row
+//! bound to its key both ways, without brightness, contrast and post-processing.
+//!
 //! The preferences (upstream's `PreferencesDialog`,
 //! `src/preferences-dialog.vala`; the rulebook, R23.10): how a scan is
 //! taken -- the sides the feeder scans, the paper's size, the delay

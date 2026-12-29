@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The desktop's side of [`crate::restoration`]: each application's window
 //! claims a slot of what it is known by at its first configure, and is told
 //! the layout that slot keeps in that configure -- its size, maximised,

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The frame statistics of a session (rules R22.31): how many frames were
 //! drawn, how many changed nothing and were not, how many were shown later
 //! than the vertical blank the frame clock aimed them at, how many were

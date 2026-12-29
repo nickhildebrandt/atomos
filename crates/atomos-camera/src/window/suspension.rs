@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/window.rs`; ported to Rust, a recording kept until it is
+//! finished.
+//!
 //! The camera at rest while the window is suspended -- minimised, or
 //! hidden on the compositor's word -- as upstream stops its stream: no
 //! camera light, no power spent and no code read while nobody sees the

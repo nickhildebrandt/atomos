@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `data/org.gnome.FileRoller.gschema.xml`,
+//! `src/preferences.c`; ported to Rust, five schemas made one, the keys nothing
+//! reads left out and the window's size the compositor's.
+//!
 //! The Archive Manager's settings: the schema's identifier and keys, and the
 //! enumerations its `<enum>`s declare, mirrored as GLib enumerations so that
 //! a key's value is read by its nick
 //! (`data/de.ts13.atomos.ArchiveManager.gschema.xml`, ported from File
-//! Roller 44.8's five schemas in `data/org.gnome.FileRoller.gschema.xml`).
+//! Roller's five schemas in `data/org.gnome.FileRoller.gschema.xml`).
 //!
 //! A choice made in a dialog is written the moment the dialog is answered,
 //! the View Options' -- the list's mode, the sort, hidden files -- the

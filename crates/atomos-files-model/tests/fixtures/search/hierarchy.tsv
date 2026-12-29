@@ -1,5 +1,5 @@
 # The tree upstream's simple search engine is tested on: search_hierarchy
-# of test/test-utilities.c (GNOME Files 52), "%s" filled with "simple" as
+# of test/test-utilities.c (GNOME Files), "%s" filled with "simple" as
 # test/displayless/test-nautilus-search-engine-simple.c fills it, searched
 # for "engine_simple". A row: the path, a slash at the end for a folder, a
 # tab, whether a search finds it at depth 0 (the folder's own entries, as

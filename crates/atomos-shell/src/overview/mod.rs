@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/overviewControls.js`, `js/ui/workspacesView.js`,
+//! `js/ui/search.js`; ported to Rust and GTK 4 without the windows, which the compositor draws,
+//! each provider's section declared by its desktop entry.
+//!
 //! The activities overview's own layer: gnome-shell's `ControlsManager`
-//! (`js/ui/overviewControls.js`, main at 9f080c59) without the windows --
+//! (`js/ui/overviewControls.js`) without the windows --
 //! the search entry, the workspace strip, the search's results -- the apps,
 //! then each search provider's section (decision 0262) -- and the dash.
 //! The compositor draws the windows beneath it, in the area this window

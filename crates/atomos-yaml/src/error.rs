@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Why a text was refused, where, in the words of the file rather than of
 //! YAML's grammar or of the program reading it.
 //!

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-day-picker-row.vala`,
+//! `data/ui/alarm-day-picker-row.ui`; ported to Rust as gtk-rs's subclass.
+//!
 //! The day picker's subclass.
 
 use std::cell::{Cell, RefCell};

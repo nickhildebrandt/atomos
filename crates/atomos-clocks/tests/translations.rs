@@ -36,9 +36,10 @@
 //! catalogue translates it (decision 0108), and the template leaves it out.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Clocks' by context and identifier, a fuzzy one left behind -- 51.0's, and
-//! for the three phrases of a duration 49.0's, the last version that had
-//! them; a message no upstream catalogue translates is translated from
+//! Clocks' by context and identifier, a fuzzy one left behind -- those of
+//! the release followed, and for the three phrases of a duration 49.0's,
+//! the last version that had them; a message no upstream catalogue
+//! translates is translated from
 //! another GNOME catalogue that has its context and identifier, else by
 //! atomos, each with a translator's comment saying which (R9.5);
 //! `untranslated.tsv` holds, one row each, `context`, `identifier` and the

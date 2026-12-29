@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/application.rs`, `data/resources/ui/shortcuts.ui`; ported to Rust
+//! as one table the kit builds the accelerators and the shortcuts dialog from.
+//!
 //! The Camera's keys: one table of the kit's [`Shortcut`]s -- what each
 //! does, the keys it takes, and the section and title the shortcuts dialog
 //! shows it under (upstream's accelerators in `src/application.rs` and its

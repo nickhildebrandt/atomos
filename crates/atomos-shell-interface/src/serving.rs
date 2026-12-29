@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A provider's list served on its connection (decision 0262): `GetItems`
 //! answers the list held, and every change of it is said whole by
 //! `ItemsChanged`, to every listener -- the shell takes it only from the

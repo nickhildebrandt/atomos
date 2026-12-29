@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `module/zcommon/zfs_namecheck.c`, `module/zcommon/zfs_prop.c`,
+//! `module/zfs/dsl_userhold.c`; read and written anew, no line translated:
+//! stricter than ZFS in one place.
+//!
 //! The names ZFS is handed, each checked as OpenZFS 2.4.5 checks it before
 //! the library or the kernel sees it (`entity_namecheck()`,
 //! `zfs_component_namecheck()` of `module/zcommon/zfs_namecheck.c`,

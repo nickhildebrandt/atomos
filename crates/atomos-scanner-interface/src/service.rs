@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The client of the scan service (decision 0224), in place of upstream's
 //! SANE thread (`src/scanner.vala`): the scanners listed, one's
 //! capabilities, a key a person confirmed, and a scan.

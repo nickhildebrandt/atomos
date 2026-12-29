@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/core/keybindings.c`; read in behaviour, GNOME's defaults kept and
+//! Control+Alt+Delete bound to nothing.
+//!
 //! The keys the compositor keeps for itself, with GNOME's defaults: what
 //! Mutter's `keybindings.c` and gnome-settings-daemon bind, as
 //! `org.gnome.desktop.wm.keybindings`, `org.gnome.mutter.wayland` and the

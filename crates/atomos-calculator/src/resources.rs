@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Calculator's own icons, compiled into the program as one GResource
 //! (decision 0109): the views' symbolic icons, which the view picker and
 //! the tabs show (roadmap M12.53), in `data/resources/calculator.gresource`,

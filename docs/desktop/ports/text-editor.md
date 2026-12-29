@@ -1,4 +1,4 @@
-# Porting GNOME Text Editor 51.0
+# Porting GNOME Text Editor
 
 The porting specification of `atomos-text-editor` and
 `atomos-text-editor-model` ([the playbook](../porting.md), step 0.2): the
@@ -7,7 +7,8 @@ writes, its windows, settings, command line, tests and translations, what
 it drops, and the list of upstream's bugs and weaknesses the port fixes
 (**F**) or leaves to a product decision (**D**).
 
-It was written from the 51.0 release (tag `51.0`, commit `0eda8f02`), its
+It was written from upstream at the point the manifest follows
+(`crates/atomos-text-editor/Cargo.toml`), its
 336 issues read on 2026-12-18 (all 41 open, and the 295 closed ones
 updated since 2024-01-01) and its source, before the bulk of the port, and
 reconciled with the code on 2026-12-18: the map says what each upstream
@@ -21,7 +22,7 @@ right and this page is the record of what was planned.
 
 ## 1. Architecture map
 
-### 1.1 Upstream structure (51.0)
+### 1.1 Upstream structure
 
 - One program, `gnome-text-editor`, in C: `src/` (about 32 000 lines of C,
   interface definitions and CSS), with three sub-directories for settings
@@ -782,7 +783,9 @@ Legend: **F** = fixed without asking (a bug, no visible design change);
 **D** = a change a person would see, so upstream's behaviour is kept until
 it is decided. Numbers 1-103 are the research's
 (<https://gitlab.gnome.org/GNOME/gnome-text-editor/-/issues/N> for `#N`;
-"insp." = found by reading 51.0); 104-112 were found while porting. Each
+"insp." = found by reading upstream at the point the manifest follows,
+`crates/atomos-text-editor/Cargo.toml`); 104-112 were found while porting.
+Each
 port line says what the code does; **open** marks an F item the code does
 not fix, or fixes only in part; **differs** marks a D item where the code
 departs from upstream.

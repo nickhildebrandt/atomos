@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-window.vala`, `src/math-buttons.vala`; ported to Rust,
+//! the window's content made a tab, each tab one workspace with its view's settings.
+//!
 //! A tab of the Calculator: one workspace, its display, its converter and
 //! the panels of keys of its view (roadmap M12.53, M12.54; the window half
-//! of GNOME Calculator 51.1's `MathWindow`, `src/math-window.vala`, and
+//! of GNOME Calculator's `MathWindow`, `src/math-window.vala`, and
 //! `MathButtons`, `src/math-buttons.vala`).
 //!
 //! Each view of the tab works on the one workspace: its equation, its

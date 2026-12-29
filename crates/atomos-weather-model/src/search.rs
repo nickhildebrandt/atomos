@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/service/searchProvider.ts`, `src/misc/util.ts`; ported to Rust,
+//! its results named by what they are and matched by the desktop's one matching.
+//!
 //! The search provider's matching: GNOME Weather's `WeatherSearchProvider`
 //! (`src/service/searchProvider.ts:94-228`), its results named by what
 //! they are.

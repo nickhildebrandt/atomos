@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Giac's answer read back into the algebra's [`Expression`]: a parser of
 //! the small part of Giac's printed language its answers to the allow-list
 //! use, which refuses everything else.

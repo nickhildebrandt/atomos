@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`, `src/cutils.c`; ported to Rust without ICU, each
+//! unit a counted catalogue phrase joined by a list pattern.
+//!
 //! The time until an alarm rings, as the "Alarm set for %s from now" toast
 //! says it: `ceil_time_span` of `src/utils.vala:85-90` and
 //! `clocks_cutils_format_time_span` of `src/cutils.c:115-137`, without ICU
 //! (the porting specification, section 2.5).
 //!
-//! Upstream 51.0 rounds the span up to the whole minute (`alarm-face.vala:149`)
+//! Upstream rounds the span up to the whole minute (`alarm-face.vala:149`)
 //! and hands ICU the skeleton `unit/day-and-hour-and-minute
 //! unit-width-full-name`, which writes each unit that is not zero as a whole
 //! phrase and joins them as the locale lists units: "1 day, 2 hours, 5

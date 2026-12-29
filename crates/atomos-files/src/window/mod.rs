@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-window.c`, `src/nautilus-window-slot.c`,
+//! `src/nautilus-toolbar.c`, `src/nautilus-files-view.c`; ported to Rust, the
+//! header and the actions following the selected tab.
+//!
 //! Files's window: the places sidebar, the path bar that becomes the
 //! search, and the tabs, each a place with its grid or list of items
-//! ([`Slot`]), and what the person does to them (GNOME Files 52.alpha's
+//! ([`Slot`]), and what the person does to them (GNOME Files's
 //! `NautilusWindow`, `NautilusWindowSlot` and `NautilusFilesView`,
 //! `src/nautilus-window.c`, `src/nautilus-window-slot.c` and
 //! `src/nautilus-files-view.c`).

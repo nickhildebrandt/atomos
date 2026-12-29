@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/screenShield.js`; read in behaviour, the inhibitor let go and
+//! logind told only once the lock is on the screen.
+//!
 //! When the screen locks and unlocks, and what logind is told of it: the
 //! session's side of the lock screen, beside the protocol's (the session
 //! lock, roadmap M22.5); the session carries out its acts

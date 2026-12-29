@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Who sends a notification: the app the sender's process runs as, told by
 //! the bus and the kernel, never by the sender's word (rulebook R22.35,
 //! decisions 0216 and 0227).

@@ -1,4 +1,4 @@
-# Porting GNOME Sound Recorder (Vocalis, main at 902c7ee)
+# Porting GNOME Sound Recorder (Vocalis)
 
 The porting specification of `atomos-sound-recorder` and
 `atomos-sound-recorder-model` ([the playbook](../porting.md), step 0.2):
@@ -22,7 +22,8 @@ stop: its `main` branch was ported to TypeScript, renamed **Vocalis**
 colours, fixes of the export, of deleting and closing, and the translations
 of 2023 to 2026. No release was tagged from it.
 
-The port follows `main` at **902c7ee** (2026-09-03), the newest code and the
+The port follows `main` at the point the manifest follows
+(`crates/atomos-sound-recorder/Cargo.toml`), the newest code and the
 newest translations, and records the commit in `ATTRIBUTION.md`. 43.beta
 would mean porting `GtkFileChooserNative`, `AdwMessageDialog` and code that
 `main` has since fixed. The strike of 2026-12-16 was a judgement of Debian's
@@ -255,7 +256,8 @@ window fits a phone, which the breakpoint makes true.
 Legend: **F** = fixed without asking (a bug or a weakness, no visible design
 change), **D** = a change a person would see, left as upstream has it until
 it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
-"insp." = found by reading 902c7ee.
+"insp." = found by reading upstream at the point the manifest follows
+(`crates/atomos-sound-recorder/Cargo.toml`).
 
 ### 10.1 Recording
 
@@ -284,7 +286,8 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
    (#33). Every failure reaches the journal whole and the person as a
    toast, and the recorder returns to its idle state.
 3a. **F** No microphone, and Record still records: upstream has no device
-   monitor at all (902c7ee's `src/` lists no source), so a machine without
+   monitor at all (its `src/` at the point the manifest follows lists no
+   source), so a machine without
    one records an empty file (#33, open since 2017), and #140 ("How do I
    even record?") is the person who met it. The port's device provider
    already followed the sources (decision 0143); now a listing with no
@@ -442,7 +445,8 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
 ## 11. Interaction review
 
 The app against the rulebook's §23 and against upstream `main`'s current
-layout (902c7ee, as `research/desktop-unification-strands/hig.md` read it on
+layout (at the point the manifest follows, as
+`research/desktop-unification-strands/hig.md` read it on
 2026-12-20), steps 1 and 4 of the desktop's unification. Renewed at each GNOME
 release (R23.14).
 

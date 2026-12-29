@@ -407,7 +407,7 @@ fn opened_by_the_search() {
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the search's tab", || window.sheets().len() == 3);
-    // The oracle is upstream's, GNOME Calculator 51.1 read at its source:
+    // The oracle is upstream's, GNOME Calculator read at its source:
     // `launch_search` joins the terms by spaces (search-provider.vala:52)
     // and starts `--equation "1 + 1"` (:210), which `activate` sets as the
     // text (src/gnome-calculator.vala:140, math-equation.vala:831-833).

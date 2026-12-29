@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session locks itself: it carries out its screen lock's acts
 //! ([`crate::screen_lock`]) -- the lock on logind's `Lock`, before the
 //! machine sleeps and on Super+L, engaged by the compositor at once

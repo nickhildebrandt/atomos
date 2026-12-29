@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The globals the desktop makes on its display, each where its place in
 //! the order of the display's globals is kept: those every client sees,
 //! those made after every other, those of typing, and those of the atomos

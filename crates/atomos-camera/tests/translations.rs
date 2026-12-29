@@ -34,7 +34,7 @@
 //! key's.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Camera's (its main branch at 6a81ba8) by context and identifier, a fuzzy
+//! Camera's by context and identifier, a fuzzy
 //! one left behind; a message no upstream catalogue translates is translated
 //! from another GNOME catalogue that has its context and identifier, else by
 //! atomos, each with a translator's comment saying which (R9.5);

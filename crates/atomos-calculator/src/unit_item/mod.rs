@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A unit as the converter's unit lists hold it: the unit and its name,
 //! which the lists show and search through an expression in the template.
 
