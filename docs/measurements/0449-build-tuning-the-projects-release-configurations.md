@@ -15,13 +15,14 @@ what does `-C force-frame-pointers=yes` cost atomos's own Rust (row 30)?
 And before them: which flags does each project's release take?
 **Answer:** **No departure is taken.** expat's `-O3` gains nothing. The
 zeroed stack costs PCRE2 16 instructions a match -- 1.3 % of a grep of
-short lines' instructions -- and its processor time is **not settled**:
-the quietest run resolves a cost of 2.3 % on short matches, the loaded
-runs disagree, so the hardening stays until a run on an idle machine
-decides -- the rerun on the test laptop that the brief 05-benchcommand
-carries (the coordinator's ruling of 2026-12-27) -- and upstream's own
-attribute on one variable would take the cost
-away without a departure (a question for the coordinator, below). Frame
+short lines' instructions -- and its processor time, which the loaded build
+VMs did not settle, the rerun on the idle test laptop settled (amended
+2026-12-28, below): the library **without** the flag took 1.5 % more
+processor time on short matches and 5.4 % more on capturing ones, beyond
+A/As within half a per cent, the cause not established: dropping the
+hardening measured no saving, and it **stays**; upstream's own attribute on one variable would take its 16
+instructions away without a departure (a question for the coordinator,
+below). Frame
 pointers cost atomos 0.3 % of its instructions on `atomos validate`, their
 processor time unresolved, and the profile is left as it is (a question
 for the coordinator, below). On the way: an autotools project's release
@@ -122,16 +123,16 @@ the stack is not there; and its own `PCRE2_KEEP_UNINITIALIZED`
 (`src/pcre2_internal.h:111-113`), meant for exactly this, is applied to no
 variable of the release.
 
-**Not settled; the hardening stays meanwhile.** A fixed 16 instructions a
+**Not settled on the build VMs; settled on the test laptop (below).** A fixed 16 instructions a
 match is 1.3 % of the instructions of a grep over short lines, where the
 match is nearly all the work, and less wherever the matching is a part of
 it (journalctl's `--grep` reads each entry before it matches it). On
 processor time the quietest run resolves the short matches' cost above the
 rule's 1 %, the loaded runs do not agree, and the capturing case flips its
-sign: a drop of the hardening (a named security departure) waits for an
+sign: a drop of the hardening (a named security departure) waited for an
 interleaved run on an idle machine, since the rule takes processor time,
 not instructions: the rerun on the test laptop, by the bench's own
-statistic, which the brief 05-benchcommand carries. The better remedy is
+statistic (below). The better remedy is
 upstream's: its attribute on the match block would take the 16
 instructions away with no departure at all -- a request to the project,
 not a patch of ours.
@@ -176,20 +177,93 @@ the build VMs' (Debian's Clang 19.1.7 and glibc headers: the fortified
 `memset` above is Debian's `string_fortified.h`), standing in for the
 line's toolchain; the statistic is a script's (`method.md`), the same
 definitions as the bench's (`atomos-ci`'s `bench::statistics`), whose
-scenarios are `atomos build` and `atomos test` and have no kind for a
-program's command. That script is a second implementation of the one
-statistic, and goes: the brief 05-benchcommand (queued by the
-coordinator, 2026-12-27) gives the bench a scenario that times a
-program's command, so `cargo xtask bench` judges such an A/B with
-`bench::statistics` itself. It carries PCRE2's rerun on the test laptop
-and the open Rust PGO and allocator rows; no measurement after this one
-uses the script.
+scenarios were `atomos build` and `atomos test` and had no kind for a
+program's command. That script was a second implementation of the one
+statistic, and is deleted (roadmap M15.147, the coordinator's ruling of
+2026-12-27): `cargo xtask bench command` judges such an A/B by the bench's
+own statistic, as the rerun below was judged, and the open Rust PGO and
+allocator rows of M24.55 are measured by it.
+
+## The rerun on the test laptop (amended 2026-12-28)
+
+**Question:** does the common part's `-ftrivial-auto-var-init=zero` cost
+PCRE2's library more than the hardening rule's 1 % of processor time, on
+a machine idle enough to resolve one per cent?
+
+**The machine:** the test laptop, an HP EliteBook 650 G10, 13th Gen Intel
+Core i5-1345U, 12 processors, 31 GiB (33.3 GB), kernel 6.12.122, on the
+image r21 (20261228T2118Z, develop fffd258f9a4); stated by hand, as the
+bench records no power facts until roadmap M3.262: governor `powersave`
+with the energy-performance preference `balance_performance` on all 12
+processors, no platform profile, the charger in (mains online, battery
+92 %), the lid open. Its desktop was stopped by its unit
+(`atomos-desktop.service`) for the runs and started again after, no input
+on the seat; run by QA, the laptop's one writer, 2026-12-28 23:44 to
+23:51 CET. The others' load stayed at 0.0 threads busy (median; at most
+0.15), the load average 0.96 to 1.08 at the runs' starts (`runs.tsv`).
+
+**The builds:** arm a is the line's common part, the profile every recipe
+takes (with `-ftrivial-auto-var-init=zero`); arm b is the same without
+`-ftrivial-auto-var-init=zero`, nothing else changed in its flags. Both
+were built on atomos-build19 as run 2 built them (Clang 19.1.7, x86-64-v3,
+JIT off), with no run path and no host library found; both `ctest`
+suites pass (3 of 3). One `pcre2grep`, arm a's, runs against either
+library, chosen by `env LD_LIBRARY_PATH=...`: only the library ships.
+Libraries' SHA-256: a `4feceb6b...`, b `3ad71d37...`
+([method.md](0449-build-tuning-the-projects-release-configurations/method.md),
+"The rerun on the test laptop").
+
+**The input:** the 152 MB log of `gen.py`, four times over (608,545,416
+bytes), so that a run takes half a second and more.
+
+**The command:** `cargo xtask bench command` as the bench is now
+(`atomos-xtask` SHA-256 `25575692...`), 50 rounds of each command in turn
+after one unmeasured run of each, the least change 1 % (the hardening
+rule), each case's A/A first: A and B the same library.
+
+| Case | A/A, processor time | a | b | b/a | 99 % interval | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| short matches (`-c fail`, 2,001,496 lines counted) | x0.999 [0.995, 1.003] same | 0.624 s | 0.634 s | x1.015 | [1.010, 1.019] | b slower |
+| capturing (`-c 'key[0-9]=([0-9]+) status=(ok\|fail) took=[0-9]{3,}ms'`, 7,920,388) | x0.999 [0.997, 1.002] same | 1.437 s | 1.514 s | x1.054 | [1.052, 1.057] | b slower |
+
+Each interval attains 99.02 %; the wall times say the same within a
+thousandth. Both A/As are judged "same", so the comparison resolves well
+under the rule's 1 % on this machine.
+
+**What it means for the decision that asked for it** (the hardening rule
+of M24.55 and basebuildplan section 5.2, row 11: a hardening of the common
+part is dropped for a recipe only where it costs more than 1 % of
+processor time): b, the library without the zeroing, took 1.5 % more
+processor time on short matches and 5.4 % more on capturing ones, each
+well beyond its A/A. So the zeroing's cost is measured not above the
+rule's 1 % -- no saving is measured that the rule would weigh against the
+hardening -- and the hardening stays: the form that won, which the
+recipe keeps (`kept`). No pin and no build changes by it. Why the
+library without the zeroing is slower although it runs 0.6 to 1.3 % fewer
+instructions (above) is not established: the two builds differ in code
+layout beyond the zeroing, and run 3's capturing case on build11 leaned
+the same way (x1.034, x1.056); the verdict the rule takes is the
+processor time's, whatever its cause, and no decision waits on the cause,
+so nothing carries it. The A/Bs still owed (Rust's PGO, the allocator,
+the hot libraries' profiles) stay with M24.55.
+
+A first run of the same four comparisons (2026-12-28 16:23 to 16:30, image
+20261228T1132Z) with a build of the bench from before its review gave the
+same verdicts (x1.015 and x1.055 slower, both A/As same); its record wrote
+processor times in hundredths and could not be recomputed, and is
+replaced by this one.
+
+The runs' rows as the bench wrote them are in
+[`laptop/`](0449-build-tuning-the-projects-release-configurations/laptop/),
+a directory a case: `verdicts.tsv`, `runs.tsv` (wall and processor time in
+microseconds), `host.tsv`, `commands.tsv` and `input.tsv`.
 
 ## Raw data
 
 In [`0449-build-tuning-the-projects-release-configurations/`](0449-build-tuning-the-projects-release-configurations/):
 every timed run's rows (`run1-build3.tsv`, `run2-build3.tsv`,
-`run3-build11.tsv`, `rust-frame-pointers.tsv`), the instruction counts
+`run3-build11.tsv`, `rust-frame-pointers.tsv`, and the test laptop's
+rerun in `laptop/`), the instruction counts
 (`instructions.txt`), the builds' hashes and the programs' sizes
 (`builds.txt`), PCRE2's per function (`pcre2-zeroing-by-function.txt`),
 and every script as it ran ([`method.md`](0449-build-tuning-the-projects-release-configurations/method.md)).
