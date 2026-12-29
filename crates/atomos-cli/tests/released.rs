@@ -910,18 +910,12 @@ fn the_acceptance_tests_run_atomos_alone_and_never_the_one_beside_the_debug_prog
     // left beside it. The one other place reads its bytes, to install it
     // where a release puts it, with every program beside it.
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    let mut files = vec![tests.join("qemu.rs")];
-    let mut directories = vec![tests.join("acceptance"), tests.join("qemu")];
-    while let Some(directory) = directories.pop() {
-        for entry in std::fs::read_dir(directory).expect("a directory") {
-            let path = entry.expect("an entry").path();
-            if path.is_dir() {
-                directories.push(path);
-            } else {
-                files.push(path);
-            }
-        }
-    }
+    let mut files: Vec<std::path::PathBuf> = ["acceptance", "qemu"]
+        .iter()
+        .flat_map(|directory| std::fs::read_dir(tests.join(directory)).expect("a directory"))
+        .map(|entry| entry.expect("an entry").path())
+        .chain([tests.join("qemu.rs")])
+        .collect();
     files.sort();
     let named: Vec<String> = files
         .iter()
