@@ -18,23 +18,27 @@
 //!
 //! [`RULE`]: in the code of every crate outside its tests, an `impl` of
 //! `wayland_server`'s `Dispatch` or `GlobalDispatch` -- named by its path
-//! from `wayland_server`, or by a name the file imports from it, renamed or
-//! not -- is a handler's: its third parameter, the state it serves, is one
-//! of the `impl`'s own type parameters (`impl<D> Dispatch<WlShmPool,
-//! PoolData, D> for ShmState`). One that names the state -- two
-//! parameters, the third the state itself, or a state named -- is a
-//! finding. `wayland_client`'s traits of the same names, a client's, are
-//! no concern of it. The delegation's own `impl`s are written in its
-//! macros' tokens, which are no item the rule reads.
+//! from `wayland_server`, or by any path the file's imports resolve to it
+//! where it is written ([`crate::imports`]): a name a `use` in scope
+//! imports it as, renamed or not, `wayland_server` imported under another
+//! name, or a glob of `wayland_server`'s root -- is a handler's: its third
+//! parameter, the state it serves, is one of the `impl`'s own type
+//! parameters (`impl<D> Dispatch<WlShmPool, PoolData, D> for ShmState`).
+//! One that names the state -- two parameters, the third the state itself,
+//! or a state named -- is a finding. `wayland_client`'s traits of the same
+//! names, a client's, are no concern of it. The delegation's own `impl`s
+//! are written in its macros' tokens, which are no item the rule reads.
 //!
 //! A file the rule cannot read is a finding (fail closed). What it cannot
 //! see, said: a trait reached through an alias or a re-export of another
 //! crate, which review holds.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use syn::visit::{self, Visit};
 
+use crate::imports::Imports;
 use crate::syntax::{self, is_production, is_test};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
@@ -59,80 +63,29 @@ const INSTEAD: &str = "hands its interface to its handlers without the account; 
 /// A place in a file, and what is wrong there.
 type Place = (usize, usize, String);
 
-/// The names a file gives the traits by importing them from
-/// `wayland_server`: each as it is used, renamed or not.
-#[derive(Default)]
-struct Imported {
-    names: BTreeSet<String>,
-}
-
-impl Imported {
-    /// Every name `tree`, below the path `within`, imports of the traits.
-    fn tree(&mut self, tree: &syn::UseTree, within: &[String]) {
-        match tree {
-            syn::UseTree::Path(path) => {
-                let mut within = within.to_vec();
-                within.push(path.ident.to_string());
-                self.tree(&path.tree, &within);
-            }
-            syn::UseTree::Name(name) => {
-                let trait_name = name.ident.to_string();
-                if Self::is_server(within) && TRAITS.contains(&trait_name.as_str()) {
-                    self.names.insert(trait_name);
-                }
-            }
-            syn::UseTree::Rename(rename) => {
-                if Self::is_server(within) && TRAITS.contains(&rename.ident.to_string().as_str()) {
-                    self.names.insert(rename.rename.to_string());
-                }
-            }
-            syn::UseTree::Glob(_) => {
-                if Self::is_server(within) {
-                    self.names
-                        .extend(TRAITS.iter().map(|name| (*name).to_owned()));
-                }
-            }
-            syn::UseTree::Group(group) => {
-                for tree in &group.items {
-                    self.tree(tree, within);
-                }
-            }
-        }
-    }
-
-    /// Whether `within` is `wayland_server`'s root.
-    fn is_server(within: &[String]) -> bool {
-        matches!(within, [only] if only == SERVER)
-    }
-}
-
-impl<'ast> Visit<'ast> for Imported {
-    fn visit_item_use(&mut self, used: &'ast syn::ItemUse) {
-        self.tree(&used.tree, &[]);
-    }
-}
-
 /// The reader of a Rust file: every `impl` of the traits outside the tests
 /// that names the state.
 struct Reader {
-    imported: BTreeSet<String>,
+    /// The file's imports.
+    imports: Rc<Imports>,
     places: Vec<Place>,
 }
 
 impl Reader {
-    /// Whether `path` names one of the traits: by its path from
-    /// `wayland_server`, or as the file imported it.
+    /// Whether `path` names one of the traits, as the file's imports
+    /// resolve it where it is written: by its path from `wayland_server`,
+    /// by a name a `use` in scope imports it as, renamed or not, through
+    /// `wayland_server` imported under another name, or by a glob of
+    /// `wayland_server`'s root.
     fn names_a_trait(&self, path: &syn::Path) -> bool {
-        let segments: Vec<String> = path
-            .segments
+        self.imports
+            .resolve(path)
+            .readings()
             .iter()
-            .map(|segment| segment.ident.to_string())
-            .collect();
-        match segments.as_slice() {
-            [only] => self.imported.contains(only),
-            [server, name] => server == SERVER && TRAITS.contains(&name.as_str()),
-            _ => false,
-        }
+            .any(|reading| match reading.as_slice() {
+                [server, name] => server == SERVER && TRAITS.contains(&name.as_str()),
+                _ => false,
+            })
     }
 }
 
@@ -213,10 +166,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
         match syntax::read(path, bytes, ID) {
             Err(unread) => findings.push(unread),
             Ok(file) => {
-                let mut imported = Imported::default();
-                imported.visit_file(&file);
                 let mut reader = Reader {
-                    imported: imported.names,
+                    imports: Imports::at(tree, path, &file),
                     places: Vec::new(),
                 };
                 reader.visit_file(&file);
@@ -307,6 +258,16 @@ pub(crate) const RULE: Rule = Rule {
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "mod inner { impl wayland_server::Dispatch<A, B> for S {} }",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "the state's own Dispatch, through wayland_server imported under another name \
+                   in an inner module",
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "mod inner {\n    use wayland_server as server;\n    \
+                 impl server::Dispatch<WlRegion, ()> for State {}\n}",
             )],
             links: &[],
         },
