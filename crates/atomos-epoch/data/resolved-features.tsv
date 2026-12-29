@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b4ee35d729541f1e
+inputs	5bd2bcea78f049fd
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -98,6 +98,7 @@ workspace	atomos-dns 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
+workspace	atomos-drawing-tablets 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
 workspace	atomos-dyndns-interface 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
@@ -215,6 +216,7 @@ workspace	atomos-peer 0.1.0	-
 workspace	atomos-permissions 0.1.0	-
 workspace	atomos-pgwire 0.1.0	-
 workspace	atomos-picture 0.1.0	-
+workspace	atomos-picture-lab 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
 workspace	atomos-places 0.1.0	-
@@ -735,6 +737,7 @@ workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
+workspace-tests	atomos-drawing-tablets 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
 workspace-tests	atomos-dyndns-interface 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
@@ -852,6 +855,7 @@ workspace-tests	atomos-peer 0.1.0	-
 workspace-tests	atomos-permissions 0.1.0	-
 workspace-tests	atomos-pgwire 0.1.0	-
 workspace-tests	atomos-picture 0.1.0	-
+workspace-tests	atomos-picture-lab 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
@@ -1438,6 +1442,7 @@ release	atomos-pdf-lab 0.1.0	-
 release	atomos-pdf-syntax 0.1.0	-
 release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
+release	atomos-picture-lab 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
 release	atomos-places 0.1.0	-
 release	atomos-png 0.1.0	-
@@ -2147,6 +2152,7 @@ atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
+atomos-manual-build	atomos-picture-lab 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
@@ -2179,6 +2185,7 @@ atomos-manual-build	atomos-serving 0.1.0	-
 atomos-manual-build	atomos-setting-lines 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
+atomos-manual-build	atomos-statistics 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-sysroot 0.1.0	-
