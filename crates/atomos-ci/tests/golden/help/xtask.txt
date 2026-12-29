@@ -1135,7 +1135,9 @@ Checks the index after a block's commit was picked onto the stack named by
 repository's rules over the result and the stack before it, and the compile.
 With --base, the commit named is a pin, and every message its base translated
 is held translated at the pin, where its template holds it: the fold's last
-step before a train's generated files are made anew.
+step before a train's generated files are made anew; and each commit of the pin
+--laid-from names is judged as its twin's pick, every sentence of its tables'
+cells standing whole in the base's, ours's or theirs' table.
 
       --onto=COMMIT           the commit laid onto, as Git names it
       --base=COMMIT           the commit meant as the base: the bench's, the
@@ -1144,6 +1146,10 @@ step before a train's generated files are made anew.
                               release names; validate fold's, the base a pin's
                               translations are held to; __machine-tests's, the
                               base the change is read since
+      --laid-from=COMMIT=TWIN
+                              a commit of the pin and the commit it was picked
+                              as, judged as that commit's pick; named again,
+                              each
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -1163,6 +1169,9 @@ Examples:
       checked
   $ cargo xtask validate fold --base develop refs/qa/d
       every translation of develop's still translated at the pin refs/qa/d
+  $ cargo xtask validate fold --base develop refs/qa/d --laid-from refs/qa/d~1=block
+      the same, and the pin's commit before its last judged as the pick of the
+      tip of the branch block
 
 ==> cargo xtask validate layout <==
 Usage: cargo xtask validate layout [OPTION]... [CHECK]...
