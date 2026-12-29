@@ -1079,9 +1079,10 @@ fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
     // atomos's sysroot, before any job that compiles against it: checked by
     // its own crate's program, and laid where it is not its pins, by the
     // program that links the facility.
-    if planned.iter().any(|stage| stage.compiles()) && !laid(root, false)? {
+    if planned.iter().any(|stage| stage.compiles()) && !laid(root, false, output)? {
         output.error(
-            "the sysroot is not laid, so the run starts no job: `cargo xtask sysroot lay` said why",
+            "the sysroot is not laid, so the run starts no job: its check or its laying said why, \
+             above",
         );
         return Ok(false);
     }
@@ -2300,16 +2301,24 @@ pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
 /// Whether the sysroot of the workspace at `root` is its pins, where the
 /// workspace has one: as [`crate::sysroot::checking`] finds it, or else --
 /// unless `check`, which only looks -- once [`crate::sysroot::laying`] laid
-/// it.
+/// it, said as [`crate::sysroot::laid`] says it.
 ///
 /// # Errors
 ///
-/// [`Error::Program`]: cargo could not be started.
-fn laid(root: &Path, check: bool) -> Result<bool, Error> {
-    if !crate::sysroot::declared(root) || crate::sysroot::checking(root).run_in_place()?.success() {
+/// [`Error::Program`]: cargo could not be started, or the check did not
+/// answer in time.
+fn laid(root: &Path, check: bool, output: &Output) -> Result<bool, Error> {
+    if !crate::sysroot::declared(root) {
         return Ok(true);
     }
-    Ok(!check && crate::sysroot::laying(root).run_in_place()?.success())
+    Ok(crate::sysroot::laid(
+        (
+            &crate::sysroot::checking(root),
+            &crate::sysroot::laying(root),
+        ),
+        check,
+        output,
+    )?)
 }
 
 /// Whether `cargo xtask setup` set up all it was asked: each of `done` --
@@ -2357,7 +2366,7 @@ fn setup(arguments: &[String], output: &Output) -> ExitCode {
             // Then the sysroot, where a stage set up for compiles.
             let compiles = stages.iter().any(|stage| stage.compiles());
             whole([drivers, set_up, undeclared.is_empty()], compiles, || {
-                laid(&root, check)
+                laid(&root, check, output)
             })
         });
     match result {
