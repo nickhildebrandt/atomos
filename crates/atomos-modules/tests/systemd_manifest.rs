@@ -46,7 +46,7 @@ fn programs() -> Vec<ProgramManifest> {
             start: vec!["/usr/lib/atomos/thing".to_owned()],
             kind: Kind::Exec,
             network: Network::Internet,
-            netlink: true,
+            families: vec![atomos_program_manifest::AddressFamily::Netlink],
             credentials: vec![("secret".to_owned(), "/run/keyring/give".to_owned())],
             ..ProgramManifest::new("thing", "A thing that reaches out")
         },
@@ -482,7 +482,7 @@ fn taken(mut program: ProgramManifest) -> ProgramManifest {
         if !local {
             program.network = Network::None;
         }
-        program.netlink = false;
+        program.families.clear();
         program.kind = Kind::Oneshot;
     }
     if !matches!(program.user, User::Root(_)) || program.refused_calls.contains(&SystemCalls::Mount)
@@ -553,7 +553,10 @@ fn installable() -> impl Strategy<Value = ProgramManifest> {
                 let mut program = ProgramManifest {
                     start: vec!["/usr/lib/atomos/thing".to_owned()],
                     network,
-                    netlink,
+                    families: netlink
+                        .then_some(atomos_program_manifest::AddressFamily::Netlink)
+                        .into_iter()
+                        .collect(),
                     capabilities,
                     clock,
                     devices,
@@ -607,7 +610,7 @@ fn narrowed(mut program: ProgramManifest, which: u8, pick: usize) -> ProgramMani
                 .collect();
             program.network = narrower[pick % narrower.len()];
         }
-        4 => program.netlink = false,
+        4 => program.families.clear(),
         5 => program.helpers = Helpers::None,
         6 => program.private_devices = true,
         7 => program.exception = None,

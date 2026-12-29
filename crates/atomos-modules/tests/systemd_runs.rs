@@ -209,7 +209,10 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
             user: User::Root(case),
             kind,
             restart: Restart::Never,
-            netlink: case == Root::Power,
+            families: (case == Root::Power)
+                .then_some(atomos_program_manifest::AddressFamily::Netlink)
+                .into_iter()
+                .collect(),
             ..plain().reaching(network)
         });
         let unit = unit_of(&service);
@@ -292,7 +295,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         ),
         (
             ProgramManifest {
-                netlink: true,
+                families: vec![atomos_program_manifest::AddressFamily::Netlink],
                 ..root(Root::Vault, Kind::Simple, Network::Unix)
             },
             "may open sockets (AF_UNIX AF_NETLINK)",
@@ -300,7 +303,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         // The power service hears the kernel, and reaches no network.
         (
             ProgramManifest {
-                netlink: true,
+                families: vec![atomos_program_manifest::AddressFamily::Netlink],
                 ..root(Root::Power, Kind::Notify, Network::Internet)
             },
             "may open sockets (AF_UNIX AF_INET AF_INET6 AF_NETLINK)",
@@ -328,7 +331,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         root(Root::PasswordAgent, Kind::Notify, Network::Unix),
         // Its own namespace, and running on: its program ends at SIGTERM.
         ProgramManifest {
-            netlink: true,
+            families: vec![atomos_program_manifest::AddressFamily::Netlink],
             ..root(Root::Power, Kind::Notify, Network::Unix)
         },
     ] {

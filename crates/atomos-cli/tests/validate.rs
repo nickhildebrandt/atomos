@@ -930,6 +930,10 @@ fn directory(name: &str) -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
+/// The passphrase of the administrator's key the fixtures are validated
+/// with ([`an_administrator`]).
+const PASSPHRASE_OF_THE_FIXTURES: &str = "a passphrase for a test of the fixtures";
+
 /// An administrator admitted to a project, as `atomos admin init` writes
 /// one into the project's file, with a key of its own made in `at`: the
 /// lines from `administrators:` on, to put into another project's file.
@@ -942,7 +946,7 @@ fn an_administrator(at: &std::path::Path) -> String {
     common::administrator::admitted_at(
         &at.join("administrator/id_atomos"),
         project.as_os_str(),
-        "a passphrase for a test of the fixtures",
+        PASSPHRASE_OF_THE_FIXTURES,
     );
     let file = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("the project");
     let (_, administrators) = file
@@ -1187,31 +1191,14 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
         }
     }
     for (index, form) in FORMS.iter().enumerate() {
-        let project = copied(
-            &std::path::Path::new("data/machines").join(form.fixture),
+        let project = formed(
+            form,
             &temporary.path().join(format!("form-{index}")),
-            Some(administrator.as_str()),
-        );
-        if let Some((machine, change)) = form.machine {
-            let file = project.join(machine);
-            let text = std::fs::read_to_string(&file).expect("the machine");
-            std::fs::write(&file, change(&text)).expect("the machine, changed");
-        }
-        if let Some(change) = form.project {
-            let file = project.join("atomos.project.yaml");
-            let text = std::fs::read_to_string(&file).expect("the project");
-            std::fs::write(&file, change(&text)).expect("the project, changed");
-        }
-        match form.machine {
-            Some((machine, _)) => {
-                common::administrator::acknowledging(&project, machine, form.acknowledges);
-            }
-            None => assert!(
-                form.acknowledges.is_empty(),
-                "{}: what it acknowledges is of no machine's file",
-                form.name
+            (
+                &administrator,
+                &temporary.path().join("administrator/id_atomos"),
             ),
-        }
+        );
         if let Err(why) = validates(&project, machines_of(&project).len()) {
             refused.push(format!("{}:\n{why}", form.name));
         }
@@ -1239,6 +1226,57 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
         refused.push(format!("the prober:\n{why}"));
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// `form`'s fixture copied to `to` with the administrator `administrator`
+/// admitted, whose key is at `key`, and changed as its test changes it
+/// before it builds it: its machine's file and its project changed, what
+/// its test gives it given -- the administrator admitted by `atomos admin
+/// init` then, which makes the vault, and its secrets stored there -- and
+/// what it raises acknowledged.
+fn formed(
+    form: &common::fixtures::Form,
+    to: &std::path::Path,
+    (administrator, key): (&str, &std::path::Path),
+) -> std::path::PathBuf {
+    let project = copied(
+        &std::path::Path::new("data/machines").join(form.fixture),
+        to,
+        form.given.is_none().then_some(administrator),
+    );
+    if let Some((machine, change)) = form.machine {
+        let file = project.join(machine);
+        let text = std::fs::read_to_string(&file).expect("the machine");
+        std::fs::write(&file, change(&text)).expect("the machine, changed");
+    }
+    if let Some(change) = form.project {
+        let file = project.join("atomos.project.yaml");
+        let text = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, change(&text)).expect("the project, changed");
+    }
+    if let Some(given) = form.given {
+        // Admitted as its test admits it, by `atomos admin init`, which
+        // makes the vault its secrets are stored in.
+        common::administrator::admitted_at(key, project.as_os_str(), PASSPHRASE_OF_THE_FIXTURES);
+        given(&project, &|entry, secret| {
+            common::administrator::atomos_stored_as(
+                key,
+                (project.as_os_str(), entry),
+                (PASSPHRASE_OF_THE_FIXTURES, secret),
+            );
+        });
+    }
+    match form.machine {
+        Some((machine, _)) => {
+            common::administrator::acknowledging(&project, machine, form.acknowledges);
+        }
+        None => assert!(
+            form.acknowledges.is_empty(),
+            "{}: what it acknowledges is of no machine's file",
+            form.name
+        ),
+    }
+    project
 }
 
 /// One change to the office: the file, its line as it is and the line

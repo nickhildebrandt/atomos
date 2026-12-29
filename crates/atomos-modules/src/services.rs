@@ -34,7 +34,22 @@
 //!   What reaches it is the firewall's, from [`atomos_config::openings`].
 //! - **No capability, but the one that binds a port below 1024**, where it
 //!   answers on one -- ambient as well, as a program that is not root has no
-//!   other way to hold it.
+//!   other way to hold it -- and those its project grants it, each by the
+//!   kernel's name and each a held finding acknowledged with its reason (the
+//!   owner's F2): capabilities, address families beside its network's, the
+//!   tunnel's device, and root last, which is full root and said so
+//!   ([`Root::Granted`]), with no account of its own.
+//! - **Native code from the image alone** (D-30): `ExecPaths=/usr -/opt`
+//!   and `NoExecPaths=/`, so that no binary or shared object it fetched,
+//!   unpacked or was handed is executed or mapped to execute; what an
+//!   interpreter of the image reads as data is outside it.
+//! - **Its credentials, given by the keyring** as it starts (Q-128,
+//!   decision 0033): `LoadCredential=` from the keyring's socket, after the
+//!   keyring, and the services' part of the keyring's table naming the
+//!   vault's entry for each -- never in the image or its environment.
+//! - **What its program makes outside its state directory** (D-26): a link
+//!   in the image at the path the program insists on, to the same path below
+//!   its state directory, whose directory systemd makes its own.
 //! - **A runtime and a state directory named after it**, `/run/<name>` and
 //!   `/var/lib/<name>`, the only places it writes: the second a dataset of
 //!   the state pool named by the service, which the storage module mounts
@@ -56,7 +71,10 @@
 //! (§12a).
 
 use atomos_config::schema::devices::{self, Device as Word};
-use atomos_config::schema::services::Service as Declared;
+use atomos_config::schema::services::{
+    GrantedCapability, GrantedFamily, KeptAt, Service as Declared,
+};
+use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -65,7 +83,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Alone, Capability, Directories, Kind, Network, ProgramManifest, Restart, User,
+    AddressFamily, Alone, Capability, Directories, Executes, Kind, Network, ProgramManifest,
+    Restart, Root, Stopped, User,
 };
 
 use crate::account::{self, Account};
@@ -140,6 +159,7 @@ impl Legacy for Services {
             })
             .collect();
         steps.extend(own_groups(config));
+        steps.extend(credentials(config));
         steps.extend(config.services.iter().map(step));
         Ok(steps)
     }
@@ -147,6 +167,18 @@ impl Legacy for Services {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if let Some(package) = step.inputs.get(INSTALLS) {
             return install(build, package);
+        }
+        if let Some(table) = step.inputs.get(TABLE) {
+            // Root's alone, as every part of the table is: the names are
+            // nobody else's business.
+            return build
+                .image
+                .write(
+                    &atomos_config::schema::services::credential_table(),
+                    table.as_bytes(),
+                    0o600,
+                )
+                .map_err(|error| Error::tree(ID, "its part of the keyring's table", error));
         }
         if let Some(granted) = step.inputs.get(GRANTED) {
             return give_the_devices_groups(build, &words(granted)?);
@@ -178,10 +210,33 @@ impl Legacy for Services {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
+        let credentials: Vec<String> = input(CREDENTIALS)?
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let kept = kept(input(KEPT)?)?;
+        let capabilities = capabilities(input(CAPABILITIES)?)?;
+        let families = families(input(FAMILIES)?)?;
+        let root = input(ROOT)? == "yes";
         nothing_of_a_package_s_is_its_own(build.image, name)?;
+        nothing_it_keeps_is_the_image_s(build.image, name, &kept)?;
         its_devices_groups_are_the_image_s(build.image, name, &devices)?;
-        // Its own account, which owns what it keeps (§12b).
-        account::install(build.image, &Account::declared_service(name))?;
+        // Its own account, which owns what it keeps (§12b) -- but where its
+        // project granted it root, which owns it then.
+        if !root {
+            account::install(build.image, &Account::declared_service(name))?;
+        }
+        // The links to what it keeps of what its program makes outside its
+        // state directory: each where the program insists on it, laid by
+        // the image, the place it leads to the state directory's.
+        for kept in &kept {
+            build
+                .image
+                .link(&kept.path(), &kept.kept_in(name))
+                .map_err(|error| {
+                    Error::tree(ID, format!("the link to what {name} keeps"), error)
+                })?;
+        }
         systemd::install(
             build.image,
             ID,
@@ -190,9 +245,116 @@ impl Legacy for Services {
                 command,
                 privileged,
                 reads,
-                Granted { devices, requires },
+                Granted {
+                    devices,
+                    requires,
+                    credentials,
+                    kept,
+                    capabilities,
+                    families,
+                    root,
+                },
             ),
         )
+    }
+}
+
+/// What a step that writes a service's unit is told of the credentials it
+/// is handed: their names, a space apart.
+const CREDENTIALS: &str = "credentials";
+
+/// What it is told of what its program makes outside its state directory:
+/// a line each, its kind and its path a tab apart.
+const KEPT: &str = "kept";
+
+/// What it is told of its capabilities beyond the baseline: the kernel's
+/// names, a space apart.
+const CAPABILITIES: &str = "capabilities";
+
+/// What it is told of its address families beside its network's: the
+/// kernel's names, a space apart.
+const FAMILIES: &str = "families";
+
+/// Whether it runs as root: `yes` or `no`.
+const ROOT: &str = "root";
+
+/// What a step that writes the keyring's table of the services' credentials
+/// is told: the table's lines.
+const TABLE: &str = "table";
+
+/// A step's input that the planner does not produce.
+fn unplanned(problem: &str) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem: format!("a step that {problem}, which the planner does not produce"),
+    }
+}
+
+/// The paths a step says the program makes outside its state directory,
+/// each with its kind.
+fn kept(said: &str) -> Result<Vec<Kept>, Error> {
+    said.lines()
+        .map(|line| match line.split_once('\t') {
+            Some(("file", path)) => Ok(Kept::File(path.to_owned())),
+            Some(("directory", path)) => Ok(Kept::Directory(path.to_owned())),
+            _ => Err(unplanned(&format!("keeps {line:?}"))),
+        })
+        .collect()
+}
+
+/// The capabilities a step grants, by the kernel's names.
+fn capabilities(said: &str) -> Result<Vec<Capability>, Error> {
+    said.split_whitespace()
+        .map(|word| {
+            GrantedCapability::ALL
+                .into_iter()
+                .find(|known| known.word() == word)
+                .map(GrantedCapability::granted)
+                .ok_or_else(|| unplanned(&format!("grants the capability {word:?}")))
+        })
+        .collect()
+}
+
+/// The address families a step grants, by the kernel's names.
+fn families(said: &str) -> Result<Vec<AddressFamily>, Error> {
+    said.split_whitespace()
+        .map(|word| {
+            GrantedFamily::ALL
+                .into_iter()
+                .find(|known| known.word() == word)
+                .map(GrantedFamily::granted)
+                .ok_or_else(|| unplanned(&format!("grants the family {word:?}")))
+        })
+        .collect()
+}
+
+/// A path the program makes outside its state directory, as the step that
+/// writes its unit reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Kept {
+    /// A file there.
+    File(String),
+    /// A directory there.
+    Directory(String),
+}
+
+impl Kept {
+    /// The schema's form of it, which says where it is kept.
+    fn at(&self) -> KeptAt<'_> {
+        match self {
+            Self::File(path) => KeptAt::File(path),
+            Self::Directory(path) => KeptAt::Directory(path),
+        }
+    }
+
+    /// The path the program insists on.
+    fn path(&self) -> String {
+        self.at().path()
+    }
+
+    /// Its place in the state directory of `name`.
+    fn kept_in(&self, name: &str) -> String {
+        self.at().kept_in(name)
     }
 }
 
@@ -215,7 +377,22 @@ fn step(service: &Declared) -> Step {
         )),
         |step, file| step.reads(Place::path(file)).writes(Place::path(file)),
     );
-    step.reads(Place::path(format!("{PACKAGED}/{unit}")))
+    let step = service.kept().fold(step, |step, kept| {
+        // The link where the program insists on its path, and what the
+        // image has there, which the link may not replace.
+        step.reads(Place::path(kept.path()))
+            .writes(Place::path(kept.path()))
+    });
+    // The directories of its name in /etc and /usr/lib, which what it
+    // keeps may lie in only where the image lays neither.
+    let [etc, _, lib] = atomos_config::schema::services::kept_from(name);
+    let step = if service.state.is_empty() {
+        step
+    } else {
+        step.reads(Place::path(etc)).reads(Place::path(lib))
+    };
+    let step = step
+        .reads(Place::path(format!("{PACKAGED}/{unit}")))
         .reads(Place::path(atomos_config::schema::services::state_of(name)))
         .writes(Place::path(format!("{DIRECTORY}/{unit}")))
         .writes(Place::path(format!(
@@ -263,7 +440,99 @@ fn step(service: &Declared) -> Step {
                 .map(|required| required.value.as_str())
                 .collect::<Vec<_>>()
                 .join(" "),
+        );
+    with_what_it_is_granted(step, service)
+}
+
+/// What its project grants a service beyond the baseline -- its
+/// capabilities, families and root -- and what it is handed and keeps, as a
+/// step's inputs.
+fn with_what_it_is_granted(step: Step, service: &Declared) -> Step {
+    step.with(
+        CREDENTIALS,
+        service
+            .credentials
+            .iter()
+            .map(|credential| credential.value.name.value.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+    .with(
+        KEPT,
+        service
+            .kept()
+            .map(|kept| match kept {
+                KeptAt::File(path) => format!("file\t{path}"),
+                KeptAt::Directory(path) => format!("directory\t{path}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .with(
+        CAPABILITIES,
+        service
+            .capabilities
+            .iter()
+            .map(|capability| capability.value.word())
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+    .with(
+        FAMILIES,
+        service
+            .families
+            .iter()
+            .map(|family| family.value.word())
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+    .with(ROOT, if service.as_root() { "yes" } else { "no" })
+}
+
+/// The step that writes the services' part of the keyring's table: for
+/// each credential a service is handed, its unit, the name and the vault's
+/// entry (Q-128, decision 0033). None where no service is handed one.
+fn credentials(config: &Config) -> Option<Step> {
+    let mut lines: Vec<String> = config
+        .services
+        .iter()
+        .flat_map(|service| {
+            let unit = service.unit();
+            service.credentials.iter().map(move |credential| {
+                format!(
+                    "give\t{unit}\t{}\t{}",
+                    credential.value.name.value,
+                    credential.value.secret.value.entry()
+                )
+            })
+        })
+        .collect();
+    let first = config
+        .services
+        .iter()
+        .find_map(|service| service.credentials.first())?;
+    lines.sort();
+    Some(
+        Step::new(
+            ID,
+            "Give the services the credentials they are handed, from the vault",
+            crate::limits::WRITES,
         )
+        // What it writes is its inputs alone: nothing of the image's is read.
+        .reads_nothing()
+        .writes(Place::path(
+            atomos_config::schema::services::credential_table(),
+        ))
+        .declared("services.credentials", Some(at(first)))
+        .with(
+            TABLE,
+            format!(
+                "# Written by atomos: each service is given the vault's entries its\n\
+                 # credentials name (services.credentials, Q-128).\n{}\n",
+                lines.join("\n")
+            ),
+        ),
+    )
 }
 
 /// The step that gives devices the groups atomos makes for them, where a
@@ -338,13 +607,25 @@ fn words(said: &str) -> Result<Vec<Word>, Error> {
 }
 
 /// What a service is granted beyond the baseline that another declaration
-/// of the project's says: its devices, and the services it requires.
+/// of the project's says: its devices, the services it requires, its
+/// credentials, what its program makes outside its state directory, and
+/// the capabilities, families and root its project grants it.
 #[derive(Debug, Default)]
 struct Granted {
     /// The words of the device vocabulary it is granted.
     devices: Vec<Word>,
     /// The services it requires, by their names.
     requires: Vec<String>,
+    /// The names of the credentials it is handed.
+    credentials: Vec<String>,
+    /// What its program makes outside its state directory.
+    kept: Vec<Kept>,
+    /// The capabilities it is granted beyond the baseline.
+    capabilities: Vec<Capability>,
+    /// The address families it opens beside its network's.
+    families: Vec<AddressFamily>,
+    /// Whether its project granted it root.
+    root: bool,
 }
 
 /// Each group a service's devices belong to is one the image has: a unit
@@ -383,7 +664,15 @@ fn unit(
     reads: Vec<String>,
     granted: Granted,
 ) -> Service {
-    let Granted { devices, requires } = granted;
+    let Granted {
+        devices,
+        requires,
+        credentials,
+        kept,
+        capabilities,
+        families,
+        root,
+    } = granted;
     // Each service it requires: started before it, and it not while one of
     // them does not run -- stopped with it, where it is stopped.
     let required: Vec<String> = requires
@@ -404,21 +693,50 @@ fn unit(
         kind: Kind::Exec,
         // An account of its own, named as the service: what it keeps
         // outlives a start, and a user of the moment would leave it to
-        // whoever is given its uid next (§12b).
-        user: User::Fixed(name.to_owned()),
+        // whoever is given its uid next (§12b). Root where its project
+        // granted it root, its acknowledged finding (the owner's F2).
+        user: if root {
+            User::Root(Root::Granted)
+        } else {
+            User::Fixed(name.to_owned())
+        },
         // Started again when it fails, never when it was stopped on purpose.
         restart: Restart::OnFailure,
+        // As root, the first process of a PID namespace of its own, which
+        // `SIGTERM` reaches only where its program handles it -- which
+        // atomos cannot know of a program it did not write: stopped by
+        // `SIGTERM`, and by `SIGKILL` five seconds after, never by
+        // systemd's minute and a half (measurement 0358). Otherwise as
+        // anything is.
+        stopped: if root {
+            Stopped::WithinSeconds
+        } else {
+            Stopped::AsAnything
+        },
         // It answers on its ports, and may ask the network: the internet's
         // address families beside local sockets. Who reaches it is the
         // firewall's to say.
         network: Network::Internet,
-        // Below 1024 a port is root's; binding one is the one thing it is
-        // granted of root's power, and only where it answers on one.
-        capabilities: if privileged {
-            vec![Capability::BindPrivilegedPort]
-        } else {
-            Vec::new()
-        },
+        // Below 1024 a port is root's; binding one is granted where it
+        // answers on one. Beside it, what its project grants it, each its
+        // acknowledged finding (the owner's F2).
+        capabilities: privileged
+            .then_some(Capability::BindPrivilegedPort)
+            .into_iter()
+            .chain(capabilities)
+            .collect(),
+        // The address families its project grants it beside its
+        // network's, each its acknowledged finding.
+        families,
+        // Code from the image alone: its program, the libraries it loads
+        // and whatever it starts (D-30).
+        executes: Executes::TheImage,
+        // Its credentials, each read from the vault by the keyring as it
+        // starts: in memory, its alone, never in its environment.
+        credentials: credentials
+            .into_iter()
+            .map(|credential| (credential, GIVE.to_owned()))
+            .collect(),
         // The devices it is granted, by the one vocabulary's words, and the
         // groups their files are of: the machine's /dev, every device but
         // these closed to it by the unit's policy -- each word's device as
@@ -439,9 +757,11 @@ fn unit(
         // systemd waits for; in memory, the state model's gap, on one
         // without (decision 0094). Its own alone to enter: the names of
         // what it keeps are no other service's business.
+        // What its program makes outside it has its directory in it,
+        // reached through the image's link.
         directories: Directories {
             runtime: vec![name.to_owned()],
-            state: vec![name.to_owned()],
+            state: kept_directories(name, &kept),
             operator_service: true,
             alone: Alone {
                 state: true,
@@ -465,10 +785,24 @@ fn unit(
         .collect();
     service.requires.clone_from(&required);
     service.after = required;
+    if !service.program.credentials.is_empty() {
+        // The keyring gives its credentials, and answers once it is up.
+        service.after.push(KEYRING_UNIT.to_owned());
+    }
     service.at_boot(
         Stage::MultiUser,
         "a service the configuration declares runs from the start, as it declares",
     )
+}
+
+/// The state directories of the service `name`: its own, and below it,
+/// each once, the directory each path its program makes outside it lies in
+/// there -- systemd makes them its own as it starts it.
+fn kept_directories(name: &str, kept: &[Kept]) -> Vec<String> {
+    let mut below: Vec<String> = kept.iter().map(|kept| kept.at().directory(name)).collect();
+    below.sort();
+    below.dedup();
+    std::iter::once(name.to_owned()).chain(below).collect()
 }
 
 /// A service's unit and its state directory are its own: refused where a
@@ -497,6 +831,50 @@ fn nothing_of_a_package_s_is_its_own(image: &Rootfs, name: &str) -> Result<(), E
             "the service {name}: {taken} is {what}; name the service otherwise, for what it serves"
         ),
     })
+}
+
+/// What a service keeps through links is its own alone: refused where the
+/// image lays something at a kept path already -- a package's file, or a
+/// link such as `/etc/os-release`, which the service's link would replace
+/// -- or lays the directory of the service's name in `/etc` or `/usr/lib`
+/// that a kept path lies in, which is then one the image's own programs
+/// read, root among them (`/etc/udev` for a service named `udev`). Its
+/// directory in `/opt` may be the image's: its program's own, which the
+/// image lays there.
+fn nothing_it_keeps_is_the_image_s(image: &Rootfs, name: &str, kept: &[Kept]) -> Result<(), Error> {
+    let [etc, _, lib] = atomos_config::schema::services::kept_from(name);
+    let read = |path: &str| {
+        [&etc, &lib].into_iter().find(|directory| {
+            path.strip_prefix(directory.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                && image.exists(directory)
+        })
+    };
+    let taken = kept.iter().map(Kept::path).find_map(|path| {
+        if image.exists(&path) {
+            Some((
+                path,
+                "a path the image lays already, which the link would replace",
+            ))
+        } else {
+            read(&path).map(|directory| {
+                (
+                    directory.clone(),
+                    "a directory the image lays, which its own programs read",
+                )
+            })
+        }
+    });
+    match taken {
+        None => Ok(()),
+        Some((taken, what)) => Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the service {name} keeps what its program makes at {taken}: {what}; keep it \
+                 where the image lays nothing, in the directory of the service's own name"
+            ),
+        }),
+    }
 }
 
 /// Install a service's package. What its scripts enabled the image's preset

@@ -27,13 +27,20 @@
 //! whom DB-IP places abroad is not.
 //!
 //! What a service *is* is said here: its program, where the program comes
-//! from, the protocols it answers in and the networks that reach them, and what it
-//! reads beyond the system's own files. How it is confined is not: the unit is
-//! written by the unit module, under the baseline every unit of atomos's
-//! carries, and nothing here can loosen it (§12, §5b). Its own configuration
-//! file comes through `files`, as every file the operator ships does.
+//! from, the protocols it answers in and the networks that reach them, what it
+//! reads beyond the system's own files, the secrets it is handed and what its
+//! program makes outside its state directory. How it is confined is not: the
+//! unit is written by the unit module, under the baseline every unit of
+//! atomos's carries, and no directive of it is named here (§12, §5b). What a
+//! service is granted beyond it is a closed set -- capabilities, address
+//! families, the tunnel's device, root last -- each a held finding the
+//! configuration acknowledges with its reason (the owner's F2, 2026-12-22
+//! 22:23: exactly the rights it needs, whoever wrote it). Its own
+//! configuration file comes through `files`, as every file the operator ships
+//! does.
 
 use atomos_brake::kept::NAME;
+use atomos_program_manifest::{AddressFamily, Capability, Executes};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -42,7 +49,7 @@ use super::firewall::Port;
 use super::observation::Metrics;
 use super::removed::{Removed, ServicePorts};
 use super::units::{ACCOUNT_NAME, Program, named};
-use super::{Config, at, once, validate_absolute_path};
+use super::{Config, VaultRef, at, once, validate_absolute_path};
 use crate::error::Error;
 use crate::protocols::Spoken;
 
@@ -203,6 +210,324 @@ pub struct Service {
     /// purpose (`Requires=`, `After=`). Absent, none.
     #[serde(default)]
     pub requires: Vec<Spanned<String>>,
+
+    /// The secrets it is handed as it starts, each by the name its program
+    /// reads it under and the vault's entry it is (Q-128, decision 0033):
+    /// read from the vault by the keyring, into its own credentials
+    /// directory in memory (`LoadCredential=`, `$CREDENTIALS_DIRECTORY`),
+    /// never into the image, its environment or its command. Absent, none.
+    #[serde(default)]
+    pub credentials: Vec<Spanned<Credential>>,
+
+    /// What its program makes at its first start outside its state
+    /// directory, at a path it insists on (the foreign-software report's
+    /// D-26): each a file or a directory, left out of the image, which
+    /// lays a link there to its place in the service's state directory --
+    /// kept as the rest of what it keeps is, under the one state model
+    /// (decision 0094). Absent, none.
+    #[serde(default)]
+    pub state: Vec<Spanned<Kept>>,
+
+    /// The capabilities it is granted beyond the baseline, each by the
+    /// kernel's name (capabilities(7)), `CAP_NET_ADMIN`: a held finding
+    /// each (`service-granted`, the owner's F2). Absent, none -- but the
+    /// one that binds a port below 1024, which what it speaks derives.
+    #[serde(default)]
+    pub capabilities: Vec<Spanned<GrantedCapability>>,
+
+    /// The address families it opens beside the network's, local sockets,
+    /// IPv4 and IPv6, each by the kernel's name, `AF_NETLINK`: a held
+    /// finding each (`service-granted`). Absent, none.
+    #[serde(default)]
+    pub families: Vec<Spanned<GrantedFamily>>,
+
+    /// Whether it runs as root, written only as `true`: full root, as a
+    /// process of root's that reaches systemd's socket administers the
+    /// machine, with no capability beyond those it is granted and the
+    /// rest of the baseline kept -- the held finding `service-as-root`,
+    /// critical, acknowledged only where no narrower grant does (the
+    /// owner's F2). Absent, an account of its own.
+    #[serde(default)]
+    pub root: Option<Spanned<bool>>,
+}
+
+/// A secret a service is handed as it starts ([`Service::credentials`]).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Credential {
+    /// The name its program reads it under, in its credentials directory:
+    /// a file name of letters, digits, `-`, `_` and `.`.
+    pub name: Spanned<String>,
+    /// The vault's entry it is, `vault:<entry>`.
+    pub secret: Spanned<VaultRef>,
+}
+
+/// A path a service's program makes at its first start outside its state
+/// directory ([`Service::state`]): the kind is the key (S-SHAPE-3).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Kept {
+    /// A file it makes there: the directory it lies in is made in the
+    /// state directory, and the program makes the file through the link.
+    #[serde(default)]
+    pub file: Option<Spanned<String>>,
+    /// A directory it makes there: made in the state directory, which the
+    /// program finds through the link.
+    #[serde(default)]
+    pub directory: Option<Spanned<String>>,
+}
+
+/// A path kept as [`Kept`] says, once it is checked: which kind, and where.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptAt<'a> {
+    /// A file at the path.
+    File(&'a str),
+    /// A directory at the path.
+    Directory(&'a str),
+}
+
+impl KeptAt<'_> {
+    /// The path the program insists on.
+    #[must_use]
+    pub fn path(self) -> String {
+        match self {
+            Self::File(path) | Self::Directory(path) => path.to_owned(),
+        }
+    }
+
+    /// Where it is kept in the state directory of the service `name`: the
+    /// same path below it, `/etc/tunnel/node.key` at
+    /// `/var/lib/<name>/etc/tunnel/node.key`, so that no two paths are kept
+    /// at one place.
+    #[must_use]
+    pub fn kept_in(self, name: &str) -> String {
+        format!("{}{}", state_of(name), self.path())
+    }
+
+    /// The directory the state directory holds for it, relative to
+    /// `/var/lib` as `StateDirectory=` names one: a file's directory, or the
+    /// directory itself.
+    #[must_use]
+    pub fn directory(self, name: &str) -> String {
+        let made = match self {
+            Self::File(path) => path.rsplit_once('/').map_or("", |(directory, _)| directory),
+            Self::Directory(path) => path,
+        };
+        format!("{name}{made}")
+    }
+}
+
+impl Kept {
+    /// The path and its kind, where exactly one is written -- which the
+    /// check step holds every entry to.
+    #[must_use]
+    pub fn at(&self) -> Option<KeptAt<'_>> {
+        match (&self.file, &self.directory) {
+            (Some(file), None) => Some(KeptAt::File(&file.value)),
+            (None, Some(directory)) => Some(KeptAt::Directory(&directory.value)),
+            _ => None,
+        }
+    }
+
+    /// The path, as written, of whichever kind is written.
+    fn written(&self) -> Option<&Spanned<String>> {
+        self.file.as_ref().or(self.directory.as_ref())
+    }
+}
+
+/// The services' part of the keyring's table: which unit is given which
+/// entry of the vault, under which name (Q-128, decision 0033) -- the one
+/// path the module writes it at and the claims read it from.
+#[must_use]
+pub fn credential_table() -> String {
+    format!("{}/services", atomos_vault::CREDENTIAL_TABLES)
+}
+
+/// The trees of the image a path a service's program makes may lie in
+/// ([`Service::state`]), each in the directory of the service's own name
+/// there: where the image lays its files and nothing on the machine writes,
+/// so that a path the program insists on there is one only a link makes
+/// writable. Anywhere else is a place the machine writes already, none of a
+/// service's, or -- the rest of `/etc` and `/usr` -- one the image's own
+/// programs read, as root among them: a link there would hand the service's
+/// account what root acts on (`/etc/udev/rules.d`, `/usr/lib/tmpfiles.d`).
+pub const KEPT_FROM: [&str; 3] = ["/etc", "/opt", "/usr/lib"];
+
+/// The directories of `name` a path its program makes may lie in or be,
+/// one in each tree of [`KEPT_FROM`].
+#[must_use]
+pub fn kept_from(name: &str) -> [String; 3] {
+    KEPT_FROM.map(|tree| format!("{tree}/{name}"))
+}
+
+/// A capability a service of the project's may be granted, by the kernel's
+/// name (capabilities(7)): the program manifest's closed list
+/// ([`atomos_program_manifest::Capability`]), each one capability -- but
+/// the one that binds a port below 1024, which what the service speaks
+/// derives, and the pair that changes users, which is two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum GrantedCapability {
+    /// Configure interfaces, addresses, routes and tunnels.
+    #[serde(rename = "CAP_NET_ADMIN")]
+    NetAdmin,
+    /// Open raw and packet sockets.
+    #[serde(rename = "CAP_NET_RAW")]
+    NetRaw,
+    /// Change the owner of a file.
+    #[serde(rename = "CAP_CHOWN")]
+    Chown,
+    /// Set the clock.
+    #[serde(rename = "CAP_SYS_TIME")]
+    SysTime,
+    /// Read and write any file whatever its permissions say.
+    #[serde(rename = "CAP_DAC_OVERRIDE")]
+    DacOverride,
+    /// Read any file and search any directory whatever its permissions say.
+    #[serde(rename = "CAP_DAC_READ_SEARCH")]
+    DacReadSearch,
+    /// Signal a process of another user's.
+    #[serde(rename = "CAP_KILL")]
+    Kill,
+    /// Write to the audit log.
+    #[serde(rename = "CAP_AUDIT_WRITE")]
+    AuditWrite,
+    /// Administer the system: mounts, namespaces and much else.
+    #[serde(rename = "CAP_SYS_ADMIN")]
+    SysAdmin,
+    /// Speak to a device's hardware in its own commands.
+    #[serde(rename = "CAP_SYS_RAWIO")]
+    SysRawio,
+    /// Load BPF programs and make their maps.
+    #[serde(rename = "CAP_BPF")]
+    Bpf,
+    /// Set any thread's scheduling.
+    #[serde(rename = "CAP_SYS_NICE")]
+    SysNice,
+    /// Set a timer that wakes the machine.
+    #[serde(rename = "CAP_WAKE_ALARM")]
+    WakeAlarm,
+}
+
+impl GrantedCapability {
+    /// Every one, in the order of the manifest's list.
+    pub const ALL: [Self; 13] = [
+        Self::NetAdmin,
+        Self::NetRaw,
+        Self::Chown,
+        Self::SysTime,
+        Self::DacOverride,
+        Self::DacReadSearch,
+        Self::Kill,
+        Self::AuditWrite,
+        Self::SysAdmin,
+        Self::SysRawio,
+        Self::Bpf,
+        Self::SysNice,
+        Self::WakeAlarm,
+    ];
+
+    /// The program manifest's capability it is: the one list a unit's walls
+    /// are compiled from.
+    #[must_use]
+    pub const fn granted(self) -> Capability {
+        match self {
+            Self::NetAdmin => Capability::ManageNetwork,
+            Self::NetRaw => Capability::RawSocket,
+            Self::Chown => Capability::ChangeOwner,
+            Self::SysTime => Capability::SetClock,
+            Self::DacOverride => Capability::OverridePermissions,
+            Self::DacReadSearch => Capability::ReadEverything,
+            Self::Kill => Capability::SignalOthers,
+            Self::AuditWrite => Capability::WriteAudit,
+            Self::SysAdmin => Capability::Administer,
+            Self::SysRawio => Capability::ReachHardware,
+            Self::Bpf => Capability::LoadPrograms,
+            Self::SysNice => Capability::RaisePriority,
+            Self::WakeAlarm => Capability::WakeAlarm,
+        }
+    }
+
+    /// Its name, as the kernel and the configuration write it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        self.granted().directive()
+    }
+}
+
+/// An address family a service of the project's may be granted beside its
+/// network's -- local sockets, IPv4 and IPv6 -- by the kernel's name: the
+/// program manifest's closed list ([`AddressFamily`]) less those.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum GrantedFamily {
+    /// The kernel's own sockets: addresses, routes and udev's announcements.
+    #[serde(rename = "AF_NETLINK")]
+    Netlink,
+    /// An interface's frames.
+    #[serde(rename = "AF_PACKET")]
+    Packet,
+    /// A PPP session over Ethernet.
+    #[serde(rename = "AF_PPPOX")]
+    Pppox,
+    /// A Bluetooth controller and its protocols.
+    #[serde(rename = "AF_BLUETOOTH")]
+    Bluetooth,
+    /// The kernel's ciphers, asked over a socket.
+    #[serde(rename = "AF_ALG")]
+    Alg,
+}
+
+impl GrantedFamily {
+    /// Every one, in the kernel's order.
+    pub const ALL: [Self; 5] = [
+        Self::Netlink,
+        Self::Packet,
+        Self::Pppox,
+        Self::Bluetooth,
+        Self::Alg,
+    ];
+
+    /// The program manifest's family it is.
+    #[must_use]
+    pub const fn granted(self) -> AddressFamily {
+        match self {
+            Self::Netlink => AddressFamily::Netlink,
+            Self::Packet => AddressFamily::Packet,
+            Self::Pppox => AddressFamily::Pppox,
+            Self::Bluetooth => AddressFamily::Bluetooth,
+            Self::Alg => AddressFamily::Alg,
+        }
+    }
+
+    /// Its name, as the kernel and the configuration write it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        self.granted().word()
+    }
+}
+
+/// One thing a service is granted beyond the baseline, which raises a held
+/// finding of its own ([`Service::granted`]): a capability, an address
+/// family or a device whose grant the baseline of a service leaves out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grant {
+    /// A capability.
+    Capability(GrantedCapability),
+    /// An address family.
+    Family(GrantedFamily),
+    /// A device of the one vocabulary (Q-193): every word, as F2 has atomos
+    /// point out every grant -- `tun`, whose tunnel takes `CAP_NET_ADMIN`
+    /// beside it, among them.
+    Device(Device),
+}
+
+impl std::fmt::Display for Grant {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Capability(capability) => formatter.write_str(capability.word()),
+            Self::Family(family) => formatter.write_str(family.word()),
+            Self::Device(device) => write!(formatter, "device {device}"),
+        }
+    }
 }
 
 /// Where a service keeps what lasts beyond a stop, `/var/lib/<name>`: its
@@ -236,6 +561,43 @@ impl Service {
     #[must_use]
     pub fn binds_privileged(&self) -> bool {
         self.ports().any(|(port, _)| port.number < PRIVILEGED)
+    }
+
+    /// Whether it runs as root ([`Service::root`]).
+    #[must_use]
+    pub fn as_root(&self) -> bool {
+        self.root.as_ref().is_some_and(|root| root.value)
+    }
+
+    /// What it is granted beyond the baseline, each where it is written:
+    /// its capabilities, its address families and its devices -- each a
+    /// held finding of its own (`service-granted`, the owner's F2, which
+    /// goes before Q-193's devices granted without one: the coordinator's
+    /// ruling of 2026-12-29 11:15).
+    #[must_use]
+    pub fn granted(&self) -> Vec<(Grant, crate::error::Location, &'static str)> {
+        let capabilities = self.capabilities.iter().map(|capability| {
+            (
+                Grant::Capability(capability.value),
+                at(capability),
+                "services.capabilities",
+            )
+        });
+        let families = self
+            .families
+            .iter()
+            .map(|family| (Grant::Family(family.value), at(family), "services.families"));
+        let devices = self
+            .devices
+            .iter()
+            .map(|word| (Grant::Device(word.value), at(word), "services.devices"));
+        capabilities.chain(families).chain(devices).collect()
+    }
+
+    /// The paths its program makes outside its state directory, each with
+    /// its kind ([`Service::state`]).
+    pub fn kept(&self) -> impl Iterator<Item = KeptAt<'_>> {
+        self.state.iter().filter_map(|kept| kept.value.at())
     }
 }
 
@@ -296,8 +658,188 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
             &service.dashboards,
         )?;
         its_directory_is_no_system_s(path, config, service)?;
-        devices(path, service)?;
+        once(path, &service.devices, "services.devices", "device")?;
         requires(path, service)?;
+        its_program_is_the_image_s(path, service)?;
+        credentials(path, service)?;
+        state(path, service)?;
+        once(
+            path,
+            &service.capabilities,
+            "services.capabilities",
+            "capability",
+        )?;
+        once(path, &service.families, "services.families", "family")?;
+        if let Some(root) = service.root.as_ref().filter(|root| !root.value) {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(root),
+                field: "services.root".to_owned(),
+                problem: "root written as false".to_owned(),
+                expected: "root: true, or nothing".to_owned(),
+                found: "false".to_owned(),
+                remedy: "a service runs as an account of its own unless root is written: false \
+                         says what is so without it, and is taken out"
+                    .to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
+/// Its program lies where the image lays code, `/usr` or `/opt`: the one
+/// place its unit executes native code from ([`Executes::TheImage`], the
+/// foreign-software report's D-30), so that a binary the image did not lay
+/// is never executed.
+fn its_program_is_the_image_s(path: &str, service: &Service) -> Result<(), Error> {
+    // A program is never without its first word ([`Program::from_words`]).
+    let program = service
+        .command
+        .value
+        .words()
+        .first()
+        .map_or("", String::as_str);
+    if program.is_empty() || Executes::TheImage.admits(program) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(&service.command),
+        field: "services.command".to_owned(),
+        problem: "a program outside the trees the image lays code in".to_owned(),
+        expected: format!(
+            "a program under {}, such as /usr/bin/tunnel",
+            Executes::IMAGE.join(" or ")
+        ),
+        found: format!("{program:?}"),
+        remedy: "a service executes native code from the image alone, which lays it under \
+                 /usr and /opt and nothing on the machine writes (D-30): a binary under /var, \
+                 /srv, /home, /run, /tmp or a pool is what a self-updater or a download leaves, \
+                 and its unit refuses to execute it; name the program by its path under /usr, \
+                 which /bin and /sbin lead to"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Its credentials: each name once and one systemd takes for a file in
+/// the credentials directory, each secret a vault reference -- whether the
+/// vault holds it is checked with the rest of the references
+/// ([`Config::references`]).
+fn credentials(path: &str, service: &Service) -> Result<(), Error> {
+    for (index, credential) in service.credentials.iter().enumerate() {
+        let name = &credential.value.name;
+        if !atomos_vault::usable_credential_name(&name.value) {
+            return Err(invalid(
+                path,
+                name,
+                "services.credentials.name",
+                "not a credential's name",
+                "a file name of letters, digits, -, _ and ., such as api-token",
+                "the credential is a file of its name in the service's credentials directory, \
+                 $CREDENTIALS_DIRECTORY/<name>: no slash, no space, no leading dot, at most 255 \
+                 bytes",
+            ));
+        }
+        if service.credentials[..index]
+            .iter()
+            .any(|earlier| earlier.value.name.value == name.value)
+        {
+            return Err(invalid(
+                path,
+                name,
+                "services.credentials.name",
+                "the same credential's name twice",
+                "each credential under a name of its own",
+                "two credentials of one name would be one file written twice; name each for \
+                 what it is",
+            ));
+        }
+        super::vault_ref::validate(
+            path,
+            "services.credentials.secret",
+            &credential.value.secret,
+        )?;
+    }
+    Ok(())
+}
+
+/// What its program makes outside its state directory: each exactly one
+/// kind, an absolute path in or below a directory of its own name
+/// ([`kept_from`]), each of its parts of letters, digits, `.`, `_` and `-`
+/// alone -- the state directory's own list splits at a space and reads a
+/// `%` as a specifier --, once, and none inside another.
+fn state(path: &str, service: &Service) -> Result<(), Error> {
+    for (index, kept) in service.state.iter().enumerate() {
+        let Some(written) = kept.value.written().filter(|_| kept.value.at().is_some()) else {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(kept),
+                field: "services.state".to_owned(),
+                problem: "not one kind of path".to_owned(),
+                expected: "exactly one of file and directory".to_owned(),
+                found: "both, or neither".to_owned(),
+                remedy: "say whether the program makes a file or a directory there: a file's \
+                         directory is made for it, a directory itself"
+                    .to_owned(),
+            }
+            .at());
+        };
+        validate_absolute_path(path, written, "services.state")?;
+        let text = written.value.as_str();
+        let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"._-/".contains(&byte);
+        if !text.bytes().all(plain) {
+            return Err(invalid(
+                path,
+                written,
+                "services.state",
+                "a path with a character a unit's list of directories cannot say",
+                "a path of letters, digits, '.', '_', '-' and '/', such as /etc/tunnel/node.key",
+                "its place in the state directory is one of a unit's list of directories, which \
+                 systemd splits at a space and in which it reads '%' as a specifier",
+            ));
+        }
+        let own = kept_from(&service.name.value);
+        if !own.iter().any(|directory| {
+            text.strip_prefix(directory.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        }) {
+            return Err(invalid(
+                path,
+                written,
+                "services.state",
+                "a path outside the service's own directories",
+                &format!("a path in or below {}", own.join(", ")),
+                "only in the image's own trees is a path the program insists on read-only, and \
+                 kept in its state directory through a link; there, only in the directory of the \
+                 service's own name, as the rest are read by the image's programs, root among \
+                 them; under /var it writes in place, and anywhere else is no place of a \
+                 service's (decision 0094): name the service for the directory its program uses",
+            ));
+        }
+        let inside = |earlier: &str, later: &str| {
+            earlier == later || later.starts_with(&format!("{earlier}/"))
+        };
+        if let Some(earlier) = service.state[..index]
+            .iter()
+            .filter_map(|earlier| earlier.value.written())
+            .find(|earlier| inside(&earlier.value, text) || inside(text, &earlier.value))
+        {
+            return Err(invalid(
+                path,
+                written,
+                "services.state",
+                "a path kept twice",
+                "each path once, and none inside another",
+                &format!(
+                    "{} is kept at line {} already, and a link inside a link would be the \
+                     image's and the state directory's at once: keep the outer one",
+                    earlier.value,
+                    earlier.defined.line()
+                ),
+            ));
+        }
     }
     Ok(())
 }
@@ -337,34 +879,6 @@ fn its_directory_is_no_system_s(
             .to_owned(),
     }
     .at())
-}
-
-/// Its devices: each once, and none a service could not use. A tunnel is
-/// made by the power to administer the network, which no service of the
-/// project's is granted (§12): `tun` would open a file and nothing with it.
-fn devices(path: &str, service: &Service) -> Result<(), Error> {
-    if let Some(tun) = service
-        .devices
-        .iter()
-        .find(|word| word.value == Device::Tun)
-    {
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(tun),
-            field: "services.devices".to_owned(),
-            problem: "a tunnel device for a service".to_owned(),
-            expected: "the devices a service opens without root's power, such as gpio or serial"
-                .to_owned(),
-            found: format!("{:?}", tun.value),
-            remedy: "making a tunnel takes the power to administer the network, which no service \
-                     of the project's is granted (CONTRIBUTING section 12); a VPN is atomos's own \
-                     -- `wireguard` -- and a program that makes its own tunnels runs in a \
-                     virtual machine"
-                .to_owned(),
-        }
-        .at());
-    }
-    once(path, &service.devices, "services.devices", "device")
 }
 
 /// The services it requires: each by a service's name, once, and never

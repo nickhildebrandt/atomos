@@ -382,17 +382,10 @@ fn unit_name(name: &str) -> Result<(), Unnamed> {
     }
 }
 
-/// Whether `name` is a credential's name as systemd takes one: printable
-/// ASCII without a slash, and not `.` or `..`.
+/// Whether `name` is a credential's name, by the one grammar the build
+/// writes it in ([`atomos_vault::usable_credential_name`]).
 fn credential_name(name: &str) -> Result<(), Unnamed> {
-    let usable = !name.is_empty()
-        && name.len() <= 255
-        && name != "."
-        && name != ".."
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_graphic() && byte != b'/');
-    if usable {
+    if atomos_vault::usable_credential_name(name) {
         Ok(())
     } else {
         Err(Unnamed::Credential {
@@ -666,6 +659,8 @@ mod tests {
             ("give\t/ssh.service\tkey\tkey", "no unit's name"),
             ("give\tssh.service\ta/b\tkey", "no credential's name"),
             ("give\tssh.service\t..\tkey", "no credential's name"),
+            ("give\tssh.service\ta:b\tkey", "no credential's name"),
+            ("give\tssh.service\t%n\tkey", "no credential's name"),
             ("give\tssh.service\tkey\tKey", "not a usable entry name"),
             ("keep\tunit.service\t\u{e9}", "not a usable entry name"),
             (
