@@ -101,11 +101,13 @@ and TTL 0:
 | `blocked.example` | 3 (NXDOMAIN) | `00 0f` (15) | `listed by URLhaus: malware download (atomos dns why blocked.example)` |
 | `sde.example` | 3 | `00 0f` | `{"c": ["mailto:` + a contact under RFC 2606's `club.example` + `"], "j": "malware", "s": 1, "o": "atomos club router"}` |
 | `plain.example` | 3 | none (an OPT without options) | -- |
-| any other | 0, one A record `127.0.0.1`, TTL 30 | none | -- | Chromium is started
-headless with `--remote-debugging-pipe` for each name and asked, by the
-DevTools protocol, for its page's text and HTML 4 and 30 seconds after the
-start. DNS over HTTPS is set by managed policy, a tmpfs mounted
-over `/etc/chromium` holding `/etc/chromium/policies/managed/probe.json`:
+| any other | 0, one A record `127.0.0.1`, TTL 30 | none | -- |
+
+Chromium is started headless with `--remote-debugging-pipe` for each name
+and asked, by the DevTools protocol, for its page's text and HTML 4 and 30
+seconds after the start. DNS over HTTPS is set by managed policy, a tmpfs
+mounted over `/etc/chromium` holding
+`/etc/chromium/policies/managed/probe.json`:
 
 ```json
 {"DnsOverHttpsMode": "secure", "DnsOverHttpsTemplates": "https://127.0.0.1:8443/dns-query{?dns}"}
