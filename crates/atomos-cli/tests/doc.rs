@@ -180,7 +180,7 @@ fn a_changed_title_changes_the_design_digest_and_nothing_but_the_title() {
 }
 
 /// The project of `docs/listings/` that does not say whose it is, by the
-/// path ci/affected.py reads to run this target again when it changes.
+/// path the affected selection reads to run this target again when it changes.
 const UNNAMED: &str = "../../docs/listings/refused/unnamed";
 
 /// Verifies: REQ-DOCUMENT-6. Technique: partition. Oracle: specification.
