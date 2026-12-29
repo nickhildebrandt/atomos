@@ -19,7 +19,9 @@ the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
 register);
 Q-410 (2026-12-13, the cryptography standard: the manifest signed by RFC
 10073's composite of ML-DSA-87 and ECDSA P-384, not OpenSSH's Ed25519;
-roadmap M4.41, M4.16; noted 2026-12-24)
+roadmap M4.41, M4.16; noted 2026-12-24);
+[0306](0306-image-native-packs.md) (2026-12-29: a version's run lists,
+roadmap M9.74)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -265,6 +267,12 @@ roadmap M4.41, M4.16; noted 2026-12-24)
 > written and forgotten as it is read back, a few mebibytes at a time
 > ([measurement 0240](../measurements/0240-the-memory-each-built-part-holds.md),
 > `atomos_update::settled`).
+
+> **Amended 2026-12-29** (pieceformat; [decision
+> 0306](0306-image-native-packs.md)): a version's manifest will name the
+> runs and packs its slot is composed of, and the writer take the runs it
+> already has from its running slot; roadmap M9.74 (pieceupdate) carries
+> that change, and amends this record in its words when it is built.
 
 ## Context
 

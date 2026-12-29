@@ -38,6 +38,13 @@
 //! seen; a pinned index through its SHA-512 alone, since a pin is no claim
 //! about freshness and an expired index never stops a build.
 //!
+//! The index names, beside its recipes, the **packs** the release publishes
+//! of its components (decision 0306): each by the SHA-256 and the length of
+//! its table of contents. Where a release lies -- `timestamp/<line>`,
+//! `index/<line>/<version>` and `packs/<sha256>`, one directory form on a
+//! server, a mirror and a release medium -- is [`layout`]'s, written
+//! through atomos-ledger's write-once store, the timestamp alone replaced.
+//!
 //! What a build pinned is behind the newest when the newest is the same
 //! line's at a higher version ([`index::Index::behind`]): the base line's
 //! form of Q-372's warning that a lock list is behind.
@@ -45,6 +52,7 @@
 #![forbid(unsafe_code)]
 
 pub mod index;
+pub mod layout;
 pub mod sign;
 pub mod timestamp;
 pub mod verify;
