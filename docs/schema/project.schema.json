@@ -1679,6 +1679,15 @@
           ],
           "x-atomos-kind": "feature",
           "x-atomos-absent": "none: no device reaches it through a tunnel"
+        },
+        "target_security_level": {
+          "description": "The security level its asset owner set as the zone's target, 1 to 4 (IEC 62443-3-2's SL-T): what the release document holds the level the zone is capable of against, and nothing atomos enforces.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no target is set, which the release document says beside the security level the zone is capable of (IEC 62443-3-2's SL-T; decision 0088, roadmap M14.30)"
         }
       },
       "required": [
