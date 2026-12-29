@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
-use atomos_testkit::qemu::Said;
+use atomos_testkit::qemu::{Machine, Said};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
@@ -886,14 +886,15 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// should, as the same machine booted to hold them does: every claim it
 /// makes about itself but those `not_built` excuses, each with its reason
 /// ([`every_claim_it_makes_about_itself`]), and nothing failed to start
-/// ([`nothing_failed_to_start`]) -- a claim that failed there is one no
+/// ([`nothing_failed_to_start`], its stops read from the journal
+/// `machine` handed out) -- a claim that failed there is one no
 /// breaker is asked of, and a unit that failed takes what hangs on it out
 /// of the run unseen. Then that it said so of each, and as it should: none
 /// held while broken, none was left unmended, and none was without a
 /// breaker -- a claim its module says is unbreakable says why. What the
 /// machine `said`: its console, and its daemon's transcript.
-pub(crate) fn broke_as_it_should(said: &Said, not_built: &[(&str, &str)]) {
-    broke_as_it_should_on(said, not_built, &[]);
+pub(crate) fn broke_as_it_should(said: &Said, machine: &Machine, not_built: &[(&str, &str)]) {
+    broke_as_it_should_on(said, machine, not_built, &[]);
 }
 
 /// [`broke_as_it_should`], on hardware where the claims `unbreakable` hold
@@ -902,6 +903,7 @@ pub(crate) fn broke_as_it_should(said: &Said, not_built: &[(&str, &str)]) {
 /// and every other claim broke.
 pub(crate) fn broke_as_it_should_on(
     said: &Said,
+    machine: &Machine,
     not_built: &[(&str, &str)],
     unbreakable: &[(&str, &str)],
 ) {
@@ -937,7 +939,7 @@ pub(crate) fn broke_as_it_should_on(
                 tail(console)
             )
         });
-    nothing_failed_to_start(booted);
+    nothing_failed_to_start(booted, machine);
     // Each line once, by its words.
     let lines: Vec<&str> = reported(said)
         .into_iter()
