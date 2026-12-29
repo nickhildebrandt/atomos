@@ -347,7 +347,7 @@ mod tests {
     /// exceptions and `atomos-x`'s one file, which names `openssl` in
     /// code, its dependency and its file listed with `rows`.
     fn repository(root: &Path, rows: &str) {
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         staged(
             root,
             CRATES,

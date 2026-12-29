@@ -832,11 +832,7 @@ mod tests {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         let upstream = scratch.path().join("upstream");
         std::fs::create_dir_all(upstream.join("lib")).expect("made");
-        ran(
-            &upstream,
-            "git",
-            &["init", "--quiet", "--initial-branch=main"],
-        );
+        atomos_testkit::repository::made(&upstream, &["--initial-branch=main"]);
         for (name, value) in [
             ("user.name", "Test"),
             ("user.email", "test@example.invalid"),

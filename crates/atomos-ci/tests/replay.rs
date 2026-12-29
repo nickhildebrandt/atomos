@@ -101,7 +101,7 @@ impl Fixture {
         let fixture = Self {
             directory: tempfile::tempdir().expect("a directory of the test's own"),
         };
-        fixture.git(&["init", "-q"]);
+        atomos_testkit::repository::made(fixture.root(), &[]);
         fixture.write("fuzz/Cargo.toml", MANIFEST);
         fixture.write("fuzz/Cargo.lock", LOCK);
         for (name, main) in TARGETS {
