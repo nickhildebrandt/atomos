@@ -34,6 +34,10 @@ use atomos_cryptography::digest::{Standard, standard};
 /// The bits of `TPMA_NV` (TPM 2.0 Part 2, §13.4) atomos's indices are
 /// defined with, or read for, by their names there.
 pub mod attribute {
+    /// `TPMA_NV_PPWRITE`: written by the platform's authorization.
+    pub const PPWRITE: u32 = 1 << 0;
+    /// `TPMA_NV_OWNERWRITE`: written by the owner's authorization.
+    pub const OWNERWRITE: u32 = 1 << 1;
     /// `TPMA_NV_AUTHWRITE`: written by the index's own authorization value.
     pub const AUTHWRITE: u32 = 1 << 2;
     /// `TPMA_NV_POLICYWRITE`: written by a policy session alone.
@@ -43,13 +47,31 @@ pub mod attribute {
     pub const COUNTER: u32 = 1 << 4;
     /// The type field's bits: `TPM_NT_ORDINARY` where all are nought.
     pub const TYPE: u32 = 0xF << 4;
+    /// `TPMA_NV_GLOBALLOCK`: write-locked by `TPM2_NV_GlobalWriteLock`.
+    pub const GLOBALLOCK: u32 = 1 << 15;
+    /// `TPMA_NV_PPREAD`: read by the platform's authorization.
+    pub const PPREAD: u32 = 1 << 16;
+    /// `TPMA_NV_OWNERREAD`: read by the owner's authorization.
+    pub const OWNERREAD: u32 = 1 << 17;
     /// `TPMA_NV_AUTHREAD`: read by the index's own authorization value.
     pub const AUTHREAD: u32 = 1 << 18;
     /// `TPMA_NV_NO_DA`: a wrong authorization counts no failure towards the
     /// TPM's dictionary-attack lockout.
     pub const NO_DA: u32 = 1 << 25;
+    /// `TPMA_NV_ORDERLY`: its data kept in RAM, written to NV only at an
+    /// orderly shutdown.
+    pub const ORDERLY: u32 = 1 << 26;
+    /// `TPMA_NV_CLEAR_STCLEAR`: its `TPMA_NV_WRITTEN` cleared at every TPM
+    /// Reset or Restart.
+    pub const CLEAR_STCLEAR: u32 = 1 << 27;
     /// `TPMA_NV_WRITTEN`: set by the TPM once the index was first written.
     pub const WRITTEN: u32 = 1 << 29;
+    /// `TPMA_NV_PLATFORMCREATE`: defined by the platform's authorization,
+    /// which alone takes it away.
+    pub const PLATFORMCREATE: u32 = 1 << 30;
+    /// `TPMA_NV_READ_STCLEAR`: read-locked by `TPM2_NV_ReadLock` until the
+    /// next TPM Reset or Restart.
+    pub const READ_STCLEAR: u32 = 1 << 31;
 }
 
 /// `TPM_ALG_SHA256`: every index's name algorithm.

@@ -118,24 +118,26 @@ impl Tpm {
         Ok((made.key_handle, made.out_public))
     }
 
-    /// What the NV index `handle` holds, its whole data area, read by its
-    /// own empty authorization value in pieces the TPM takes, in a session
-    /// salted by the persistent `parent`; none where the TPM holds no index
-    /// there. For an index whose Name the caller cannot know beforehand --
-    /// an endorsement key's certificate, written by its maker -- and whose
-    /// content is checked by what it is: a certificate by its key.
+    /// What the NV index at `handle`, named `name`, holds, its whole data
+    /// area, read by its own empty authorization value in pieces the TPM
+    /// takes, in a session salted by the persistent `parent`. For an index
+    /// whose Name the caller read of the TPM first ([`Self::nv_found`]) and
+    /// whose public area it judged -- an endorsement key's certificate,
+    /// template or nonce, written by its maker --: the session's HMAC
+    /// covers the Name (TPM 2.0 Part 1, §19.6), so the TPM refuses the
+    /// read of an index other than the one judged.
     ///
     /// # Errors
     ///
     /// [`Error::Unfit`] for a handle outside the NV indices' range;
+    /// [`Error::Empty`] where the TPM holds no index there;
+    /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::Refused`] where the TPM refused.
-    pub fn nv_contents(&mut self, parent: u32, handle: u32) -> Result<Option<Vec<u8>>, Error> {
-        let Some(mut object) = self.nv_handle(handle)? else {
-            return Ok(None);
-        };
+    pub fn nv_contents(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut object = self.nv_named(handle, name)?;
         let read = self.nv_contents_of(parent, object);
         self.closed(&mut object);
-        read.map(Some)
+        read
     }
 
     /// The rest of [`Self::nv_contents`], the index's handle at hand.

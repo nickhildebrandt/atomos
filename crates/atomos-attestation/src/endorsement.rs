@@ -218,23 +218,9 @@ impl Template {
     /// read here.
     #[must_use]
     pub fn of(public: &Public) -> Option<Self> {
-        let blank = |area: &Public| {
-            let mut out = area.clone();
-            match &mut out.parameters {
-                Parameters::Rsa { modulus, .. } => modulus.clear(),
-                Parameters::Ecc { x, y, .. } => {
-                    x.clear();
-                    y.clear();
-                }
-                Parameters::KeyedHash { unique, .. }
-                | Parameters::SymmetricCipher { unique, .. } => unique.clear(),
-            }
-            out
-        };
-        let key = blank(public);
         Self::ALL
             .into_iter()
-            .find(|template| blank(&template.public()) == key)
+            .find(|template| differences(public, &template.public()).is_empty())
     }
 
     /// The template whose certificate is kept at the NV index `index`.
@@ -244,6 +230,40 @@ impl Template {
             .into_iter()
             .find(|template| template.certificate_index() == index)
     }
+}
+
+/// What of `key`'s public area is not `template`'s, by the names of
+/// `TPMT_PUBLIC`'s fields (TPM 2.0 Part 2, §12.2.4): `nameAlg`,
+/// `objectAttributes`, `authPolicy`, `parameters` -- but for the unique
+/// field, which a key made from a template fills with its public key and
+/// the template leaves empty, noughts or a nonce (TPM 2.0 Part 3, §24.1:
+/// `TPM2_CreatePrimary` answers the template's area, its unique field
+/// filled). Empty where `key` is of `template`.
+#[must_use]
+pub fn differences(key: &Public, template: &Public) -> Vec<&'static str> {
+    let blank = |area: &Public| {
+        let mut parameters = area.parameters.clone();
+        match &mut parameters {
+            Parameters::Rsa { modulus, .. } => modulus.clear(),
+            Parameters::Ecc { x, y, .. } => {
+                x.clear();
+                y.clear();
+            }
+            Parameters::KeyedHash { unique, .. } | Parameters::SymmetricCipher { unique, .. } => {
+                unique.clear();
+            }
+        }
+        parameters
+    };
+    [
+        ("nameAlg", key.name_hash == template.name_hash),
+        ("objectAttributes", key.attributes == template.attributes),
+        ("authPolicy", key.policy == template.policy),
+        ("parameters", blank(key) == blank(template)),
+    ]
+    .into_iter()
+    .filter_map(|(field, same)| (!same).then_some(field))
+    .collect()
 }
 
 /// The certificate an endorsement key's NV index holds: the DER of one

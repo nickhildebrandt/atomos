@@ -283,7 +283,7 @@ impl Tpm {
     }
 
     /// The stack's handle of the NV index at `handle`, its Name `name`.
-    fn nv_named(&mut self, handle: u32, name: &[u8]) -> Result<ObjectHandle, Error> {
+    pub(super) fn nv_named(&mut self, handle: u32, name: &[u8]) -> Result<ObjectHandle, Error> {
         let mut object = self.nv_handle(handle)?.ok_or(Error::Empty(handle))?;
         let found = esys("Esys_TR_GetName", self.context.tr_get_name(object));
         match found {
@@ -302,7 +302,7 @@ impl Tpm {
 
     /// The stack's handle of the NV index at `handle`, its public area read
     /// of the TPM; none where the TPM holds none there.
-    pub(super) fn nv_handle(&mut self, handle: u32) -> Result<Option<ObjectHandle>, Error> {
+    fn nv_handle(&mut self, handle: u32) -> Result<Option<ObjectHandle>, Error> {
         let index = NvIndexTpmHandle::new(handle).map_err(|_| {
             Error::Unfit(format!(
                 "{handle:#010x} is no NV index's handle (0x01000000 to 0x01ffffff)"

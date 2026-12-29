@@ -25,7 +25,7 @@ use atomos_cryptography::tpm::{self as binding, Tpm};
 use atomos_ledger::key::{self as ledger, Distrusted, Signer as _};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
 use atomos_tpm::attestation::{self, ATTRIBUTES};
-use atomos_tpm::endorsement::{self, Endorsement, KEPT, NoCertificate, Unreadable};
+use atomos_tpm::endorsement::{self, Departure, Endorsement, KEPT, NoCertificate, Unreadable};
 use atomos_tpm::key::KeyBlob;
 use atomos_tpm::note::NoteSigner;
 use atomos_tpm::parent::{self, StorageParent};
@@ -131,10 +131,20 @@ fn the_endorsement_key_is_the_one_its_maker_certified_made_from_the_profile_s_te
     );
     // The low range's kept template and nonce, where the maker keeps none,
     // leave the profile's.
+    let mut departures = Vec::new();
     assert_eq!(
-        endorsement::made_from(&mut machine.tpm, &machine.parent, Template::Rsa2048).expect("read"),
+        endorsement::made_from(
+            &mut machine.tpm,
+            &machine.parent,
+            Template::Rsa2048,
+            &mut departures
+        )
+        .expect("read"),
         Template::Rsa2048.public()
     );
+    // `swtpm_setup` defines its indices as the PC Client Platform TPM
+    // Profile asks: nothing departs.
+    assert_eq!((found.departures, departures), (Vec::new(), Vec::new()));
 }
 
 /// Verifies: REQ-TPM-24. Technique: partition. Oracle: specification (the
@@ -160,24 +170,289 @@ fn a_tpm_without_a_certificate_is_said_as_such_and_its_key_is_l_2() {
 /// `machine`'s TPM, as a maker writes one: by the platform, read by the
 /// index's own authorisation.
 fn stored(machine: &Bench, index: u32, bytes: &[u8], directory: &Path) {
-    let file = directory.join(format!("{index:#x}.stored"));
-    std::fs::write(&file, bytes).expect("written");
-    let index = format!("{index:#x}");
-    machine.emulator.tool(
-        "tpm2_nvdefine",
-        &[
-            &index,
-            "-C",
-            "p",
-            "-s",
-            &bytes.len().to_string(),
-            "-a",
-            "ppwrite|ppread|ownerread|authread|no_da|platformcreate",
-        ],
+    defined(
+        machine,
+        &Index {
+            handle: index,
+            by: "p",
+            attributes: MAKER_S,
+            size: bytes.len(),
+            policed: false,
+        },
+        Some(bytes),
+        directory,
     );
-    machine.emulator.tool(
-        "tpm2_nvwrite",
-        &[&index, "-C", "p", "-i", &file.display().to_string()],
+}
+
+/// The attributes a maker defines an endorsement key's index with, as
+/// tpm2-tools names them: the platform's, written by it alone.
+const MAKER_S: &str = "ppwrite|ppread|ownerread|authread|no_da|platformcreate";
+
+/// An NV index as tpm2-tools defines it.
+struct Index {
+    /// Its handle.
+    handle: u32,
+    /// The hierarchy that defines it: `p` the platform, `o` the owner.
+    by: &'static str,
+    /// Its attributes, as tpm2-tools names them.
+    attributes: &'static str,
+    /// Its size in bytes.
+    size: usize,
+    /// Whether it is written under its policy, `TPM2_PolicyCommandCode` of
+    /// `TPM2_NV_Write`, rather than by the hierarchy that defined it.
+    policed: bool,
+}
+
+/// `index` defined on `machine`'s TPM, and `bytes` written into it, where
+/// given: by the hierarchy that defined it, or in a policy session where
+/// it is written under its policy.
+fn defined(machine: &Bench, index: &Index, bytes: Option<&[u8]>, directory: &Path) {
+    let handle = format!("{:#x}", index.handle);
+    let size = index.size.to_string();
+    let path = |name: &str| {
+        directory
+            .join(format!("{handle}.{name}"))
+            .display()
+            .to_string()
+    };
+    let (policy, trial, session) = (path("policy"), path("trial.ctx"), path("session.ctx"));
+    let mut arguments = vec![
+        handle.as_str(),
+        "-C",
+        index.by,
+        "-s",
+        size.as_str(),
+        "-a",
+        index.attributes,
+    ];
+    if index.policed {
+        machine
+            .emulator
+            .tool("tpm2_startauthsession", &["-S", &trial]);
+        machine.emulator.tool(
+            "tpm2_policycommandcode",
+            &["-S", &trial, "-L", &policy, "TPM2_CC_NV_Write"],
+        );
+        machine.emulator.tool("tpm2_flushcontext", &[&trial]);
+        arguments.extend(["-L", policy.as_str()]);
+    }
+    machine.emulator.tool("tpm2_nvdefine", &arguments);
+    let Some(bytes) = bytes else {
+        return;
+    };
+    let file = path("stored");
+    std::fs::write(&file, bytes).expect("written");
+    if index.policed {
+        machine.emulator.tool(
+            "tpm2_startauthsession",
+            &["--policy-session", "-S", &session],
+        );
+        machine.emulator.tool(
+            "tpm2_policycommandcode",
+            &["-S", &session, "TPM2_CC_NV_Write"],
+        );
+        let authorised = format!("session:{session}");
+        machine.emulator.tool(
+            "tpm2_nvwrite",
+            &[&handle, "-C", &handle, "-P", &authorised, "-i", &file],
+        );
+        machine.emulator.tool("tpm2_flushcontext", &[&session]);
+    } else {
+        machine
+            .emulator
+            .tool("tpm2_nvwrite", &[&handle, "-C", index.by, "-i", &file]);
+    }
+}
+
+/// The breakers of the rule of who wrote an endorsement key's index: an
+/// index defined, and written where bytes are given, beside what its
+/// refusal says -- the index's kind and every fault.
+struct Breaker {
+    /// The index.
+    index: Index,
+    /// What is written into it.
+    bytes: Option<Vec<u8>>,
+    /// What the index keeps, as the refusal says it.
+    what: &'static str,
+    /// Why it is refused.
+    why: &'static str,
+}
+
+/// L-2's template index defined and written by the owner, holding L-2's
+/// own template; L-2's nonce index the platform's but written by its own
+/// authorization value too; H-3's certificate index the platform's and
+/// never written; H-6's certificate index the owner's, written under a
+/// policy.
+fn breakers() -> [Breaker; 4] {
+    let (nonce, kept) = Template::EccP256
+        .nonce_and_template_indices()
+        .expect("L-2 is of the low range");
+    let template = Template::EccP256.marshalled();
+    [
+        Breaker {
+            index: Index {
+                handle: kept,
+                by: "o",
+                attributes: "ownerwrite|ownerread|authread|no_da",
+                size: template.len(),
+                policed: false,
+            },
+            bytes: Some(template),
+            what: "template",
+            why: "TPMA_NV_OWNERWRITE set, so the owner writes it; TPMA_NV_PLATFORMCREATE clear, \
+                  so the owner defined it",
+        },
+        Breaker {
+            index: Index {
+                handle: nonce,
+                by: "p",
+                attributes: "ppwrite|authwrite|ppread|ownerread|authread|no_da|platformcreate",
+                size: 32,
+                policed: false,
+            },
+            bytes: Some(vec![7; 32]),
+            what: "nonce",
+            why: "TPMA_NV_AUTHWRITE set, so its own authorization value writes it",
+        },
+        Breaker {
+            index: Index {
+                handle: Template::EccP384.certificate_index(),
+                by: "p",
+                attributes: MAKER_S,
+                size: 64,
+                policed: false,
+            },
+            bytes: None,
+            what: "certificate",
+            why: "TPMA_NV_WRITTEN clear, so it was never written",
+        },
+        Breaker {
+            index: Index {
+                handle: Template::Rsa3072.certificate_index(),
+                by: "o",
+                attributes: "policywrite|ownerread|authread|no_da",
+                size: 64,
+                policed: true,
+            },
+            bytes: Some(vec![0x30; 64]),
+            what: "certificate",
+            why: "TPMA_NV_PLATFORMCREATE clear, so the owner defined it",
+        },
+    ]
+}
+
+/// Verifies: REQ-TPM-24. Technique: fault-injection. Oracle: specification
+/// (the PC Client Platform TPM Profile 1.07, §4.6.3.1, items 2 to 5; TPM
+/// 2.0 Part 2, §13.4). Breakers: each of [`breakers`], on a TPM of its own
+/// -- each refused naming the index and every fault, nothing it holds
+/// read; the owner's index written under a policy refused as the owner's.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn an_index_another_than_its_maker_could_have_written_is_refused_naming_it() {
+    for (number, breaker) in breakers().iter().enumerate() {
+        let directory =
+            atomos_testkit::shallow::directory(&format!("tpm-endorsement-index-{number}"))
+                .expect("a directory");
+        let mut machine = Bench::uncertified(directory.path());
+        defined(
+            &machine,
+            &breaker.index,
+            breaker.bytes.as_deref(),
+            directory.path(),
+        );
+        let refused = endorsement::read(&mut machine.tpm, &machine.parent).expect_err("refused");
+        assert_eq!(
+            refused,
+            Error::WritableIndex {
+                index: breaker.index.handle,
+                what: breaker.what,
+                why: breaker.why.to_owned(),
+            },
+            "case {number}"
+        );
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "the endorsement key's {} index {:#010x} is not as the TPM's maker defines and \
+                 writes one, and nothing it holds is read: {}",
+                breaker.what, breaker.index.handle, breaker.why
+            )
+        );
+    }
+}
+
+/// Verifies: REQ-TPM-24. Technique: partition. Oracle: specification (the
+/// PC Client Platform TPM Profile 1.07, §4.6.3.1: `TPMA_NV_PPWRITE` set
+/// and `TPMA_NV_POLICYWRITE` clear are recommendations, and its informative
+/// text names a maker's index written under a policy; items 3 and 5 for
+/// `TPMA_NV_NO_DA`). The maker's index as that vendor writes it -- the
+/// platform's, written under a policy, `TPMA_NV_PPWRITE` and
+/// `TPMA_NV_NO_DA` clear -- is read, and its departure said; the key made
+/// from the template it holds, L-2's own, is L-2's.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_maker_s_index_written_under_a_policy_is_read_and_its_departure_said() {
+    let directory =
+        atomos_testkit::shallow::directory("tpm-endorsement-policed").expect("a directory");
+    let mut machine = Bench::uncertified(directory.path());
+    let (_, kept) = Template::EccP256
+        .nonce_and_template_indices()
+        .expect("L-2 is of the low range");
+    let template = Template::EccP256.marshalled();
+    let index = Index {
+        handle: kept,
+        by: "p",
+        attributes: "policywrite|ppread|ownerread|authread|platformcreate",
+        size: template.len(),
+        policed: true,
+    };
+    defined(&machine, &index, Some(&template), directory.path());
+    let found = machine.endorsement();
+    assert_eq!(
+        found.departures,
+        [Departure {
+            index: kept,
+            what: "template",
+            bits: vec!["TPMA_NV_NO_DA clear"],
+        }]
+    );
+    assert_eq!(found.key.template(), Template::EccP256);
+    let made = machine
+        .tpm
+        .endorsement_public(machine.parent.handle(), &template)
+        .expect("made");
+    assert_eq!(
+        found.key.public(),
+        &Public::read_sized(&made).expect("read")
+    );
+}
+
+/// Verifies: REQ-TPM-24. Technique: fault-injection. Oracle: specification
+/// (the EK Credential Profile 2.7, §2.2.2.6, and table 1 of §2.2.2.3: a
+/// nonce kept without its template is a pair no maker provisions).
+/// Breaker: L-2's nonce index the maker's, written, and no template index.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_nonce_kept_without_its_template_is_refused() {
+    let directory =
+        atomos_testkit::shallow::directory("tpm-endorsement-nonce").expect("a directory");
+    let mut machine = Bench::uncertified(directory.path());
+    let (nonce, kept) = Template::EccP256
+        .nonce_and_template_indices()
+        .expect("L-2 is of the low range");
+    stored(&machine, nonce, &[7; 32], directory.path());
+    let refused = endorsement::read(&mut machine.tpm, &machine.parent).expect_err("refused");
+    assert_eq!(
+        refused,
+        Error::NonceWithoutTemplate {
+            nonce,
+            template: kept,
+        }
+    );
+    assert_eq!(
+        refused.to_string(),
+        "the endorsement key's nonce index 0x01c0000b is kept and its template index 0x01c0000c \
+         is not, which the EK Credential Profile forbids: no key is made from them"
     );
 }
 

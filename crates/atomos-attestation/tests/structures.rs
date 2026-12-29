@@ -11,7 +11,7 @@ use atomos_attestation::attest::{
     Attest, Attested, CERTIFY, GENERATED, PcrSelection, QUOTE, SESSION_AUDIT, Signature,
 };
 use atomos_attestation::credential::{self, Unmade};
-use atomos_attestation::endorsement::{Template, certificate};
+use atomos_attestation::endorsement::{Template, certificate, differences};
 use atomos_attestation::public::{CFB, Kdf, Parameters, Public, Scheme, Symmetric};
 use atomos_cryptography::digest::{self, Sha2, TpmDigest};
 use atomos_cryptography::key::{Kind, PrivateKey};
@@ -160,6 +160,56 @@ fn a_low_range_nonce_fills_the_unique_field_and_one_too_long_leaves_it() {
     );
     let keyed = Public::read(&keyed_hash()).expect("read");
     assert_eq!(Template::with_nonce(&keyed, &[1]), keyed);
+}
+
+/// Verifies: REQ-TPM-24. Technique: partition. Oracle: specification (TPM
+/// 2.0 Part 3, §24.1: a primary's area is its template's, the unique field
+/// filled with its public key). Each field but the unique one is named
+/// where it differs, each alone and several together.
+#[test]
+fn a_key_differs_from_its_template_by_every_field_but_the_unique_one() {
+    for template in Template::ALL {
+        let asked = template.public();
+        let made = Template::with_nonce(&asked, &[0x5a; 32]);
+        assert_eq!(
+            differences(&made, &asked),
+            Vec::<&str>::new(),
+            "{template:?}"
+        );
+        let mut name = made.clone();
+        name.name_hash = if asked.name_hash == Sha2::Sha256 {
+            Sha2::Sha384
+        } else {
+            Sha2::Sha256
+        };
+        let mut attributes = made.clone();
+        attributes.attributes ^= 1 << 6;
+        let mut policy = made.clone();
+        policy.policy.clear();
+        let mut parameters = made.clone();
+        match &mut parameters.parameters {
+            Parameters::Rsa { bits, .. } => *bits = 1024,
+            Parameters::Ecc { curve, .. } => *curve = 0x0005,
+            Parameters::KeyedHash { .. } | Parameters::SymmetricCipher { .. } => {
+                panic!("an endorsement template is RSA or ECC")
+            }
+        }
+        for (other, field) in [
+            (name, "nameAlg"),
+            (attributes, "objectAttributes"),
+            (policy, "authPolicy"),
+            (parameters, "parameters"),
+        ] {
+            assert_eq!(differences(&other, &asked), [field], "{template:?}");
+        }
+    }
+    // A sealed object's area, named by SHA-256 as L-2 is: every other
+    // field differs.
+    let keyed = Public::read(&keyed_hash()).expect("read");
+    assert_eq!(
+        differences(&keyed, &Template::EccP256.public()),
+        ["objectAttributes", "authPolicy", "parameters"]
+    );
 }
 
 /// A keyed hash's public area: a sealed data object's, of no scheme.

@@ -134,6 +134,29 @@ endorsement seed's -- since a key of the owner's hierarchy made there from
 the same template would end with the next owner's `TPM2_Clear` and is no
 identity; otherwise the TPM's L-2 key.
 
+Each index read -- a certificate's, and the low range's template and
+nonce -- is its maker's, defined and written under the platform's
+authorization as the TPM is made. The PC Client Platform TPM Profile 1.07,
+§4.6.3.1, says what a maker's certificate index is, and atomos holds the
+template and nonce indices to the same. An index is refused, naming it and
+each fault, where `TPMA_NV_OWNERWRITE` or `TPMA_NV_AUTHWRITE` is set,
+`TPMA_NV_PLATFORMCREATE` or `TPMA_NV_WRITTEN` clear, or its type is not
+ordinary: the owner, or anyone holding its authorization value, could have
+written it, or nothing did. `TPMA_NV_PPWRITE` clear and
+`TPMA_NV_POLICYWRITE` set are allowed, as the clause only recommends
+against them and an index the platform created has a policy no owner set.
+An index that departs from the clause only where that bears not on who
+writes it -- `TPMA_NV_NO_DA` clear, say -- is read, and the departure said
+once at debug level. A nonce kept without its template is refused, as the
+EK Credential Profile 2.7, §2.2.2.6, forbids the pair. Whether the firmware
+left the platform's authorization open is not checked: a certificate counts
+only where it chains to its maker, and the key made must equal both its
+template and the certificate's key, so an index changed afterwards ends in
+a refusal. A key the TPM makes is taken only where its public area is the
+template's but for the unique field, which it fills with its public key;
+one that is not is refused, naming the template and each field that
+differs.
+
 **The attestation key** is a child of the storage key, never persisted: its
 caller keeps its blob, so a next owner's `TPM2_Clear` ends it.
 

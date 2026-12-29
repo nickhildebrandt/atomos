@@ -190,4 +190,48 @@ pub enum Error {
         /// Its template, by the profile's name.
         template: &'static str,
     },
+    /// An index of the endorsement key's -- a certificate's, or the low
+    /// range's template or nonce -- whose attributes say that another than
+    /// the TPM's maker defined it or writes it, or that it was never
+    /// written: nothing it holds is read (`endorsement`'s rule of who wrote
+    /// an index).
+    #[error(
+        "the endorsement key's {what} index {index:#010x} is not as the TPM's maker defines and \
+         writes one, and nothing it holds is read: {why}"
+    )]
+    WritableIndex {
+        /// The index.
+        index: u32,
+        /// What it keeps: `certificate`, `template` or `nonce`.
+        what: &'static str,
+        /// Each attribute that is not its maker's, and what it lets.
+        why: String,
+    },
+    /// The low range keeps an endorsement key's nonce and no template, a
+    /// pair the EK Credential Profile 2.7, §2.2.2.6, forbids: no key is
+    /// made from it.
+    #[error(
+        "the endorsement key's nonce index {nonce:#010x} is kept and its template index \
+         {template:#010x} is not, which the EK Credential Profile forbids: no key is made from \
+         them"
+    )]
+    NonceWithoutTemplate {
+        /// The nonce's index.
+        nonce: u32,
+        /// The template's index.
+        template: u32,
+    },
+    /// The key the TPM made from an endorsement key's template is not of
+    /// that template: its public area differs from the template's beyond
+    /// the unique field, and it is not taken as the endorsement key.
+    #[error(
+        "the key the TPM made from the endorsement key's template {template} is not of it: its \
+         {differs} are not the template's, and it is not taken as the endorsement key"
+    )]
+    NotOfTemplate {
+        /// The template, by the profile's name.
+        template: &'static str,
+        /// The fields of `TPMT_PUBLIC` that differ, by their names there.
+        differs: String,
+    },
 }

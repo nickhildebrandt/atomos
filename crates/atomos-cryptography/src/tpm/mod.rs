@@ -17,8 +17,8 @@
 //! ([`Tpm::trial`]), and an NV index read, defined, written, counted and
 //! taken away, each held to its Name ([`Tpm::nv_found`]); the endorsement
 //! key made from a template or read where it is kept
-//! ([`Tpm::endorsement_public`], [`Tpm::public_area`]), an NV index whose
-//! Name is not known beforehand read whole -- a maker's certificate
+//! ([`Tpm::endorsement_public`], [`Tpm::public_area`]), an NV index read
+//! whole, held to the Name read of it first -- a maker's certificate
 //! ([`Tpm::nv_contents`]) --, a credential opened
 //! ([`Tpm::activate_credential`]), an object certified and PCRs quoted
 //! by an attestation key ([`Tpm::certify`], [`Tpm::quote`]). Which parent,

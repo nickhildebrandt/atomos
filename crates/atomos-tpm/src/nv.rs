@@ -117,13 +117,20 @@ fn shaped(index: NvIndex, public: &[u8]) -> bool {
     else {
         return false;
     };
-    let attributes = public
-        .get(6..10)
-        .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) & !WRITTEN);
+    let attributes = attributes(public).map(|attributes| attributes & !WRITTEN);
     public.len() == 14 + policy
         && public[..6] == unpoliced[..6]
         && attributes == Some(index.attributes())
         && public[12 + policy..] == unpoliced[12..]
+}
+
+/// The `TPMA_NV` of `public` -- `TPMS_NV_PUBLIC` as the TPM answered it
+/// (TPM 2.0 Part 2, §13.5: after the handle and the name algorithm); none
+/// where the bytes end before it.
+pub(crate) fn attributes(public: &[u8]) -> Option<u32> {
+    public
+        .get(6..10)
+        .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
 /// The counter `counter` counted once, as [`held`] finds it: written, or
