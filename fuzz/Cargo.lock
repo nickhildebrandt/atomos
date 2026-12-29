@@ -619,6 +619,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-hexadecimal",
+ "atomos-intake",
  "atomos-lexical-path",
  "atomos-roadmap",
  "atomos-tree-digest",
