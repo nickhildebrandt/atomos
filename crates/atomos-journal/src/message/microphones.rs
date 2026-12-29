@@ -6,16 +6,17 @@
 //! its entries are said by the app that links it, which their
 //! `SYSLOG_IDENTIFIER` names, alike in both.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The sound server's sources could not be listed: the microphones
     /// cannot be chosen.
-    MICROPHONES_NOT_LISTED = Message {
-        id: 0x7004_bd04_8250_4a54_b1f4_5f07_a607_642b,
-        name: "microphones-not-listed",
-        subject: "The microphones could not be listed",
+    MICROPHONES_NOT_LISTED = {
+        id: "microphones-not-listed",
+        message_id: 0x7004_bd04_8250_4a54_b1f4_5f07_a607_642b,
+        kind: Operational,
+        category: Reliability,
+        title: "The microphones could not be listed",
         explanation: "The Camera and the Sound Recorder list the sound \
                       server's sources -- the microphones a person may record \
                       from -- through GStreamer's PulseAudio device provider, \

@@ -617,7 +617,7 @@ fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unco
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_LATE.name,
+            COMPOSITOR_OVERVIEW_LATE.id,
             "the overview's component showed no picture within 3000 ms: the overview opens \
              without its search and dock"
                 .to_owned()
@@ -926,7 +926,7 @@ fn what_is_held_past_the_wait_s_bound_is_dropped_never_handed_on() {
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened was dropped, never handed on: no frame read its component's picture in time"
                 .to_owned()
         )),
@@ -934,7 +934,7 @@ fn what_is_held_past_the_wait_s_bound_is_dropped_never_handed_on() {
     );
     assert!(
         said.iter()
-            .any(|(_, name, _)| *name == COMPOSITOR_OVERVIEW_LATE.name)
+            .any(|(_, name, _)| *name == COMPOSITOR_OVERVIEW_LATE.id)
     );
     world.as_guest(&mut guest, |world| {
         world.show(&overview.surface, 320, 240, 0x0000_0000);
@@ -977,7 +977,7 @@ fn a_press_held_as_the_overview_is_left_reaches_no_one_nor_its_release() {
     assert!(
         said.iter()
             .any(|(priority, name, text)| *priority == Priority::Notice
-                && *name == COMPOSITOR_OVERVIEW_HELD.name
+                && *name == COMPOSITOR_OVERVIEW_HELD.id
                 && text.starts_with(
                     "what was given as the overview opened was dropped, never handed on: the keyboard went to another first"
                 )),
@@ -1034,7 +1034,7 @@ fn a_press_held_as_the_component_s_window_goes_reaches_no_one() {
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened was dropped, never handed on: its component's window went"
                 .to_owned()
         )),
@@ -1090,7 +1090,7 @@ fn a_press_past_what_is_held_reaches_neither_the_window_behind_nor_leaves_the_ov
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened was dropped, never handed on: more was given \
              than is held"
                 .to_owned()
@@ -1259,7 +1259,7 @@ fn the_component_s_picture_drawn_unseen_is_read_as_it_comes() {
     );
     assert!(
         said.iter()
-            .all(|(_, name, _)| *name != COMPOSITOR_OVERVIEW_HELD.name),
+            .all(|(_, name, _)| *name != COMPOSITOR_OVERVIEW_HELD.id),
         "{said:?}"
     );
 }

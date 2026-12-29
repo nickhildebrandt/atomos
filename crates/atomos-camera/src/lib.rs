@@ -26,6 +26,7 @@ pub mod codes;
 pub mod devices;
 pub mod dmadrm;
 pub mod gallery;
+pub mod journal;
 pub mod keys;
 pub mod messages;
 pub mod modes;

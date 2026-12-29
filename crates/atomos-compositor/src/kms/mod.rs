@@ -149,10 +149,9 @@ use atomos_hardware::edid;
 use atomos_journal::entry::Entry;
 use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DIRECT_SCANOUT, COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
-    COMPOSITOR_EDID_NOT_READ, COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN,
-    COMPOSITOR_MONITOR_ON_ANOTHER_GPU, COMPOSITOR_MONITOR_SHOWN, COMPOSITOR_NO_MONITOR_SHOWN,
-    COMPOSITOR_OTHER_GPUS_NOT_READ, NODE, RENDERER,
+    COMPOSITOR_DIRECT_SCANOUT, COMPOSITOR_EDID_NOT_READ, COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET,
+    COMPOSITOR_MONITOR_ON_ANOTHER_GPU, COMPOSITOR_NO_MONITOR_SHOWN, COMPOSITOR_OTHER_GPUS_NOT_READ,
+    NODE, RENDERER,
 };
 use atomos_journal::{Priority, Said};
 use atomos_monitor::Candidate;
@@ -1044,13 +1043,13 @@ impl Kms {
     /// monitor can be shown, which keeps the heads as they are.
     fn read_and_plan(&mut self) -> Result<bool, Error> {
         let (inventory, objects, notes) = self.read()?;
-        let (edid, not_shown) = (&COMPOSITOR_EDID_NOT_READ, &COMPOSITOR_MONITOR_NOT_SHOWN);
         for note in notes {
-            self.said.push((Priority::Warning, edid, note));
+            self.said
+                .push((Priority::Warning, &COMPOSITOR_EDID_NOT_READ, note));
         }
         let (heads, unshown) = plan::plan(&inventory);
         for why in unshown.iter().map(ToString::to_string) {
-            self.said.push((Priority::Warning, not_shown, why));
+            self.said.push(crate::journal::monitor_not_shown(why));
         }
         if heads.is_empty() {
             self.said.push((
@@ -1118,11 +1117,11 @@ impl Kms {
                 }
                 (Carried::New(serial), Some(target)) => {
                     let head = described(serial);
-                    self.said.push((
-                        Priority::Info,
-                        &COMPOSITOR_MONITOR_SHOWN,
-                        plan::introduction(&head, connector.built_in),
-                    ));
+                    self.said
+                        .push(crate::journal::monitor_shown(plan::introduction(
+                            &head,
+                            connector.built_in,
+                        )));
                     let cursor = objects.cursor_plane(planned.cursor);
                     running.push(Running::new(
                         target,
@@ -1238,15 +1237,11 @@ impl Kms {
             running.mode_set_us = mode_set_us;
         }
         for (index, error) in given_up {
-            self.said.push((
-                Priority::Warning,
-                &COMPOSITOR_MONITOR_NOT_SHOWN,
-                format!(
-                    "{} is not shown: {}",
-                    self.heads[index].head.name,
-                    atomos_error::said(&error)
-                ),
-            ));
+            self.said.push(crate::journal::monitor_not_shown(format!(
+                "{} is not shown: {}",
+                self.heads[index].head.name,
+                atomos_error::said(&error)
+            )));
         }
         if count < self.heads.len() {
             self.retired.extend(self.heads.drain(count..));
@@ -2469,7 +2464,7 @@ fn unshown_monitors(drm: &Path, card: &Path) -> Vec<Said> {
 
 /// What every line naming the renderer the frames are drawn with begins
 /// with: said once as the screen is opened, naming the card it draws on,
-/// as [`COMPOSITOR_DRAWS_ON_THE_GPU`] or [`COMPOSITOR_DRAWS_IN_SOFTWARE`]
+/// as `compositor-draws-on-the-gpu` or `compositor-draws-in-software`
 /// with the renderer and the card in fields of their own, [`RENDERER`] and
 /// [`NODE`]. The hardware harness's driver (`cargo xtask machine verify`) reads
 /// the last such entry of the session's unit into every trend row, so that
@@ -2487,18 +2482,16 @@ const IN_SOFTWARE: &str = ", in software";
 /// frame costs the processor.
 fn drawn_with(name: &str, software: bool, node: &Path) -> Said {
     if software {
-        (
+        crate::journal::draws_in_software(
             Priority::Warning,
-            &COMPOSITOR_DRAWS_IN_SOFTWARE,
             format!(
                 "{DRAWS_WITH}{name} on {}{IN_SOFTWARE}: every frame costs the processor",
                 node.display()
             ),
         )
     } else {
-        (
+        crate::journal::draws_on_the_gpu(
             Priority::Info,
-            &COMPOSITOR_DRAWS_ON_THE_GPU,
             format!("{DRAWS_WITH}{name} on {}{ON_THE_GPU}", node.display()),
         )
     }

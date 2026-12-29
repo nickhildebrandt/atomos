@@ -118,12 +118,12 @@ fn asked_once_shown(session: &mut Session<Headless>, asked: &mpsc::Receiver<Call
 
 /// The entry that says the session starts, naming its target.
 fn starts() -> (Priority, &'static str, bool) {
-    (Priority::Info, COMPOSITOR_SESSION_STARTED.name, true)
+    (Priority::Info, COMPOSITOR_SESSION_STARTED.id, true)
 }
 
 /// The entry that says the start waits for the manager, naming the target.
 fn waits() -> (Priority, &'static str, bool) {
-    (Priority::Notice, COMPOSITOR_MANAGER_AWAITED.name, true)
+    (Priority::Notice, COMPOSITOR_MANAGER_AWAITED.id, true)
 }
 
 #[test]
@@ -280,7 +280,7 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
     assert!(sent >= 2, "only {sent} messages were sent in the wait");
     assert_eq!(
         of(&unstarted),
-        (Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name, true)
+        (Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.id, true)
     );
     // Why: the bound ran out.
     assert!(
@@ -311,7 +311,7 @@ fn a_start_the_manager_refuses_is_said_at_error_with_its_word() {
     the_start_asked(&asked);
     assert_eq!(
         said.iter().map(of).collect::<Vec<_>>(),
-        [(Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name, true)]
+        [(Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.id, true)]
     );
     // The manager's word, with every cause.
     assert!(
@@ -328,7 +328,7 @@ fn a_bus_that_cannot_be_reached_is_said_at_error() {
     let said = said_by_the_start(CLOSED, &system_s_manager());
     assert_eq!(
         said.iter().map(of).collect::<Vec<_>>(),
-        [(Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name, true)]
+        [(Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.id, true)]
     );
     // Why: the bus.
     assert!(said[0].2.contains("the session's bus failed: "), "{said:?}");
@@ -480,7 +480,7 @@ fn a_session_nested_in_another_s_starts_nothing_of_it_and_says_so() {
         said.try_iter().collect::<Vec<_>>(),
         [(
             Priority::Info,
-            COMPOSITOR_NESTED.name,
+            COMPOSITOR_NESTED.id,
             String::from(starting::NESTED)
         )]
     );
@@ -523,11 +523,7 @@ fn a_start_its_end_closed_first_asks_nothing_and_says_so() {
     );
     assert_eq!(
         said.iter().map(of).collect::<Vec<_>>(),
-        [(
-            Priority::Info,
-            COMPOSITOR_SESSION_START_ABANDONED.name,
-            true
-        )]
+        [(Priority::Info, COMPOSITOR_SESSION_START_ABANDONED.id, true)]
     );
     // The manager's first call is the test's own, made once the start had
     // ended.
@@ -571,7 +567,7 @@ fn a_holder_of_systemd_s_name_the_system_s_manager_does_not_name_is_never_asked_
         };
         assert_eq!(
             (*priority, *message),
-            (Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name)
+            (Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.id)
         );
         assert!(
             text.ends_with(&format!(

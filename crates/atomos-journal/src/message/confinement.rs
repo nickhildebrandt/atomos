@@ -3,16 +3,17 @@
 //! The messages of atomos-confinement, the confinement a helper lays on
 //! itself first thing in its `main` (decision 0139).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A helper could not lay a layer of its confinement, and ended before
     /// it did any work.
-    HELPER_NOT_CONFINED = Message {
-        id: 0xdfbc_3be1_a8f1_4b7f_ba2f_5011_3d2e_830a,
-        name: "helper-not-confined",
-        subject: "A helper could not confine itself and ended",
+    HELPER_NOT_CONFINED = {
+        id: "helper-not-confined",
+        message_id: 0xdfbc_3be1_a8f1_4b7f_ba2f_5011_3d2e_830a,
+        kind: Operational,
+        category: Security,
+        title: "A helper could not confine itself and ended",
         explanation: "A helper that reads what others hand it -- a \
                       thumbnailer, a picture's or an archive's reader -- \
                       confines itself before it reads anything: one thread, \
@@ -30,10 +31,12 @@ messages! {
     };
 
     /// A confined helper's work ended before its parent ended it.
-    HELPER_WORK_ENDED = Message {
-        id: 0x37aa_1976_d5a0_4c3f_bb2e_c614_0622_65d8,
-        name: "helper-work-ended",
-        subject: "A confined helper's work ended before its parent ended it",
+    HELPER_WORK_ENDED = {
+        id: "helper-work-ended",
+        message_id: 0x37aa_1976_d5a0_4c3f_bb2e_c614_0622_65d8,
+        kind: Operational,
+        category: Reliability,
+        title: "A confined helper's work ended before its parent ended it",
         explanation: "A confined helper -- an archive's reader -- stopped its work \
                       before the program that started it asked it to: its work \
                       failed, or the descriptors it is handed could not be \

@@ -55,12 +55,12 @@ use atomos_event_loop::{EventLoop, Ping, Stop, make_ping};
 use atomos_ip_address::Prefix;
 use atomos_journal::entry::Entry;
 use atomos_journal::field::{Field, Personal};
+use atomos_journal::message::PEER_ADDRESS;
 use atomos_journal::message::resolver_tls::{
     DNS_OVER_TLS_CLIENT_ENDED, DNS_OVER_TLS_CROWDED, DNS_OVER_TLS_GIVEN_WAY,
     DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN, DNS_OVER_TLS_THREADLESS,
     DNS_OVER_TLS_UNANSWERED,
 };
-use atomos_journal::message::{Message, PEER_ADDRESS};
 use atomos_journal::{Journal, Priority};
 use atomos_secret::credential;
 use atomos_serving::accepting::{Accepted, Accepting, Listener};
@@ -340,7 +340,7 @@ impl fmt::Debug for Judge {
 
 impl Judge {
     /// `text`, an instance of `message`, said at `priority` in its journal.
-    fn say(&self, priority: Priority, message: &'static Message, text: &str) {
+    fn say(&self, priority: Priority, message: &'static atomos_catalogue::Entry, text: &str) {
         self.journal
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -353,13 +353,36 @@ impl Judge {
     /// on a network the machine serves, which alone is pseudonymised where
     /// an entry leaves the machine (decision 0160) -- and never in the
     /// text, which says the finding alone (D-20261231-0708).
-    fn said_of(&self, priority: Priority, message: &'static Message, text: &str, peer: SocketAddr) {
+    fn said_of(
+        &self,
+        priority: Priority,
+        message: &'static atomos_catalogue::Entry,
+        text: &str,
+        peer: SocketAddr,
+    ) {
         let peer = peer.to_string();
         let fields = [Field::new(PEER_ADDRESS, &Personal(peer.as_str()))];
         self.journal
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .record(&Entry::new(priority, message, text).with(&fields));
+    }
+
+    /// `dns-over-tls-no-valid-certificate`, said `text`: the front serves no
+    /// connection until a certificate valid now is given -- critical. The
+    /// one place the message is said (C-WARNINGS-2), for the certificate
+    /// not given and the one given not valid now.
+    #[track_caller]
+    fn no_valid_certificate(&self, text: &str) {
+        self.say(Priority::Critical, &DNS_OVER_TLS_NO_VALID_CERTIFICATE, text);
+    }
+
+    /// `dns-over-tls-crowded`, said `text` of a connection from `peer`: it
+    /// was closed at once -- a warning. The one place the message is said
+    /// (C-WARNINGS-2), for its socket not held and no slot free.
+    #[track_caller]
+    fn crowded(&self, text: &str, peer: SocketAddr) {
+        self.said_of(Priority::Warning, &DNS_OVER_TLS_CROWDED, text, peer);
     }
 
     /// What the clock says, in whole seconds since 1970 -- before it,
@@ -512,15 +535,11 @@ impl Front {
         presenting.server = None;
         if !presenting.refusing {
             presenting.refusing = true;
-            self.judge.say(
-                Priority::Critical,
-                &DNS_OVER_TLS_NO_VALID_CERTIFICATE,
-                &format!(
-                    "no certificate was given: {}: no connection is served until a certificate \
-                     valid now is given (decision 0392)",
-                    said(why)
-                ),
-            );
+            self.judge.no_valid_certificate(&format!(
+                "no certificate was given: {}: no connection is served until a certificate valid \
+                 now is given (decision 0392)",
+                said(why)
+            ));
         }
     }
 
@@ -556,15 +575,11 @@ impl Front {
         }
         if !presenting.refusing {
             presenting.refusing = true;
-            self.judge.say(
-                Priority::Critical,
-                &DNS_OVER_TLS_NO_VALID_CERTIFICATE,
-                &format!(
-                    "{}: no connection is served until a certificate valid now is given or the \
-                     clock is set right (decision 0392)",
-                    dates(window, now)
-                ),
-            );
+            self.judge.no_valid_certificate(&format!(
+                "{}: no connection is served until a certificate valid now is given or the clock \
+                 is set right (decision 0392)",
+                dates(window, now)
+            ));
         }
         None
     }
@@ -904,7 +919,7 @@ impl Drop for Slot {
 
 /// A line of the service, `text`, an instance of the catalogue's `message`
 /// ([`atomos_journal::message::resolver_tls`]), said in its journal.
-pub fn say(priority: Priority, message: &'static Message, text: &str) {
+pub fn say(priority: Priority, message: &'static atomos_catalogue::Entry, text: &str) {
     atomos_journal::say(priority, message, text);
 }
 
@@ -929,9 +944,7 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
     let handle = match stream.try_clone() {
         Ok(handle) => handle,
         Err(why) => {
-            front.judge.said_of(
-                Priority::Warning,
-                &DNS_OVER_TLS_CROWDED,
+            front.judge.crowded(
                 &format!("a connection closed at once: its socket not held: {why}"),
                 peer,
             );
@@ -941,9 +954,7 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
     let slot = match Slot::taken(front, peer.ip(), Some(handle)) {
         Ok(slot) => slot,
         Err(crowded) => {
-            front.judge.said_of(
-                Priority::Warning,
-                &DNS_OVER_TLS_CROWDED,
+            front.judge.crowded(
                 &format!("a connection closed at once: {}", said(&crowded)),
                 peer,
             );
@@ -1432,7 +1443,7 @@ mod tests {
             let entry: Recorded = heard
                 .recv_timeout(Timeout::Answer.duration())
                 .expect("the front's word of the connection");
-            if entry.message.map(|message| message.name) == Some(DNS_OVER_TLS_CROWDED.name) {
+            if entry.message.map(|message| message.id) == Some(DNS_OVER_TLS_CROWDED.id) {
                 break entry;
             }
         };
@@ -2084,11 +2095,11 @@ mod tests {
         /// connection, said in the same journal.
         fn said(&self) -> Vec<(&'static str, Priority)> {
             let judgement = [
-                DNS_OVER_TLS_NO_VALID_CERTIFICATE.name,
-                DNS_OVER_TLS_SERVING_AGAIN.name,
+                DNS_OVER_TLS_NO_VALID_CERTIFICATE.id,
+                DNS_OVER_TLS_SERVING_AGAIN.id,
             ];
             let named = |entry: Recorded| {
-                let name = entry.message.map_or("-", |message| message.name);
+                let name = entry.message.map_or("-", |message| message.id);
                 (name, entry.priority)
             };
             self.heard
@@ -2128,12 +2139,12 @@ mod tests {
 
     /// The front's word that it serves nothing, said once.
     fn stopped() -> [(&'static str, Priority); 1] {
-        [(DNS_OVER_TLS_NO_VALID_CERTIFICATE.name, Priority::Critical)]
+        [(DNS_OVER_TLS_NO_VALID_CERTIFICATE.id, Priority::Critical)]
     }
 
     /// The front's word that it serves again, said once.
     fn again() -> [(&'static str, Priority); 1] {
-        [(DNS_OVER_TLS_SERVING_AGAIN.name, Priority::Notice)]
+        [(DNS_OVER_TLS_SERVING_AGAIN.id, Priority::Notice)]
     }
 
     /// Verifies: REQ-NET-881, REQ-NET-882. Technique: state-transition.

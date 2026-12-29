@@ -417,7 +417,7 @@ fn a_member_unissued_where_the_device_vault_is_refused_as_it_is_placed_is_said_g
     assert!(kept.lock().expect("the device vault").refusal().is_some());
     assert_eq!(
         heard.said(),
-        [atomos_journal::message::keyring::KEYRING_PAIR_CERTIFICATE_NONE.name],
+        [atomos_journal::message::keyring::KEYRING_PAIR_CERTIFICATE_NONE.id],
         "{heard:?}"
     );
     assert_eq!(
@@ -472,8 +472,8 @@ fn a_pair_member_asking_before_the_device_vault_is_placed_is_refused_as_not_plac
         .recv_timeout(Timeout::Answer.duration())
         .expect("the keyring said why");
     assert_eq!(
-        said.message.map(|message| message.name),
-        Some(KEYRING_CREDENTIAL_NOT_GIVEN.name),
+        said.message.map(|message| message.id),
+        Some(KEYRING_CREDENTIAL_NOT_GIVEN.id),
         "{said:?}"
     );
     assert!(

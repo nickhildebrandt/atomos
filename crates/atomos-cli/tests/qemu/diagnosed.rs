@@ -130,7 +130,8 @@ fn kept_apart(port: u16, root: &Path) {
 /// record, and `manager <entries>` of the service manager's debug.
 fn raised_and_said(port: u16, root: &Path) -> String {
     let drop_in = atomos_modules::diagnostics::DROP_IN;
-    let detail_raised = atomos_journal::message::journal::DETAIL_RAISED.id();
+    let detail_raised =
+        atomos_journal::message::id(&atomos_journal::message::journal::DETAIL_RAISED);
     as_root(
         port,
         root,

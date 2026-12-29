@@ -7,7 +7,6 @@
 //! pods' tasks (`atomos-node cluster-tasks`, decision 0152 as amended
 //! 2026-12-28, roadmap M5.271).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
@@ -15,10 +14,12 @@ messages! {
     /// this machine directly, past the provider (research network-isolation
     /// §6.1, roadmap M5.74): raised once for the network, by `atomos-node
     /// observe-isolation`, and ended by [`ISOLATION_LEAK_CLEARED`].
-    ISOLATION_LEAK = Message {
-        id: 0xddde_7bb8_294a_f65a_b4d6_ee38_578b_1b48,
-        name: "isolation-leak",
-        subject: "A device reaches this machine directly on a network kept apart",
+    ISOLATION_LEAK = {
+        id: "isolation-leak",
+        message_id: 0xddde_7bb8_294a_f65a_b4d6_ee38_578b_1b48,
+        kind: Operational,
+        category: Security,
+        title: "A device reaches this machine directly on a network kept apart",
         explanation: "On a network whose provider keeps its clients apart, every \
                       neighbour this machine has resolves to the provider's own \
                       hardware address: what one client sends another passes the \
@@ -52,10 +53,12 @@ messages! {
 
     /// No neighbour on a network kept apart reaches this machine directly any
     /// more: the end of an [`ISOLATION_LEAK`] of the network.
-    ISOLATION_LEAK_CLEARED = Message {
-        id: 0x059d_caaa_aa84_6595_6cca_1f5e_aeee_ad94,
-        name: "isolation-leak-cleared",
-        subject: "No device reaches this machine directly on a network kept apart",
+    ISOLATION_LEAK_CLEARED = {
+        id: "isolation-leak-cleared",
+        message_id: 0x059d_caaa_aa84_6595_6cca_1f5e_aeee_ad94,
+        kind: Operational,
+        category: Security,
+        title: "No device reaches this machine directly on a network kept apart",
         explanation: "The isolation leak said earlier for the network \
                       ATOMOS_NETWORK names has ended: every neighbour this \
                       machine still has there in a state the kernel confirmed \
@@ -74,10 +77,12 @@ messages! {
     /// tunnel of the project carries (attack-r7-1): raised once for the
     /// pair by `atomos-node observe-overlap`, and ended by
     /// [`TUNNEL_OVERLAP_CLEARED`].
-    TUNNEL_OVERLAP = Message {
-        id: 0x4ec7_98e8_c3b2_fe13_a1c8_7900_0d00_2e7e,
-        name: "tunnel-overlap",
-        subject: "A way out's network overlaps what a tunnel carries",
+    TUNNEL_OVERLAP = {
+        id: "tunnel-overlap",
+        message_id: 0x4ec7_98e8_c3b2_fe13_a1c8_7900_0d00_2e7e,
+        kind: Operational,
+        category: Security,
+        title: "A way out's network overlaps what a tunnel carries",
         explanation: "The address a way out of this machine was handed by its \
                       provider's DHCP server lies in a network that overlaps a \
                       prefix a tunnel of the project carries -- a link's other \
@@ -107,10 +112,12 @@ messages! {
 
     /// A way out's network no longer overlaps what a tunnel carries: the
     /// end of a [`TUNNEL_OVERLAP`] of the pair.
-    TUNNEL_OVERLAP_CLEARED = Message {
-        id: 0x265c_4ab9_8b56_e4ec_8091_ccd6_7f15_d058,
-        name: "tunnel-overlap-cleared",
-        subject: "A way out's network no longer overlaps what a tunnel carries",
+    TUNNEL_OVERLAP_CLEARED = {
+        id: "tunnel-overlap-cleared",
+        message_id: 0x265c_4ab9_8b56_e4ec_8091_ccd6_7f15_d058,
+        kind: Information,
+        category: Build,
+        title: "A way out's network no longer overlaps what a tunnel carries",
         explanation: "The overlap said earlier between the way out \
                       ATOMOS_WAY_OUT names and the prefix ATOMOS_CARRIED of the \
                       tunnel ATOMOS_TUNNEL has ended: no address the way out holds \
@@ -123,10 +130,12 @@ messages! {
 
     /// A pod of a member of a site's cluster reached its bound of tasks
     /// (decision 0152 as amended 2026-12-28; `atomos_node::pod_tasks`).
-    POD_TASKS_BOUNDED = Message {
-        id: 0x0df9_82d5_03c3_4f99_911f_780a_f2af_6792,
-        name: "pod-tasks-bounded",
-        subject: "A pod reached its bound of tasks",
+    POD_TASKS_BOUNDED = {
+        id: "pod-tasks-bounded",
+        message_id: 0x0df9_82d5_03c3_4f99_911f_780a_f2af_6792,
+        kind: Operational,
+        category: Reliability,
+        title: "A pod reached its bound of tasks",
         explanation: "A pod of the cluster asked the kernel for a further process \
                       or thread beyond the most its member's kubelet lets one pod \
                       hold, and was refused: the program in it that asked saw \
@@ -150,10 +159,12 @@ messages! {
 
     /// The watch of a cluster member's pods' tasks ended, and with it the
     /// saying of [`POD_TASKS_BOUNDED`] until its unit starts it again.
-    POD_TASKS_UNWATCHED = Message {
-        id: 0xad31_8000_4958_43e0_b661_0e8f_2bfb_6f6f,
-        name: "pod-tasks-unwatched",
-        subject: "The pods' tasks are watched no more",
+    POD_TASKS_UNWATCHED = {
+        id: "pod-tasks-unwatched",
+        message_id: 0xad31_8000_4958_43e0_b661_0e8f_2bfb_6f6f,
+        kind: Operational,
+        category: Reliability,
+        title: "The pods' tasks are watched no more",
         explanation: "atomos-node cluster-tasks could not go on watching the \
                       pods' groups of this member of the cluster, or the names \
                       of their containers' logs, and ended; the entry says why. \
@@ -168,4 +179,50 @@ messages! {
                  runs again.",
         finding: None,
     };
+}
+
+/// Whether `message`, the catalogue's entry a reader found an entry of the
+/// journal to be, is [`ISOLATION_LEAK`]: how the test daemon's claim knows
+/// a leak the observer said, so that the observer stays its one sayer
+/// (C-WARNINGS-2).
+#[must_use]
+pub fn is_isolation_leak(message: &atomos_catalogue::Entry) -> bool {
+    message.id == ISOLATION_LEAK.id
+}
+
+/// The line `journalctl --catalog` explains [`ISOLATION_LEAK`] by:
+/// `Subject: ` and its title, as the catalogue's stanza says it.
+#[must_use]
+pub fn isolation_leak_subject() -> String {
+    format!("Subject: {}", ISOLATION_LEAK.title)
+}
+
+/// The `MESSAGE_ID` of [`ISOLATION_LEAK`] as the journal writes it: what
+/// the test daemon's claim asks `journalctl` for, so that the observer stays
+/// its one sayer (C-WARNINGS-2).
+#[must_use]
+pub fn isolation_leak_id() -> String {
+    super::id(&ISOLATION_LEAK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ISOLATION_LEAK, ISOLATION_LEAK_CLEARED, is_isolation_leak, isolation_leak_subject,
+    };
+
+    /// Requirement: the test daemon's claim knows a leak by the message an
+    /// entry is an instance of, and by its subject as `journalctl --catalog`
+    /// explains it (C-WARNINGS-2). Technique: equivalence partitioning, the
+    /// leak and an entry of another message. Oracle: the identifier and the
+    /// title as the catalogue's page writes them.
+    #[test]
+    fn a_leak_is_known_by_its_message_and_explained_by_its_subject() {
+        assert!(is_isolation_leak(&ISOLATION_LEAK));
+        assert!(!is_isolation_leak(&ISOLATION_LEAK_CLEARED));
+        assert_eq!(
+            isolation_leak_subject(),
+            "Subject: A device reaches this machine directly on a network kept apart"
+        );
+    }
 }

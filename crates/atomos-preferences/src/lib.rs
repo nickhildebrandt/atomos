@@ -1078,12 +1078,7 @@ mod tests {
     fn said(journal: &mpsc::Receiver<Recorded>) -> Vec<(&'static str, String)> {
         journal
             .try_iter()
-            .map(|entry| {
-                (
-                    entry.message.map_or("-", |message| message.name),
-                    entry.text,
-                )
-            })
+            .map(|entry| (entry.message.map_or("-", |message| message.id), entry.text))
             .collect()
     }
 

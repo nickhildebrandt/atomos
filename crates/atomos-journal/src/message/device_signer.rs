@@ -7,16 +7,17 @@
 //! and what came of it. It says its entries on its standard error, as text,
 //! which journald takes from the stream its unit hands it.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The device signer could not start serving, or could no longer wait
     /// for its callers, and ended.
-    DEVICE_SIGNER_NOT_SERVING = Message {
-        id: 0xa5fa_6eb2_b853_4b10_91dc_a9b1_4fd8_6965,
-        name: "device-signer-not-serving",
-        subject: "The device signer could not serve, and ended",
+    DEVICE_SIGNER_NOT_SERVING = {
+        id: "device-signer-not-serving",
+        message_id: 0xa5fa_6eb2_b853_4b10_91dc_a9b1_4fd8_6965,
+        kind: Operational,
+        category: Reliability,
+        title: "The device signer could not serve, and ended",
         explanation: "The device signer, the one program that uses the keys the \
                       TPM keeps for the machine, ended with status 1: the image's \
                       admissions -- which unit may ask for which operation -- \
@@ -33,10 +34,12 @@ messages! {
     };
 
     /// A caller was refused before anything was done for it.
-    DEVICE_SIGNER_CALLER_REFUSED = Message {
-        id: 0x5127_3b33_5f27_4ef6_8478_33b1_e62b_02a5,
-        name: "device-signer-caller-refused",
-        subject: "A caller of the device signer was refused",
+    DEVICE_SIGNER_CALLER_REFUSED = {
+        id: "device-signer-caller-refused",
+        message_id: 0x5127_3b33_5f27_4ef6_8478_33b1_e62b_02a5,
+        kind: Operational,
+        category: Security,
+        title: "A caller of the device signer was refused",
         explanation: "A process connected to the device signer and was refused \
                       before the TPM was asked anything: who it is could not be \
                       told from its process and unit, its unit is admitted to no \
@@ -52,10 +55,12 @@ messages! {
     };
 
     /// An operation asked of the device signer was done.
-    DEVICE_SIGNER_OPERATION_DONE = Message {
-        id: 0x1523_b93c_1896_456d_9284_352c_b78e_a7fd,
-        name: "device-signer-operation-done",
-        subject: "The device signer did an operation for a caller",
+    DEVICE_SIGNER_OPERATION_DONE = {
+        id: "device-signer-operation-done",
+        message_id: 0x1523_b93c_1896_456d_9284_352c_b78e_a7fd,
+        kind: Operational,
+        category: Security,
+        title: "The device signer did an operation for a caller",
         explanation: "A unit admitted to an operation asked the device signer for \
                       it, and it was done with the key the TPM keeps: the entry \
                       names the unit, its process and the operation. Every use of \
@@ -66,10 +71,12 @@ messages! {
     };
 
     /// An admitted operation could not be done.
-    DEVICE_SIGNER_OPERATION_REFUSED = Message {
-        id: 0x44c8_294c_d009_48df_8b9b_4bc4_83e4_f587,
-        name: "device-signer-operation-refused",
-        subject: "The device signer could not do an admitted operation",
+    DEVICE_SIGNER_OPERATION_REFUSED = {
+        id: "device-signer-operation-refused",
+        message_id: 0x44c8_294c_d009_48df_8b9b_4bc4_83e4_f587,
+        kind: Operational,
+        category: Security,
+        title: "The device signer could not do an admitted operation",
         explanation: "A unit admitted to an operation asked the device signer for \
                       it, and it could not be done: the TPM refused or could not \
                       be reached, the key it needs is not there, or what the \
