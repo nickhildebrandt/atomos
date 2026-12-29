@@ -172,7 +172,7 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
     }
     for row in super::RESEARCHED {
         // The module pages' directory named, so a change to one tests this
-        // (ci/affected.py, roadmap M0.27).
+        // (atomos_ci::affected, roadmap M0.27).
         let name = row
             .page
             .strip_prefix("docs/modules/")

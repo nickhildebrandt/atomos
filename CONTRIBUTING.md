@@ -11036,7 +11036,7 @@ than after a QEMU boot, and the tiers that run each:
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
-| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
+| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output, the revision every shipped program says, the manual drawn, built, seen in a browser and its website built -- each a job of the driver's own (`atomos_ci::docbuild`, slice CI-6); and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
 | `mechanism` | every L1--L2 test, every target over the network among them; and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
@@ -11804,14 +11804,18 @@ quarantine, so every failure is judged strictly, and its line in the job's
 log says why -- stricter, never more lenient. `cargo xtask base [<root>]`
 says the base a run would compare with. A lane runs `cargo xtask ci lint` with the
 base its gate compares with named in `ATOMOS_AFFECTED_BASE`, and the two
-runs' lines say whether they compared with the same commit. `ci/affected.py`
-decides which crates a change is:
+runs' lines say whether they compared with the same commit. The driver's
+affected selection (`atomos_ci::affected`, `cargo xtask affected [<root>]`,
+the base resolved as every run resolves it, refused without one -- never
+every crate in its place) decides which crates a change is:
 
 - a change inside a crate is that crate's and every crate's that depends on it;
 - a change outside `crates/` is the crates' that name its path, read from
   their sources as the compiler and the tests resolve it: a path a test names
-  is that crate's alone, one a library or a build script names is its
-  dependents' too;
+  -- a file of the crate's `tests/`, or an item its sources mark as test code,
+  `#[test]` or `#[cfg(test)]`, which cargo compiles into the crate's own test
+  program alone -- is that crate's alone, one its other code or a build
+  script names is its dependents' too;
 - the workspace's manifest, the lockfile and the toolchain are every crate's;
 - a crate that names the repository's root rather than what it reads is
   refused;
@@ -11819,8 +11823,18 @@ decides which crates a change is:
   to `ci/` is checked all the same, by the next run of the pipeline, which is
   that change running.
 
-How much a block is tested rests on that file, so it asks itself fixed
-cases before every answer and fails the stage where one comes out wrong.
+How much a block is tested rests on that selection, so its fixed cases
+-- those the first selection, `ci/affected.py`, asked itself before every
+answer -- are its unit tests, beside a property over generated workspaces.
+
+The affected and the mechanism stages are each one job of the driver's,
+`tests` (`atomos_ci::steps`): the scope's test programs built once, by one
+cargo call with every feature of the crates in scope but those that gate
+the tests of other stages (`qemu`, `kms`, `real-world`) and those that turn
+one on, each program recorded as cargo starts it; its steps -- L1-L2, each
+crate's network tests, the oracle groups of `ci/oracles.tsv` by each
+program's own listing -- chosen from that one build, and run side by side
+by the runner (decision 0144), each program an event of the run's.
 
 **Stage 1's bound is the processor's, never the clock's** (the owner's
 "one minute", decision 12.2 of 2026-12-22; [decision

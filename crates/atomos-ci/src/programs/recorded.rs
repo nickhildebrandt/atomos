@@ -34,7 +34,7 @@ const PACKAGE: &str = "CARGO_PKG_NAME";
 
 /// The beginning of the name of each variable cargo names a binary of the
 /// crate in, which the crate's tests start.
-const BINARY: &str = "CARGO_BIN_EXE_";
+pub const BINARY: &str = "CARGO_BIN_EXE_";
 
 /// A program as cargo starts it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
