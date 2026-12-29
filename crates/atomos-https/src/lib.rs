@@ -848,14 +848,6 @@ mod tests {
         ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()))
     }
 
-    /// A directory of the test's own, gone when the test is.
-    fn directory(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-https-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// An agent that trusts `root` in place of the machine's store, or the
     /// store where it is given none, asking for `name` at the loopback: the
     /// answer's status.
@@ -911,7 +903,7 @@ mod tests {
 
     #[test]
     fn a_server_whose_root_is_trusted_is_asked_and_any_other_refused() {
-        let temporary = directory("trusted");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at);
@@ -1095,7 +1087,7 @@ mod tests {
         reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
     )]
     fn a_connection_over_tls_says_nothing_of_itself_and_is_open_while_its_socket_is() {
-        let temporary = directory("noted");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "registry.test");
         // No session tickets: nothing waits on the connection once its
@@ -1640,7 +1632,7 @@ mod tests {
     fn the_machine_s_own_agent_trusts_the_machine_s_store_alone() {
         // A server whose root is a test's: refused by the agent every caller
         // makes, which knows no root the machine's store does not hold.
-        let temporary = directory("store");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "127.0.0.1");
         let server = Server::start(at);
@@ -1675,7 +1667,7 @@ mod tests {
                 .proxy()
                 .is_none()
         );
-        let temporary = directory("proxy");
+        let temporary = atomos_testkit::directory!();
         certificates(temporary.path(), "registry.test");
         let pem = std::fs::read_to_string(temporary.path().join("root.crt")).expect("the root");
         let agent = super::agent_trusting_only(
@@ -2194,7 +2186,7 @@ mod tests {
         reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
     )]
     fn a_secure_address_is_tunnelled_and_its_tls_made_with_the_origin_by_its_name() {
-        let temporary = directory("tunnel");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at);
@@ -2844,7 +2836,7 @@ mod tests {
         reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
     )]
     fn an_agent_presenting_a_certificate_posts_to_a_server_that_asks_for_one() {
-        let temporary = directory("presenting");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "localhost");
         let certified = client_certificate(at);
@@ -2871,7 +2863,7 @@ mod tests {
         assert!(heard.ends_with("\r\n\r\na record"), "{heard}");
         // An agent presenting it that trusts another root than the
         // server's: the server is refused before anything is presented.
-        let elsewhere = directory("presenting-elsewhere");
+        let elsewhere = atomos_testkit::directory!();
         certificates(elsewhere.path(), "localhost");
         let other = std::fs::read_to_string(elsewhere.path().join("root.crt")).expect("a root");
         let (port, serving) = asking_once(at);
@@ -2907,7 +2899,7 @@ mod tests {
 
     #[test]
     fn a_server_asking_for_a_certificate_refuses_an_agent_presenting_none() {
-        let temporary = directory("unpresented");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "localhost");
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");

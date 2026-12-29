@@ -1001,7 +1001,7 @@ mod tests {
     #[ignore = "an oracle: needs efibootdump, and the mechanism stage runs it"]
     fn efibootdump_reads_atomos_s_entry_as_it_was_meant() {
         // efibootmgr's own reader of a load option, handed the bytes alone.
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("Boot0000");
         let drive = HardDrive::of_a_gpt(1, Guid::stored(SIGNATURE), 0x800, 0x20_0000);
         std::fs::write(

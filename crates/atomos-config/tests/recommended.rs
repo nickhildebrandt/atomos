@@ -31,8 +31,10 @@ const LAPTOP: &str = "users:\n  - name: ada\n    service: false\n";
 
 /// A directory of this test's own, with `files` written into it, each by its
 /// name.
-fn a_directory_with(files: &[(&str, &str)]) -> tempfile::TempDir {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn a_directory_with(
+    files: &[(&str, &str)],
+) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     for (name, text) in files {
         std::fs::write(directory.path().join(name), text).expect("written");
     }
@@ -181,7 +183,7 @@ fn files_the_reader_refuses_are_refused_as_it_says_and_left_as_they_were() {
     std::fs::create_dir(directory.path().join("gw.atomos.yaml")).expect("a directory in its place");
     atomos_config::recommended::write(directory.path()).expect("passed over");
     assert!(directory.path().join("gw.atomos.yaml").is_dir());
-    let empty = tempfile::tempdir().expect("a directory of the test's own");
+    let empty = atomos_testkit::directory!();
     let missing = atomos_config::recommended::write(&empty.path().join("nowhere.atomos.yaml"))
         .expect_err("no file");
     assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);

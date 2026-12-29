@@ -45,7 +45,7 @@ const CONNECTING: &str = "a_connecting_child_connects_and_ends_when_it_is_one";
 /// than an address holds (`sun_path`, 108 bytes).
 struct Place {
     /// The directory.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Place {

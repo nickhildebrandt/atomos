@@ -645,7 +645,7 @@ pub(crate) mod tests {
         // carriage return ends, empty lines kept as one, a language from the
         // file's name and one from an entry's line, and an entry read again
         // without a body and with one.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let catalogue = root.path().join("usr/lib/systemd/catalog");
         std::fs::create_dir_all(&catalogue).expect("made");
         for entry in std::fs::read_dir("/usr/lib/systemd/catalog").expect("read") {

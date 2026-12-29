@@ -3,7 +3,6 @@
 //! The vault: the way it opens at boot and the secrets it gives.
 
 use atomos_config::expectations::{Check, Level, derive};
-use indoc::indoc;
 
 use super::check_of;
 use super::common::claims::{claims, claims_on};
@@ -223,25 +222,25 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     );
 
     let wireless = claims_on(
-        indoc! {"
-            networks:
-              - name: office
-                internet: none
-                wifi:
-                  ssid: Office
-                  passphrase: vault:office-wifi
-            sites:
-              - name: office
-                timezone: Europe/Vienna
-        "},
-        indoc! {"
-            target: vm
-            hardware: [wifi]
-            networks:
-              - network: office
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - name: office\n",
+            "    internet: none\n",
+            "    wifi:\n",
+            "      ssid: Office\n",
+            "      passphrase: vault:office-wifi\n",
+            "sites:\n",
+            "  - name: office\n",
+            "    timezone: Europe/Vienna\n",
+        ),
+        concat!(
+            "target: vm\n",
+            "hardware: [wifi]\n",
+            "networks:\n",
+            "  - network: office\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let Check::CommandOutputContains { needle, .. } =
         check_of(&wireless, "networks:secret_from_vault/office")
@@ -318,7 +317,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
         ),
     ];
     let derived = derive(&vaulted_and_signed("vm", "hypervisor"));
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let bin = directory.path().join("bin");
     std::fs::create_dir_all(&bin).expect("made");
     // `script` run where systemctl shows `shown` of each property.

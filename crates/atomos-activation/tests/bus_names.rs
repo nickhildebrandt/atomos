@@ -270,10 +270,7 @@ fn an_installed_activatable_entry_has_the_bus_name_its_id_makes() {
 /// `XDG_DATA_HOME` holds `files` -- each a path under it and its text --,
 /// and asserts that the run ends within its bound and passes.
 fn run_with_installed(test: &str, files: &[(&str, &str)]) {
-    let data = tempfile::Builder::new()
-        .prefix("activation-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let data = atomos_testkit::directory!();
     let applications = data.path().join("applications");
     std::fs::create_dir(&applications)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

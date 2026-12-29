@@ -851,7 +851,7 @@ mod tests {
         // record's services by the machine's host name, none of a device
         // that makes its name at boot, and the code of both in LCOV and
         // Cobertura, each file by its path in the project.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = |format: ReportFormat| directory.path().join(format.word());
         let reports: Vec<Report> = [
             ReportFormat::Coverage,
@@ -951,7 +951,7 @@ mod tests {
         // character and a line's end, which neither LCOV nor Cobertura's
         // XML holds. Oracle: each writer's refusal, said with the report's
         // file.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let mut code = atomos_code_coverage::Coverage::default();
         code.files.insert(
             "a\u{1}\nb.js".to_owned(),
@@ -1046,7 +1046,7 @@ mod tests {
         );
         assert_eq!(unnamed("web.atomos.yaml", Some("web"), true), None);
         assert_eq!(unnamed("sensor.atomos.yaml", None, false), None);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("coverage.json");
         let recording = Recording::new(
             &[Report {

@@ -569,8 +569,8 @@ pub(crate) mod tests {
     }
 
     /// A journal's directory holding `files`.
-    fn directory(files: &[(&str, &[u8])]) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn directory(files: &[(&str, &[u8])]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         for (name, bytes) in files {
             std::fs::write(directory.path().join(name), bytes).expect("written");
         }
@@ -615,7 +615,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_directory_that_cannot_be_read_is_said_and_holds_no_file() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("absent");
         let mut journal = Journal::of(&missing);
         assert_eq!(

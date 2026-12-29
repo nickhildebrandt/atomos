@@ -27,7 +27,10 @@ fn open() -> usize {
 #[test]
 fn a_user_opens_nothing_and_a_caller_holds_its_process_only_until_it_is_judged() {
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
-    let processes = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let processes = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let pid = std::process::id();
     placed(processes.path(), pid, "/system.slice/atomos-wake.service");
     let before = open();

@@ -16,18 +16,9 @@ use atomos_files_model::search::{Hit, LONGEST_QUERY, Outcome, Query, SearchBound
 use atomos_matching::folded;
 use proptest::collection::vec;
 use proptest::prelude::*;
-use tempfile::TempDir;
 
 /// Upstream's test tree.
 const HIERARCHY: &str = include_str!("fixtures/search/hierarchy.tsv");
-
-/// A directory for one test, under Cargo's temporary directory.
-fn search_directory() -> TempDir {
-    tempfile::Builder::new()
-        .prefix("search-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
 
 /// Makes the paths below `root`: a folder where a path ends in a slash, an
 /// empty file otherwise.
@@ -95,7 +86,7 @@ fn upstreams_tree_is_searched_as_recorded() {
             )
         })
         .collect();
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     let paths: Vec<&str> = rows.iter().map(|(path, _, _)| path.as_str()).collect();
     search_tree(directory.path(), &paths);
     for (depth, deep) in [(0, false), (64, true)] {
@@ -132,7 +123,7 @@ fn upstreams_tree_is_searched_as_recorded() {
 
 #[test]
 fn the_walk_goes_breadth_first_in_the_order_of_names() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     search_tree(
         directory.path(),
         &["b/", "b/x1", "a/", "a/x2", "a/deep/", "a/deep/x3", "x0"],
@@ -262,7 +253,7 @@ fn a_match_is_ranked_as_upstream_ranks_it() {
 
 #[test]
 fn a_link_is_found_but_never_followed() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     search_tree(directory.path(), &["real/", "real/target"]);
     std::os::unix::fs::symlink("real", directory.path().join("target-link"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -272,7 +263,7 @@ fn a_link_is_found_but_never_followed() {
 
 #[test]
 fn hidden_entries_are_neither_found_nor_walked_unless_asked() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     search_tree(
         directory.path(),
         &[
@@ -304,7 +295,7 @@ fn hidden_entries_are_neither_found_nor_walked_unless_asked() {
 
 #[test]
 fn a_hit_carries_its_entry_rank_and_depth() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     search_tree(directory.path(), &["a/", "a/song.ogg"]);
     let mut found = Vec::new();
     let outcome = search(
@@ -326,7 +317,7 @@ fn a_hit_carries_its_entry_rank_and_depth() {
 
 #[test]
 fn the_count_of_hits_is_bounded() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     search_tree(directory.path(), &["a1", "a2", "a3"]);
     let bounds = SearchBounds {
         results: 2,
@@ -345,7 +336,7 @@ fn the_count_of_hits_is_bounded() {
 
 #[test]
 fn a_search_ends_at_a_cancel_and_at_its_deadline() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     search_tree(directory.path(), &["a1", "a2", "sub/", "sub/a3"]);
     let cancel = AtomicBool::new(true);
     let outcome = search(
@@ -382,7 +373,7 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
 
 #[test]
 fn the_starting_folder_must_be_read_and_the_rest_may_not() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     let any = query("x");
     let missing = search(
         &directory.path().join("missing"),
@@ -420,7 +411,7 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
 
 #[test]
 fn an_entry_whose_information_may_not_be_read_is_passed_over() {
-    let directory = search_directory();
+    let directory = atomos_testkit::directory!();
     search_tree(directory.path(), &["shut/", "shut/x-inside", "x-outside"]);
     let shut = directory.path().join("shut");
     fs::set_permissions(&shut, std::os::unix::fs::PermissionsExt::from_mode(0o444))

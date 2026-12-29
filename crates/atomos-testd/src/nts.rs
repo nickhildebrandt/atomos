@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_clock_is_asked_over_nts_and_judged_by_what_it_answers() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let record = directory.path().join("status");
         atomos_time_record::write(&record, &a_router_s()).expect("written");
         let (ports, certificate) = served_by_atomos_time(&record);
@@ -544,7 +544,7 @@ mod tests {
             told(&["127.0.0.1", NAME, "4460", "/nonexistent/roots.pem"])
                 .is_err_and(|why| why.starts_with("/nonexistent/roots.pem: "))
         );
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let roots = directory.path().join("roots.pem");
         std::fs::write(&roots, "no roots").expect("written");
         assert!(told(&["127.0.0.1", NAME, "4460", &roots.display().to_string()]).is_err());

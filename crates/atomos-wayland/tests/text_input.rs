@@ -1072,7 +1072,7 @@ fn turned_until(world: &mut World<Typist>, home: &Path, until: &dyn Fn(&Typist) 
 #[test]
 #[ignore = "an oracle: needs the pinned fcitx5, and unshare, and the mechanism stage runs it"]
 fn fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method() {
-    let home = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("fcitx5's home");
+    let home = atomos_testkit::directory!();
     let mut world = World::<Typist>::served_by(|handle| Typist::keyed(handle, &german_keymap()));
     let socket = world.input_method_socket();
     let mut fcitx5 = fcitx5_started(socket, home.path());

@@ -60,7 +60,7 @@ fn build_on(said: &str, source: &str) -> Rootfs {
 /// allows -- the specification's own reader for a shell -- and `fields`
 /// said back, one a line: what the file says, read as its readers read it.
 fn sourced(image: &Rootfs, path: &str, fields: &[&str]) -> String {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("release");
     std::fs::write(&file, text(image, path)).expect("written");
     let script = fields

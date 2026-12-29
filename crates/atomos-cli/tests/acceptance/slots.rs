@@ -55,7 +55,7 @@ use super::building::{
 };
 use super::kept::vault_secret;
 use super::slotted::{FLIPPED, Fitted, Slotted};
-use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
+use super::vaulted::{PASSPHRASE, admitted, atomos_installed, atomos_typed};
 use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
@@ -362,7 +362,7 @@ impl Updated {
             .expect("a moment after 1970");
         let principal = atomos_update::push::report_principal(machine);
         let credential = atomos_vault::administrator::admission::issued(
-            &administrator_key(),
+            &opened_administrator_key(),
             &atomos_cryptography::tls::admission::Asked {
                 administrator: "tester",
                 principal: &principal,
@@ -453,7 +453,7 @@ impl Publishing {
         let out = std::fs::File::create(&said).expect("where it says what it does");
         let mut child = atomos_testkit::run::command(crate::common::released::alone())
             .env("XDG_STATE_HOME", crate::common::state())
-            .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+            .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key())
             .arg("publish")
             .arg(machine)
             .args(every_program("publish"))
@@ -949,9 +949,10 @@ fn kept_as_published(keys: &Path, image: &Path, version: &str) {
 }
 
 /// The acceptance tests' administrator's key, opened.
-fn administrator_key() -> atomos_vault::administrator::PrivateKey {
+fn opened_administrator_key() -> atomos_vault::administrator::PrivateKey {
     atomos_vault::administrator::PrivateKey::read(
-        &std::fs::read_to_string(ADMINISTRATOR_KEY).expect("the administrator's key"),
+        &std::fs::read_to_string(super::vaulted::administrator_key())
+            .expect("the administrator's key"),
         &atomos_secret::SecretBox::new(Box::from(PASSPHRASE)),
     )
     .expect("opened")
@@ -1005,7 +1006,9 @@ fn as_published((slotted, at): (&Slotted, &Path)) -> PathBuf {
     let kept = at.join("as-published.manifest");
     std::fs::write(
         &kept,
-        manifest.signed(&administrator_key()).expect("signed"),
+        manifest
+            .signed(&opened_administrator_key())
+            .expect("signed"),
     )
     .expect("the manifest kept");
     kept
@@ -2729,7 +2732,9 @@ impl Updated {
         manifest.root_hash = atomos_cryptography::digest::sha256(version.as_bytes());
         std::fs::write(
             kept.join("manifest"),
-            manifest.signed(&administrator_key()).expect("signed"),
+            manifest
+                .signed(&opened_administrator_key())
+                .expect("signed"),
         )
         .expect("the newer manifest in place");
         (version, image)

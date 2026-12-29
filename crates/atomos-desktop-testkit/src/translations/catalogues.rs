@@ -630,7 +630,7 @@ mod tests {
 
     use atomos_desktop_kit::label::Label;
     use atomos_gettext::{Catalogue, Entry, Message};
-    use tempfile::TempDir;
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use super::{Catalogues, Mode, golden};
     use crate::translations::{Error, Template};
@@ -687,9 +687,8 @@ mod tests {
 
     /// A `po/` directory every check passes: German translates everything,
     /// French all but Save, which the list names, Italian not Open.
-    fn directory() -> TempDir {
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    fn directory() -> TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let files: [(&str, Vec<u8>); 6] = [
             ("atomos-example.pot", template().written()),
             (

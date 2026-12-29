@@ -233,9 +233,10 @@ mod tests {
         let why = super::drawn_from(std::path::Path::new("/nonexistent/urandom"))
             .expect_err("nothing to read");
         assert!(why.starts_with("/nonexistent/urandom: "), "{why}");
-        let short = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(short.path(), [1, 2]).expect("two bytes");
-        assert!(super::drawn_from(short.path()).is_err());
+        let directory = atomos_testkit::directory!();
+        let short = directory.path().join("short");
+        std::fs::write(&short, [1, 2]).expect("two bytes");
+        assert!(super::drawn_from(&short).is_err());
     }
 
     #[test]

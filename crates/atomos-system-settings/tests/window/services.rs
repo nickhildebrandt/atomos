@@ -30,7 +30,7 @@ pub(crate) type Answering = dyn Fn(&Call) -> Vec<Reply> + Send + Sync;
 pub(crate) struct Place {
     /// The directory, removed with it: a shallow one, as the program under
     /// test connects to the socket by the path it is given (§5d rule 31).
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// Its socket, where it listens before its service starts.
     listener: Option<UnixListener>,
     /// The connections taken off the socket's queue before the service

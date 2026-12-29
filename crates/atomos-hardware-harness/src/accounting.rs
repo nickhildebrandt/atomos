@@ -756,7 +756,7 @@ mod tests {
 
     #[test]
     fn a_run_is_accounted_by_partition_with_the_harness_left_out() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/proc/self")).expect("laid out");
         machine

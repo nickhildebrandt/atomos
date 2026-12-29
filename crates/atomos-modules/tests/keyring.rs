@@ -306,10 +306,7 @@ struct Met<'a> {
 /// kernel's and atomos-init's places and the TPM's tools a directory's of
 /// the test's own.
 fn checked_at(line: &str, met: Met<'_>) -> (bool, String, String) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-pcr-12-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let (read, mark, asked) = (at.join("pcr-12"), at.join("vault-staged"), at.join("asked"));
     if let Some(value) = met.pcr {

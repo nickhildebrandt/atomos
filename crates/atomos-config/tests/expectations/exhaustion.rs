@@ -48,7 +48,7 @@ fn waited_for(step: &str, outer: u32) -> (bool, String) {
 /// before the attack began; `before` may set `needed`, the time the
 /// machine takes at the slowest rates seen, which is `outer` otherwise.
 fn waited_after(before: &str, step: &str, outer: u32) -> (bool, String) {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let ran = atomos_testkit::run::command("bash")
         .args(["-c", &waiting(directory.path(), before, step, outer)])
         .output()
@@ -382,7 +382,7 @@ fn an_attack_says_how_its_claim_was_run_however_it_ends() {
     assert_eq!(numbers.len(), 3, "{figures}");
     assert!(numbers.iter().all(|ms| *ms >= 0), "{numbers:?}");
 
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let ran = atomos_testkit::run::command("timeout")
         .args([
             "2",
@@ -428,7 +428,7 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
         "next=$((SECONDS",
         "spawns || fail \"the base could not start a process while",
     );
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     for (file, text) in [
         ("memory.current", "1000\n"),
@@ -494,7 +494,7 @@ fn an_attack_is_ended_at_its_bound_by_its_group_whatever_the_claim_does() {
             false,
         ),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let groups = [
             ("workload.slice/atomos-attack-1.service", true),
@@ -700,7 +700,7 @@ fn the_thread_bomb_held_back_by_memory_first_still_holds_its_slice_to_a_bound_of
             "the workload's tasks are not bounded: its pids.max is max",
         ),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join("pids.max"), format!("{pids_max}\n"))
             .expect("a file of the stand-in");
         let ran = atomos_testkit::run::command("bash")

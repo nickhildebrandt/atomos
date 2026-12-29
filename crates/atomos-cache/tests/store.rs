@@ -18,26 +18,9 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 const KEY: &str = "cb16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af744e";
 const OTHER: &str = "820c16b5538a685054dce375d718b7e5fc58827f9050c78aaedeaa27914aa13d";
 
-/// A cache directory of its own per test.
-struct Workspace(tempfile::TempDir);
-
-impl Workspace {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-store-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
-
-    fn path(&self) -> &Path {
-        self.0.path()
-    }
-
-    fn store(&self) -> Store {
-        Store::open(self.path()).expect("a usable cache")
-    }
+/// The store of the cache directory `at`, a test's own.
+fn store_in(at: &Path) -> Store {
+    Store::open(at).expect("a usable cache")
 }
 
 /// Every file the store holds, other than its staging directory.
@@ -68,8 +51,8 @@ fn entries(root: &std::path::Path) -> Vec<PathBuf> {
 
 #[test]
 fn what_was_put_under_a_key_comes_back_under_it() {
-    let workspace = Workspace::new("roundtrip");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
 
     store.put(KEY, b"a layer").expect("it is written");
     assert_eq!(store.get(KEY).expect("readable"), Some(b"a layer".to_vec()));
@@ -80,8 +63,8 @@ fn what_was_put_under_a_key_comes_back_under_it() {
 fn an_empty_payload_is_a_payload_rather_than_nothing() {
     // A step that changed nothing has a result, and it is "nothing changed".
     // A store that answered a miss for it would run that step every time.
-    let workspace = Workspace::new("empty");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
 
     store.put(KEY, b"").expect("it is written");
     assert_eq!(store.get(KEY).expect("readable"), Some(Vec::new()));
@@ -89,8 +72,8 @@ fn an_empty_payload_is_a_payload_rather_than_nothing() {
 
 #[test]
 fn a_payload_larger_than_a_buffer_survives_the_trip() {
-    let workspace = Workspace::new("large");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     let payload: Vec<u8> = (0..4_000_000u32).map(|n| (n % 251) as u8).collect();
 
     store.put(KEY, &payload).expect("it is written");
@@ -102,8 +85,8 @@ fn a_key_written_twice_keeps_the_last_one() {
     // Two builds that produced the same step differently is not a thing that
     // should happen, and refusing the second would turn it into a failure
     // rather than into the right answer.
-    let workspace = Workspace::new("again");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
 
     store.put(KEY, b"first").expect("written");
     store.put(KEY, b"second").expect("written again");
@@ -114,8 +97,8 @@ fn a_key_written_twice_keeps_the_last_one() {
 fn keys_are_spread_rather_than_piled_into_one_directory() {
     // A hundred thousand files in one directory is slow on every filesystem in
     // a different way.
-    let workspace = Workspace::new("spread");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
 
     store.put(KEY, b"one").expect("written");
     store.put(OTHER, b"two").expect("written");
@@ -137,8 +120,8 @@ fn keys_are_spread_rather_than_piled_into_one_directory() {
 fn nothing_is_left_behind_in_staging() {
     // A temporary file that survived is a cache that grows without bound in a
     // place nothing ever reads.
-    let workspace = Workspace::new("staging");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     store.put(KEY, b"a layer").expect("written");
 
     let staging: Vec<_> = fs::read_dir(workspace.path().join("staging"))
@@ -154,8 +137,8 @@ fn a_temporary_name_another_writer_holds_is_passed_over_not_written_into() {
     // and so name their temporary files alike. Each name this process would
     // try next is taken by "another writer" here: the write still lands, and
     // not one of theirs is touched.
-    let workspace = Workspace::new("taken");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     let staging = workspace.path().join("staging");
     let theirs: Vec<PathBuf> = (0..512)
         .map(|sequence| staging.join(format!("{}-{sequence}", std::process::id())))
@@ -178,8 +161,8 @@ fn a_write_that_fails_halfway_leaves_nothing_in_staging() {
     // The entry's place is taken by a directory with something in it, so the
     // last part of the write -- putting the finished file there -- fails.
     // What had been written so far does not stay behind.
-    let workspace = Workspace::new("halfway");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     let (head, rest) = KEY.split_at(2);
     let taken = workspace.path().join(head).join(rest);
     fs::create_dir_all(taken.join("inside")).expect("a directory where the entry goes");
@@ -198,15 +181,15 @@ fn a_write_that_fails_halfway_leaves_nothing_in_staging() {
 
 #[test]
 fn a_key_that_was_never_stored_is_a_miss() {
-    let workspace = Workspace::new("absent");
-    assert_eq!(workspace.store().get(KEY).expect("readable"), None);
-    assert!(!holds(&workspace.store(), KEY));
+    let workspace = atomos_testkit::directory!();
+    assert_eq!(store_in(workspace.path()).get(KEY).expect("readable"), None);
+    assert!(!holds(&store_in(workspace.path()), KEY));
 }
 
 #[test]
 fn a_file_that_is_not_one_of_ours_is_a_miss_rather_than_a_payload() {
-    let workspace = Workspace::new("foreign");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     store.put(KEY, b"a layer").expect("written");
 
     let file = entries(workspace.path()).pop().expect("the entry");
@@ -235,8 +218,8 @@ fn an_entry_that_stops_early_is_a_miss() {
     // What a crash halfway through a write would leave, if a write were not
     // atomic. It is not, and this is the other half of that belt: an entry
     // shorter than it says it is cannot be served.
-    let workspace = Workspace::new("truncated");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     store
         .put(KEY, b"a long layer that was cut short")
         .expect("written");
@@ -251,8 +234,8 @@ fn an_entry_that_stops_early_is_a_miss() {
 #[test]
 fn a_key_that_is_not_a_name_is_refused_rather_than_resolved() {
     // The only thing standing between a key and the rest of the filesystem.
-    let workspace = Workspace::new("keys");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
 
     for key in [
         "../../etc/passwd",
@@ -275,7 +258,7 @@ fn a_key_that_is_not_a_name_is_refused_rather_than_resolved() {
 fn a_cache_that_cannot_be_made_says_so_rather_than_pretending() {
     // A build that silently caches nothing looks exactly like one that is slow
     // for a reason nobody can see.
-    let workspace = Workspace::new("blocked");
+    let workspace = atomos_testkit::directory!();
     fs::create_dir_all(workspace.path()).expect("the directory");
     fs::write(workspace.path().join("blocker"), b"x").expect("a file in the way");
 
@@ -293,8 +276,8 @@ fn an_entry_that_claims_to_be_enormous_is_a_miss_rather_than_an_allocation() {
     // Linux promises memory it has not got, not end it until the pages are
     // touched; one that says the most a length can is an allocation nothing
     // makes, believed or not.
-    let workspace = Workspace::new("enormous");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     store.put(KEY, b"a layer").expect("written");
 
     let file = entries(workspace.path()).pop().expect("the entry");
@@ -314,8 +297,8 @@ fn an_entry_that_cannot_be_written_says_which_cache() {
     // reported rather than silently doing nothing.
     use std::os::unix::fs::PermissionsExt as _;
 
-    let workspace = Workspace::new("unwritable");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     let staging = workspace.path().join("staging");
     fs::set_permissions(&staging, fs::Permissions::from_mode(0o500)).expect("close it");
 
@@ -325,13 +308,16 @@ fn an_entry_that_cannot_be_written_says_which_cache() {
     let Err(Error::Unusable { path, .. }) = result else {
         panic!("a cache that cannot be written says so");
     };
-    assert!(path.contains("unwritable"), "{path}");
+    assert!(
+        path.contains(&*workspace.path().to_string_lossy()),
+        "{path}"
+    );
 }
 
 #[test]
 fn where_the_cache_is_is_something_a_message_can_say() {
-    let workspace = Workspace::new("path");
-    assert_eq!(workspace.store().path(), workspace.path());
+    let workspace = atomos_testkit::directory!();
+    assert_eq!(store_in(workspace.path()).path(), workspace.path());
 }
 
 // --- what it marks used -----------------------------------------------
@@ -340,7 +326,7 @@ fn where_the_cache_is_is_something_a_message_can_say() {
 fn reading_an_entry_is_using_it_and_a_noted_store_notes_it() {
     // "Used" means read as well as written: its time of change says when,
     // and a build's stores note it as the build's.
-    let workspace = Workspace::new("used");
+    let workspace = atomos_testkit::directory!();
     let usage = Usage::new();
     let store = Store::noted(workspace.path(), &usage, "steps").expect("a store");
     store.put(KEY, b"an entry").expect("written");
@@ -390,7 +376,7 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
     // its staging folder, a folder of entries, an entry -- leads nothing of
     // the store elsewhere.
     use std::os::unix::fs::symlink;
-    let workspace = Workspace::new("linked");
+    let workspace = atomos_testkit::directory!();
     let elsewhere = workspace.path().join("elsewhere");
     fs::create_dir_all(&elsewhere).expect("somebody's folder");
     let old = elsewhere.join("old-letter");
@@ -408,7 +394,7 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
     );
 
     // A folder of entries a link: nothing written there, nothing read.
-    let store = workspace.store();
+    let store = store_in(workspace.path());
     symlink(&elsewhere, workspace.path().join(&KEY[..2])).expect("a link");
     assert!(store.put(KEY, b"through the link").is_err(), "not written");
     assert_eq!(store.get(KEY).expect("asked"), None);
@@ -422,7 +408,7 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
     // writer that never comes (the review of 2026-12-23). Technique: a
     // partition of what lies at an entry's name. Oracle: the four ways a
     // store reads answer within the bound a thread's answer has.
-    let piped = Workspace::new("piped");
+    let piped = atomos_testkit::directory!();
     fs::create_dir_all(piped.path().join(&KEY[..2])).expect("a folder of entries");
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
@@ -432,7 +418,7 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
         0,
     )
     .expect("a FIFO");
-    let reading = piped.store();
+    let reading = store_in(piped.path());
     let (said, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let answers = (
@@ -450,8 +436,8 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
 
     // Its staging folder made a link once it is open: nothing written
     // through it.
-    let turned = Workspace::new("turned");
-    let opened = turned.store();
+    let turned = atomos_testkit::directory!();
+    let opened = store_in(turned.path());
     fs::remove_dir(turned.path().join("staging")).expect("emptied");
     symlink(&elsewhere, turned.path().join("staging")).expect("a link");
     opened
@@ -484,7 +470,7 @@ fn a_download_that_holds_is_served_marked_used_and_noted() {
         hex::encode(atomos_cryptography::digest::sha256(A_DOWNLOAD)),
         KEY_OF_A_DOWNLOAD
     );
-    let workspace = Workspace::new("held");
+    let workspace = atomos_testkit::directory!();
     let usage = Usage::new();
     let store = Store::noted(workspace.path(), &usage, "blobs").expect("a store");
     Store::open(workspace.path())
@@ -528,7 +514,7 @@ fn a_download_that_does_not_hold_is_taken_away_unnoted_and_what_is_not_an_entry_
     // partition of what a read can find -- an entry whose payload does not
     // hold, one cut short, a file of nobody's, a link. Oracle: the first two
     // are gone and never noted; the last two are where they were.
-    let workspace = Workspace::new("broken");
+    let workspace = atomos_testkit::directory!();
     let usage = Usage::new();
     let store = Store::noted(workspace.path(), &usage, "blobs").expect("a store");
     let path = workspace
@@ -585,7 +571,7 @@ fn an_entry_marked_used_unread_is_marked_and_noted_and_an_absent_one_is_not() {
     // and used when it is -- an index whose table alone was read.
     // Technique: partition, kept and not kept. Oracle: the time of change
     // set now and the build's usage; nothing noted for what is not there.
-    let workspace = Workspace::new("marked");
+    let workspace = atomos_testkit::directory!();
     let usage = Usage::new();
     let store = Store::noted(workspace.path(), &usage, "blobs").expect("a store");
     store.mark_used(OTHER).expect("nothing to mark");
@@ -622,13 +608,13 @@ fn a_broken_download_another_writer_has_replaced_since_it_was_read_is_left_whole
     // it is taken. Technique: state transition, a writer renaming a whole
     // entry into place between the read and the take. Oracle: the entry
     // the writer put is there afterwards, and served.
-    let workspace = Workspace::new("replaced");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let other = atomos_testkit::directory!();
+    let writer = store_in(other.path());
+    let store = store_in(workspace.path());
     store
         .put(KEY_OF_A_DOWNLOAD, b"a broken one")
         .expect("written");
-    let other = Workspace::new("replaced-writer");
-    let writer = other.store();
     let read = store
         .held(KEY_OF_A_DOWNLOAD, |_| {
             // The other writer's whole entry renamed over the broken one,
@@ -653,8 +639,8 @@ fn a_broken_download_another_writer_has_replaced_since_it_was_read_is_left_whole
         .path()
         .join(&KEY_OF_A_DOWNLOAD[..2])
         .join(&KEY_OF_A_DOWNLOAD[2..]);
-    let gone = Workspace::new("taken-away");
-    let elsewhere = gone.store();
+    let gone = atomos_testkit::directory!();
+    let elsewhere = store_in(gone.path());
     elsewhere
         .put(KEY_OF_A_DOWNLOAD, b"broken too")
         .expect("written");
@@ -700,8 +686,8 @@ fn an_entry_written_as_it_comes_is_kept_under_the_key_named_at_its_end() {
     use std::io::Write as _;
     // A feed of hundreds of megabytes arrives in pieces, and its key -- its
     // digest -- is known only once it is whole.
-    let workspace = Workspace::new("writing");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     let mut writing = store.writing().expect("a file to write");
     writing.write_all(b"a feed, ").expect("written");
     writing.write_all(b"as it arrives").expect("written");
@@ -747,8 +733,8 @@ fn an_entry_written_as_it_comes_is_kept_under_the_key_named_at_its_end() {
 #[test]
 fn a_payload_is_read_and_sought_within_itself_alone() {
     use std::io::{Read as _, Seek as _, SeekFrom};
-    let workspace = Workspace::new("payload");
-    let store = workspace.store();
+    let workspace = atomos_testkit::directory!();
+    let store = store_in(workspace.path());
     store.put(KEY, b"0123456789").expect("written");
     let mut payload = store.reader(KEY).expect("asked").expect("there");
     assert_eq!(payload.length(), 10);

@@ -1023,7 +1023,7 @@ fn nothing_is_kept_while_off_and_what_was_kept_is_said_when_switched_off() {
     assert!(!record.is_detailed());
     record.unchanged(0, Some(detail(1)));
     assert_eq!(record.take_lines(true), None);
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     assert_eq!(record.set_detail(Some(Clocks::under(root.path()))), None);
     assert!(record.is_detailed());
     record.unchanged(0, Some(detail(2)));
@@ -1046,7 +1046,7 @@ fn nothing_is_kept_while_off_and_what_was_kept_is_said_when_switched_off() {
 /// blank it was aimed at, in the order each was settled.
 #[test]
 fn each_frame_is_said_with_its_presentation_and_whether_it_missed_its_blank() {
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let mut record = detailed(root.path());
     record.unchanged(0, Some(detail(1)));
     let mut untargeted = detail(4);
@@ -1100,7 +1100,7 @@ fn each_frame_is_said_with_its_presentation_and_whether_it_missed_its_blank() {
 /// frame without detail is none.
 #[test]
 fn at_the_bound_a_frame_whose_presentation_will_never_be_reported_is_said() {
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let mut record = detailed(root.path());
     let count = u64::try_from(BOUND).expect("small");
     record.unreported(&drawn_of(detail(0)));
@@ -1125,7 +1125,7 @@ fn at_the_bound_a_frame_whose_presentation_will_never_be_reported_is_said() {
 /// said once it is shown.
 #[test]
 fn at_the_bound_the_frames_whose_fate_is_known_are_said_and_those_on_their_way_kept() {
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let mut record = detailed(root.path());
     let count = u64::try_from(BOUND).expect("small");
     // Drawn before the record's outputs were watched from, so that its
@@ -1180,7 +1180,7 @@ fn at_the_bound_the_frames_whose_fate_is_known_are_said_and_those_on_their_way_k
 /// own frame.
 #[test]
 fn a_frame_whose_monitor_went_is_never_taken_for_a_later_frame_of_its_count() {
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let mut record = detailed(root.path());
     let gone = drawn_of(detail(5));
     record.unreported(&gone);
@@ -1243,7 +1243,7 @@ fn a_frame_s_detail_is_read_only_while_asked_for_and_its_profile_as_it_is_drawn(
     let mut record = FrameRecord::new(&[gpu], Renderer::Gpu, None, T0);
     let unread = || -> i64 { panic!("read while off") };
     assert_eq!(record.detail(0, &target, Some(T0), unread), None);
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let file = root.path().join("dev/char/226:1/gt_act_freq_mhz");
     std::fs::create_dir_all(file.parent().expect("a parent")).expect("made");
     std::fs::write(&file, "1300\n").expect("written");
@@ -1429,7 +1429,7 @@ mod throttling {
     /// order (brief throttlefacts) and i915's files.
     #[test]
     fn a_drop_while_the_gpu_is_held_back_is_thermal_or_power_with_its_reasons() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         laptop(root.path(), true, (0, 0));
         let mut record = on(root.path(), Renderer::Gpu);
         let at = steady(&mut record, T0, 120, None);
@@ -1476,7 +1476,7 @@ mod throttling {
     /// `therm_throt.c`'s counts, once per core.
     #[test]
     fn a_processor_counts_its_throttling_since_the_hardware_was_last_asked() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         laptop(root.path(), false, (10, 4));
         let mut record = on(root.path(), Renderer::Gpu);
         laptop(root.path(), false, (13, 12));
@@ -1518,7 +1518,7 @@ mod throttling {
     #[test]
     fn a_count_moved_since_long_before_is_named_beside_the_cause_and_decides_after_a_drop_just_before()
      {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         laptop(root.path(), false, (10, 4));
         let mut record = FrameRecord::new(
             &[head("eDP-1", 1, 60_000), head("DP-1", 2, 60_000)],
@@ -1577,7 +1577,7 @@ mod throttling {
             table
         };
         let drop_on = |files: &[(&str, Vec<u8>)]| {
-            let root = tempfile::tempdir().expect("a directory");
+            let root = atomos_testkit::directory!();
             for (path, contents) in files {
                 let at = root.path().join(path);
                 std::fs::create_dir_all(at.parent().expect("a parent")).expect("directories");
@@ -1629,7 +1629,7 @@ mod throttling {
     #[test]
     fn the_hardware_is_asked_anew_as_the_session_comes_back_and_a_drop_s_finding_outlives_a_period()
     {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         laptop(root.path(), false, (10, 4));
         let mut record = on(root.path(), Renderer::Gpu);
         record.set_active(false, T0 + WINDOW_US);
@@ -1670,7 +1670,7 @@ mod throttling {
     /// moved. Oracle: the first drop's reasons.
     #[test]
     fn two_monitors_falling_in_one_second_share_what_was_found() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         laptop(root.path(), false, (1, 1));
         let mut record = FrameRecord::new(
             &[head("eDP-1", 1, 60_000), head("DP-1", 2, 60_000)],
@@ -1718,7 +1718,7 @@ mod throttling {
     /// table's order.
     #[test]
     fn what_held_the_hardware_back_is_named_beside_a_higher_cause() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         put(
             root.path(),
             "sys/class/drm/card0/gt/gt0/throttle_reason_status",

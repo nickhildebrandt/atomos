@@ -207,11 +207,11 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
 
 /// Debian's unit and the drop-in the build wrote, in a tree of their own, the
 /// way systemd finds them on the machine.
-fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-hardened-{unit}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn tree(
+    unit: &str,
+    drop_in: Option<&str>,
+) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let units = root.join("usr/lib/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
@@ -319,10 +319,7 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
             !bare_passes,
             "Debian's {debian} alone is under the ceiling: {bare_score}"
         );
-        let own = tempfile::Builder::new()
-            .prefix("atomos-hardened-own-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let own = atomos_testkit::directory!();
         let path = own.path().join(format!("etc/systemd/system/{unit}"));
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
         std::fs::write(&path, text(&image, &format!("/etc/systemd/system/{unit}")))
@@ -359,10 +356,7 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
             &format!("/usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf"),
         );
         let scored = |text: &str| {
-            let directory = tempfile::Builder::new()
-                .prefix(&format!("atomos-hardened-{unit}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let file = directory.path().join(unit);
             std::fs::write(&file, text).expect("written");
             let out = atomos_testkit::run::pinned("systemd-analyze")
@@ -688,10 +682,7 @@ fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() 
     use atomos_modules::kea::{NAMING, PROGRAM};
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let unit = format!("{NAMING}.service");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-hardened-naming-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let units = root.join("etc/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
@@ -733,10 +724,7 @@ fn systemd_analyze_scores_the_service_that_fills_the_firewall_s_sets_under_its_c
         &Nothing,
     );
     let unit = format!("{SETS}.service");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-hardened-sets-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let units = root.join("etc/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
@@ -838,7 +826,7 @@ fn accounts_beside_the_machine_s(at: &std::path::Path, account: &str) {
 #[test]
 #[ignore = "an oracle: needs the pinned unbound and unbound-control, bwrap, setpriv and unshare with subordinate IDs, and the mechanism stage runs it"]
 fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it() {
-    use common::oracle::{contained_with_accounts, laid_out, scratch};
+    use common::oracle::{contained_with_accounts, laid_out};
     let built = common::built_assembled(common::router_of(false));
     let unit = text(&built.image, RESOLVER_UNIT);
     let said = common::units::directives(&unit);
@@ -876,7 +864,7 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
     );
     assert_eq!(directive("NoNewPrivileges"), "yes", "{unit}");
 
-    let temporary = scratch("atomos-resolver-group-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&built.image, &["etc/"], at);
     accounts_beside_the_machine_s(at, &account);
@@ -960,10 +948,7 @@ fn systemd_verifies_the_resolver_s_unit() {
         unit.contains("\nEnvironment=OPENSSL_CONF="),
         "over TLS:\n{unit}"
     );
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-hardened-verify-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let file = temporary.path().join("unbound.service");
     std::fs::write(
         &file,

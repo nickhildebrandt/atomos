@@ -157,7 +157,7 @@ pub(crate) mod tests {
     pub(crate) mod stand_in {
         /// The manager, gone with the test.
         pub(crate) struct Manager {
-            directory: tempfile::TempDir,
+            directory: atomos_syscall_process::temporary::TemporaryDirectory,
             /// What asks it.
             pub(crate) command: String,
             /// What holds the units a breaker stops, and the journal.
@@ -173,10 +173,7 @@ pub(crate) mod tests {
             /// A manager that forgets the first `forgets` times it is asked, and
             /// refuses every time after.
             pub(crate) fn start(forgets: u32) -> Self {
-                let directory = tempfile::Builder::new()
-                    .prefix("atomos-testd-systemd-")
-                    .tempdir()
-                    .expect("a directory of the test's own");
+                let directory = atomos_testkit::directory!();
                 let command = format!(
                     "asked='{}'; before=$(cat \"$asked\" 2>/dev/null | wc -l); echo asked >> \
                      \"$asked\"; [ \"$before\" -lt {forgets} ] || {{ echo 'Access denied' >&2; \

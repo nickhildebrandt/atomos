@@ -1768,7 +1768,7 @@ mod tests {
 
     #[test]
     fn a_machine_that_cannot_be_asked_leaves_what_feodo_says_and_each_allowance_for_some() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         for file in ["files.atomos.yaml", "gw01.atomos.yaml", "motd"] {
             std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file))
                 .expect("copied");

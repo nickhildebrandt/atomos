@@ -27,7 +27,7 @@ fn values(row: &[Setting], name: &str) -> Vec<String> {
 
 #[test]
 fn the_development_host_is_found_as_sixteen_amd_policies_with_a_floor() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::copied("ryzen-8700g", root.path());
     let machine = Machine::found(root.path());
     assert_eq!(machine.policies.len(), 16);
@@ -90,7 +90,7 @@ fn the_development_host_is_found_as_sixteen_amd_policies_with_a_floor() {
 
 #[test]
 fn every_row_of_the_development_host_reads_back_as_written() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::copied("ryzen-8700g", root.path());
     let machine = Machine::found(root.path());
     for profile in Profile::ALL {
@@ -118,7 +118,7 @@ fn the_test_laptop_is_found_as_twelve_intel_policies_without_a_platform_profile(
     // The HP EliteBook 650 G10 (Core i5 of Raptor Lake, intel_pstate active,
     // Linux 6.12) as `capture power` took it on 2026-12-22: no platform
     // profile, its turbo said, no lap.
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::copied("hp-elitebook-650-g10", root.path());
     let machine = Machine::found(root.path());
     let numbers: Vec<u32> = machine
@@ -159,7 +159,7 @@ fn the_test_laptop_is_found_as_twelve_intel_policies_without_a_platform_profile(
 
 #[test]
 fn an_intel_laptop_is_found_with_its_bias_its_platform_profile_and_its_lap() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::intel_laptop(root.path());
     let machine = Machine::found(root.path());
     assert_eq!(machine.policies.len(), 4);
@@ -214,7 +214,7 @@ fn an_intel_laptop_is_found_with_its_bias_its_platform_profile_and_its_lap() {
 
 #[test]
 fn an_intel_processor_without_a_preference_is_governed_by_its_governor() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::intel_laptop(root.path());
     for number in 0..4 {
         std::fs::remove_file(root.path().join(format!(
@@ -239,7 +239,7 @@ fn an_intel_processor_without_a_preference_is_governed_by_its_governor() {
 
 #[test]
 fn an_older_desktop_switches_its_governor_and_its_one_boost() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::older_desktop(root.path());
     let machine = Machine::found(root.path());
     assert!(machine.boost);
@@ -267,7 +267,7 @@ fn an_older_desktop_switches_its_governor_and_its_one_boost() {
 
 #[test]
 fn a_governor_a_policy_does_not_offer_is_never_written() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::older_desktop(root.path());
     for number in 0..2 {
         common::write(
@@ -300,7 +300,7 @@ fn a_governor_a_policy_does_not_offer_is_never_written() {
 
 #[test]
 fn a_machine_that_offers_nothing_has_no_profile_and_no_row() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     // The build VM: an empty cpufreq directory, and a policy whose driver
     // file cannot be read is no policy either.
     common::write(
@@ -325,7 +325,7 @@ fn a_machine_that_offers_nothing_has_no_profile_and_no_row() {
 
 #[test]
 fn a_platform_profile_alone_offers_only_what_its_firmware_has() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::write(root.path(), "firmware/acpi/platform_profile", "balanced\n");
     common::write(
         root.path(),
@@ -351,7 +351,7 @@ fn a_platform_profile_alone_offers_only_what_its_firmware_has() {
 
 #[test]
 fn what_the_hardware_does_not_take_is_said_unmet_or_failed() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     let failed = apply(
         root.path(),
         &[Setting {
@@ -383,7 +383,7 @@ fn what_the_hardware_does_not_take_is_said_unmet_or_failed() {
 
 #[test]
 fn a_file_that_cannot_be_read_back_fails() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::write(root.path(), "unreadable", "x");
     let file = root.path().join("unreadable");
     std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o200))
@@ -453,7 +453,7 @@ proptest! {
 
 #[test]
 fn the_machine_s_own_settings_are_read_where_balanced_writes() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::older_desktop(root.path());
     let machine = Machine::found(root.path());
     let setting = |place: &str, value: &str| Setting {
@@ -514,7 +514,7 @@ fn every_file_a_row_writes_lies_below_what_its_unit_makes_writable() {
     assert_eq!(writable.len(), 2, "{writable:?}");
     let mut written = 0;
     for made in ["ryzen-8700g", "hp-elitebook-650-g10", "intel"] {
-        let root = common::directory();
+        let root = atomos_testkit::directory!();
         match made {
             "intel" => common::intel_laptop(root.path()),
             fixture => common::copied(fixture, root.path()),

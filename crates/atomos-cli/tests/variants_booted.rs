@@ -43,7 +43,6 @@ mod acceptance;
 )]
 mod common;
 
-use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -53,7 +52,7 @@ use atomos_testkit::variants::{Booting, Variant, booted};
 
 use acceptance::atomos_test::{atomos_test_told, release_tier};
 use acceptance::booted::tail;
-use acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
+use acceptance::vaulted::{PASSPHRASE, administrator_key};
 use common::variants::{booted_again, booted_by, prepared};
 
 fn main() -> ExitCode {
@@ -104,7 +103,7 @@ fn holds_every_claim(variant: &Variant) {
     let configuration = prepared(
         &at.join(&variant.name),
         variant,
-        Path::new(ADMINISTRATOR_KEY),
+        &administrator_key(),
         PASSPHRASE,
     )
     .unwrap_or_else(|why| panic!("{why}\n-- `{}` boots it again", booted_again(variant)));

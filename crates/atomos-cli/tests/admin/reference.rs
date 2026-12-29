@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::common::{PHRASE, Workspace, opened, run_as};
+use crate::common::{PHRASE, opened, run_as};
 
 /// The reference project's file (roadmap M3.8), whose administrators and
 /// recovery key [`the_reference_s_administrators_are_those_atomos_admin_writes`]
@@ -29,15 +29,21 @@ const REFERENCE_PROJECT: &str = "name: reference\nsites:\n  - name: berlin\n    
 
 /// A directory of this test's own with [`REFERENCE_PROJECT`] in it, and
 /// `administrators` after it.
-fn reference_project(name: &str, administrators: &str) -> Workspace {
-    let at = Workspace::new(&format!("reference-{name}"));
+fn reference_project(
+    administrators: &str,
+) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = atomos_testkit::directory!();
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         format!("{REFERENCE_PROJECT}{administrators}"),
     )
     .expect("a project");
-    std::fs::write(at.join("gateway.atomos.yaml"), "# nothing to build\n").expect("gateway");
-    atomos_config::recommended::write(&at).expect("its choices written");
+    std::fs::write(
+        at.path().join("gateway.atomos.yaml"),
+        "# nothing to build\n",
+    )
+    .expect("gateway");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
     at
 }
 
@@ -244,10 +250,11 @@ fn admitted_and_renewed(at: &Path, recovery_file: &str) {
 /// Verifies: REQ-CI-796. Technique: scenario. Oracle: specification.
 #[test]
 fn the_reference_s_administrators_are_those_atomos_admin_writes() {
-    let at = reference_project("made", "");
-    administrators_made(&at);
-    let key = |who: &str| at.join(format!("keys/{who}"));
-    let written = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let at = reference_project("");
+    administrators_made(at.path());
+    let key = |who: &str| at.path().join(format!("keys/{who}"));
+    let written =
+        std::fs::read_to_string(at.path().join("atomos.project.yaml")).expect("the project");
     let part = administrators_part(&written);
     assert!(!part.is_empty(), "{written}");
 
@@ -261,8 +268,8 @@ fn the_reference_s_administrators_are_those_atomos_admin_writes() {
     atomos_testkit::golden::held_by(&file, &made, |golden| {
         let golden = String::from_utf8_lossy(golden);
         let kept = administrators_part(&golden);
-        let read = reference_project("kept", kept);
-        let (ok, said) = run_as(&read, &key("ada"), &["admin", "list"], &[]);
+        let read = reference_project(kept);
+        let (ok, said) = run_as(read.path(), &key("ada"), &["admin", "list"], &[]);
         if !ok {
             return Some(atomos_testkit::golden::Judged::Differs(format!(
                 "atomos admin list does not read the administrators kept: {said}"

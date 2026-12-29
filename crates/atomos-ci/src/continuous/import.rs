@@ -1430,7 +1430,7 @@ mod tests {
     /// again.
     #[test]
     fn each_crash_becomes_a_task_or_a_regression() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(root, "crashes/edit/x", b"crash still");
         put(root, "crashes/edit/y", b"fixed now");
@@ -1485,7 +1485,7 @@ mod tests {
     /// not there (a row), by a test there (closed, no row).
     #[test]
     fn a_crash_whose_regression_is_a_unit_test_closes_once_its_test_is_there() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(
             root,
@@ -1570,7 +1570,7 @@ mod tests {
     /// out; and a corpus of a target gone.
     #[test]
     fn only_inputs_that_add_coverage_join_the_corpus() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(root, "corpus/read_tar/a-dup", b"seed");
         put(root, "corpus/read_tar/b-slow", b"slow");
@@ -1654,7 +1654,7 @@ mod tests {
     /// an input that crashes the target only as it is judged: a row.
     #[test]
     fn a_candidate_the_stage_refuses_keeps_no_other_out() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(root, "corpus/read_tar/a", b"slow edge:9");
         put(root, "corpus/read_tar/c", b"fine edge:9 xy");
@@ -1707,7 +1707,7 @@ mod tests {
     /// of a target whose corpus they do not hold is kept.
     #[test]
     fn an_open_row_s_input_is_tried_first_and_closes_when_it_passes() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(root, "corpus/read_tar/still", b"crash still");
         put(root, "corpus/read_tar/b-slow", b"slow");
@@ -1861,7 +1861,7 @@ mod tests {
     /// nothing.
     #[test]
     fn each_part_s_newest_tested_run_decides_its_survivors() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         four_runs(root);
         let snapshot = results::read(root).expect("read");
@@ -1975,7 +1975,7 @@ mod tests {
             "crates/desktop/apps/clocks/atomos-clocks"
         );
         assert_eq!(super::crate_of("xtask/src/main.rs"), "xtask");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         run(
             root,
@@ -2013,7 +2013,7 @@ mod tests {
     /// off.
     #[test]
     fn a_mutation_s_instances_are_counted_by_each_part_that_tested_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let mutation = "crates/a/src/x.rs:{}:1: replace + with -\n";
         run(
@@ -2087,7 +2087,7 @@ mod tests {
         );
         assert_eq!(empty.jobs[1].why, "the results hold no mutation run");
 
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         run(
             root,
@@ -2168,7 +2168,7 @@ mod tests {
     /// nothing, and writes the same tables.
     #[test]
     fn the_same_results_imported_twice_change_nothing_the_second_time() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let checkout = directory.path().join("checkout");
         let results = directory.path().join("results");
         put(&checkout, "fuzz/targets/edit.rs", b"");
@@ -2211,7 +2211,7 @@ mod tests {
     /// plan.
     #[test]
     fn a_plan_applied_reads_back_from_the_checkout() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(root, "fuzz/targets/edit.rs", b"");
         put(root, "fuzz/targets/README", b"");
@@ -2319,7 +2319,7 @@ mod tests {
     /// corpora, a file where a directory belongs.
     #[test]
     fn what_cannot_be_read_or_written_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let said = |error: Error| atomos_error::said(&error);
         assert!(

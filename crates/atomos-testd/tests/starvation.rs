@@ -125,7 +125,7 @@ fn namespaced(manner: &str) {
 /// of: what it is answered. The script runs as the first process of a PID
 /// namespace of its own, whose end ends the servers it leaves running.
 fn flooded_in(manner: &str) {
-    let scratch = tempfile::tempdir().expect("a directory");
+    let scratch = atomos_testkit::directory!();
     let ran = atomos_testkit::card::scripted(
         atomos_testkit::run::command("unshare")
             .args([

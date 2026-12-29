@@ -662,13 +662,6 @@ mod tests {
 
     const URL: &str = "http://archive.test/a.deb";
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-fetch-transfer-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     fn wanted_in(directory: &Path, url: &str, content: &[u8]) -> Wanted {
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
         Wanted {
@@ -872,7 +865,7 @@ mod tests {
 
     #[test]
     fn a_file_hashed_whole_is_kept_where_it_is_the_one_named_and_its_place_can_be_had() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let content = b"hashed on disk";
         let path = directory.path().join("partial");
         std::fs::write(&path, content).expect("arrived");
@@ -900,7 +893,7 @@ mod tests {
     #[test]
     fn a_file_another_build_holds_is_busy_one_it_kept_is_present_and_a_cut_superseded_asks_nothing()
     {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let content = b"held, kept, superseded";
         let wanted = wanted_in(directory.path(), URL, content);
         let inner = Arc::new(Inner::default());
@@ -968,7 +961,7 @@ mod tests {
             published.pem(),
         )
         .expect("a client trusting the publisher alone");
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let wanted = wanted_in(directory.path(), &hosted.url("/up.deb"), &content);
         let lock = Arc::new(files::locked(&wanted).expect("looked").expect("free"));
         let task = task_of(&wanted, Some(Arc::clone(&lock)));

@@ -27,9 +27,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::TextViewImpl;
 use sourceview5::prelude::*;
 
-use super::{
-    activate, descendants, drained, fresh_settings, page, said, scratch, text_of, until, window,
-};
+use super::{activate, descendants, drained, fresh_settings, page, said, text_of, until, window};
 
 /// The tests of this part.
 pub(super) fn view_tests() -> Vec<Test> {
@@ -702,7 +700,7 @@ fn corner(widget: &impl IsA<gtk::Widget>) -> Option<[u8; 4]> {
 /// it was, a failed test's as well: the window tests share one process.
 struct OwnSchemes {
     /// Where the schemes are written.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The search path before.
     searched: Vec<String>,
 }
@@ -710,7 +708,7 @@ struct OwnSchemes {
 impl OwnSchemes {
     /// An empty directory of schemes, searched from now on.
     fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
+        let directory = atomos_testkit::directory!();
         let manager = sourceview5::StyleSchemeManager::default();
         let searched = manager
             .search_path()
@@ -1385,7 +1383,7 @@ fn viewless_search() {
 /// through a link, is passed over at once rather than waited on for a
 /// writer, as are a file that is not UTF-8 and one that cannot be opened.
 fn editorconfig_fifo() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let root = scratch.path();
     let deepest = root.join("a/b/c/d/e");
     std::fs::create_dir_all(&deepest).unwrap_or_else(|error| panic!("{}", said(&error)));

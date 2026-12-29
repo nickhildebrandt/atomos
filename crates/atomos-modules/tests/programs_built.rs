@@ -172,7 +172,7 @@ fn main() -> ExitCode {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_the_same_twice() {
-    let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = atomos_testkit::directory!();
     let kept = Locking {
         lock: Lock::default(),
         image: programs::LOCKED_AS.to_owned(),

@@ -693,7 +693,10 @@ mod tests {
     /// a client offering only others with the alert RFC 7301 names.
     #[test]
     fn openssl_s_server_agrees_a_protocol_a_client_offers_by_alpn() {
-        let directory = super::super::tests::directory("alpn");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = directory.path();
         super::super::tests::certificates(at, "localhost");
         let control = super::super::tests::Server::start(at, &["-alpn", "h2,http/1.1"]);

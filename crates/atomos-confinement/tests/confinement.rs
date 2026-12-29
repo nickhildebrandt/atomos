@@ -897,7 +897,10 @@ fn landlock_refuses_a_path_and_without_it_the_path_opens() -> Result<(), Failed>
 
 fn landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens() -> Result<(), Failed> {
     use std::os::fd::AsRawFd as _;
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let file = std::fs::File::create(directory.path().join("the parent's")).expect("made");
     let number = file.as_raw_fd().to_string();
     breaker(
@@ -1021,7 +1024,10 @@ fn the_filter_lets_a_thread_be_made_and_ends_the_helper_at_a_process_and_without
 
 fn the_limits_end_a_write_refuse_memory_and_descriptors_and_without_them_all_succeed()
 -> Result<(), Failed> {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let file = std::fs::File::create(directory.path().join("written")).expect("made");
     let (said, ended) = run(&["limits", "write"], &[(file.as_fd(), 1)]);
     if said.is_some() || ended != ChildStatus::Killed(Signal::XFSZ) {
@@ -1235,7 +1241,10 @@ const EXIT_OF_32_BITS: &[u8] = &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80];
 
 fn the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_its_own()
 -> Result<(), Failed> {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let write = |name: &str, contents: Vec<u8>| {
         let path = directory.path().join(name);
         atomos_testkit::executable::write(&path, contents, 0o755);

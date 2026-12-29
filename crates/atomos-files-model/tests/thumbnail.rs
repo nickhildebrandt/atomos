@@ -374,14 +374,9 @@ fn every_error_of_the_client_says_itself() {
     }
 }
 
-/// A test's directory.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
-}
-
 #[test]
 fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = directory.path().join("image.png");
     std::fs::write(&image, b"\x89PNG").expect("written");
     // No helper is there: each is refused before one would be started.

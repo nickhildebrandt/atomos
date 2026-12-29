@@ -893,7 +893,7 @@ fn a_site_s_headcount_is_proposed_as_a_placeholder_no_reader_takes_for_a_count()
     );
     assert!(project::read(project::FILE, &copied).is_err());
     // A test's project, its choices written for it, counts one.
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     std::fs::write(at.path().join(project::FILE), project_source).expect("written");
     std::fs::write(at.path().join("solo.atomos.yaml"), "").expect("written");
     atomos_config::recommended::write(at.path()).expect("its choices written");

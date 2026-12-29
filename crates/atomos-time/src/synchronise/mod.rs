@@ -1457,7 +1457,7 @@ mod tests {
         // certificates judged by a clock that is set (decision 0207): a
         // session agreed before the clock was set is judged again, however
         // its certificate was taken. The third is asked on.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (_responder, address) = responder();
         let mut journal = Vec::new();
         let mut synchroniser = synchroniser(
@@ -1532,7 +1532,7 @@ mod tests {
             Validity::Lapsed { window: WIDE },
             Validity::Within { window: WIDE },
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let (_responder, address) = responder();
             let mut journal = Vec::new();
             let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
@@ -1562,7 +1562,7 @@ mod tests {
             IpAddr::from(Ipv4Addr::LOCALHOST),
             IpAddr::from(Ipv6Addr::LOCALHOST),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let responder = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
             let address = responder.local_addr().expect("its address");
             let mut journal = Vec::new();
@@ -1603,7 +1603,7 @@ mod tests {
 
     #[test]
     fn a_server_is_asked_its_answer_measured_and_its_silence_counted() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(0));
         let (responder, address) = responder();
         let mut journal = Vec::new();
@@ -1684,7 +1684,7 @@ mod tests {
 
     #[test]
     fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
         let (agreed, _, _) = agreed(8);
@@ -1714,7 +1714,7 @@ mod tests {
 
     #[test]
     fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
         let mut journal = Vec::new();
@@ -1800,7 +1800,7 @@ mod tests {
 
     #[test]
     fn key_exchanges_that_fail_are_asked_again_later_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(
             &["unresolvable.example", "127.0.0.1"],
             false,
@@ -1859,7 +1859,7 @@ mod tests {
     fn the_resolvers_are_read_again_each_time_they_are_asked_for() {
         // A machine that joins another network asks its resolvers: the file
         // is read when a name is to be asked, never once for good.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("resolv.conf");
         let resolvers = super::Resolvers::of(path.clone());
         assert_eq!(format!("{resolvers:?}"), "Resolvers { .. }");
@@ -1878,7 +1878,7 @@ mod tests {
 
     #[test]
     fn a_client_the_machine_s_store_cannot_make_ends_the_program() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         std::fs::write(
             &context.configuration,
@@ -1904,7 +1904,7 @@ mod tests {
 
     #[test]
     fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         let mut journal = Vec::new();
         let mut hypervisor = Prepared(VecDeque::new());
@@ -2007,7 +2007,7 @@ mod tests {
         // QEMU tier, on a network the internet is not on (2026-12-23).
         // Technique: a boundary -- no source at all, and no round. Oracle:
         // the record read back, unsynchronised and of no source.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");

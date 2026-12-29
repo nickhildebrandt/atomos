@@ -119,7 +119,7 @@ impl Announcements {
 pub(super) struct HeldHello {
     /// The directory of the relay's socket, shallow so that the socket's
     /// path fits an address wherever the checkout lies (§5d rule 31).
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The relay's socket, which the program is given as its bus.
     socket: PathBuf,
     /// Where the relay listens.

@@ -48,7 +48,7 @@ use self::session_file::{
 };
 use super::{
     activate, drained, fresh_settings, half_read, of_type, read_begun, registered, respond,
-    revealed_banners, said, scratch, text_of, until,
+    revealed_banners, said, text_of, until,
 };
 
 /// The tests of this part.
@@ -439,7 +439,7 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
 /// without pages gets a new document; the windows take their sizes; the
 /// drafts no one names are deleted, and the listed ones offered.
 fn restored() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let (first, second) = restorable(scratch.path(), &kept);
@@ -590,7 +590,7 @@ fn refused() {
         unreadable_session,
         looping_session,
     ] {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let kept = scratch.path().join("kept");
         let drafts = kept.join(model::DRAFTS_DIRECTORY);
         let file = kept.join(model::FILE_NAME);
@@ -631,7 +631,7 @@ fn refused() {
         session_ended(&windows);
     }
     // A directory in the way of the aside: the file stays where it is.
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let file = kept.join(model::FILE_NAME);
     written_file(&kept.join(REFUSED_FILE_NAME).join("inside"), b"x");
@@ -672,7 +672,7 @@ fn refused() {
 /// no session: it is not written over, and once it can be reached, it is
 /// set aside before the session is written.
 fn unasked() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let real = scratch.path().join("real");
     let kept = scratch.path().join("kept");
     let mut state = State {
@@ -709,7 +709,7 @@ fn unasked() {
 /// Two activations at once start the session once: the second waits for
 /// the first, and one after the start only shows the window.
 fn started_twice() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let windows = own(scratch.path(), true, true);
     windows.activate();
     windows.activate();
@@ -726,7 +726,7 @@ fn started_twice() {
 /// application's handler (decision 0239) -- presents the window the
 /// session has, hidden or shown, and opens no other.
 fn activation_presents() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let windows = own(scratch.path(), false, false);
     windows.activate();
     until("the session started", || windows.list().len() == 1);
@@ -747,7 +747,7 @@ fn activation_presents() {
 /// its unsaved documents.
 fn not_kept() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let listed_file = scratch.path().join("listed.txt");
     written_file(&listed_file, b"listed\n");
     let state = State {
@@ -803,7 +803,7 @@ fn not_kept() {
 /// raised; standard input becomes a document, an empty one where it fails;
 /// no file activates.
 fn command() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let [first, second, third] =
         ["first.txt", "second.txt", "third.txt"].map(|name| scratch.path().join(name));
@@ -928,7 +928,7 @@ fn write_remembered(kept: &Path, first: &Path, second: &Path) {
 /// a file whose address the session cannot hold is not remembered.
 fn opened_from_command_line() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let first = scratch.path().join("first.txt");
     let second = scratch.path().join("second.txt");
@@ -1025,7 +1025,7 @@ fn opened_from_command_line() {
 /// the delay nor at quit, where another document's draft is written.
 fn failed_load_no_draft() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let directory = scratch.path().join("a-directory");
     let readable = scratch.path().join("readable.txt");
@@ -1073,7 +1073,7 @@ fn failed_load_no_draft() {
 /// already; a file; an entry of neither opens nothing; a draft whose name
 /// the session cannot hold is written and deleted, never listed.
 fn recent_opened() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let recent_file = scratch.path().join("recent.txt");
@@ -1155,7 +1155,7 @@ fn recent_opened() {
 /// writes over it.
 fn reopened_and_remembered() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let first = scratch.path().join("first.txt");
@@ -1261,7 +1261,7 @@ fn reopened_and_remembered() {
 /// write over it; the session's directory, open to others before, is its
 /// owner's alone after.
 fn quit() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     std::fs::create_dir(&kept).unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o755))
@@ -1309,7 +1309,7 @@ fn quit() {
 /// Quitting while a draft is written waits for it, which writes the text
 /// typed meanwhile, before the session is written as ended.
 fn quit_waits_for_draft() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let windows = own(&kept, true, false);
     windows.activate();
@@ -1347,7 +1347,7 @@ fn quit_waits_for_draft() {
 /// (upstream deletes it, `editor-document.c:1132`).
 fn undone_to_file() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let path = scratch.path().join("saved.txt");
     written_file(&path, b"saved\n");
@@ -1422,7 +1422,7 @@ fn lists_draft(state: Option<&State>, document: &Document) -> bool {
 /// auto-save delay, is deleted and no longer listed: closed unasked, its
 /// text the file's, it would otherwise come back as changes restored.
 fn undone_then_closed() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let path = scratch.path().join("undone.txt");
     let (windows, document, draft) = undone_and_drafted(&kept, &path);
@@ -1453,7 +1453,7 @@ fn undone_then_closed() {
 /// the auto-save delay, is deleted, and the session written as ended does
 /// not list it.
 fn undone_then_quit() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let path = scratch.path().join("undone.txt");
     let (windows, document, draft) = undone_and_drafted(&kept, &path);
@@ -1474,7 +1474,7 @@ fn undone_then_quit() {
 /// the auto-save delay, is deleted, and the session written as ended keeps
 /// the page without listing the draft.
 fn undone_then_window_closed() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let path = scratch.path().join("undone.txt");
     let (windows, document, draft) = undone_and_drafted(&kept, &path);
@@ -1504,7 +1504,7 @@ fn undone_then_window_closed() {
 /// pages, which the next start restores, the one shown shown again (upstream
 /// takes the session before the window leaves, `editor-session.c:1035-1053`).
 fn last_window_restored() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let files = ["one.txt", "two.txt", "three.txt"].map(|name| scratch.path().join(name));
     for path in &files {
@@ -1587,7 +1587,7 @@ fn handed_over(path: &Path, text: &[u8]) {
 /// then; another document's draft, due later, is written.
 fn autosave_waits_for_reading() {
     fresh_settings();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let [reread, other] = ["reread.txt", "other.txt"].map(|name| scratch.path().join(name));
@@ -1630,7 +1630,7 @@ fn autosave_waits_for_reading() {
 /// it nor the application while it is read: the window closed meanwhile
 /// goes, its page with it, and none opens again once the input ends.
 fn standard_input_left_open() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let windows = own(&kept, true, false);
     let (reader, mut writer) = std::io::pipe().unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1670,7 +1670,7 @@ fn standard_input_left_open() {
 /// large-file mode, its guessed language set aside until the mode is
 /// left.
 fn opened_in_encoding() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let big = scratch.path().join("big.rs");
     let remembered = scratch.path().join("remembered.rs");
@@ -1729,7 +1729,7 @@ fn opened_in_encoding() {
 /// the file refused and the one draft not listed, as warnings.
 fn full_draft_list() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let mut state = State {
         shutdown: true,
@@ -1805,7 +1805,7 @@ fn full_draft_list() {
 /// nothing to say.
 fn listed_once_room() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let mut state = State {
         shutdown: true,
@@ -1860,7 +1860,7 @@ fn listed_once_room() {
 /// of it read, keeps the draft on disk whole -- the text being read is not
 /// written over it -- and the page in the session written as ended.
 fn half_read_at_quit() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let draft = kept.join(model::DRAFTS_DIRECTORY).join(PAGE_DRAFT);
     let whole = b"the person's whole text\n".to_vec();
@@ -1908,7 +1908,7 @@ fn half_read_at_quit() {
 /// document is being read, nor after its read failed: the draft on disk
 /// keeps the person's text.
 fn draft_kept_while_reading() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let whole = b"the person's whole text\n".to_vec();
     written_file(&drafts.join(PAGE_DRAFT), &whole);
@@ -2005,7 +2005,7 @@ fn page_with_text(windows: &Windows, text: &str) -> Document {
 /// written once the read ends, with no edit of the person's.
 fn standard_input_drafted() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let windows = own(&kept, true, false);
     let input =
@@ -2026,7 +2026,7 @@ fn standard_input_drafted() {
 /// with no edit after it.
 fn typed_while_reading() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let windows = own(&kept, true, false);
     windows.activate();
@@ -2070,7 +2070,7 @@ fn typed_while_reading() {
 /// with no edit after the read.
 fn typed_into_nothing() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let missing = scratch.path().join("not-yet.txt");
@@ -2122,7 +2122,7 @@ fn remnant_kept() {
     gio::Settings::new(SCHEMA.word())
         .set_boolean(keys::AUTOSAVE, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let path = scratch.path().join("gone.txt");
@@ -2207,7 +2207,7 @@ fn remnant_kept() {
 /// gone -- restored with its page, and opened again. Oracle: the text read
 /// back, the document a remnant, and the banner's title read back.
 fn remnant_restored() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let gone = scratch.path().join("gone.txt");
     written_file(
@@ -2271,7 +2271,7 @@ fn remnant_restored() {
 /// writes no draft: the text it reads in is no draft, and its end asks for
 /// the draft due then.
 fn read_begun_while_drafting() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let document = Document::new(&drafts);
     document.set_text("the person's text");
@@ -2305,7 +2305,7 @@ fn read_begun_while_drafting() {
 /// there and keeps its draft, which may hold the person's, and stays
 /// locked, so that no later draft writes over that one (#862).
 fn failed_saved_elsewhere() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let failed = failed_read(&drafts, &scratch.path().join("a-folder"));
     let draft = drafts.join(OTHER_DRAFT);
@@ -2338,7 +2338,7 @@ fn failed_saved_elsewhere() {
 /// are offered again, but for Discard Changes, which a draft without a file
 /// never offers.
 fn second_read_refused() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let windows = own(&kept, true, false);
     windows.activate();
@@ -2444,7 +2444,7 @@ fn second_read_refused() {
 /// administrator alike -- from a draft not in yet is kept in the session
 /// written at quit, as a restored page being read is.
 fn read_again_at_quit() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let windows = own(&kept, true, false);
@@ -2482,7 +2482,7 @@ fn read_again_at_quit() {
 /// A page whose draft is still being read -- its text not in it yet -- is
 /// kept in the session written at quit.
 fn still_reading() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     std::fs::create_dir_all(&drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2533,7 +2533,7 @@ fn still_reading() {
 /// says it.
 fn unsaved_at_quit() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     // A folder the session's directory cannot be made in.
     let shut = scratch.path().join("shut");
     std::fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2636,7 +2636,7 @@ fn unsaved_at_quit() {
 /// Forgetting a draft deletes it; a key of nothing forgets nothing;
 /// clearing the history leaves nothing to clear.
 fn history_forgotten() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     written_file(&drafts.join(LISTED_DRAFT), b"forgotten\n");
@@ -2686,7 +2686,7 @@ fn history_forgotten() {
 /// The language dialog offers first the languages used most, of the open
 /// documents and of the history.
 fn frequent_languages_first() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let language = |id: &str| {
         Some(Language::Id(
@@ -2727,7 +2727,7 @@ fn privacy() {
         .and_then(|source| source.lookup("org.gnome.desktop.privacy", true))
         .unwrap_or_else(|| panic!("the desktop's privacy schema is not installed"));
     let desktop = gio::Settings::new("org.gnome.desktop.privacy");
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let file = scratch.path().join("private.txt");
     written_file(&file, b"private\n");
@@ -2761,7 +2761,7 @@ fn privacy() {
 /// document alone, keeping its pages' drafts; one that did not is restored.
 fn restore_off() {
     for shutdown in [true, false] {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let kept = scratch.path().join("kept");
         let file = scratch.path().join("page.txt");
         written_file(&file, b"page\n");
@@ -2801,7 +2801,7 @@ fn restore_off() {
 /// its own.
 fn outlived_session() {
     quick_drafts();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let drafts = kept.join(model::DRAFTS_DIRECTORY);
     let windows = own(&kept, true, false);
@@ -2878,7 +2878,7 @@ fn outlived_session() {
 /// with it", M12.22; technique: round trip; oracle: the session file read
 /// back).
 fn folder_kept() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let project = scratch.path().join("project");
     let other = scratch.path().join("other");

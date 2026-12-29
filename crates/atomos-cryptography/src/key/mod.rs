@@ -657,7 +657,10 @@ pub(crate) mod tests {
 
     #[test]
     fn an_encrypted_key_is_refused_without_a_passphrase_asked_for() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         openssl(
             directory.path(),
             &[
@@ -679,7 +682,10 @@ pub(crate) mod tests {
 
     #[test]
     fn a_traditional_pem_key_is_read_as_its_kind() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         openssl(
             directory.path(),
             &["genrsa", "-traditional", "-out", "rsa.pem", "2048"],
@@ -692,7 +698,10 @@ pub(crate) mod tests {
 
     #[test]
     fn a_key_of_a_kind_the_policy_does_not_name_is_read_but_signs_and_verifies_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         for options in [
             &["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"][..],
             &["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_pubexp:3"],
@@ -714,7 +723,10 @@ pub(crate) mod tests {
 
     #[test]
     fn signatures_made_here_are_the_ones_the_openssl_command_verifies() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path();
         std::fs::write(path.join("message"), b"a message").expect("written");
         for (kind, verifying) in [
@@ -776,7 +788,10 @@ pub(crate) mod tests {
 
     #[test]
     fn rsa_over_a_digest_a_format_names_verifies_with_that_digest_alone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path();
         let key = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("made");
         std::fs::write(

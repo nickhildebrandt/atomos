@@ -489,7 +489,7 @@ struct Launched {
     /// The launcher, once `systemd-socket-activate` became it.
     child: Child,
     /// The directory of its socket.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// What the launcher says, line by line.
     said: mpsc::Receiver<String>,
     /// Every line it said so far.
@@ -510,7 +510,7 @@ impl Launched {
     /// A bus of `arguments` listening in `directory`, a person's bus's
     /// service files in `services` and its system bus at `system_bus`.
     fn starting(
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         arguments: &[&str],
         services: &Path,
         system_bus: &str,
@@ -923,7 +923,7 @@ struct Played {
     helper: Option<Helper>,
     traced: Option<trace::Traced>,
     controller: PeerConnection,
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Played {
@@ -1405,7 +1405,7 @@ fn refused(client: &mut Connection, name: ReverseDomainName) -> Result<(), Faile
 /// directory of its own, so that a test is woken by each write to it.
 struct Journal {
     /// The directory, watched.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The file the broker writes, handed to it as its standard error:
     /// opened for writing alone, so that no read goes through it
     /// ([`Journal::reader`]).
@@ -1435,7 +1435,10 @@ impl Journal {
 
 /// A journal of its own.
 fn kept_journal() -> Journal {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let file = std::fs::File::options()
         .write(true)
         .create_new(true)
@@ -1970,7 +1973,10 @@ fn a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start() ->
     }
     // A directory of processes in which process 1 is not: the same refusal,
     // in this process.
-    let empty = tempfile::tempdir().expect("a directory");
+    let empty = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let mut journal = Vec::new();
     let status = atomos_bus::launcher::run(
         atomos_bus::launcher::Launch {

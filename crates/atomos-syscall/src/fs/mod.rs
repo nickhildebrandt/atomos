@@ -372,7 +372,10 @@ mod tests {
     #[test]
     fn the_working_directory_is_at_fdcwd_and_a_descriptor_is_its_number() {
         assert_eq!(CWD.raw_directory(), libc::AT_FDCWD);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let opened = super::open(
             directory.path(),
             OFlags::DIRECTORY | OFlags::CLOEXEC,
@@ -393,7 +396,10 @@ mod tests {
 
     #[test]
     fn a_file_is_made_opened_linked_and_removed_by_its_names() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let folder = super::open(
             directory.path(),
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
@@ -454,7 +460,10 @@ mod tests {
 
     #[test]
     fn a_named_pipe_and_a_symbolic_link_are_made_as_asked() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let pipe = directory.path().join("pipe");
         super::mknodat(CWD, &pipe, FileType::Fifo, Mode::from_raw_mode(0o600), 0).expect("made");
         let status = super::stat(&pipe).expect("there");
@@ -486,7 +495,10 @@ mod tests {
 
     #[test]
     fn a_link_s_target_is_read_in_the_directory_it_is_named_in() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let folder = super::open(
             directory.path(),
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
@@ -510,7 +522,10 @@ mod tests {
 
     #[test]
     fn a_target_of_the_longest_path_is_read_whole() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let folder = super::open(
             directory.path(),
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
@@ -555,7 +570,10 @@ mod tests {
 
     #[test]
     fn openat2_walks_a_path_as_it_is_told() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         std::fs::create_dir(directory.path().join("inner")).expect("made");
         std::os::unix::fs::symlink("/", directory.path().join("out")).expect("linked");
         let root = super::open(
@@ -630,7 +648,10 @@ mod tests {
 
     #[test]
     fn access_is_asked_with_the_effective_ids() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         super::accessat(
             CWD,
             directory.path(),
@@ -655,7 +676,10 @@ mod tests {
         // read takes bytes out of it, and made by mknodat it is never closed
         // after writing, the event a reader of written files reads on. A
         // regular file's times are moved by such a reader (measurement 0096).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("pipe");
         super::mknodat(CWD, &path, FileType::Fifo, Mode::from_raw_mode(0o600), 0).expect("made");
         let times = Timestamps {

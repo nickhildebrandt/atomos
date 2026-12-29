@@ -828,10 +828,7 @@ fn every_file_of_the_corpus_reads_and_writes_itself_unchanged() {
     for (name, text, document) in &documents {
         assert_eq!(document.text(), text, "{name}");
         // Written as it is, through the write every edit takes.
-        let at = tempfile::Builder::new()
-            .prefix("atomos-edit-identity-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let file = at.path().join("file.yaml");
         std::fs::write(&file, text).expect("written");
         edit::replaced(&[

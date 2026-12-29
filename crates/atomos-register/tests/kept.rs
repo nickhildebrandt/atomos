@@ -70,7 +70,7 @@ fn begun(root: &std::path::Path, anna: &PrivateKey, recovery: &PrivateKey) -> Ke
 
 #[test]
 fn what_the_writer_logs_reads_back_whole_beside_it_and_after_it_is_reopened() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (anna, recovery) = (key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     let laptop = kept
@@ -130,7 +130,7 @@ fn what_the_writer_logs_reads_back_whole_beside_it_and_after_it_is_reopened() {
 
 #[test]
 fn a_refused_or_braked_act_is_never_appended() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (anna, recovery) = (key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     let laptop = kept
@@ -185,7 +185,7 @@ fn a_refused_or_braked_act_is_never_appended() {
 
 #[test]
 fn an_act_whose_entry_would_not_read_back_is_refused_before_the_append() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (anna, recovery) = (key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     let (id, mut admitted) = admission(Subject::Device, "laptop-2", None, Role::Endpoint, None);
@@ -220,7 +220,7 @@ fn an_act_whose_entry_would_not_read_back_is_refused_before_the_append() {
 
 #[test]
 fn four_eyes_of_two_people_one_of_whom_granted_the_other_today_are_braked_at_the_writer() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (anna, recovery, ben, carla) = (key(), key(), key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     let full = atomos_vault::administrator::rights::Grants::full;
@@ -266,7 +266,7 @@ fn four_eyes_of_two_people_one_of_whom_granted_the_other_today_are_braked_at_the
 
 #[test]
 fn a_lock_then_a_revoke_of_one_subject_counts_once_and_a_second_infrastructure_lock_alarms() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (anna, recovery) = (key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     let id = |name: &str| {
@@ -342,7 +342,7 @@ fn a_lock_then_a_revoke_of_one_subject_counts_once_and_a_second_infrastructure_l
 
 #[test]
 fn the_register_names_its_recovery_key_so_that_its_history_replays_from_the_log_alone() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (anna, recovery, ben, replacing) = (key(), key(), key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     assert_eq!(kept.register().recovery(), Some(&public(&recovery)));
@@ -388,7 +388,7 @@ fn the_register_names_its_recovery_key_so_that_its_history_replays_from_the_log_
 
 #[test]
 fn an_expired_key_past_its_grace_is_not_renewed_by_itself() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (anna, recovery, renewed) = (key(), key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     let full = atomos_vault::administrator::rights::Grants::full();
@@ -467,7 +467,7 @@ fn a_log_whose_entry_the_register_s_rule_refuses_or_that_does_not_read_is_no_reg
              logged, `logged <milliseconds since the epoch>`",
         ),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut log = Log::open(
             Directory::open(directory.path()).expect("a store"),
             signer(1),
@@ -490,7 +490,7 @@ fn a_log_whose_entry_the_register_s_rule_refuses_or_that_does_not_read_is_no_reg
 
 #[test]
 fn a_register_that_is_no_directory_is_said_where_it_is() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("register");
     std::fs::write(&file, b"no directory").expect("a file");
     let refused = kept::read(&file, PROJECT, &[verifier(1)]).expect_err("a file");

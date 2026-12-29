@@ -326,7 +326,7 @@ mod tests {
         // system there; read, the entry systemd-boot started next, which
         // says where the settings are, then the settings, then what the
         // machine started from. Oracle: the order of the steps above.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let said = |error: Error| atomos_error::said(&error);
         let absent = said(run(root.path(), &BTreeMap::new()).expect_err("nothing there"));
         assert!(
@@ -444,7 +444,7 @@ mod tests {
         // installation. Technique: example, end to end, of a class's device
         // laid out under a root of the test's, its one disk a file. Oracle:
         // the disk read back by the image crate's reader.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // No hostname: a class's device, the machine the image declares.
         let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
@@ -488,7 +488,7 @@ mod tests {
         // root of the test's as a medium starts it, its one disk a file.
         // Oracle: the disk read back by the image crate's reader -- the
         // medium's UKI, and the machine's settings on its ESP.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let settings = "hostname: box\npools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
@@ -541,7 +541,7 @@ mod tests {
         // attributes, UTF-16LE ended by a nought) and efivarfs's deletion,
         // a write of the attributes alone, through what made it.
         use atomos_installer::installation::FrontEnd as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let one_shot = directory
             .path()
             .join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
@@ -582,7 +582,7 @@ mod tests {
         // entry written, none, an entry written and no mark to be made.
         // Oracle: the result, the mark the restart's condition names, and
         // the error's words.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mark = directory
             .path()
             .join(atomos_installer::installation::INSTALLED.trim_start_matches('/'));
@@ -606,7 +606,7 @@ mod tests {
                 && unmarked.contains("the machine is not started again"),
             "{unmarked}"
         );
-        let elsewhere = tempfile::tempdir().expect("a directory");
+        let elsewhere = atomos_testkit::directory!();
         let ended = super::restarted(
             elsewhere.path(),
             Err(atomos_installer::install::Unwritten(

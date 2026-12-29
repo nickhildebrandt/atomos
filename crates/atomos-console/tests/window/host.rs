@@ -86,7 +86,7 @@ pub(crate) struct State {
     /// The directory a shell starts in where none is asked.
     pub(crate) home: PathBuf,
     /// The home's directory, held while the state is.
-    _directory: Option<tempfile::TempDir>,
+    _directory: Option<atomos_syscall_process::temporary::TemporaryDirectory>,
 }
 
 /// The one way the service departs from the real one's answers in a test.
@@ -168,10 +168,7 @@ impl Host {
 /// Starts the service's thread, and waits until it owns its name.
 fn start() -> Host {
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("the harness's bus");
-    let directory = tempfile::Builder::new()
-        .prefix("console-home-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("the shells' home");
+    let directory = atomos_testkit::directory!();
     let state = Arc::new(Mutex::new(State {
         opened: Vec::new(),
         status: 0,

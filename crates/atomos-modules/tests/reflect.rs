@@ -17,7 +17,7 @@ use atomos_config::reflection::{MDNS_UNIT, PROGRAM, SSDP_UNIT, TABLE};
 use atomos_reflect::table::{self, Port, Ports, Transport};
 
 use common::files::{rules, text};
-use common::oracle::{laid_out, scratch};
+use common::oracle::laid_out;
 use common::reflected::{ROUTED_PROJECT, ROUTER, isolated_router};
 use common::sandboxes::Nothing;
 use common::units::directives;
@@ -253,7 +253,7 @@ fn systemd_analyze_scores_the_reflector_s_units_under_their_ceilings() {
     // machine is held to (`hardening:confined/<unit>`).
     use atomos_config::expectations::{REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE};
     let image = common::build_on(ROUTED_PROJECT, ROUTER, &Nothing);
-    let temporary = scratch("atomos-reflect-unit-");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     laid_out(
         &image,

@@ -934,7 +934,7 @@ mod tests {
     /// the backup's, its paths moved below the directory.
     struct Machine {
         /// Its directory.
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         /// Whether its programs run over the pinned environment, in a
         /// namespace of their own: what they find in `/usr/bin` once a
         /// stand-in is taken away is then the image's, Debian's, never the
@@ -945,10 +945,7 @@ mod tests {
     impl Machine {
         /// A machine whose settings are `settings`.
         fn new(settings: &str) -> Self {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-backup-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let machine = Self {
                 directory,
                 pinned: false,

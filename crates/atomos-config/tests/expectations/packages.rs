@@ -4,17 +4,12 @@
 //! package tooling no image carries (Q-402).
 
 use atomos_config::expectations::{Breaker, Check, PACKAGE_LIST};
-use indoc::indoc;
 
 use super::common::claims::claims;
 
 #[test]
 fn every_declared_package_is_claimed_on_the_image_s_list() {
-    let source = indoc! {"
-        packages:
-          - vim
-          - tcpdump
-    "};
+    let source = concat!("packages:\n", "  - vim\n", "  - tcpdump\n");
     let expectations = claims(source);
     for package in ["vim", "tcpdump"] {
         let claim = expectations
@@ -138,10 +133,7 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a yes or no");
     };
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-tooling-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().to_string_lossy().into_owned();
     let rooted = |text: &str| {
         text.replace(" /usr/", &format!(" {root}/usr/"))

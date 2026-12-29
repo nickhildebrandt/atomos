@@ -1178,7 +1178,7 @@ mod tests {
         unset: Option<(bool, &str, AtBoot)>,
         (raise, seconds): (Raise, u32),
     ) -> Claimed {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let programs = at.join("programs");
         std::fs::create_dir(&programs).expect("made");
@@ -1692,7 +1692,7 @@ mod tests {
     /// answers `after` and `requires` for `boot-complete.target`: whether it
     /// held, and what it said.
     fn ordered_asked(after: &str, requires: &str) -> (bool, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let systemctl = directory.path().join("systemctl");
         atomos_testkit::executable::write(
             &systemctl,
@@ -1720,7 +1720,7 @@ mod tests {
         // by the record one day lower, and mended by what it held. The
         // tools stand in for the TPM, an index a file: that the TPM writes
         // it under PCR 7's policy is the swtpm oracle's of atomos-update.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let index = at.join("index");
         std::fs::write(&index, 347u64.to_be_bytes()).expect("written");
@@ -1818,7 +1818,7 @@ mod tests {
     /// `OnFailure=`, `Restart=` and `RestartMode=` from `units`: whether it
     /// held, and what it said.
     fn fall_back_asked(requires: &str, units: &[(&str, &str, &str, &str)]) -> (bool, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let systemctl = directory.path().join("systemctl");
         let mut answers = format!(
             "#!/bin/sh\ncase \"$3 $4\" in \"Requires boot-complete.target\") echo \"{requires}\";;\n"
@@ -1924,7 +1924,7 @@ mod tests {
         version: bool,
         late: u32,
     ) -> (bool, String, Vec<u64>) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let os_release = at.join("os-release");
         let line = if version {
@@ -2091,7 +2091,7 @@ mod tests {
         // systemd-boot names the entry in small letters; the version is
         // written in capitals. The entry of another version, or of none,
         // is not it.
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("LoaderEntrySelected-4a67b082");
         let path = file.display().to_string();
         let held = |entry: &str, version: &str| {
@@ -2141,7 +2141,7 @@ mod tests {
         // file seeks past its four bytes of attributes and fails, as
         // `updates:slot` did on every machine in stage 3. The file is read
         // whole by `cat`, and only the pipe is cut.
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("LoaderEntrySelected-4a67b082");
         let mut held = vec![6, 0, 0, 0];
         for unit in "atomos_20261214T0900Z+2-1.efi".encode_utf16().chain([0]) {
@@ -2169,7 +2169,7 @@ mod tests {
     /// name, with what it holds -- and of a `loader.conf` holding `conf`:
     /// whether it holds, and what it said.
     fn pinned(variables: &[(&str, &str)], conf: Option<&str>) -> (bool, String) {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let (efivars, esp) = (temporary.path().join("vars"), temporary.path().join("esp"));
         std::fs::create_dir_all(&efivars).expect("made");
         std::fs::create_dir_all(esp.join("loader")).expect("made");

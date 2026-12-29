@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn the_hypervisor_s_clock_alone_steps_the_clock_and_synchronises_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Vec::new();
         let ((first, last, rounds), changes, _) =
@@ -207,7 +207,7 @@ mod tests {
     /// then on is the estimate's, under 10 microseconds -- no offset left
     /// to slew is counted in it.
     fn set_whole_and_then_marked(behind: i64) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cell = Arc::new(Mutex::new(behind));
         let mut journal = Vec::new();
         let ((), changes, _) = steering(directory.path(), (&cell, EPOCH), || {
@@ -297,7 +297,7 @@ mod tests {
 
     #[test]
     fn a_hypervisor_s_clock_not_there_is_said_once_udev_had_time_to_name_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&[], true, directory.path());
         let mut hypervisor = Prepared(VecDeque::from([
             Err(unnamed()),
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_hypervisor_s_clock_missed_beside_a_server_leaves_the_clock_to_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], true, directory.path());
         synchroniser.guest.as_mut().expect("a guest").since = Instant::now()
             .checked_sub(HYPERVISOR_PATIENCE)
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let unsettable = directory
             .path()
             .join(atomos_time_record::waiting::UNSETTABLE);

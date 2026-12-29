@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn a_card_is_captured_with_its_codecs_pcms_and_use_cases() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for path in [
             "/proc/asound/card0/pcm0p",
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_card_is_unmet_and_a_card_without_a_driver_says_none() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let captured = captured(&machine);
         assert_eq!(

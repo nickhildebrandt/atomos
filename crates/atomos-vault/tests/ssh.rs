@@ -68,10 +68,7 @@ fn said(output: &Output) -> String {
 #[test]
 #[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-certificate-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let authority = HostAuthority::made().expect("an authority");
     let key = host_key(at, "host");

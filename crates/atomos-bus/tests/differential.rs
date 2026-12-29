@@ -312,7 +312,7 @@ fn written_body(body: &[Value]) -> String {
 
 /// A file holding `contents`, read from its start.
 fn holding(contents: &[u8]) -> OwnedFd {
-    let mut file = tempfile::tempfile().expect("a file");
+    let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     file.write_all(contents).expect("written");
     file.rewind().expect("rewound");
     file.into()

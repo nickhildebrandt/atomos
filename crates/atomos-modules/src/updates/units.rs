@@ -1902,7 +1902,7 @@ mod tests {
     /// name into a directory of the test's own -- the lines that say a setting
     /// it could not read, or a unit it would not start for one.
     fn unread_settings(units: &[(String, String)]) -> Vec<String> {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let paths: Vec<std::path::PathBuf> = units
             .iter()
             .map(|(name, text)| {
@@ -2014,7 +2014,7 @@ mod tests {
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
     fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
         let rescued = text(&written(true, true), RESCUED_ON_TRIAL);
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let units: Vec<std::path::PathBuf> = atomos_init::slot::RESCUE_UNITS
             .iter()

@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn the_trees_are_captured_by_identity_place_and_driver_and_a_serial_never() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captured = captured(&laptop(directory.path()));
         assert_eq!(captured.unmet, None);
         let names: Vec<&str> = captured.archive.members().map(|(name, _)| name).collect();
@@ -403,7 +403,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_trees_or_a_processor_s_features_says_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         // A function listed as a directory, not the link sysfs makes: no
         // place in the tree to say.
@@ -431,7 +431,7 @@ mod tests {
                 .any(|(name, bytes)| name == "capture/devices/pci.tsv"
                     && bytes == b"address\tplace\tdriver\n0000:00:1f.0\t-\t-\n")
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captured = super::captured(&Machine::under(directory.path()));
         assert_eq!(
             captured.evidence[1],

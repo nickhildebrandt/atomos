@@ -124,7 +124,7 @@ mod tests {
     /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
     #[test]
     fn the_case_is_told_in_the_file_the_run_names_and_without_one_in_none() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let file = directory.path().join("test.case");
         let case = Case::named("v3").expect("a word");
         assert_eq!(told_at(None, &case), None);

@@ -223,8 +223,8 @@ pub(crate) mod tests {
     }
 
     /// A workspace of the test's own, with the pin's directory.
-    fn workspace() -> tempfile::TempDir {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    fn workspace() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let workspace = atomos_testkit::directory!();
         let pin = workspace.path().join(PIN_FILE);
         std::fs::create_dir_all(pin.parent().unwrap_or(Path::new("."))).expect("made");
         workspace
@@ -412,7 +412,7 @@ pub(crate) mod tests {
             Err(Error::File { doing, .. }) => assert_eq!(doing, "reading"),
             other => panic!("{other:?}"),
         }
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         match pin(
             elsewhere.path(),
             COMMIT,

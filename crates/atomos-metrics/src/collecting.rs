@@ -127,9 +127,11 @@ mod tests {
     /// A provider that answers each connection it is given as `answer`.
     fn provider(
         answer: impl Fn(std::os::unix::net::UnixStream) + Send + 'static,
-    ) -> (tempfile::TempDir, std::path::PathBuf) {
-        let directory = tempfile::TempDir::new()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        std::path::PathBuf,
+    ) {
+        let directory = atomos_testkit::directory!();
         let socket = directory.path().join("de.ts13.atomos.Example");
         let listener = UnixListener::bind(&socket)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -168,8 +170,7 @@ mod tests {
     /// connection; replies past the bound.
     #[test]
     fn a_provider_that_does_not_answer_is_told_apart() {
-        let directory = tempfile::TempDir::new()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let absent = collect(
             &directory.path().join("de.ts13.atomos.Absent"),
             "de.ts13.atomos.Absent",

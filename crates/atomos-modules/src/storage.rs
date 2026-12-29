@@ -1899,7 +1899,7 @@ mod tests {
         listed: &str,
         (refuses, health): (bool, &str),
     ) -> (Output, bool) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         for (name, script) in [
             ("zpool", ZPOOL),
@@ -1936,7 +1936,7 @@ mod tests {
     /// sizes in `refused` and the pool is `size` bytes: what it said, what
     /// `zfs` was asked, and whether it succeeded.
     fn reserved(size: &str, refused: &str) -> (Output, String) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let calls = at.join("calls");
         for (name, script) in [
@@ -2062,7 +2062,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
     /// The health check of the pool `data` run where `zpool status -x`
     /// prints `said`: what it said, and whether it passed.
     fn checked(said: &str) -> Output {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         atomos_testkit::executable::write(
             at.join("zpool"),
@@ -2149,7 +2149,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         // Q-370: no member there yet, no device to look at -- waited for,
         // and the pool said to be on no disk; `zpool import` is never run
         // without `-d`, which would look at every device.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         for (name, script) in [
             (
@@ -2479,7 +2479,7 @@ esac
     #[test]
     fn a_first_start_makes_the_pool_and_every_dataset_and_a_second_changes_nothing() {
         for datasets in [plain_pool(), encrypted_pool()] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let at = directory.path();
             assert!(booted(at, &datasets, None, 1));
             kept(at, &datasets);
@@ -2509,7 +2509,7 @@ esac
         // completes -- never a pool it refuses, nor a dataset with a key the
         // pool does not keep.
         for datasets in [plain_pool(), encrypted_pool()] {
-            let whole = tempfile::tempdir().expect("a directory");
+            let whole = atomos_testkit::directory!();
             assert!(booted(whole.path(), &datasets, None, 1));
             let changes: u32 = std::fs::read_to_string(whole.path().join("state/changes"))
                 .expect("counted")
@@ -2518,7 +2518,7 @@ esac
                 .expect("a number");
             assert!(changes > 3, "{changes}");
             for crash_at in 1..=changes {
-                let directory = tempfile::tempdir().expect("a directory");
+                let directory = atomos_testkit::directory!();
                 let at = directory.path();
                 assert!(
                     !booted(at, &datasets, Some(crash_at), 1),
@@ -2540,7 +2540,7 @@ esac
             external: false,
         });
         let import = super::import(("data", false), &[]);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         stood_in(at);
         let state = at.join("state");
@@ -2591,7 +2591,7 @@ esac
 
     #[test]
     fn a_created_pool_whose_guid_is_not_kept_is_let_go() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let checker = at.join("atomos-pools");
         atomos_testkit::executable::write(
@@ -2635,7 +2635,7 @@ esac
 
     #[test]
     fn a_pool_atomos_pools_refuses_is_not_created_and_said_at_the_error_level() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let checker = at.join("atomos-pools");
         atomos_testkit::executable::write(

@@ -41,7 +41,7 @@
 //!     }
 //! }
 //!
-//! let stack = tempfile::tempdir()?;
+//! let stack = atomos_testkit::directory!();
 //! std::fs::write(
 //!     stack.path().join("atomos-login"),
 //!     "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet \

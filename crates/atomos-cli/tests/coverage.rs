@@ -22,7 +22,7 @@ use std::path::Path;
 
 use atomos_testkit::timeout::Timeout;
 
-use common::{Workspace, copied};
+use common::copied;
 
 /// `atomos coverage show` of the project at `project` with `arguments`:
 /// whether it succeeded, what it answered on standard output and what it
@@ -47,9 +47,9 @@ fn coverage_shown(project: &Path, arguments: &[&str]) -> (bool, String, String) 
 }
 
 /// The served machine's project, copied into a workspace of its own.
-fn served_project(name: &str) -> Workspace {
-    let at = Workspace::new(&format!("coverage-{name}"));
-    copied(Path::new("data/machines/served"), &at);
+fn served_project() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = atomos_testkit::directory!();
+    copied(Path::new("data/machines/served"), at.path());
     at
 }
 
@@ -74,8 +74,8 @@ fn a_port_a_run_saw_connected_is_reached_and_no_test_is_proposed_for_it() {
     // took a connection on it, reached, its proposal gone. Oracle: the
     // record's documented form (atomos_config::coverage::record) and the
     // configuration's two ports, one a test of the project's asks.
-    let at = served_project("record");
-    let (ok, before, said) = coverage_shown(&at, &[]);
+    let at = served_project();
+    let (ok, before, said) = coverage_shown(at.path(), &[]);
     assert!(ok, "{said}");
     assert!(before.contains("Reached  1 of 4 parts"), "{before}");
     assert!(
@@ -87,13 +87,13 @@ fn a_port_a_run_saw_connected_is_reached_and_no_test_is_proposed_for_it() {
         "{before}"
     );
     let record = recorded(
-        &at,
+        at.path(),
         &[
             "{\"machine\":\"served\",\"test\":\"tests:answers-in-time\",\"network\":\"lan\",\
              \"port\":\"tcp/8081\"}",
         ],
     );
-    let (ok, after, said) = coverage_shown(&at, &["-m", "served", "--record", &record]);
+    let (ok, after, said) = coverage_shown(at.path(), &["-m", "served", "--record", &record]);
     assert!(ok, "{said}");
     assert!(
         after.contains("Reached  2 of 4 parts")
@@ -108,15 +108,15 @@ fn what_a_record_holds_that_counts_for_no_test_shown_is_said() {
     // nothing here: of a test the machine no longer has, and of a machine
     // by a host name no machine shown has. Oracle: the notes, which name
     // each.
-    let at = served_project("uncounted");
+    let at = served_project();
     let record = recorded(
-        &at,
+        at.path(),
         &[
             "{\"machine\":\"served\",\"test\":\"tests:gone\",\"network\":\"lan\",\"port\":\
              \"tcp/8080\"}",
         ],
     );
-    let (ok, _, said) = coverage_shown(&at, &["--record", &record]);
+    let (ok, _, said) = coverage_shown(at.path(), &["--record", &record]);
     assert!(ok, "{said}");
     assert!(
         said.contains(
@@ -126,13 +126,13 @@ fn what_a_record_holds_that_counts_for_no_test_shown_is_said() {
         "{said}"
     );
     let record = recorded(
-        &at,
+        at.path(),
         &[
             "{\"machine\":\"elsewhere\",\"test\":\"tests:answers-in-time\",\"network\":\"lan\",\
              \"port\":\"tcp/8080\"}",
         ],
     );
-    let (ok, _, said) = coverage_shown(&at, &["--record", &record]);
+    let (ok, _, said) = coverage_shown(at.path(), &["--record", &record]);
     assert!(ok, "{said}");
     assert!(
         said.contains(
@@ -157,12 +157,12 @@ fn a_machine_or_a_record_that_cannot_be_read_is_refused_by_its_name() {
         ),
         "{said}"
     );
-    let at = Workspace::new("coverage-unread");
-    let absent = at.join("absent.json").display().to_string();
+    let at = atomos_testkit::directory!();
+    let absent = at.path().join("absent.json").display().to_string();
     let (ok, _, said) = coverage_shown(studio, &["--record", &absent]);
     assert!(!ok, "refused");
     assert!(said.contains(&format!("reading {absent}")), "{said}");
-    let foreign = at.join("foreign.json");
+    let foreign = at.path().join("foreign.json");
     std::fs::write(&foreign, "[]").expect("written");
     let foreign = foreign.display().to_string();
     let (ok, _, said) = coverage_shown(studio, &["--record", &foreign]);
@@ -193,8 +193,8 @@ fn a_test_that_repeats_a_derived_claim_is_said_and_counts_for_nothing() {
     // its derived claim asks. Oracle: the claim derivation makes of a
     // service's unit (services:running), named beside the test; and the
     // parts reached, which it does not change.
-    let at = served_project("repeated");
-    let (ok, out, said) = coverage_shown(&at, &[]);
+    let at = served_project();
+    let (ok, out, said) = coverage_shown(at.path(), &[]);
     assert!(ok, "{said}");
     assert!(
         out.contains("tests:spare-runs  asks exactly what services:running/spare asks"),

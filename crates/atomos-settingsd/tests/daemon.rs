@@ -924,7 +924,7 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
 fn a_compositor_s_socket_named_but_not_handed_ends_the_start() {
     // A descriptor the test's process made, close-on-exec: no compositor
     // handed it, and it is never taken.
-    let own = tempfile::tempfile().expect("a file");
+    let own = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     let number = std::os::fd::AsRawFd::as_raw_fd(&own).to_string();
     for (value, why) in [
         ("wayland-0", Errno::INVAL),

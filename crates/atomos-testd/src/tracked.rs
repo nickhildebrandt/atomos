@@ -61,7 +61,7 @@ mod tests {
 
     #[test]
     fn the_table_is_said_as_how_full_and_how_large() {
-        let netfilter = tempfile::tempdir().expect("a directory of the test's own");
+        let netfilter = atomos_testkit::directory!();
         std::fs::write(netfilter.path().join("nf_conntrack_count"), "212\n").expect("written");
         std::fs::write(netfilter.path().join("nf_conntrack_max"), "167772\n").expect("written");
         let at = netfilter.path().to_string_lossy().into_owned();
@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn a_table_that_says_nothing_or_no_count_is_said_as_why() {
-        let netfilter = tempfile::tempdir().expect("a directory of the test's own");
+        let netfilter = atomos_testkit::directory!();
         let at = netfilter.path().to_string_lossy().into_owned();
         let missing = said(read(&at));
         assert!(

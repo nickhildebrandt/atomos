@@ -151,8 +151,7 @@ mod tests {
     /// said as GIO's failure in the system's words.
     #[test]
     fn a_file_of_the_program_is_replaced_whole_and_private() {
-        let directory = tempfile::TempDir::new()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("kept");
         let context = glib::MainContext::new();
         for contents in [&b"first"[..], b"second, longer than the first"] {

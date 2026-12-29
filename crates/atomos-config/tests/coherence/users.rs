@@ -3,19 +3,17 @@
 //! Accounts against the files they own and the groups they join; a
 //! service user is not a person.
 
-use indoc::indoc;
-
 use super::accepts;
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid};
 
 #[test]
 fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./app.conf
-            to: /etc/app.conf
-            owner: appuser
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./app.conf\n",
+        "    to: /etc/app.conf\n",
+        "    owner: appuser\n",
+    ));
     assert_eq!(c.primary.field, "files.owner");
     assert!(
         c.remedy.contains("under `users`") && !c.remedy.contains("numeric id"),
@@ -26,20 +24,20 @@ fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
 
 #[test]
 fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
-    accepts(indoc! {"
-        users:
-          - name: appuser
-            service: false
-            groups: [audio]
-        files:
-          - from: ./a
-            to: /etc/a
-            owner: appuser
-            group: appuser
-          - from: ./b
-            to: /etc/b
-            owner: root
-    "});
+    accepts(concat!(
+        "users:\n",
+        "  - name: appuser\n",
+        "    service: false\n",
+        "    groups: [audio]\n",
+        "files:\n",
+        "  - from: ./a\n",
+        "    to: /etc/a\n",
+        "    owner: appuser\n",
+        "    group: appuser\n",
+        "  - from: ./b\n",
+        "    to: /etc/b\n",
+        "    owner: root\n",
+    ));
 }
 
 #[test]
@@ -62,58 +60,58 @@ fn a_file_s_owner_is_a_name_and_never_an_id() {
 fn a_file_may_belong_to_an_account_debian_makes() {
     // base-passwd's, on every image, and one a package creates when it is
     // installed (Q-090): whether that package is, the build finds out.
-    accepts(indoc! {"
-        files:
-          - from: ./a
-            to: /etc/a
-            owner: www-data
-            group: www-data
-          - from: ./b
-            to: /etc/b
-            owner: postgres
-            group: ssl-cert
-    "});
+    accepts(concat!(
+        "files:\n",
+        "  - from: ./a\n",
+        "    to: /etc/a\n",
+        "    owner: www-data\n",
+        "    group: www-data\n",
+        "  - from: ./b\n",
+        "    to: /etc/b\n",
+        "    owner: postgres\n",
+        "    group: ssl-cert\n",
+    ));
 }
 
 #[test]
 fn a_misspelt_account_is_refused_with_the_one_that_was_meant() {
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./a
-            to: /etc/a
-            owner: postgress
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./a\n",
+        "    to: /etc/a\n",
+        "    owner: postgress\n",
+    ));
     assert!(
         c.remedy.contains("`postgres` is a user Debian has"),
         "{}",
         c.remedy
     );
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./a
-            to: /etc/a
-            group: www-dat
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./a\n",
+        "    to: /etc/a\n",
+        "    group: www-dat\n",
+    ));
     assert_eq!(c.primary.field, "files.group");
     assert!(c.remedy.contains("`www-data`"), "{}", c.remedy);
 }
 
 #[test]
 fn a_person_joins_only_groups_the_image_has() {
-    accepts(indoc! {"
-        users:
-          - name: nick
-            service: false
-            groups: [sudo, audio, docker, anna]
-          - name: anna
-            service: false
-    "});
-    let invalid = expect_invalid(indoc! {"
-        users:
-          - name: nick
-            service: false
-            groups: [sudo, audoi]
-    "});
+    accepts(concat!(
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "    groups: [sudo, audio, docker, anna]\n",
+        "  - name: anna\n",
+        "    service: false\n",
+    ));
+    let invalid = expect_invalid(concat!(
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "    groups: [sudo, audoi]\n",
+    ));
     assert_eq!(invalid.field, "users.groups");
     assert_eq!(invalid.location.line, 4);
     assert!(
@@ -188,12 +186,12 @@ fn a_service_user_with_a_shell_is_refused() {
     // The marker decides six things (§12b), and a shell contradicts one of them
     // outright. Refused rather than ignored, because a field that silently does
     // nothing is a field somebody trusts.
-    let error = expect_contradiction(indoc! {"
-        users:
-          - name: backups
-            service: true
-            shell: /bin/bash
-    "});
+    let error = expect_contradiction(concat!(
+        "users:\n",
+        "  - name: backups\n",
+        "    service: true\n",
+        "    shell: /bin/bash\n",
+    ));
     assert!(
         error.to_string().contains("no shell at all"),
         "{}",
@@ -211,35 +209,35 @@ fn a_service_user_granted_ssh_access_is_refused() {
     // The ssh block letting it in: it has no shell, so what is granted is
     // access to nothing -- a sentence in a file that says something it does
     // not do.
-    let blocks = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: private
-            range: 192.168.10.0/24
-            vlan: 30
-          - name: wan
-            internet: exposed
-    "};
+    let blocks = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: private\n",
+        "    range: 192.168.10.0/24\n",
+        "    vlan: 30\n",
+        "  - name: wan\n",
+        "    internet: exposed\n",
+    );
     let error = expect_contradiction_on(
         blocks,
-        indoc! {"
-        vault:
-          unlock: passphrase
-        networks:
-          - network: private
-            role: provider
-          - network: wan
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        users:
-          - name: backups
-            service: true
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: backups
-              keys: [generate]
-    "},
+        concat!(
+            "vault:\n",
+            "  unlock: passphrase\n",
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: wan\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "users:\n",
+            "  - name: backups\n",
+            "    service: true\n",
+            "ssh:\n",
+            "  reachable_from: [private]\n",
+            "  users:\n",
+            "    - user: backups\n",
+            "      keys: [generate]\n",
+        ),
     );
     assert!(
         error.to_string().contains("granted SSH access"),

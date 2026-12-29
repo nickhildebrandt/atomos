@@ -48,7 +48,7 @@ fn a_weighed_program_runs_at_the_weight_it_is_told() {
 /// and arguments. Oracle: proc(5)'s `comm` and `cmdline`.
 #[test]
 fn a_weighed_program_carries_its_own_name_and_arguments() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let exe = directory.path().join("exe");
     std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_atomos-testd"), &exe).expect("linked");
     let own = own_weight().to_string();

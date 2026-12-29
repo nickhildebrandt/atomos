@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn the_store_keeps_what_is_confirmed_across_reads() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let store = Store::at(&directory.path().join("keys"));
         assert_eq!(store.keys().expect("none yet"), Keys::default());
         let fingerprint = Fingerprint::of(b"key");
@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_be_read_or_written_says_where() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // A directory where the file is: it cannot be read as one.
         let store = Store::at(directory.path());
         assert!(matches!(store.keys(), Err(Error::File { .. })));
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn a_full_store_refuses_another_scanner() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("keys");
         let mut keys = Keys::default();
         for index in 0..MOST_KEYS {

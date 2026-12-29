@@ -1541,7 +1541,7 @@ mod tests {
         // alone; a memory whose system file could not be read or holds
         // nothing (review 4: never the pool's instead, an earlier boot's);
         // an archive, another active file, a file dated by its name.
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (pool, memory) = (
             directory.path().join("pool"),
             directory.path().join("memory"),
@@ -1777,7 +1777,7 @@ mod tests {
 
     #[test]
     fn a_file_gone_already_is_said_gone_and_one_that_cannot_go_is_an_error() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("system@x.journal");
         std::fs::write(&path, b"x").expect("written");
         assert_eq!(remove(&path).expect("removed"), Removal::Removed);

@@ -19,7 +19,7 @@ use atomos_modulekit::sources::Sources;
 use atomos_testkit::timeout::Timeout;
 
 use common::files::text;
-use common::oracle::{contained, laid_out, scratch};
+use common::oracle::{contained, laid_out};
 use common::sandboxes::Nothing;
 use common::units::{UNBOUND_UNIT, confined};
 
@@ -1606,7 +1606,7 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
         common::built_assembled(common::cluster_asking().swap_remove(1)).image,
     ];
     for (shape, image) in images.iter().enumerate() {
-        let temporary = scratch("atomos-unbound-");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         assert!(laid_out(image, &["etc/unbound/"], at) >= 2, "shape {shape}");
         std::fs::write(
@@ -1655,7 +1655,7 @@ fn every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads() {
     for source in [&shape, &unchecked] {
         let config = common::on(&project, source);
         let image = gateway(&project, source);
-        let temporary = scratch("atomos-unbound-broken-");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         assert!(laid_out(&image, &["etc/unbound/"], at) >= 2);
         // Each breaker's own writing of its fragment, the reload after it
@@ -1712,7 +1712,7 @@ fn kea_reads_every_file_this_build_writes_for_it() {
         common::built_assembled(common::router_of_two(true)).image,
     ];
     for (shape, image) in images.iter().enumerate() {
-        let temporary = scratch("atomos-kea-");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         laid_out(image, &["etc/kea/"], at);
         std::fs::create_dir(at.join("run")).expect("a directory");
@@ -1864,7 +1864,7 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
     // of its name, `lan`, as the network declares none -- and the public
     // `mail` under the instance's domain held by no lease (decision 0076).
     let built = common::built_assembled(common::router_of(false));
-    let temporary = scratch("atomos-leases-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&built.image, &["etc/", "usr/lib/atomos/"], at);
     // Released: Kea's last line for the address -- its first field the
@@ -1986,7 +1986,7 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
     let config = common::router_of(false);
     let claims = derive(&config);
     let built = common::built_assembled(config);
-    let temporary = scratch("atomos-broken-names-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&built.image, &["etc/", "usr/lib/atomos/"], at);
     let mut script = serving_router_script(&built.image, at);
@@ -2193,7 +2193,7 @@ fn hostile_leases(card: &str) -> String {
 #[ignore = "an oracle: needs the pinned awk, sort, comm, tail and bwrap, and unshare, and the mechanism stage runs it"]
 fn the_names_are_told_again_at_a_reload_of_unbound_s_and_never_while_nothing_changes() {
     let built = common::built_assembled(common::neighbouring_router());
-    let temporary = scratch("atomos-retold-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&built.image, &["etc/atomos/", "usr/lib/atomos/"], at);
     std::fs::write(at.join("leases.csv"), hostile_leases("02:00:00:00:00:01")).expect("written");
@@ -2244,7 +2244,7 @@ fn the_names_are_told_again_at_a_reload_of_unbound_s_and_never_while_nothing_cha
 #[ignore = "an oracle: needs the pinned awk, sort, comm, tail and bwrap, and unshare, and the mechanism stage runs it"]
 fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named() {
     let built = common::built_assembled(common::neighbouring_router());
-    let temporary = scratch("atomos-hostile-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&built.image, &["etc/atomos/", "usr/lib/atomos/"], at);
     let card = "02:00:00:00:00:01";
@@ -2360,7 +2360,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
         ),
         &Nothing,
     );
-    let temporary = scratch("atomos-tls-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&image, &["etc/"], at);
     let unit = text(&image, UNBOUND_UNIT);
@@ -2446,7 +2446,7 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     use atomos_config::expectations::{Breaker, Check, derive};
 
     let built = common::built_assembled(common::neighbouring_router());
-    let temporary = scratch("atomos-named-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&built.image, &["etc/unbound/"], at);
     std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
@@ -2520,7 +2520,7 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     use atomos_config::expectations::{Breaker, Check, derive};
 
     let built = common::built_assembled(common::neighbouring_router());
-    let temporary = scratch("atomos-answered-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&built.image, &["etc/unbound/"], at);
     let unbound = confined(&built.image, UNBOUND_UNIT, &at.join("unbound.bpf"));

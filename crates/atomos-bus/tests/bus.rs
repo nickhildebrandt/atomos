@@ -68,7 +68,7 @@ fn next_not_the_bus_s(connection: &mut Connection) -> Message {
 
 /// A file holding `contents`, at its start.
 fn file(contents: &[u8]) -> OwnedFd {
-    let mut file = tempfile::tempfile().expect("a file");
+    let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     file.write_all(contents).expect("written");
     file.rewind().expect("rewound");
     file.into()

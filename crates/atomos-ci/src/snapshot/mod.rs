@@ -994,7 +994,7 @@ mod tests {
     fn a_place_s_copies_and_stamp_are_read() {
         // State transitions of a place: empty, a copy without a stamp, a
         // copy stamped, a second copy.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path();
         let why =
             atomos_error::said(&check(Kind::Advisories, Some(place), now()).expect_err("empty"));
@@ -1050,7 +1050,7 @@ mod tests {
 
     #[test]
     fn a_run_is_told_what_is_current_and_why_not() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let home = directory.path();
         let places = Places {
             cargo_home: None,
@@ -1095,7 +1095,7 @@ mod tests {
     fn a_place_that_cannot_be_written_is_refused_before_anything_is_fetched() {
         // Error guessing: the place under a file; a stamp whose path is a
         // directory, which no rename replaces.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("a-file");
         written(&file, "x");
         let refused = refresh(Kind::Toolchain, Some(&file.join("place")), &Given::Recorded)
@@ -1175,7 +1175,7 @@ mod tests {
     /// version followed has its entry, each other case said.
     #[test]
     fn the_snapshot_is_current_for_a_checkout_only_where_it_keeps_what_it_adopts() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         let checkout = directory.path().join("checkout");
         std::fs::create_dir_all(place.join("advisory-db-1/crates")).expect("made");
@@ -1269,7 +1269,7 @@ mod tests {
     /// naming the checkout and why, before anything is fetched or stamped.
     #[test]
     fn a_checkout_that_cannot_be_read_fails_the_refresh_before_anything_is_fetched() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         let checkout = directory.path().join("checkout");
         written(

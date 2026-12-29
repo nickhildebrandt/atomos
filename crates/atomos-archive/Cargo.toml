@@ -28,13 +28,13 @@ thiserror = { workspace = true }
 atomos-archive-read = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A test's directory, named by its test and removed when it ends, also
+# after a panic (§5d rule 31, D-20261227-1953).
+atomos-syscall-process = { workspace = true }
 # GNU tar, bsdtar, Info-ZIP's unzip and 7-Zip, pinned and laid over the
 # machine's in a namespace of the oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the

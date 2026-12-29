@@ -707,7 +707,7 @@ mod tests {
     /// repository fails it, saying why.
     #[test]
     fn a_directory_that_is_no_repository_fails_saying_why() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("log");
         let outcome = run(
             directory.path(),
@@ -733,7 +733,7 @@ mod tests {
     /// reads every file and for one that reads named places.
     #[test]
     fn an_index_without_the_rules_places_fails_whatever_the_set() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q"]);
         // Nothing to read: each rule of the set says so, in the order of
@@ -796,7 +796,7 @@ mod tests {
         reason = "one index built and broken a rule at a time, its states read top to bottom"
     )]
     fn the_rules_pass_a_clean_index_and_fail_a_broken_one() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q"]);
         // The records at their least, which the records' rule (\u{a7}8 records)
@@ -1261,7 +1261,7 @@ mod tests {
     /// cannot be read fails (§10, D8); the day and the list change.
     #[test]
     fn a_page_due_again_is_a_skip_the_list_judges() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q"]);
         for (path, text) in DOCUMENTS {
@@ -1333,7 +1333,7 @@ mod tests {
     /// its header fails the job by its declaration (§10).
     #[test]
     fn an_absent_list_allows_no_skip_and_a_headless_one_fails() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q"]);
         for (path, text) in DOCUMENTS {
@@ -1368,7 +1368,7 @@ mod tests {
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_that_cannot_be_read_says_why() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let refused = |named: Option<&str>| match crate::repository::base(root, named)
             .map_err(super::Unread::Base)
@@ -1451,7 +1451,7 @@ mod tests {
     /// Verifies: C-LISTS-2
     #[test]
     fn a_base_that_is_no_commit_is_nothing_before_only_at_the_history_s_start() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let commit = |message: &str| {
             git(
@@ -1479,7 +1479,7 @@ mod tests {
         assert_eq!(base_of(root).expect("the first commit"), 0);
         staged(root, "ci/b.tsv", LIST);
         commit("two");
-        let cloned = tempfile::tempdir().expect("a directory of the test's own");
+        let cloned = atomos_testkit::directory!();
         git(
             cloned.path(),
             &[
@@ -1575,7 +1575,7 @@ mod tests {
     /// for once.
     #[test]
     fn a_run_reads_the_change_against_one_base() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         a_base_breaking_a_file_the_change_leaves_alone(root);
         // One base a run, worked out once: the rules of a file's reach, the
@@ -1613,7 +1613,7 @@ mod tests {
     /// 2 and 3 read every file.
     #[test]
     fn the_commit_tier_reads_the_files_a_change_touched_and_the_others_every_file() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         a_base_breaking_a_file_the_change_leaves_alone(root);
         let (said, outcome) = judged(root, Set::Lint, Tier::Commit, false, None, day());
@@ -1727,7 +1727,7 @@ mod tests {
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_is_judged_commit_by_commit_from_its_base() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let commit = |message: &str| {
             git(
@@ -1815,7 +1815,7 @@ mod tests {
             ]
         );
         // The history's start: nothing before the first commit.
-        let fresh = tempfile::tempdir().expect("a directory of the test's own");
+        let fresh = atomos_testkit::directory!();
         git(fresh.path(), &["init", "-q"]);
         staged(fresh.path(), "ci/a.tsv", LIST);
         let (_, history) = changed_from(fresh.path(), None).expect("no commit yet");
@@ -1838,7 +1838,7 @@ mod tests {
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_whose_commits_the_clone_does_not_hold_says_so() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("whole");
         std::fs::create_dir(&root).expect("made");
         let commit = |message: &str| {
@@ -1947,7 +1947,7 @@ mod tests {
     /// Verifies: C-LISTS-2
     #[test]
     fn a_commit_of_the_change_that_cannot_be_read_is_said_as_that_commit() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let commit = |message: &str| {
             git(
@@ -2065,7 +2065,7 @@ mod tests {
     /// Verifies: C-LISTS-1, C-LISTS-2
     #[test]
     fn a_change_is_judged_against_its_base() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         develop(root);
         let (said, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, day());
@@ -2136,7 +2136,7 @@ mod tests {
     /// then, is C-LISTS-1's to find.
     #[test]
     fn a_lapsed_row_of_the_register_is_noted_by_the_lint_stage_and_refused_by_none() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         develop(root);
         git(root, &["checkout", "-q", "-b", "block"]);
@@ -2177,7 +2177,7 @@ mod tests {
     // (one second either side). Oracle: the ruling's "only ever lowers".
     #[test]
     fn stage_one_s_bound_only_ever_lowers_against_the_change_s_base() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let commit = |message: &str| {
             git(

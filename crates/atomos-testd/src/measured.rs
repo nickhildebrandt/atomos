@@ -502,7 +502,7 @@ mod tests {
         // PID 1's scope 64 KiB; a person's manager 512 KiB; the test's slice
         // -- the daemon and the radios' 4 MiB -- the kernel's thread, the
         // process gone and the group gone not among them.
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let measuring = Measuring::started(machine(root.path()));
         let started = measuring.started.clone().expect("read");
         assert_eq!(started.processor, 1_550_000_000 - 400_000_000);
@@ -579,7 +579,7 @@ mod tests {
             ),
             ("cgroup/system.slice/nginx.service/cgroup.procs", "ten\n"),
         ] {
-            let root = tempfile::tempdir().expect("a directory of the test's own");
+            let root = atomos_testkit::directory!();
             let measuring = Measuring::started(machine(root.path()));
             written(root.path(), path, text);
             let lines = measuring.said();
@@ -589,7 +589,7 @@ mod tests {
                 "{path}: {lines:?}"
             );
         }
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let lines = Measuring::started(Places {
             processes: root.path().join("proc"),
             groups: root.path().join("cgroup"),
@@ -608,7 +608,7 @@ mod tests {
         // another's -- a test's, on a host. Oracle: the module's rule --
         // what the host took is no image's, so that off a machine nothing
         // is said, not even why.
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let places = machine(root.path());
         written(
             &places.processes,
@@ -632,7 +632,7 @@ mod tests {
         // no unit it can name, and a unit's group that cannot be read is a
         // reading that failed, never a unit of nothing -- as the daemon's
         // tests run, not as root, which reads it.
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let places = machine(root.path());
         let shut = places.groups.join("shut.slice");
         written(&shut, "hidden.service/cgroup.procs", "10\n");

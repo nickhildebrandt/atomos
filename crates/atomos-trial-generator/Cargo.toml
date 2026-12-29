@@ -32,9 +32,6 @@ atomos-version = { workspace = true }
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
-# A test's directory, removed when the test ends (CONTRIBUTING 5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

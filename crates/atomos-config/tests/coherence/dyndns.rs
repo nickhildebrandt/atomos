@@ -3,29 +3,27 @@
 //! Dynamic DNS (Q-135) against the domain, the public network and the
 //! vault.
 
-use indoc::indoc;
-
 use super::accepts_on;
 use crate::common::refusals::expect_contradiction_on;
 
 /// The project: its domain, and the network the internet reaches into.
-const PROJECT: &str = indoc! {"
-    domain: office.example.com
-    networks:
-      - name: uplink
-        internet: exposed
-"};
+const PROJECT: &str = concat!(
+    "domain: office.example.com\n",
+    "networks:\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+);
 
-const DYNDNS: &str = indoc! {"
-    networks:
-      - network: uplink
-    vault:
-      unlock: passphrase
-    dyndns:
-      dyndns2: https://dyndns.example.net/nic/update
-      username: office
-      password: vault:dyndns
-"};
+const DYNDNS: &str = concat!(
+    "networks:\n",
+    "  - network: uplink\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+    "dyndns:\n",
+    "  dyndns2: https://dyndns.example.net/nic/update\n",
+    "  username: office\n",
+    "  password: vault:dyndns\n",
+);
 
 #[test]
 fn dyndns_keeps_the_instance_s_domain_and_there_has_to_be_one() {

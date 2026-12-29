@@ -15,14 +15,6 @@ mod streams;
 
 pub(crate) use streams::{Failing, FailingAfter, Full, Interrupted};
 
-/// A directory of the test's own (§5d rule 31), named after `name`.
-pub(crate) fn place(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-archive-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 /// The directory of the fixtures of `topic`: `tar`, `zip` or `rar`.
 pub(crate) fn fixtures(topic: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

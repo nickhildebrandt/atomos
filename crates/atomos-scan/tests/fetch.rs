@@ -87,7 +87,7 @@ fn every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed() {
     // Before the publisher starts, and a second before that: its moments
     // are the second it starts, truncated.
     let before = SystemTime::now() - std::time::Duration::from_secs(1);
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let feeds = keeper
@@ -243,7 +243,7 @@ fn osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none() {
     // records of the crates its bills hold (M4.117). Technique: the
     // fixtures' archive, read for the crates of the fixtures' image and for
     // none. Oracle: the fixtures' records, by the crates they name.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let read = |crates: &BTreeSet<String>| -> Vec<String> {
@@ -271,7 +271,7 @@ fn osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none() {
 
 #[test]
 fn fewer_packages_wanted_are_less_read() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let one = keeper
@@ -288,7 +288,7 @@ fn fewer_packages_wanted_are_less_read() {
 
 #[test]
 fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_tags() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let first = keeper(directory.path(), &published)
         .take(&Feed::Kev, &Taking::Live)
@@ -343,7 +343,7 @@ fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_ta
 
 #[test]
 fn a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let first = keeper
@@ -369,7 +369,7 @@ fn a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole() {
 fn an_archive_not_as_it_was_kept_is_not_read() {
     // OSV's archive is read where it is kept, after it is held to its
     // digest.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let first = keeper
@@ -395,7 +395,7 @@ fn an_archive_not_as_it_was_kept_is_not_read() {
 
 #[test]
 fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let first = keeper
@@ -503,7 +503,7 @@ fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
 
 #[test]
 fn each_release_of_one_archive_is_known_of_its_own_moment() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let bookworm = keeper
@@ -536,7 +536,7 @@ fn each_release_of_one_archive_is_known_of_its_own_moment() {
 
 #[test]
 fn a_feed_that_says_it_is_of_a_moment_yet_to_come_dates_nothing() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     published.publish(
         "/kev.json",
@@ -558,7 +558,7 @@ fn a_feed_that_says_it_is_of_a_moment_yet_to_come_dates_nothing() {
 
 #[test]
 fn nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let (assessed, taken) = keeper
@@ -642,7 +642,7 @@ fn nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced() {
 
 #[test]
 fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let year = BTreeSet::from([2026]);
@@ -734,7 +734,7 @@ fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
 
 #[test]
 fn an_nvd_meta_that_does_not_read_is_a_failed_fetch() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let year = BTreeSet::from([2026]);
@@ -776,7 +776,7 @@ fn an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused() {
                     ..Document::default()
                 },
             );
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             keeper(directory.path(), &published).assessments(&wanted(), &year, &Taking::Live)
         },
         |refused| {
@@ -788,7 +788,7 @@ fn an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused() {
 
 #[test]
 fn nvd_that_cannot_say_when_it_last_published_is_not_taken() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let year = BTreeSet::from([2026]);
@@ -831,7 +831,7 @@ fn nvd_that_cannot_say_when_it_last_published_is_not_taken() {
 
 #[test]
 fn a_feed_that_does_not_read_is_said_to_by_its_name() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let unread = |path: &str, document: Document, feed: &str| {
@@ -930,7 +930,7 @@ fn a_feed_that_does_not_read_is_said_to_by_its_name() {
 
 #[test]
 fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     published.publish(
@@ -1010,7 +1010,7 @@ fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address()
 
 #[test]
 fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let gone = common::addresses(&published);
     let trusting = client(&published);
@@ -1072,7 +1072,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
 
 #[test]
 fn a_directory_that_cannot_be_a_store_is_said_to() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("a-file");
     std::fs::write(&file, b"").expect("written");
     let refused = Keeper::open(

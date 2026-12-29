@@ -361,13 +361,6 @@ mod tests {
 
     const SCRIPT: &[u8] = b"#!/bin/sh\nexit 0\n";
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-executable-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// The pattern this module replaces: the file written and made
     /// executable through descriptors of the test process.
     fn written_in_process(path: &Path) {
@@ -617,7 +610,7 @@ mod tests {
         // another test thread makes carries anything of it, and once `tee`
         // has ended the file starts, however the others fork: by
         // construction, which the test below shows the other way round.
-        let temporary = directory();
+        let temporary = crate::directory!();
         let path = temporary.path().join("program");
         write(&path, SCRIPT, 0o755);
         let holder = Holder::of(&path);
@@ -675,7 +668,7 @@ mod tests {
         // file with every fork another test thread made while this process
         // held that descriptor. One such fork, held still before it
         // executes, keeps the file busy after the holder has ended.
-        let temporary = directory();
+        let temporary = crate::directory!();
         let path = temporary.path().join("program");
         write(&path, SCRIPT, 0o755);
         let opened = std::fs::OpenOptions::new()
@@ -703,7 +696,7 @@ mod tests {
         // timeout is a matter of timing -- the CPUs, the load, an
         // instrumented build -- so this measures the hazard on the host it
         // runs on; no stage asserts it.
-        let temporary = directory();
+        let temporary = crate::directory!();
         let busy = while_others_fork(|| {
             let deadline = Instant::now() + Timeout::Answer.duration();
             let mut round = 0_u32;
@@ -733,7 +726,7 @@ mod tests {
         // That it is never found busy is not shown by these rounds -- the
         // in-process pattern passes as many, as often -- but follows from
         // the construction: this process never holds the file open.
-        let temporary = directory();
+        let temporary = crate::directory!();
         while_others_fork(|| {
             for round in 0..200 {
                 let path = temporary.path().join(format!("program-{round}"));
@@ -747,7 +740,7 @@ mod tests {
 
     #[test]
     fn the_file_has_the_contents_and_the_mode_and_replaces_what_was_there() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         let path = temporary.path().join("program");
         std::fs::write(&path, b"what was there").expect("written");
         let before = std::fs::metadata(&path).expect("there");
@@ -766,14 +759,14 @@ mod tests {
     #[test]
     #[should_panic(expected = "mode 644 lets no one execute it")]
     fn a_mode_without_an_execute_bit_is_refused() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         write(temporary.path().join("data"), SCRIPT, 0o644);
     }
 
     #[test]
     #[should_panic(expected = "install: cannot overwrite directory")]
     fn a_directory_at_the_path_is_refused_not_written_into() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         let path = temporary.path().join("program");
         std::fs::create_dir(&path).expect("a directory");
         write(&path, SCRIPT, 0o755);
@@ -782,7 +775,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "install: cannot create regular file")]
     fn a_file_that_cannot_be_written_says_what_the_writer_said() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         write(temporary.path().join("absent/program"), SCRIPT, 0o755);
     }
 
@@ -807,10 +800,10 @@ mod tests {
         // others ask -- and a copy of another build, asked for meanwhile,
         // takes nothing away that one of them holds. Each holds the same
         // file, never written over, and every start of it runs.
-        let temporary = directory();
-        let sources = directory();
+        let temporary = crate::directory!();
+        let sources = crate::directory!();
         let source = program(sources.path(), "atomos", "this build");
-        let other = directory();
+        let other = crate::directory!();
         let earlier = program(other.path(), "atomos", "another build");
         let under = temporary.path().join("alone");
         let held: Vec<super::Alone> = std::thread::scope(|scope| {
@@ -895,8 +888,8 @@ mod tests {
     #[test]
     #[should_panic(expected = "the copy's directory: ")]
     fn a_copy_s_directory_that_cannot_be_made_is_said_with_its_cause() {
-        let temporary = directory();
-        let sources = directory();
+        let temporary = crate::directory!();
+        let sources = crate::directory!();
         let source = program(sources.path(), "atomos", "this build");
         let under = temporary.path().join("alone");
         std::fs::create_dir(&under).expect("made");
@@ -916,10 +909,10 @@ mod tests {
         // Run under `strace -f`, whose stop at every system call widens that
         // moment, it failed 20 runs of 20 so, and passes 20 of 20 since
         // (measurement 0170).
-        let temporary = directory();
-        let sources = directory();
+        let temporary = crate::directory!();
+        let sources = crate::directory!();
         let this = program(sources.path(), "atomos", "this build");
-        let other = directory();
+        let other = crate::directory!();
         let earlier = program(other.path(), "atomos", "another build");
         let under = temporary.path().join("alone");
         std::thread::scope(|scope| {
@@ -1041,7 +1034,7 @@ mod tests {
         // its path while the others ask -- where a copy renamed over the one
         // a process started made it `(deleted)`, and a start of it again
         // found nothing (the full run of 56891677: 53 such failures).
-        let stage = directory();
+        let stage = crate::directory!();
         for (build, said) in [("source", "this build"), ("earlier", "another build")] {
             std::fs::create_dir(stage.path().join(build)).expect("made");
             program(&stage.path().join(build), "atomos", said);
@@ -1095,7 +1088,7 @@ mod tests {
 
     #[test]
     fn a_directory_taken_away_holds_no_lock() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         let gone = temporary.path().join("taken away").join(super::USING);
         for how in [super::Held::Alone, super::Held::Shared] {
             assert!(super::held(&gone, how, super::WAITED).is_none(), "{how:?}");
@@ -1106,7 +1099,7 @@ mod tests {
 
     #[test]
     fn a_lock_held_alone_elsewhere_is_waited_for_and_then_held() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         let path = temporary.path().join(super::USING);
         let elsewhere = super::held(&path, super::Held::Alone, super::WAITED).expect("held");
         let waited = std::thread::scope(|scope| {
@@ -1126,7 +1119,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "not held Shared within 0ns: ")]
     fn a_lock_not_held_within_its_time_is_refused() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         let path = temporary.path().join(super::USING);
         let _elsewhere = super::held(&path, super::Held::Alone, super::WAITED).expect("held");
         drop(super::held(
@@ -1138,7 +1131,7 @@ mod tests {
 
     #[test]
     fn a_directory_is_taken_away_only_by_the_lock_that_is_still_its_own() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         let under = temporary.path();
         let copy = under.join("content");
         std::fs::create_dir(&copy).expect("made");
@@ -1174,8 +1167,8 @@ mod tests {
     #[test]
     #[should_panic(expected = "whose content names its directory")]
     fn a_copy_that_is_not_the_program_is_refused() {
-        let temporary = directory();
-        let sources = directory();
+        let temporary = crate::directory!();
+        let sources = crate::directory!();
         let source = program(sources.path(), "atomos", "this build");
         let under = temporary.path().join("alone");
         let copy = alone(&source, &under);
@@ -1189,7 +1182,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "No such file or directory")]
     fn a_program_that_is_not_there_is_refused() {
-        let temporary = directory();
+        let temporary = crate::directory!();
         drop(alone(&temporary.path().join("absent"), temporary.path()));
     }
 }

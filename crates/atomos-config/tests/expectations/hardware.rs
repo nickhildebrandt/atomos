@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::Check;
-use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
 
@@ -16,9 +15,7 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
     // here is about what is *in* the image and settled about it. A claim that a
     // GPU works would fail on every run for the right reason, which is the same
     // as not being read.
-    let expectations = claims(indoc! {"
-        hardware: [amd_graphics, audio]
-    "});
+    let expectations = claims("hardware: [amd_graphics, audio]\n");
     let ids: BTreeSet<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())

@@ -68,7 +68,7 @@ fn ssh_keygen(arguments: &[&str]) -> String {
 #[test]
 #[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
 fn openssh_reads_what_this_build_writes() {
-    let temporary = common::directory("ours");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let material = Material::produced(&an_ssh_key(), &Given::new()).expect("a key");
     let (_, pair) = material.pairs().next().expect("one pair");
@@ -92,7 +92,7 @@ fn a_key_openssh_made_is_one_this_build_reuses() {
     // The operator's directory is a place a person puts things: a key made with
     // `ssh-keygen` by somebody who prefers their own is a key a build must use
     // again rather than replace.
-    let temporary = common::directory("theirs");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let path = directory.join("made-by-openssh");
     ssh_keygen(&[

@@ -44,9 +44,6 @@ atomos-testkit = { workspace = true }
 # Its readers held to any input, and its rule to its laws (§7); the afl
 # targets are fuzz/targets/read_register_*.rs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -181,7 +181,7 @@ pub struct Scripted {
     /// How the script ended: its panic, where it failed.
     ended: mpsc::Receiver<std::thread::Result<()>>,
     /// The directory its socket is in, removed with it.
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Scripted {

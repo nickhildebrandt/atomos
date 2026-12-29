@@ -34,7 +34,7 @@ fn main() -> ExitCode {
 }
 
 fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))?;
+    let directory = atomos_testkit::directory!();
     let place = |name: &str| directory.path().join(name);
     let context = Context {
         configuration: place("time.yaml"),

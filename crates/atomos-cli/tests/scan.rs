@@ -22,7 +22,6 @@ use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taking};
 use atomos_testkit::published::{Published, YEARS};
 
-use common::Workspace;
 use common::summary::report_line;
 
 /// Where the scan's fixtures are: the image's bill and the feeds.
@@ -158,12 +157,16 @@ fn steady(report: &str) -> String {
 
 #[test]
 fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
-    let at = Workspace::new("scan");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
     let bill = fixtures().join("gw.cdx.json");
-    std::fs::copy(&bill, at.join("gw.cdx.json")).expect("the bill, beside");
+    std::fs::copy(&bill, at.path().join("gw.cdx.json")).expect("the bill, beside");
     let (code, answered, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -190,9 +193,9 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     );
 
     // The feeds it names, taken again: the same report.
-    std::fs::write(at.join("report.json"), &answered).expect("the report");
+    std::fs::write(at.path().join("report.json"), &answered).expect("the report");
     let (code, again, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -213,12 +216,19 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
 
 #[test]
 fn an_image_s_findings_are_said_as_tables_weighed_as_on_the_most_exposed_machine() {
-    let at = Workspace::new("scan-tables");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json"))
-        .expect("the bill, beside");
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
+    std::fs::copy(
+        fixtures().join("gw.cdx.json"),
+        at.path().join("gw.cdx.json"),
+    )
+    .expect("the bill, beside");
     let (code, tables, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -316,16 +326,20 @@ fn tables_end_as_the_fixtures_say(tables: &str) {
 
 #[test]
 fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_has_no_verdict() {
-    let at = Workspace::new("scan-clean");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
     // A bill of zlib alone: its one issue never in trixie.
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
     let mut bill: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
     let components = bill["components"].as_array_mut().expect("components");
     components.retain(|component| component["name"] == "zlib1g");
-    std::fs::write(at.join("zlib.cdx.json"), bill.to_string()).expect("a bill");
+    std::fs::write(at.path().join("zlib.cdx.json"), bill.to_string()).expect("a bill");
     let (code, tables, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -346,14 +360,14 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_has_
     // A bill of crates alone, twice: every crate held to OSV's records of
     // crates.io, a verdict (M4.117).
     std::fs::write(
-        at.join("crates.cdx.json"),
+        at.path().join("crates.cdx.json"),
         "{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"metadata\": {\"component\": {\"type\": \"application\", \
          \"name\": \"tool\"}}, \"components\": [{\"type\": \"library\", \"name\": \"a-crate\", \
          \"purl\": \"pkg:cargo/a-crate@1\"}]}",
     )
     .expect("a bill");
     let (code, tables, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -382,9 +396,9 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_has_
             object.remove("pedigree");
         }
     }
-    std::fs::write(at.join("old.cdx.json"), old.to_string()).expect("a bill");
+    std::fs::write(at.path().join("old.cdx.json"), old.to_string()).expect("a bill");
     let (code, answered, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -420,11 +434,19 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     // by its programs, an advisory of no vulnerability as maintenance, and
     // a crate no feed covers leaves no verdict (M4.117, decision 0287). Technique: the fixtures' image, and a bill of one crate of
     // another registry. Oracle: the fixtures' records of crates.io.
-    let at = Workspace::new("scan-crates");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("the bill");
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
+    std::fs::copy(
+        fixtures().join("gw.cdx.json"),
+        at.path().join("gw.cdx.json"),
+    )
+    .expect("the bill");
     let (code, tables, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -463,14 +485,14 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     );
 
     std::fs::write(
-        at.join("elsewhere.cdx.json"),
+        at.path().join("elsewhere.cdx.json"),
         "{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"metadata\": {\"component\": {\"type\": \"application\", \
          \"name\": \"tool\"}}, \"components\": [{\"type\": \"library\", \"name\": \"a-crate\", \
          \"purl\": \"pkg:cargo/a-crate@1?repository_url=https://registry.example.invalid\"}]}",
     )
     .expect("a bill");
     let (code, tables, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -500,15 +522,19 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
 
 #[test]
 fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
-    let at = Workspace::new("scan-unconfirmed");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
     let mut bill: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
     bill["components"]
         .as_array_mut()
         .expect("components")
         .retain(|component| component["name"] == "zlib1g");
-    std::fs::write(at.join("zlib.cdx.json"), bill.to_string()).expect("a bill");
+    std::fs::write(at.path().join("zlib.cdx.json"), bill.to_string()).expect("a bill");
     // CISA's catalogue as another machine fetched it, copied here: kept
     // here, but never fetched here.
     let published = Published::feeds(&fixtures());
@@ -522,7 +548,7 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
         },
     );
     let elsewhere = Keeper::open(
-        &at.join("elsewhere/scan"),
+        &at.path().join("elsewhere/scan"),
         &atomos_cache::usage::Usage::new(),
         client(&published),
         Addresses {
@@ -535,18 +561,19 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
     .expect("the catalogue")
     .kept;
     let sha256 = elsewhere.sha256.clone();
-    let document = atomos_cache::Store::open(at.join("elsewhere/scan"))
+    let document = atomos_cache::Store::open(at.path().join("elsewhere/scan"))
         .expect("the store there")
         .get(&sha256)
         .expect("read")
         .expect("kept there");
-    atomos_cache::Store::open(at.join("cache/scan"))
+    atomos_cache::Store::open(at.path().join("cache/scan"))
         .expect("the store")
         .put(&sha256, &document)
         .expect("copied");
-    let report: atomos_json::Value =
-        atomos_json::from_str(&std::fs::read_to_string(at.join("feeds.json")).expect("the report"))
-            .expect("JSON");
+    let report: atomos_json::Value = atomos_json::from_str(
+        &std::fs::read_to_string(at.path().join("feeds.json")).expect("the report"),
+    )
+    .expect("JSON");
     let mut feeds: Vec<Kept> =
         atomos_json::from_value(report["result"]["feeds"].clone()).expect("its feeds");
     let kev = feeds
@@ -554,9 +581,9 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
         .find(|kept| kept.feed == "cisa-kev")
         .expect("the catalogue");
     *kev = elsewhere;
-    write_report(&at.join("foreign.json"), &feeds);
+    write_report(&at.path().join("foreign.json"), &feeds);
     let (code, _, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -578,8 +605,12 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
 
 #[test]
 fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdict() {
-    let at = Workspace::new("scan-built");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
     // zlib, and the package atomos built from OpenZFS 2.4.5: held to
     // Debian's zfs-linux, its one finding fixed in a later release. Built
@@ -604,7 +635,7 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
                 zfs.remove("externalReferences");
             }
         }
-        std::fs::write(at.join(name), bill.to_string()).expect("a bill");
+        std::fs::write(at.path().join(name), bill.to_string()).expect("a bill");
     };
     with_zfs("zfs.cdx.json", Some(&atomos_modules::zfs::release_url()));
     with_zfs(
@@ -614,7 +645,7 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
     with_zfs("unsourced.cdx.json", None);
     let scan = |bill: &str| {
         scanned(
-            &at,
+            at.path(),
             &[
                 "scan",
                 "--feeds",
@@ -678,13 +709,17 @@ fn every_package_atomos_builds_is_one_a_scan_holds_to_its_upstream() {
 
 #[test]
 fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
-    let at = Workspace::new("scan-refused");
+    let at = atomos_testkit::directory!();
     let bill = fixtures().join("gw.cdx.json");
     let bill = bill.to_str().expect("a path");
     // Feeds named that are not kept here.
-    kept_feeds_in(&at.join("elsewhere"), false, &at.join("feeds.json"));
+    kept_feeds_in(
+        &at.path().join("elsewhere"),
+        false,
+        &at.path().join("feeds.json"),
+    );
     let (code, _, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -698,9 +733,13 @@ fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("is not kept here (any more)"), "{said}");
     // A report that names no NVD feed a finding needs.
-    kept_feeds_in(&at.join("cache"), false, &at.join("feeds.json"));
+    kept_feeds_in(
+        &at.path().join("cache"),
+        false,
+        &at.path().join("feeds.json"),
+    );
     let (code, _, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -714,7 +753,7 @@ fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("names no nvd-2008, which it needs"), "{said}");
     let (code, _, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -727,10 +766,13 @@ fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
     );
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("reading none.json"), "{said}");
-    let (code, _, said) = scanned(&at, &["scan", "--feeds", "feeds.json"]);
+    let (code, _, said) = scanned(at.path(), &["scan", "--feeds", "feeds.json"]);
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("--bill-of-materials <FILE>"), "{said}");
-    let (code, _, said) = scanned(&at, &["scan", "--offline", "--bill-of-materials", bill]);
+    let (code, _, said) = scanned(
+        at.path(),
+        &["scan", "--offline", "--bill-of-materials", bill],
+    );
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("unexpected argument '--offline'"), "{said}");
 }
@@ -785,18 +827,22 @@ fn the_step_withholds_an_image_until_its_machine_acknowledges_and_runs_alone_aga
     // earlier report's (the review's finding 2). Technique: state
     // transition -- unacknowledged, acknowledged, the finding gone with the
     // acknowledgement left. Oracle: the decisions' rules.
-    let at = Workspace::new("scan-acknowledged");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
     let mut bill: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
     let components = bill["components"].as_array_mut().expect("components");
     components
         .retain(|component| component["name"] == "zlib1g" || component["name"] == "atomos-openzfs");
-    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
-    let (machine, chosen) = machine_in(&at);
+    std::fs::write(at.path().join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    let (machine, chosen) = machine_in(at.path());
     let step = || {
         scanned(
-            &at,
+            at.path(),
             &[
                 "scan",
                 "--feeds",
@@ -843,7 +889,7 @@ fn the_step_withholds_an_image_until_its_machine_acknowledges_and_runs_alone_aga
     // `warnings::said_of_the_image`).
     let components = bill["components"].as_array_mut().expect("components");
     components.retain(|component| component["name"] == "zlib1g");
-    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    std::fs::write(at.path().join("gw.cdx.json"), bill.to_string()).expect("a bill");
     let (code, _, said) = step();
     assert_eq!(code, Some(0), "{said}");
     assert!(
@@ -866,10 +912,18 @@ fn an_error_of_the_step_is_acknowledged_by_no_file_nor_a_hint() {
     // image that reads and is assessed. Oracle: the catalogue: an
     // acknowledgement of a finding that is not held is refused at its
     // line.
-    let at = Workspace::new("scan-malicious");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("a bill");
-    let (machine, chosen) = machine_in(&at);
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
+    std::fs::copy(
+        fixtures().join("gw.cdx.json"),
+        at.path().join("gw.cdx.json"),
+    )
+    .expect("a bill");
+    let (machine, chosen) = machine_in(at.path());
     for refused in [
         "malicious-component",
         "vulnerabilities-of-little-weight",
@@ -884,7 +938,7 @@ fn an_error_of_the_step_is_acknowledged_by_no_file_nor_a_hint() {
         )
         .expect("acknowledged");
         let (code, _, said) = scanned(
-            &at,
+            at.path(),
             &[
                 "scan",
                 "--feeds",
@@ -913,8 +967,12 @@ fn malicious_code_withholds_the_image_whatever_the_machine_s_file_says() {
     // MAL-2022-1, which names every version of `rustdecimal` malicious --
     // one finding with RustSec's RUSTSEC-2022-0042, its alias, whose name
     // it goes by.
-    let at = Workspace::new("scan-malicious-withheld");
-    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let at = atomos_testkit::directory!();
+    kept_feeds_in(
+        &at.path().join("cache"),
+        true,
+        &at.path().join("feeds.json"),
+    );
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
     let mut bill: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
     let components = bill["components"].as_array_mut().expect("components");
@@ -927,10 +985,10 @@ fn malicious_code_withholds_the_image_whatever_the_machine_s_file_says() {
         "hashes": [{"alg": "SHA-256", "content": "ef".repeat(32)}],
         "purl": "pkg:cargo/rustdecimal@1.23.1"
     }));
-    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
-    machine_in(&at);
+    std::fs::write(at.path().join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    machine_in(at.path());
     let (code, _, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "--feeds",
@@ -966,10 +1024,10 @@ fn a_machine_is_named_for_one_image() {
     // (CLI-022, CLI-023). Technique: boundary -- two bills beside one
     // machine, two machines beside one bill -- and error guessing: a name
     // the project does not hold. Oracle: the refusals' words.
-    let at = Workspace::new("scan-one-machine");
-    machine_in(&at);
+    let at = atomos_testkit::directory!();
+    machine_in(at.path());
     let refused = |arguments: &[&str], words: &str| {
-        let (code, _, said) = scanned(&at, arguments);
+        let (code, _, said) = scanned(at.path(), arguments);
         assert_eq!(code, Some(1), "{said}");
         assert!(said.contains(words), "{said}");
     };
@@ -988,7 +1046,7 @@ fn a_machine_is_named_for_one_image() {
     // A second machine is no option of the command's at all: the command
     // line is refused as a usage error, before anything is read.
     let (code, _, said) = scanned(
-        &at,
+        at.path(),
         &[
             "scan",
             "-m",

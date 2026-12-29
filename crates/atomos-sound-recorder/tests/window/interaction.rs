@@ -25,7 +25,7 @@ use super::recording::{finished, kept, started, undo_clicked};
 use super::rows::opened;
 use super::{
     TONE, act, descendants, drained, fresh_settings, golden, names, part, places, registered, said,
-    scratch, three, until,
+    three, until,
 };
 
 /// The tests of this module.
@@ -83,7 +83,7 @@ fn labels(model: &gio::MenuModel) -> Vec<Vec<String>> {
 /// of the manual, and its empty page at the smallest size.
 fn conforms() {
     let application = registered();
-    let root = scratch("conforms-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = super::window(&places(root.path()));
     assert_eq!(
         conformance::violations(
@@ -100,7 +100,7 @@ fn conforms() {
 /// The primary menu is the kit's standard group alone, each item with its
 /// access key.
 fn menu_kept() {
-    let root = scratch("menu-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = super::window(&places(root.path()));
     let button = part::<gtk::MenuButton>(&window, "menu_button");
     let model = button
@@ -182,7 +182,7 @@ pub(crate) fn narrowest(window: &Window, topic: &str) {
 
 /// The empty page at 360 by 294.
 fn empty_narrowest() {
-    let root = scratch("empty-narrowest-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = super::window(&places(root.path()));
     assert_eq!(window.page(), "empty");
     narrowest(&window, "empty");
@@ -191,7 +191,7 @@ fn empty_narrowest() {
 
 /// The list of three recordings at 360 by 294, a row's options folded.
 fn list_narrowest() {
-    let root = scratch("list-narrowest-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = super::window(&places);
@@ -203,7 +203,7 @@ fn list_narrowest() {
 /// The recorder's page at 360 by 294, the header bar hidden: no picture,
 /// as its waveform and clock never stand still.
 fn recorder_narrowest() {
-    let root = scratch("recorder-narrowest-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = super::window(&places(root.path()));
     started(&window);
     assert_eq!(window.page(), "recorder");
@@ -304,7 +304,7 @@ fn row_keys() {
 /// While a recording runs, Space pauses and resumes it and Delete deletes
 /// it, a toast undoing it, wherever the focus is.
 fn recorder_keys() {
-    let root = scratch("recorder-keys-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = super::window(&places);
     started(&window);
@@ -325,7 +325,7 @@ fn recorder_keys() {
 /// from elsewhere shows, and the quality is not offered for FLAC.
 fn preferences_chosen() {
     let settings = fresh_settings();
-    let root = scratch("preferences-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = super::window(&places);
     // A folder of its own, the same in every run, for the tree.
@@ -419,7 +419,7 @@ fn preferences_elsewhere() {
 fn remembered() {
     let settings = fresh_settings();
     program::set_settings(&registered(), &settings);
-    let root = scratch("remembered-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let first = Window::new(&registered(), &settings, &places, TONE);
     assert_eq!(first.default_size(), (780, 480), "the template's size");
@@ -458,7 +458,7 @@ fn remembered() {
 /// The about dialog's legal section of upstream says its copyright as
 /// upstream's own dialog shows it.
 fn about_upstream() {
-    let root = scratch("about-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = super::window(&places(root.path()));
     let dialog = about::dialog(&PROGRAM);
     dialog.present(Some(&window));

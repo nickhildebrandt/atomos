@@ -43,7 +43,7 @@ struct Served {
     socket: PathBuf,
     lines: Receiver<String>,
     /// Its runtime directory, which holds its socket.
-    _runtime: tempfile::TempDir,
+    _runtime: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Served {

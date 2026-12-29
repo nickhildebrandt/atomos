@@ -623,7 +623,10 @@ fn expected_tree() -> BTreeMap<String, (Kind, u32, Vec<u8>)> {
 #[test]
 #[ignore = "an oracle: needs the pinned unzip, 7-Zip and bsdtar, and unshare, and the mechanism stage runs it"]
 fn unzip_7_zip_and_bsdtar_test_and_extract_what_the_writer_writes() {
-    let place = common::place("zip-oracle");
+    let place = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     std::fs::write(
         place.path().join("archive.zip"),
         archive_of(&extractable_entries(), b""),

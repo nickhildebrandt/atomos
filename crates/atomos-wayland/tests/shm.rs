@@ -194,7 +194,10 @@ const NOT_MEMORY: &str = "the pool's file is not shared memory: only a memfd or 
 fn a_file_of_a_disk_file_system_ends_only_its_client_with_invalid_fd() {
     // What a FUSE mount or NFS would hand: a regular file whose length
     // fits the pool, on a file system that could make a read wait.
-    let file = tempfile::tempfile_in(env!("CARGO_TARGET_TMPDIR")).expect("a file");
+    let file = atomos_syscall_process::temporary::unnamed_file_in(std::path::Path::new(env!(
+        "CARGO_TARGET_TMPDIR"
+    )))
+    .expect("a file");
     file.set_len(64).expect("the file sized");
     let magic = atomos_syscall::fs::fstatfs(&file)
         .expect("its file system")
@@ -214,7 +217,7 @@ fn a_pipe_a_socket_a_fifo_or_a_device_ends_only_its_client() {
     let (socket, _peer) = UnixStream::pair().expect("a socket pair");
     // A FIFO on tmpfs itself: its file system is right, its kind is not, and
     // a read of it would wait for a writer.
-    let directory = tempfile::TempDir::new_in("/dev/shm").expect("a directory on tmpfs");
+    let directory = atomos_testkit::directory::within("/dev/shm");
     let path = directory.path().join("fifo");
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
@@ -245,7 +248,8 @@ fn a_pipe_a_socket_a_fifo_or_a_device_ends_only_its_client() {
 #[test]
 fn a_regular_file_of_dev_shm_is_taken_as_a_pool() {
     let mut world = World::new();
-    let file = tempfile::tempfile_in("/dev/shm").expect("a file on tmpfs");
+    let file = atomos_syscall_process::temporary::unnamed_file_in(std::path::Path::new("/dev/shm"))
+        .expect("a file on tmpfs");
     file.set_len(16).expect("the file sized");
     assert_eq!(
         i128::from(

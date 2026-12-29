@@ -611,10 +611,7 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
         ),
     ] {
         let image = common::build_case(source, &Recording::default());
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-node-unit-{name}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let units = root.join("etc/systemd/system");
         std::fs::create_dir_all(&units).expect("made");

@@ -174,7 +174,7 @@ mod tests {
     fn a_machine_without_the_file_keeps_the_shipped_periods_and_a_file_it_cannot_read_is_said() {
         // Technique: state of the place -- no file, a file, a directory in
         // its place. Oracle: the error's own place and kind.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("keyring.yaml");
         assert_eq!(
             Configuration::at(&file).expect("none"),

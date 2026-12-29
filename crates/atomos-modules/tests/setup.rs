@@ -103,7 +103,7 @@ fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() 
     let image = build(TWO_POOLS, &Recording::default());
     let file = text(&image, declared::FILE);
     assert_eq!(declared::read(&file), Ok(declared));
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let floor = root
         .path()
         .join(atomos_hardware::requirements::FLOOR_IN_IMAGE.trim_start_matches('/'));

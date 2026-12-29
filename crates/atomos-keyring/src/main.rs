@@ -735,11 +735,8 @@ mod tests {
         place, tables,
     };
 
-    /// A directory of the test's own, shallow (§5d rule 31): the program's
-    /// sockets are reached by their paths in it.
-    fn directory() -> tempfile::TempDir {
-        atomos_testkit::shallow::directory("keyring-main").expect("a directory of the test's own")
-    }
+    // Each test's directory is a shallow one (§5d rule 31): the program's
+    // sockets are reached by their paths in it.
 
     /// A keyring at `socket` that answers one hand-over with `answer`, and
     /// gives back what it was handed.
@@ -764,7 +761,8 @@ mod tests {
 
     #[test]
     fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "kept\n");
         let (file, public) = made(at.path());
@@ -776,7 +774,8 @@ mod tests {
     #[test]
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
         use std::os::unix::fs::PermissionsExt as _;
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "kept\n");
         let made_in = at.path().join("made");
@@ -793,7 +792,8 @@ mod tests {
 
     #[test]
     fn a_refused_file_stays_and_the_hand_over_fails() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "refused: no unit keeps it\n");
         let (file, public) = made(at.path());
@@ -804,7 +804,8 @@ mod tests {
 
     #[test]
     fn nothing_is_handed_over_from_a_file_that_is_not_there_or_to_a_keyring_that_is_not() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let absent = at.path().join("absent");
         assert_eq!(
@@ -829,7 +830,8 @@ mod tests {
 
     #[test]
     fn the_credential_tables_are_read_in_the_order_of_their_names_and_none_is_no_table() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         assert!(tables(&at.path().join("absent")).expect("none").is_empty());
         std::fs::write(at.path().join("10-comments"), "# nothing\n").expect("written");
         assert!(tables(at.path()).expect("a table").is_empty());
@@ -852,7 +854,8 @@ mod tests {
         // Q-266: the periods are the configuration's to say, read once
         // before the vault opens. Technique: state of the file -- none,
         // short, refused. Oracle: the configuration's format.
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let file = at.path().join("keyring.yaml");
         assert_eq!(configured(&file).expect("none"), Periods::Shipped);
         let short = Configuration {
@@ -946,7 +949,8 @@ mod tests {
         // Decision 0258: the full seal opens it and nothing is left to seal;
         // the credential Setup staged opens it and is left to be sealed again
         // in full; nothing else opens it, and nobody is asked (Q-484).
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let written = Vault::create(&phrase("right"), Cost::FLOOR)
             .and_then(|vault| vault.written())
             .expect("a vault");
@@ -1010,7 +1014,8 @@ mod tests {
 
     #[test]
     fn the_vault_opens_by_the_one_way_its_unit_names() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let written = Vault::create(&phrase("right"), Cost::FLOOR)
             .and_then(|vault| vault.written())
             .expect("a vault");
@@ -1057,7 +1062,8 @@ mod tests {
 
     #[test]
     fn the_early_unit_opens_the_sealed_key_the_way_the_vault_opens() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         // Never read: the pool keeps its key.
         let vault = at.path().join("vault");
         let key = EarlyKey::create().expect("a key");
@@ -1170,7 +1176,8 @@ mod tests {
 
     #[test]
     fn the_password_agents_answer_or_withdraw_the_question_asked() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let (questions, private) = (at.path().join("questions"), at.path().join("private"));
         for made in [&questions, &private] {
             std::fs::create_dir(made).expect("made");
@@ -1193,7 +1200,8 @@ mod tests {
 
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let vault = at.path().join("vault");
         let key = EarlyKey::create().expect("a key");
         let sealed = at.path().join("sealed");
@@ -1266,7 +1274,8 @@ mod tests {
         // Q-370: the pool is new and keeps no key -- `zfs get` says `-`. A
         // new one, sealed with the passphrase once it opens the vault the
         // image carries, given with the key sealed for the pool to keep.
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let sealed = at.path().join("sealed");
         std::fs::write(&sealed, "-\n").expect("written");
         let vault = at.path().join("vault");
@@ -1324,7 +1333,8 @@ mod tests {
 
     #[test]
     fn the_early_unit_gives_the_key_and_the_passphrase_once_each_and_ends() {
-        let at = directory();
+        let at = atomos_testkit::shallow::directory("keyring-main")
+            .expect("a directory of the test's own");
         let socket = at.path().join("give");
         let key = EarlyKey::create().expect("a key");
         let expected = key.expose_secret().to_vec();

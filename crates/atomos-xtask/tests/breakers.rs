@@ -77,8 +77,7 @@ fn a_commit_elsewhere(directory: &Path) -> String {
 /// every row asked.
 #[test]
 fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own() {
-    let gate =
-        tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
+    let gate = atomos_testkit::directory!();
     let base = a_commit_elsewhere(gate.path());
     let broken = gate.path().join("broken.gitconfig");
     std::fs::write(&broken, "[[[ no configuration of Git's\n").expect("written");
@@ -111,8 +110,7 @@ fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own(
 /// rows asks one crate's findings named in the one run.
 #[test]
 fn the_clippy_stage_names_every_crate_s_findings_in_one_run() {
-    let gate =
-        tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
+    let gate = atomos_testkit::directory!();
     let said = Run::new("bash")
         .args([PIPELINE_SCRIPT, "--breakers", "stage_clippy"])
         .current_dir(gate.path())

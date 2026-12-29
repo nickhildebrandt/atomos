@@ -534,7 +534,7 @@ mod tests {
 
     #[test]
     fn a_machine_says_each_number_and_why_it_could_not_say_one_and_ends() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
         let (arcstats, kernel, slabinfo) = (at("arcstats"), at("meminfo"), at("slabinfo"));
         std::fs::write(&arcstats, "13 1\nname type data\nc_min 4 33554432\n").expect("written");

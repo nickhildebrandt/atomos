@@ -116,10 +116,7 @@ fn systemd_keeps_the_hardware_watchdog_a_minute() {
 /// What the sensors' script says over `tree`, laid out as the kernel's
 /// `hwmon`: its first minute, the script stopped before the next.
 fn said_over(tree: &[(&str, &str)]) -> String {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-hwmon-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path().join("hwmon");
     for (path, value) in tree {
         let file = root.join(path);

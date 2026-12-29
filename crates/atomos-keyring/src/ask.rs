@@ -127,23 +127,6 @@ pub(crate) mod tests {
 
     use super::{Answer, ask, one_line};
 
-    /// A directory of a test's own, removed after it; shallow (§5d rule
-    /// 31), as the question's socket is reached by its path in it.
-    struct Scratch(tempfile::TempDir);
-
-    impl Scratch {
-        fn new(name: &str) -> Self {
-            Self(
-                atomos_testkit::shallow::directory(&format!("keyring-{name}"))
-                    .expect("a directory of the test's own"),
-            )
-        }
-
-        fn path(&self) -> &std::path::Path {
-            self.0.path()
-        }
-    }
-
     /// Plays a password agent: waits for the question -- told by inotify(7)
     /// when it is put in place, as systemd's agents are, within
     /// [`Timeout::Answer`] -- reads where to answer and what is asked, and
@@ -186,8 +169,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_passphrase_given_is_the_answer() {
-        let questions = Scratch::new("given-questions");
-        let private = Scratch::new("given-private");
+        // Shallow (§5d rule 31): the question's socket is reached by its
+        // path in it.
+        let questions = atomos_testkit::shallow::directory("keyring-given-questions")
+            .expect("a directory of the test's own");
+        let private = atomos_testkit::shallow::directory("keyring-given-private")
+            .expect("a directory of the test's own");
         // As systemd's agents send it: the passphrase ended by a NUL.
         let playing = agent(
             questions.path().to_path_buf(),
@@ -213,8 +200,12 @@ pub(crate) mod tests {
 
     #[test]
     fn what_is_not_an_answer_is_waited_past() {
-        let questions = Scratch::new("past-questions");
-        let private = Scratch::new("past-private");
+        // Shallow (§5d rule 31): the question's socket is reached by its
+        // path in it.
+        let questions = atomos_testkit::shallow::directory("keyring-past-questions")
+            .expect("a directory of the test's own");
+        let private = atomos_testkit::shallow::directory("keyring-past-private")
+            .expect("a directory of the test's own");
         let playing = agent(
             questions.path().to_path_buf(),
             vec![b"?".to_vec(), b"+\xff\xfe".to_vec(), b"+".to_vec()],
@@ -231,8 +222,12 @@ pub(crate) mod tests {
 
     #[test]
     fn of_several_passphrases_the_first_is_the_one_typed() {
-        let questions = Scratch::new("several-questions");
-        let private = Scratch::new("several-private");
+        // Shallow (§5d rule 31): the question's socket is reached by its
+        // path in it.
+        let questions = atomos_testkit::shallow::directory("keyring-several-questions")
+            .expect("a directory of the test's own");
+        let private = atomos_testkit::shallow::directory("keyring-several-private")
+            .expect("a directory of the test's own");
         let playing = agent(
             questions.path().to_path_buf(),
             vec![b"+typed\0cached\0".to_vec()],
@@ -247,8 +242,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_withdrawn_question_has_no_passphrase() {
-        let questions = Scratch::new("withdrawn-questions");
-        let private = Scratch::new("withdrawn-private");
+        // Shallow (§5d rule 31): the question's socket is reached by its
+        // path in it.
+        let questions = atomos_testkit::shallow::directory("keyring-withdrawn-questions")
+            .expect("a directory of the test's own");
+        let private = atomos_testkit::shallow::directory("keyring-withdrawn-private")
+            .expect("a directory of the test's own");
         let playing = agent(questions.path().to_path_buf(), vec![b"-".to_vec()]);
         assert!(matches!(
             ask(questions.path(), private.path(), "x").expect("asked"),

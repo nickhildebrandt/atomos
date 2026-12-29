@@ -248,7 +248,7 @@ fn a_file_is_read_up_to_its_bound_and_refused_past_it() {
 /// Verifies: REQ-DIRECTORIES-7. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn the_person_s_file_is_read_from_the_configuration_home() {
-    let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = atomos_testkit::directory!();
     let config = root.path().join("config");
     std::fs::create_dir(&config).expect("the configuration home");
     let directories = Directories::of(|variable| match variable {
@@ -500,7 +500,7 @@ fn lines() -> impl Strategy<Value = Vec<u8>> {
 /// [`Directory::ALL`]'s order, where it set one; none where the sourcing
 /// failed.
 fn sourced(line: &[u8]) -> Option<Vec<Option<PathBuf>>> {
-    let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = atomos_testkit::directory!();
     let file = root.path().join("user-dirs.dirs");
     std::fs::write(&file, line).expect("the file");
     let shell = atomos_testkit::run::pinned("sh")

@@ -28,8 +28,6 @@ use atomos_testkit::stepped::{
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
 use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Steerer, Unnumbered, Unreadable};
 
-use common::directory::workspace;
-
 /// The steerer the fixtures' records were written by: its account's
 /// number, the one its name leads to (decision 0295).
 const STEERER: Steerer = Steerer::numbered(retention::STEERER_NUMBER);
@@ -78,7 +76,7 @@ const UNSEALED_NAME: &str =
 
 #[test]
 fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let directory = workspace.path();
     put(directory, "system@set.journal", SET);
     put(directory, "system@stepped.journal", STEPPED);
@@ -179,7 +177,7 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
 
 #[test]
 fn a_directory_that_cannot_be_listed_is_said() {
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let missing = workspace.path().join("missing");
     let (kept, unread) = retention::read(&missing, Some(STEERER), &mut Clocks::default());
     assert_eq!(kept, Vec::<retention::Kept>::new());
@@ -315,7 +313,7 @@ fn run(retained: &Retained, clock: Result<(bool, i64), Errno>, now: u64) -> (Exi
 
 #[test]
 fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     put(&journal, "system@early.journal", EARLY);
     // Ten minutes after the step: by its stamps the boot a year behind's
@@ -399,7 +397,7 @@ fn an_active_file_of_an_earlier_boot_past_its_days_is_named_and_kept() {
     // the file of a person who no longer logs in stays active past its
     // days; the retention removes no file journald may write to, and says
     // what archives it.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (mut retained, journal) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     put(&journal, "user-1000.journal", UNSEALED);
@@ -429,7 +427,7 @@ fn a_boot_recorded_set_is_judged_whatever_the_kernel_says() {
     // synchronised still removes what has passed its days: the boot that
     // writes the journal now -- its system file's newest entry's -- was set,
     // and the steerer steps it no more.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     let mut kernel = Kernel::at(Ok(UNSET_CLOCK), STEPPED_AT + 2 * DAY);
     let (exit, said) = run_with(&retained, &mut kernel);
@@ -452,7 +450,7 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
     // one nothing set the clock of, the kernel not told it is set -- every
     // file is kept, and what its stamps say has passed its days is named
     // with its room and what to do; the unit fails, and the claim with it.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     put(&journal, "system.journal", ACTIVE);
     let (exit, said) = run(&retained, Ok(UNSET_CLOCK), STEPPED_AT + 400 * DAY);
@@ -505,7 +503,7 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
 
 #[test]
 fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (mut retained, journal) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     let mut kernel = Kernel::at(Err(Errno::PERM), STEPPED_AT + 2 * DAY);
@@ -524,7 +522,7 @@ fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
 
 #[test]
 fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     put(&journal, "system@damaged.journal", b"no journal at all");
     std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o555))
@@ -565,7 +563,7 @@ fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
 
 #[test]
 fn a_machine_without_its_id_judges_nothing() {
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (mut retained, journal) = machine(workspace.path());
     retained.machine = workspace.path().join("no-machine-id");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
@@ -583,7 +581,7 @@ fn a_machine_whose_accounts_do_not_name_the_steerer_judges_nothing() {
     // alone. Accounts that cannot be read, that name no steerer, or that
     // give it another number than older boots' records were taken by,
     // judge nothing and remove nothing.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (mut retained, journal) = machine(workspace.path());
     retained.accounts = workspace.path().join("no-passwd");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
@@ -638,7 +636,7 @@ fn a_record_is_the_steerer_s_by_its_unit_its_stream_and_its_account_s_number() {
     // nobody's; by none, nothing is read; by the steerer's, the step it
     // made is its first setting, and the lines of root's and of a datagram
     // under its unit before it are not; by root's, root's line is.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let directory = workspace.path();
     put(directory, "system@stepped.journal", STEPPED);
     let first = |steerer: Option<Steerer>| {
@@ -689,7 +687,7 @@ fn the_records_of_one_directory_date_the_files_of_the_other() {
     // pool: dated by the record, it is kept ten minutes after the step --
     // where it would have gone by its stamps, 253 days old -- and goes two
     // days on, dated by the clock the step set.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     std::fs::remove_file(journal.join("system@unset.journal")).expect("removed");
     let volatile = workspace.path().join("volatile").join(MACHINE);
@@ -739,7 +737,7 @@ fn a_directory_named_twice_has_each_file_removed_once() {
     // file gone by the time it is removed -- journald's own bound on its
     // share of the disk took it, or here the same directory named twice
     // -- is said nowhere and fails nothing.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (mut retained, journal) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     retained.directories = vec![retained.directories[0].clone(); 2];
@@ -759,7 +757,7 @@ fn an_archive_without_an_entry_is_left_to_journald_and_said_nowhere() {
     // 72), its entries counted, numbered, timed and linked as none (152 to
     // 208), and its tail entry array's offset, count and tail entry (256 to
     // 272); the objects stay unlinked.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (mut retained, journal) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     let mut empty = SET.to_vec();
@@ -783,7 +781,7 @@ fn a_directory_the_journal_must_be_in_and_is_not_is_warned_of() {
     // Review 3's third finding: the pool's directory hidden -- by a
     // sandbox, or never made -- is said, where memory's, gone once journald
     // moved the journal to the pool, is not.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (mut retained, _) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     retained.directories[0].path = workspace.path().join("hidden");
@@ -808,7 +806,7 @@ fn a_file_that_cannot_be_read_is_never_removed_by_the_moment_its_name_says() {
     // steerer recorded it. Each is kept, and named past its days with why;
     // a damaged one no record after it bounds is no other.
     for keeper in [Keeper::Nothing, Keeper::Steerer] {
-        let workspace = workspace();
+        let workspace = atomos_testkit::directory!();
         let (mut retained, journal) = machine(workspace.path());
         retained.keeper = keeper;
         for name in [
@@ -878,7 +876,7 @@ fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
     // The monotonic clock moved a millisecond meanwhile: the step said is
     // what the wall clock moved beyond it.
     for (by, words) in [(10_i64, "9999"), (-10, "-10001")] {
-        let workspace = workspace();
+        let workspace = atomos_testkit::directory!();
         let (retained, journal) = machine(workspace.path());
         let moved = u64::try_from(i64::try_from(now).expect("a moment") + by * 1_000_000)
             .expect("a moment");
@@ -907,7 +905,7 @@ fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
         );
     }
     // Slewed: the two clocks drift apart by what a slew moves them.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     let mut kernel = Kernel {
         answer: Ok(SET_CLOCK),
@@ -935,7 +933,7 @@ fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
     // kernel said the clock is set: a machine whose journal records no
     // setting yet, so that the kernel is asked first -- and the file of the
     // boot no record dates held, as the steerer's machine holds it.
-    let unrecorded = workspace();
+    let unrecorded = atomos_testkit::directory!();
     let (retained, journal) = machine(unrecorded.path());
     for name in ["system.journal", "system@stepped.journal"] {
         std::fs::remove_file(journal.join(name)).expect("removed");
@@ -950,7 +948,7 @@ fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
         (0, "the kernel would not say the time: "),
         (1, "the kernel would not say the time before a removal: "),
     ] {
-        let workspace = workspace();
+        let workspace = atomos_testkit::directory!();
         let (retained, journal) = machine(workspace.path());
         let mut said = Vec::new();
         let exit = program::retain_journal(
@@ -996,7 +994,7 @@ impl program::Clocks for Silent {
 
 #[test]
 fn a_running_boot_found_right_is_said_synchronised_and_never_stepped() {
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     put(&journal, "system.journal", SET);
     let (_, said) = run(&retained, Ok(SET_CLOCK), SET_AT);
@@ -1017,7 +1015,7 @@ fn a_file_a_boot_never_set_began_goes_by_its_newest_entry_of_a_set_boot() {
     // newest written by the clock the boot after set: kept ten minutes
     // after that, removed two days after -- where by its oldest entry it
     // had gone at once.
-    let workspace = workspace();
+    let workspace = atomos_testkit::directory!();
     let (retained, journal) = machine(workspace.path());
     for name in [
         "system@set.journal",
@@ -1105,7 +1103,7 @@ fn a_root_s_stream_that_names_the_steerer_s_unit_records_nothing() {
         return;
     }
     let program = std::env::current_exe().expect("this test's program");
-    let scratch = tempfile::tempdir().expect("a directory of the test's own");
+    let scratch = atomos_testkit::directory!();
     let answers = scratch.path().join("answers");
     let reader = format!("{RECORDS_READ}={}", answers.display());
     let mut journald = atomos_testkit::held_journald::Held::started(&[

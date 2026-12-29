@@ -84,7 +84,7 @@ mod tests {
     /// at once, though another descriptor of the same open file lives on.
     #[test]
     fn a_lock_admits_as_its_kind_says_and_is_free_once_dropped() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("lock");
         let first = opened(&path, true).expect("made");
         let carried = first.try_clone().expect("a copy of its descriptor");
@@ -110,7 +110,7 @@ mod tests {
     /// where another made it first.
     #[test]
     fn only_a_regular_file_is_opened_to_be_locked() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let link = directory.path().join("link");
         std::os::unix::fs::symlink(directory.path().join("lock"), &link).expect("linked");
         assert_eq!(

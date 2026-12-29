@@ -11,7 +11,7 @@ pub(crate) const ARCHIVE: &str = "http://deb.debian.org/debian";
 /// the test's own and asked there: apt's answer, with none of the build
 /// machine's state in it.
 pub(crate) struct Index {
-    root: tempfile::TempDir,
+    root: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Index {
@@ -19,10 +19,7 @@ impl Index {
     /// -- fetched from `archive`, a mirror of Debian's, and verified
     /// against Debian's keyring.
     pub(crate) fn fetched(archive: &str, suite: &str) -> Self {
-        let root = tempfile::Builder::new()
-            .prefix("atomos-index-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let keyring = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("data/debian-archive-keyring.pgp");
         for directory in ["state/lists/partial", "cache/archives/partial", "parts"] {

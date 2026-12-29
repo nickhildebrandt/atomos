@@ -1144,7 +1144,7 @@ mod tests {
             (verdict.verdict, verdict.words.as_str()),
             ("ok", "its level 4.1 s of 10 for 40 commits, +0.0 spreads")
         );
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         super::kept_stages(&named, &stages, directory.path(), "t").expect("kept");
         let rows = crate::history::read_file(&directory.path().join(super::STAGES)).expect("read");
         assert_eq!(
@@ -1375,7 +1375,7 @@ mod tests {
     // Oracle: the row's name, and the judge's level from the part's rows.
     #[test]
     fn a_part_s_time_is_kept_and_judged_under_its_own_name() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let part = planned(&Asked {
             stages: vec![Stage::Effect],
             part: Some(crate::partition::Part::new(1, 2).expect("a part")),
@@ -1424,7 +1424,7 @@ mod tests {
 
     #[test]
     fn a_stage_is_kept_once_its_jobs_ended_and_a_whole_tier_once_it_passed() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let whole = planned(&Asked::default());
         let read = || {
             std::fs::read_to_string(directory.path().join(super::STAGES))
@@ -1524,7 +1524,7 @@ mod tests {
     // module states.
     #[test]
     fn a_job_that_never_ran_keeps_no_time_and_an_unwritable_history_fails() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let whole = planned(&Asked::default());
         let all = passed(&whole, 180.0, 2.0);
         // A job that never ran keeps no time of its own, nor a processor's.
@@ -1592,7 +1592,7 @@ mod tests {
     // overrun kept, then drawn from). Oracle: the rule's text.
     #[test]
     fn a_stage_whose_job_overran_is_kept_as_hung_and_judges_no_time() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let whole = planned(&Asked::default());
         let overran = Outcome::Overran(Overrun {
             deadline: Deadline {

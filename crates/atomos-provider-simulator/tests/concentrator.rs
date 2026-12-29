@@ -136,15 +136,12 @@ fn terms(beyond: bool) -> Terms {
 /// by their names in it: here by its descriptor too.
 struct Place {
     open: Directory,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Place {
-    fn new(name: &str) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix(&format!("atomos-pppoe-{name}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory");
+    fn new() -> Self {
+        let directory = atomos_testkit::directory!();
         let deep = atomos_testkit::qemu::deeper_than_an_address(directory.path());
         Self {
             open: Directory::open(&deep).expect("the directory opened"),
@@ -217,7 +214,7 @@ fn bring_up(machine: &Card) {
 /// the machine's address, and its sockets go with it.
 #[test]
 fn a_session_carries_ip_to_the_world_beyond_and_back() {
-    let place = Place::new("beyond");
+    let place = Place::new();
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(true)).expect("started");
     let machine = Card::of(&place, concentrator.card());
@@ -287,7 +284,7 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
 /// once the line is back, the same packet does.
 #[test]
 fn down_a_dead_line_nothing_the_world_sends_reaches_the_machine_until_it_is_back() {
-    let place = Place::new("deadworld");
+    let place = Place::new();
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(true)).expect("started");
     let machine = Card::of(&place, concentrator.card());
@@ -321,7 +318,7 @@ fn down_a_dead_line_nothing_the_world_sends_reaches_the_machine_until_it_is_back
 /// nothing, and the concentrator says nothing of the account.
 #[test]
 fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
-    let place = Place::new("alone");
+    let place = Place::new();
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
     assert_eq!(concentrator.beyond(), None);
@@ -357,7 +354,7 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
 /// machine's wire; a dead line answers nothing until it is back.
 #[test]
 fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_back() {
-    let place = Place::new("ugly");
+    let place = Place::new();
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
     let machine = Card::of(&place, concentrator.card());
@@ -411,7 +408,7 @@ fn a_provider_that_hangs_up_asking_for_another_method_asks_the_next_session_for_
     // The session after asks MS-CHAPv1 first, on the wire as RFC 2433 names
     // it, where the first was asked PAP: one boot is held to declining both
     // methods no machine may agree to.
-    let place = Place::new("asking");
+    let place = Place::new();
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
     let machine = Card::of(&place, concentrator.card());
@@ -454,7 +451,7 @@ fn socket_left(at: &Path) -> bool {
 /// A concentrator whose directory is not there is not started, saying so.
 #[test]
 fn a_concentrator_whose_directory_is_not_there_is_not_started() {
-    let place = Place::new("missing");
+    let place = Place::new();
     let refused = Concentrator::start(&place.path().join("missing"), terms(true))
         .expect_err("no directory to bind in");
     assert_eq!(refused.kind(), std::io::ErrorKind::NotFound);
@@ -465,7 +462,7 @@ fn a_concentrator_whose_directory_is_not_there_is_not_started() {
 /// started, saying so; without a world beyond, its machine's end alone is.
 #[test]
 fn a_concentrator_whose_end_toward_the_world_cannot_be_bound_is_not_started() {
-    let place = Place::new("blocked");
+    let place = Place::new();
     // A directory where its end toward the world would be bound, which no
     // earlier run's socket is and which is not taken away.
     std::fs::create_dir_all(place.path().join("beyond.sock/inside")).expect("made");

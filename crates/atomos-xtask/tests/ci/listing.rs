@@ -68,7 +68,7 @@ fn tests_to_run(program: &std::path::Path, asked: &[&str]) -> Said {
 /// fails, rather than run no test.
 #[test]
 fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignored_alone() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let program = directory.path().join("qemu-0123");
     atomos_testkit::executable::write(&program, LISTING_PROGRAM, 0o755);
 
@@ -226,7 +226,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         .expect("ci/legacy.sh defines ONE_ACCEPTANCE_TEST")
         + "\nONE_ACCEPTANCE_TEST='".len();
     let one = &script[start..start + script[start..].find('\'').expect("its end")];
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let program = directory.path().join("qemu-0123");
     atomos_testkit::executable::write(
         &program,

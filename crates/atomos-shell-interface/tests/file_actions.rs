@@ -471,7 +471,7 @@ fn file_of(folder: &Path, name: &str, mode: u32) -> gio::File {
 /// hand-over is `run`'s; the token of one that does not run withdrawn, so
 /// that no window waits on it, and no other).
 fn launched_with_a_token() {
-    let folder = ok(tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")));
+    let folder = atomos_testkit::directory!();
     let readable = file_of(folder.path(), "readable.txt", 0o444);
     let closed = file_of(folder.path(), "closed.txt", 0o000);
     let reader = declared(
@@ -513,7 +513,7 @@ fn launched_with_a_token() {
 /// and an app that refuses. Oracle: specification (the grant's extent:
 /// exactly the files, as the action declared).
 fn handed_as_granted() {
-    let folder = ok(tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")));
+    let folder = atomos_testkit::directory!();
     let readable = file_of(folder.path(), "readable.txt", 0o444);
     let writable = file_of(folder.path(), "writable.txt", 0o644);
     let closed = file_of(folder.path(), "closed.txt", 0o000);

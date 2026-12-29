@@ -227,7 +227,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs mandoc and groff, and the mechanism stage runs it"]
     fn mandoc_and_groff_read_every_page_without_a_warning() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         for (name, page) in pages(&command(), "0.1.0", "2026-12-13") {
             let path = directory.path().join(&name);
             std::fs::write(&path, page).expect("written");

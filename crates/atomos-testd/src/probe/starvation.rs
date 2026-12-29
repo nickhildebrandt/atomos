@@ -705,13 +705,11 @@ mod tests {
         let runner = answering("50000 64 30 12000\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
-        let answer = prober(Stand::Client).flood_withstood(
-            ("lan", Flood::MadeUp),
-            (&runner, &wait),
-            drawn.path(),
-        );
+        let directory = atomos_testkit::directory!();
+        let drawn = directory.path().join("drawn");
+        std::fs::write(&drawn, [0x5a, 0x5a]).expect("its bytes");
+        let answer =
+            prober(Stand::Client).flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), &drawn);
         assert_eq!(
             answer,
             Answer::Measured(
@@ -778,8 +776,9 @@ mod tests {
         let runner = answering("50000 64 30 12000\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
+        let directory = atomos_testkit::directory!();
+        let drawn = directory.path().join("drawn");
+        std::fs::write(&drawn, [0x5a, 0x5a]).expect("its bytes");
         let prober = prober(Stand::Client);
         prober.made_known_on("lan", (&runner, &wait));
         assert_eq!(*waited.lock().expect("the list"), [KNOWN_WITHIN]);
@@ -791,8 +790,7 @@ mod tests {
         // the flood (stage 3 at c4329a0a: twelve seconds of each of five).
         let flooded = |waited_for: &[Duration]| {
             waited.lock().expect("the list").clear();
-            let answer =
-                prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), drawn.path());
+            let answer = prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), &drawn);
             assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
             assert_eq!(*waited.lock().expect("the list"), waited_for);
         };
@@ -813,8 +811,7 @@ mod tests {
             }
         };
         waited.lock().expect("the list").clear();
-        let answer =
-            prober.flood_withstood(("lan", Flood::MadeUp), (&elsewhere, &wait), drawn.path());
+        let answer = prober.flood_withstood(("lan", Flood::MadeUp), (&elsewhere, &wait), &drawn);
         assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
         assert_eq!(
             *waited.lock().expect("the list"),
@@ -844,9 +841,10 @@ mod tests {
         assert!(waited.lock().expect("the list").is_empty());
         let asked = std::sync::Mutex::new(Vec::new());
         let runner = answering("50000 64 30 12000\n", &asked);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
-        prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), drawn.path());
+        let directory = atomos_testkit::directory!();
+        let drawn = directory.path().join("drawn");
+        std::fs::write(&drawn, [0x5a, 0x5a]).expect("its bytes");
+        prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), &drawn);
         assert_eq!(
             *waited.lock().expect("the list"),
             [KNOWN_WITHIN, INTO_THE_FLOOD]
@@ -920,11 +918,12 @@ mod tests {
         assert_eq!(offered(Flood::SpoofedSource, Duration::from_secs(50)), 34);
         assert_eq!(bound(Flood::MadeUp, Duration::from_secs(1)), 15);
         assert_eq!(bound(Flood::MadeUp, Duration::ZERO), 13);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [1, 1, 1]).expect("its bytes");
-        assert_eq!(new_client(drawn.path()), Ok("02:00:00:a7:01:01".to_owned()));
-        std::fs::write(drawn.path(), [1]).expect("too few bytes");
-        assert!(new_client(drawn.path()).is_err());
+        let directory = atomos_testkit::directory!();
+        let drawn = directory.path().join("drawn");
+        std::fs::write(&drawn, [1, 1, 1]).expect("its bytes");
+        assert_eq!(new_client(&drawn), Ok("02:00:00:a7:01:01".to_owned()));
+        std::fs::write(&drawn, [1]).expect("too few bytes");
+        assert!(new_client(&drawn).is_err());
         assert!(new_client(std::path::Path::new(NOWHERE_AT)).is_err());
     }
 

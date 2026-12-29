@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn the_surface_is_counted_by_partition_and_says_no_address() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/proc/net")).expect("laid out");
         lay(
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn what_is_not_a_partition_s_is_passed_over_and_unix_sockets_are_counted() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for directory in ["/proc/self", "/proc/net"] {
             std::fs::create_dir_all(machine.path(directory)).expect("laid out");
@@ -531,7 +531,7 @@ mod tests {
 
     #[test]
     fn an_empty_machine_leaves_the_surface_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = run(&Machine::under(directory.path()), &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(

@@ -796,7 +796,7 @@ mod tests {
     /// before it takes the place.
     #[test]
     fn a_source_is_kept_where_its_sum_is_pinned_and_fetched_where_it_is_not() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (place, pinned) = pinned(directory.path());
         let count = RefCell::new(0);
         let fetch = writing("the pinned", &count);
@@ -831,7 +831,7 @@ mod tests {
     /// cancelled; and nothing fetched is kept either way.
     #[test]
     fn a_source_not_fetched_or_fetched_otherwise_fails_and_leaves_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (place, pinned) = pinned(directory.path());
         let count = RefCell::new(0);
         assert_eq!(
@@ -905,7 +905,7 @@ mod tests {
     /// one writes -- cancelled.
     #[test]
     fn curl_fetches_and_sha256sum_sums_or_each_says_why_not() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let running = Arc::new(AtomicBool::new(false));
         let source = directory.path().join("source");
         std::fs::write(&source, "a password").expect("written");

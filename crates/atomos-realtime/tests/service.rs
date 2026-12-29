@@ -40,14 +40,14 @@ const SEATED: &str = "STATE=active\nSEATS=seat0\nACTIVE_SEATS=seat0\n";
 /// is the sound server of the person at the screen, and the kernel's files
 /// that say `thread` is its own and its realtime time bounded.
 struct Machine {
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     roots: Roots,
     proc: PathBuf,
 }
 
 impl Machine {
     fn new(thread: i32) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let uid = own_uid();
         let pid = std::process::id();
         let written = written(

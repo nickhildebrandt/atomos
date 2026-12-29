@@ -89,7 +89,7 @@ fn the_limits_are_laid_soft_and_hard_and_a_dump_s_is_nought() {
         ),
         "{beyond:?}"
     );
-    let written = tempfile::tempfile().and_then(|mut file| {
+    let written = atomos_syscall_process::temporary::unnamed_file().and_then(|mut file| {
         use std::io::Write as _;
         file.write_all(b"a write beside the limits")
     });

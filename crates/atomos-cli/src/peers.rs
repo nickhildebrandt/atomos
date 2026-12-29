@@ -150,10 +150,7 @@ mod tests {
         let peer = &config.wireguard[0].peers.value[0];
         assert_eq!(peer.made.as_deref(), Some(pair.public()));
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-peers-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let server = "BgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCU=";
         let servers = BTreeMap::from([("office".to_owned(), server.to_owned())]);

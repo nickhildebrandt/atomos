@@ -200,7 +200,9 @@ mod tests {
     /// of a name that is taken.
     #[test]
     fn each_call_reaches_the_name_it_is_handed() {
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let directory = std::fs::File::open(scratch.path()).expect("opened");
         let at = At::Directory(directory.as_fd());
         mkdirat(at, c"inner", 0o700).expect("made");
@@ -287,7 +289,9 @@ mod tests {
     /// Verifies: SC-1
     #[test]
     fn a_file_is_opened_beneath_the_directory_through_no_link() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let root = directory.path().join("root");
         std::fs::create_dir_all(root.join("inner")).expect("made");
         std::fs::write(root.join("inner/file"), "read").expect("written");

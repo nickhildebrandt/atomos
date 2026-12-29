@@ -1213,9 +1213,12 @@ fn said_last(said: &str, label: &str) -> String {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::collections::VecDeque;
     use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
 
+    use anyhow::{Error, bail};
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed,
@@ -1231,6 +1234,111 @@ pub(super) mod tests {
         ASKED, Asked, Emulator, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched,
         said_last,
     };
+
+    /// A machine's line as a test scripts it, the one stand-in of
+    /// [`Asked`] for the tests of a round: at each line it is told it says
+    /// the next of its answers, as a machine's daemon answers; it keeps
+    /// every line it was told and all else done to it, in order; and its
+    /// time passes only as it is left or as an answer takes it.
+    pub(crate) struct Scripted {
+        /// Everything it said so far.
+        pub(crate) said: String,
+        /// What it says next, at the next line it is told.
+        answers: VecDeque<&'static str>,
+        /// Each line it was told and all else done to it, in order.
+        pub(crate) told: Vec<String>,
+        /// Each line an ask took as its answer, in order.
+        pub(crate) answered: Vec<String>,
+        /// The patience every ask is to give it, where its test holds one.
+        patience: Option<Duration>,
+        /// How much of its time each answer takes.
+        answering: Duration,
+        /// When its time began.
+        pub(crate) started: Instant,
+        /// How much of its time has passed.
+        pub(crate) passed: Duration,
+    }
+
+    impl Scripted {
+        /// One that has said `said` and answers `answers`, a line told
+        /// each.
+        pub(crate) fn saying(said: &str, answers: &[&'static str]) -> Self {
+            Self {
+                said: said.to_owned(),
+                answers: answers.iter().copied().collect(),
+                told: Vec::new(),
+                answered: Vec::new(),
+                patience: None,
+                answering: Duration::ZERO,
+                started: Instant::now(),
+                passed: Duration::ZERO,
+            }
+        }
+
+        /// The same, held to be asked with `patience` each time, and each
+        /// of its answers taking `answering` of its time.
+        pub(crate) fn asked_within(self, patience: Duration, answering: Duration) -> Self {
+            Self {
+                patience: Some(patience),
+                answering,
+                ..self
+            }
+        }
+    }
+
+    impl Asked for Scripted {
+        fn said(&self) -> Result<String, Error> {
+            Ok(self.said.clone())
+        }
+
+        fn tell(&mut self, line: &str) -> Result<(), Error> {
+            self.told.push(line.to_owned());
+            if let Some(answer) = self.answers.pop_front() {
+                self.said.push_str(answer);
+                if !answer.ends_with('\n') {
+                    self.said.push('\n');
+                }
+            }
+            Ok(())
+        }
+
+        fn until(
+            &mut self,
+            waiting_for: &str,
+            _: Duration,
+            enough: &dyn Fn(&str) -> bool,
+        ) -> Result<String, Error> {
+            if enough(&self.said) {
+                Ok(self.said.clone())
+            } else {
+                bail!("{waiting_for}: not said")
+            }
+        }
+
+        fn told(
+            &mut self,
+            line: &str,
+            patience: Duration,
+            answered: &dyn Fn(&str) -> bool,
+        ) -> Result<String, Error> {
+            if let Some(held) = self.patience {
+                assert_eq!(patience, held, "{line}");
+            }
+            let from = self.said.len();
+            self.tell(line)?;
+            let answer = self
+                .said
+                .get(from..)
+                .unwrap_or_default()
+                .split('\n')
+                .find(|said| !said.is_empty() && answered(said))
+                .map(str::to_owned)
+                .ok_or_else(|| anyhow::anyhow!("nothing answered {line:?}"))?;
+            self.passed += self.answering;
+            self.answered.push(answer.clone());
+            Ok(answer)
+        }
+    }
 
     /// A process to stand for a machine's TPM, its state named in `at`.
     fn stand_in_tpm(at: &Path) -> Emulator {
@@ -1251,7 +1359,7 @@ pub(super) mod tests {
     /// A run's directory under a cache that lies deep, made, with the
     /// directory of the project's other machines below it: its path alone
     /// longer than a socket's address holds.
-    fn deep_run(temporary: &tempfile::TempDir) -> PathBuf {
+    fn deep_run(temporary: &atomos_syscall_process::temporary::TemporaryDirectory) -> PathBuf {
         let run = atomos_testkit::qemu::deeper_than_an_address(temporary.path())
             .join("atomos/test/4194304/broken");
         std::fs::create_dir_all(run.join("beside")).expect("made");
@@ -1603,7 +1711,7 @@ pub(super) mod tests {
 
     #[test]
     fn qemu_is_started_in_the_run_s_directory_told_what_the_machine_is() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = deep_run(&temporary);
         let tpm = Tpm::named(&run, "gw.tpm").expect("a name");
         let described = gateway(&FIRMWARE).described(&run, &run, &run.join("gw.vars.fd"), &tpm);
@@ -1666,7 +1774,7 @@ pub(super) mod tests {
         // found it off -- and its metamorphic pair, the same boot on a
         // store switched off (decision 0102). Oracle: the kernel's own
         // verdict against the store's.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(
@@ -1705,7 +1813,7 @@ pub(super) mod tests {
         // daemon's answers with no verdict said, as a kernel told to be
         // quiet leaves it -- read by each reader, `said` and `until`.
         // Oracle: the refusal, naming what the boot went as far as.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(
@@ -1740,7 +1848,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_hypervisor_whose_socket_has_no_address_is_not_asked_saying_whose() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         // Its QMP socket outside the directory it was started in.
         let running = unaskable(at);
@@ -1759,7 +1867,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = deep_run(&temporary);
         let mut running = running_on_a_stand_in(&run, run.join("serial.log"));
         running.qmp = run.join(format!("{}.qmp.sock", longest_name()));
@@ -1788,7 +1896,7 @@ pub(super) mod tests {
 
         use atomos_test_image::fitting::SETUP_STAGED;
 
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = deep_run(&temporary);
         let serial = run.join("serial.log");
         // Its first start, staged: nothing asked of its hypervisor yet.
@@ -1838,7 +1946,7 @@ pub(super) mod tests {
         .expect("written");
         // Waited for as a machine beside the image is, with one that the
         // test stands in for nothing for, which is not waited for.
-        let other = tempfile::tempdir().expect("a directory of the test's own");
+        let other = atomos_testkit::directory!();
         let unstaged = running_on_a_stand_in(other.path(), other.path().join("serial.log"));
         let mut both =
             super::past_their_staged_starts(vec![running, unstaged]).expect("started again");
@@ -1860,7 +1968,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_whose_slots_clash_is_not_started() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let firmware = super::Firmware::enforcing_unread(b"the store".to_vec());
         let machine = Machine {
             cards: vec![
@@ -1986,10 +2094,7 @@ pub(super) mod tests {
     #[test]
     fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
         use std::io::Read as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-typing-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         // Under a deep cache, its line the longest a machine beside the
         // image has: reached through the run's directory's descriptor, as
         // QEMU, started there, binds it by its name.
@@ -2060,10 +2165,7 @@ pub(super) mod tests {
     #[test]
     fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         use std::io::{BufRead as _, Write as _};
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-denied-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(
@@ -2153,10 +2255,7 @@ pub(super) mod tests {
         // halt an error at once, never a patience waited out.
         // Its kernel's Secure Boot verdict first, as every boot says it.
         const SAID: &str = "[    0.000000] Secure boot enabled\nbooting\nTESTD ok a:one [a:1]\n";
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-watched-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(&serial, SAID).expect("written");
@@ -2215,10 +2314,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_that_halted_is_given_up_at_once_saying_so() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-halted-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(
@@ -2255,10 +2351,7 @@ pub(super) mod tests {
     /// as the flagship's said them. Oracle: the error, and how long it took.
     #[test]
     fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-ended-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(
@@ -2310,10 +2403,7 @@ pub(super) mod tests {
     /// names the bound and nothing of the daemon.
     #[test]
     fn a_reboot_that_never_comes_back_ends_the_wait_at_its_bound() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-unreturned-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(
@@ -2442,7 +2532,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_tpm_whose_state_cannot_be_made_manufactured_or_said_is_not_started() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let tpm = || atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name");
         let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
@@ -2495,7 +2585,7 @@ pub(super) mod tests {
         // address holds, and a machine of the project's beside the image
         // with the longest name a machine has: once refused as "path must
         // be shorter than SUN_LEN" (2026-12-17).
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = deep_run(&temporary);
         let beside = run.join("beside");
         let name = longest_name();
@@ -2588,7 +2678,7 @@ pub(super) mod tests {
         // RSA and the ECC endorsement keys at their TCG handles, each
         // certified at its NV index, the platform as well, written by the
         // platform and locked -- by the run's authority, not the host's.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let tpm = atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name");
         tpm.readied().expect("readied");
@@ -2645,7 +2735,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_program_that_ends_badly_is_said_with_its_words_and_one_that_ends_well_is_not() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let log = temporary.path().join("gw.tpm.log");
         let started = |script: &str| {
             atomos_testkit::run::command("sh")
@@ -2688,7 +2778,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_program_that_does_not_end_is_stopped_once_its_patience_is_spent() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let program = atomos_testkit::run::command("sleep")
             .arg("60")
             .spawn()
@@ -2710,7 +2800,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_stopped_takes_its_tpm_with_it() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let running = running_on_a_stand_in(at, at.join("serial.log"));
         let state = running.tpm.tpm.state();
@@ -2742,10 +2832,7 @@ pub(super) mod tests {
     #[test]
     fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
         use std::io::{BufRead as _, Write as _};
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-told-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         // Under a deep cache, the line of a machine of the longest name:
         // reached through the run's directory's descriptor.
         let run = deep_run(&temporary);
@@ -2824,10 +2911,7 @@ pub(super) mod tests {
         // oracle: what the daemon heard and what its console says.
         use std::io::{BufRead as _, Write as _};
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-asked-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let socket = at.join("gw.asked.sock");
         let serial = at.join("serial.log");

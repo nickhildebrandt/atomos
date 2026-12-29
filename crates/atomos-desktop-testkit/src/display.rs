@@ -54,10 +54,10 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
-use tempfile::TempDir;
 
 /// The compositor, where `weston` installs it.
 pub const WESTON: &str = "/usr/bin/weston";
@@ -166,7 +166,7 @@ pub enum Error {
 pub struct Display {
     compositor: Running,
     bus: Bus,
-    runtime: TempDir,
+    runtime: TemporaryDirectory,
 }
 
 /// A program the harness started, killed and reaped when it is dropped --
@@ -344,10 +344,10 @@ fn started(program: &'static str, command: &mut Command, log: &Path) -> Result<R
 }
 
 /// `runtime` taken away whole, or the error that names what is left.
-fn removed(runtime: TempDir) -> Result<(), Error> {
+fn removed(runtime: TemporaryDirectory) -> Result<(), Error> {
     let directory = runtime.path().to_owned();
     runtime
-        .close()
+        .remove()
         .map_err(|source| Error::Removal { directory, source })
 }
 
@@ -482,17 +482,9 @@ mod tests {
 
     use super::{Error, LOG_TAIL, fonts, listening, orphanless, removed, started, tail};
 
-    /// A directory of the test's own (§5d rule 31).
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("display-")
-            .tempdir()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
     #[test]
     fn a_program_that_is_not_installed_cannot_be_started() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let refused = started(
             "absent",
             &mut atomos_testkit::run::command("/usr/bin/atomos-absent"),
@@ -516,7 +508,7 @@ mod tests {
 
     #[test]
     fn a_program_that_ends_before_it_listens_is_said_with_its_log() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("true.log");
         let mut child = started(
             "sh",
@@ -543,7 +535,7 @@ mod tests {
 
     #[test]
     fn a_program_silent_past_the_deadline_is_said_so() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("sleep.log");
         let mut child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -565,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_log_is_said_by_its_end_from_a_line_s_start() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("weston.log");
         std::fs::write(&log, "short\nlog\n")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -609,7 +601,7 @@ mod tests {
 
     #[test]
     fn a_runtime_directory_is_removed_whole_or_its_removal_said() {
-        let runtime = directory();
+        let runtime = atomos_testkit::directory!();
         let path = runtime.path().to_owned();
         std::fs::create_dir_all(path.join("doc/nested"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -619,7 +611,7 @@ mod tests {
         assert!(!path.exists(), "{} is left", path.display());
         // A directory taken away from under the display is not one it
         // removed: said, with the path, never passed over.
-        let runtime = directory();
+        let runtime = atomos_testkit::directory!();
         let path = runtime.path().to_owned();
         std::fs::remove_dir(&path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused = removed(runtime).expect_err("nothing to remove");
@@ -641,7 +633,7 @@ mod tests {
     fn a_socket_only_bound_is_not_taken_for_one_listened_on() {
         // Its file there, as a server's from bind(2) until its listen(2):
         // a client then is refused, so the program is not yet listening.
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("sleep.log");
         let socket = directory.path().join("socket");
         let _bound = std::os::unix::net::UnixDatagram::bind(&socket)
@@ -655,7 +647,7 @@ mod tests {
 
     #[test]
     fn a_socket_listened_on_is_listened_on() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("sleep.log");
         let socket = directory.path().join("socket");
         let _listening = std::os::unix::net::UnixListener::bind(&socket)
@@ -669,7 +661,7 @@ mod tests {
 
     #[test]
     fn a_dropped_program_is_killed_and_reaped() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("sleep.log");
         let child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

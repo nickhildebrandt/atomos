@@ -106,7 +106,7 @@ mod tests {
 
     /// The list `lines` say, read for [`BASE`].
     fn listed(lines: &str) -> Result<Vec<super::Accepted>, Error> {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let path = root.path().join("bench-accepted.tsv");
         std::fs::write(&path, format!("# the head\n\n{lines}")).expect("written");
         read(&path, BASE)

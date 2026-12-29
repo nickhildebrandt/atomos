@@ -122,16 +122,9 @@ mod tests {
 
     use super::{Error, FILES, Handed, TO, hand};
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-init-policy-")
-            .tempdir()
-            .expect("a directory")
-    }
-
     #[test]
     fn the_stub_s_signature_and_key_are_handed_to_systemd_read_only() {
-        let (from, root) = (directory(), directory());
+        let (from, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         std::fs::write(from.path().join(FILES[0]), b"{\"sha256\":[]}").expect("written");
         std::fs::write(from.path().join(FILES[1]), b"-----BEGIN PUBLIC KEY-----").expect("written");
         assert_eq!(
@@ -156,7 +149,7 @@ mod tests {
     #[test]
     fn an_image_without_a_signed_policy_hands_nothing_on() {
         // An image fitted for a test carries none.
-        let (from, root) = (directory(), directory());
+        let (from, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         assert_eq!(
             hand(from.path(), root.path(), false).expect("nothing to hand"),
             Handed::Nothing
@@ -173,7 +166,7 @@ mod tests {
         // Setup's profile is handed the base's `.pcrpkey` and not the
         // system's `.pcrsig` (decision 0260): the key goes on, and no
         // signature is made up beside it.
-        let (from, root) = (directory(), directory());
+        let (from, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         std::fs::write(from.path().join(FILES[1]), b"-----BEGIN PUBLIC KEY-----").expect("written");
         assert_eq!(
             hand(from.path(), root.path(), true).expect("handed"),
@@ -198,7 +191,7 @@ mod tests {
         // no Setup start, so neither a key handed on as if it were one --
         // which the host key's sealer would seal to and nothing open -- nor
         // a word below a warning.
-        let (from, root) = (directory(), directory());
+        let (from, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         std::fs::write(from.path().join(FILES[1]), b"-----BEGIN PUBLIC KEY-----").expect("written");
         let error = hand(from.path(), root.path(), false).expect_err("unsigned");
         assert!(matches!(error, Error::Unsigned { .. }));
@@ -212,7 +205,7 @@ mod tests {
 
     #[test]
     fn a_signature_without_its_key_is_said_naming_both() {
-        let (from, root) = (directory(), directory());
+        let (from, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         std::fs::write(from.path().join(FILES[0]), b"x").expect("written");
         for setup in [false, true] {
             assert!(matches!(
@@ -228,7 +221,7 @@ mod tests {
 
     #[test]
     fn a_place_that_cannot_be_written_is_said_naming_it() {
-        let (from, root) = (directory(), directory());
+        let (from, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         for file in FILES {
             std::fs::write(from.path().join(file), b"x").expect("written");
         }
@@ -239,7 +232,7 @@ mod tests {
             .to_string();
         assert!(said.contains("run/systemd"), "{said}");
         // And a file where the copy goes that cannot be written over.
-        let (from, root) = (from, directory());
+        let (from, root) = (from, atomos_testkit::directory!());
         let to = root.path().join(TO);
         std::fs::create_dir_all(to.join(FILES[0])).expect("a directory in its place");
         let said = hand(from.path(), root.path(), false)

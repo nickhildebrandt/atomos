@@ -78,8 +78,9 @@ fn inside() {
     let socket = UnixDatagram::bind(journal).expect("journald's socket");
     socket.set_nonblocking(true).expect("non-blocking");
     // The keyring's standard error, the stream JOURNAL_STREAM names.
-    let stream = tempfile::NamedTempFile::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a file");
-    let metadata = stream.as_file().metadata().expect("its metadata");
+    let directory = atomos_testkit::directory!();
+    let stream = std::fs::File::create(directory.path().join("stream")).expect("a file");
+    let metadata = stream.metadata().expect("its metadata");
     // Bounded by `timeout`, which hands the keyring its standard error as
     // it is: the file, by its device and inode.
     let ran = atomos_testkit::run::command("timeout")
@@ -91,7 +92,7 @@ fn inside() {
             format!("{}:{}", metadata.st_dev(), metadata.st_ino()),
         )
         .stdout(std::process::Stdio::null())
-        .stderr(stream.reopen().expect("the stream"))
+        .stderr(stream.try_clone().expect("the stream"))
         .status()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The keyring's own failure, not the bound's (124).
@@ -112,7 +113,7 @@ fn inside() {
         "{datagrams:?}"
     );
     // The plain line, why it stops, on the stream as text.
-    let text = std::fs::read_to_string(stream.path()).expect("the stream");
+    let text = std::fs::read_to_string(directory.path().join("stream")).expect("the stream");
     assert!(
         text.starts_with(&format!(
             "<2>atomos-keyring: the vault at {} cannot be read",

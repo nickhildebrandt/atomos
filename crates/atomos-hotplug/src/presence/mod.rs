@@ -400,7 +400,7 @@ mod tests {
     /// coordinator, 2026-12-23: decision 0310's question 3, (a)).
     #[test]
     fn the_latch_kept_is_the_latch_read_again() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert_eq!(
             Latch::kept(directory.path()).expect("read"),
             Latch::default()
@@ -441,7 +441,7 @@ mod tests {
     /// errors to say: what the latch held is unknown.
     #[test]
     fn a_latch_that_cannot_be_kept_is_an_error() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         std::fs::write(&file, "").expect("a file");
         let mut latch = Latch::default();

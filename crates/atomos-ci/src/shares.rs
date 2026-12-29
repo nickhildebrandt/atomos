@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn every_record_is_read_off_whole_an_empty_one_too_and_each_share_removed() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let debugfs = fake_debugfs(directory.path());
         let shares = directory.path().join("shares");
         let run = directory.path().join("run");
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn a_record_not_read_off_whole_or_a_share_that_cannot_be_listed_fails_and_stays() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let debugfs = fake_debugfs(directory.path());
         let shares = directory.path().join("shares");
         let run = directory.path().join("run");

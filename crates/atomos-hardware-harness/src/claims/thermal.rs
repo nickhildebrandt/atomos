@@ -787,7 +787,7 @@ mod tests {
 
     #[test]
     fn a_zone_well_below_its_trip_and_no_throttle_hold() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         let (record, load) = asked(&machine);
         assert_eq!((load.begun, load.ended), (1, 1));
@@ -824,7 +824,7 @@ mod tests {
 
     #[test]
     fn the_temperatures_and_the_fans_the_load_started_from_are_recorded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         std::fs::create_dir_all(machine.path("/sys/class/hwmon/hwmon4")).expect("laid out");
         std::fs::create_dir_all(machine.path("/sys/class/hwmon/hwmon5")).expect("laid out");
@@ -858,7 +858,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_fan_or_a_package_sensor_says_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         for device in ["cooling_device12", "thermal_zone17"] {
             std::fs::remove_dir_all(machine.path(&format!("{ZONES}/{device}"))).expect("removed");
@@ -874,7 +874,7 @@ mod tests {
             "the kernel shows no fan at the load's end"
         );
         // A fan whose state does not read is said as one.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         std::fs::remove_file(machine.path(&format!("{ZONES}/cooling_device12/max_state")))
             .expect("removed");
@@ -887,7 +887,7 @@ mod tests {
 
     #[test]
     fn a_core_s_throttling_is_counted_once_though_each_of_its_processors_shows_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         // The test laptop's round 3: one P-core's 167 events, shown under
         // both of its threads, and the package's 31.
@@ -942,7 +942,7 @@ mod tests {
     /// count before and after the load. Oracle: `therm_throt.c`'s `%lu\n`.
     #[test]
     fn a_count_that_does_not_read_is_said_once_and_its_processor_left_out() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         let file = format!("{PROCESSORS}/cpu2/thermal_throttle/core_throttle_count");
         machine.write(&file, "many\n").expect("written");
@@ -972,7 +972,7 @@ mod tests {
 
     #[test]
     fn a_processor_whose_topology_does_not_read_is_a_core_and_a_package_by_itself() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         std::fs::remove_dir_all(machine.path(&format!("{PROCESSORS}/cpu2/topology")))
             .expect("removed");
@@ -1014,7 +1014,7 @@ mod tests {
 
     #[test]
     fn a_zone_near_its_trip_or_a_throttle_fails_the_claim() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "83000\n");
         let mut load = Throttled {
             machine: machine.clone(),
@@ -1051,7 +1051,7 @@ mod tests {
 
     #[test]
     fn a_load_asked_past_the_cap_ends_at_the_cap() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "10000000\n");
         let mut load = Counted::default();
         let mut pace = Heating::on(&machine);
@@ -1073,7 +1073,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_zones_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let (record, load) = asked(&machine);
         assert_eq!(record.verdict, Verdict::Unmet);
@@ -1083,7 +1083,7 @@ mod tests {
 
     #[test]
     fn zones_none_of_which_reads_leave_the_claim_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         for zone in ["thermal_zone1", "thermal_zone17", "thermal_zone2"] {
             std::fs::remove_file(machine.path(&format!("{ZONES}/{zone}/temp"))).expect("removed");
@@ -1105,7 +1105,7 @@ mod tests {
 
     #[test]
     fn a_zone_with_no_trip_alone_holds_with_no_margin_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "110050\n");
         for trip in ["trip_point_0", "trip_point_1", "trip_point_2"] {
             std::fs::remove_file(machine.path(&format!("{ZONES}/thermal_zone1/{trip}_type")))
@@ -1119,7 +1119,7 @@ mod tests {
 
     #[test]
     fn the_claim_on_a_machine_without_zones_is_unmet_at_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = super::run(&Machine::under(directory.path()), &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);
     }

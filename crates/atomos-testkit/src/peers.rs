@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn the_files_say_the_process_in_each_group_and_the_person_s_state() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let at = written(
             directory.path(),
             (1000, 42),
@@ -293,7 +293,7 @@ mod tests {
             "STATE=active\n"
         );
         // No state: logind's directory, and no record in it.
-        let other = tempfile::tempdir().expect("a directory");
+        let other = crate::directory!();
         let at = written(other.path(), (1000, 42), &[], None);
         assert!(at.users.is_dir());
         assert!(!at.users.join("1000").exists());
@@ -305,7 +305,7 @@ mod tests {
     // rewrite; oracle: the file the kernel's format names.
     #[test]
     fn a_process_is_placed_in_its_group_as_the_kernel_writes_it_and_moved() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         placed(directory.path(), 42, "/system.slice/a.service");
         let file = directory.path().join("42/cgroup");
         assert_eq!(
@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn the_user_is_the_one_this_process_runs_as() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let file = directory.path().join("mine");
         std::fs::write(&file, "").expect("a file");
         let owner =
@@ -348,12 +348,12 @@ mod tests {
     fn a_connection_a_run_made_is_handed_over_and_the_run_has_ended() {
         use std::io::{Read as _, Write as _};
         use std::os::linux::net::SocketAddrExt as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("listening");
         let named = format!("atomos-testkit-handed-{}", std::process::id());
         for name in [Some(named.as_str()), None] {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = crate::directory!();
             let (mut connection, run) = handed_over(
                 (
                     "peers::tests::a_child_hands_a_connection_over_where_its_variable_says",
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn a_run_that_connected_has_ended_and_its_connection_waits() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("listening");
         assert!(connected_and_ended(

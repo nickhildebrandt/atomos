@@ -804,7 +804,7 @@ mod tests {
     /// other beyond its time -- and each reading one request.
     #[test]
     fn each_provider_is_read_and_what_changes_is_said_once() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut sampler = sampler(root.path(), 1 << 20);
         let mut out = Vec::new();
         // Nobody there yet: the node's sample alone, each said once.
@@ -902,7 +902,7 @@ mod tests {
     /// once; a reading it calls malformed is dropped, said.
     #[test]
     fn readings_wait_while_the_receiver_is_away_and_arrive_in_order() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut sampler = sampler(root.path(), 1 << 20);
         let brake = provider(root.path(), BRAKE, Answer::Value(1));
         let mut out = Vec::new();
@@ -980,7 +980,7 @@ mod tests {
     /// oldest readings dropped, said once, and counted when it is back.
     #[test]
     fn what_the_bound_drops_is_said_once_and_counted() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let _brake = provider(root.path(), BRAKE, Answer::Value(1));
         let size = {
             let mut probe = sampler(root.path(), 1 << 20);
@@ -1014,7 +1014,7 @@ mod tests {
     /// alive before it goes on.
     #[test]
     fn a_reading_kept_that_cannot_be_read_holds_up_none_and_draining_stops_in_time() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut sampler = sampler(root.path(), 1 << 20);
         for request in [&b"first"[..], b"second", b"third"] {
             assert_eq!(sampler.buffer.kept(request).expect("kept"), 0);
@@ -1045,7 +1045,7 @@ mod tests {
     /// interval, on a battery that discharges twice it, each change said.
     #[test]
     fn the_interval_doubles_on_the_battery() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut sampler = sampler(root.path(), 1 << 20);
         let mut out = Vec::new();
         let minute = Duration::from_secs(60);
@@ -1079,7 +1079,7 @@ mod tests {
     /// wait while the receiver is away.
     #[test]
     fn the_loop_reads_at_its_interval_and_tells_systemd() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let _brake = provider(root.path(), BRAKE, Answer::Value(1));
         let mut sampler = sampler(root.path(), 1 << 20);
         sampler.receiver.outcomes = VecDeque::from([Outcome::Later {
@@ -1108,7 +1108,7 @@ mod tests {
     /// resource is shipped without it.
     #[test]
     fn a_family_no_metric_carries_is_said_once_and_not_shipped() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut sampler = sampler(root.path(), 1 << 20);
         sampler.sources = vec![BRAKE.to_owned()];
         let _brake = provider(root.path(), BRAKE, Answer::Described("object"));
@@ -1144,7 +1144,7 @@ mod tests {
     /// does not answer, and reads the others.
     #[test]
     fn a_provider_whose_queue_is_full_holds_up_no_reading() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut sampler = sampler(root.path(), 1 << 20);
         let _feeds = provider(root.path(), FEEDS, Answer::Value(2));
         let socket = root.path().join("run/systemd/report").join(BRAKE);
@@ -1175,7 +1175,7 @@ mod tests {
     /// waits the backoff's wait rather than send a reading twice at once.
     #[test]
     fn a_buffer_whose_files_fail_is_said_and_waited_on() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut sampler = sampler(root.path(), 1 << 20);
         let state = root.path().join("state");
         assert_eq!(sampler.buffer.kept(b"first").expect("kept"), 0);
@@ -1214,7 +1214,7 @@ mod tests {
     /// doubled; every reading kept, none sent twice at once.
     #[test]
     fn the_loop_keeps_every_reading_while_the_receiver_stays_away() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let _brake = provider(root.path(), BRAKE, Answer::Value(1));
         let mut sampler = sampler(root.path(), 1 << 20);
         sampler.receiver.outcomes = VecDeque::from(vec![

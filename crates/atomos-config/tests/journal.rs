@@ -352,10 +352,7 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
         panic!("{:?}", kept.check);
     };
     let holds = |kept_on_the_pool: bool| {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-boot-kept-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         // journald's sync, and the daemon's wait for the line in the
         // journal on the pool: there where it is kept there.
@@ -407,10 +404,7 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
 /// id that wrote it, and read by whoever may read it -- root, and a member
 /// of `adm`, everything; a person, with the split, their own lines.
 fn read_by_whom_holds(script: &str, split: bool, leaks: bool) -> bool {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-read-by-whom-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let seen = "seen() { while IFS='\t' read -r who line; do if [ -z \"$WHO\" ] || [ -n \"$ADM\" ] \
                 || [ -n \"$LEAKS\" ] || { [ -n \"$SPLIT\" ] && [ \"$who\" = \"$WHO\" ]; }; then \

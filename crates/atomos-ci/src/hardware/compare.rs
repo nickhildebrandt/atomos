@@ -979,7 +979,7 @@ mod tests {
 
     #[test]
     fn a_trend_is_read_row_by_row_and_a_bad_line_is_named_by_its_number() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("trend.jsonl");
         let good = row("idle-lit", Verdict::Recorded, &[("package-power", 700)]).line();
         std::fs::write(&path, format!("{good}\n{good}")).expect("written");
@@ -994,7 +994,7 @@ mod tests {
 
     #[test]
     fn a_comparison_ends_one_where_a_figure_is_worse() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let write = |name: &str, values: &[i64]| {
             let path = directory.path().join(name);
             let text: String = series("idle-lit", "package-power", values)

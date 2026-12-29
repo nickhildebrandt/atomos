@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn the_root_dispersion_recorded_holds_the_offset_still_to_be_slewed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Vec::new();
         let (status, _, _) = steering(directory.path(), (&behind, EPOCH), || {
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn a_status_record_that_cannot_be_written_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.status = directory.path().join("missing").join("status");
         let mut journal = Vec::new();
@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn the_waiters_marker_is_there_while_the_clock_is_synchronised_and_made_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // A server to ask: the clock can be set, and no other marker made.
         let synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
         let marker = directory.path().join(atomos_time_record::waiting::MARKER);
@@ -327,7 +327,7 @@ mod tests {
     fn a_machine_nothing_can_set_marks_it_until_the_process_stops() {
         // No server and no hypervisor's clock: nothing can set it, from
         // the first round on; both markers taken away as it stops.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let synchroniser = synchroniser(&[], false, directory.path());
         let unsettable = directory
             .path()
@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn a_marker_that_cannot_be_made_or_taken_away_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.status = directory.path().join("missing").join("status");
         let mut journal = Vec::new();

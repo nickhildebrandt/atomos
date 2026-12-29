@@ -54,14 +54,6 @@ fn socket_in(directory: &std::fs::File, name: &str) -> std::path::PathBuf {
     ))
 }
 
-/// A directory of the test's own.
-fn directory(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-keyring-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// The table the tests ask by.
 fn table() -> Table {
     let mut table = Table::default();
@@ -139,7 +131,7 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
 
 #[test]
 fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
-    let temporary = directory("first-boot");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let file = at.join(device_vault::FILE);
     let marks = at.join("marks");
@@ -203,7 +195,7 @@ fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
 /// made only where there is no file, never over one that does not read.
 #[test]
 fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
-    let temporary = directory("another-first-line");
+    let temporary = atomos_testkit::directory!();
     let file = temporary.path().join(device_vault::FILE);
     let vault = a_vault();
     // The file a device vault would be, once with the line a machine's vault
@@ -256,7 +248,7 @@ fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
 
 #[test]
 fn what_is_not_kept_is_not_held_and_says_where() {
-    let temporary = directory("not-kept");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let file = at.join(device_vault::FILE);
     let vault = a_vault();
@@ -329,7 +321,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
 fn what_cannot_be_kept_is_refused_and_says_why() {
     use std::io::{Read as _, Write as _};
 
-    let temporary = directory("keep-refused");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let open = std::fs::File::open(at).expect("the directory opened");
     let pool = at.join("pool");
@@ -413,7 +405,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
 
 #[test]
 fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
-    let temporary = directory("both-halves");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let file = at.join(device_vault::FILE);
     let vault = a_vault();
@@ -439,7 +431,7 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
 
 #[test]
 fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
-    let temporary = directory("give");
+    let temporary = atomos_testkit::directory!();
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
     let vault = Arc::new(a_vault());
@@ -621,13 +613,9 @@ fn released(pipe: &Path, group: &str) {
     std::fs::write(pipe, format!("0::{group}\n")).expect("a file again");
 }
 
-/// A shallow directory of the test's own (§5d rule 31): a run reaches its
-/// sockets by name, which a deep directory could make longer than an
-/// address holds (`sun_path`, 108 bytes).
-fn short() -> tempfile::TempDir {
-    atomos_testkit::shallow::directory("keyring")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
+// Each test's directory is a shallow one (§5d rule 31): a run reaches its
+// sockets by name, which a deep directory could make longer than an
+// address holds (`sun_path`, 108 bytes).
 
 // Requirement: a unit's credential goes to that unit's process alone,
 // named by the kernel, never by a number another process may hold by then
@@ -639,7 +627,8 @@ fn short() -> tempfile::TempDir {
 // asking itself, after it -- is given the credential.
 #[test]
 fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_the_unit_s() {
-    let at = short();
+    let at = atomos_testkit::shallow::directory("keyring")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let socket = at.path().join("give");
     let listener = UnixListener::bind(&socket).expect("bound");
     let name = format!("{}/unit/ssh.service/token", random_part());
@@ -688,7 +677,8 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
 #[test]
 fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_the_keeper_s() {
     use std::io::Read as _;
-    let at = short();
+    let at = atomos_testkit::shallow::directory("keyring")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let socket = at.path().join("keep");
     let listener = UnixListener::bind(&socket).expect("bound");
     let (mut connection, run) =
@@ -745,7 +735,7 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
     // vault each time it is asked -- the same each time, and the vault's own
     // for that pool -- and stored nowhere; another pool's, or another unit's
     // asking, gets nothing in its place.
-    let temporary = directory("pool");
+    let temporary = atomos_testkit::directory!();
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
     let vault = Arc::new(a_vault());
@@ -790,7 +780,7 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
 
 #[test]
 fn a_unit_the_table_names_hands_over_what_is_kept_once() {
-    let temporary = directory("keep");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let open = std::fs::File::open(at).expect("the directory opened");
     let socket = socket_in(&open, "keep");
@@ -899,7 +889,7 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     )
     .expect("issued");
 
-    let temporary = directory("issued");
+    let temporary = atomos_testkit::directory!();
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
     let listener = UnixListener::bind(&socket).expect("bound");
@@ -966,7 +956,7 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     )
     .expect("issued");
 
-    let temporary = directory("server");
+    let temporary = atomos_testkit::directory!();
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
     let listener = UnixListener::bind(&socket).expect("bound");
@@ -1048,7 +1038,7 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     assert!(vault.get(ENTRY).is_err());
     assert!(issued.validity().is_some());
 
-    let temporary = directory("peer");
+    let temporary = atomos_testkit::directory!();
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
     let listener = UnixListener::bind(&socket).expect("bound");
@@ -1286,7 +1276,7 @@ fn asking_as(processes: &Path, unit: Option<&str>) {
 
 #[test]
 fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
-    let temporary = directory("early");
+    let temporary = atomos_testkit::directory!();
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
     let key = EarlyKey::create().expect("a key");
@@ -1393,7 +1383,8 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
 // control), which a share given away could not be.
 #[test]
 fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_the_unit_s() {
-    let at = short();
+    let at = atomos_testkit::shallow::directory("keyring")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let socket = at.path().join("give");
     let listener = UnixListener::bind(&socket).expect("bound");
     let name = format!("{}/unit/{}/{}", random_part(), early::KEY_UNIT, early::KEY);
@@ -1436,7 +1427,7 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
 fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     // Bound and never listening: accept(2) refuses at once, and the early
     // unit says so rather than waiting out its patience.
-    let temporary = directory("early-refused");
+    let temporary = atomos_testkit::directory!();
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let end = atomos_syscall::net::socket(
         atomos_syscall::net::AddressFamily::UNIX,
@@ -1510,7 +1501,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
         .given("atomos-time-serve.service", "nts.pem")
         .expect("given")
         .to_owned();
-    let temporary = directory("kept-peer");
+    let temporary = atomos_testkit::directory!();
     let file = temporary.path().join(device_vault::FILE);
     let open = |vault: &Vault| {
         Kept::open(
@@ -1708,7 +1699,7 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
         .given("atomos-kea@lan.service", "failover.pem")
         .expect("given")
         .to_owned();
-    let temporary = directory("unkept-peer");
+    let temporary = atomos_testkit::directory!();
     let pool = temporary.path().join("pool");
     std::fs::create_dir(&pool).expect("a directory");
     let mut kept = Kept::open(

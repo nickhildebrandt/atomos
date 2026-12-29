@@ -957,8 +957,14 @@ mod tests {
     /// the names it was handed, in `asked` -- and say `status`, and the
     /// host as the marks make it: Git installed once the root's script was
     /// asked for it, and nothing else.
-    fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn checkout(
+        list: &str,
+        status: u8,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        impl Fn() -> Host,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path().to_owned();
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::create_dir_all(root.join("bin")).expect("made");
@@ -1169,7 +1175,7 @@ mod tests {
     /// its reader reads them).
     #[test]
     fn the_list_s_header_declares_the_columns_a_row_is_read_by() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("tools.tsv");
         let row = "package\tgit\t-\tall\tthe tree\n";
         std::fs::write(
@@ -1196,7 +1202,7 @@ mod tests {
 
     #[test]
     fn an_installer_that_will_not_start_is_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(
@@ -1497,7 +1503,7 @@ mod tests {
                 Stage::Mutation
             ]
         );
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // A file of its name that is no program: found, and not started.
         std::fs::write(directory.path().join("vale"), "not a program").expect("written");
         let host = Host {
@@ -1556,7 +1562,7 @@ mod tests {
     /// as it says its version only so.
     #[test]
     fn a_cargo_package_whose_program_is_named_otherwise_is_looked_for_as_that_program() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         atomos_testkit::executable::write(
             directory.path().join("bindgen"),
             "#!/bin/sh\n[ \"$#:$1\" = '1:--version' ] && echo 'bindgen 0.73.2'\n",
@@ -1589,7 +1595,7 @@ mod tests {
 
     #[test]
     fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // A cargo tool says its version only when asked as cargo asks it.
         atomos_testkit::executable::write(
             directory.path().join("cargo-deny"),

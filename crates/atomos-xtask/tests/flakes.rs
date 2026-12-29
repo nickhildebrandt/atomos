@@ -282,7 +282,7 @@ const HOUR: Duration = Duration::from_hours(1);
 /// and taken off.
 #[test]
 fn each_fixture_is_named_as_it_fails_and_nothing_else() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let directory = root.path().join("fixtures");
     std::fs::create_dir(&directory).expect("made");
     let units = laid_out(&directory, FIXTURES);
@@ -360,7 +360,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
 /// a program slower on one thread than its first pass on many is not.
 #[test]
 fn a_program_is_ended_by_the_bound_its_row_taught() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let directory = root.path().join("fixtures");
     std::fs::create_dir(&directory).expect("made");
     let units = laid_out(&directory, BOUNDED);
@@ -406,7 +406,7 @@ fn a_program_is_ended_by_the_bound_its_row_taught() {
 /// second ended by that bound, named with its test where it began one.
 #[test]
 fn a_program_not_entered_or_never_measured_is_said_so() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let directory = root.path().join("fixtures");
     std::fs::create_dir(&directory).expect("made");
     let missing = Unit {
@@ -472,7 +472,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
 /// every row, before one least run under the round's row alone.
 #[test]
 fn no_program_starts_once_the_budget_is_spent() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let directory = root.path().join("fixtures");
     std::fs::create_dir(&directory).expect("made");
     let units: Vec<Unit> = (0..3)
@@ -563,7 +563,7 @@ fn one(directory: &Path, name: &str, more: &str, status: u8) -> Unit {
 /// read.
 #[test]
 fn a_log_that_cannot_be_kept_ends_the_rounds_naming_it() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let directory = root.path().join("fixtures");
     std::fs::create_dir(&directory).expect("made");
     let run = |unit: Unit, out: PathBuf| {
@@ -629,7 +629,7 @@ const PROBE: &str = "#!/bin/bash\n\
 /// unreachable.
 #[test]
 fn a_program_starts_with_every_condition_of_its_round() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let probe = root.path().join("probe");
     atomos_testkit::executable::write(&probe, PROBE, 0o755);
     let said = Run::new(PROGRAM)
@@ -716,7 +716,7 @@ const INHERITED: &str = "#!/bin/bash\n\
 /// conditions.
 #[test]
 fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let probe = root.path().join("probe");
     atomos_testkit::executable::write(&probe, INHERITED, 0o755);
     let path = root.path().join("log");
@@ -743,7 +743,7 @@ fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
 /// why said.
 #[test]
 fn a_condition_that_cannot_be_set_starts_nothing_and_says_why() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory::system();
     let started = root.path().join("started");
     let said = Run::new(PROGRAM)
         .args(["flakes", "enter", "--group"])
@@ -790,8 +790,8 @@ fn ran_git(root: &Path, arguments: &[&str]) {
 /// neither `main` nor `develop`, detached at its last -- the crates'
 /// manifests, then a change of `crates/atomos-alpha`, then one of
 /// `crates/atomos-beta` and `ci/`.
-fn detached_checkout() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn detached_checkout() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory::system();
     let root = directory.path();
     for krate in ["atomos-alpha", "atomos-beta"] {
         std::fs::create_dir_all(root.join("crates").join(krate).join("src")).expect("made");
@@ -868,8 +868,8 @@ const CARGO: &str = env!("CARGO");
 /// test holds that the zone is UTC, and `atomos-beta`, untouched; the
 /// machine-bound list, empty; its lock written by the real cargo, every
 /// file committed, then `atomos-alpha` changed in the tree.
-fn planted_workspace() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn planted_workspace() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory::system();
     let root = directory.path();
     let manifest = |name: &str| {
         format!(

@@ -33,7 +33,7 @@ use atomos_testkit::bus::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 use gstreamer::prelude::*;
 
-use super::{TONE, fresh_settings, places, registered, said, scratch, until};
+use super::{TONE, fresh_settings, places, registered, said, until};
 
 /// The source's name.
 const MICROPHONE: &str = "atomos_test_microphone";
@@ -100,7 +100,7 @@ pub(crate) fn sound_server_tests() -> Vec<Test> {
 /// connection.
 struct SoundServer {
     /// Its runtime directory: its socket and its configuration.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// `systemd-socket-activate`, and the daemon it becomes.
     child: Child,
     /// What both say on their standard error, line by line, as they say
@@ -230,7 +230,7 @@ fn socket_started() {
     let told = Told::server(&server.socket());
     let provider = &told.0;
     assert!(!provider.is_started(), "no other test holds it");
-    let root = scratch("sound-server-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let devices = Devices {
         provider: SESSION.provider,
         ..TONE

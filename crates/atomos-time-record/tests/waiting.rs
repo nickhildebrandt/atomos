@@ -129,7 +129,7 @@ fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised(
     assert!(started.elapsed() < Timeout::Answer.duration());
     assert_eq!(unsettable.asked, 0);
     // On the machine: the synchroniser's marker beside its record.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let directory = root.path().join("atomos-time");
     std::fs::create_dir(&directory).expect("made");
     std::fs::write(directory.join(UNSETTABLE), "").expect("marked");
@@ -175,7 +175,7 @@ fn a_waiter_on_the_machine_is_released_by_the_service_started_again_and_marking(
     // made, taken away and made again -- the service restarted -- and its
     // marker made as the kernel says the clock is synchronised: the waiter
     // is woken by it, long before its time is up.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let directory = root.path().join("atomos-time");
     let synchronised = std::sync::atomic::AtomicBool::new(false);
     let started = std::time::Instant::now();
@@ -207,7 +207,7 @@ fn a_waiter_on_the_machine_is_released_by_the_service_started_again_and_marking(
 
 #[test]
 fn a_waiter_on_the_machine_runs_out_or_fails_where_nothing_can_be_watched() {
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     assert_eq!(
         wait_on(
             &root.path().join("atomos-time"),

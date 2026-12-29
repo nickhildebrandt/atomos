@@ -270,10 +270,7 @@ fn as_many_fetches_of_the_largest_answer_at_once_as_answered_stay_under_the_unit
 /// The peak of the child started on a publisher of `packed`, in KiB.
 fn peak(packed: Vec<u8>) -> u64 {
     let (_publisher, url, pem) = gathering(packed, CONNECTIONS);
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-forecasts-memory-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     std::fs::write(directory.path().join("url"), url).expect("written");
     std::fs::write(directory.path().join("pem"), pem).expect("written");
     let output = atomos_testkit::run::Run::new(std::env::current_exe().expect("this test"))

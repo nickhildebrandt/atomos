@@ -20,7 +20,7 @@ use atomos_desktop_testkit::{accessibility, conformance, layout, picture, window
 
 use super::{
     Answers, FRONT, TESTED, closed, drained, fixture, fresh_settings, golden, opened, opened_with,
-    part, places, registered, said, scratch, streaming, until,
+    part, places, registered, said, streaming, until,
 };
 
 /// The tests of this module.
@@ -76,7 +76,7 @@ fn unlaunched() {
 /// keeps it in the settings a launch opened (R23.13).
 fn reopened() {
     let application = registered();
-    let root = scratch("reopened-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     assert_eq!(
         window_state::reopened(&application, &settings, || {
@@ -99,7 +99,7 @@ fn reopened() {
 /// window's action, and the application runs on (camerafeatures' M22.181,
 /// a handler the settings' own action left behind, found here).
 fn setting_followed() {
-    let root = scratch("followed-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let open = || {
         opened_with(
@@ -144,7 +144,7 @@ fn setting_followed() {
 /// A window of an application that is not registered has no session bus:
 /// it cannot ask the portal, and says so.
 fn disconnected() {
-    let root = scratch("disconnected-");
+    let root = atomos_testkit::directory!();
     let application = adw::Application::builder()
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
@@ -203,7 +203,7 @@ fn runs() {
 /// Every key of the table is in the shortcuts dialog, as GTK names it.
 fn shortcuts() {
     let application = registered();
-    let root = scratch("shortcuts-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     application.activate_action("shortcuts", None);
     // The dialog's opening is the event waited for: the window under it
@@ -242,7 +242,7 @@ fn shortcuts() {
 /// The window, its camera shown, held to §23 by the test kit.
 fn conforms() {
     let application = registered();
-    let root = scratch("conforms-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     assert_eq!(
         conformance::violations(
@@ -275,7 +275,7 @@ fn labels(model: &gio::MenuModel) -> Vec<Vec<String>> {
 /// The primary menu is the kit's standard group, with the Camera's
 /// preferences.
 fn menu() {
-    let root = scratch("menu-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let button = part::<gtk::MenuButton>(&window, "menu_button");
     let model = button
@@ -296,7 +296,7 @@ fn menu() {
 /// The viewfinder at 360 by 294, which it keeps without a warning: its
 /// picture there.
 fn narrowest() {
-    let root = scratch("narrowest-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     assert_eq!(
         layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
@@ -335,7 +335,7 @@ fn version() {
 
 /// The program without its schema says so and fails, before any window.
 fn without_settings() {
-    let empty = scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let output = program(&[], Some(empty.path()));
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");

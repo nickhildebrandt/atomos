@@ -1395,7 +1395,7 @@ mod tests {
     /// library.
     #[test]
     fn the_scope_is_selected_as_the_affected_stage_selects_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         std::fs::create_dir_all(root.path().join("crates/atomos-a/src")).expect("made");
         std::fs::write(root.path().join("crates/atomos-a/src/lib.rs"), "").expect("written");
         let all = [
@@ -1447,7 +1447,7 @@ mod tests {
     /// directory is said.
     #[test]
     fn the_workspace_s_crates_are_its_directories_with_a_manifest() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         assert!(matches!(
             workspace(root.path()),
             Err(super::Error::Read { .. })
@@ -1523,7 +1523,7 @@ mod tests {
     /// five, the oldest go first, and nothing but a run's logs.
     #[test]
     fn the_logs_of_the_last_five_runs_are_kept() {
-        let logs = tempfile::tempdir().expect("a directory");
+        let logs = atomos_testkit::directory!();
         let names = [
             "20261220T000000Z",
             "20261221T000000Z",
@@ -1778,7 +1778,7 @@ mod tests {
     /// rows admitted, and says each it passes over.
     #[test]
     fn the_rows_a_run_honours_are_the_admitted_and_each_other_is_said() {
-        let proven = tempfile::tempdir().expect("a directory of the test's own");
+        let proven = atomos_testkit::directory!();
         crate::verdict::program::tests::held_with_proof(proven.path(), true);
         let mut said = Vec::new();
         let entries = honoured(proven.path(), Some("HEAD~1"), &mut |line| {
@@ -1787,7 +1787,7 @@ mod tests {
         assert_eq!(entries.len(), 1, "{said:?}");
         assert_eq!(entries[0].test.test, "closes");
         assert_eq!(said, Vec::<String>::new());
-        let beside = tempfile::tempdir().expect("a directory of the test's own");
+        let beside = atomos_testkit::directory!();
         crate::verdict::program::tests::held_with_proof(beside.path(), false);
         let entries = honoured(beside.path(), Some("HEAD~1"), &mut |line| {
             said.push(line.to_owned());
@@ -2116,7 +2116,7 @@ mod tests {
     /// form or cannot be written is an error that names it.
     #[test]
     fn the_kept_count_is_read_and_written_whole() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let today = Day::written("2026-12-25").expect("a day");
         let path = root.path().join(super::record::FILE);
         let begun = kept_count(&path, today).expect("begun");
@@ -2164,7 +2164,7 @@ mod tests {
     /// refused then.
     #[test]
     fn the_groups_are_laid_only_where_a_row_starves() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let nowhere = Hierarchy {
             mount: root.path().join("none"),
             processes: root.path().join("none"),

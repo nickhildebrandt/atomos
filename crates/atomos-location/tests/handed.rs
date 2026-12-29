@@ -41,7 +41,7 @@ fn only_what_systemd_handed_this_process_is_taken() {
     assert!(handed(Some("7"), Some("one"), 7).is_none());
     // The shell puts the descriptor at 3, not closed at the program's
     // start, as systemd does, and is the process the program then is.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let socket = directory.path().join("socket");
     std::fs::write(&socket, "").expect("a file to hand");
     let out = Run::new("sh")

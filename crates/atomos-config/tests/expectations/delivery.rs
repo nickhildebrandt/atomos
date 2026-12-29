@@ -278,10 +278,7 @@ fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
     let Breaker::Commands { breaks, .. } = &claim.breaker else {
         panic!("broken by commands");
     };
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-config-hash-driver-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let file = |name: &str, text: &str| {
         let path = directory.path().join(name);
         std::fs::write(&path, text).expect("written");

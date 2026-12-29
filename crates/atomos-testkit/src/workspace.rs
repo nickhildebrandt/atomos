@@ -62,7 +62,7 @@ mod tests {
     /// fixture's manifest within a crate. Oracle: the layout written.
     #[test]
     fn every_crate_is_found_at_any_depth_and_only_its_outermost_folder() {
-        let root = tempfile::tempdir().expect("a folder");
+        let root = crate::directory!();
         written(
             root.path(),
             &[
@@ -101,7 +101,7 @@ mod tests {
     /// the folder that could not be listed.
     #[test]
     fn a_folder_that_cannot_be_listed_is_said() {
-        let root = tempfile::tempdir().expect("a folder");
+        let root = crate::directory!();
         let error = crate_directories(&root.path().join("gone")).expect_err("refused");
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }

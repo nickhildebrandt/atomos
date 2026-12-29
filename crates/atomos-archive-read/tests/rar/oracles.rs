@@ -169,7 +169,7 @@ fn held_to_the_tree(archive: &mut Archive<Source>, out: &Path, what: &str) {
 #[ignore = "an oracle: needs bsdtar and 7z, and the mechanism stage runs it"]
 fn bsdtar_lists_and_extracts_every_archive_it_reads_as_the_reader_does() {
     let readable = readable();
-    let place = common::place("rar-bsdtar");
+    let place = atomos_testkit::directory!();
     for &name in BSDTAR_READS {
         assert!(readable.iter().any(|other| other == name), "{name}");
         put_file(&place.path().join(name), &fixture_bytes(name));
@@ -302,7 +302,7 @@ fn seven_zip_lists_every_archive_as_the_reader_does_and_extracts_its_stored_memb
         "test_read_format_rar5_main_block_extra_bytes.rar",
         "test_read_format_rar5_skip_block_extra_bytes.rar",
     ];
-    let place = common::place("rar-7z");
+    let place = atomos_testkit::directory!();
     for name in fixture_names() {
         put_file(&place.path().join(&name), &fixture_bytes(&name));
     }

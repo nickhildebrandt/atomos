@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_name_that_is_no_mount_s_root_or_not_there_is_no_dataset() {
-        let home = tempfile::tempdir().expect("a home");
+        let home = atomos_testkit::directory!();
         fs::create_dir(home.path().join("plain")).expect("a directory");
         let opened = OwnedFd::from(fs::File::open(home.path()).expect("the home"));
         let names = ["plain".to_owned(), "none".to_owned(), "..".to_owned()];

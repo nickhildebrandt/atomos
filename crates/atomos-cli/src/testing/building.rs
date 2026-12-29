@@ -798,7 +798,7 @@ mod tests {
         // directory is in the way). Oracle: the copies at the run's paths,
         // byte for byte, and the variable's one name with the harness's.
         assert_eq!(super::CONSOLES, atomos_testkit::evidence::CONSOLES);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let run = directory.path().join("cache/test/a1b2");
         std::fs::create_dir_all(run.join("beside")).expect("made");
         std::fs::write(run.join("gw01.serial.log"), b"TESTD a\n\xff").expect("written");
@@ -843,7 +843,7 @@ mod tests {
         // failed) and what the caller named (a directory, an empty value,
         // nothing). Oracle: the consoles where named, the run gone only
         // after a pass, and a failure said as it was.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let into = directory.path().join("kept");
         let a_run = |name: &str| {
             let run = directory.path().join("cache/test").join(name);
@@ -904,7 +904,7 @@ mod tests {
     fn a_disk_image_s_sectors_are_where_its_table_is_and_what_has_none_is_said() {
         // Decision 0133: the machine started from a disk image is given its
         // disk in the sectors the image is laid out in.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let uki = directory.path().join("gw.efi");
         std::fs::write(&uki, crate::testing::enrolling::tests::an_image()).expect("written");
         let refused = atomos_error::said(laid_in(&uki).expect_err("a UKI has no table").as_ref());
@@ -919,10 +919,7 @@ mod tests {
 
     #[test]
     fn a_disk_around_a_uki_is_named_for_its_machine_and_starts_it_from_slot_a() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-around-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let mut uki = vec![0x5A; 3 * 4096 + 17];
         uki[..2].copy_from_slice(b"MZ");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
@@ -995,10 +992,7 @@ mod tests {
         // disk's and the ESP's identifiers, the partitions and the whole
         // size. Only the members' GUIDs differ from one write to the next
         // (Q-543).
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-one-layout-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let config = atomos_config::recommended::alone(
             "runner.atomos.yaml",
             "runner",
@@ -1062,10 +1056,7 @@ mod tests {
         // its boot counter with it, started by its own systemd-boot at the
         // fallback path, every partition of its disk its own -- the ESP the
         // firmware names the one its slot is on (decision 0067).
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-over-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let updated = [atomos_image::fat::File {
@@ -1139,10 +1130,7 @@ mod tests {
     #[test]
     fn a_run_s_directory_is_this_user_s_alone_and_a_left_one_is_made_anew() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-workspace-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let image = temporary.path().join("gw.efi");
         let run = workspace(temporary.path(), &image).expect("a run's directory");
         let mode = |at: &std::path::Path| {
@@ -1174,10 +1162,7 @@ mod tests {
 
     #[test]
     fn a_failed_run_is_kept_until_its_test_passes_or_two_weeks_pass() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-kept-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let runs = root.join("test");
         let (gw, ap) = (root.join("gw.efi"), root.join("ap.efi"));
@@ -1228,10 +1213,7 @@ mod tests {
     #[test]
     fn a_run_whose_removal_stops_part_of_the_way_never_looks_new() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-taken-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let runs = root.join("test");
         let gw = root.join("gw.efi");
@@ -1308,10 +1290,7 @@ mod tests {
 
     #[test]
     fn the_prober_s_cache_shares_the_test_s_downloads_by_where_they_really_are() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-prober-cache-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let (root, at) = (
             temporary.path().join("cache"),
             temporary.path().join("prober"),
@@ -1373,10 +1352,7 @@ mod tests {
 
     #[test]
     fn a_lock_where_no_directory_is_is_said_by_its_path() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-prober-lock-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let lock = temporary.path().join("absent/prober.lock");
         let said = format!("{:#}", taken(&lock, || {}).expect_err("no directory"));
         assert!(
@@ -1393,10 +1369,7 @@ mod tests {
         // reads them as it reads any machine's: the db key and its
         // certificate, and the PCR policy key.
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-prober-keys-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let config = temporary.path().join("prober").join("prober.atomos.yaml");
         let keys = super::own_keys(&config).expect("made");
         assert_eq!(keys, temporary.path().join("prober/prober.atomos.keys"));
@@ -1473,10 +1446,7 @@ mod tests {
         // firmware enrolls its own db certificate, as a machine's whose keys
         // are named does, and the run's key beside it, which signs its test
         // image.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-prober-enrolled-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let config = temporary.path().join("prober").join("prober.atomos.yaml");
         let keys = super::own_keys(&config).expect("made");
         // Its system, as its build wrote it beside its UKI.
@@ -1541,10 +1511,7 @@ mod tests {
         // a set, and every later build of the prober failed with advice
         // about `atomos init` and the project's keys, which are not these.
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-prober-half-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let config = temporary.path().join("prober.atomos.yaml");
         let keys = temporary.path().join("prober.atomos.keys");
         let partial = temporary.path().join("prober.atomos.keys.partial");
@@ -1722,7 +1689,7 @@ mod tests {
         // amended 2026-12-22 (a command collects when it ends, whether its
         // builds went through or not) and the prober's own lock list (the
         // owner's rule of 2026-12-09).
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let at = root.join("prober");
         let cache = at.join("cache");
@@ -1826,7 +1793,7 @@ mod tests {
         // reproducible from a lock list): the prober's lock list, beside
         // its configuration, is taken by every build of the same prober,
         // and raised only by another prober (docs/cli.md, `atomos test`).
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let config = temporary.path().join("prober.atomos.yaml");
         let lock = crate::lock::kept_beside(&config);
         let inputs = super::prober_inputs(&lock);
@@ -1875,10 +1842,7 @@ mod tests {
 
     #[test]
     fn a_second_test_waits_for_the_prober_the_first_is_building_and_says_so() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-prober-lock-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let lock = at.join("prober.lock");
         let first = taken(&lock, || panic!("nobody had it")).expect("taken");
@@ -1948,7 +1912,7 @@ mod tests {
 
     #[test]
     fn a_test_image_is_reached_from_its_image_and_used_again_where_it_is_kept() {
-        let directory = tempfile::tempdir().expect("a cache");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("tests")).expect("a cache");
         let image = root.join("gw.efi");
@@ -2076,7 +2040,7 @@ mod tests {
         // No record beside the image, one that keeps every package, one
         // whose tooling's removal took out one of them, one that names no
         // packages, and one that does not read.
-        let directory = tempfile::tempdir().expect("a cache");
+        let directory = atomos_testkit::directory!();
         let image = directory.path().join("gw.efi");
         let record = directory.path().join("gw.manifest.json");
         let unknown = super::keeps_what_testd_links(&image).expect_err("no record");
@@ -2118,7 +2082,7 @@ mod tests {
 
     #[test]
     fn a_test_image_kept_already_is_booted_as_it_is_kept() {
-        let directory = tempfile::tempdir().expect("a cache");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
@@ -2215,7 +2179,7 @@ mod tests {
         // and error guessing (an image that is no UKI); oracle: Q-184 (a
         // test image is kept in the cache, never beside the image) and
         // Q-080 (kept whole -- sealed -- or made again).
-        let directory = tempfile::tempdir().expect("a cache");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
@@ -2274,7 +2238,7 @@ mod tests {
         // place, and without -- on a cache that holds nothing yet. Oracles:
         // the cache's directory of test images, which the test image with
         // files never makes, and the making, which both ask for.
-        let directory = tempfile::tempdir().expect("a cache");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
@@ -2325,7 +2289,7 @@ mod tests {
 
     #[test]
     fn the_prober_s_record_reaches_the_downloads_it_shares_and_nothing_else() {
-        let directory = tempfile::tempdir().expect("a cache");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let record = root.join("prober.manifest.json");
         std::fs::write(&record, b"{}").expect("a record");

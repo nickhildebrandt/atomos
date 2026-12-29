@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn the_load_is_the_host_s_pressure_and_what_ran_beside_the_test_in_its_run() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let pressure = directory.path().join("pressure");
         std::fs::create_dir_all(&pressure).expect("made");
         std::fs::write(pressure.join("cpu"), PRESSED).expect("written");
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_host_without_pressure_and_a_test_outside_a_run_say_so() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let contention = Contention::read(directory.path(), None, None);
         assert_eq!(
             contention.to_string(),

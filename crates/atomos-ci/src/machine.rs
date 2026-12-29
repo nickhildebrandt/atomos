@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn the_tightest_limit_of_the_group_and_those_above_it_holds() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let leaf = root.path().join("user.slice/session.scope");
         std::fs::create_dir_all(&leaf).expect("made");
         std::fs::write(root.path().join("user.slice/memory.max"), "17179869184\n")
@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_machine_is_measured_by_its_kernel_s_files() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = |name: &str| directory.path().join(name);
         let kernel = Kernel {
             meminfo: at("meminfo"),

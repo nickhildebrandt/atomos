@@ -322,11 +322,11 @@ fn unit_file(
     built: &common::Built,
     name: &str,
     program: Option<(&str, &str)>,
-) -> (tempfile::TempDir, std::path::PathBuf) {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-services-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::path::PathBuf,
+) {
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut unit = built.text(&format!("/etc/systemd/system/{name}.service"));
     if let Some((written, own)) = program {
@@ -385,10 +385,7 @@ fn systemd_analyze_scores_every_service_under_its_ceiling() {
         (UNPRIVILEGED, "echo", "usr/bin/socat"),
     ] {
         let built = common::built_case(source);
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-services-root-{name}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let at = root.join(program);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");

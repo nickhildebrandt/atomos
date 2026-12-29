@@ -313,7 +313,7 @@ mod tests {
     /// load that stayed unsynchronised for 72 to 95 s.
     #[test]
     fn a_process_started_again_on_a_set_clock_is_synchronised_at_a_far_server_s_first_answer() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(0));
         let (responder, address) = responder();
         let mut journal = Vec::new();
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_step_the_steerer_refuses_leaves_the_clock_unsynchronised() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Vec::new();
         // An epoch past the model's wall clock: every step lands before it.
@@ -423,7 +423,7 @@ mod tests {
         // marks it synchronised -- and the synchroniser, started afresh,
         // finds the clock three seconds behind the hypervisor's: its step
         // is refused for a clock already set, and from then on it slews.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Vec::new();
         let (status, changes, steerer) =
@@ -477,7 +477,7 @@ mod tests {
     /// and its connection closed unanswered. The status once that request
     /// was asked, what the steerer heard, and the journal.
     fn unanswered(behind: i64, unanswered: fn(&Request) -> bool) -> (Status, Vec<Request>, String) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
         let path = directory.path().join("steer");
         bind(&listener, &SocketAddrUnix::new(&path).expect("an address")).expect("bound");
@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn a_small_offset_is_slewed_and_the_slew_ended_by_the_system_s_timer() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(NANOSECONDS / 20));
         let (_responder, address) = responder();
         let mut journal = Vec::new();
@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn a_request_the_steerer_cannot_take_is_said_and_its_connection_made_again() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut journal = Vec::new();
         // No steerer: said, and asked anew next time.
         let mut alone = synchroniser(&[], false, directory.path());
@@ -744,7 +744,7 @@ mod tests {
             (Ok((false, 1_000)), true),
             (Err(Errno::PERM), true),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
             let mut journal = Vec::new();
             synchroniser.found(marked, &mut journal);
@@ -766,7 +766,7 @@ mod tests {
         // (a refused step of 4.8 ms at 77 s). Technique: state transition
         // (set, the process stopped, the mark cleared, a process started
         // again). Oracle: the steerer, which refuses a step of a clock set.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut first = synchroniser(&[], true, directory.path());
         let mut journal = Vec::new();
         first.clock_set(&mut journal);
@@ -800,7 +800,7 @@ mod tests {
         // The model's clock reads 2027-01-15T08:00:00Z, the time saved an
         // hour on: raised by the hour, as systemd-timesyncd raises it as it
         // starts, and not set by it -- the boot's step still to come.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(0));
         let mut journal = Vec::new();
         let (set, changes, steerer) = steering(directory.path(), (&behind, EPOCH), || {
@@ -838,7 +838,7 @@ mod tests {
     #[test]
     fn a_clock_ahead_of_the_time_saved_or_set_is_not_raised_and_an_unread_time_is_said() {
         // No steerer to ask: a request asked would be said as not asked.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let now = whole(1_800_000_000);
         let mut synchroniser = synchroniser(&[], false, directory.path());
         let mut journal = Vec::new();
@@ -873,7 +873,7 @@ mod tests {
 
     #[test]
     fn the_program_raises_the_clock_to_the_time_saved_before_it_asks_a_server() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         std::fs::write(
             &context.configuration,
@@ -943,7 +943,7 @@ mod tests {
 
     #[test]
     fn the_time_is_saved_only_while_the_quorum_and_the_kernel_say_the_clock_is_synchronised() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let path = directory.path().join("clock");
         let ((before, after, nothing, written), _, _) =
@@ -1004,7 +1004,7 @@ mod tests {
         // is, 1024 s. The word to stop, coming while it waits -- whenever
         // it comes, as the descriptor stays readable -- ends the wait, and
         // the rounds, at once.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&[], false, directory.path());
         assert!(!synchroniser.stopping());
         let (stop, stopping) = std::io::pipe().expect("a pipe");
@@ -1044,7 +1044,7 @@ mod tests {
 
     #[test]
     fn the_time_is_saved_as_the_process_stops_however_soon_after_the_last() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let path = directory.path().join("clock");
         let (((), journal), _, _) = steering(directory.path(), (&behind, EPOCH), || {
@@ -1098,7 +1098,7 @@ mod tests {
 
     #[test]
     fn a_word_to_stop_that_cannot_be_waited_for_ends_the_program() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");

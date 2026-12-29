@@ -85,7 +85,7 @@ mod tests {
         // the ruleset and of the neighbours after its part's word and a
         // tab, escaped as a field is (nft indents by tabs), `failed` and why
         // for a part that could not be read, and `done` last.
-        let netfilter = tempfile::tempdir().expect("a directory of the test's own");
+        let netfilter = atomos_testkit::directory!();
         std::fs::write(netfilter.path().join("nf_conntrack_count"), "212\n").expect("written");
         std::fs::write(netfilter.path().join("nf_conntrack_max"), "167772\n").expect("written");
         let at = netfilter.path().to_string_lossy().into_owned();

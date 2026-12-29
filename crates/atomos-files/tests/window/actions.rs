@@ -21,7 +21,7 @@ use atomos_files_model::location::Location;
 
 use super::application::windows;
 use super::operations::{VIEWER, apps};
-use super::{AtHome, browser_of, drained, registered, said, scratch, until};
+use super::{AtHome, browser_of, drained, registered, said, until};
 
 /// The tests of the actions the search service activates.
 pub(crate) fn action_tests() -> Vec<Test> {
@@ -138,7 +138,7 @@ fn refused() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
     let home = glib::home_dir();
-    let outside = scratch("outside-");
+    let outside = atomos_testkit::directory!();
     let elsewhere = outside.path().join("notes.txt");
     std::fs::write(&elsewhere, "Elsewhere.\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let notes = folder.join("notes.txt");

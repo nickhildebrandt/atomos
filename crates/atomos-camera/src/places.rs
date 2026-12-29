@@ -176,8 +176,7 @@ mod tests {
 
     #[test]
     fn a_capture_s_directory_is_made_and_its_file_new() {
-        let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let path = places
             .reserved(
@@ -197,8 +196,7 @@ mod tests {
 
     #[test]
     fn a_taken_name_is_numbered_and_never_written_over() {
-        let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         let first = places
@@ -218,8 +216,7 @@ mod tests {
 
     #[test]
     fn every_name_taken_is_said() {
-        let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         for attempt in 1..=ATTEMPTS {
@@ -235,8 +232,7 @@ mod tests {
 
     #[test]
     fn a_directory_that_cannot_be_made_is_said() {
-        let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = atomos_testkit::directory!();
         std::fs::write(root.path().join("Pictures"), b"a file")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused =
@@ -249,8 +245,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_made_is_said() {
-        let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = atomos_testkit::directory!();
         let places = Places::new(root.path().join("Pictures"), root.path().join("Videos"));
         // A name longer than a file system takes is refused, not taken.
         let long = "x".repeat(300);
@@ -260,8 +255,7 @@ mod tests {
 
     #[test]
     fn a_released_file_is_removed_only_where_nothing_was_written() {
-        let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = atomos_testkit::directory!();
         let empty = root.path().join("empty.jpeg");
         let written = root.path().join("written.webm");
         std::fs::write(&empty, b"")
@@ -282,8 +276,7 @@ mod tests {
 
     #[test]
     fn a_discarded_picture_is_removed_however_much_was_written() {
-        let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = atomos_testkit::directory!();
         let written = root.path().join("cut.jpeg");
         std::fs::write(&written, b"part of a picture")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

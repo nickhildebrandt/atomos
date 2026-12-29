@@ -18,7 +18,7 @@ use atomos_modulekit::written::Written;
 use atomos_modules::threats::Threats;
 
 use common::files::text;
-use common::oracle::{contained, laid_out, scratch};
+use common::oracle::{contained, laid_out};
 use common::sandboxes::Nothing;
 use common::{build_config, of_a_project, on};
 
@@ -787,7 +787,7 @@ fn kept_zones(at: &std::path::Path) {
 fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
     let config = of_a_project(CLUB, CLUB_ROUTER);
     let image = build_config(&config, &Nothing);
-    let temporary = scratch("atomos-feeds-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&image, &["etc/unbound/"], at);
     stood_in(at);
@@ -927,7 +927,7 @@ fn unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_rea
     // own count of what leaves the uplink, by port.
     let config = of_a_project(CLUB, CLUB_ROUTER);
     let image = build_config(&config, &Nothing);
-    let temporary = scratch("atomos-cut-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     laid_out(&image, &["etc/unbound/"], at);
     std::fs::write(
@@ -1064,7 +1064,7 @@ fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
         ("keyed", of_a_project(CLUB, CLUB_ROUTER)),
     ] {
         let image = build_config(&config, &Nothing);
-        let temporary = scratch(&format!("atomos-feeds-units-{name}-"));
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         laid_out(&image, &["etc/systemd/system/"], root);
         // The program both units run.

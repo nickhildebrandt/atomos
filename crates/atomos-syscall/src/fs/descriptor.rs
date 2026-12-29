@@ -233,8 +233,14 @@ mod tests {
         Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SealFlags, SeekFrom,
     };
 
-    fn temporary() -> (tempfile::TempDir, std::fs::File) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn temporary() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        std::fs::File,
+    ) {
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = std::fs::File::from(
             super::super::openat(
                 CWD,
@@ -297,7 +303,10 @@ mod tests {
         let mut read = [0; 7];
         reading.read_exact(&mut read).expect("read");
         assert_eq!(super::ioctl_fionread(&reading), Ok(0));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let directory = std::fs::File::open(directory.path()).expect("opened");
         assert_eq!(super::ioctl_fionread(&directory), Err(Errno::NOTTY));
     }

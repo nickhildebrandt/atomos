@@ -74,7 +74,7 @@ struct Found {
 /// client is served in the greeter's role from the socket in its runtime
 /// directory.
 struct Compositor {
-    runtime: tempfile::TempDir,
+    runtime: atomos_syscall_process::temporary::TemporaryDirectory,
     asking: Option<Sender<Asked>>,
     found: Arc<Mutex<Found>>,
     timeline: Arc<Mutex<Vec<String>>>,

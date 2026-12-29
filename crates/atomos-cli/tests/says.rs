@@ -23,8 +23,6 @@ use std::process::Output;
 use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
 
-use common::Workspace;
-
 const EXAMPLE: &str = "../../examples/office/gw01.atomos.yaml";
 
 fn ran(arguments: &[&str]) -> Output {
@@ -32,7 +30,7 @@ fn ran(arguments: &[&str]) -> Output {
         .args(arguments)
         .env(
             "ATOMOS_ADMIN_KEY",
-            concat!(env!("CARGO_TARGET_TMPDIR"), "/says-administrator/id_atomos"),
+            atomos_testkit::kept_directory!("says-administrator").join("id_atomos"),
         )
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -92,8 +90,8 @@ fn a_program_named_wrongly_or_twice_is_refused_naming_it_before_anything_is_read
     // Oracle: the refusal's words. A program not where it is said to be is
     // refused naming it by `tests/vault.rs`, on a project whose build
     // reaches the programs.
-    let at = Workspace::new("program-refused");
-    std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
+    let at = atomos_testkit::directory!();
+    std::fs::write(at.path().join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
     for (arguments, said) in [
         (
             &["build", "gw.atomos.yaml", "--program", "atomos-nothing=/x"][..],
@@ -115,11 +113,11 @@ fn a_program_named_wrongly_or_twice_is_refused_naming_it_before_anything_is_read
             "--program names atomos-testd for a build that is not tested",
         ),
     ] {
-        let (ended, words) = unattended(&at, arguments);
+        let (ended, words) = unattended(at.path(), arguments);
         assert_eq!(ended, Some(false), "{arguments:?}: {words}");
         assert!(words.contains(said), "{arguments:?}: {words}");
     }
-    assert!(!at.join("gw.efi").exists(), "nothing was built");
+    assert!(!at.path().join("gw.efi").exists(), "nothing was built");
 }
 
 fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
@@ -236,22 +234,19 @@ fn operands_of(page: &str) -> (Vec<String>, Vec<String>) {
 
 /// The pages `atomos __manual` writes into a directory of its own, by
 /// name, with `environment` added to the test's own.
-fn manual_pages(
-    name: &str,
-    environment: &[(&str, &str)],
-) -> std::collections::BTreeMap<String, Vec<u8>> {
-    let pages = Workspace::new(name);
+fn manual_pages(environment: &[(&str, &str)]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let pages = atomos_testkit::directory!();
     let out = environment
         .iter()
         .fold(
-            common::atomos().args(["__manual".as_ref(), pages.as_os_str()]),
+            common::atomos().args(["__manual".as_ref(), pages.path().as_os_str()]),
             |run, (key, value)| run.env(key, value),
         )
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(out.stdout.is_empty(), "the pages go into their files alone");
-    std::fs::read_dir(&*pages)
+    std::fs::read_dir(pages.path())
         .expect("read")
         .map(|entry| {
             let entry = entry.expect("entry");
@@ -266,10 +261,10 @@ fn manual_pages(
 /// A build no revision was stated for -- a plain `cargo test` -- writes no
 /// manual page, since a page is dated by its commit's day: `atomos __manual`
 /// refuses, and says how to state one (decision 0068).
-fn refused_without_a_day(name: &str) {
+fn refused_without_a_day() {
     assert_eq!(atomos_version::DAY, None, "a build that knows its day");
-    let pages = Workspace::new(name);
-    let out = ran(&["__manual", &pages.display().to_string()]);
+    let pages = atomos_testkit::directory!();
+    let out = ran(&["__manual", &pages.path().display().to_string()]);
     assert!(
         !out.status.success()
             && stderr(&out).contains("does not know the commit it was built from")
@@ -278,7 +273,7 @@ fn refused_without_a_day(name: &str) {
         stderr(&out)
     );
     assert_eq!(
-        std::fs::read_dir(&*pages).expect("read").count(),
+        std::fs::read_dir(pages.path()).expect("read").count(),
         0,
         "no page is written"
     );
@@ -286,10 +281,10 @@ fn refused_without_a_day(name: &str) {
 
 fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() {
     let Some(day) = atomos_version::DAY else {
-        refused_without_a_day("manual");
+        refused_without_a_day();
         return;
     };
-    let written = manual_pages("manual", &[]);
+    let written = manual_pages(&[]);
     let page = |name: &str| String::from_utf8_lossy(&written[name]).into_owned();
     let root = page("atomos.1");
     assert!(
@@ -345,15 +340,15 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
         }
     }
 
-    let closed = Workspace::new("manual-closed");
+    let closed = atomos_testkit::directory!();
     std::fs::set_permissions(
-        &*closed,
+        closed.path(),
         std::os::unix::fs::PermissionsExt::from_mode(0o500),
     )
     .expect("closed");
-    let out = ran(&["__manual", &closed.display().to_string()]);
+    let out = ran(&["__manual", &closed.path().display().to_string()]);
     std::fs::set_permissions(
-        &*closed,
+        closed.path(),
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
     )
     .expect("opened again");
@@ -363,7 +358,7 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
         stderr(&out)
     );
 
-    let nowhere = Workspace::new("manual-nowhere").join("not-there");
+    let nowhere = atomos_testkit::directory!().path().join("not-there");
     let out = ran(&["__manual", &nowhere.display().to_string()]);
     assert!(
         !out.status.success(),
@@ -379,27 +374,21 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
 
 fn the_manual_pages_are_the_same_bytes_whatever_the_clock_the_zone_or_the_language() {
     if atomos_version::DAY.is_none() {
-        refused_without_a_day("manual-unknown");
+        refused_without_a_day();
         return;
     }
     // Two runs in two directories, with what a build machine's environment
     // could differ in: the time a packager states, the zone, the language.
-    let first = manual_pages(
-        "manual-first",
-        &[
-            ("TZ", "UTC"),
-            ("LC_ALL", "C.UTF-8"),
-            ("SOURCE_DATE_EPOCH", "0"),
-        ],
-    );
-    let second = manual_pages(
-        "manual-second",
-        &[
-            ("TZ", "Pacific/Kiritimati"),
-            ("LC_ALL", "de_DE.UTF-8"),
-            ("SOURCE_DATE_EPOCH", "4102444800"),
-        ],
-    );
+    let first = manual_pages(&[
+        ("TZ", "UTC"),
+        ("LC_ALL", "C.UTF-8"),
+        ("SOURCE_DATE_EPOCH", "0"),
+    ]);
+    let second = manual_pages(&[
+        ("TZ", "Pacific/Kiritimati"),
+        ("LC_ALL", "de_DE.UTF-8"),
+        ("SOURCE_DATE_EPOCH", "4102444800"),
+    ]);
     assert!(!first.is_empty());
     assert_eq!(first, second);
 }
@@ -461,8 +450,8 @@ fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_c
     // events, one a step of the route, named as the route names them, the
     // route itself a track and an event; a file that cannot be made stops
     // the command before its first step (roadmap M15.49).
-    let at = Workspace::new("says-timeline");
-    let timeline = at.join("timeline.json");
+    let at = atomos_testkit::directory!();
+    let timeline = at.path().join("timeline.json");
     let out = common::atomos()
         .env(atomos_output::timeline::VARIABLE, &timeline)
         .args(["validate", EXAMPLE])
@@ -511,7 +500,7 @@ fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_c
     let refused = common::atomos()
         .env(
             atomos_output::timeline::VARIABLE,
-            at.join("nowhere/timeline.json"),
+            at.path().join("nowhere/timeline.json"),
         )
         .args(["validate", EXAMPLE])
         .output()
@@ -565,7 +554,7 @@ fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its
     // unconfirmed). Oracle: the refusal's words, the disk the settings
     // name counted, within the time of a start, which no build or wait
     // for udev fits in.
-    let at = Workspace::new("install-unattended");
+    let at = atomos_testkit::directory!();
     for (file, text) in [
         (
             "atomos.project.yaml",
@@ -582,9 +571,9 @@ fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its
             "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
         ),
     ] {
-        std::fs::write(at.join(file), text).expect("written");
+        std::fs::write(at.path().join(file), text).expect("written");
     }
-    atomos_config::recommended::write(&at).expect("its choices written");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
     let ran = common::atomos()
         .args([
             "install",
@@ -592,7 +581,7 @@ fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its
             "--settings",
             "gw.settings.yaml",
         ])
-        .current_dir(&*at)
+        .current_dir(at.path())
         .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -610,9 +599,9 @@ fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its
 fn a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused() {
     // Each says how the breaking run goes, and the two cannot both hold:
     // refused before anything is read or built.
-    let at = Workspace::new("unbroken");
+    let at = atomos_testkit::directory!();
     let (ended, said) = unattended(
-        &at,
+        at.path(),
         &[
             "test",
             "gw.img",
@@ -853,14 +842,18 @@ const UNATTENDED: &[&[&str]] = &[
 ];
 
 fn every_command_runs_to_its_end_without_a_person() {
-    let at = Workspace::new("unattended");
-    std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
+    let at = atomos_testkit::directory!();
+    std::fs::write(at.path().join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
     let mut image = vec![0u8; 1 << 20];
     image[510..512].copy_from_slice(&[0x55, 0xaa]);
     image[512..520].copy_from_slice(b"EFI PART");
-    std::fs::write(at.join("gw.img"), &image).expect("an image");
-    std::fs::write(at.join("machine.yaml"), "hostname: gw01\n").expect("settings");
-    std::fs::write(at.join("gw.cdx.json"), "{\"bomFormat\": \"CycloneDX\"}").expect("a bill");
+    std::fs::write(at.path().join("gw.img"), &image).expect("an image");
+    std::fs::write(at.path().join("machine.yaml"), "hostname: gw01\n").expect("settings");
+    std::fs::write(
+        at.path().join("gw.cdx.json"),
+        "{\"bomFormat\": \"CycloneDX\"}",
+    )
+    .expect("a bill");
 
     let commands = UNATTENDED;
     let covered = by_their_words(commands);
@@ -871,14 +864,14 @@ fn every_command_runs_to_its_end_without_a_person() {
         );
     }
     for arguments in commands {
-        let (ended, said) = unattended(&at, arguments);
+        let (ended, said) = unattended(at.path(), arguments);
         assert!(
             ended.is_some(),
             "{arguments:?} waited for somebody:\n{said}"
         );
     }
     assert!(
-        !at.join("medium.img").exists(),
+        !at.path().join("medium.img").exists(),
         "and nothing was written past a refusal"
     );
 }
@@ -947,10 +940,13 @@ fn as_kept(name: &str, answer: &atomos_json::Value) {
 /// What `atomos doctor --for <role> --json` answers here, with the cache
 /// in `at` and a proxy that refuses on the loopback named for both
 /// schemes, and how it ended.
-fn the_doctor(at: &Workspace, role: &str) -> (atomos_json::Value, Output) {
+fn the_doctor(
+    at: &atomos_syscall_process::temporary::TemporaryDirectory,
+    role: &str,
+) -> (atomos_json::Value, Output) {
     let said = common::atomos()
         .args(["doctor", "--for", role, "--json", "--cache"])
-        .args([at.join("cache")])
+        .args([at.path().join("cache")])
         .env("https_proxy", "http://127.0.0.1:9")
         .env("http_proxy", "http://127.0.0.1:9")
         .env_remove("no_proxy")
@@ -974,7 +970,7 @@ fn the_doctor(at: &Workspace, role: &str) -> (atomos_json::Value, Output) {
 /// whose owner the namespace does not map has no privilege), M3.42's
 /// codes; a change of the golden answer is read as one in review.
 fn the_doctor_answers_a_build_machine_by_the_table_s_ids_through_the_proxy_named() {
-    let at = Workspace::new("doctor");
+    let at = atomos_testkit::directory!();
     let (answer, said) = the_doctor(&at, "build");
     as_kept("build", &answer);
     let rows = answer["result"]["build"]
@@ -1027,7 +1023,7 @@ fn the_doctor_answers_a_build_machine_by_the_table_s_ids_through_the_proxy_named
 /// with this machine's own found normalised. Oracle: the requirements
 /// table's ids; a change of the golden answer is read as one in review.
 fn the_doctor_answers_a_test_machine_by_the_table_s_ids() {
-    let at = Workspace::new("doctor-test");
+    let at = atomos_testkit::directory!();
     let (answer, said) = the_doctor(&at, "test");
     as_kept("test", &answer);
     let ids: Vec<&str> = answer["result"]["test"]
@@ -1170,8 +1166,8 @@ fn tree(at: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
 fn a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing() {
     // Oracle: CLI-060 -- a rehearsal checks everything, changes nothing and
     // says what would be done.
-    let at = Workspace::new("pruned-rehearsed");
-    let missing = at.join("nowhere");
+    let at = atomos_testkit::directory!();
+    let missing = at.path().join("nowhere");
     let out = ran(&[
         "cache",
         "prune",
@@ -1187,7 +1183,7 @@ fn a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing() {
     assert!(!missing.exists(), "no cache made");
 
     // A cache with a lease nobody holds, which a pruning takes away.
-    let cache = at.join("cache");
+    let cache = at.path().join("cache");
     let cache_text = cache.display().to_string();
     assert!(
         ran(&["cache", "show", "--cache", &cache_text])

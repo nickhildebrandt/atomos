@@ -9,10 +9,7 @@
 #[test]
 #[ignore = "an oracle: needs the pinned hostid, and unshare and mount, and the mechanism stage runs it"]
 fn the_c_library_reads_back_the_host_id_atomos_init_writes() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-init-hostid-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     for id in [
         "4f1c2a9be07d4c56a1b2c3d4e5f60718",
         "0123456789abcdef0123456789abcdef",

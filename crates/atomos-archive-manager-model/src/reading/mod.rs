@@ -972,8 +972,7 @@ mod tests {
 
     #[test]
     fn a_positioned_reader_reads_at_its_own_place_whatever_the_file_s_offset() {
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("file");
         std::fs::write(&path, b"0123456789")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

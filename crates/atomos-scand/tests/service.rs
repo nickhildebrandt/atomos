@@ -639,9 +639,7 @@ fn a_reply_sent_where_calls_are_answered_ends_the_connection() {
 #[test]
 fn one_user_s_apps_hold_a_bounded_number_of_connections() {
     let served = service_of(Vec::new());
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let directory = atomos_testkit::directory!();
     let held = std::fs::File::open(directory.path()).expect("the directory");
     let path = std::path::PathBuf::from(format!("/proc/self/fd/{}/s", held.as_raw_fd()));
     let listener = UnixListener::bind(&path).expect("a socket");
@@ -1036,9 +1034,7 @@ fn the_service_says_what_it_is_and_refuses_what_is_no_call() {
 #[test]
 fn the_service_ends_once_nobody_asked_for_its_idle_time() {
     let served = service_of(Vec::new());
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let directory = atomos_testkit::directory!();
     // Bound through the directory's descriptor (§5d rule 31).
     let held = std::fs::File::open(directory.path()).expect("the directory");
     let path = std::path::PathBuf::from(format!("/proc/self/fd/{}/s", held.as_raw_fd()));
@@ -1164,9 +1160,7 @@ fn a_feeder_scans_both_sides_where_it_can_and_says_where_it_cannot() {
 #[test]
 fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full() {
     let served = service_of(Vec::new());
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let directory = atomos_testkit::directory!();
     let held = std::fs::File::open(directory.path()).expect("the directory");
     let path = std::path::PathBuf::from(format!("/proc/self/fd/{}/s", held.as_raw_fd()));
     let listener = UnixListener::bind(&path).expect("a socket");

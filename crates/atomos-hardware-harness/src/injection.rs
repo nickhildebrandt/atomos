@@ -931,8 +931,11 @@ mod tests {
 
     /// A machine whose compositor runs as 2999, and whose device input9
     /// has the node event21.
-    fn machine() -> (tempfile::TempDir, Machine) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn machine() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Machine,
+    ) {
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/proc/2999/fd")).expect("laid out");
         std::os::unix::fs::symlink(COMPOSITOR, machine.path("/proc/2999/exe")).expect("linked");

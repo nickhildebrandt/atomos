@@ -4,7 +4,6 @@
 //! a list of entries, each a name and one source.
 
 use atomos_config::error::Error;
-use indoc::indoc;
 
 use crate::common::projects::{FILE, alone};
 use crate::common::refusals::expect_invalid;
@@ -24,27 +23,27 @@ fn the_variables_are_read_out_of_a_file_whose_values_are_not_yet_put_in() {
     // `${name}` where a list goes, which reads only once the values are in.
     use atomos_config::schema::variables::{Datum, From};
 
-    let source = indoc! {"
-        variables:
-          - name: release
-            value: 2.4.1
-          # a comment between entries is a comment
-
-          - name: revision
-            command: [/usr/bin/git, rev-parse, --short, HEAD]
-            working_directory: ../source
-          - name: slow
-            command: [/usr/bin/make, version]
-            timeout: 10min
-          - name: patient
-            command: [/usr/bin/make, version]
-            timeout: unlimited
-          - name: notes
-            file: NOTES
-
-        description: ${release}
-        packages: ${notes}
-    "};
+    let source = concat!(
+        "variables:\n",
+        "  - name: release\n",
+        "    value: 2.4.1\n",
+        "  # a comment between entries is a comment\n",
+        "\n",
+        "  - name: revision\n",
+        "    command: [/usr/bin/git, rev-parse, --short, HEAD]\n",
+        "    working_directory: ../source\n",
+        "  - name: slow\n",
+        "    command: [/usr/bin/make, version]\n",
+        "    timeout: 10min\n",
+        "  - name: patient\n",
+        "    command: [/usr/bin/make, version]\n",
+        "    timeout: unlimited\n",
+        "  - name: notes\n",
+        "    file: NOTES\n",
+        "\n",
+        "description: ${release}\n",
+        "packages: ${notes}\n",
+    );
     let variables = declared(source).expect("the variables read on their own");
     let named = |name: &str| {
         variables
@@ -111,13 +110,13 @@ fn a_file_with_a_carriage_return_is_refused_before_any_variable_is_filled() {
 
 #[test]
 fn a_mistake_in_a_variable_is_reported_against_its_line_in_the_file() {
-    let source = indoc! {"
-        description: something
-
-        variables:
-          - name: revision
-            command: [git, rev-parse]
-    "};
+    let source = concat!(
+        "description: something\n",
+        "\n",
+        "variables:\n",
+        "  - name: revision\n",
+        "    command: [git, rev-parse]\n",
+    );
     let said = declared(source)
         .expect_err("git is not an absolute path")
         .to_string();
@@ -406,21 +405,21 @@ fn a_value_may_be_anything_yaml_can_hold() {
 
     use atomos_config::schema::variables::{Datum, From};
 
-    let variables = declared(indoc! {"
-        variables:
-          - name: enabled
-            value: true
-          - name: workers
-            value: 8
-          - name: ratio
-            value: 1.5
-          - name: release
-            value: 2.4.1
-          - name: admins
-            value:
-              - { name: ada, shell: /bin/bash }
-              - { name: grace }
-    "})
+    let variables = declared(concat!(
+        "variables:\n",
+        "  - name: enabled\n",
+        "    value: true\n",
+        "  - name: workers\n",
+        "    value: 8\n",
+        "  - name: ratio\n",
+        "    value: 1.5\n",
+        "  - name: release\n",
+        "    value: 2.4.1\n",
+        "  - name: admins\n",
+        "    value:\n",
+        "      - { name: ada, shell: /bin/bash }\n",
+        "      - { name: grace }\n",
+    ))
     .expect("every kind of value reads");
 
     let literal = |name: &str| match variables

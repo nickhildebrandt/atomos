@@ -92,8 +92,12 @@ exit 0
 
 /// A repository with the stages above and the judging below as the
 /// driver's own program, and a run's directory beside it.
-fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn fixture() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+    PathBuf,
+) {
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
@@ -583,7 +587,11 @@ fn affected_judged(
     failing: bool,
     within: Duration,
     interrupted: bool,
-) -> (tempfile::TempDir, PathBuf, Vec<Done>) {
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+    Vec<Done>,
+) {
     let (directory, root, run) = fixture();
     let mut told = vec![("ATOMOS_FIXTURE_VERDICT".to_owned(), verdict.to_owned())];
     if failing {

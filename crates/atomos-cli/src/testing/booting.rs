@@ -1313,7 +1313,7 @@ mod tests {
     #[test]
     fn the_project_s_machines_keep_their_files_apart_from_the_image_and_the_prober() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let beside = super::beside(at).expect("made");
         assert_eq!(beside, at.join("beside"));
@@ -1345,7 +1345,7 @@ mod tests {
         // switch names its ports, and the provider's own networks.
         use std::sync::Arc;
 
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let carried = wired(
             "",
@@ -1524,7 +1524,7 @@ mod tests {
 
     #[test]
     fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = temporary.path();
         let carried = wired("", "", vec![wire("52:54:00:a1:00:00", "wan")]);
         let switched = |port: &str| Network::Datagram {
@@ -1605,7 +1605,7 @@ mod tests {
         // opened by a credential, the claims left out another; a line to its
         // daemon; a disk stood in for a file system it mounts. And the
         // prober on the other end of each wire, handed what it asks by.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = temporary.path();
         let mut carried = wired(
             "",
@@ -1863,7 +1863,7 @@ mod tests {
         // A vault the test opens: without the provider's password, and
         // with it -- the provider standing in front of the wire, in a
         // directory of its own in the run's.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
         let vault =
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
@@ -1912,7 +1912,7 @@ mod tests {
         // TPM, or typed -- with nothing beside it that has its passphrase:
         // refused, naming it, before it is started, and no credential is
         // written for it.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = temporary.path();
         let (uki_of, _) = super::super::tests::an_image_carrying(run, "storage:imported/data\n");
         let path = run.join("image.efi");
@@ -1920,7 +1920,7 @@ mod tests {
         let mut carried = super::super::carried(&path).expect("carried");
         carried.fitted = true;
         carried.vault = Some(atomos_config::schema::vault::Unlock::Tpm);
-        let keys = tempfile::tempdir().expect("a keys directory");
+        let keys = atomos_testkit::directory!();
         crate::testing::enrolling::tests::a_db_key(keys.path());
         let enrolled =
             || super::super::enrolling::enrolled(Some(keys.path()), "keeper").expect("enrolled");

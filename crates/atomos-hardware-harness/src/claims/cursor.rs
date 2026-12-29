@@ -246,8 +246,13 @@ mod tests {
 
     /// A machine whose i915 device says `cursor` of its first cursor
     /// plane, its two minors linking to the device's directory.
-    fn laptop(cursor: &str) -> (tempfile::TempDir, Machine) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn laptop(
+        cursor: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Machine,
+    ) {
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/kernel/debug/dri/0000:00:02.0"))
             .expect("laid out");
@@ -381,7 +386,7 @@ mod tests {
             "no cursor plane shows the pointer: it is drawn into the frames, or hidden"
         );
         assert_eq!(unmet.measures[1].value, 0);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let empty = Machine::under(directory.path());
         assert_eq!(displays(&empty), []);
         let silent = measured(&empty, MOTIONS, &mut Moving::default());

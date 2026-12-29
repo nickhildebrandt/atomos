@@ -47,12 +47,6 @@ fn on_context(body: impl FnOnce(&glib::MainContext)) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
-/// A scratch directory under the target's.
-fn recordings_place() -> tempfile::TempDir {
-    tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 /// Records `peaks` peaks of the tone in `profile`, stops, and returns what
 /// was kept.
 fn recorded(
@@ -94,7 +88,7 @@ fn recorded(
 #[test]
 fn every_profile_records_a_file_of_its_type() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         for (profile, number) in Profile::ALL.into_iter().zip(1..) {
             let kept = recorded(context, &recorder, place.path(), profile, 5);
@@ -139,7 +133,7 @@ fn every_profile_records_a_file_of_its_type() {
 #[test]
 fn a_flac_recording_says_its_length_in_its_head() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         let kept = recorded(context, &recorder, place.path(), Profile::Flac, 5);
         let file = std::fs::read(&kept.path)
@@ -185,7 +179,7 @@ fn setting(element: &gstreamer::Element, name: &str) -> Value {
 fn every_step_of_every_profile_reaches_its_encoder() {
     use gstreamer::prelude::*;
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         for profile in Profile::ALL {
             for quality in Quality::ALL {
@@ -259,7 +253,7 @@ fn every_step_of_every_profile_reaches_its_encoder() {
 #[test]
 fn a_paused_recording_resumes_and_a_cancelled_one_is_kept_to_be_deleted() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         assert!(recorder.allows(Command::Start));
         recorder.pause();
@@ -304,7 +298,7 @@ fn a_paused_recording_resumes_and_a_cancelled_one_is_kept_to_be_deleted() {
 #[test]
 fn a_recording_stopped_before_a_sound_is_not_kept() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         recorder.start(
             TONE,
@@ -326,7 +320,7 @@ fn a_recording_stopped_before_a_sound_is_not_kept() {
 #[test]
 fn every_failure_is_said_and_the_recorder_goes_idle() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let failed = |recorder: &Recorder| {
             let count = std::rc::Rc::new(std::cell::Cell::new(0));
             recorder.connect_local("failed", false, {
@@ -466,7 +460,7 @@ fn listening(context: &glib::MainContext, recorder: &Recorder, place: &Path) {
 #[test]
 fn a_command_the_state_does_not_allow_changes_nothing() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         recorder.resume();
         assert_eq!(recorder.state(), State::Idle, "nothing to resume");
@@ -507,7 +501,7 @@ fn a_command_the_state_does_not_allow_changes_nothing() {
 #[test]
 fn what_the_pipeline_says_is_heard() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         listening(context, &recorder, place.path());
         // A warning is the journal's; the recording goes on.
@@ -555,7 +549,7 @@ fn what_the_pipeline_says_is_heard() {
 #[test]
 fn a_directory_that_takes_no_file_fails_the_start() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         chmod(place.path(), 0o555);
         let recorder = Recorder::new();
         recorder.start(
@@ -605,7 +599,7 @@ fn the_session_s_devices_are_gstreamer_s_own() {
 #[test]
 fn a_recorder_dropped_while_it_records_lets_the_microphone_go() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         listening(context, &recorder, place.path());
         let source = kept();
@@ -642,7 +636,7 @@ fn endless_tone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolEr
 #[test]
 fn a_stream_that_does_not_end_is_kept_at_its_bound() {
     on_context(|context| {
-        let place = recordings_place();
+        let place = atomos_testkit::directory!();
         let recorder = Recorder::new();
         let devices = Devices {
             source: endless_tone,

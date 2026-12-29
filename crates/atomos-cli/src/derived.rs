@@ -803,11 +803,13 @@ mod tests {
 
     /// A project of one router with a domain, in a directory of its own, and
     /// its vault, empty, with an asker holding the key it is encrypted to.
-    fn a_project() -> (tempfile::TempDir, std::path::PathBuf, Asking, PrivateKey) {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-derived-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn a_project() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        std::path::PathBuf,
+        Asking,
+        PrivateKey,
+    ) {
+        let temporary = atomos_testkit::directory!();
         let project = temporary.path().join("atomos.project.yaml");
         std::fs::write(
             &project,
@@ -1455,10 +1457,7 @@ mod tests {
     #[test]
     fn nothing_is_made_for_a_pair_that_cannot_be_built_yet() {
         // Decision 0128: refused before the vault is asked for anything.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-derived-pair-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let project = temporary.path().join("atomos.project.yaml");
         std::fs::write(
             &project,

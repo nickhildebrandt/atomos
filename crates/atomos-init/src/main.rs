@@ -1251,10 +1251,7 @@ mod tests {
     #[test]
     fn a_test_s_parts_are_laid_over_what_is_there() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-lay-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let (layer, root) = (at.join("layer"), at.join("root"));
         let wants = "etc/systemd/system/multi-user.target.wants";
@@ -1307,10 +1304,7 @@ mod tests {
         // what each directory's mode was as each file below it was laid.
         use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-lay-modes-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let (layer, root) = (at.join("layer"), at.join("root"));
         let fixtures = "usr/lib/atomos/fixtures";

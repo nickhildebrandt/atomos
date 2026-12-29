@@ -4,7 +4,6 @@
 //! contradiction is said.
 
 use atomos_config::error::Error;
-use indoc::indoc;
 
 use super::{accepts_on, gateway, providing};
 use crate::common::projects::alone;
@@ -14,18 +13,18 @@ use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 fn ssh_cannot_answer_on_an_undeclared_network() {
     let c = expect_contradiction_on(
         &gateway(70),
-        &providing(indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: [guest]
-          users:
-            - user: nick
-              keys: [generate]
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        "}),
+        &providing(concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "ssh:\n",
+            "  reachable_from: [guest]\n",
+            "  users:\n",
+            "    - user: nick\n",
+            "      keys: [generate]\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )),
     );
     assert_eq!(c.primary.field, "ssh.reachable_from");
     assert!(
@@ -41,18 +40,18 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
 fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
     let c = expect_contradiction_on(
         &gateway(80),
-        &providing(indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: ops
-              keys: [generate]
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        "}),
+        &providing(concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "ssh:\n",
+            "  reachable_from: [private]\n",
+            "  users:\n",
+            "    - user: ops\n",
+            "      keys: [generate]\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )),
     );
     assert_eq!(c.primary.field, "ssh.users.user");
     assert!(
@@ -83,16 +82,16 @@ fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
 #[test]
 fn an_ssh_block_reachable_from_nowhere_is_rejected() {
     // Level one, not level two: it is wrong on its own terms.
-    let source = indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: []
-          users:
-            - user: nick
-              keys: [generate]
-    "};
+    let source = concat!(
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "ssh:\n",
+        "  reachable_from: []\n",
+        "  users:\n",
+        "    - user: nick\n",
+        "      keys: [generate]\n",
+    );
     let error = alone(source).expect_err("rejected");
     assert!(
         matches!(error, Error::Invalid(_)),
@@ -105,29 +104,29 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
 fn a_coherent_file_is_accepted() {
     accepts_on(
         &format!("{}  - name: external\n    internet: none\n", gateway(120)),
-        indoc! {"
-            users:
-              - name: nick
-                service: false
-            networks:
-              - network: private
-                role: provider
-              - network: external
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-              - network: wan
-            ssh:
-              reachable_from: [private]
-              users:
-                - user: nick
-                  keys:
-                    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "  - network: wan\n",
+            "ssh:\n",
+            "  reachable_from: [private]\n",
+            "  users:\n",
+            "    - user: nick\n",
+            "      keys:\n",
+            "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
 }
 
@@ -135,15 +134,15 @@ fn a_coherent_file_is_accepted() {
 fn a_contradiction_renders_every_line_it_involves() {
     let c = expect_contradiction_on(
         "networks:\n  - name: lan\n    vlan: 130\n  - name: wan\n    internet: exposed\n",
-        indoc! {"
-            networks:
-              - network: lan
-                role: provider
-                address: dhcp
-              - network: wan
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: lan\n",
+            "    role: provider\n",
+            "    address: dhcp\n",
+            "  - network: wan\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
     );
     let rendered = c.to_string();
     assert!(rendered.starts_with("gw.atomos.yaml:3:11:"), "{rendered}");
@@ -157,16 +156,16 @@ fn a_contradiction_renders_every_line_it_involves() {
 #[test]
 fn an_empty_file_says_so_rather_than_listing_nothing() {
     // The remedy has to be useful when there is nothing to list.
-    let c = expect_contradiction(indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: nick
-              keys: [generate]
-    "});
+    let c = expect_contradiction(concat!(
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "ssh:\n",
+        "  reachable_from: [private]\n",
+        "  users:\n",
+        "    - user: nick\n",
+        "      keys: [generate]\n",
+    ));
     assert!(
         c.remedy.contains("no networks are declared at all"),
         "{}",
@@ -178,15 +177,15 @@ fn an_empty_file_says_so_rather_than_listing_nothing() {
 fn granting_access_with_no_accounts_at_all_says_so() {
     let c = expect_contradiction_on(
         &gateway(140),
-        &providing(indoc! {"
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: nick
-              keys: [generate]
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        "}),
+        &providing(concat!(
+            "ssh:\n",
+            "  reachable_from: [private]\n",
+            "  users:\n",
+            "    - user: nick\n",
+            "      keys: [generate]\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )),
     );
     assert!(
         c.remedy.contains("no accounts are declared at all"),
@@ -201,19 +200,19 @@ fn the_missing_account_is_reported_once_not_twice() {
     // account, which is what the reader has to fix.
     let c = expect_contradiction_on(
         &gateway(150),
-        &providing(indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: ops
-              keys:
-                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ops@desk
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        "}),
+        &providing(concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "ssh:\n",
+            "  reachable_from: [private]\n",
+            "  users:\n",
+            "    - user: ops\n",
+            "      keys:\n",
+            "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ops@desk\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )),
     );
     assert!(c.problem.contains("no account creates"), "{}", c.problem);
 }
@@ -224,19 +223,19 @@ fn ssh_reachable_from_the_internet_is_an_ordinary_setting() {
     // other; the build warns, with the reason (`reached-from-the-internet`).
     accepts_on(
         &gateway(250),
-        &providing(indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: [wan]
-          users:
-            - user: nick
-              keys:
-                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        "}),
+        &providing(concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "ssh:\n",
+            "  reachable_from: [wan]\n",
+            "  users:\n",
+            "    - user: nick\n",
+            "      keys:\n",
+            "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )),
     );
 }
 
@@ -244,18 +243,18 @@ fn ssh_reachable_from_the_internet_is_an_ordinary_setting() {
 fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
     accepts_on(
         &gateway(260),
-        &providing(indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: nick
-              keys:
-                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        "}),
+        &providing(concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "ssh:\n",
+            "  reachable_from: [private]\n",
+            "  users:\n",
+            "    - user: nick\n",
+            "      keys:\n",
+            "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )),
     );
 }

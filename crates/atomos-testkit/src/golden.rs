@@ -340,7 +340,7 @@ mod tests {
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
     #[test]
     fn a_written_output_is_said_and_a_refused_one_panics_with_the_remedy() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let path = directory.path().join("case.txt");
         let written = held_in(Mode::Bless, &path, b"one\n", |_| None);
         assert_eq!(
@@ -393,7 +393,7 @@ mod tests {
     fn a_comparison_holds_the_same_bytes_and_refuses_others_and_a_missing_golden() {
         // Partitions of what a run that does not bless finds: the same
         // bytes, other bytes, no golden; and it writes nothing.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let path = directory.path().join("case.txt");
         std::fs::write(&path, "a\nb\n").expect("a golden");
         let held = compared(Mode::Compare, &path, b"a\nb\n", |_| None).expect("held");
@@ -434,7 +434,7 @@ mod tests {
     fn blessing_writes_what_differs_or_is_missing_and_leaves_the_same_untouched() {
         // State transitions of a golden under blessing: missing -> written,
         // other -> written, the same -> left, its time too.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let path = directory.path().join("deep/case.txt");
         let held = compared(Mode::Bless, &path, b"one\n", |_| None).expect("written");
         assert_eq!(
@@ -476,7 +476,7 @@ mod tests {
         // without writing unless blessing; differing fails with the test's
         // own words; and blessing writes either, so that the golden is the
         // output byte for byte.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let path = directory.path().join("set.txt");
         std::fs::write(&path, "b\na\n").expect("a golden");
         let alike = |golden: &[u8]| {
@@ -516,7 +516,7 @@ mod tests {
     fn a_golden_that_cannot_be_read_or_written_is_said_with_its_path() {
         // Boundary: a directory where the golden should be is neither read
         // nor written, in either mode.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         for mode in [Mode::Compare, Mode::Bless] {
             let error = compared(mode, directory.path(), b"x", |_| None).expect_err("refused");
             assert!(

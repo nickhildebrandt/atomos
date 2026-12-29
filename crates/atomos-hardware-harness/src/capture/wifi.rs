@@ -590,7 +590,7 @@ mod tests {
     /// `questions` questions as `answer` says, held to `check`.
     fn asked(answer: Answer, questions: usize, check: &Check) -> super::Captured {
         let bus = Bus::start("capture-wifi");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = radio(directory.path());
         let socket = bus
             .address()
@@ -748,7 +748,7 @@ mod tests {
             Some("no supplicant holds its name on the system bus")
         );
         // No system bus at all, and a radio without its interface.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = radio(directory.path());
         let said = captured(&machine, &check);
         assert_eq!(
@@ -770,7 +770,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_radio_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captured = captured(
             &Machine::under(directory.path()),
             &Check::of(&[]).expect("searchable"),
@@ -783,7 +783,7 @@ mod tests {
 
     #[test]
     fn an_interface_whose_device_has_no_driver_is_captured_without_one() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class/net/wlan9/wireless")).expect("laid out");
         std::fs::create_dir_all(machine.path("/sys/class/net/wlan9/device")).expect("laid out");

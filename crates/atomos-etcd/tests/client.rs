@@ -84,7 +84,7 @@ struct Lab {
     own: http::Server<Member>,
     posted: Arc<Mutex<Vec<(String, String)>>>,
     /// Where the files are, kept for as long as the lab is.
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     authority: String,
     certificate: String,
     key: String,
@@ -150,7 +150,7 @@ fn lab() -> Lab {
         },
         Settings::closing("a member of etcd's"),
     );
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let written = |name: &str, content: &[u8]| {
         let path = directory.path().join(name);
         std::fs::write(&path, content).expect("written");

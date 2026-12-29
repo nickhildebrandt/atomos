@@ -1524,10 +1524,7 @@ mod tests {
         text: &str,
         config: &atomos_config::schema::Config,
     ) -> Result<Settings, anyhow::Error> {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-settings-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("desk.settings.yaml");
         std::fs::write(&path, text).expect("written");
         crate::reading::settings_read(&path, Some(super::naming(config)))
@@ -1568,10 +1565,7 @@ mod tests {
 
     #[test]
     fn an_installation_calls_a_class_s_device_by_its_class_until_it_names_itself() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-installed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("settings.yaml");
         for (hostname, called) in [(None, "desk"), (Some("box"), "box")] {
             std::fs::write(&path, wired(hostname)).expect("written");
@@ -1781,7 +1775,7 @@ mod tests {
         // sockets the rule refuses, a stateless image bound nowhere, the
         // configuration's own binding. Oracle: the
         // configuration bound or not, and what is said.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let said = |config: &mut atomos_config::schema::Config,
                     file: Option<&std::path::PathBuf>| {
             super::bound("gw.yaml", config, file).map_or_else(

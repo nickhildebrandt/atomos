@@ -38,8 +38,6 @@ hex = { workspace = true }
 # The join held to its laws, and the readers to what the writers write,
 # over any input (§7).
 proptest = { workspace = true }
-# The oracle's directory (decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

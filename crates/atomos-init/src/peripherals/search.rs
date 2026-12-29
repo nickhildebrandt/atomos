@@ -297,7 +297,7 @@ mod tests {
     /// system's; decision 0310, "the initramfs".
     #[test]
     fn the_search_looks_through_usb_storage_and_keeps_only_the_system_s() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let mut search = a_search(sys.path());
         let said = search.admit();
@@ -349,7 +349,7 @@ mod tests {
     /// kept, as its children hang off its device.
     #[test]
     fn a_hub_the_system_lies_behind_is_kept() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let block = sys.path().join("class/block");
         std::fs::remove_file(block.join("sda3")).expect("removed");
@@ -372,7 +372,7 @@ mod tests {
     /// is.
     #[test]
     fn a_kernel_that_holds_nothing_is_left_as_it_is() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "-1\n");
         let mut search = a_search(sys.path());
         assert_eq!(search.admit(), []);
@@ -387,7 +387,7 @@ mod tests {
     fn a_controller_that_cannot_be_held_opens_every_gate_and_says_so() {
         use std::os::unix::fs::PermissionsExt as _;
         // A switch that cannot be read, but written: every gate opens.
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let unread = sys
             .path()
@@ -402,7 +402,7 @@ mod tests {
             "{said:?}"
         );
         assert_eq!(switch(sys.path(), "1-5:1.0"), "1");
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         std::fs::remove_file(
             sys.path()
@@ -444,7 +444,7 @@ mod tests {
     /// Fault injection of a probe and a withdrawal the kernel refuses; each said as a warning.
     #[test]
     fn a_refused_probe_and_a_refused_withdrawal_are_each_said() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         std::fs::remove_file(sys.path().join("bus/usb/drivers_probe")).expect("removed");
         std::fs::create_dir(sys.path().join("bus/usb/drivers_probe")).expect("a directory");
@@ -456,7 +456,7 @@ mod tests {
             "{said:?}"
         );
         assert_eq!(said.len(), 5);
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let mut search = a_search(sys.path());
         search.admit();
@@ -482,7 +482,7 @@ mod tests {
     /// from the system's, so none is withdrawn, and that is said.
     #[test]
     fn a_system_that_cannot_be_told_withdraws_nothing() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let mut search = a_search(sys.path());
         search.admit();
@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn what_cannot_be_configured_or_read_is_passed_by() {
         use std::os::unix::fs::PermissionsExt as _;
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let usb = sys.path().join("devices/pci0000:00/0000:00:14.0/usb1");
         std::fs::set_permissions(

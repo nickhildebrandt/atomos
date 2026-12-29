@@ -471,7 +471,7 @@ mod tests {
         readable: bool,
     ) -> (Vec<Answer>, Vec<String>, Vec<Asked>) {
         ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), answers));
-        let folder = tempfile::tempdir().expect("a folder of the machine's groups");
+        let folder = atomos_testkit::directory!();
         let groups = if readable {
             folder.path().to_owned()
         } else {
@@ -875,7 +875,7 @@ mod tests {
         // child and its child's; a unit whose name only begins alike; one
         // whose events cannot be read -- as cgroup-v2.rst's `cgroup.events`
         // says `populated`.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let group = |path: &str, events: Option<&str>| {
             let at = root.path().join(path);
             std::fs::create_dir_all(&at).expect("a group");

@@ -465,7 +465,7 @@ mod tests {
         // (each); then one namespace alone, found by its serial. Oracle:
         // systemd 257.13's 60-persistent-storage.rules and the kernel's
         // `nsid` and `size`.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let (by_id, devices) = (at.join("by-id"), at.join("dev-block"));
         for made in [&by_id, &devices, &at.join("dev")] {
@@ -515,7 +515,7 @@ mod tests {
         // one disk), none, two, no links yet, and links that cannot be
         // read. Oracle: udev's links as `60-persistent-storage.rules`
         // names them.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let by_id = directory.path().join("by-id");
         let sources = Sources {
             by_id: &by_id,
@@ -713,7 +713,7 @@ mod tests {
         // never a partition's, a WWN's, one leading elsewhere or nowhere --
         // and no kernel's serial, which it has none of; of a block device,
         // the kernel's under its numbers too.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let by_id = directory.path().join("by-id");
         let devices = directory.path().join("devices");
         std::fs::create_dir_all(&by_id).expect("made");

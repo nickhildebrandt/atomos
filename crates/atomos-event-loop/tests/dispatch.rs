@@ -230,7 +230,7 @@ fn a_removed_source_is_dropped_and_told_nothing_more() {
 #[test]
 fn a_source_the_kernel_refuses_is_not_inserted() {
     let event_loop = EventLoop::<()>::new().expect("a loop");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = File::create(directory.path().join("file")).expect("a file");
     let refused = event_loop
         .handle()
@@ -287,7 +287,7 @@ impl EventSource for Timed {
 fn what_a_refused_source_registered_first_is_never_taken_for_the_next_one_s() {
     let mut event_loop = EventLoop::<u32>::new().expect("a loop");
     let handle = event_loop.handle();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = File::create(directory.path().join("file")).expect("a file");
     // The timer is in the heap before the kernel refuses the file.
     let refused = handle.insert_source(
@@ -352,7 +352,7 @@ impl EventSource for Outlived {
 fn a_refused_source_s_place_is_taken_by_the_next_one_in_a_new_generation() {
     let mut event_loop = EventLoop::<u32>::new().expect("a loop");
     let handle = event_loop.handle();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = File::create(directory.path().join("file")).expect("a file");
     // A readable descriptor, still registered under the refused source's
     // first token after the kernel refused its file.

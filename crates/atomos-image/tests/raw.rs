@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use atomos_image::sparse::{Disk, Extent};
 use atomos_image::{raw, vmdk};
 
-use common::{place, qemu_img};
+use common::qemu_img;
 
 /// A disk of sixty-four mebibytes, in sectors.
 const SECTORS: u64 = 64 * 1024 * 2;
@@ -126,7 +126,7 @@ fn a_raw_disk_s_file_takes_only_what_its_extents_hold() {
     // allocate a little ahead, which a quarter of a mebibyte for each extent
     // more than covers -- the holes between them, 63.5 MiB, never. (No
     // floor: a file system that compresses stores less than was written.)
-    let temporary = place("sparse");
+    let temporary = atomos_testkit::directory!();
     let (expected, raw_at, _) = written(temporary.path());
     let metadata = std::fs::metadata(&raw_at).expect("written");
     assert_eq!(metadata.len(), SECTORS * 512, "the disk's length");
@@ -173,7 +173,7 @@ fn extents_of(descriptor: &str) -> Vec<(u64, String)> {
 
 #[test]
 fn the_descriptor_names_the_raw_file_and_its_exact_size() {
-    let temporary = place("described");
+    let temporary = atomos_testkit::directory!();
     let (_, raw_at, descriptor_at) = written(temporary.path());
     let descriptor = std::fs::read_to_string(&descriptor_at).expect("text");
     assert_eq!(
@@ -281,7 +281,7 @@ fn a_disk_whose_extents_end_early_is_zeroes_to_its_end() {
 #[test]
 #[ignore = "an oracle: needs qemu-img, and the mechanism stage runs it"]
 fn qemu_img_reads_the_raw_disk_and_through_its_descriptor_the_same_disk() {
-    let temporary = place("oracle");
+    let temporary = atomos_testkit::directory!();
     let (expected, raw_at, descriptor_at) = written(temporary.path());
     let (raw_path, descriptor_path) = (
         raw_at.to_str().expect("a path"),

@@ -331,7 +331,7 @@ mod tests {
     /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
     #[test]
     fn the_image_s_admissions_are_read_and_a_list_missing_or_not_one_named_by_its_path() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("admitted");
         assert!(matches!(admissions(&path), Err(Error::Unopened { .. })));
         std::fs::write(&path, "a.service journal-anchor.create\n").expect("written");
@@ -368,7 +368,7 @@ mod tests {
     /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_connection_not_accepted_is_waited_out_and_accepting_again_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let socket = directory.path().join("socket");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("listening");
         let _caller = std::os::unix::net::UnixStream::connect(&socket).expect("connected");
@@ -415,7 +415,7 @@ mod tests {
     /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_socket_that_takes_no_connection_or_was_shut_down_ends_the_signer() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let socket = directory.path().join("socket");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("listening");
         let _caller = std::os::unix::net::UnixStream::connect(&socket).expect("connected");

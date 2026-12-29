@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn a_watch_wakes_when_a_file_in_the_directory_is_written() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let mut watch = Watch::of(temporary.path()).expect("watched");
         assert!(!watch.waited(Duration::from_millis(10)).expect("waited"));
         std::fs::write(temporary.path().join("system.journal"), b"a").expect("written");
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn a_directory_not_there_yet_is_watched_once_it_is_made() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path().join("machine");
         let mut watch = Watch::of(&directory).expect("watched above");
         assert!(!watch.watching);
@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn a_watch_that_cannot_be_added_says_why() {
         // A file is no directory to watch the making of anything in.
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("file");
         std::fs::write(&file, b"").expect("written");
         let mut watch = Watch::of(&file).expect("a file is watched as it is");

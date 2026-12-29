@@ -69,7 +69,7 @@ fn judged_in(
     scope: &Scope,
     files: &[&str],
 ) -> Vec<Said> {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     for file in files {
         let path = directory.path().join(file);
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
@@ -518,7 +518,7 @@ fn what_the_lists_say_of_themselves_is_judged_in_either_scope() {
         },
     );
     for scope in [Scope::Whole, own(&[])] {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join(X);
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
         std::fs::write(&path, "fn a() {}\n").expect("written");
@@ -629,7 +629,7 @@ fn the_host_s_export_says_which_lines_count_and_another_only_marks_them_reached(
         BTreeMap::new()
     );
     // A file the index does not hold yet is read where it lies.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let lies = directory.path().join(Y);
     std::fs::create_dir_all(lies.parent().expect("a parent")).expect("made");
     std::fs::write(&lies, "fn y() {}\n").expect("written");
@@ -895,7 +895,7 @@ fn asked(
 /// alone, the whole tree fails the file on no list.
 #[test]
 fn the_driver_judges_a_repository_s_exports_as_asked() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (made, base, exports) = repository(directory.path());
     let landing =
         super::judged_here(&exports, "host", &made, &asked("change", None, &base)).expect("judged");
@@ -935,7 +935,7 @@ fn the_driver_judges_a_repository_s_exports_as_asked() {
 /// lives) and roadmap M3.82's check V9 (the lines reached said by file).
 #[test]
 fn the_driver_says_what_it_reached_and_joins_the_left_out_passes() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (made, base, exports) = repository(directory.path());
     let said = super::judged_here(&exports, "host", &made, &asked("whole", Some("say"), &base))
         .expect("judged");
@@ -1008,7 +1008,7 @@ fn the_driver_says_what_it_reached_and_joins_the_left_out_passes() {
 /// are no lines to cover.
 #[test]
 fn the_test_code_is_read_as_the_files_lie() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (made, base, _) = repository(directory.path());
     std::fs::write(
         made.join(X),
@@ -1054,7 +1054,7 @@ fn the_test_code_is_read_as_the_files_lie() {
 /// either scope; a misuse judges nothing.
 #[test]
 fn the_driver_refuses_what_it_cannot_judge() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (made, base, exports) = repository(directory.path());
     let core = "# kind: data\n# columns:\tpath\twhy\n";
     // Misused, or a list gone.

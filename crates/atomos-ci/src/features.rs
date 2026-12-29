@@ -378,8 +378,8 @@ mod tests {
         crates: &[&str],
         bare: &[&str],
         files: &[&str],
-    ) -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory");
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         std::fs::write(root.path().join("Cargo.toml"), manifest).expect("written");
         for place in crates {
             let directory = root.path().join(place);

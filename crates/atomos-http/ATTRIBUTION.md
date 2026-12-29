@@ -12,7 +12,8 @@ crates.io's `ureq-proto-0.7.2.crate`, SHA-256
 in, restructured and held to atomos's rules, as decision 0395 records on
 the owner's decision D-20261226-1648. Its heads are not: they are read and
 written by the crate's own reader (decision 0336), and ureq-proto's reader,
-`httparse`, is the tests' reference only. ureq-proto is named here as the
+`httparse`, is not taken: the tests hold the crate to llhttp v9.5.0's
+cases and to httparse 1.10.1's recorded answers (below). ureq-proto is named here as the
 origin only; the code is atomos's own, held to atomos's whole standard, and
 compatible with nothing upstream. Upstream is watched: the CI driver
 (`cargo xtask adopted`) fails the `deps` stage where an advisory names the
@@ -210,6 +211,18 @@ other way); and upstream's own internals.
 - `src/ext.rs` -- 5: all ported.
 - `src/util.rs` -- 5: none ported: `ArrayVec`, not taken.
 - `src/close_reason.rs`, `src/lib.rs` -- no tests.
+
+### Beyond upstream
+
+These have no upstream counterpart:
+
+- `tests/llhttp.rs`: llhttp v9.5.0's cases of HTTP/1.1 messages (commit
+  51a7cb1fbc, MIT, Copyright (c) 2018 Fedor Indutny), kept in
+  `tests/fixtures/llhttp/` with its `LICENSE` and `SHA256SUMS`.
+- `tests/recorded.rs`: the answers httparse 1.10.1 (MIT OR Apache-2.0)
+  gave over a seeded corpus of atomos's own, recorded in
+  `tests/fixtures/recorded/` by the recipe in `make-fixtures.rs` beside
+  them; httparse is no dependency of the crate.
 
 ## Not taken
 

@@ -891,10 +891,7 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes() {
     // systemd ships read by systemd itself; atomos-init stood in for by the
     // build machine's `env`, as verify asks that the program is there.
     let image = build(&desktop(""), &Recording::default());
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-desktop-consoles-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let unit = text(&image, &format!("/etc/systemd/system/{CONSOLES_UNIT}")).replace(
         "ExecStart=/usr/lib/atomos/atomos-init ",
@@ -1186,10 +1183,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
         &atomos_modules::desktop::scan_service(),
     )
     .expect("its unit and its socket");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-scand-unit-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let units = root.join("etc/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
@@ -1661,7 +1655,7 @@ fn systemd_analyze_scores_the_clipboard_history_s_unit_under_its_ceiling() {
 /// `ceiling` tenths or under: its line of the overall level.
 fn scored_under(unit: &str, program: &str, ceiling: u32) -> String {
     let image = build(&desktop(""), &Recording::default());
-    let temporary = common::oracle::scratch("atomos-scored-unit-");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     common::oracle::laid_out(
         &image,
@@ -1703,7 +1697,7 @@ fn systemd_analyze_scores_the_drawing_unit_under_its_ceiling() {
     // held to (`hardening:confined/atomos-drawing.service`).
     use atomos_config::expectations::{DRAWING_EXPOSURE, DRAWING_UNIT};
     let image = build(&desktop(""), &Recording::default());
-    let temporary = common::oracle::scratch("atomos-drawing-unit-");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     common::oracle::laid_out(
         &image,

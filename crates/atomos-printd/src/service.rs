@@ -2130,7 +2130,7 @@ mod tests {
     /// state and the lines said.
     #[test]
     fn a_job_ends_once_and_keeps_no_document_past_its_end() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
@@ -2226,7 +2226,7 @@ mod tests {
                 }
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
@@ -2304,7 +2304,7 @@ mod tests {
                 Ok(5)
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");

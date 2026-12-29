@@ -36,10 +36,11 @@ use atomos_files_model::versions::{
 };
 use atomos_mounts::Mount;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use jiff::civil::DateTime;
 use proptest::prelude::*;
 
-use common::tree::{Scratch, said, scratch, sure};
+use common::tree::{said, sure};
 
 /// The moments the tests take their snapshots at, oldest first.
 const MOMENTS: [&str; 4] = [
@@ -54,7 +55,7 @@ const MOMENTS: [&str; 4] = [
 /// dataset of `source`.
 struct Dataset {
     /// The scratch folder it is in.
-    scratch: Scratch,
+    scratch: TemporaryDirectory,
     /// The mount table naming it.
     mounts: Vec<Mount>,
 }
@@ -63,7 +64,7 @@ impl Dataset {
     /// A dataset whose root is a ZFS file system of the source `source`,
     /// shown from its root `root` -- `/` where the dataset is shown whole.
     fn of(source: &str, kind: &str, root: &str) -> Self {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let home = scratch.path().join("home");
         sure(fs::create_dir(&home));
         let id = sure(atomos_syscall::fs::statx(

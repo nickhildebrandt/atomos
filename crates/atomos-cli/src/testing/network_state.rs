@@ -117,54 +117,9 @@ fn failed_across(said: &str) -> Vec<String> {
 mod tests {
     use std::time::Duration;
 
-    use anyhow::{Error, bail};
-
-    use super::super::qemu::Asked;
+    use super::super::qemu::tests::Scripted;
     use super::super::telling::Counting;
     use super::{SAYING, prober_answers};
-
-    /// A machine's line as a test scripts it: what it was told, and whether
-    /// it answers.
-    struct Line {
-        told: Vec<String>,
-        answers: bool,
-    }
-
-    impl Asked for Line {
-        fn said(&self) -> Result<String, Error> {
-            Ok(String::new())
-        }
-
-        fn tell(&mut self, line: &str) -> Result<(), Error> {
-            self.told.push(line.to_owned());
-            Ok(())
-        }
-
-        fn until(
-            &mut self,
-            waiting_for: &str,
-            _: Duration,
-            _: &dyn Fn(&str) -> bool,
-        ) -> Result<String, Error> {
-            bail!("{waiting_for}: nothing is waited for beside a failure")
-        }
-
-        fn told(
-            &mut self,
-            line: &str,
-            patience: Duration,
-            answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String, Error> {
-            assert_eq!(patience, SAYING, "{line}");
-            self.told.push(line.to_owned());
-            if !self.answers {
-                bail!("no answer within 30 s");
-            }
-            assert!(answered("[ 40.1] TESTD network done"));
-            assert!(!answered("TESTD network tracked 3 131072"));
-            Ok("TESTD network done".to_owned())
-        }
-    }
 
     #[test]
     fn the_machine_is_asked_once_for_each_claim_failed_across_it_as_its_line_is_whole() {
@@ -177,10 +132,13 @@ mod tests {
         let output = atomos_output::Output::new(false);
         let counting = Counting::said(&output, 4);
         let mut telling = prober_answers(&output, (&counting, None));
-        let mut image = Line {
-            told: Vec::new(),
-            answers: true,
-        };
+        // The daemon's line holds another of its words first, which the
+        // ask's answer is not: the one answer is the network's.
+        let mut image = Scripted::saying(
+            "",
+            &["TESTD network tracked 3 131072\n[ 40.1] TESTD network done\n"],
+        )
+        .asked_within(SAYING, Duration::ZERO);
         let mut console = String::from(
             "TESTD probed ok firewall:routes/private->dmz [firewall.routes.from:53]\t\
              \tfrom=private\ttook=12\n\
@@ -196,6 +154,7 @@ mod tests {
         console.push_str(&console.clone());
         telling.heard(&console, &mut image);
         assert_eq!(image.told, ["network"]);
+        assert_eq!(image.answered, ["[ 40.1] TESTD network done"]);
     }
 
     #[test]
@@ -206,10 +165,7 @@ mod tests {
         let output = atomos_output::Output::new(false);
         let counting = Counting::said(&output, 3);
         let mut telling = prober_answers(&output, (&counting, None));
-        let mut image = Line {
-            told: Vec::new(),
-            answers: false,
-        };
+        let mut image = Scripted::saying("", &[]).asked_within(SAYING, Duration::ZERO);
         let first = "TESTD probed failed firewall:routes/voice->dmz [firewall.routes.from:54]\t\
                      no\tfrom=voice\ttook=2030\n";
         let unsaid = telling.asked_beside(first, &mut image);
@@ -232,7 +188,7 @@ mod tests {
             unsaid,
             [
                 "the machine did not say what its network held as firewall:routes/voice->dmz \
-              failed: no answer within 30 s"
+              failed: nothing answered \"network\""
             ]
         );
         assert_eq!(

@@ -29,8 +29,6 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
-use common::scratch;
-
 /// A fact of the table: the program, the fact's kind and its value.
 type Fact = (String, String, String);
 
@@ -190,7 +188,7 @@ fn pinned() -> PathBuf {
 
 /// A fixture observed over the pinned root, the generator's success held.
 fn observed_over_debian(package: &Package<'_>) -> Said {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let said = observed(directory.path(), package, Some(&pinned()));
     assert!(said.success, "the generator failed: {}", said.error);
     said
@@ -199,7 +197,7 @@ fn observed_over_debian(package: &Package<'_>) -> Said {
 /// A fixture read without a root: units whose conditions hold none of them
 /// started.
 fn read_without_root(package: &Package<'_>) -> Said {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     observed(directory.path(), package, None)
 }
 
@@ -1119,7 +1117,7 @@ fn the_catalogue_reads_the_lock_s_state_as_the_engine_wrote_it() {
     );
     assert!(said.success, "the generator refused: {}", said.error);
     assert_eq!(said.table.trim(), archive);
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let mutated = directory.path().join("packages.lock");
     std::fs::write(&mutated, text.replacen(archive, &"0".repeat(64), 1)).expect("written");
     let said = answered(
@@ -1254,7 +1252,7 @@ fn resumed(work: &Path, run: [&str; 6]) -> Vec<String> {
 #[test]
 #[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
 fn the_catalogue_reads_a_stopped_run_and_goes_on_with_it() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let work = directory.path();
     let kept = work.join("observed/chrony_4.6.json");
     let first = ["r1", "2026-12-22T00:00:00Z", "a", "6.0", "1", "g"];

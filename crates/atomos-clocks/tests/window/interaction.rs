@@ -17,7 +17,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{conformance, picture, warnings};
 use atomos_journal::Priority;
 
-use crate::{registered, said, scratch, test, toasted, window};
+use crate::{registered, said, test, toasted, window};
 
 /// The tests of the interaction patterns.
 pub(crate) fn interaction_tests() -> Vec<Test> {
@@ -56,7 +56,7 @@ fn conforms() {
 /// Clocks' window and in the journal.
 fn help_said() {
     let window = window("world");
-    let nowhere = scratch("clocks-help-");
+    let nowhere = atomos_testkit::directory!();
     glib::spawn_future_local(help::said(
         Some(window.clone().upcast()),
         &PROGRAM,

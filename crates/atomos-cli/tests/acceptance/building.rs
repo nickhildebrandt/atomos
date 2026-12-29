@@ -1085,7 +1085,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     // Every build signs with its project's db key (Q-405): the test's own.
     signing_keys(&at.join("keys"));
     let build = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key())
         .args(["build".as_ref(), source.as_os_str()])
         .args(every_program("build"));
     let build = match settings {

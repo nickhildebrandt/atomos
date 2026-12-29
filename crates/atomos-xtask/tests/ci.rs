@@ -189,7 +189,7 @@ fn register(day: &str) -> String {
 /// A repository of a test's own, its history and its build directory
 /// beside it, in a directory removed when the test ends.
 struct Fixture {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Fixture {
@@ -199,7 +199,7 @@ impl Fixture {
     /// character database and width table the lint stage's rule of \u{a7}6b
     /// reads.
     fn new(tools: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory::system();
         let fixture = Self { directory };
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
@@ -1950,7 +1950,9 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
 
 #[test]
 fn outside_a_repository_nothing_is_planned() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    // In the system's temporary directory: `CARGO_TARGET_TMPDIR` lies inside
+    // the checkout's repository.
+    let directory = atomos_testkit::directory::system();
     for arguments in [
         &["ci", "clippy"][..],
         &["ci", "--plan"],
@@ -2581,7 +2583,7 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
         ("t[]", 900.0),
         ("t[v1]x", 900.0),
     ];
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let history = directory.path().join("acceptance.tsv");
     std::fs::write(
         &history,

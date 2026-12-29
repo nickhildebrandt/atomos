@@ -1090,10 +1090,7 @@ fn a_key_set_aside_is_the_first_one_replaced_and_never_written_over() {
     let script = line
         .trim_start_matches("ExecStartPost=/bin/sh -c \"")
         .trim_end_matches('"');
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-aside-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let esp = temporary.path();
     let ran = |sealed: Option<&str>, aside: Option<&str>| {
         for (name, content) in [("host.tpm", sealed), ("host.old", aside)] {
@@ -1406,16 +1403,13 @@ fn included_from(configuration: &str, directory: &std::path::Path) -> String {
 /// test's own, and a host key made in it for the occasion, which `sshd`
 /// wants to start from.
 struct Reader {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     key: std::path::PathBuf,
 }
 
 impl Reader {
     fn new() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-sshd-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let key = directory.path().join("host_key");
         let made = atomos_testkit::run::pinned("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-f"])
@@ -1935,10 +1929,7 @@ const KEYGEN_EXPOSURE: u32 = 20;
 fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
     let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
     let analysed = |drop_ins: bool| {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-sshd-keygen-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the call's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let units = root.join("usr/lib/systemd/system");
         std::fs::create_dir_all(&units).expect("made");
@@ -2000,10 +1991,7 @@ const AGENT_EXPOSURE: u32 = 12;
 fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-ssh-agent-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the call's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         std::fs::create_dir_all(root.join(&AGENT[1..]).parent().expect("a directory"))
             .expect("made");
@@ -2044,10 +2032,7 @@ fn systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling()
         (SEAL_UNIT, SEAL),
         ("atomos-ssh-host-key-directory.service", DIRECTORY),
     ] {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-ssh-sealed-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the call's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         std::fs::create_dir_all(root.join(&file[1..]).parent().expect("a directory"))
             .expect("made");

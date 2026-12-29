@@ -106,14 +106,13 @@ pub(crate) const PASSPHRASE: &str = "a passphrase for an acceptance test";
 /// The acceptance tests' administrator key, one for every test: made by
 /// the first `atomos admin init`, and opened by every one after it
 /// ([`admitted`]).
-pub(crate) const ADMINISTRATOR_KEY: &str = concat!(
-    env!("CARGO_TARGET_TMPDIR"),
-    "/acceptance-administrator/id_atomos"
-);
+pub(crate) fn administrator_key() -> PathBuf {
+    atomos_testkit::kept_directory!("acceptance-administrator").join("id_atomos")
+}
 
 /// The acceptance tests' administrator admitted to the project `project` --
 /// a project's directory or one of its files -- as `atomos admin init`
-/// admits a person: with [`ADMINISTRATOR_KEY`], made once, by whichever test
+/// admits a person: with [`administrator_key`], made once, by whichever test
 /// comes first ([`admitted_at`]); then, as a person writes what `atomos
 /// validate` asks for next, the choices that apply from the admission on
 /// written with the values recommended -- the networks a pushed version may
@@ -152,7 +151,7 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
              it admitted"
         );
     }
-    crate::common::administrator::admitted_at(Path::new(ADMINISTRATOR_KEY), project, PASSPHRASE);
+    crate::common::administrator::admitted_at(&administrator_key(), project, PASSPHRASE);
     atomos_config::recommended::write(&file).expect("its choices written");
 }
 
@@ -161,7 +160,7 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
 ///
 /// [`Timeout::Start`]: atomos_testkit::timeout::Timeout::Start
 pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> String {
-    crate::common::administrator::atomos_typed_as(ADMINISTRATOR_KEY.as_ref(), arguments, typed)
+    crate::common::administrator::atomos_typed_as(&administrator_key(), arguments, typed)
 }
 
 /// `secret` stored as the entry `entry` of the vault of `project` -- a
@@ -170,7 +169,7 @@ pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> St
 /// what it said.
 pub(crate) fn atomos_stored((project, entry): (&std::ffi::OsStr, &str), secret: &str) -> String {
     crate::common::administrator::atomos_stored_as(
-        ADMINISTRATOR_KEY.as_ref(),
+        &administrator_key(),
         (project, entry),
         (PASSPHRASE, secret),
     )
@@ -183,7 +182,7 @@ pub(crate) fn atomos_stored((project, entry): (&std::ffi::OsStr, &str), secret: 
 /// [`Timeout::Build`]: atomos_testkit::timeout::Timeout::Build
 pub(crate) fn atomos_installed(arguments: &[&std::ffi::OsStr]) -> String {
     crate::common::administrator::atomos_typed_within(
-        ADMINISTRATOR_KEY.as_ref(),
+        &administrator_key(),
         arguments,
         &[],
         atomos_testkit::timeout::Timeout::Build,

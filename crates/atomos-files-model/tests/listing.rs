@@ -22,15 +22,6 @@ use atomos_files_model::listing::{
 use atomos_files_model::messages;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
-use tempfile::TempDir;
-
-/// A directory for one test, under Cargo's temporary directory.
-fn listing_directory() -> TempDir {
-    tempfile::Builder::new()
-        .prefix("listing-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
 
 /// Writes `text` to `path`.
 fn listing_write(path: &Path, text: &[u8]) {
@@ -124,7 +115,7 @@ fn every_kind_of_entry_is_read() {
 
 #[test]
 fn hidden_entries_follow_upstreams_three_rules() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     for name in [
         ".profile", "draft~", "listed", "listed\r", "shown", "~shown",
@@ -146,7 +137,7 @@ fn hidden_entries_follow_upstreams_three_rules() {
 
 #[test]
 fn a_hidden_file_that_cannot_be_read_hides_nothing_more() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     listing_folder(&root.join(".hidden"));
     listing_write(&root.join("a"), b"");
@@ -175,7 +166,7 @@ fn listed_promptly(folder: &Path, name: &str) -> (Vec<Entry>, Entry) {
 
 #[test]
 fn a_hidden_file_that_is_a_named_pipe_is_never_waited_on() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let made = atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
@@ -194,7 +185,7 @@ fn a_hidden_file_that_is_a_named_pipe_is_never_waited_on() {
 
 #[test]
 fn a_hidden_file_that_is_a_link_is_not_followed() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     listing_write(&root.join("names"), b"a\n");
     listing_link("names", &root.join(".hidden"));
@@ -250,7 +241,7 @@ fn hiddenness_is_judged_by_the_name_alone_and_the_list() {
 
 #[test]
 fn a_folder_past_its_bound_keeps_its_first_names() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     for name in ["d", "b", "e", "a", "c"] {
         listing_write(&root.join(name), b"");
@@ -272,11 +263,11 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
 
 #[test]
 fn a_cancelled_listing_says_so() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     listing_write(&directory.path().join("a"), b"");
     let result = read(directory.path(), &Bounds::DEFAULT, &AtomicBool::new(true));
     assert!(matches!(result, Err(Error::Cancelled)));
-    let empty = listing_directory();
+    let empty = atomos_testkit::directory!();
     let listing = read(empty.path(), &Bounds::DEFAULT, &AtomicBool::new(true))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
@@ -287,7 +278,7 @@ fn a_cancelled_listing_says_so() {
 
 #[test]
 fn a_name_that_is_not_utf8_is_shown_with_its_bytes_replaced() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let name = OsStr::from_bytes(b"caf\xe9");
     listing_write(&directory.path().join(name), b"");
     let entries = listed(directory.path(), Bounds::DEFAULT);
@@ -297,7 +288,7 @@ fn a_name_that_is_not_utf8_is_shown_with_its_bytes_replaced() {
 
 #[test]
 fn every_failure_is_its_own_error_and_says_upstreams_words() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let cancel = AtomicBool::new(false);
     let missing = read(&root.join("missing"), &Bounds::DEFAULT, &cancel);
@@ -336,7 +327,7 @@ fn every_failure_is_its_own_error_and_says_upstreams_words() {
 
 #[test]
 fn a_folder_that_may_not_be_read_is_refused() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let closed = directory.path().join("closed");
     listing_folder(&closed);
     listing_mode(&closed, 0o000);
@@ -353,7 +344,7 @@ fn a_folder_that_may_not_be_read_is_refused() {
 
 #[test]
 fn entries_whose_information_may_not_be_read_are_what_the_folder_says() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let shut = directory.path().join("shut");
     listing_folder(&shut);
     listing_write(&shut.join("file"), b"abc");
@@ -385,7 +376,7 @@ fn entries_whose_information_may_not_be_read_are_what_the_folder_says() {
 
 #[test]
 fn one_entry_is_read_with_its_folders_list() {
-    let directory = listing_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     listing_write(&root.join("secret"), b"1");
     listing_write(&root.join(".hidden"), b"secret\n");
@@ -416,7 +407,7 @@ proptest! {
         names in Just(vec!["b", "a", "c~", ".d", "e1", "E", "f"]).prop_shuffle(),
         bound in 1usize..8,
     ) {
-        let directory = listing_directory();
+        let directory = atomos_testkit::directory!();
         for name in &names {
             listing_write(&directory.path().join(name), name.as_bytes());
         }

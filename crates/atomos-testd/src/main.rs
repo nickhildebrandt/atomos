@@ -847,7 +847,7 @@ mod tests {
         // missing, so that its readings are said as `nothing` with why.
         // Oracle: docs/boot/testd.md -- the readings said just before the
         // summary, and the round's answers what they are without them.
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let measuring = crate::measured::Measuring::started(crate::measured::Places {
             processes: root.path().join("proc"),
             groups: root.path().join("cgroup"),
@@ -1116,10 +1116,7 @@ mod tests {
         // The address and the zone, and the certificate's and key's paths.
         type Told = Option<(String, String, Option<(String, String)>)>;
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-serve-dns-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let zone = temporary.path().join("zone");
         std::fs::write(&zone, ". 6 3600 00\n").expect("written");
         let zone = zone.to_string_lossy().into_owned();
@@ -1204,7 +1201,7 @@ mod tests {
 
     #[test]
     fn a_readout_on_the_line_says_the_table_the_network_or_each_part_s_memory() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join("nf_conntrack_count"), "3\n").expect("written");
         std::fs::write(directory.path().join("nf_conntrack_max"), "131072\n").expect("written");
         std::fs::write(directory.path().join("meminfo"), "MemTotal: 2 kB\n").expect("written");

@@ -266,11 +266,9 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 .len(),
             "a claim for each opening's rule"
         );
-        let file = tempfile::Builder::new()
-            .suffix(".conf")
-            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a file of the test's own");
-        std::fs::write(file.path(), &written).expect("a writable temporary directory");
+        let file_directory = atomos_testkit::directory!();
+        let file = file_directory.path().join("file.conf");
+        std::fs::write(file.as_path(), &written).expect("a writable temporary directory");
         // nftables is the image's, Debian's pinned, laid over the
         // machine's (decision 0077).
         let mut script = format!(
@@ -314,7 +312,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 &script,
                 "sh",
             ])
-            .arg(file.path())
+            .arg(file.as_path())
             .output()
             .expect("timeout and unshare are installed");
         let said = format!(
@@ -369,11 +367,9 @@ fn asked_of_the_oracle(
     floods: &str,
     environment: &[(&str, &str)],
 ) -> String {
-    let file = tempfile::Builder::new()
-        .suffix(".conf")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    std::fs::write(file.path(), ruleset).expect("a writable temporary directory");
+    let file_directory = atomos_testkit::directory!();
+    let file = file_directory.path().join("file.conf");
+    std::fs::write(file.as_path(), ruleset).expect("a writable temporary directory");
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/limits/flood.sh"
@@ -390,7 +386,7 @@ fn asked_of_the_oracle(
         ])
         .arg(common::oracle::laid_over_then_script())
         .arg(script)
-        .arg(file.path())
+        .arg(file.as_path())
         .env("FLOODS", floods)
         .env("NETWORK", network)
         .envs(environment.iter().copied())
@@ -590,7 +586,7 @@ fn a_source_flooding_an_opening_is_counted_once_its_namespaces_are_there_whateve
             .expect("a path in UTF-8")
             .to_owned()
     };
-    let held = common::oracle::scratch("atomos-limits-held");
+    let held = atomos_testkit::directory!();
     // Written by a process of its own (§5d rule 36).
     atomos_testkit::executable::write(
         held.path().join("unshare"),

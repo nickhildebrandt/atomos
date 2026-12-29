@@ -137,7 +137,7 @@ mod tests {
     /// it is.
     #[test]
     fn a_request_s_content_is_read_beside_the_file_that_names_it() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let project = temporary.path();
         let machines = project.join("machines");
         std::fs::create_dir_all(machines.join("tests")).expect("a directory");
@@ -195,7 +195,7 @@ mod tests {
     /// there are refused, each naming the claim, the file and why.
     #[test]
     fn what_is_no_file_of_a_mebibyte_at_most_is_refused_naming_the_test() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let longest = usize::try_from(LONGEST_BODY).expect("a size");
         std::fs::write(at.join("longest"), vec![b'a'; longest]).expect("written");

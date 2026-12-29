@@ -205,16 +205,9 @@ mod tests {
     use super::{DIRECTORY, Lease, held};
     use crate::roots::Anchor;
 
-    fn workspace() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-lease-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     #[test]
     fn a_lease_is_held_while_it_is_and_gone_when_it_is_given_up() {
-        let cache = workspace();
+        let cache = atomos_testkit::directory!();
         let now = std::time::SystemTime::now();
         let anchor = Anchor::File(PathBuf::from("/srv/gw.manifest.json"));
         let lease = Lease::taken(cache.path(), Some(&anchor), None).expect("taken");
@@ -282,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_lease_nobody_holds_is_taken_away_and_one_being_made_is_left_alone() {
-        let cache = workspace();
+        let cache = atomos_testkit::directory!();
         let now = std::time::SystemTime::now();
         let directory = cache.path().join(DIRECTORY);
         std::fs::create_dir_all(&directory).expect("made");
@@ -316,7 +309,7 @@ mod tests {
 
     #[test]
     fn a_lease_that_cannot_be_made_names_where() {
-        let cache = workspace();
+        let cache = atomos_testkit::directory!();
         std::fs::write(cache.path().join(DIRECTORY), b"a file in the way").expect("written");
         let error = Lease::taken(cache.path(), None, None).expect_err("no directory for it");
         assert!(

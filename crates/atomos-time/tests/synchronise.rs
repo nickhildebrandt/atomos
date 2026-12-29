@@ -116,7 +116,7 @@ impl Reads for Bare {
 
 #[test]
 fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");

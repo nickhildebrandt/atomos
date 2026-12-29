@@ -566,7 +566,7 @@ mod tests {
         let failed = std::panic::catch_unwind(|| {
             super::forked(|| {
                 crate::raw::io::close_above_standard_streams();
-                let first = tempfile::tempfile().expect("a file");
+                let first = atomos_syscall_process::temporary::unnamed_file().expect("a file");
                 assert_eq!(std::os::fd::AsRawFd::as_raw_fd(&first), 3);
                 panic!("told though bare")
             })

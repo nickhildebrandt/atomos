@@ -461,7 +461,7 @@ fn started() {
 /// start. Oracle: the clock shows no seconds though her setting says so;
 /// handed her own directory, the settings are hers.
 fn started_on_the_defaults_where_her_settings_are_not_hers() {
-    let directory = tempfile::tempdir().expect("a test's directory");
+    let directory = atomos_testkit::directory!();
     let link = directory.path().join("dconf");
     std::os::unix::fs::symlink(directory.path(), &link).expect("a link");
     let own = atomos_syscall::process::geteuid();

@@ -17,15 +17,6 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
-use tempfile::TempDir;
-
-/// A test's directory under Cargo's for integration tests (§5d rule 31).
-pub(crate) fn directory() -> TempDir {
-    tempfile::Builder::new()
-        .prefix("power-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
 
 /// `text` written at `place` under `root`, its directories made: its
 /// content replaced whole, so that the service, reading at the same time,

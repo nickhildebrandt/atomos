@@ -1739,12 +1739,12 @@ mod tests {
     /// blocks whose entries are `entries`, and a partition of it per
     /// `(name, number, bytes, labels)`, its labels' places holding those.
     struct Faked {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Faked {
         fn new() -> Self {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             for place in ["sys", "dev", "etc", "efi/EFI/atomos"] {
                 std::fs::create_dir_all(directory.path().join(place)).expect("made");
             }

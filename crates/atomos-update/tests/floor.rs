@@ -97,7 +97,11 @@ fn read(directory: &Path) -> Result<floor::Floor, floor::Error> {
 
 /// A software TPM in a directory of the test's own, and the directory the
 /// commands leave what they read in.
-fn with_a_software_tpm() -> (tempfile::TempDir, SoftwareTpm, PathBuf) {
+fn with_a_software_tpm() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    SoftwareTpm,
+    PathBuf,
+) {
     // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
     // 31): swtpm binds its socket by its path, which deep in a checkout is
     // longer than a socket's address holds.

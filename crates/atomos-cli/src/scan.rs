@@ -756,7 +756,7 @@ mod tests {
     #[test]
     fn the_feeds_are_taken_as_the_flags_say() {
         assert_eq!(taking(None).expect("live"), Taking::Live);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let report = directory.path().join("report.json");
         let written = atomos_json::json!({"result": {"feeds": []}, "findings": []});
         std::fs::write(&report, written.to_string()).expect("written");
@@ -793,7 +793,7 @@ mod tests {
         use atomos_cache::collection::Policy;
         use atomos_cache::roots::{Anchor, Registration};
         use atomos_cache::usage::Reference;
-        let directory = tempfile::tempdir().expect("a cache");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let report = root.join("scan.json");
         std::fs::write(&report, b"{\"result\":{\"feeds\":[]}}").expect("a report");

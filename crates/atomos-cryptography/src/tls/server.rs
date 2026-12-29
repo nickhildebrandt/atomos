@@ -335,7 +335,10 @@ mod tests {
     /// `s_client`'s: the control.
     #[test]
     fn neither_a_server_nor_a_client_of_atomos_s_resumes_a_session() {
-        let directory = super::super::tests::directory("resumed");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = directory.path();
         let (port, serving) =
             serving_resumed(Server::self_certified("localhost").expect("a server"), 1);

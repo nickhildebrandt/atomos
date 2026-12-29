@@ -120,7 +120,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
     let workspace = Path::new(CRATES)
         .parent()
         .expect("the checkout the crates are in");
-    let target = scratch_target();
+    let target = atomos_testkit::directory!();
     let (written, said) = release_crates(workspace, target.path());
     assert!(written, "{said}");
 
@@ -217,7 +217,7 @@ fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
         "[workspace]\nmembers = [\"crates/atomos-gone\"]\n",
     )
     .expect("the workspace's manifest");
-    let elsewhere = scratch_target();
+    let elsewhere = atomos_testkit::directory!();
     let (written, said) = release_crates(broken.path(), elsewhere.path());
     assert!(!written, "{said}");
     assert!(
@@ -270,14 +270,6 @@ fn release_tools() -> Vec<String> {
         .lines()
         .map(str::to_owned)
         .collect()
-}
-
-/// A target directory of the test's own.
-fn scratch_target() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-released-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
 }
 
 /// Verifies: REQ-CI-591. Technique: exhaustive. Oracle: reference.
@@ -348,7 +340,7 @@ struct Laid {
     said: String,
     calls: Vec<String>,
     there: Vec<String>,
-    target: tempfile::TempDir,
+    target: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// `release_lay` run on the checkout `checkout` with [`STAND_INS`] in a
@@ -356,7 +348,7 @@ struct Laid {
 /// every tool a release is made with: the step of `failing` writes part of
 /// its directory and fails, the step of `bare` lays nothing.
 fn lay_stood_in(checkout: &Path, lists: &[(String, String)], failing: &str, bare: &str) -> Laid {
-    let target = scratch_target();
+    let target = atomos_testkit::directory!();
     earlier_run(target.path(), lists);
     for tool in release_tools() {
         atomos_testkit::executable::write(target.path().join("release").join(tool), "", 0o755);
@@ -509,7 +501,7 @@ release_lay "$2" "$3" --config 'env.ATOMOS_COMMIT="0"'
 /// holds an earlier run's lists alone.
 #[test]
 fn a_target_without_the_release_s_tools_has_nothing_laid() {
-    let target = scratch_target();
+    let target = atomos_testkit::directory!();
     let lists = release_lists();
     earlier_run(target.path(), &lists);
     let checkout = Path::new(CRATES)
@@ -552,7 +544,7 @@ fn a_target_without_the_release_s_tools_has_nothing_laid() {
 /// in for by programs that note their calls.
 #[test]
 fn the_desktop_s_step_builds_in_the_checkout_it_is_handed_with_the_arguments() {
-    let place = scratch_target();
+    let place = atomos_testkit::directory!();
     let checkout = std::fs::canonicalize(
         Path::new(CRATES)
             .parent()
@@ -763,11 +755,8 @@ fn the_debian_package_s_maintainer_is_the_project_at_its_one_address() {
 
 /// A checkout of one package, `atomos-cli`, whose binary is `atomos-tool`,
 /// and whose Debian package's assets are `assets`.
-fn checkout(assets: &str) -> tempfile::TempDir {
-    let root = tempfile::Builder::new()
-        .prefix("atomos-released-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn checkout(assets: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let root = atomos_testkit::directory!();
     let crate_root = root.path().join("crates/atomos-cli");
     std::fs::create_dir_all(crate_root.join("src")).expect("the package's directory");
     std::fs::write(
@@ -889,7 +878,7 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
 /// programs that say a known compiler, `1.101.0` of `fedcba...`, and a
 /// known revision.
 fn build_config(preset: Option<&str>) -> (bool, String, String) {
-    let place = scratch_target();
+    let place = atomos_testkit::directory!();
     let checkout = Path::new(CRATES)
         .parent()
         .expect("the checkout the crates are in");

@@ -1065,8 +1065,7 @@ mod tests {
         let context = glib::MainContext::new();
         context
             .with_thread_default(|| {
-                let directory = tempfile::tempdir()
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                let directory = atomos_testkit::directory!();
                 let path = directory.path().join("localtime");
                 // A zone of a fixed offset, which no zone file names.
                 let start = TimeZone::fixed(jiff::tz::offset(13));

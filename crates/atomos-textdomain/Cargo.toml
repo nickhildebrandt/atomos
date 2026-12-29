@@ -27,8 +27,6 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # Every date a locale's week may count from, and every character.
 proptest = { workspace = true }
-# The directory the oracle's locales are compiled into.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -33,9 +33,7 @@ use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::settings::keys;
 use atomos_text_editor::window::Window;
 
-use super::{
-    activate, descendants, drained, fresh_settings, golden, page, said, scratch, until, window,
-};
+use super::{activate, descendants, drained, fresh_settings, golden, page, said, until, window};
 
 /// The tests of this part.
 pub(super) fn folder_tests() -> Vec<Test> {
@@ -206,7 +204,7 @@ fn folder_opened(root: &Path) -> (Window, FolderPane) {
 /// technique: partition of entries by kind; oracle: gitignore(5) and
 /// GLib's `g_utf8_collate_key_for_filename`).
 fn tree_shown() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     project(root.path());
     let (window, pane) = folder_opened(root.path());
     until_rows(
@@ -232,7 +230,7 @@ fn tree_shown() {
 /// state transition over the two toggles; oracle: the specification's
 /// partition of entries).
 fn toggles() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     project(root.path());
     let (window, pane) = folder_opened(root.path());
     until_rows(
@@ -287,7 +285,7 @@ fn fresh_settings_kept() -> gio::Settings {
 /// in higher level files" and "It is not possible to re-include a file if
 /// a parent directory of that file is excluded").
 fn nested_rules() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     place(root.path(), ".gitignore", "*.log\nvendor/\n");
     place(root.path(), "logs/.gitignore", "!keep.log\n");
     place(root.path(), "logs/keep.log", "kept\n");
@@ -328,7 +326,7 @@ fn nested_rules() {
 /// directories" -- a link is none to Git -- and "Git does not follow
 /// symbolic links when accessing a .gitignore file in the working tree").
 fn linked() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     place(
         root.path(),
         ".gitignore",
@@ -383,7 +381,7 @@ out/
 /// made while the whole weighing runs; oracle: gitignore(5) applied to the
 /// folder as it is, every `.txt` shown and every `.log` hidden).
 fn large_folder() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let names = |prefix: &str, count: usize| -> Vec<String> {
         (0..count)
             .map(|index| format!("{prefix}{index:04}"))
@@ -429,7 +427,7 @@ fn large_folder() {
 /// file replaced by a folder of its name; oracle: gitignore(5): a trailing
 /// slash matches "only directories").
 fn file_became_folder() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     place(root.path(), ".gitignore", "build/\n");
     place(root.path(), "build", "");
     place(root.path(), "keep.txt", "");
@@ -458,7 +456,7 @@ fn file_became_folder() {
 /// each almost matches; oracle: gitignore(5) applied to the folder: its
 /// `.txt` shown and its `.log` ignored).
 fn slow_rules() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let pattern = "*a".repeat(127);
     let slow = format!("{pattern}\n").repeat(256);
     place(root.path(), ".gitignore", &format!("{slow}*.log\n"));
@@ -484,7 +482,7 @@ fn slow_rules() {
 /// pattern past the bound of the rules in force; oracle: the matcher's
 /// `MAXIMUM_PATTERNS` and gitignore(5) for the rules that stand).
 fn rules_in_force_bounded() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let half = "a\n".repeat(atomos_text_editor_model::gitignore::MAXIMUM_PATTERNS / 2);
     place(root.path(), ".gitignore", &format!("{half}top.txt\n"));
     place(root.path(), "sub/.gitignore", &format!("{half}below.txt\n"));
@@ -512,7 +510,7 @@ fn rules_in_force_bounded() {
 fn foreign_bytes() {
     use std::os::unix::ffi::OsStrExt as _;
 
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     std::fs::write(
         root.path().join(".gitignore"),
         b"# \xfcber\ncaf?.txt\n*.log\n",
@@ -543,7 +541,7 @@ fn foreign_bytes() {
 /// over the folder's changes; oracle: gitignore(5) applied to the folder
 /// as it now is).
 fn followed() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     place(root.path(), "a.txt", "a\n");
     place(root.path(), "sub/inner.txt", "inner\n");
     let (window, pane) = folder_opened(root.path());
@@ -647,7 +645,7 @@ fn without_path() {
 /// opens files in the window; technique: partition of entry types;
 /// oracle: the window's pages).
 fn activated() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     place(root.path(), "notes.txt", "notes\n");
     place(root.path(), "folder/inner.txt", "inner\n");
     atomos_syscall::fs::mknodat(
@@ -699,7 +697,7 @@ fn toggled() {
         !window.is_action_enabled("win.toggle-folder"),
         "the pane toggles without a folder"
     );
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let changes = Rc::new(std::cell::Cell::new(0));
     let counted = Rc::clone(&changes);
     pane_of(&window).connect_folder_notify(move |_| counted.set(counted.get() + 1));
@@ -740,7 +738,7 @@ fn toggled() {
     reason = "GTK's own file chooser, which the file dialog shows where no portal is, is read only through its deprecated interface"
 )]
 fn chosen_folder() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let [first, second] = ["first", "second"].map(|name| root.path().join(name));
     for folder in [&first, &second] {
         std::fs::create_dir(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -795,7 +793,7 @@ fn chosen_folder() {
 /// at the smallest size, then state transition; oracle: the rulebook's
 /// widths, the testkit's layout check and the pane's `open`).
 fn narrow_folder() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     place(root.path(), "notes.txt", "notes\n");
     let (window, pane) = folder_opened(root.path());
     until_rows(&pane, "the tree read", &["notes.txt"]);
@@ -816,8 +814,11 @@ fn narrow_folder() {
 /// A window with a folder named "project" of a file and a folder opened
 /// in its pane, the tree read, and the folder's scratch directory, which
 /// goes with it.
-fn with_project() -> (Window, tempfile::TempDir) {
-    let root = scratch();
+fn with_project() -> (
+    Window,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
+    let root = atomos_testkit::directory!();
     let folder = root.path().join("project");
     place(&folder, "notes.txt", "notes\n");
     place(&folder, "src/main.rs", "fn main() {}\n");
@@ -948,7 +949,7 @@ fn pane_pictures() {
 /// (requirement: a failure is said, R13; technique: error guessing;
 /// oracle: the error GIO gives for a missing directory).
 fn unreadable_folder() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let missing = root.path().join("missing");
     let (window, pane) = folder_opened(&missing);
     until("the failure said", || {
@@ -976,7 +977,7 @@ const FILE_MANAGER_INTERFACE: &str = r#"<node>
 /// partition by the file manager's presence; oracle: the freedesktop.org
 /// file manager interface's `ShowFolders` and the program's message).
 fn in_files() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let (window, pane) = folder_opened(root.path());
     activate(&pane, "folder.open-in-files");
     let toast = translated(messages::FOLDER_NOT_SHOWN);

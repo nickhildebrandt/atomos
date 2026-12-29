@@ -40,7 +40,7 @@ use glib::translate::IntoGlib;
 
 use super::{
     AtHome, act, broken_trash, browser_of, drained, enabled, loaded, mended_trash, names, part,
-    said, scratch, select, until, went, window_at, window_in,
+    said, select, until, went, window_at, window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -418,7 +418,7 @@ fn typed_keys() {
 /// A search lists its hits as they are found, says where its bounds cut
 /// it short, says where it found nothing, and ends with the place.
 fn search() {
-    let root = scratch("search-");
+    let root = atomos_testkit::directory!();
     let many = root.path().join("many");
     std::fs::create_dir_all(&many).unwrap_or_else(|error| panic!("{}", said(&error)));
     for number in 0..=browser::SEARCH_RESULTS {
@@ -700,7 +700,7 @@ fn views_of_many() {
 /// The page of each place without items: its icon, its title and what to
 /// do; a folder that cannot be read, and one read again.
 fn emptiness() {
-    let root = scratch("empty-");
+    let root = atomos_testkit::directory!();
     let window = window_in(root.path());
     let browser = browser_of(&window);
     let empty: adw::StatusPage = part(&window, "empty_page");
@@ -803,7 +803,7 @@ fn emptiness() {
 /// changes once; a place left while a reading waits is not read for it;
 /// a window closed while a reading waits ends it.
 fn watched() {
-    let root = scratch("watched-");
+    let root = atomos_testkit::directory!();
     let window = window_in(root.path());
     std::fs::write(root.path().join("one.txt"), "1")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -952,7 +952,7 @@ fn views() {
     window.set_narrow(false);
     assert!(column("Size").is_visible());
     // A view chosen with no items shows the page that says so.
-    let empty = scratch("viewed-");
+    let empty = atomos_testkit::directory!();
     went(&window, Location::Folder(empty.path().to_path_buf()));
     act(&window, "win.toggle-view", None);
     assert_eq!(page(&window), "empty");
@@ -974,7 +974,7 @@ fn crossfaded() {
     assert_eq!(page(&window), "grid");
     act(&window, "win.toggle-view", None);
     assert_eq!(page(&window), "list");
-    let empty = scratch("crossfaded-");
+    let empty = atomos_testkit::directory!();
     went(&window, Location::Folder(empty.path().to_path_buf()));
     assert_eq!(page(&window), "empty");
     went(&window, Location::Folder(root));
@@ -1167,7 +1167,7 @@ fn sidebar_places() {
 
 /// A mount table that cannot be read lists no drive.
 fn unread_table() {
-    let gone = scratch("table-");
+    let gone = atomos_testkit::directory!();
     let machine = Machine {
         thumbnailer: super::thumbnailer_path(),
         mount_table: gone.path().join("mountinfo"),
@@ -1355,7 +1355,7 @@ fn loading() {
     assert_eq!(page(&window), "grid");
     assert!(shown.borrow().is_empty(), "{:?}", shown.borrow());
     // From a folder without items to another.
-    let empty = scratch("loading-");
+    let empty = atomos_testkit::directory!();
     went(&window, Location::Folder(empty.path().to_path_buf()));
     shown.borrow_mut().clear();
     browser_of(&window).go(Location::Folder(root.join("docs")));
@@ -1384,7 +1384,7 @@ fn loading() {
 
 /// With thumbnails off, a picture keeps its type's icon.
 fn unthumbnailed() {
-    let root = scratch("unthumbnailed-");
+    let root = atomos_testkit::directory!();
     super::image(&root.path().join("picture.png"), 8, 8);
     let window = window_at(Location::Folder(root.path().to_path_buf()), |settings| {
         let _ = settings.set_boolean(setting::THUMBNAILS, false);

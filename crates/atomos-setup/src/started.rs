@@ -655,7 +655,7 @@ pub(crate) mod tests {
         // Requirement: nothing is taken from a name alone. Technique:
         // partition -- none, one, two that name it, and a file that is no
         // UKI. Oracle: the UKI's own `.cmdline`, read by the image crate.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let images = directory.path();
         std::fs::write(images.join("other.efi"), uki("roothash=00ff")).expect("written");
         std::fs::write(images.join("notes.txt"), b"roothash=ab12").expect("written");
@@ -682,7 +682,7 @@ pub(crate) mod tests {
         // the machine. Technique: partition -- a path, one that climbs out
         // of the ESP, none. Oracle: systemd-boot's `LoaderImageIdentifier`,
         // UTF-16 after four bytes of attributes, `\` between its names.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (esp, efivars) = (directory.path().join("esp"), directory.path().join("vars"));
         std::fs::create_dir_all(esp.join("EFI/BOOT")).expect("made");
         std::fs::create_dir_all(&efivars).expect("made");
@@ -814,7 +814,7 @@ pub(crate) mod tests {
         ] {
             assert_eq!(super::node(name), is, "{name}");
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let laid = laid(root);
         let said = |root: &Path| {
@@ -892,7 +892,7 @@ pub(crate) mod tests {
         // test's. Oracle: the build's own writers
         // (`atomos_image::verity::write`, `Verity::cmdline`) and
         // atomos-init's names for what it leaves.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let laid = laid(root);
         let read = started(root, &laid).expect("what it started");
@@ -923,7 +923,7 @@ pub(crate) mod tests {
         // time, on a machine laid out whole. Oracle: what each step reads,
         // in the order it reads it.
         let refused = |broken: &dyn Fn(&Path, &Laid)| {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             let laid = laid(root);
             broken(root, &laid);
@@ -996,7 +996,7 @@ pub(crate) mod tests {
         // written in (`atomos_image::installer`), an installed disk's
         // (`atomos_image::disk`, `SETTINGS_ON_THE_ESP`), and systemd-boot's
         // entry identifiers.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let laid = laid(root);
         let selected = laid.efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED);

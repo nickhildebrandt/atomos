@@ -1260,11 +1260,8 @@ mod tests {
 
     /// A run's directory, with what a failed run keeps: both consoles and
     /// two cards' frames, and the breaking run's console beside them.
-    pub(super) fn kept_run() -> tempfile::TempDir {
-        let run = tempfile::Builder::new()
-            .prefix("atomos-record-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    pub(super) fn kept_run() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let run = atomos_testkit::directory!();
         std::fs::create_dir(run.path().join("broken")).expect("made");
         for kept in [
             "image.serial.log",
@@ -2013,10 +2010,7 @@ mod tests {
         fn a_report_is_written_whole_or_said_with_its_name() {
             use std::os::unix::fs::PermissionsExt as _;
 
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-reported-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let file = directory.path().join("junit.xml");
             for junit in ["<testsuites>two claims</testsuites>", "<testsuites/>"] {
                 report_written(&file, ReportFormat::Junit, junit).expect("reported");
@@ -2319,10 +2313,7 @@ mod tests {
             // Both begun in one millisecond, as a fast machine may begin them.
             let now = SystemTime::now();
             let ids = |answer: &str| {
-                let directory = tempfile::Builder::new()
-                    .prefix("atomos-record-run-")
-                    .tempdir()
-                    .expect("a directory of the test's own");
+                let directory = atomos_testkit::directory!();
                 let reports = every_report(directory.path());
                 let recording = Recording::new(&reports, now).expect("begun");
                 // The same claims, answered otherwise from one run to the
@@ -2768,10 +2759,7 @@ mod tests {
                 })
                 .collect();
             proptest::prop_assert_eq!(&from_tap(&tap::document(record))?, &without_evidence);
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-record-formats-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let events = streamed(record, directory.path());
             proptest::prop_assert_eq!(
                 atomos_report_oracles::stream::read(&events),

@@ -28,8 +28,6 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # Any desktop file ID, name and token a launcher may be handed.
 proptest = { workspace = true }
-# The directory of installed entries the run reads.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

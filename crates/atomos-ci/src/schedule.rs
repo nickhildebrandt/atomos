@@ -1230,7 +1230,7 @@ mod tests {
     #[test]
     fn the_scheduled_job_fails_on_a_look_older_than_sixty_days() {
         use atomos_conformance::technology_register::REGISTER;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let output = Output::new(false);
         let day = |text: &str| atomos_conformance::Day::written(text).expect("a day");
@@ -1359,7 +1359,7 @@ mod tests {
     /// file with what this program was built from, each that differs named.
     #[test]
     fn the_program_is_the_schedule_of_the_checkout_whose_code_it_was_built_from() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // This workspace's files, copied by their paths.
         let workspace = directory.path().join("this-workspace");
         let checkout = &directory.path().join("checkout");
@@ -1714,7 +1714,7 @@ mod tests {
             "{timer}"
         );
         let output = Output::new(false);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         std::fs::create_dir_all(root.join("crates")).expect("made");
         std::fs::create_dir_all(root.join("fuzz")).expect("made");

@@ -688,7 +688,7 @@ mod tests {
         );
         // Told where: a directory of other files outside the target
         // directory is refused.
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         std::fs::write(elsewhere.path().join("kept"), "").expect("written");
         assert!(matches!(
             run(
@@ -713,7 +713,7 @@ mod tests {
 
     #[test]
     fn every_task_runs_on_the_manual_and_puts_its_output_where_it_is_told() {
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
@@ -786,7 +786,7 @@ mod tests {
 
     #[test]
     fn the_website_is_built_with_the_manual_beneath_it_and_a_release_to_download() {
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
@@ -902,7 +902,7 @@ mod tests {
     #[test]
     fn the_decisions_the_sites_claims_rest_on_are_pinned_in_its_sources() {
         let workspace = site::tests::workspace();
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         run(
             &Task::Site {
                 what: SiteTask::Pin,
@@ -930,7 +930,7 @@ mod tests {
         // the repository.
         let workspace = oracles::tests::workspace("greeting\n");
         let source = workspace.path().join("manual");
-        let target = oracles::tests::directory();
+        let target = atomos_testkit::directory!();
         let output = Output::new(false);
         let task = |what| Task::Oracles { what };
         let places = (source.as_path(), target.path());
@@ -1006,11 +1006,11 @@ mod tests {
 
     #[test]
     fn the_wayland_code_is_updated_in_the_workspace_above_the_manual() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let source = workspace.path().join("manual");
         let root = workspace.path().join(wayland::CRATE);
         wayland::tests::protocols_crate(&root, "9.0.0");
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
@@ -1058,11 +1058,11 @@ mod tests {
     /// Class: P.
     #[test]
     fn the_catalogue_is_pinned_in_the_workspace_above_the_manual_and_checked_against_its_pin() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let file = workspace.path().join(crate::compliance::PIN_FILE);
         std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
         let source = workspace.path().join("manual");
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
@@ -1107,10 +1107,10 @@ mod tests {
 
     #[test]
     fn the_generated_files_are_written_and_checked_in_the_workspace_above_the_manual() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         crate::generated::tests::workspace(workspace.path());
         let source = workspace.path().join("manual");
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
@@ -1162,7 +1162,7 @@ mod tests {
 
     #[test]
     fn the_target_directory_is_the_one_cargo_laid_the_program_out_in_without_a_tag() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let target = directory.path().join("elsewhere/target");
         let program = target.join("debug/atomos-manual-build");
         built(&program);
@@ -1178,7 +1178,7 @@ mod tests {
 
     #[test]
     fn the_target_directory_cargo_target_dir_names_is_taken_with_the_program_in_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let target = directory.path().join("target");
         let crossed = target.join("x86_64-unknown-linux-gnu/debug/atomos-manual-build");
         built(&crossed);
@@ -1209,7 +1209,7 @@ mod tests {
 
     #[test]
     fn a_program_cargo_did_not_leave_where_it_is_has_no_target_directory() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // A copy of the program, without the lock cargo keeps beside it: a
         // target directory found above it could be anything.
         let copied = directory.path().join("usr/local/bin/atomos-manual-build");
@@ -1244,7 +1244,7 @@ mod tests {
     /// the lab it is handed, its error the program's.
     #[test]
     fn the_pdf_corpus_s_tasks_run_on_the_lab_they_are_handed() {
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         let lab = crate::pdf_lab::Lab {
             corpus: "not a table".to_owned(),
             ..crate::pdf_lab::Lab::pinned()

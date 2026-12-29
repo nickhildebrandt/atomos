@@ -19,7 +19,7 @@ use gstreamer::prelude::ElementExtManual as _;
 
 use super::{
     Answers, FRONT, TESTED, act, closed, files, fresh_settings, opened, opened_with, places,
-    provider, recorded_for, running, said, scratch, streaming, until,
+    provider, recorded_for, running, said, streaming, until,
 };
 
 /// The tests of this module.
@@ -46,7 +46,7 @@ pub(crate) fn rest_tests() -> Vec<Test> {
 /// source goes on. A start on the main thread would hold the loop until
 /// the wait was over, [`provider::HOLD`], longer than the test looks.
 fn waiting_start() {
-    let root = scratch("waiting-");
+    let root = atomos_testkit::directory!();
     provider::hold_starts(true);
     let window = opened_with(
         places(root.path()),
@@ -96,7 +96,7 @@ fn suspend(window: &Window, suspended: bool) {
 /// unplugged meanwhile is not opened again. The compositor's word is
 /// followed: the window, not suspended, reads its own.
 fn suspended() {
-    let root = scratch("suspended-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     assert!(window.holds_the_screen());
     // The compositor says the window is not suspended.
@@ -133,7 +133,7 @@ fn suspended() {
 /// a recording goes on while it is, and the camera rests once it is
 /// finished.
 fn suspended_captures() {
-    let root = scratch("suspended-captures-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     settings
         .set_string(keys::COUNTDOWN, "three-seconds")

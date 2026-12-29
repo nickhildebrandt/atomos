@@ -404,7 +404,10 @@ mod tests {
         // PID 1 started from an initramfs without /dev/console: none of 0 to
         // 2 open, so the console opens as 0 -- and closing it after the
         // copies would close standard input again.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let console = directory.path().join("console");
         std::fs::write(&console, b"").expect("made");
         let status = crate::raw::process::forked(|| {
@@ -439,7 +442,7 @@ mod tests {
     fn inherited_as_systemd_hands_them(files: usize) -> Vec<OwnedFd> {
         crate::raw::io::close_above_standard_streams();
         let made: Vec<std::fs::File> = (0..files)
-            .map(|_| tempfile::tempfile().expect("a file"))
+            .map(|_| atomos_syscall_process::temporary::unnamed_file().expect("a file"))
             .collect();
         let copies: Vec<OwnedFd> = made
             .iter()
@@ -485,7 +488,7 @@ mod tests {
             let missing = super::take_inherited(2).map(drop) == Err(Errno::BADF);
             let unreachable = super::take_inherited(usize::MAX).map(drop) == Err(Errno::INVAL);
             // 4 the process's own, close-on-exec.
-            let own = tempfile::tempfile().expect("a file");
+            let own = atomos_syscall_process::temporary::unnamed_file().expect("a file");
             let refused = own.as_raw_fd() == super::INHERITED_START + 1
                 && super::take_inherited(2).map(drop) == Err(Errno::BUSY);
             // Refusals take nothing: the one inherited is taken after.
@@ -526,7 +529,7 @@ mod tests {
 
     #[test]
     fn a_descriptor_s_own_flags_are_set_and_read_back() {
-        let file = tempfile::tempfile().expect("a file");
+        let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         assert_eq!(super::fcntl_getfd(&file), Ok(FdFlags::CLOEXEC));
         super::fcntl_setfd(&file, FdFlags::empty()).expect("cleared");
         assert_eq!(super::fcntl_getfd(&file), Ok(FdFlags::empty()));

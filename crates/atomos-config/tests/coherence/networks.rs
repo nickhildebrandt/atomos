@@ -4,8 +4,6 @@
 //! VLANs, subdomains, DHCP ranges, wireless links, and a network behind
 //! somebody else's router.
 
-use indoc::indoc;
-
 use super::{accepts_on, gateway, providing};
 use crate::common::projects::on;
 use crate::common::refusals::{expect_contradiction_on, expect_invalid_on};
@@ -16,18 +14,18 @@ const UPSTREAM: &str = "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 #[test]
 fn two_networks_under_one_name_are_rejected_at_the_second() {
     let refused = expect_invalid_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                range: 192.168.10.0/24
-                vlan: 10
-              - name: private
-                range: 192.168.20.0/24
-                vlan: 20
-              - name: wan
-                internet: exposed
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    range: 192.168.10.0/24\n",
+            "    vlan: 10\n",
+            "  - name: private\n",
+            "    range: 192.168.20.0/24\n",
+            "    vlan: 20\n",
+            "  - name: wan\n",
+            "    internet: exposed\n",
+        ),
         &providing(UPSTREAM),
     );
     assert_eq!(
@@ -190,18 +188,18 @@ fn a_subnet_inside_another_network_is_an_overlap() {
     // The case a naive mask comparison misses: the second is contained in the
     // first, and they have different prefix lengths.
     let c = expect_contradiction_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                range: 192.168.10.0/24
-                vlan: 30
-              - name: guest
-                range: 192.168.10.128/25
-                vlan: 40
-              - name: wan
-                internet: exposed
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    range: 192.168.10.0/24\n",
+            "    vlan: 30\n",
+            "  - name: guest\n",
+            "    range: 192.168.10.128/25\n",
+            "    vlan: 40\n",
+            "  - name: wan\n",
+            "    internet: exposed\n",
+        ),
         &providing("  - network: guest\n    role: provider\ndns:\n  upstream: [9.9.9.9]\n"),
     );
     assert!(c.problem.contains("same addresses"), "{}", c.problem);
@@ -297,18 +295,18 @@ fn several_ways_out_each_with_its_own_place_are_multi_wan() {
     accepts_on(
         "networks:\n  - name: fibre\n    internet: exposed\n  - name: dsl\n    \
          internet: exposed\n",
-        indoc! {"
-            networks:
-              - network: fibre
-                priority: 1
-              - network: dsl
-                priority: 2
-                pppoe:
-                  username: isp-user
-                  password: vault:pppoe-isp
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: fibre\n",
+            "    priority: 1\n",
+            "  - network: dsl\n",
+            "    priority: 2\n",
+            "    pppoe:\n",
+            "      username: isp-user\n",
+            "      password: vault:pppoe-isp\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
 }
 
@@ -614,17 +612,17 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
 }
 
 /// The project of a machine that joins a wireless network, `office`.
-const WIRELESS: &str = indoc! {"
-    networks:
-      - name: office
-        internet: none
-        wifi:
-          ssid: OfficeNet
-          passphrase: vault:office-wifi
-    sites:
-      - name: office
-        timezone: Europe/Vienna
-"};
+const WIRELESS: &str = concat!(
+    "networks:\n",
+    "  - name: office\n",
+    "    internet: none\n",
+    "    wifi:\n",
+    "      ssid: OfficeNet\n",
+    "      passphrase: vault:office-wifi\n",
+    "sites:\n",
+    "  - name: office\n",
+    "    timezone: Europe/Vienna\n",
+);
 
 #[test]
 fn joining_a_wireless_network_is_accepted() {
@@ -769,16 +767,16 @@ fn an_address_written_beside_a_session_is_refused() {
     // is a field somebody will later believe.
     let c = expect_contradiction_on(
         "networks:\n  - name: wan\n    internet: none\n",
-        indoc! {"
-            networks:
-              - network: wan
-                address: dhcp
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: wan\n",
+            "    address: dhcp\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     assert_eq!(c.problem, "two sources of the address on \"wan\"");
     assert_eq!(
@@ -793,15 +791,15 @@ fn an_address_written_beside_a_session_is_refused() {
 fn a_pppoe_connection_with_its_credentials_is_accepted() {
     accepts_on(
         "networks:\n  - name: wan\n    vlan: 7\n    internet: none\n",
-        indoc! {"
-            networks:
-              - network: wan
-                pppoe:
-                  username: ISP-user-12345
-                  password: vault:pppoe-isp
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: wan\n",
+            "    pppoe:\n",
+            "      username: ISP-user-12345\n",
+            "      password: vault:pppoe-isp\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
 }
 
@@ -1078,15 +1076,15 @@ fn two_networks_a_machine_is_on_that_cover_one_address_are_refused() {
     // A network of somebody else's says no range: the address this machine
     // writes there says its network, and that one is the one it runs.
     let refused = expect_contradiction_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: lan
-                range: 192.168.10.0/24
-                vlan: 10
-              - name: office
-                internet: none
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: lan\n",
+            "    range: 192.168.10.0/24\n",
+            "    vlan: 10\n",
+            "  - name: office\n",
+            "    internet: none\n",
+        ),
         "networks:\n  - network: lan\n    role: provider\n  - network: office\n    address: \
          192.168.10.200/24\n",
     );
@@ -1103,15 +1101,15 @@ fn two_networks_a_machine_is_on_that_cover_one_address_are_refused() {
     );
     // Apart, both are the machine's.
     on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: lan
-                range: 192.168.10.0/24
-                vlan: 10
-              - name: office
-                internet: none
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: lan\n",
+            "    range: 192.168.10.0/24\n",
+            "    vlan: 10\n",
+            "  - name: office\n",
+            "    internet: none\n",
+        ),
         "networks:\n  - network: lan\n    role: provider\n  - network: office\n    address: \
          192.168.20.200/24\nvault:\n  unlock: passphrase\n",
     )

@@ -609,7 +609,7 @@ mod tests {
     /// the test's own: the kernel's interface files written as it lists
     /// them, and a group's made where the code under test writes them.
     struct Stand {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Stand {
@@ -617,7 +617,7 @@ mod tests {
         /// controller, and no process left in it once they moved.
         fn new() -> Self {
             let stand = Self {
-                directory: tempfile::tempdir().expect("a directory of the test's own"),
+                directory: atomos_testkit::directory!(),
             };
             let scope = stand.scope();
             std::fs::create_dir_all(&scope).expect("the scope");

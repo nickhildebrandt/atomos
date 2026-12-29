@@ -600,7 +600,7 @@ mod tests {
     /// crate's whose name it begins; an own crate, nothing.
     #[test]
     fn what_a_checkout_watches_is_read_from_its_manifests() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         checkout(directory.path());
         let watched = watched(directory.path()).expect("read");
         let named: Vec<(&str, &str, &str)> = watched
@@ -654,7 +654,7 @@ mod tests {
     /// close.
     #[test]
     fn a_run_keeps_its_items_and_says_each_change_and_each_source_not_read() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
@@ -726,7 +726,7 @@ mod tests {
     /// lists no more (a takedown) is an urgent item due that day.
     #[test]
     fn a_dependency_whose_source_cannot_be_read_keeps_its_items() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
@@ -774,7 +774,7 @@ mod tests {
     #[test]
     fn a_record_that_cannot_be_read_is_an_error_not_a_verdict() {
         let failed = |change: &dyn Fn(&Path, &Path)| {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let (root, state) = (
                 directory.path().join("checkout"),
                 directory.path().join("state"),
@@ -854,7 +854,7 @@ mod tests {
     /// whose state's place cannot be made, refused.
     #[test]
     fn the_job_s_run_makes_its_state_beneath_the_home() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         written(
             &root,

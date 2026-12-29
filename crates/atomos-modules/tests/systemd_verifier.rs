@@ -53,10 +53,7 @@ fn systemd_verifies_a_unit_atomos_writes_and_says_its_every_flaw() {
     // reaching sockets.target and whatever the machine enabled there:
     // nothing of the machine's own is said -- on the build VMs, Defender's
     // socket was (2026-12-18).
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-verifier-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let mut rootfs = Rootfs::new();
     systemd::install(
         &mut rootfs,

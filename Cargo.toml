@@ -315,9 +315,6 @@ brotli-decompressor = { version = "6.4.2", default-features = false, features = 
 # against Debian's libbz2 through bzip2-sys, which pkg-config finds
 # (decision 0039); not the Rust port the crate takes by default.
 bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] }
-# CBOR read by another implementation than atomos-cbor, the differential
-# test's reference (decision 0322): a development dependency alone.
-ciborium = "0.2.2"
 # Without its `color` feature: atomos-output decides alone whether a
 # terminal is coloured (NO_COLOR, TERM=dumb), and `--help` and a usage
 # error are plain text -- one colour policy, and anstream, anstyle-parse,
@@ -362,13 +359,9 @@ html5ever = "0.39.0"
 # read without regard to case and given more than once -- the S3 protocol's
 # requests are read as (decision 0348, roadmap M23.1).
 http = { version = "1.5.0", default-features = false, features = ["std"] }
-# The reference atomos-http's reader is held to in its tests, never linked
-# by a crate (decision 0336).
-httparse = "1.10.1"
 # Lossless WebP, image-rs's own encoder in safe Rust: the website's pictures
 # at build time, and later the Image Editor's; never in an image.
 image-webp = "0.2.5"
-indoc = "2.0.7"
 # libinput, Debian's, through its udev backend: the compositor's keyboards,
 # mice and touchpads, each opened through logind (the input decision of
 # block D-3). Without its log feature.
@@ -432,8 +425,8 @@ quote = "1.0.47"
 # expressions under the same engine's guarantee of linear time.
 regex = "1.13.2"
 roff = "1.1.1"
-# rustix is no member's dependency (decision 0125): Wayland and tempfile
-# pull it in. Its floor, 1.1.6, whose fix of an unsound
+# rustix is no member's dependency (decision 0125): Wayland and, beneath
+# the mdBook driver, tempfile pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
 # by the deps stage's advisories, which fail an affected version.
 serde = "1.0.228"
@@ -451,7 +444,6 @@ skrifa = { version = "0.50.0", default-features = false, features = ["std", "typ
 # 5.16.
 sourceview5 = { version = "0.11.3", features = ["v5_16"] }
 syn = { version = "3.0.6", default-features = false }
-tempfile = "3.27.0"
 thiserror = "2.0.21"
 # Cargo's own manifests, locks and cargo-deny's configuration read as TOML,
 # every spelling the format allows, by the repository's rules and the CI's

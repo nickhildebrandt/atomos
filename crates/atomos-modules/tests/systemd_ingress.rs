@@ -67,10 +67,7 @@ fn a_bpf_file_system_of_its_own_is_its_owner_s_and_runs_nothing() {
 #[test]
 #[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-bpf-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     std::fs::write(
         directory.join("run-atomos\\x2dingress-bpf.mount"),

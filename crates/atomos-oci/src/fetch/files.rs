@@ -318,13 +318,6 @@ mod tests {
         partial, present, progress, verified,
     };
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-fetch-files-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     fn wanted_of(directory: &Path, content: &[u8]) -> Wanted {
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
         Wanted {
@@ -342,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_files_lock_is_the_caches_beside_its_place_and_its_directory_is_made() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let mut wanted = wanted_of(directory.path(), b"locked");
         wanted.into = directory.path().join("pool/a.deb");
         let first = locked(&wanted).expect("looked").expect("free");
@@ -365,7 +358,7 @@ mod tests {
 
     #[test]
     fn ranges_are_joined_into_a_file_of_their_own_and_kept_where_they_are_the_file() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let content = b"0123456789".to_vec();
         let wanted = wanted_of(directory.path(), &content);
         let lock = locked(&wanted).expect("looked").expect("free");
@@ -418,7 +411,7 @@ mod tests {
 
     #[test]
     fn what_another_writer_changed_on_disk_after_the_bytes_arrived_is_never_kept() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let content = b"the bytes as they arrived".to_vec();
         let wanted = wanted_of(directory.path(), &content);
         let lock = locked(&wanted).expect("looked").expect("free");
@@ -464,7 +457,7 @@ mod tests {
 
     #[test]
     fn a_partial_file_opened_is_marked_as_written_now_and_never_through_a_link() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let wanted = wanted_of(directory.path(), b"0123456789");
         let path = partial(&wanted, 0);
         // Left by a build two days ago, and gone on with now.
@@ -494,7 +487,7 @@ mod tests {
 
     #[test]
     fn a_file_in_its_place_that_is_not_the_one_named_is_taken_away_only_under_its_lock() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let content = b"the file named";
         let wanted = wanted_of(directory.path(), content);
         std::fs::write(&wanted.into, b"another file!!").expect("a file of its size");
@@ -519,7 +512,7 @@ mod tests {
 
     #[test]
     fn what_a_partial_file_holds_is_hashed_only_where_it_reads_and_is_as_long_as_it_was() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("partial");
         std::fs::write(&path, b"0123456789").expect("written");
         let mut hasher = atomos_cryptography::digest::Sha256::new();

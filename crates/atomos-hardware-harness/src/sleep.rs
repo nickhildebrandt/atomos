@@ -321,7 +321,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_alarm_is_set_seconds_after_the_tick_the_clock_saw() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         // 0.7 s into second 1000, each reading 20 us.
         let mut clock = Ticking {
@@ -359,7 +359,7 @@ pub(crate) mod tests {
                 self.0 += i64::try_from(duration.as_nanos()).expect("short");
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         machine.write(RTC_SECONDS, "1000\n").expect("written");
         let refused = arm(&machine, &mut Frozen(0), 15).expect_err("still");
@@ -382,7 +382,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_kernel_s_counts_are_read_whole_or_not_at_all() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         assert_eq!(
             Statistics::of(&machine).expect("read"),

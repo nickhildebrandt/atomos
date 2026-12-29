@@ -229,14 +229,6 @@ fn pcrs_are_said_as_systemd_creds_is_told_them() {
     assert_eq!(Pcrs(1 << 63).to_string(), "63");
 }
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-init-sealed-")
-        .tempdir()
-        .expect("a directory")
-}
-
 /// `esp` given `credential` as its sealed key, and `root` the image's PCR
 /// public key where `key` is one, as PID 1 has them when it hands it on.
 fn laid(esp: &Path, root: &Path, credential: &[u8], key: Option<&[u8]>) {
@@ -257,7 +249,7 @@ fn mode(path: &Path) -> u32 {
 
 #[test]
 fn a_key_sealed_as_atomos_seals_it_is_handed_on_as_it_was_read() {
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     laid(esp.path(), root.path(), SEALED_SO, Some(POLICY_KEY));
     assert_eq!(
         hand(esp.path(), root.path(), &HOST_KEY).expect("handed"),
@@ -283,7 +275,7 @@ fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
         // to it.
         (SEALED_SO, None, Refusal::NoPolicy),
     ] {
-        let (esp, root) = (directory(), directory());
+        let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         laid(esp.path(), root.path(), credential, key);
         assert_eq!(
             hand(esp.path(), root.path(), &HOST_KEY).expect("refused"),
@@ -311,7 +303,7 @@ fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
 fn an_esp_that_keeps_no_key_hands_nothing_on_and_says_so_for_the_claim() {
     // A first boot: what the claim takes a key made at this boot for, and
     // only where it is said.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     assert_eq!(
         hand(esp.path(), root.path(), &HOST_KEY).expect("nothing"),
         Handed::Nothing
@@ -330,7 +322,7 @@ fn an_esp_that_keeps_no_key_hands_nothing_on_and_says_so_for_the_claim() {
 #[test]
 fn a_file_too_large_or_unreadable_is_refused_and_said() {
     // Larger than any sealed key, by a byte.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     let large = vec![b'A'; LARGEST as usize + 1];
     laid(esp.path(), root.path(), &large, Some(POLICY_KEY));
     assert_eq!(
@@ -342,7 +334,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
         "it is larger than 65536 bytes, which no sealed key is"
     );
     // Where the file was read, a directory: opened, and not read.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     std::fs::create_dir_all(esp.path().join(HOST_KEY.sealed)).expect("a directory in its place");
     let refused = hand(esp.path(), root.path(), &HOST_KEY).expect("refused");
     assert_eq!(
@@ -356,7 +348,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
         "it could not be read (Is a directory (os error 21))\n"
     );
     // Where the directory it lies in is a file: not opened at all.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     std::fs::create_dir_all(esp.path().join("EFI/atomos")).expect("made");
     std::fs::write(esp.path().join("EFI/atomos/ssh"), b"a file").expect("written");
     assert_eq!(
@@ -370,7 +362,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
 #[test]
 fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
     // The image's key a directory: read, and refused by the kernel.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     laid(esp.path(), root.path(), SEALED_SO, None);
     let key = root
         .path()
@@ -389,7 +381,7 @@ fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
     );
     assert!(!root.path().join(HOST_KEY.handed).exists());
     // `run` a file where the directory the copy goes in belongs.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     laid(esp.path(), root.path(), SEALED_SO, Some(POLICY_KEY));
     std::fs::create_dir_all(root.path().join("run")).expect("made");
     std::fs::write(root.path().join("run/atomos-init"), b"a file").expect("written");
@@ -404,7 +396,7 @@ fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
     );
     // Its directory there, and the copy's own place a directory: refused by
     // the kernel, and nothing of it left to be opened.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     laid(esp.path(), root.path(), SEALED_SO, Some(POLICY_KEY));
     std::fs::create_dir_all(root.path().join(HOST_KEY.handed).join("in-the-way")).expect("made");
     assert!(hand(esp.path(), root.path(), &HOST_KEY).is_err());
@@ -482,7 +474,7 @@ fn laid_as(kept: &Kept, esp: &Path, root: &Path, credential: &[u8]) {
 fn a_staged_passphrase_is_handed_on_and_said_staged_and_a_full_one_is_not() {
     let staged = VAULT.staged.expect("the vault is staged");
     // Staged: handed on as it was read, and said so for the keyring.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     let credential = STAGED;
     laid_as(&VAULT, esp.path(), root.path(), credential);
     assert_eq!(
@@ -501,7 +493,7 @@ fn a_staged_passphrase_is_handed_on_and_said_staged_and_a_full_one_is_not() {
     );
     assert_eq!(mode(&root.path().join(staged)), 0o444);
     // In full: handed on, and not said staged.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     laid_as(&VAULT, esp.path(), root.path(), SEALED_SO);
     assert_eq!(
         hand(esp.path(), root.path(), &VAULT).expect("handed"),
@@ -510,7 +502,7 @@ fn a_staged_passphrase_is_handed_on_and_said_staged_and_a_full_one_is_not() {
     assert!(root.path().join(VAULT.handed).exists());
     assert!(!root.path().join(staged).exists());
     // None on the ESP: said, in the vault's own words.
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     assert_eq!(
         hand(esp.path(), root.path(), &VAULT).expect("nothing"),
         Handed::Nothing
@@ -526,7 +518,7 @@ fn a_staged_passphrase_not_said_staged_is_not_handed_on_either() {
     // The mark's place a directory: the copy handed on is taken back, so that
     // no staged seal is taken for the full one and never sealed again.
     let staged = VAULT.staged.expect("the vault is staged");
-    let (esp, root) = (directory(), directory());
+    let (esp, root) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     laid_as(&VAULT, esp.path(), root.path(), STAGED);
     std::fs::create_dir_all(root.path().join(staged).join("in-the-way")).expect("made");
     let said = atomos_error::said(&hand(esp.path(), root.path(), &VAULT).expect_err("unsaid"));
@@ -631,10 +623,15 @@ const WHOLE: u32 = u32::MAX;
 
 /// An ESP of a gibibyte, alone in its file as a partition's device is,
 /// keeping `files`.
-fn an_esp_keeping(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::PathBuf) {
+fn an_esp_keeping(
+    files: &[(&str, &[u8])],
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::path::PathBuf,
+) {
     use std::os::unix::fs::FileExt as _;
     const BYTES: u64 = 1 << 30;
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("esp.raw");
     let file = std::fs::File::create_new(&path).expect("made");
     file.set_len(BYTES).expect("sized");
@@ -712,7 +709,7 @@ fn the_full_seal_replaces_the_staged_one_on_every_esp_of_the_boot_set_and_on_no_
 
 #[test]
 fn an_esp_that_cannot_be_opened_or_is_no_fat32_is_said_and_left() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let missing = directory.path().join("missing");
     assert!(matches!(
         spread_onto(&missing, &VAULT, (OURS, SEALED_SO)),

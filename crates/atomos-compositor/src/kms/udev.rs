@@ -495,8 +495,13 @@ mod tests {
     /// A datagram socket of the tests' own bound in a directory, given the
     /// filter of udev's group for `DRM` as the compositor's socket is, and
     /// one to send to it from.
-    fn filtered() -> (tempfile::TempDir, SocketAddrUnix, OwnedFd, OwnedFd) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn filtered() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        SocketAddrUnix,
+        OwnedFd,
+        OwnedFd,
+    ) {
+        let directory = atomos_testkit::directory!();
         let path = SocketAddrUnix::new(directory.path().join("udev")).expect("short");
         let reader = net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
         net::bind(&reader, &path).expect("bound");

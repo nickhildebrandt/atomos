@@ -523,8 +523,12 @@ mod tests {
     }
 
     /// A BGRT under a directory of the test's own, as Linux lays it out.
-    fn table(status: &str, kind: &str, image: &[u8]) -> tempfile::TempDir {
-        let at = tempfile::tempdir().expect("a directory");
+    fn table(
+        status: &str,
+        kind: &str,
+        image: &[u8],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let at = atomos_testkit::directory!();
         for (file, held) in [
             ("status", status),
             ("type", kind),

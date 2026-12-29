@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_pool_is_recorded_once_and_never_over_and_read_back() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("pools.id");
         assert_eq!(recorded(&file, "data").expect("read"), None);
         record(&file, "data", 17).expect("recorded");
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn without_the_esp_nothing_is_read_or_recorded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("EFI/atomos/pools.id");
         for error in [
             recorded(&file, "data").expect_err("no ESP"),
@@ -340,7 +340,7 @@ mod tests {
             );
         }
         // A record that is no file to read.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("pools.id");
         std::fs::create_dir(&file).expect("made");
         assert!(matches!(

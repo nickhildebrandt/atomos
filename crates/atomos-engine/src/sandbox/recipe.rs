@@ -353,10 +353,7 @@ mod tests {
     /// guessing; oracle: the contents on disk, and the name said).
     #[test]
     fn two_sources_of_one_name_are_refused() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-sources-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let source = |name, contents| Source { name, contents };
         super::sources_laid(at, &[source("a.c", b"a"), source("b.c", b"b")]).expect("laid");

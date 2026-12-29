@@ -90,7 +90,7 @@ pub struct DbusDaemon {
     /// The daemon, ended before its directory is removed: the fields are
     /// dropped in their order.
     daemon: Kept,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     address: String,
 }
 

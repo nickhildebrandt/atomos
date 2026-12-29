@@ -18,7 +18,6 @@ use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
 use atomos_time_record::{Source, State, Status};
 
-use common::directory::workspace;
 use common::steering::{Model, NANOSECONDS, connected, listening};
 
 fn context(directory: &std::path::Path) -> Context {
@@ -35,7 +34,7 @@ fn context(directory: &std::path::Path) -> Context {
 
 #[test]
 fn a_written_configuration_is_checked_as_the_service_reads_it() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let configuration = Configuration {
         servers: vec![
@@ -93,7 +92,7 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
 
 #[test]
 fn a_configuration_missing_or_wrong_is_refused_with_its_cause() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let mut journal = Vec::new();
     assert_eq!(
@@ -119,7 +118,7 @@ fn a_configuration_missing_or_wrong_is_refused_with_its_cause() {
 #[test]
 fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
     // Without the list no operator can be told, and the check says so.
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     std::fs::write(&context.configuration, "epoch: 1\n").expect("written");
     let missing = directory.path().join("missing.dat");
@@ -146,7 +145,7 @@ fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
 
 #[test]
 fn the_status_is_printed_whole_or_its_absence_said() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let (mut out, mut journal) = (Vec::new(), Vec::new());
     assert_eq!(
@@ -212,7 +211,7 @@ impl std::io::Write for Full {
 
 #[test]
 fn a_status_that_cannot_be_printed_fails() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     std::fs::write(&context.status, Status::default().written()).expect("written");
     assert_eq!(
@@ -302,7 +301,7 @@ fn asked(client: &OwnedFd, request: &[u8]) -> Option<Reply> {
 
 #[test]
 fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let (listener, opened) = listening(directory.path());
     let owner = program::owner(&directory.path().join("steer")).expect("the owner");
     let mut steerer = Steerer::new(
@@ -376,7 +375,7 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
 
 #[test]
 fn the_steerer_closes_a_stranger_s_connection_unanswered() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let (listener, opened) = listening(directory.path());
     let owner = program::owner(&directory.path().join("steer")).expect("the owner");
     let mut steerer = Steerer::new(Model::default(), Bounds::of_the_image(0));
@@ -407,7 +406,7 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
 
 #[test]
 fn the_owner_of_a_socket_that_is_not_there_cannot_be_named() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let error = program::owner(&directory.path().join("absent")).expect_err("absent");
     assert!(
         error.to_string().contains("could not be read"),
@@ -421,7 +420,7 @@ fn a_link_or_a_file_in_the_socket_s_place_names_no_owner() {
     // The directory is the synchronising account's: what it puts in the
     // socket's place -- a link to another's socket, or a file -- is never
     // taken for the socket, so it names whom the steerer answers no more.
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let (_listener, _opened) = listening(directory.path());
     let socket = directory.path().join("steer");
     let linked = directory.path().join("linked");
@@ -458,7 +457,7 @@ fn the_machine_s_places_are_those_its_units_name() {
 
 #[test]
 fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let model = || Model {
         wall: 1_800_000_000 * NANOSECONDS,

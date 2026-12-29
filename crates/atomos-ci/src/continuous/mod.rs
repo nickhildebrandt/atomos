@@ -534,7 +534,7 @@ esac
     /// says where.
     #[test]
     fn a_campaign_is_appended_to_the_record_as_a_line_of_its_own() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let campaign = |target: &str, ended: Ended| Campaign {
             ended_at: crate::continuous::tables::Second::read("2026-12-22T09:00:00Z")
                 .expect("a second"),
@@ -572,7 +572,7 @@ esac
     /// directory of no checkout names none.
     #[test]
     fn the_revision_is_head_s_abbreviated_and_none_outside_a_checkout() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert!(matches!(
             revision(directory.path()),
             Err(Failure::NoRevision)
@@ -593,7 +593,7 @@ esac
     /// status -- and a second import of the same results finds nothing.
     #[test]
     fn an_import_stands_on_the_fuzz_stage_s_tools_a_revision_and_the_build() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         let results = directory.path().join("results");
         let cargo = directory.path().join("cargo");

@@ -5,7 +5,6 @@
 
 use atomos_config::expectations::{Breaker, Check, Level};
 use atomos_config::schema::firewall::{Port, Protocol};
-use indoc::indoc;
 
 use super::common::claims::claims_on;
 
@@ -13,37 +12,37 @@ use super::common::claims::claims_on;
 fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
     // Three networks make six ordered pairs. One rule permits one of them;
     // the other five are claims that traffic does not pass.
-    let blocks = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: private
-            vlan: 40
-            range: 192.168.10.0/24
-          - name: guest
-            vlan: 50
-            range: 192.168.20.0/24
-          - name: external
-            internet: exposed
-    "};
-    let source = indoc! {"
-        networks:
-          - network: private
-            role: provider
-          - network: guest
-            role: provider
-          - network: external
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-        firewall:
-          routes:
-            - from: private
-              to: external
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
+    let blocks = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: private\n",
+        "    vlan: 40\n",
+        "    range: 192.168.10.0/24\n",
+        "  - name: guest\n",
+        "    vlan: 50\n",
+        "    range: 192.168.20.0/24\n",
+        "  - name: external\n",
+        "    internet: exposed\n",
+    );
+    let source = concat!(
+        "networks:\n",
+        "  - network: private\n",
+        "    role: provider\n",
+        "  - network: guest\n",
+        "    role: provider\n",
+        "  - network: external\n",
+        "    pppoe:\n",
+        "      username: ISP-user\n",
+        "      password: vault:pppoe-isp\n",
+        "firewall:\n",
+        "  routes:\n",
+        "    - from: private\n",
+        "      to: external\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
     let expectations = claims_on(blocks, source);
 
     let routes: Vec<&str> = expectations
@@ -65,28 +64,28 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
 
 #[test]
 fn a_pair_with_no_rule_is_claimed_from_the_default() {
-    let blocks = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: private
-            vlan: 60
-            range: 192.168.10.0/24
-          - name: external
-            internet: exposed
-    "};
-    let source = indoc! {"
-        networks:
-          - network: private
-            role: provider
-          - network: external
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
+    let blocks = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: private\n",
+        "    vlan: 60\n",
+        "    range: 192.168.10.0/24\n",
+        "  - name: external\n",
+        "    internet: exposed\n",
+    );
+    let source = concat!(
+        "networks:\n",
+        "  - network: private\n",
+        "    role: provider\n",
+        "  - network: external\n",
+        "    pppoe:\n",
+        "      username: ISP-user\n",
+        "      password: vault:pppoe-isp\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
     let claim = claims_on(blocks, source)
         .into_iter()
         .find(|expectation| expectation.id == "firewall:closed/external->private")
@@ -100,36 +99,36 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
 
 /// The project blocks of a gateway whose way out is narrowed to one port
 /// and held to a rate: [`NARROWED`].
-const NARROWED_ON: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: private
-        vlan: 80
-        range: 192.168.10.0/24
-      - name: external
-        internet: exposed
-"};
+const NARROWED_ON: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: private\n",
+    "    vlan: 80\n",
+    "    range: 192.168.10.0/24\n",
+    "  - name: external\n",
+    "    internet: exposed\n",
+);
 
 /// [`NARROWED_ON`]'s gateway.
-const NARROWED: &str = indoc! {"
-    networks:
-      - network: private
-        role: provider
-      - network: external
-        pppoe:
-          username: ISP-user
-          password: vault:pppoe-isp
-    firewall:
-      routes:
-        - from: private
-          to: external
-          ports: [tcp/443]
-          rate: 1000/s
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    vault:
-      unlock: passphrase
-"};
+const NARROWED: &str = concat!(
+    "networks:\n",
+    "  - network: private\n",
+    "    role: provider\n",
+    "  - network: external\n",
+    "    pppoe:\n",
+    "      username: ISP-user\n",
+    "      password: vault:pppoe-isp\n",
+    "firewall:\n",
+    "  routes:\n",
+    "    - from: private\n",
+    "      to: external\n",
+    "      ports: [tcp/443]\n",
+    "      rate: 1000/s\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+);
 
 #[test]
 fn a_route_narrowed_to_a_port_is_asked_across_it_by_any_host_of_its_network() {
@@ -254,25 +253,25 @@ fn dhcp_is_only_claimed_where_it_serves() {
     // a state it can be in and a claim about it would be noise. Without a pool
     // there is nothing to serve, and the claim turns round.
     let without = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 110
-                range: 192.168.10.0/24
-              - name: wan
-                internet: exposed
-        "},
-        indoc! {"
-            vault:
-              unlock: passphrase
-            networks:
-              - network: private
-                role: provider
-              - network: wan
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 110\n",
+            "    range: 192.168.10.0/24\n",
+            "  - name: wan\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "vault:\n",
+            "  unlock: passphrase\n",
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: wan\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
     );
     let ids: Vec<&str> = without
         .iter()
@@ -295,29 +294,29 @@ fn dhcp_is_only_claimed_where_it_serves() {
     ));
 
     let expectations = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 110
-                range: 192.168.10.0/24
-                dhcp: 192.168.10.100-192.168.10.200
-              - name: external
-                internet: exposed
-        "},
-        indoc! {"
-            networks:
-              - network: private
-                role: provider
-              - network: external
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 110\n",
+            "    range: 192.168.10.0/24\n",
+            "    dhcp: 192.168.10.100-192.168.10.200\n",
+            "  - name: external\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let ids: Vec<&str> = expectations
         .iter()
@@ -384,30 +383,30 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // approached would say "53 answers from guests" for the guests' resolver
     // and "53 does not answer from guests" for the private one -- and one of
     // the two would fail whatever the machine did.
-    let blocks = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: private
-            vlan: 140
-            range: 192.168.10.0/24
-          - name: guests
-            vlan: 150
-            range: 192.168.20.0/24
-          - name: wan
-            internet: exposed
-    "};
-    let source = indoc! {"
-        vault:
-          unlock: passphrase
-        networks:
-          - network: private
-            role: provider
-          - network: guests
-            role: provider
-          - network: wan
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "};
+    let blocks = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: private\n",
+        "    vlan: 140\n",
+        "    range: 192.168.10.0/24\n",
+        "  - name: guests\n",
+        "    vlan: 150\n",
+        "    range: 192.168.20.0/24\n",
+        "  - name: wan\n",
+        "    internet: exposed\n",
+    );
+    let source = concat!(
+        "vault:\n",
+        "  unlock: passphrase\n",
+        "networks:\n",
+        "  - network: private\n",
+        "    role: provider\n",
+        "  - network: guests\n",
+        "    role: provider\n",
+        "  - network: wan\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    );
     let mut open = std::collections::BTreeSet::new();
     let mut closed = std::collections::BTreeSet::new();
     for expectation in claims_on(blocks, source) {

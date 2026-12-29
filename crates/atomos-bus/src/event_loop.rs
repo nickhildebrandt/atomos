@@ -892,7 +892,10 @@ mod tests {
     /// Oracle: specification.
     #[test]
     fn a_refusal_and_its_connection_s_end_in_one_round_are_told_in_that_order() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = driven(directory.path());
         let mut options = driven.broker.options().clone();
         options.ownership.unlisted = Unlisted::Refused;
@@ -931,7 +934,10 @@ mod tests {
     /// the batch whose next word stops the bus. Oracle: specification.
     #[test]
     fn a_refusal_made_as_the_bus_stops_is_told_before_it_stops() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = driven(directory.path());
         let mut options = driven.broker.options().clone();
         options.ownership.unlisted = Unlisted::Refused;
@@ -979,7 +985,10 @@ mod tests {
     /// `ReloadConfig`.
     #[test]
     fn a_test_s_bus_judges_its_connections_and_reloads_as_it_was_made() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = driven(directory.path());
         let (stop, _stopped) = UnixStream::pair().expect("a pair");
         let mut ended = |_: PeerId, _: &crate::broker::Ending| {};
@@ -1020,7 +1029,10 @@ mod tests {
     /// fcntl(2)'s status flags.
     #[test]
     fn at_most_awaiting_connections_wait_for_their_verdict() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = driven(directory.path());
         let mut unjudging = Unjudging(UnixStream::pair().expect("a pair").0);
         let clients: Vec<UnixStream> = (0..=AWAITING)
@@ -1065,7 +1077,10 @@ mod tests {
     /// answered.
     #[test]
     fn a_connection_is_read_only_while_what_it_holds_admits_a_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = driven(directory.path());
         let (mut client, peer) = joined(&mut driven);
         let _welcome = received(&mut client);
@@ -1105,7 +1120,10 @@ mod tests {
     /// sockets the loop holds.
     #[test]
     fn a_connection_beyond_its_user_s_cap_is_closed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = bounded(
             directory.path(),
             Limits {
@@ -1134,7 +1152,10 @@ mod tests {
         // it: the sender's signal, sent as it closes its socket, is still
         // unread when that write fails (EPIPE) -- as `dbus-send` closes
         // while the bus has its welcome to write.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = driven(directory.path());
         let (mut listener, listening) = joined(&mut driven);
         sent(
@@ -1185,7 +1206,10 @@ mod tests {
         // to it fails, its reading is shut down there, its next write
         // fails, and what it queued before is still read and routed -- so
         // the bus's thread reads no more than a socket's buffer of it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut driven = driven(directory.path());
         let (mut listener, listening) = joined(&mut driven);
         sent(

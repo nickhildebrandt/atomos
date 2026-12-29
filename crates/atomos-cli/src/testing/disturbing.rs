@@ -1126,6 +1126,7 @@ mod tests {
     use atomos_output::Summary;
 
     use super::super::impairment::Impairment;
+    use super::super::qemu::tests::Scripted;
     use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, World, summary};
 
     #[test]
@@ -1426,13 +1427,17 @@ mod tests {
         );
         // Nothing to bring back after any other disturbance, or where none
         // was stopped.
-        let mut image = Scripted::saying(&[]);
+        let mut image = Scripted::saying(
+            "[ 1.0] booted
+",
+            &[],
+        );
         super::member_back(Disturbance::Disk, None, &mut image).expect("nothing to do");
         super::member_back(Disturbance::Member, None, &mut image).expect("none was stopped");
         assert!(image.told.is_empty(), "nothing asked: {:?}", image.told);
         // A member beside it whose hypervisor cannot be asked: neither
         // stopped nor brought back, and said so by its name.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
         for refused in [
             super::member_stopped(Some(&member)),
@@ -1814,13 +1819,21 @@ mod tests {
         // before the other voters keep the quorum without it. Technique:
         // equivalence partitioning over the daemon's answer: kept, not
         // kept, none. Oracle: the daemon's own line, `TESTD quorum whole`.
-        let mut kept = Scripted::saying(&["TESTD quorum whole\n"]);
+        let mut kept = Scripted::saying(
+            "[ 1.0] booted
+",
+            &["TESTD quorum whole\n"],
+        );
         super::whole_again(&mut kept).expect("whole again");
         assert_eq!(kept.told, ["quorum"]);
-        let mut short = Scripted::saying(&[
-            "TESTD quorum whole\tthe other voters did not keep the cluster's quorum without this \
+        let mut short = Scripted::saying(
+            "[ 1.0] booted
+",
+            &[
+                "TESTD quorum whole\tthe other voters did not keep the cluster's quorum without this \
              one within 240 s -- 1 of the 2 other voters reached\n",
-        ]);
+            ],
+        );
         let refused = super::whole_again(&mut short).expect_err("not whole");
         assert_eq!(
             refused.to_string(),
@@ -1828,74 +1841,18 @@ mod tests {
              did not keep the cluster's quorum without this one within 240 s -- 1 of the 2 other \
              voters reached"
         );
-        let mut silent = Scripted::saying(&["TESTD round 2\n"]);
+        let mut silent = Scripted::saying(
+            "[ 1.0] booted
+",
+            &["TESTD round 2\n"],
+        );
         assert_eq!(
             super::whole_again(&mut silent)
                 .expect_err("unanswered")
                 .to_string(),
-            "quorum: not answered"
+            "nothing answered \"quorum\""
         );
         assert!(super::WHOLE_AGAIN > atomos_test_world::answer::VOTER_WAITED);
-    }
-
-    /// A daemon on its line that says, at each line it is told, the next of
-    /// what it was given to say -- as a machine's daemon answers a round --
-    /// and remembers what it was told.
-    struct Scripted {
-        said: String,
-        answers: std::collections::VecDeque<&'static str>,
-        told: Vec<String>,
-    }
-
-    impl Scripted {
-        fn saying(answers: &[&'static str]) -> Self {
-            Self {
-                said: "[ 1.0] booted\n".to_owned(),
-                answers: answers.iter().copied().collect(),
-                told: Vec::new(),
-            }
-        }
-    }
-
-    impl super::Asked for Scripted {
-        fn said(&self) -> Result<String, anyhow::Error> {
-            Ok(self.said.clone())
-        }
-
-        fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
-            self.told.push(line.to_owned());
-            self.said
-                .push_str(self.answers.pop_front().unwrap_or_default());
-            Ok(())
-        }
-
-        fn until(
-            &mut self,
-            waiting_for: &str,
-            _: std::time::Duration,
-            enough: &dyn Fn(&str) -> bool,
-        ) -> Result<String, anyhow::Error> {
-            if enough(&self.said) {
-                Ok(self.said.clone())
-            } else {
-                anyhow::bail!("{waiting_for}: not said")
-            }
-        }
-
-        fn told(
-            &mut self,
-            line: &str,
-            _: std::time::Duration,
-            answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String, anyhow::Error> {
-            let from = self.said.len();
-            self.tell(line)?;
-            self.said[from..]
-                .lines()
-                .find(|line| answered(line))
-                .map(str::to_owned)
-                .ok_or_else(|| anyhow::anyhow!("{line}: not answered"))
-        }
     }
 
     #[test]
@@ -1955,22 +1912,30 @@ mod tests {
 
         let held = held_by_both();
         let claims = "tests:quick\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n";
-        let mut image = Scripted::saying(&[
-            // Meanwhile its own claim fails; again it holds.
-            "TESTD failed dns:asks/lan [networks.role:4]\tno answer\nTESTD summary 0\n",
-            "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
-        ]);
-        let mut prober = Scripted::saying(&[
-            "TESTD probed ok ssh:closed/lan [networks.role:9]\n\
+        let mut image = Scripted::saying(
+            "[ 1.0] booted
+",
+            &[
+                // Meanwhile its own claim fails; again it holds.
+                "TESTD failed dns:asks/lan [networks.role:4]\tno answer\nTESTD summary 0\n",
+                "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
+            ],
+        );
+        let mut prober = Scripted::saying(
+            "[ 1.0] booted
+",
+            &[
+                "TESTD probed ok ssh:closed/lan [networks.role:9]\n\
              TESTD probed summary 1 answered, 0 failed\n",
-            "TESTD probed failed tests:quick [tests.latency:3]\ttook 210 ms\n",
-            "TESTD probed ok tests:page [tests.http:7]\n",
-            // Again, once clear: everything but the page.
-            "TESTD probed ok ssh:closed/lan [networks.role:9]\n\
+                "TESTD probed failed tests:quick [tests.latency:3]\ttook 210 ms\n",
+                "TESTD probed ok tests:page [tests.http:7]\n",
+                // Again, once clear: everything but the page.
+                "TESTD probed ok ssh:closed/lan [networks.role:9]\n\
              TESTD probed summary 1 answered, 0 failed\n",
-            "TESTD probed ok tests:quick [tests.latency:3]\n",
-            "TESTD probed failed tests:page [tests.http:7]\ttimed out\n",
-        ]);
+                "TESTD probed ok tests:quick [tests.latency:3]\n",
+                "TESTD probed failed tests:page [tests.http:7]\ttimed out\n",
+            ],
+        );
         let links = Conditions::default();
         let what = Disturbance::Degraded(Impairment::DELAY);
         let Disturbed {
@@ -2047,8 +2012,16 @@ mod tests {
         let held = held_by_both();
         let links = Conditions::default();
         let now = std::time::Instant::now();
-        let mut silent = Scripted::saying(&[]);
-        let mut quiet = Scripted::saying(&[]);
+        let mut silent = Scripted::saying(
+            "[ 1.0] booted
+",
+            &[],
+        );
+        let mut quiet = Scripted::saying(
+            "[ 1.0] booted
+",
+            &[],
+        );
         let why = super::degraded(
             Impairment::LOSS,
             (&mut silent, Some(&mut quiet)),
@@ -2059,7 +2032,11 @@ mod tests {
         .expect_err("no round");
         assert_eq!(why.to_string(), "the prober's round meanwhile: not said");
         assert_eq!(links.departure(&mut Line::seeded(1), now), Some(now));
-        let mut silent = Scripted::saying(&[]);
+        let mut silent = Scripted::saying(
+            "[ 1.0] booted
+",
+            &[],
+        );
         let why = super::degraded(
             Impairment::LOSS,
             (&mut silent, None),

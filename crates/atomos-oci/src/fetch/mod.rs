@@ -1917,13 +1917,6 @@ mod tests {
         })
     }
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-fetch-scheduler-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     fn wanted_in(directory: &Path, content: &[u8]) -> Wanted {
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
         Wanted {
@@ -2047,7 +2040,7 @@ mod tests {
 
     #[test]
     fn a_fetcher_stopped_asks_for_nothing_more_ahead() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let scheduler = Scheduler::new(Settings::default());
         let fetcher = scheduler.fetcher();
         let stop = Error::Stopped {
@@ -2065,7 +2058,7 @@ mod tests {
 
     #[test]
     fn a_fetcher_dropped_lets_go_of_what_nobody_else_asked_for() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let scheduler = Scheduler::new(Settings::default());
         let (leaving, staying) = (scheduler.fetcher(), scheduler.fetcher());
         let alone = wanted_in(directory.path(), b"asked for by the build that ends");
@@ -2115,7 +2108,7 @@ mod tests {
 
     #[test]
     fn a_range_whose_partial_file_an_earlier_transfer_still_writes_waits_its_turn() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let wanted = wanted_in(directory.path(), b"written by another transfer");
         let mut state = inner.lock();
@@ -2143,7 +2136,7 @@ mod tests {
 
     #[test]
     fn a_partial_file_of_a_cut_superseded_is_taken_away_only_where_nothing_needs_it() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let content = b"cut anew while a range was in flight";
         let wanted = wanted_in(directory.path(), content);
@@ -2180,7 +2173,7 @@ mod tests {
 
     #[test]
     fn what_a_transfer_comes_to_is_applied_to_its_own_cut_alone() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let wanted = wanted_in(directory.path(), b"settled");
         let mut state = inner.lock();
@@ -2222,7 +2215,7 @@ mod tests {
 
     #[test]
     fn another_build_holding_the_file_is_waited_for_then_given_up_as_held() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let wanted = wanted_in(directory.path(), b"held by another build");
         let mut state = inner.lock();
@@ -2277,7 +2270,7 @@ mod tests {
 
     #[test]
     fn what_comes_of_a_file_nobody_asks_for_any_more_changes_nothing() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let gone = "0".repeat(64);
         let job = Job {
@@ -2327,7 +2320,7 @@ mod tests {
     /// gain spends one and waits its pause.
     #[test]
     fn a_range_cut_short_spends_an_attempt_only_where_its_bytes_did_not_gain() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let mut state = inner.lock();
         let wanted = wanted_in(directory.path(), b"one range");
@@ -2356,7 +2349,7 @@ mod tests {
 
     #[test]
     fn ranges_given_for_a_file_gone_recut_or_no_longer_pending_ask_for_nothing() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings {
             ranged: 1,
             ..Settings::default()
@@ -2433,7 +2426,7 @@ mod tests {
 
     #[test]
     fn a_wait_for_a_file_ends_as_stalled_where_nothing_moved_for_longer_than_a_transfer_may_take() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let wanted = wanted_in(directory.path(), b"never moved");
         let mut state = inner.lock();
@@ -2671,7 +2664,7 @@ mod tests {
 
     #[test]
     fn a_file_kept_and_replaced_since_is_held_to_its_hash_where_it_is() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let content = b"kept, then replaced by the same bytes";
         let wanted = wanted_in(directory.path(), content);
         let scheduler = Scheduler::new(Settings::default());
@@ -2704,7 +2697,7 @@ mod tests {
     #[test]
     fn a_transfer_of_a_cut_superseded_in_flight_stops_and_takes_its_partial_file_away() {
         let hosted = Hosted::start();
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let content: Vec<u8> = (0..=255u8).cycle().take(400).collect();
         // A byte every twentieth of a second: in flight until stopped.
         let fault = Fault {
@@ -2854,7 +2847,7 @@ mod tests {
 
     #[test]
     fn a_wait_hears_its_files_and_their_host_and_is_credited_once_its_last_thread_ends() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let inner = scheduler(Settings::default());
         let wanted = wanted_in(directory.path(), b"waited for");
         let later = Wanted {

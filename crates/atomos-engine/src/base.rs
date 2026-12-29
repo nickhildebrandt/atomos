@@ -1732,7 +1732,7 @@ mod tests {
             },
         ])
         .map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let configuration = root.path().join("sysusers.d");
         std::fs::create_dir_all(root.path().join("tree/etc")).expect("made");
         std::fs::create_dir_all(&configuration).expect("made");

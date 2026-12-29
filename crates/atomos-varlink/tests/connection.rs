@@ -58,7 +58,7 @@ fn received(connection: &mut Connection) -> Received {
 
 /// A file of the test's own, with `content`.
 fn file(content: &[u8]) -> File {
-    let mut file = tempfile::tempfile().expect("a file");
+    let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     file.write_all(content).expect("written");
     file
 }

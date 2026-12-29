@@ -76,10 +76,7 @@ fn main() -> ExitCode {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_plain_package_brings_programs_and_no_service() -> ExitCode {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-package-units-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         temporary.path().join("sandbox"),
         temporary.path().join("packages"),

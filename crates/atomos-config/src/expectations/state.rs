@@ -311,7 +311,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs the pinned sh, cat, grep, sed, tail, head, mktemp and mv, and awk, and the mechanism stage runs it"]
     fn the_command_holds_the_place_and_what_it_held_to_the_last_boot_asked_before_this_one() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let leases = at.join("leases");
         std::fs::write(&leases, "10.0.0.5 2000\n10.0.0.6 1500\n").expect("written");
@@ -402,7 +402,7 @@ mod tests {
         // networks. Oracle: Kea's own reading of its files at a start
         // (`loadLeasesFromFiles`: `.completed`, or `.2` then `.1`, then the
         // file), the last line of a lease alone.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let files = directory.path().join("kea");
         let (renewed, released, reclaimed, other) = (
             "02:00:00:00:00:01",
@@ -504,7 +504,7 @@ mod tests {
         // boots. Oracle: RFC 2131's binding (section 3.1, step 4: kept in
         // persistent storage), a lease still running being its card's
         // alone; one given back is the client's to give.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let files = at.join("kea");
         let place = place(at, Some(kea_s_content(&files)));

@@ -323,7 +323,7 @@ mod tests {
 
     fn asked(answer: Answer, questions: usize) -> crate::record::Record {
         let bus = system_bus("wifi");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), &bus);
         let answering = supplicant(&bus, answer, questions);
         let record = run_within(&machine, PATIENCE);
@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn a_property_the_supplicant_refuses_is_said() {
         let bus = system_bus("wifi-refused");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), &bus);
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");
         connection
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_wireless_or_without_a_bus_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let record = run(&machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);

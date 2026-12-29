@@ -43,7 +43,7 @@ fn current(taken: &[Taken]) {
 /// reads. Run with `--features network`.
 #[test]
 fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let keeper = Keeper::open(
         directory.path(),
         &atomos_cache::usage::Usage::new(),

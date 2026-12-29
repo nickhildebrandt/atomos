@@ -80,7 +80,9 @@ fn sample_home(home: &Path) {
 
 #[test]
 fn a_walk_holds_every_name_but_those_left_out_and_closes_a_tagged_cache() {
-    let home = tempfile::tempdir().expect("a home");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let home = atomos_testkit::shallow::directory("search").expect("a directory of the test's own");
     sample_home(home.path());
     let mut names = Names::new();
     let walked = walk(&Home::new(opened(home.path())), &mut names, ROOT, None, 4);
@@ -123,7 +125,9 @@ fn a_walk_holds_every_name_but_those_left_out_and_closes_a_tagged_cache() {
 
 #[test]
 fn a_walk_makes_the_same_index_whatever_number_of_threads_lists_it() {
-    let home = tempfile::tempdir().expect("a home");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let home = atomos_testkit::shallow::directory("search").expect("a directory of the test's own");
     sample_home(home.path());
     for number in 0..200 {
         let directory = home.path().join(format!("many/{}", number % 17));
@@ -151,7 +155,9 @@ fn a_walk_makes_the_same_index_whatever_number_of_threads_lists_it() {
 
 #[test]
 fn a_directory_gone_or_no_directory_is_walked_to_nothing() {
-    let home = tempfile::tempdir().expect("a home");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let home = atomos_testkit::shallow::directory("search").expect("a directory of the test's own");
     let mut names = Names::new();
     let gone = names.insert(ROOT, b"gone", Kind::Directory).expect("held");
     let file = names.insert(ROOT, b"file", Kind::File).expect("held");
@@ -163,7 +169,9 @@ fn a_directory_gone_or_no_directory_is_walked_to_nothing() {
 
 #[test]
 fn a_directory_whose_path_leads_to_another_keeps_what_it_held() {
-    let home = tempfile::tempdir().expect("a home");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let home = atomos_testkit::shallow::directory("search").expect("a directory of the test's own");
     fs::create_dir(home.path().join("kept")).expect("a directory");
     fs::write(home.path().join("kept/note"), b"").expect("a file");
     let mut names = Names::new();
@@ -215,7 +223,9 @@ fn a_directory_another_file_system_is_mounted_on_is_held_closed() {
 
 #[test]
 fn a_feed_that_cannot_be_read_or_passes_on_no_events_is_said() {
-    let home = tempfile::tempdir().expect("a home");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let home = atomos_testkit::shallow::directory("search").expect("a directory of the test's own");
     let mut index = Index::new(Home::new(opened(home.path())), Names::new(), 1);
     // A feed whose service is gone.
     let (ours, theirs) = UnixStream::pair().expect("a pair");
@@ -246,7 +256,9 @@ fn a_feed_that_cannot_be_read_or_passes_on_no_events_is_said() {
 /// holds; no mark was refused; nothing waits once followed.
 #[test]
 fn a_home_that_is_no_dataset_is_followed_by_the_person_s_own_marks() {
-    let home = tempfile::tempdir().expect("a home");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let home = atomos_testkit::shallow::directory("search").expect("a directory of the test's own");
     let root = home.path();
     fs::create_dir(root.join("docs")).expect("made");
     let mut group = OwnGroup::new().expect("a group made without privilege");

@@ -6,7 +6,6 @@
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Target;
-use indoc::indoc;
 
 use super::{SERVED, SERVING};
 use crate::common;
@@ -139,11 +138,7 @@ fn an_unknown_top_level_field_is_rejected() {
 
 #[test]
 fn an_unknown_field_inside_a_block_is_rejected() {
-    let source = indoc! {"
-        keyboard: de
-        ssh:
-          kep: 30d
-    "};
+    let source = concat!("keyboard: de\n", "ssh:\n", "  kep: 30d\n");
     let error = alone(source).expect_err("a typo must not be ignored");
     // The key nobody knows, and `users`, which no key written is near: two
     // mistakes, each said, the key first.
@@ -185,10 +180,7 @@ fn a_wrong_type_is_a_parse_error() {
 fn a_validation_error_names_the_line_it_came_from() {
     // §6: the location is carried, not reconstructed. The bad value sits on
     // line 2, and that is what the reader must be pointed at.
-    let source = indoc! {"
-        keyboard: de
-        locale: de_DE
-    "};
+    let source = concat!("keyboard: de\n", "locale: de_DE\n");
     let Error::Invalid(invalid) = alone(source).expect_err("rejected") else {
         panic!("expected a validation error");
     };

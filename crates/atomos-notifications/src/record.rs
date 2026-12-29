@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn the_record_is_saved_whole_and_loaded_again() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = path(directory.path());
         assert!(file.ends_with("atomos/notifications"));
         // None yet: an empty store.
@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn a_record_that_cannot_be_loaded_or_saved_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("record");
         std::fs::write(
             &file,

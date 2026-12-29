@@ -619,13 +619,6 @@ mod tests {
         told,
     };
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-node-cluster-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     fn entry() -> (Cluster, Vec<u8>) {
         let cluster = Cluster::made("office", SystemTime::now()).expect("made");
         let entry = cluster.entry().expose_secret().clone();
@@ -643,7 +636,7 @@ mod tests {
 
     #[test]
     fn the_program_lays_down_the_credential_it_is_given_and_says_so() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let credentials = directory.path().join("credentials");
         std::fs::create_dir(&credentials).expect("made");
@@ -697,7 +690,7 @@ mod tests {
 
     #[test]
     fn the_program_says_how_k3s_starts_or_why_it_cannot() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let written = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
@@ -743,7 +736,7 @@ mod tests {
 
     #[test]
     fn the_authorities_are_laid_down_where_k3s_finds_them_and_kept_after() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let (cluster, entry) = entry();
         assert_eq!(
@@ -791,7 +784,7 @@ mod tests {
 
     #[test]
     fn an_authority_that_is_not_the_vault_s_is_never_written_over() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let (_, entry) = entry();
         lay_down(&entry, &data, &token).expect("laid");
@@ -823,7 +816,7 @@ mod tests {
 
     #[test]
     fn a_file_cut_short_by_a_lost_power_is_laid_whole_and_nothing_is_left_beside() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let (cluster, entry) = entry();
         // What a start that lost its power while writing left: a key cut
@@ -867,7 +860,7 @@ mod tests {
 
     #[test]
     fn what_cannot_be_written_is_said_with_its_path() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (_, entry) = entry();
         // Where the data's directory is a file.
         let data = directory.path().join("file");
@@ -918,7 +911,7 @@ mod tests {
 
     #[test]
     fn a_member_with_data_restarts_and_one_without_joins_the_first_that_answers() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let others = vec!["10.0.0.12".to_owned(), "10.0.0.13".to_owned()];
         let nobody = |_: &str| false;
         let third = |address: &str| address == "10.0.0.13";
@@ -991,7 +984,7 @@ mod tests {
 
     #[test]
     fn what_joining_cannot_read_or_write_is_said() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let (_, entry) = entry();
         lay_down(&entry, &data, &token).expect("laid");
@@ -1085,7 +1078,7 @@ mod tests {
 
     #[test]
     fn joining_asks_with_the_servers_authority_and_writes_the_drop_in() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let (cluster, entry) = entry();
         let told = Told {

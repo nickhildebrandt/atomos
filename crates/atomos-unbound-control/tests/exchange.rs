@@ -36,7 +36,11 @@ enum Answering {
 /// the directory that holds it, and what the stand-in read.
 fn stand_in(
     answering: Answering,
-) -> (PathBuf, tempfile::TempDir, std::thread::JoinHandle<Vec<u8>>) {
+) -> (
+    PathBuf,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::thread::JoinHandle<Vec<u8>>,
+) {
     // Shallow: a socket's address holds 108 bytes, which the coverage
     // stage's target directory is deeper than (§5d rule 31).
     let directory = atomos_testkit::shallow::directory("unbound-control")

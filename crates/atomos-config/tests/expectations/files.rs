@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::Check;
-use indoc::indoc;
 
 use super::common::claims::claims;
 
@@ -14,18 +13,18 @@ fn declared_file_metadata_carries_its_own_line() {
     // Each of mode, owner and group points at the line it was written on
     // rather than at the copy as a whole, so a wrong group sends the reader
     // to the group.
-    let source = indoc! {"
-        users:
-          - name: nick
-            service: false
-            groups: [staff]
-        files:
-          - from: ./f
-            to: /etc/thing
-            mode: \"0600\"
-            owner: nick
-            group: staff
-    "};
+    let source = concat!(
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "    groups: [staff]\n",
+        "files:\n",
+        "  - from: ./f\n",
+        "    to: /etc/thing\n",
+        "    mode: \"0600\"\n",
+        "    owner: nick\n",
+        "    group: staff\n",
+    );
     let expectations = claims(source);
     for (id, field, line) in [
         ("files:mode/etc/thing", "files.mode", 8),
@@ -46,13 +45,13 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
     // Derivation is a pure function of the parsed model (§13). Naming the
     // files would mean reading the tree, and the expectation set would then
     // depend on the machine that derived it.
-    let source = indoc! {"
-        files:
-          - from: ./site
-            to: /srv/site
-            recursive: true
-            dot_files: false
-    "};
+    let source = concat!(
+        "files:\n",
+        "  - from: ./site\n",
+        "    to: /srv/site\n",
+        "    recursive: true\n",
+        "    dot_files: false\n",
+    );
     let expectations = claims(source);
     let ids: BTreeSet<&str> = expectations
         .iter()

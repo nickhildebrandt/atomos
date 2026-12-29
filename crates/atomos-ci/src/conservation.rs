@@ -1255,7 +1255,7 @@ mod tests {
 
     #[test]
     fn a_profile_with_a_region_below_zero_is_set_apart_with_the_lines_it_counted() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         let run = run_of(
             directory.path(),
@@ -1311,7 +1311,7 @@ mod tests {
 
     #[test]
     fn a_program_without_a_binary_id_or_a_profile_of_no_program_fails_the_run() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         let out = directory.path().join("lcov.info.apart");
         let run = run_of(directory.path(), &["a1fa", "anonymous"], &[]);
@@ -1340,7 +1340,7 @@ mod tests {
 
     #[test]
     fn a_tool_that_failed_fails_the_run_with_what_it_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         let out = directory.path().join("lcov.info.apart");
         let run = run_of(
@@ -1416,7 +1416,7 @@ mod tests {
 
     #[test]
     fn a_torn_profile_is_set_apart_and_named_by_its_program_s_whole_profiles() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         // Two programs of one signature, their whole profiles 28 and 37
         // bytes long: both are named, and a torn one is shorter than the
@@ -1504,7 +1504,7 @@ mod tests {
 
     #[test]
     fn a_refused_profile_that_is_not_torn_fails_the_run_with_why_and_what_the_tool_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         let out = directory.path().join("lcov.info.apart");
         let run = run_of(
@@ -1546,7 +1546,7 @@ mod tests {
 
     #[test]
     fn more_torn_profiles_than_a_run_s_kills_leave_by_chance_fail_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         let out = directory.path().join("lcov.info.apart");
         let mut profiles = vec![("atomos-1-42_0.profraw".to_owned(), whole("a1fa"))];
@@ -1614,7 +1614,7 @@ mod tests {
 
     #[test]
     fn a_run_left_where_it_cannot_be_removed_is_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         let run = run_of(directory.path(), &[], &[]);
         // A file where the directory beside the run is: not a directory to
@@ -1626,7 +1626,7 @@ mod tests {
 
     #[test]
     fn a_stopped_run_ends_the_tool_it_runs_and_says_so() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let ready = directory.path().join("ready");
         let ended = directory.path().join("ended");
         let tool = directory.path().join("llvm-cov");
@@ -1672,7 +1672,7 @@ mod tests {
 
     #[test]
     fn a_run_stopped_before_it_starts_evaluates_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tools = fake_tools(directory.path());
         let run = run_of(directory.path(), &["a1fa"], &[("a.profraw", "a1fa\n[]\n")]);
         let error =

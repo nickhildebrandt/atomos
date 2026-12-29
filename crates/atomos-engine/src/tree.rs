@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn a_tree_is_its_files_by_path_with_links_followed_and_dot_files_left() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         std::fs::create_dir_all(at.join("a/b")).expect("made");
         std::fs::write(at.join("a/b/c"), "c").expect("written");

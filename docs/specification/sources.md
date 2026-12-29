@@ -70,7 +70,7 @@ entered by the block that adds it.
 | [0049](../decisions/0049-modules-as-webassembly-components.md) | - | in force | owed: MODULE |
 | [0050](../decisions/0050-owners-as-data.md) | - | superseded by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | REQ-PERM-42; owed: BUILD |
 | [0051](../decisions/0051-every-step-has-a-time-limit.md) | - | in force | REQ-CI-66, REQ-CI-397, REQ-CI-399, REQ-CI-785, REQ-MIGRATIONS-31; owed: BUILD, MODULE |
-| [0052](../decisions/0052-tempfile.md) | amended 2026-12-24 | in force | REQ-CI-552, REQ-CI-553, REQ-CI-567, REQ-DEP-11, REQ-FILE-5; owed: TEST |
+| [0052](../decisions/0052-tempfile.md) | amended 2026-12-28 | in force | REQ-CI-552, REQ-CI-553, REQ-CI-567, REQ-DEP-11, REQ-FILE-5, REQ-FILE-9; owed: TEST |
 | [0053](../decisions/0053-hex.md) | - | in force | owed: DEP |
 | [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-20 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111; owed: STORAGE, BUILD |
 | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | - | in force | REQ-PERM-41, REQ-SIGN-2, REQ-SIGN-28, REQ-SIGN-31; owed: BUILD, DEP |

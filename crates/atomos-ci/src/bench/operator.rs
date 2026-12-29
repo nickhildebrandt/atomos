@@ -566,7 +566,7 @@ esac
         // build's own refusal. Oracle: the operator's rule -- each refusal answered by
         // the write keyed to it, once, an entry generated where the vault
         // lacks it -- and the files as written.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let planted = project(
             root.path(),
             &[&format!("{CHOICE}{OWNER}"), &format!("{ENTRY}{ENTRY}")],
@@ -631,7 +631,7 @@ esac
         // asked again after its write, an entry asked again, a failing
         // `atomos`, and validation refused with nothing said. Oracle: the
         // operator's rule: nothing beyond the data, nothing twice.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let unlisted = "error[choice-not-written]: ./router.atomos.yaml: it is not written\n";
         for (name, rounds, expected) in [
             ("a", vec![unlisted], "does not answer"),
@@ -673,7 +673,7 @@ esac
         // Oracle: the operator's rule -- the candidate's data holds no
         // write its `atomos` does not ask for; the version before is
         // operated as far as the data reaches.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let planted = project(&root.path().join("a"), &[], Some("it would fetch\n"));
         operated(&planted, &OPERATION, false).expect("the version before");
         let planted = project(&root.path().join("b"), &[], None);
@@ -707,7 +707,7 @@ esac
         // Technique: fault injection, a replaced text the file says twice
         // and a file that is not there. Oracle: `Change::Replaced`'s rule --
         // the one place the file says it -- and §6a, nothing silent.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let planted = project(&root.path().join("a"), &[OWNER], None);
         std::fs::write(
             planted.1.join("atomos.project.yaml"),

@@ -501,8 +501,8 @@ mod tests {
     /// A repository whose base holds a crate of two tests, one ordinary and
     /// one of security, the specification, the decision and the roadmap,
     /// and an empty list, committed on 2026-12-20.
-    fn repository() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q", "-b", "develop"], None);
         staged(
@@ -583,7 +583,7 @@ mod tests {
             .into()
         );
         // A cut history cannot say a row's first commit.
-        let cut = tempfile::tempdir().expect("a directory");
+        let cut = atomos_testkit::directory!();
         let from = format!("file://{}", root.display());
         let into = cut.path().join("clone");
         git(
@@ -604,7 +604,7 @@ mod tests {
             ["a/lib/a"],
             "a row of any form names its second column"
         );
-        let elsewhere = tempfile::tempdir().expect("a directory");
+        let elsewhere = atomos_testkit::directory!();
         git(elsewhere.path(), &["init", "-q"], None);
         assert_eq!(
             entered(elsewhere.path()).expect("no history"),
@@ -715,7 +715,7 @@ mod tests {
                 "  FAIL  {LIST} is not in the index: a list the run reads is never taken as empty"
             )]
         );
-        let nowhere = tempfile::tempdir().expect("a directory");
+        let nowhere = atomos_testkit::directory!();
         assert!(matches!(
             left_out(nowhere.path(), None, today),
             Err(Error::Repository(_))
@@ -761,7 +761,7 @@ mod tests {
     /// cannot say it, and says so.
     #[test]
     fn what_a_run_leaves_out_follows_its_jobs_in_its_events() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let events = directory.path().join("events.jsonl");
         std::fs::write(&events, "{\"event\":\"ended\"}\n").expect("written");
         let feature = of(Tier::Feature);
@@ -876,7 +876,7 @@ mod tests {
                 )
             ]
         );
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         assert_eq!(
             for_run(elsewhere.path(), &commit, None).expect("nothing read"),
             Vec::<Left>::new()

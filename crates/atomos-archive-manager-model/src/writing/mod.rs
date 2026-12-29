@@ -649,8 +649,7 @@ mod tests {
     /// which refuses the link before anything is opened).
     #[test]
     fn a_folder_swapped_for_a_link_after_gathering_opens_nothing_beneath_it() {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let folder = atomos_testkit::directory!();
         let share = folder.path().join("share");
         fs::create_dir_all(share.join("sub"))
             .and_then(|()| fs::write(share.join("sub/data"), "data"))
@@ -698,8 +697,7 @@ mod tests {
     /// more than the size, here none.
     #[test]
     fn a_file_that_fails_as_it_is_read_is_said_unreadable() {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let folder = atomos_testkit::directory!();
         let memory = PathBuf::from("/proc/self/mem");
         let found = sources::gathered(
             std::slice::from_ref(&memory),
@@ -732,8 +730,7 @@ mod tests {
 
     #[test]
     fn a_link_to_a_replaced_file_becomes_a_copy_where_links_are_not_held() {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let folder = atomos_testkit::directory!();
         let source = folder.path().join("data");
         fs::write(&source, "new").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let status =
@@ -835,8 +832,7 @@ mod tests {
     /// and the replacement committed is the target.
     #[test]
     fn a_new_archive_s_folder_is_recorded_before_its_file_is_made() {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let folder = atomos_testkit::directory!();
         let marks = folder.path().join("register");
         let control = Control::new().recorded_in(Register::at(&marks));
         let target = folder.path().join("new.tar");

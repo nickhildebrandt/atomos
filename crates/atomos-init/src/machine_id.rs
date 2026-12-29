@@ -1183,10 +1183,7 @@ mod tests {
 
     #[test]
     fn names_a_cut_power_left_on_one_chain_are_one_before_the_esp_is_mounted() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-repaired-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("esp.img");
         let none = esp::Started::default();
         // Not a volume yet: said, and nothing written.
@@ -1268,10 +1265,7 @@ mod tests {
 
     #[test]
     fn a_name_that_cannot_be_forgotten_is_said_and_keeps_no_other_set_from_it() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-unforgotten-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("esp.img");
         std::fs::File::create(&path)
             .and_then(|file| file.set_len(BYTES))
@@ -1304,10 +1298,7 @@ mod tests {
 
     #[test]
     fn a_variable_that_does_not_read_is_said_by_its_own_name() {
-        let efivars = tempfile::Builder::new()
-            .prefix("atomos-init-machine-id-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let efivars = atomos_testkit::directory!();
         let name = atomos_init::slot::LOADER_BOOT_COUNT_PATH;
         assert!(matches!(read_variable(efivars.path(), name), Ok(None)));
         std::fs::write(efivars.path().join(name), b"\x06\0\0\0a\0\0\0").expect("written");
@@ -1335,10 +1326,7 @@ mod tests {
         // with the processor's instructions beside the generic one, built
         // in: its file is not there, so the kernel is never asked, and the
         // refusal is said, as one the kernel made would be.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-implementations-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         std::fs::write(
             directory.join("modules.dep"),
@@ -1374,10 +1362,7 @@ mod tests {
         // whole, which the next read finds; a file that is no machine ID
         // refused and left as it is -- and, where the ESP it is on cannot
         // be let go of either, both said, the first cause first.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-machine-id-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let file = at.join(esp::ID_FILE);
         let (made, fresh) = read_or_make(at).expect("made");

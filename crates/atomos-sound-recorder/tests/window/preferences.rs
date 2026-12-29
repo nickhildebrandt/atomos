@@ -19,8 +19,8 @@ use atomos_sound_recorder::window::Window;
 use super::recording::{finished, started};
 use super::{
     DAY, Plugged, act, asked, descendants, drained, file, fresh_settings, kept_tone, made, names,
-    no_source, places, posted, provider, row, said, scratch, silence, three, unreadable, until,
-    window, window_with,
+    no_source, places, posted, provider, row, said, silence, three, unreadable, until, window,
+    window_with,
 };
 
 /// The tests of this module.
@@ -89,7 +89,7 @@ fn microphone_labels(preferences: &Preferences) -> Vec<String> {
 /// unplugged; a change from elsewhere shown.
 fn microphones_offered() {
     let settings = fresh_settings();
-    let root = scratch("microphones-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = window_with(&places(root.path()), &[HEADSET, BUILT_IN, MONITOR]);
     until("the microphones are found", || {
         window.microphones().found().len() == 3
@@ -164,7 +164,7 @@ fn unanswered() {
     until("the provider let go", || !provider::started());
     provider::refuse(true);
     fresh_settings();
-    let root = scratch("unanswered-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let asked = provider::starts();
     let window = window_with(&places(root.path()), &[BUILT_IN]);
     // The provider is started on a thread of its own: a pause of 250 ms
@@ -190,7 +190,7 @@ fn unanswered() {
 /// the pipeline says beside a level is passed or journaled.
 fn metered() {
     fresh_settings();
-    let root = scratch("metered-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = window_with(&places(root.path()), &[BUILT_IN]);
     // Microphones of the dialog's own, which the window follows too:
     // whatever handlers are left on them are the dialog's.
@@ -310,10 +310,10 @@ fn toasts(preferences: &Preferences) -> Vec<String> {
 /// default is the folder again.
 fn relocated() {
     let settings = fresh_settings();
-    let root = scratch("relocated-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
-    let elsewhere = scratch("relocated-elsewhere-");
+    let elsewhere = atomos_testkit::directory::within(glib::home_dir());
     let other = Places::new(elsewhere.path().to_owned(), places.cache().to_owned());
     made(&other, "Elsewhere", 5, DAY);
     let window = window(&places);

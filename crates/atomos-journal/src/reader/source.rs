@@ -74,7 +74,10 @@ mod tests {
 
     #[test]
     fn a_file_is_read_where_it_lies_and_says_its_length() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("a.journal");
         std::fs::write(&path, b"journal").expect("written");
         let file = std::fs::File::open(&path).expect("opened");

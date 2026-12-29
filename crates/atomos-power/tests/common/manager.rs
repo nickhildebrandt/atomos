@@ -70,7 +70,7 @@ pub(crate) struct Called {
 
 /// systemd's manager, played.
 pub(crate) struct Manager {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     calls: Receiver<Called>,
     stopped: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,

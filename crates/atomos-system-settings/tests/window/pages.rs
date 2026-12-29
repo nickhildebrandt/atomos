@@ -27,7 +27,7 @@ use atomos_varlink::message::Reply;
 use super::services::reply;
 use super::{
     Buses, MOMENT, NOW, Place, Service, act, descendants, drained, drawn_and_named,
-    fresh_interface, fresh_settings, nowhere, scratch, texts, until, window_on,
+    fresh_interface, fresh_settings, nowhere, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -125,8 +125,14 @@ fn power_service(profile: &'static str, refusing: bool) -> Service {
 }
 
 /// Sources with `power` and `network` where the services listen.
-fn sources(power: Option<&Service>, network: Option<&Service>) -> (tempfile::TempDir, Sources) {
-    let directory = scratch("sources-");
+fn sources(
+    power: Option<&Service>,
+    network: Option<&Service>,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Sources,
+) {
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     if let Some(power) = power {
         sources.power = power.address();
@@ -527,7 +533,7 @@ fn first_answered() {
 /// with the toggles, written where every clock of the desktop reads it,
 /// and followed where it changes elsewhere.
 fn datetime() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::DateTime);
     assert!(texts(&page).iter().any(|text| text == "Europe/Berlin"));
@@ -573,7 +579,7 @@ fn datetime() {
 /// clock format changed afterwards: nothing of the window is told, its
 /// action and its page's handler gone with it.
 fn closed_clock() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::DateTime);
     window.destroy();
@@ -609,7 +615,7 @@ fn fresh_clock() -> String {
 /// The Keyboard page: localed's layouts by XKB's names, and their change.
 fn keyboard() {
     let buses = Buses::get();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::Keyboard);
     until("the layouts are read", || {
@@ -663,7 +669,7 @@ fn keyboard() {
 /// localed's layouts by their codes.
 fn unread_layouts() {
     let _buses = Buses::get();
-    let directory = scratch("layouts-");
+    let directory = atomos_testkit::directory!();
     let malformed = directory.path().join("malformed.lst");
     // A layout's line without its name.
     std::fs::write(&malformed, "! layout\n  de\n")
@@ -690,7 +696,7 @@ fn unread_layouts() {
 /// xkb-data's domain, bound as the program binds the machine's.
 fn keyboard_translated() {
     let _buses = Buses::get();
-    let directory = scratch("locale-");
+    let directory = atomos_testkit::directory!();
     let messages = directory
         .path()
         .join(atomos_desktop_testkit::display::LOCALE)
@@ -714,7 +720,7 @@ fn keyboard_translated() {
     std::fs::write(messages.join("xkeyboard-config.mo"), catalogue.mo())
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     atomos_system_settings::application::layouts_from(directory.path());
-    let sources = scratch("sources-");
+    let sources = atomos_testkit::directory!();
     let window = window_on(nowhere(sources.path()));
     let page = fed(&window, Panel::Keyboard);
     until("the layouts are named in German", || {
@@ -734,7 +740,7 @@ fn keyboard_translated() {
 /// and a refusal of this account is said in the row's line.
 fn synchronisation() {
     let buses = Buses::get();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::DateTime);
     until("the clock is said synchronised", || {
@@ -775,7 +781,7 @@ fn synchronisation_said(page: &Page) -> Option<(Kind, Option<Text>)> {
 /// Date & Time page, which needs no bus, shows the machine's zone, and
 /// says timedated does not answer. The journal notes both.
 fn busless() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     // The starter bus, which no process of the tests' was started by.
     sources.bus = gio::BusType::Starter;
@@ -811,7 +817,7 @@ fn busless() {
 /// System's rows lead to its subpages; About says the system and its
 /// build.
 fn system() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     fed(&window, Panel::System);
     drawn_and_named(&window, "system");
@@ -832,7 +838,7 @@ fn system() {
 
 /// Each panel that waits for its service says so where GNOME has it.
 fn waiting() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     for panel in [Panel::Wifi, Panel::Displays] {
         let page = fed(&window, panel);
@@ -855,7 +861,7 @@ fn waiting() {
 /// service's state once the service starts and accepts it, the one call it
 /// is asked.
 fn unreachable() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::Power);
     assert!(
@@ -901,7 +907,7 @@ fn unreachable() {
 /// A new view of the same shape changes the rows' values in place: the
 /// widgets stay; a view of another shape builds them anew.
 fn same_shape() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::About);
     let rows = |page: &Page| -> Vec<adw::ActionRow> {
@@ -936,7 +942,7 @@ fn same_shape() {
 /// Every page is a navigation page tagged with its panel's word and titled
 /// with its name, made once.
 fn tags() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     for panel in ALL {
         window.show_panel(panel);

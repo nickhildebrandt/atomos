@@ -2,69 +2,67 @@
 
 //! `WireGuard` against the networks, the ways out and the wires beside it.
 
-use indoc::indoc;
-
 use super::accepts_on;
 use crate::common::projects::on;
 use crate::common::refusals::expect_contradiction_on;
 
 /// A project with an office network whose clients the laptop joins, and a
 /// network of the VPN's own for the phone (Q-132).
-const PROJECT: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: uplink
-        internet: exposed
-      - name: office
-        range: 192.168.10.0/24
-        vlan: 10
-        dhcp: 192.168.10.100-192.168.10.200
-        wireguard:
-          peers:
-            - name: branch-office
-              address: 192.168.10.201
-              key: generate
-      - name: vpn
-        range: 10.99.0.0/24
-        wireguard:
-          port: 51821
-          peers:
-            - name: sensor-hall
-              address: 10.99.0.2
-              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-"};
+const PROJECT: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+    "  - name: office\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 10\n",
+    "    dhcp: 192.168.10.100-192.168.10.200\n",
+    "    wireguard:\n",
+    "      peers:\n",
+    "        - name: branch-office\n",
+    "          address: 192.168.10.201\n",
+    "          key: generate\n",
+    "  - name: vpn\n",
+    "    range: 10.99.0.0/24\n",
+    "    wireguard:\n",
+    "      port: 51821\n",
+    "      peers:\n",
+    "        - name: sensor-hall\n",
+    "          address: 10.99.0.2\n",
+    "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+);
 
 /// The gateway that runs both, and the tunnels to them.
-const GATEWAY: &str = indoc! {"
-    networks:
-      - network: uplink
-      - network: office
-        role: provider
-      - network: vpn
-        role: provider
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    users:
-      - name: nick
-        service: false
-"};
+const GATEWAY: &str = concat!(
+    "networks:\n",
+    "  - network: uplink\n",
+    "  - network: office\n",
+    "    role: provider\n",
+    "  - network: vpn\n",
+    "    role: provider\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "users:\n",
+    "  - name: nick\n",
+    "    service: false\n",
+);
 
 /// The gateway, its vault opened by a passphrase.
-const VAULTED: &str = indoc! {"
-    networks:
-      - network: uplink
-      - network: office
-        role: provider
-      - network: vpn
-        role: provider
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    users:
-      - name: nick
-        service: false
-    vault:
-      unlock: passphrase
-"};
+const VAULTED: &str = concat!(
+    "networks:\n",
+    "  - network: uplink\n",
+    "  - network: office\n",
+    "    role: provider\n",
+    "  - network: vpn\n",
+    "    role: provider\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "users:\n",
+    "  - name: nick\n",
+    "    service: false\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+);
 
 /// The branch office's key, written.
 const WRITTEN: &str = "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=";

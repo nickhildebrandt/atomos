@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn a_card_is_the_bond_s_by_its_pci_slot() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let net = root.path().join("net");
         let at = net.join("eth6");
         std::fs::create_dir_all(&at).expect("the interface");

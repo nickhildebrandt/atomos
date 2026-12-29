@@ -60,10 +60,7 @@ fn each_run_says_what_it_lacks() {
         "{said}"
     );
     // A pipe on standard input, where systemd hands a connection.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-exchange-rates-program-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // Its failing is the connection's, said at Debug, and the run ends
     // well.
     let (status, said) = ran(&["answer"], Some(directory.path()), b"{}\0");

@@ -767,9 +767,7 @@ fn the_acceptance_scope_is_asked_for_in_the_slice_its_shell_runs_in() {
     let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
     let bodies = bodies(&script);
     let function = |name: &str| format!("{name}() {{\n{}\n}}\n", bodies[name].join("\n"));
-    let place = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let place = atomos_testkit::directory!();
     let bash = |body: &str, argument: &std::path::Path| {
         let path = std::env::var("PATH").unwrap_or_default();
         let ran = atomos_testkit::run::Run::new("/bin/bash")
@@ -866,7 +864,7 @@ fn the_acceptance_tests_room_is_no_more_than_the_run_s_slice_leaves() {
         "memory_room() {{\n{}\n}}\n",
         bodies["memory_room"].join("\n")
     );
-    let place = tempfile::tempdir().expect("a directory of the test's own");
+    let place = atomos_testkit::directory!();
     let groups = place.path().join("cgroup");
     let run = "/user.slice/user-1001.slice/atomos-run.slice";
     let meminfo = place.path().join("meminfo");

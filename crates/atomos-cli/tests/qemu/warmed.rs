@@ -19,7 +19,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::shared_with_every_test;
 use crate::acceptance::building::{every_program, signing_keys};
-use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
+use crate::acceptance::vaulted::administrator_key;
 use crate::common::summary::report_line;
 
 /// The examples, `examples/` of the checkout.
@@ -237,7 +237,7 @@ fn checkout_built(
         crate::common::released::LAY
     );
     let run = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", administrator_key())
         .env_remove("ATOMOS_CACHE_SIZE")
         .current_dir(project)
         .args(["build", "--yes"])

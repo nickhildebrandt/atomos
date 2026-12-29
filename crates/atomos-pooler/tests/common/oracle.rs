@@ -30,8 +30,8 @@ use atomos_pgwire::frame;
 use atomos_pgwire::frontend;
 use atomos_pgwire::startup::{self, CancelKey, Startup, Version};
 use atomos_pooler::engine::{Action, Engine, Limits, PoolKey, ServerId, SessionId};
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use atomos_testkit::timeout::Timeout;
-use tempfile::TempDir;
 
 use super::{Said, messages, pool};
 
@@ -51,9 +51,9 @@ pub(crate) struct Postgres {
     /// The namespaces' first process, the server under it.
     child: Child,
     /// The data directory.
-    data: TempDir,
+    data: TemporaryDirectory,
     /// The directory of its socket.
-    socket: TempDir,
+    socket: TemporaryDirectory,
 }
 
 impl Drop for Postgres {
@@ -82,17 +82,15 @@ impl Postgres {
                 pinned.display()
             );
         }
-        let data = tempfile::Builder::new()
-            .prefix("postgres-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .unwrap_or_else(|error| panic!("a data directory: {}", said(&error)));
+        // A shallow directory: a socket in it is reached by its path (§5d
+        // rule 31).
+        let data =
+            atomos_testkit::shallow::directory("pooler").expect("a directory of the test's own");
         // PostgreSQL binds its socket by its path, and a socket's path is
         // cut at 107 bytes: the directory is under the system's temporary
         // one, whose paths are short, not under the target directory.
-        let socket = tempfile::Builder::new()
-            .prefix("atomos-pooler-")
-            .tempdir()
-            .unwrap_or_else(|error| panic!("a socket directory: {}", said(&error)));
+        let socket =
+            atomos_testkit::shallow::directory("pooler").expect("a directory of the test's own");
         let server = format!(
             "{PROGRAMS}/initdb -D \"$0\" -U {SUPERUSER} --auth=trust -E UTF8 --locale=C.UTF-8 \
              >\"$0.initdb\" 2>&1 || exit 1; \

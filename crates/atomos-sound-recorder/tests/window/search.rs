@@ -17,7 +17,7 @@ use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::window::Window;
 
 use super::recording::{finished, started};
-use super::{act, drained, drawn_and_named, part, places, scratch, three, until, window};
+use super::{act, drained, drawn_and_named, part, places, three, until, window};
 
 /// The tests of this module.
 pub(crate) fn search_tests() -> Vec<Test> {
@@ -49,7 +49,7 @@ fn found_names(window: &Window) -> Vec<String> {
 /// rename into the search shows its row; closed, every row shows again,
 /// and Space typed into it is the search's.
 fn searched() {
-    let root = scratch("search-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -102,7 +102,7 @@ fn searched() {
 /// Without recordings the toggle is hidden, `Ctrl+F` and typing open
 /// nothing; while a recording is made, typing searches nothing.
 fn unsearchable() {
-    let root = scratch("unsearchable-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     let toggle = part::<gtk::ToggleButton>(&window, "search_button");
@@ -147,7 +147,7 @@ fn notified(recording: &Recording, property: &str) -> bool {
 /// started closes the search, so that the new one is listed and opened
 /// for its name, whatever the search was.
 fn narrow_then_recorded() {
-    let root = scratch("search-narrow-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);

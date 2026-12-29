@@ -15,9 +15,7 @@ const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 
 #[test]
 fn the_manual_is_built_where_asked_from_the_working_directory() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let program = laid_out(directory.path());
     let ran = Run::new(&program)
         .args(["manual", "build", "--into", "html"])
@@ -93,9 +91,7 @@ const DRAWING: &str = "<svg width=\"62pt\" height=\"44pt\" viewBox=\"0.00 0.00 6
 
 #[test]
 fn the_manual_is_built_into_a_target_directory_without_a_tag() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let program = laid_out(directory.path());
     let ran = Run::new(&program)
         .args(["manual", "build"])
@@ -115,9 +111,7 @@ fn the_manual_is_built_into_a_target_directory_without_a_tag() {
 
 #[test]
 fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let program = laid_out(directory.path());
     let mine = directory.path().join("mine");
     std::fs::create_dir(&mine).expect("made");
@@ -165,9 +159,7 @@ const GREETING: &str = concat!(
 
 #[test]
 fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let pool = directory.path().join("pool");
     std::fs::create_dir(&pool).expect("made");
     let deb = std::fs::read(GREETING).expect("the test archive's package");

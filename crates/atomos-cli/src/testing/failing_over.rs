@@ -213,7 +213,7 @@ fn way(line: &str, world: Ipv4Addr) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, VecDeque};
+    use std::collections::BTreeMap;
     use std::net::Ipv4Addr;
     use std::time::{Duration, Instant};
 
@@ -224,31 +224,11 @@ mod tests {
         unplugged,
     };
     use crate::testing::plan::Failover;
-    use crate::testing::qemu::Asked;
-
-    /// A machine that answers what it is told from a script, in order, and
-    /// whose time passes only as it is left.
-    struct Scripted {
-        answers: VecDeque<&'static str>,
-        done: Vec<String>,
-        started: Instant,
-        passed: Duration,
-    }
-
-    impl Scripted {
-        fn new(answers: &[&'static str]) -> Self {
-            Self {
-                answers: answers.iter().copied().collect(),
-                done: Vec::new(),
-                started: Instant::now(),
-                passed: Duration::ZERO,
-            }
-        }
-    }
+    use crate::testing::qemu::tests::Scripted;
 
     impl Wire for Scripted {
         fn cable(&mut self, card: usize, plugged: bool) -> Result<(), Error> {
-            self.done
+            self.told
                 .push(format!("card{card} {}", if plugged { "in" } else { "out" }));
             Ok(())
         }
@@ -259,44 +239,6 @@ mod tests {
 
         fn pause(&mut self, how_long: Duration) {
             self.passed += how_long;
-        }
-    }
-
-    impl Asked for Scripted {
-        fn said(&self) -> Result<String, Error> {
-            Ok(self.done.join("\n"))
-        }
-
-        fn tell(&mut self, line: &str) -> Result<(), Error> {
-            self.done.push(line.to_owned());
-            Ok(())
-        }
-
-        fn until(
-            &mut self,
-            waiting_for: &str,
-            _: Duration,
-            _: &dyn Fn(&str) -> bool,
-        ) -> Result<String, Error> {
-            anyhow::bail!("{waiting_for}: a machine's ways out wait for no console")
-        }
-
-        fn told(
-            &mut self,
-            line: &str,
-            patience: Duration,
-            answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String, Error> {
-            assert_eq!(patience, SAYING, "{line}");
-            self.done.push(line.to_owned());
-            let answer = self
-                .answers
-                .pop_front()
-                .ok_or_else(|| anyhow::anyhow!("nothing answered {line:?}"))?;
-            assert!(answered(answer), "{answer:?} is no answer to {line:?}");
-            // Each answer takes a second of the machine's.
-            self.passed += ASKED_AGAIN;
-            Ok(answer.to_owned())
         }
     }
 
@@ -323,21 +265,25 @@ mod tests {
 
     #[test]
     fn the_first_way_out_is_pulled_until_the_next_answers_and_plugged_until_it_does_again() {
-        let mut machine = Scripted::new(&[
-            "TESTD way 9.9.9.9 fibre\t9.9.9.9:53 did not answer",
-            "[ 12.5] atomos-testd[1]: TESTD way 9.9.9.9 lte\r",
-            "TESTD way 9.9.9.9 lte",
-            "TESTD way 9.9.9.9 fibre",
-        ]);
+        let mut machine = Scripted::saying(
+            "",
+            &[
+                "TESTD way 9.9.9.9 fibre\t9.9.9.9:53 did not answer",
+                "[ 12.5] atomos-testd[1]: TESTD way 9.9.9.9 lte\r",
+                "TESTD way 9.9.9.9 lte",
+                "TESTD way 9.9.9.9 fibre",
+            ],
+        )
+        .asked_within(SAYING, ASKED_AGAIN);
         let took =
             failed_over(&mut machine, Some(&fibre_then_lte()), &held(false)).expect("failed over");
         assert_eq!(
             took, "out by lte in 3.0 s, back by fibre in 3.0 s",
             "{:?}",
-            machine.done
+            machine.told
         );
         assert_eq!(
-            machine.done,
+            machine.told,
             [
                 "card1 out",
                 "way 9.9.9.9",
@@ -352,12 +298,16 @@ mod tests {
 
     #[test]
     fn a_link_it_ends_is_asked_until_it_carries_again_by_the_next() {
-        let mut machine = Scripted::new(&[
-            "TESTD way 9.9.9.9 lte",
-            "TESTD failed links:carries/ber-ham [links.between:3]\tno answer through it",
-            "TESTD ok links:carries/ber-ham [links.between:3]",
-            "TESTD way 9.9.9.9 fibre",
-        ]);
+        let mut machine = Scripted::saying(
+            "",
+            &[
+                "TESTD way 9.9.9.9 lte",
+                "TESTD failed links:carries/ber-ham [links.between:3]\tno answer through it",
+                "TESTD ok links:carries/ber-ham [links.between:3]",
+                "TESTD way 9.9.9.9 fibre",
+            ],
+        )
+        .asked_within(SAYING, ASKED_AGAIN);
         let took =
             failed_over(&mut machine, Some(&fibre_then_lte()), &held(true)).expect("failed over");
         assert_eq!(
@@ -365,7 +315,7 @@ mod tests {
             "out by lte in 1.0 s, its links carrying again 3.0 s after, back by fibre in 1.0 s"
         );
         assert_eq!(
-            machine.done[2..4],
+            machine.told[2..4],
             ["ask links:carries/ber-ham", "ask links:carries/ber-ham"]
         );
     }
@@ -374,7 +324,7 @@ mod tests {
     fn a_way_out_not_taken_within_its_bound_is_said_and_the_cable_is_plugged_back() {
         // The machine keeps going out by the fibre whose cable is out.
         let answers = vec!["TESTD way 9.9.9.9 fibre\t9.9.9.9:53 did not answer"; 20];
-        let mut machine = Scripted::new(&answers);
+        let mut machine = Scripted::saying("", &answers).asked_within(SAYING, ASKED_AGAIN);
         let why = failed_over(&mut machine, Some(&fibre_then_lte()), &held(true))
             .expect_err("never out by lte");
         assert_eq!(
@@ -385,11 +335,11 @@ mod tests {
                 atomos_output::duration(FAILING_OVER)
             )
         );
-        assert_eq!(machine.done.last().map(String::as_str), Some("card1 in"));
+        assert_eq!(machine.told.last().map(String::as_str), Some("card1 in"));
         // Asked once each two seconds of the machine's -- an answer and a
         // pause -- until the bound passed.
         let asked = machine
-            .done
+            .told
             .iter()
             .filter(|done| done.starts_with("way"))
             .count();
@@ -398,7 +348,8 @@ mod tests {
             FAILING_OVER
         );
         // And the first not taken again once back.
-        let mut machine = Scripted::new(&["TESTD way 9.9.9.9 lte"; 40]);
+        let mut machine =
+            Scripted::saying("", &["TESTD way 9.9.9.9 lte"; 40]).asked_within(SAYING, ASKED_AGAIN);
         let why = failed_over(&mut machine, Some(&fibre_then_lte()), &held(false))
             .expect_err("never back by fibre");
         assert!(
@@ -417,7 +368,7 @@ mod tests {
             "TESTD failed links:carries/ber-ham [links.between:3]\tno answer through it";
             40
         ]);
-        let mut machine = Scripted::new(&answers);
+        let mut machine = Scripted::saying("", &answers).asked_within(SAYING, ASKED_AGAIN);
         let why = failed_over(&mut machine, Some(&fibre_then_lte()), &held(true))
             .expect_err("the link never carries again");
         assert_eq!(
@@ -428,20 +379,20 @@ mod tests {
                 atomos_output::duration(LINKED_AGAIN)
             )
         );
-        assert_eq!(machine.done.last().map(String::as_str), Some("card1 in"));
+        assert_eq!(machine.told.last().map(String::as_str), Some("card1 in"));
     }
 
     #[test]
     fn nothing_is_failed_over_where_there_are_no_ways_out_or_the_machine_is_silent() {
-        let mut machine = Scripted::new(&[]);
+        let mut machine = Scripted::saying("", &[]).asked_within(SAYING, ASKED_AGAIN);
         let why = failed_over(&mut machine, None, &held(false)).expect_err("no ways out");
         assert_eq!(why.to_string(), "no ways out to fail one of");
-        assert!(machine.done.is_empty(), "{:?}", machine.done);
+        assert!(machine.told.is_empty(), "{:?}", machine.told);
         // A machine that answers nothing fails it, its cable plugged back.
         let why = failed_over(&mut machine, Some(&fibre_then_lte()), &held(false))
             .expect_err("nothing answered");
         assert_eq!(why.to_string(), "nothing answered \"way 9.9.9.9\"");
-        assert_eq!(machine.done, ["card1 out", "way 9.9.9.9", "card1 in"]);
+        assert_eq!(machine.told, ["card1 out", "way 9.9.9.9", "card1 in"]);
     }
 
     #[test]
@@ -469,10 +420,10 @@ mod tests {
 
     #[test]
     fn every_cable_is_pulled_out_left_and_plugged_back() {
-        let mut machine = Scripted::new(&[]);
+        let mut machine = Scripted::saying("", &[]).asked_within(SAYING, ASKED_AGAIN);
         unplugged(&mut machine, 2).expect("unplugged");
         assert_eq!(
-            machine.done,
+            machine.told,
             ["card0 out", "card1 out", "card0 in", "card1 in", "ask"]
         );
         assert_eq!(machine.passed, PULLED);

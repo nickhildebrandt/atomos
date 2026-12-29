@@ -866,7 +866,7 @@ mod tests {
 
     #[test]
     fn a_load_takes_away_what_was_pinned_and_pins_the_program() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let mut kernel = Stand::default();
         let (code, journal) = ran(&["load"], &context, &mut kernel);
@@ -882,7 +882,7 @@ mod tests {
 
     #[test]
     fn a_load_that_fails_says_so_and_fails_its_unit() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         for (refusing, said) in [
             ("unload", "cannot be taken away"),
@@ -908,7 +908,7 @@ mod tests {
 
     #[test]
     fn an_unload_takes_every_pin_away() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let mut kernel = Stand {
             links: BTreeMap::from([(3, 3)]),
@@ -929,7 +929,7 @@ mod tests {
 
     #[test]
     fn a_network_and_its_vlan_share_their_port_s_link() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let mut kernel = Stand::default();
         let (code, journal) = ran(&["attach", "1:lan=early,storm"], &context, &mut kernel);
@@ -981,7 +981,7 @@ mod tests {
 
     #[test]
     fn a_network_made_again_on_another_port_leaves_the_old_one() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // The VLAN was on the port 9, which went with its card; the link
         // pinned for it runs nowhere.
@@ -1006,7 +1006,7 @@ mod tests {
 
     #[test]
     fn a_port_whose_link_runs_nowhere_is_linked_anew() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // The card went and came back at the same index: the pin is the
         // gone card's link. Its driver runs no program: the kernel's.
@@ -1027,7 +1027,7 @@ mod tests {
 
     #[test]
     fn a_network_on_a_bond_and_its_vlan_are_judged_on_the_bond_s_cards() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // The bond's own network: on the card it holds, and on the one its
         // binding names that it holds not yet -- never on the bond, where a
@@ -1070,7 +1070,7 @@ mod tests {
 
     #[test]
     fn a_network_on_a_bond_waits_for_the_cards_its_binding_names_to_be_the_bond_s() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut context = machine(root.path());
         // eth2, which the binding names, not the bond's when the wait ends:
         // a fault of the hardware, said, the run done -- and no link made,
@@ -1141,7 +1141,7 @@ mod tests {
 
     #[test]
     fn a_network_not_protected_says_why_and_fails_its_unit() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let (code, journal) = ran(&["attach", "1:gone=early"], &context, &mut Stand::default());
         assert_eq!(code, 1);
@@ -1202,7 +1202,7 @@ mod tests {
 
     #[test]
     fn a_detach_that_fails_says_what_stays() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         for refusing in ["entries", "remove", "linked", "unlink"] {
             let mut kernel = Stand {
@@ -1228,7 +1228,7 @@ mod tests {
 
     #[test]
     fn what_is_asked_wrongly_is_said_and_refused() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         for words in [
             &[][..],

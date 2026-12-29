@@ -71,7 +71,7 @@ fn a_child_that_ends_at_once() {
 
 #[test]
 fn a_thread_of_the_caller_s_own_bounded_in_time_is_granted() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let process = std::process::id();
     let (thread, handle, sender) = a_thread();
     let proc = proc_of(directory.path(), process, Some(thread), Some(BOUNDED));
@@ -102,7 +102,7 @@ fn a_thread_of_the_caller_s_own_bounded_in_time_is_granted() {
 
 #[test]
 fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let process = std::process::id();
     let (thread, handle, sender) = a_thread();
     let pidfd = own_pidfd();
@@ -142,7 +142,7 @@ fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
 
 #[test]
 fn a_caller_whose_realtime_time_is_not_bounded_is_refused_and_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let process = std::process::id();
     let (thread, handle, sender) = a_thread();
     let pidfd = own_pidfd();
@@ -199,7 +199,7 @@ fn a_caller_whose_realtime_time_is_not_bounded_is_refused_and_said() {
 
 #[test]
 fn a_caller_that_ended_while_it_was_judged_is_refused() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut child = test_started("a_child_that_ends_at_once", CHILD, "1").expect("started");
     let pid = Pid::from_child(child.id()).expect("a child");
     // Opened while the child runs or is a zombie: it names that process.
@@ -247,7 +247,7 @@ fn a_thread_that_ended_before_it_is_set_is_left_alone() {
 
 #[test]
 fn a_thread_that_ended_as_it_was_set_has_its_number_given_back_what_it_had() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let process = std::process::id();
     let pidfd = own_pidfd();
     let caller = Caller {
@@ -289,7 +289,7 @@ fn a_thread_that_ended_as_it_was_set_has_its_number_given_back_what_it_had() {
 
 #[test]
 fn a_thread_whose_scheduling_the_kernel_will_not_say_is_not_set() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let process = std::process::id();
     let (thread, handle, sender) = a_thread();
     let proc = proc_of(directory.path(), process, Some(thread), Some(BOUNDED));
@@ -314,7 +314,7 @@ fn a_thread_whose_scheduling_the_kernel_will_not_say_is_not_set() {
 
 #[test]
 fn what_the_kernel_refuses_is_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let process = std::process::id();
     let (thread, handle, sender) = a_thread();
     let proc = proc_of(directory.path(), process, Some(thread), Some(BOUNDED));

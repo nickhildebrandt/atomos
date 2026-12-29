@@ -129,8 +129,8 @@ fn taken(received: &Received) -> Vec<String> {
 fn the_journal_reaches_the_receiver_and_nothing_is_lost_while_it_is_away() {
     let project = Project::made();
     let mut received = project.receiver();
-    let journal = tempfile::tempdir().expect("a directory");
-    let state = tempfile::tempdir().expect("a directory");
+    let journal = atomos_testkit::directory!();
+    let state = atomos_testkit::directory!();
     std::fs::write(journal.path().join("system@a.journal"), ARCHIVED).expect("written");
     let mut shipper = project.shipper(
         &received,
@@ -186,8 +186,8 @@ fn the_journal_reaches_the_receiver_and_nothing_is_lost_while_it_is_away() {
 fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
     let project = Project::made();
     let received = project.receiver();
-    let journal = tempfile::tempdir().expect("a directory");
-    let state = tempfile::tempdir().expect("a directory");
+    let journal = atomos_testkit::directory!();
+    let state = atomos_testkit::directory!();
     std::fs::write(journal.path().join("system.journal"), ARCHIVED).expect("written");
     // None at all.
     let mut shipper = project.shipper(&received, None, journal.path(), state.path());

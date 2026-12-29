@@ -22,8 +22,7 @@ use atomos_sound_recorder_model::location;
 use atomos_sound_recorder_model::profile::{Channels, Profile, Quality};
 
 use super::{
-    drained, fixture, fresh_settings, golden, places, registered, said, scratch, three, until,
-    window,
+    drained, fixture, fresh_settings, golden, places, registered, said, three, until, window,
 };
 
 /// The tests of this module.
@@ -115,7 +114,7 @@ fn runs() {
 /// Every key of the table is in the shortcuts dialog, as GTK names it.
 fn shortcuts() {
     let application = registered();
-    let root = scratch("shortcuts-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = window(&places(root.path()));
     application.activate_action("shortcuts", None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -148,7 +147,7 @@ fn shortcuts() {
 /// Sound Recorder's own window.
 fn reopened() {
     let application = registered();
-    let root = scratch("reopened-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let settings = fresh_settings();
     assert_eq!(
@@ -169,7 +168,7 @@ fn german() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     application::PROGRAM.translate_from(compiled.path());
-    let root = scratch("german-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -199,7 +198,7 @@ fn translations_refused() {
 
 /// The list, a row open, drawn in a style, compared with its golden.
 fn drawn_in(topic: &str) {
-    let root = scratch("styled-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window: Window = window(&places);
@@ -265,7 +264,7 @@ fn version() {
 
 /// The program without its schema says so and fails, before any window.
 fn without_settings() {
-    let empty = scratch("schemas-");
+    let empty = atomos_testkit::directory::within(glib::home_dir());
     let output = program(&[], Some(empty.path()));
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");
@@ -390,7 +389,7 @@ fn read_settings() {
     );
     assert!(default.ends_with("Recordings"));
     assert_eq!(settings::recordings_folder(&settings), default);
-    let chosen = scratch("folder-");
+    let chosen = atomos_testkit::directory::within(glib::home_dir());
     settings
         .set_string(
             key::RECORDINGS_FOLDER,

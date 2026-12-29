@@ -113,8 +113,7 @@ fn every_system_kind_is_left_out() {
 
 #[test]
 fn a_table_is_read_from_its_file_and_a_failure_is_said() {
-    let folder =
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let folder = atomos_testkit::directory!();
     let table = folder.path().join("mountinfo");
     std::fs::write(
         &table,

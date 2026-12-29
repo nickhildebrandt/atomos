@@ -34,6 +34,10 @@ mod declared;
 fn main() -> ExitCode {
     let mut tests = menu_tests();
     tests.extend([
+        Test::new(
+            "a_window_test_s_directory_is_named_by_its_test",
+            directory_named,
+        ),
         Test::new("a_key_table_that_keeps_the_rules_is_passed", keys_kept),
         Test::new("every_broken_rule_of_a_key_table_is_said", keys_broken),
         Test::new("breakpoints_at_other_widths_are_said", conditions),
@@ -769,7 +773,7 @@ fn labels_unread() {
             absent.display()
         )]
     );
-    let directory = sources_written("labels-unread-", &[("broken.ui", b"<interface><menu>")]);
+    let directory = sources_written(&[("broken.ui", b"<interface><menu>")]);
     let broken = directory.path().join("src/broken.ui");
     let found = label::declared(&directory.path().join("src"));
     assert_eq!(found.len(), 1, "{found:?}");
@@ -954,6 +958,22 @@ fn conditions() {
     );
 }
 
+/// A window test, run on GTK's one thread, the process's own: its
+/// directory is named by the test the harness says runs (CONTRIBUTING
+/// §5d rule 31), not `test`, as the thread's name, `main`, would name it.
+fn directory_named() {
+    let directory = atomos_testkit::directory!();
+    let name = directory
+        .path()
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    assert!(
+        name.starts_with("a_window_test_s_directory_is_nam-"),
+        "{name}"
+    );
+    assert_eq!(std::thread::current().name(), Some("main"));
+}
+
 fn fits() {
     let window = adw::ApplicationWindow::builder()
         .application(&application())
@@ -1123,10 +1143,7 @@ fn key(name: &'static [u8]) -> &'static gtk::glib::GStr {
 fn coded() {
     // A Rust source among the fixtures would be held to the project's own
     // rules for sources, so the sources are written for the test.
-    let directory = tempfile::Builder::new()
-        .prefix("coded-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let directory = atomos_testkit::directory!();
     let src = directory.path().join("src");
     let view = src.join("view");
     std::fs::create_dir_all(&view).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1618,11 +1635,10 @@ fn motion_templates() {
 
 /// A directory for a test's sources, which it writes: a Rust source among
 /// the fixtures would be held to the project's own rules for sources.
-fn sources_written(prefix: &str, written: &[(&str, &[u8])]) -> tempfile::TempDir {
-    let directory = tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+fn sources_written(
+    written: &[(&str, &[u8])],
+) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     for (name, text) in written {
         let path = directory.path().join("src").join(name);
         if let Some(parent) = path.parent() {
@@ -1636,20 +1652,17 @@ fn sources_written(prefix: &str, written: &[(&str, &[u8])]) -> tempfile::TempDir
 }
 
 fn motion_coded() {
-    let directory = sources_written(
-        "motion-coded-",
-        &[
-            (
-                "lib.rs",
-                b"//! A crate.\nmotion::content(&stack);\nlet s = adw::ViewStack::new();\n",
-            ),
-            (
-                "window.rs",
-                b"stack.set_transition_type(t);\nstack.set_property(\"transition-duration\", 9);\n",
-            ),
-            ("unreadable.rs", &[0xff, 0xfe]),
-        ],
-    );
+    let directory = sources_written(&[
+        (
+            "lib.rs",
+            b"//! A crate.\nmotion::content(&stack);\nlet s = adw::ViewStack::new();\n",
+        ),
+        (
+            "window.rs",
+            b"stack.set_transition_type(t);\nstack.set_property(\"transition-duration\", 9);\n",
+        ),
+        ("unreadable.rs", &[0xff, 0xfe]),
+    ]);
     let src = directory.path().join("src");
     assert_eq!(
         motion::coded(&src),
@@ -1677,17 +1690,14 @@ fn motion_declared() {
     // allowed.ui's stacks are given their kinds in its widget's module;
     // departing.ui has none of its own, so all of the code is read, which
     // gives `views` its kind and `pages` none.
-    let directory = sources_written(
-        "motion-declared-",
-        &[
-            (
-                "allowed/imp.rs",
-                b"motion::content(&self.content);\natomos_desktop_kit::motion::instant(&self.face);\n",
-            ),
-            ("lib.rs", b"motion::content(&imp.views);\npages.show();\n"),
-            ("unreadable.rs", &[0xff]),
-        ],
-    );
+    let directory = sources_written(&[
+        (
+            "allowed/imp.rs",
+            b"motion::content(&self.content);\natomos_desktop_kit::motion::instant(&self.face);\n",
+        ),
+        ("lib.rs", b"motion::content(&imp.views);\npages.show();\n"),
+        ("unreadable.rs", &[0xff]),
+    ]);
     let src = directory.path().join("src");
     let unreadable = "unreadable.rs could not be read: stream did not contain valid UTF-8";
     assert_eq!(
@@ -1815,11 +1825,8 @@ static OTHER: Program = Program {
 };
 
 /// A crate of `ACTIVATED`'s with `entry` as its desktop entry, or none.
-fn crate_with(entry: Option<&str>) -> tempfile::TempDir {
-    let directory = tempfile::Builder::new()
-        .prefix("activated-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+fn crate_with(entry: Option<&str>) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     let data = directory.path().join("data");
     std::fs::create_dir(&data).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     if let Some(entry) = entry {

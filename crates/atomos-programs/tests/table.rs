@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
 use atomos_programs::{Datum, PROGRAMS, Role, Set, beside, closure, desktop, every_image, program};
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 /// The workspace's crates, whose manifests declare the programs.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
@@ -774,17 +775,17 @@ const REFUSALS: [(&str, bool, &str); 20] = [
 #[test]
 fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
     for (declared, binary, refused) in REFUSALS {
-        let workspace = tempfile_workspace(declared, binary);
+        let workspace = workspace_declaring(declared, binary);
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
     }
     for host in ["tool", "command-line"] {
-        let build_host = tempfile_workspace(&format!("host = \"{host}\"\n"), true);
+        let build_host = workspace_declaring(&format!("host = \"{host}\"\n"), true);
         assert_eq!(derived(build_host.path()), Ok(BTreeMap::new()), "{host}");
     }
     // The members are found as Cargo finds them: a glob that finds a
     // directory without a manifest is refused as Cargo refuses it.
-    let globbed = tempfile_workspace("host = \"tool\"\n", true);
+    let globbed = workspace_declaring("host = \"tool\"\n", true);
     std::fs::write(
         globbed.path().join("Cargo.toml"),
         "[workspace]\nmembers = [\"crates/*\"]\n",
@@ -809,12 +810,12 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
 /// declaration, and the table written without it.
 #[test]
 fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
-    let conveyed = tempfile_workspace(
+    let conveyed = workspace_declaring(
         "host = \"command-line\"\nlicence = \"GPL-3.0-or-later\"\n",
         true,
     );
     assert_eq!(derived(conveyed.path()), Ok(BTreeMap::new()));
-    let app = tempfile_workspace(
+    let app = workspace_declaring(
         "licence = \"GPL-3.0-or-later\"\nrole = \"app\"\nset = \"utilities\"\n",
         true,
     );
@@ -847,11 +848,11 @@ fn a_set_is_an_application_s_and_one_known() {
             "declares a `set`, which only an application outside the session has",
         ),
     ] {
-        let workspace = tempfile_workspace(declared, true);
+        let workspace = workspace_declaring(declared, true);
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
     }
-    let utilities = tempfile_workspace("role = \"app\"\nset = \"utilities\"\n", true);
+    let utilities = workspace_declaring("role = \"app\"\nset = \"utilities\"\n", true);
     let programs = derived(utilities.path()).expect("an application of the Utilities");
     assert_eq!(
         programs
@@ -865,8 +866,10 @@ fn a_set_is_an_application_s_and_one_known() {
 /// A workspace of one member, `atomos-a`, declaring `declared` in
 /// `[package.metadata.atomos]`, and building `src/main.rs` where `binary`
 /// says so.
-fn tempfile_workspace(declared: &str, binary: bool) -> Scratch {
-    let scratch = Scratch::new();
+fn workspace_declaring(declared: &str, binary: bool) -> TemporaryDirectory {
+    // Made by the type itself: the kit depends on this crate (§5d rule 30).
+    let scratch = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
     let member = scratch.path().join("crates/atomos-a");
     std::fs::create_dir_all(member.join("src"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -885,34 +888,6 @@ fn tempfile_workspace(declared: &str, binary: bool) -> Scratch {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     scratch
-}
-
-/// A directory of a test's own, taken away when it ends.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new() -> Self {
-        static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let at = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "programs-{}-{}",
-            std::process::id(),
-            COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        Self(at)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 /// Requirement: a program is found by its name, and only a program of the

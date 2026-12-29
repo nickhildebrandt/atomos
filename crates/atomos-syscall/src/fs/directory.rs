@@ -178,7 +178,10 @@ mod tests {
 
     #[test]
     fn a_directory_s_entries_are_its_names_with_the_dots() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         // More names than one batch holds.
         let made: BTreeSet<String> = (0..2000)
             .map(|number| format!("entry-{number:05}"))
@@ -218,7 +221,10 @@ mod tests {
 
     #[test]
     fn a_file_is_no_directory_to_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"").expect("made");
         let file = crate::fs::open(&path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
@@ -230,7 +236,10 @@ mod tests {
     fn a_directory_removed_while_it_is_read_ends_the_reading() {
         // The kernel answers ENOENT for a directory that is gone; the
         // reader hands it on once and ends.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let inner = directory.path().join("inner");
         std::fs::create_dir(&inner).expect("made");
         let opened = crate::fs::open(
@@ -247,7 +256,10 @@ mod tests {
 
     #[test]
     fn an_entry_s_type_is_the_one_the_file_system_wrote_beside_its_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         std::fs::write(directory.path().join("file"), b"").expect("made");
         std::fs::create_dir(directory.path().join("inner")).expect("made");
         std::os::unix::fs::symlink("file", directory.path().join("link")).expect("made");

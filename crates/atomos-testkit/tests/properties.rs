@@ -9,14 +9,6 @@ use std::path::Path;
 
 use proptest::test_runner::{TestCaseError, TestError, TestRunner};
 
-/// The test's directory, under `CARGO_TARGET_TMPDIR` (§5d rule 31).
-fn directory() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("properties")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// The names in `directory`, in order.
 fn names(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(directory)
@@ -44,7 +36,7 @@ fn a_failing_case_is_kept_beside_its_test_and_drawn_first_by_the_next_run() {
     // A crate's layout, `src/lib.rs` beside the test's file: proptest's
     // default would keep the case apart from it, in
     // `proptest-regressions/search.txt` above `src/`.
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let sources = directory.path().join("src");
     std::fs::create_dir(&sources).expect("the crate's sources");
     std::fs::write(sources.join("lib.rs"), "").expect("the crate's root");

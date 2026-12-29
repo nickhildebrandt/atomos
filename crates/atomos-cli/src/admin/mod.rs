@@ -1904,10 +1904,7 @@ mod tests {
 
     #[test]
     fn a_key_is_kept_once_and_never_over_another() {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-admin-key-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let file = at.path().join("ssh/id_atomos");
         let public = entry("ada").key;
         assert!(keep_key(&file, "the first", &public).expect("kept"));
@@ -2133,10 +2130,7 @@ mod tests {
 
     #[test]
     fn files_are_written_together_and_a_failure_said_as_the_command_says_it() {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-admin-applied-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let file = at.path().join("atomos.project.yaml");
         std::fs::write(&file, "name: office\n").expect("written");
         let replacement = |before: &str| Replacement {

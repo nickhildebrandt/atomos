@@ -64,7 +64,7 @@ fn in_a_session(roots: &Roots, service: &str, leader: u32, active: bool) {
 
 #[test]
 fn the_sound_server_of_the_person_at_a_seat_s_screen_may_ask() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let uid = own_uid();
     let pid = std::process::id();
     // PipeWire, and its server of PulseAudio's protocol.
@@ -92,7 +92,7 @@ fn the_sound_server_of_the_person_at_a_seat_s_screen_may_ask() {
 
 #[test]
 fn the_sound_server_of_a_person_at_no_screen_is_refused_and_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let uid = own_uid();
     let pid = std::process::id();
     let roots = rooted(directory.path(), &group_of(uid, &SOUND_SERVER), REMOTE);
@@ -112,7 +112,7 @@ fn the_sound_server_of_a_person_at_no_screen_is_refused_and_said() {
 
 #[test]
 fn anybody_else_is_refused_and_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let uid = own_uid();
     let pid = std::process::id();
     let other = atomos_peer::UserUnit {
@@ -147,7 +147,7 @@ fn anybody_else_is_refused_and_said() {
 
 #[test]
 fn the_compositor_of_the_session_at_a_seat_s_screen_may_ask() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let uid = own_uid();
     let pid = std::process::id();
     let roots = rooted(directory.path(), "/system.slice/elsewhere.service", REMOTE);
@@ -171,7 +171,7 @@ fn the_compositor_of_the_session_at_a_seat_s_screen_may_ask() {
 
 #[test]
 fn a_compositor_behind_another_session_or_another_process_of_its_session_is_refused() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let uid = own_uid();
     let pid = std::process::id();
     let roots = rooted(directory.path(), "/system.slice/elsewhere.service", SEATED);
@@ -192,7 +192,7 @@ fn a_compositor_behind_another_session_or_another_process_of_its_session_is_refu
 
 #[test]
 fn a_caller_that_cannot_be_told_is_refused() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let uid = own_uid();
     let pid = std::process::id();
     let roots = rooted(directory.path(), &group_of(uid, &SOUND_SERVER), SEATED);

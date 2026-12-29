@@ -33,8 +33,6 @@ atomos-testkit = { workspace = true }
 # themselves (§7: every parser boundary); the afl target is
 # fuzz/targets/read_usb_descriptors.rs.
 proptest = { workspace = true }
-# A sysfs of a test's own, removed when the test ends (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

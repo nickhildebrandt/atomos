@@ -76,8 +76,6 @@ atomos-programs = { workspace = true }
 # end.
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# The directories the tests write into (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -170,7 +170,7 @@ mod tests {
     /// file's and the lines added to one, and nothing else.
     #[test]
     fn every_case_a_run_added_under_the_crates_is_named_and_nothing_else() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let root = root.path();
         let old = "cc 01 # shrinks to x = 1\n";
         written(
@@ -250,7 +250,7 @@ mod tests {
     /// over, beside what could be read.
     #[test]
     fn a_tree_without_crates_keeps_nothing_and_an_unreadable_one_is_said() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         assert_eq!(super::found(root.path()), super::Found::default());
         // crates/ a file, not a directory: the file system's answer.
         written(root.path(), "crates", "");

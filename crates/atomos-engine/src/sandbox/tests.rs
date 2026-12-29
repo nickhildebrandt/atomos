@@ -196,14 +196,6 @@ fn a_notice_is_one_line_whatever_it_carries_and_read_back_as_it_was() {
 mod coverage {
     use std::path::Path;
 
-    /// A directory of the test's own, gone when the test is.
-    fn fresh(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     fn names(directory: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(directory)
             .unwrap()
@@ -215,7 +207,7 @@ mod coverage {
 
     #[test]
     fn only_regular_records_of_a_bounded_size_are_copied_out() {
-        let temporary = fresh("records-copied");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let (place, into) = (root.join("place"), root.join("into"));
         std::fs::create_dir(&place).unwrap();
@@ -241,7 +233,7 @@ mod coverage {
 
     #[test]
     fn the_records_go_beside_the_profile_and_nowhere_without_one() {
-        let temporary = fresh("records-out");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let (dev, into) = (root.join("dev"), root.join("into"));
         std::fs::create_dir_all(dev.join(".coverage")).unwrap();
@@ -261,7 +253,7 @@ mod coverage {
 
     #[test]
     fn records_with_nowhere_to_go_or_no_place_are_left() {
-        let temporary = fresh("records-left");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let place = root.join("place");
         std::fs::create_dir(&place).unwrap();
@@ -277,7 +269,7 @@ mod coverage {
 
     #[test]
     fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
-        let temporary = fresh("records-mounted");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         assert!(matches!(
             crate::sandbox::coverage::mounted_in(&root.join("missing")),

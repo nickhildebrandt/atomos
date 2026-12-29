@@ -3,20 +3,18 @@
 //! Files copied against each other, the mount points, and what the image
 //! generates.
 
-use indoc::indoc;
-
 use super::accepts;
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 
 #[test]
 fn two_copies_to_one_destination_are_rejected() {
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./a
-            to: /etc/motd
-          - from: ./b
-            to: /etc/motd
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./a\n",
+        "    to: /etc/motd\n",
+        "  - from: ./b\n",
+        "    to: /etc/motd\n",
+    ));
     assert_eq!(c.primary.field, "files.to");
     assert_eq!(c.related.len(), 1);
 }
@@ -25,17 +23,17 @@ fn two_copies_to_one_destination_are_rejected() {
 fn a_file_written_under_a_mount_point_is_rejected() {
     // The copy succeeds, the mount covers it, and the running system never
     // sees the file. Nothing fails; the file is simply not there.
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./config
-            to: /srv/app/config
-        pools:
-          - name: data
-            disks: 2
-            datasets:
-              - name: srv
-                path: /srv
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./config\n",
+        "    to: /srv/app/config\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 2\n",
+        "    datasets:\n",
+        "      - name: srv\n",
+        "        path: /srv\n",
+    ));
     assert!(c.problem.contains("covered by a mount"), "{}", c.problem);
     assert_eq!(c.related[0].field, "pools.datasets.path");
 }
@@ -63,11 +61,11 @@ fn a_copy_that_fights_a_generated_file_is_rejected() {
 fn a_copy_fighting_a_file_every_image_has_is_still_rejected() {
     // /etc/nftables.conf is written whatever the file says, so there is no
     // line to point at -- and the report says so rather than inventing one.
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./rules
-            to: /etc/nftables.conf
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./rules\n",
+        "    to: /etc/nftables.conf\n",
+    ));
     assert!(c.related.is_empty(), "nothing was written to point at: {c}");
 }
 
@@ -85,16 +83,16 @@ fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
 
 #[test]
 fn an_ordinary_file_copy_is_accepted() {
-    accepts(indoc! {"
-        files:
-          - from: ./motd
-            to: /etc/motd
-          - from: ./notice.issue
-            to: /etc/issue.d/notice.issue
-            mode: \"0644\"
-            owner: root
-            group: root
-    "});
+    accepts(concat!(
+        "files:\n",
+        "  - from: ./motd\n",
+        "    to: /etc/motd\n",
+        "  - from: ./notice.issue\n",
+        "    to: /etc/issue.d/notice.issue\n",
+        "    mode: \"0644\"\n",
+        "    owner: root\n",
+        "    group: root\n",
+    ));
 }
 
 #[test]
@@ -129,17 +127,17 @@ fn the_machine_s_name_for_a_person_is_the_description_s_where_there_is_one() {
 fn a_file_outside_every_mount_point_is_accepted() {
     // The mount check has to let the ordinary case through: a file in /etc
     // alongside a pool mounted at /srv.
-    accepts(indoc! {"
-        files:
-          - from: ./motd
-            to: /etc/motd
-        pools:
-          - name: data
-            disks: 2
-            datasets:
-              - name: srv
-                path: /srv
-    "});
+    accepts(concat!(
+        "files:\n",
+        "  - from: ./motd\n",
+        "    to: /etc/motd\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 2\n",
+        "    datasets:\n",
+        "      - name: srv\n",
+        "        path: /srv\n",
+    ));
 }
 
 #[test]

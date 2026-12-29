@@ -234,7 +234,7 @@ fn a_reader_whose_engine_closed_its_end_says_why_and_is_ended_by_its_filter() {
     use atomos_syscall::process::ChildStatus;
     use atomos_syscall_process::process::Signal;
 
-    let archive = tempfile::tempfile().expect("a file");
+    let archive = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     let (engine, reader) =
         socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
     let environment: Vec<OsString> = std::env::var_os("LLVM_PROFILE_FILE")
@@ -278,8 +278,8 @@ fn a_reader_whose_engine_closed_its_end_says_why_and_is_ended_by_its_filter() {
 fn a_reader_whose_channel_the_kernel_will_not_receive_on_ends_its_work_with_the_kernels_answer() {
     // Its channel a file, not a socket: the first receive is refused, and
     // the work ends with what the kernel answered.
-    let archive: File = tempfile::tempfile().expect("a file");
-    let channel = OwnedFd::from(tempfile::tempfile().expect("a file"));
+    let archive: File = atomos_syscall_process::temporary::unnamed_file().expect("a file");
+    let channel = OwnedFd::from(atomos_syscall_process::temporary::unnamed_file().expect("a file"));
     let ended = serve(&archive, 0, &channel);
     assert_eq!(
         ended.raw_os_error(),
@@ -384,7 +384,7 @@ fn zip_bytes(files: &[(&str, &[u8])]) -> Vec<u8> {
 /// The reader serving `bytes` as its archive on a thread: the engine's end
 /// of the channel, and what says the reader's work ended, and why.
 fn served(bytes: &[u8]) -> (OwnedFd, Receiver<std::io::Error>) {
-    let mut file: File = tempfile::tempfile().expect("a file");
+    let mut file: File = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     file.write_all(bytes).expect("written");
     file.rewind().expect("rewound");
     let length = u64::try_from(bytes.len()).expect("a length");

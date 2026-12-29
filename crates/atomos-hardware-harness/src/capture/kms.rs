@@ -637,7 +637,7 @@ mod tests {
         // holds it.
         let edid = Laid::new().blob(BlobId::of(71).expect("a blob"));
         assert_eq!(edid.as_deref(), Ok(&b"an EDID with a serial"[..]));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), &["card1", "renderD128"]);
         let captured = captured_through(&machine, &|_| Ok(Box::new(Laid::new())));
         assert_eq!(captured.unmet, None);
@@ -697,7 +697,7 @@ mod tests {
 
     #[test]
     fn a_card_that_refuses_is_said_and_a_machine_without_one_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), &["card0", "card1", "card2", "card3"]);
         let captured = captured_through(&machine, &|node| {
             if node.ends_with("card0") {
@@ -743,7 +743,7 @@ mod tests {
             "{:?}",
             captured.evidence
         );
-        let empty = tempfile::tempdir().expect("a directory");
+        let empty = atomos_testkit::directory!();
         let captured = captured_through(&Machine::under(empty.path()), &|_| Err(Errno::NOENT));
         assert_eq!(
             captured.unmet.as_deref(),
@@ -777,7 +777,7 @@ mod tests {
                 Err(Errno::NOENT)
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), &["card0"]);
         let captured = captured_through(&machine, &|_| Ok(Box::new(Bare)));
         assert_eq!(
@@ -795,7 +795,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_no_card_is_refused_at_its_first_request() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("card0");
         std::fs::write(&file, b"").expect("written");
         assert_eq!(

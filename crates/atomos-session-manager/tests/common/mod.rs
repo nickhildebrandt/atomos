@@ -399,7 +399,7 @@ pub(crate) struct Session {
     pub(crate) bus: Bus,
     /// The directory of processes the service reads a caller's unit
     /// under: the test's own process, every client's, is placed in it.
-    pub(crate) processes: tempfile::TempDir,
+    pub(crate) processes: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Session {
@@ -425,7 +425,7 @@ impl Session {
         let changed = Changed::new();
         let inhibitors = Inhibitors::default();
         let logind = logind(&system, &changed, said, Arc::clone(&inhibitors));
-        let processes = tempfile::tempdir().expect("a directory of processes");
+        let processes = atomos_testkit::directory!();
         let places = Places {
             system_bus: system.address().to_owned(),
             session_bus: session.address().to_owned(),

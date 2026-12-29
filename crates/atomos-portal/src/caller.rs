@@ -224,7 +224,7 @@ mod tests {
     /// unit is the app, every other process of the person's the host.
     #[test]
     fn the_bus_s_word_and_the_unit_name_the_caller_of_the_portal_s_own_user_alone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = |group: &str| running_in(directory.path(), group);
         let maps = at("app.slice/app-org.gnome.Maps.service");
         let named = |caller: Result<Caller, Error>| caller.map(|caller| (caller.name, caller.app));

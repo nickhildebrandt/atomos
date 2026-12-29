@@ -25,10 +25,7 @@ mod common;
 #[test]
 fn the_harness_s_words_take_a_test_s_directory_away() {
     use std::os::unix::fs::PermissionsExt as _;
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-take-away-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let left = temporary.path().join("left");
     std::fs::create_dir_all(left.join("shut")).expect("a directory");
     std::fs::write(left.join("shut/file"), b"x").expect("a file");

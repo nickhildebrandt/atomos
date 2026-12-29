@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn an_index_kept_replaces_the_one_before_whole() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("names");
         keep(&Names::new(), &path).expect("kept");
         keep(&sample(), &path).expect("kept");

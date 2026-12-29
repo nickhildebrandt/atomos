@@ -29,6 +29,9 @@ libc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A test's directory, named by its test and removed when it ends, also
+# after a panic (§5d rule 31, D-20261227-1953).
+atomos-syscall-process = { workspace = true }
 # The one configuration every property test runs by: its cases, its seed
 # and where it keeps a failing case (§5d rule 51).
 atomos-testkit = { workspace = true }
@@ -36,9 +39,6 @@ atomos-testkit = { workspace = true }
 # answer and every failing allocation, each block released and wiped (§7,
 # PAM-4).
 proptest = { workspace = true }
-# A test's PAM configuration directory, removed when the test ends (§5d
-# rule 31, decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -1302,10 +1302,7 @@ fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
         "{name}"
     );
     // And udev's own reader takes it whole.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-udev-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join(name);
     std::fs::write(&file, &laid).expect("the rule for udev to read");
     let verified = atomos_testkit::run::command("/usr/bin/udevadm")

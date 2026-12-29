@@ -29,7 +29,7 @@
 //!   the fuzz targets, every feature on -- the licence rule, each
 //!   program's licence computed from what it links ([`licences`]), every
 //!   package published or adopted ([`sources`]), every C library Debian's,
-//!   and `tempfile` in no member an image ships ([`development`]);
+//!   and `proptest` in no member an image ships ([`development`]);
 //! - **the shipped programs' features** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`;
 //! - **the resolved features** ([`features()`]): what Cargo resolves in
@@ -298,7 +298,7 @@ fn pinned(tree: &Tree) -> Result<String, Vec<String>> {
 /// them.
 struct Exported {
     /// The index's files Cargo and the tools read, written out.
-    files: tempfile::TempDir,
+    files: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The job's cargo, run under the release the pin names alone.
     cargo: Program,
 }
@@ -604,8 +604,8 @@ fn published(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut S
     }
 }
 
-/// `tempfile` built into no member but the test kits, the CI's driver and
-/// the manual's build (REQ-DEP-11, decision 0052), into `said`.
+/// `proptest` built into no member but the test kits, the CI's driver and
+/// the manual's build (REQ-DEP-11, D-20261227-1953-7), into `said`.
 fn unshipped(workspace: &Metadata, said: &mut Said) {
     let package = development::DEVELOPMENT_ONLY;
     let findings = development::carried(workspace, package).findings(package);
@@ -993,7 +993,7 @@ mod tests {
 
     #[test]
     fn a_job_fails_with_its_findings_and_passes_without() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("log");
         let mut said = Said::default();
         said.note("held");

@@ -1031,7 +1031,7 @@ mod tests {
     // several. Oracle: the events found, or why not.
     #[test]
     fn a_run_s_events_are_found_in_its_directory_or_the_one_beneath() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let home = directory.path();
         let one = home.join("one/1798083241-1");
         std::fs::create_dir_all(&one).expect("made");

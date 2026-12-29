@@ -130,7 +130,7 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
         let (ready, readied) = mpsc::channel();
         let (said, heard) = mpsc::channel::<Vec<u8>>();
         let places = places(&machine);
-        std::thread::spawn(move || {
+        let thread = std::thread::spawn(move || {
             let mut journal = Journal(said);
             program::serve(
                 &places,
@@ -166,7 +166,9 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
             assert!(journal.contains("<4>atomos-hotplug: logind cannot be reached, so nobody counts as present until it is"), "{journal}");
         }
         assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
+        // The run ended before its machine's directory goes, which it writes.
         drop(wake);
+        thread.join().expect("ended");
     }
 }
 
@@ -190,7 +192,7 @@ fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone
         bus: bus.address().to_owned(),
         ..places(&machine)
     };
-    std::thread::spawn(move || {
+    let thread = std::thread::spawn(move || {
         let mut journal = Journal(said);
         program::serve(
             &places,
@@ -242,7 +244,9 @@ fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone
     );
     assert_eq!(machine.switch("1-3", "1-3:1.0"), "0");
     assert_eq!(machine.switch("1-4", "1-4:1.0"), "1");
+    // The run ended before its machine's directory goes, which it writes.
     drop(wake);
+    thread.join().expect("ended");
 }
 
 /// A run of the service at `places` for `seat` on a thread, once it said
@@ -524,7 +528,7 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
         bus: bus.address().to_owned(),
         ..places(&machine)
     };
-    std::thread::spawn(move || {
+    let thread = std::thread::spawn(move || {
         let mut journal = Journal(said);
         program::serve(
             &places,
@@ -570,7 +574,9 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
         ),
         "{journal}"
     );
+    // The run ended before its machine's directory goes, which it writes.
     drop(wake);
+    thread.join().expect("ended");
     logind.stop();
 }
 

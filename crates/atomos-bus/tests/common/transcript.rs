@@ -130,7 +130,7 @@ pub(crate) struct Relay {
     pub(crate) address: String,
     recorded: Arc<Mutex<(Vec<u8>, Vec<u8>)>>,
     ended: std::thread::JoinHandle<()>,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Relay {

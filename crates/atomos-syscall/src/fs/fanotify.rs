@@ -435,7 +435,10 @@ mod tests {
 
     #[test]
     fn a_marked_directory_tells_a_name_made_renamed_and_removed_by_its_handle() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let fanotify = super::init(
             InitFlags::CLOEXEC
                 | InitFlags::NONBLOCK
@@ -518,7 +521,10 @@ mod tests {
 
     #[test]
     fn a_file_system_s_mark_is_refused_without_the_capability() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let fanotify = super::init(
             InitFlags::CLOEXEC | InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME,
             OFlags::RDONLY | OFlags::CLOEXEC,

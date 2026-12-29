@@ -600,7 +600,7 @@ mod tests {
     /// Oracle: RFC 9110's 500, and the line said.
     #[test]
     fn an_answer_that_cannot_be_written_is_said_and_answered_500() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
         let service = Service::new(
             // No printer is named, and no network asked.

@@ -320,11 +320,8 @@ mod tests {
         .expect("a kept table")
     }
 
-    fn cache(name: &str) -> (tempfile::TempDir, Cache) {
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-rescue-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn cache() -> (atomos_syscall_process::temporary::TemporaryDirectory, Cache) {
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         (temporary, cache)
@@ -334,7 +331,7 @@ mod tests {
     fn the_shell_is_fetched_once_held_to_its_checksum_and_then_taken_from_the_store() {
         let busybox = statically_linked();
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
-        let (root, cache) = cache("kept");
+        let (root, cache) = cache();
         let url = format!("{ARCHIVE}/{FILE}");
         let fetched = std::sync::Mutex::new(Vec::new());
         let fetch = |asked: &str| {
@@ -487,7 +484,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let busybox = statically_linked();
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
-        let (temporary, cache) = cache("unkept");
+        let (temporary, cache) = cache();
         let root = temporary.path();
         let writable = |mode| {
             for entry in walk(root) {

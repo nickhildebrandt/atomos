@@ -667,7 +667,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_machine_that_carries_the_image_passes_and_one_below_it_exits_short() {
-        let directory = tempfile::tempdir().expect("directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("root");
         a_machine(&root, 16);
         let machine = || (root.as_path(), processor());
@@ -723,7 +723,7 @@ pub(crate) mod tests {
     #[test]
     fn a_record_without_requirements_or_acknowledgements_and_hardware_that_does_not_read_are_errors()
      {
-        let directory = tempfile::tempdir().expect("directory");
+        let directory = atomos_testkit::directory!();
         let uki = directory.path().join("machine.efi");
         let why = atomos_error::said(required(&uki).expect_err("no record").as_ref());
         assert!(why.starts_with("reading "), "{why}");
@@ -759,7 +759,7 @@ pub(crate) mod tests {
         // warnings findings in the catalogue's one shape (roadmap M3.19,
         // decision 0154). Technique: partition -- acknowledged, not, and
         // no image named. Oracle: the envelope's specification.
-        let directory = tempfile::tempdir().expect("directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("root");
         a_machine(&root, 8);
         let uki = directory.path().join("machine.efi");

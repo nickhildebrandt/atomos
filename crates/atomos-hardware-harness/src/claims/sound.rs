@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn a_card_that_plays_and_captures_holds() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             LAPTOP,
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn a_card_that_only_plays_or_unreadable_cards_fail_and_no_alsa_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LAPTOP, &["pcmC0D0p"]);
         let record = run(&machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Failed);
@@ -245,7 +245,7 @@ mod tests {
                 .evidence
                 .contains(&"no card both plays and captures".to_owned())
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "garbage\n", &[]);
         let record = run(&machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Failed);

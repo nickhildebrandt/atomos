@@ -208,7 +208,7 @@ fn main() -> ExitCode {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice() {
-    let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = atomos_testkit::directory!();
     let downloads = root.path().join("downloads");
     let (key, certificate) = db_key();
     let signer = Signer::new(&key, &certificate).expect("a key and its certificate");

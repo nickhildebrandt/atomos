@@ -379,7 +379,7 @@ mod tests {
     /// what to do, and so is each the log keeps.
     #[test]
     fn the_audit_passes_what_its_rows_admit_and_finds_a_breach_unsaid() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir(&root).expect("made");
         repository(&root, ROWS);
@@ -450,7 +450,7 @@ mod tests {
     /// the index names and the repository has not.
     #[test]
     fn what_the_audit_cannot_read_fails_it_saying_what() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir(&root).expect("made");
         let program = directory.path().join("cargo");
@@ -542,7 +542,7 @@ mod tests {
     /// job is cancelled, never a pass or a finding.
     #[test]
     fn cargo_is_ended_once_the_job_is_asked_to_end() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir(&root).expect("made");
         repository(&root, ROWS);
@@ -571,7 +571,7 @@ mod tests {
     /// refused, each said.
     #[test]
     fn the_graph_is_what_cargo_resolved_and_another_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let of = |document: &str| {
             graph(

@@ -18,7 +18,7 @@ use atomos_desktop_testkit::{conformance, layout, picture};
 
 use super::{
     dialog, dismissed, fresh_settings, golden, linked_reader, made, opened, pictured, registered,
-    said, scratch,
+    said,
 };
 
 /// The tests of this module.
@@ -77,7 +77,7 @@ fn conforms() {
     let window = super::window();
     assert_eq!(checked(&window), Vec::<String>::new());
     window.destroy();
-    let root = scratch("conforms-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
@@ -117,7 +117,7 @@ fn narrowest() {
     narrowest_of(&window, "empty");
     widest_of(&window, "empty");
     window.destroy();
-    let root = scratch("narrowest-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);

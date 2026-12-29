@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_read_or_is_too_large_is_refused_before_it_is_parsed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("missing");
         let refused = load_file(&missing).expect_err("refused");
         assert!(matches!(&refused, Error::Unreadable { path, .. } if *path == missing));

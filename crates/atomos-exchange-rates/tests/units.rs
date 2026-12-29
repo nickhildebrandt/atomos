@@ -124,10 +124,7 @@ fn the_fetcher_has_the_network_and_no_caller_and_its_timer_alone_starts_it() {
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_the_socket_the_answerer_the_fetcher_and_the_timer() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-exchange-rates-units-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let program = env!("CARGO_BIN_EXE_atomos-exchange-rates");
     let units = [
         ("atomos-exchange-rates.socket", SOCKET_UNIT.to_owned()),

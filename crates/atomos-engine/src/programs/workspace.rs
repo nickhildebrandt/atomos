@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn the_workspace_is_its_top_and_its_crates_and_nothing_hidden() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         made(directory.path());
         let workspace = of(directory.path(), Some(&clean()), Uncommitted::Refused).expect("read");
         assert_eq!(
@@ -584,7 +584,7 @@ mod tests {
 
     #[test]
     fn a_build_with_no_clean_revision_stated_is_refused_unless_allowed() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         made(directory.path());
         let dirty = Revision {
             commit: format!("{}-dirty", clean().commit),
@@ -623,7 +623,7 @@ mod tests {
 
     #[test]
     fn a_link_or_a_missing_top_is_refused_naming_it() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         made(directory.path());
         let link = directory.path().join("crates/a/src/lib.rs");
         std::os::unix::fs::symlink("/etc/passwd", &link).expect("a link");
@@ -656,9 +656,9 @@ mod tests {
     #[test]
     fn a_folder_that_is_a_link_is_refused_and_not_followed() {
         for folder in ["crates", ".cargo"] {
-            let directory = tempfile::TempDir::new().expect("a directory");
+            let directory = atomos_testkit::directory!();
             made(directory.path());
-            let elsewhere = tempfile::TempDir::new().expect("elsewhere");
+            let elsewhere = atomos_testkit::directory!();
             let at = directory.path().join(folder);
             moved(
                 Name::path(&at),
@@ -683,7 +683,7 @@ mod tests {
 
     #[test]
     fn a_folder_or_a_file_that_cannot_be_read_is_refused_naming_it() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         made(directory.path());
         let closed = directory.path().join("crates/a/src");
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
@@ -709,7 +709,7 @@ mod tests {
     #[test]
     fn a_name_that_is_not_utf_8_is_refused_naming_where() {
         use std::os::unix::ffi::OsStrExt as _;
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         made(directory.path());
         let name = std::ffi::OsStr::from_bytes(b"\xff.rs");
         std::fs::write(directory.path().join("crates/a/src").join(name), "").expect("written");
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn a_workspace_past_its_bound_or_a_top_that_is_no_text_is_refused() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         made(directory.path());
         let mut left = 3;
         let path = directory.path().join("Cargo.toml");

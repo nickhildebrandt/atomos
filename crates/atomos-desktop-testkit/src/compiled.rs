@@ -40,10 +40,10 @@ const XMLLINT: &str = "/usr/bin/xmllint";
 /// not what it makes and the run does not bless.
 #[track_caller]
 pub fn schemas(data: &Path, fixture: &Path, under: &Path) {
-    let scratch = scratch(under);
+    let compiling = compiling_directory(under);
     atomos_testkit::golden::held(
         fixture.join("gschemas.compiled"),
-        compiled_schemas(data, scratch.path()),
+        compiled_schemas(data, compiling.path()),
     );
 }
 
@@ -72,8 +72,8 @@ fn compiled_schemas(data: &Path, directory: &Path) -> Vec<u8> {
 /// is not what it makes and the run does not bless.
 #[track_caller]
 pub fn resource(manifest: &Path, committed: &Path, under: &Path) {
-    let scratch = scratch(under);
-    atomos_testkit::golden::held(committed, bundled(manifest, scratch.path()));
+    let compiling = compiling_directory(under);
+    atomos_testkit::golden::held(committed, bundled(manifest, compiling.path()));
 }
 
 /// The bundle `manifest` lists, compiled into `directory`: its bytes.
@@ -96,10 +96,8 @@ fn bundled(manifest: &Path, directory: &Path) -> Vec<u8> {
 /// A directory of the compiler's own under `under`, removed when the
 /// comparison ends.
 #[track_caller]
-fn scratch(under: &Path) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("compiled-")
-        .tempdir_in(under)
+fn compiling_directory(under: &Path) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    atomos_syscall_process::temporary::TemporaryDirectory::for_test_named(under, "compiled-")
         .unwrap_or_else(|error| {
             panic!(
                 "no directory to compile into: {}",
@@ -146,7 +144,7 @@ mod tests {
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
     #[test]
     fn a_bundle_is_held_to_what_glib_compiles_and_another_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let manifest = directory.path().join("app.gresource.xml");
         std::fs::write(directory.path().join("note.txt"), "a note\n").expect("written");
         std::fs::write(
@@ -170,7 +168,7 @@ mod tests {
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
     #[test]
     fn a_schema_is_held_to_what_glib_compiles_and_another_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let data = directory.path().join("data");
         let fixture = directory.path().join("settings");
         std::fs::create_dir(&data).expect("made");
@@ -197,10 +195,11 @@ mod tests {
     /// Verifies: REQ-CI-796. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_compiler_that_cannot_run_or_write_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("none");
         assert!(
-            said(|| drop(super::scratch(&missing))).starts_with("no directory to compile into: "),
+            said(|| drop(super::compiling_directory(&missing)))
+                .starts_with("no directory to compile into: "),
         );
         let started = said(|| {
             super::ran(

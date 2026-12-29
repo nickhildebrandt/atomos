@@ -623,10 +623,7 @@ mod tests {
         // Technique: partition -- not captured, a capture with nothing in
         // the clear, one that is no capture, one not kept. Oracle: the pcap
         // file format (its global header) and round 14's scan.
-        let run = tempfile::Builder::new()
-            .prefix("atomos-running-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let run = atomos_testkit::directory!();
         // The image's claim of its wires, as the build writes it: it answers
         // on no port, asks for names over TLS and provides no link.
         let claimed = format!(
@@ -678,10 +675,7 @@ mod tests {
         // classification's table, which names no IPv6 frame but multicast
         // DNS's.
         use atomos_config::expectations::wire::Radio;
-        let run = tempfile::Builder::new()
-            .prefix("atomos-running-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let run = atomos_testkit::directory!();
         let claimed = format!(
             "{}\t4\ttraffic:-\twires-encrypted\t-;of-the-network;-;-;-\n",
             super::WIRES
@@ -795,7 +789,7 @@ mod tests {
         // from the run's capture of its one card. Oracle: pcap's and TCP's
         // formats (the capture built of them) and the record's documented
         // form (atomos_config::coverage::record).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("coverage.json");
         let capture = directory.path().join("card0.pcap");
         std::fs::write(&capture, begun()).expect("written");
@@ -843,7 +837,7 @@ mod tests {
         // names itself at boot, and a capture that cannot be read. Oracle:
         // the record's documented empty form, unchanged, and the file the
         // error names.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("coverage.json");
         let output = Output::new(false);
         let missing = Windows::of(directory.path(), 1, true);
@@ -949,7 +943,7 @@ mod tests {
     fn a_run_that_captured_nothing_answers_nothing_itself_and_reads_no_capture() {
         // Not captured: no answer, and no `card0.pcap` is looked for in a
         // run that has none.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let claiming = wired(
             "",
             "traffic:encrypted\tlan\n",

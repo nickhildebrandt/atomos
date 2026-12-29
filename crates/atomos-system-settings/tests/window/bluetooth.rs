@@ -15,9 +15,7 @@ use atomos_varlink::message::Reply;
 
 use super::pages::fed;
 use super::services::reply;
-use super::{
-    Service, act, descendants, drawn_and_named, nowhere, scratch, texts, until, window_on,
-};
+use super::{Service, act, descendants, drawn_and_named, nowhere, texts, until, window_on};
 
 /// The tests of this module.
 pub(crate) fn bluetooth_tests() -> Vec<Test> {
@@ -85,8 +83,11 @@ fn daemon(powered: bool, refusing: bool) -> Service {
 /// Sources with the daemon's Bluetooth at `daemon`'s socket.
 fn sources_of_bluetooth(
     daemon: &Service,
-) -> (tempfile::TempDir, atomos_system_settings::sources::Sources) {
-    let directory = scratch("sources-");
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    atomos_system_settings::sources::Sources,
+) {
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     sources.bluetooth = daemon.address();
     (directory, sources)

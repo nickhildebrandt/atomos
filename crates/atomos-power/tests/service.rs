@@ -38,10 +38,10 @@ use atomos_power::seat::Seat;
 use atomos_power::server::{PER_USER, Server};
 use atomos_power::supply::Supply;
 use atomos_syscall::net::netlink::uevent::Announcement;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
-use tempfile::TempDir;
 
 use common::manager::{Answer, Called, JOB, Manager, NEXT, REFUSAL};
 
@@ -61,9 +61,9 @@ impl Supervisor for Told {
 /// A service started on a test's directories.
 struct Service {
     /// The machine's directory: its sysfs, its seat, its kept profile.
-    root: TempDir,
+    root: TemporaryDirectory,
     /// The socket's directory.
-    run: TempDir,
+    run: TemporaryDirectory,
     announce: UnixStream,
     /// systemd's word to stop, said by writing to it.
     stop: UnixStream,
@@ -159,7 +159,7 @@ fn supervised(
     manager: String,
     watchdog: Option<Duration>,
 ) -> Service {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     // The socket is bound by its path, which an address holds only 107
     // bytes of: a shallow directory, wherever the checkout lies (§5d rule
     // 31).
@@ -879,7 +879,7 @@ fn a_hold_whose_connection_cannot_be_answered_ends() {
 /// What `serve` says and ends with, handed `socket` on a machine without
 /// knobs, nothing told systemd.
 fn refused(socket: Result<OwnedFd, std::io::Error>) -> (u8, String) {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     let places = places(root.path(), nowhere());
     let (_announce, heard) = pair();
     let (_stop, stopping) = pair();
@@ -984,7 +984,7 @@ fn systemd_s_word_to_stop_ends_the_service_said() {
 
 #[test]
 fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::intel_laptop(&root.path().join("sys"));
     common::write(root.path(), "state/profile", "performance\n");
     let places = places(root.path(), nowhere());

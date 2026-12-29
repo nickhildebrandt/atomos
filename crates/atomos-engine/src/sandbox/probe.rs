@@ -867,7 +867,7 @@ mod tests {
     /// times finer than the guard needs, and the probe's file is gone after.
     #[test]
     fn a_file_system_of_the_kernel_s_clock_is_measured_fine_enough() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let measured = granularity_of(directory.path())
             .expect("measured")
             .expect("samples");
@@ -1253,7 +1253,7 @@ mod tests {
     /// file system as statfs(2) says it.
     #[test]
     fn this_machine_is_read_with_its_kernel_and_the_work_file_system() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let read = Machine::read(directory.path());
         let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").expect("release");
         let mut parts = release.trim().split(['.', '-']);

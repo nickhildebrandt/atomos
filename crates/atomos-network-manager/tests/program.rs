@@ -73,7 +73,7 @@ struct Around {
     transactions: Transactions,
     profiles: Option<Profiles>,
     engines: Engines,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     socket: std::path::PathBuf,
 }
 
@@ -293,7 +293,7 @@ fn a_card_not_there_is_waited_for_while_udev_may_name_it() {
 #[test]
 fn udev_s_coldplug_is_over_a_grace_after_its_queue_empties_or_at_its_bound() {
     assert!(CARD_GRACE < UDEV_BOUND);
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let queue = directory.path().join("queue");
     std::fs::write(&queue, "").expect("udev's queue");
     let mut udev = Udev::new(&queue, Duration::ZERO, UDEV_BOUND);
@@ -1191,7 +1191,7 @@ fn seated_loop(directory: &std::path::Path) -> Around {
 #[test]
 fn what_a_profile_learnt_and_what_a_call_changed_are_written_to_the_directory() {
     // The oracle is the directory itself, read back by its one reader.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut around = seated_loop(directory.path());
     let mut fake = Fake::with_cards(&CARDS);
     around.ran(&mut fake, 1);
@@ -1247,7 +1247,7 @@ fn what_a_profile_learnt_and_what_a_call_changed_are_written_to_the_directory() 
 
 #[test]
 fn a_write_the_directory_refuses_is_said_and_the_profile_held_all_the_same() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let gone = directory.path().join("profiles");
     std::fs::create_dir(&gone).expect("the directory");
     let mut around = seated_loop(&gone);

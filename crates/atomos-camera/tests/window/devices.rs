@@ -12,7 +12,7 @@ use atomos_microphones::choice::Unavailable;
 
 use super::{
     Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, closed, fresh_settings, opened,
-    opened_with, part, places, provider, said, scratch, streaming, until,
+    opened_with, part, places, provider, said, streaming, until,
 };
 
 /// The tests of this module.
@@ -37,7 +37,7 @@ pub(crate) fn devices_tests() -> Vec<Test> {
 /// A camera whose source is not `pipewiresrc` -- it takes no
 /// `client-name` -- streams all the same.
 fn foreign() {
-    let root = scratch("foreign-");
+    let root = atomos_testkit::directory!();
     let camera = Plugged {
         sends: Sends::Foreign,
         ..Plugged::camera("foreign", "Foreign Camera")
@@ -51,7 +51,7 @@ fn foreign() {
 /// No camera, then one plugged in, a second beside it, the shown one
 /// unplugged and the last one too.
 fn plugged() {
-    let root = scratch("plugged-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[]);
     until("no camera is listed", || window.state() == State::Absent);
     let switch: gtk::Button = part(&window, "switch_button");
@@ -81,7 +81,7 @@ fn plugged() {
 /// The switch shows the cameras in the model's order, front first, and
 /// the settings keep the one shown.
 fn switched() {
-    let root = scratch("switched-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = opened_with(
         places(root.path()),
@@ -109,7 +109,7 @@ fn switched() {
 
 /// The camera last shown is shown again, not the front one.
 fn last() {
-    let root = scratch("last-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     settings
         .set_string(keys::LAST_CAMERA, USB.name)

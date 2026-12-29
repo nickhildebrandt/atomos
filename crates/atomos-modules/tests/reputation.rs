@@ -106,7 +106,7 @@ fn failing() -> String {
 /// What the behaviour oracle says of `ruleset`, loaded where `image` runs,
 /// with `sets` loaded into it, and `broken` after, each where it is given.
 fn oracle_said(image: &Rootfs, ruleset: &str, sets: Option<&str>, broken: Option<&str>) -> String {
-    let directory = common::oracle::scratch("reputation");
+    let directory = atomos_testkit::directory!();
     let mut environment = Vec::new();
     let sets_at = directory.path().join("sets.nft");
     let broken_at = directory.path().join("broken.nft");

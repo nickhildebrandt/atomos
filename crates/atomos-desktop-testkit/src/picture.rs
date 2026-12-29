@@ -628,7 +628,6 @@ fn failed(
 /// a test's, else `unnamed`.
 fn test_name() -> String {
     crate::harness::running()
-        .map(str::to_owned)
         .or_else(|| {
             std::thread::current()
                 .name()

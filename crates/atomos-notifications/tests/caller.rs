@@ -121,7 +121,7 @@ fn a_sender_is_the_app_whose_unit_its_process_runs_in_or_the_host() {
         ("session.slice/atomos-clocks-alarms.service", None),
         (terminal.as_str(), None),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let processes = running_in(directory.path(), pid, group);
         let told = caller::of(&mut daemon, &name, own_uid(), &processes, PATIENCE)
             .unwrap_or_else(|error| panic!("{group}: {}", said(&error)));
@@ -133,7 +133,7 @@ fn a_sender_is_the_app_whose_unit_its_process_runs_in_or_the_host() {
         "app.slice/app-org.x.slice/run-u7.scope",
         "session.slice/app-org.gnome.Maps.service",
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let processes = running_in(directory.path(), pid, group);
         let told = caller::of(&mut daemon, &name, own_uid(), &processes, PATIENCE);
         assert!(
@@ -153,7 +153,7 @@ fn another_user_s_process_or_a_sender_untold_is_nobody() {
     let mut daemon = bus.connect();
     let sender = bus.connect();
     let name = sender.unique_name().to_string();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let processes = running_in(
         directory.path(),
         std::process::id(),
@@ -228,7 +228,7 @@ fn a_number_reused_between_the_bus_s_word_and_the_judgment_names_the_caller_alon
         "the child ended"
     );
     assert!(child.wait().expect("waited for").success());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let processes = running_in(
         directory.path(),
         child.id(),

@@ -508,7 +508,7 @@ mod tests {
         // PID 1 is started so where the initramfs has no console: the shell
         // closes all three before it becomes this test binary, this test
         // alone.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let console = directory.path().join("console");
         std::fs::write(&console, b"").expect("made");
         let test = std::env::current_exe().expect("this test binary");

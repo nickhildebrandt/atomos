@@ -77,7 +77,10 @@ mod tests {
 
     #[test]
     fn a_name_made_in_a_watched_directory_is_told() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let inotify = super::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("made");
         let mut events = [0_u8; 4096];
         // Nothing yet, and the descriptor does not wait.

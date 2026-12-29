@@ -430,7 +430,7 @@ mod tests {
     /// value or what a stop prints -- and keeps what it was asked, with
     /// its main process running `exe` as `pid` under `at`.
     struct Scripted {
-        at: tempfile::TempDir,
+        at: atomos_syscall_process::temporary::TemporaryDirectory,
         asked: RefCell<Vec<String>>,
         answers: Vec<(&'static str, Result<&'static str, &'static str>)>,
     }
@@ -441,7 +441,7 @@ mod tests {
             exe: &str,
             answers: Vec<(&'static str, Result<&'static str, &'static str>)>,
         ) -> Self {
-            let at = tempfile::tempdir().expect("a directory of the test's own");
+            let at = atomos_testkit::directory!();
             let process = at.path().join("proc").join(pid.to_string());
             std::fs::create_dir_all(&process).expect("its process");
             std::os::unix::fs::symlink(exe, process.join("exe")).expect("its program");
@@ -998,7 +998,7 @@ mod tests {
                 Err(std::io::Error::from_raw_os_error(5))
             }
         }
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("coverage-1.json");
         std::fs::write(&path, "{}").expect("written");
         let failed = std::io::Error::from_raw_os_error(5);

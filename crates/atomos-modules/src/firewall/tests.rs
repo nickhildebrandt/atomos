@@ -316,10 +316,7 @@ mod browsing {
     fn the_scan_service_s_browse_is_answered_through_the_ruleset() {
         let written = written();
         let asked = |uid: u32| {
-            let directory = tempfile::Builder::new()
-                .prefix("firewall-browse-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let ruleset = directory.path().join("ruleset.conf");
             std::fs::write(&ruleset, &written).expect("a writable temporary directory");
             let accounts = directory.path().join("passwd");

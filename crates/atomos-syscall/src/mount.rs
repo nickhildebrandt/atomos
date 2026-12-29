@@ -187,7 +187,10 @@ mod tests {
 
     #[test]
     fn a_file_system_is_mounted_bound_moved_and_unmounted_in_a_namespace() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let (first, second, moved) = (
             directory.path().join("first"),
             directory.path().join("second"),
@@ -236,7 +239,10 @@ mod tests {
     /// them -- and a remount gives it more, never less than it holds.
     #[test]
     fn a_tmpfs_remounted_holds_what_its_new_options_say() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let place = directory.path().join("room");
         std::fs::create_dir(&place).expect("made");
         let status = forked(|| {
@@ -264,7 +270,10 @@ mod tests {
     fn mounting_without_the_right_to_is_refused() {
         // In a process that dropped every capability, as the build sandbox
         // leaves its programs.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let place = directory.path().to_path_buf();
         let status = forked(|| {
             crate::thread::without_capabilities()
@@ -288,7 +297,10 @@ mod tests {
         // A bind or a move retained into the flags past their constants:
         // refused as such, not left for the kernel to refuse for want of the
         // right to -- which, with it, would bind or move.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let place = directory.path();
         let bind = MountFlags::from_bits_retain(libc::MS_BIND);
         assert_eq!(
@@ -305,7 +317,10 @@ mod tests {
     /// without the right to remount is refused (`mount(2)`, the oracle).
     #[test]
     fn a_bind_is_remounted_read_only_and_says_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let (source, target) = (
             directory.path().join("source"),
             directory.path().join("target"),

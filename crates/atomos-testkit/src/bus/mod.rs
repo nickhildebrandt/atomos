@@ -213,7 +213,7 @@ pub struct Bus {
     endings: Mutex<mpsc::Receiver<(PeerId, Ending)>>,
     /// The directory of its own its socket is in, removed with it; none
     /// for a socket in a directory its caller keeps ([`Bus::at`]).
-    _directory: Option<tempfile::TempDir>,
+    _directory: Option<atomos_syscall_process::temporary::TemporaryDirectory>,
     /// Its socket.
     path: PathBuf,
     /// Where it is, as a connection is told.
@@ -254,7 +254,7 @@ impl Bus {
     /// Where its thread cannot be started.
     #[must_use]
     pub fn serving(
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         listener: OwnedFd,
         configuration: Configuration,
     ) -> Self {
@@ -280,7 +280,7 @@ impl Bus {
 
     /// The bus on `listener`, listening at `path`, its loop started.
     fn run(
-        directory: Option<tempfile::TempDir>,
+        directory: Option<atomos_syscall_process::temporary::TemporaryDirectory>,
         path: PathBuf,
         listener: OwnedFd,
         configuration: Configuration,
@@ -405,7 +405,12 @@ const SOCKET: &str = "bus";
 ///
 /// Where either cannot be made.
 #[must_use]
-pub fn listening(topic: &str) -> (tempfile::TempDir, UnixListener) {
+pub fn listening(
+    topic: &str,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    UnixListener,
+) {
     let directory = crate::shallow::directory(topic).expect("a directory of the test's own");
     let listener =
         UnixListener::bind(directory.path().join(SOCKET)).expect("the bus's socket, listening");
@@ -824,7 +829,7 @@ mod tests {
                 std::thread::park();
             }
         }
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let told = directory.path().join("socket");
         let mut killed = crate::run::test_started(
             "bus::tests::a_bus_ends_with_the_test_that_started_it_though_the_test_is_killed",

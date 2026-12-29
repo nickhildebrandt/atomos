@@ -39,9 +39,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # The size held between the least and the most for any memory (CONTRIBUTING section 7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (CONTRIBUTING 5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -978,7 +978,7 @@ mod tests {
     #[test]
     fn the_directory_is_the_person_s_alone_made_or_found() {
         use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         let mode = |place: &std::path::Path| {
             std::fs::metadata(place)
                 .expect("there")
@@ -999,7 +999,7 @@ mod tests {
 
     #[test]
     fn a_store_is_kept_sealed_and_opens_under_its_key_alone() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         let place = dir.path().join("secrets");
         directory(&place).expect("made");
         // Nothing kept yet: a person's first.
@@ -1043,7 +1043,7 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_be_read_or_written_says_where() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         // A directory where the file would be.
         std::fs::create_dir(dir.path().join(FILE)).expect("made");
         let said = Store::open(dir.path(), &key(1), 0)

@@ -112,8 +112,7 @@ mod tests {
     /// Whether the test's own process, a public client's, its group file
     /// `group` or none, keeps its copies past its end.
     fn outlives(group: Option<&str>, uid: u32) -> bool {
-        let processes =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let processes = atomos_testkit::directory!();
         if let Some(group) = group {
             let own = processes.path().join(std::process::id().to_string());
             fs::create_dir(&own).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

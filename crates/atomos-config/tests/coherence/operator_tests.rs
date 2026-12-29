@@ -2,41 +2,39 @@
 
 //! The operator's tests against the networks and the databases they name.
 
-use indoc::indoc;
-
 use super::accepts_on;
 use crate::common::refusals::expect_contradiction_on;
 
 /// A project under `home.arpa`: the internet's network, `uplink`; `lan`,
 /// with a wire; and `vpn`, a network of its tunnel's own, with a sensor on
 /// it.
-const PROJECT: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: uplink
-        internet: exposed
-      - name: lan
-        range: 192.168.10.0/24
-        vlan: 10
-      - name: vpn
-        range: 10.99.0.0/24
-        wireguard:
-          peers:
-            - name: sensor
-              address: 10.99.0.2
-              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-"};
+const PROJECT: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+    "  - name: lan\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 10\n",
+    "  - name: vpn\n",
+    "    range: 10.99.0.0/24\n",
+    "    wireguard:\n",
+    "      peers:\n",
+    "        - name: sensor\n",
+    "          address: 10.99.0.2\n",
+    "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+);
 
 /// The same without the tunnel: a project of `uplink` and `lan` alone.
-const LAN: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: uplink
-        internet: exposed
-      - name: lan
-        range: 192.168.10.0/24
-        vlan: 10
-"};
+const LAN: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+    "  - name: lan\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 10\n",
+);
 
 #[test]
 fn a_test_asked_from_outside_names_networks_a_wire_carries() {

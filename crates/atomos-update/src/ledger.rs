@@ -663,7 +663,7 @@ mod tests {
     /// log, and what a pass keeps reads back, held to the verifier key alone.
     #[test]
     fn a_ledger_is_made_with_its_key_kept_and_read_back_by_its_verifier_key_alone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         assert_eq!(read(esp).expect("read").expect("empty").length(), 0);
         appended(
@@ -709,7 +709,7 @@ mod tests {
     /// epoch.
     #[test]
     fn a_log_that_does_not_read_is_said_by_a_reader_and_put_aside_by_its_writer() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -811,7 +811,7 @@ mod tests {
     /// in by the next writer -- its epoch read, nothing put aside again.
     #[test]
     fn a_cut_while_a_log_is_put_aside_never_leaves_a_ledger_with_nothing_in_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -908,7 +908,7 @@ mod tests {
         assert!(matches!(other, Error::Io { .. }));
         // A directory where the log's directory is to be read: the store's
         // failure, not an unread log.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir_all(directory.path().join("EFI/atomos")).expect("made");
         std::fs::write(directory.path().join(LOG), b"a file").expect("a file");
         assert!(matches!(read(directory.path()), Err(Error::Io { .. })));
@@ -917,7 +917,7 @@ mod tests {
             Err(Error::Io { .. })
         ));
         // A file where the ESP's directory of atomos is: its listing fails.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir_all(directory.path().join("EFI")).expect("made");
         std::fs::write(directory.path().join("EFI/atomos"), b"a file").expect("a file");
         assert!(matches!(
@@ -941,7 +941,7 @@ mod tests {
     #[test]
     fn every_read_of_the_ledger_that_fails_is_said_as_the_failure_it_is() {
         // The log's directory there, no head in it yet: nothing in it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -962,7 +962,7 @@ mod tests {
             })
         ));
         // A directory where the seed is: the same, for the writer.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         std::fs::create_dir_all(esp.join(SEED)).expect("made");
         assert!(matches!(
@@ -973,7 +973,7 @@ mod tests {
             })
         ));
         // An entry not the one the head signs: a log that does not read.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -998,7 +998,7 @@ mod tests {
         assert!(matches!(read(esp), Err(Error::Io { .. })));
         // A file where the log's tiles are to be written: the store's
         // failure, said, nothing appended.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         let (mut ledger, unread, mut held) = written(esp, at(0)).expect("begun");
         assert!(unread.is_none(), "{unread:?}");
@@ -1014,7 +1014,7 @@ mod tests {
         assert_eq!(read(esp).expect("read").expect("it reads").length(), 0);
         // A minimum above what the log holds: refused by the engine, said
         // as the log's.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         let (_, unread, mut held) = written(esp, at(0)).expect("begun");
         assert!(unread.is_none(), "{unread:?}");
@@ -1041,7 +1041,7 @@ mod tests {
     /// time, and said.
     #[test]
     fn the_keeper_takes_away_what_is_past_its_period_and_carries_what_the_brake_needs() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -1129,7 +1129,7 @@ mod tests {
     /// log put aside away too, each older than that.
     #[test]
     fn a_log_put_aside_is_kept_until_the_log_begun_after_it_is_past_the_period() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -1159,7 +1159,7 @@ mod tests {
         assert!(!esp.join(ASIDE).exists());
         // A log whose key is gone and whose verifier key does not read: the
         // ESP's failure, nothing put aside.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -1189,7 +1189,7 @@ mod tests {
     /// in place, rather than say it does not read.
     #[test]
     fn a_flood_of_acts_in_one_pass_crosses_tiles_and_is_kept_whole() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         let flood: Vec<Record> = (0..600u64)
             .map(|act| {
@@ -1257,7 +1257,7 @@ mod tests {
     /// cut an append and a prune at every step of the store's.
     #[test]
     fn a_round_cut_between_its_carrying_and_its_prune_is_finished_by_the_next() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -1293,7 +1293,7 @@ mod tests {
     /// anew, as a pass would.
     #[test]
     fn the_keeper_puts_aside_a_log_that_does_not_read_as_a_pass_would() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         appended(
             esp,
@@ -1322,7 +1322,7 @@ mod tests {
     /// lays the ESP's FAT out.
     #[test]
     fn a_year_of_publishes_kept_for_ninety_days_stays_within_a_period_s_tiles_on_the_esp() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         let mut most = 0;
         for day in 0..365u64 {
@@ -1364,7 +1364,7 @@ mod tests {
     /// within a quarter of a MiB.
     #[test]
     fn the_worst_a_tile_s_partial_forms_take_of_the_esp_is_measured_and_bounded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         let hour = 3_600_000;
         let unset = |since: u64| Reading {
@@ -1394,7 +1394,7 @@ mod tests {
             most.0, most.1
         );
         assert!(most.0 <= 256 * 1024, "{most:?}");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         let mut most = (0, 0);
         for step in 0..300u64 {

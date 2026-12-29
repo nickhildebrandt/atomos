@@ -1799,7 +1799,7 @@ mod tests {
     /// a broken trend is said, not read in part.
     #[test]
     fn a_claim_s_runs_kept_in_the_trend_are_combined_on_their_image() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let trend = directory.path().join("trend.jsonl");
         let output = atomos_output::Output::new(false);
         let keep = |row: super::Row| super::kept(row, Some(&trend), "192.0.2.7", &output);
@@ -2248,7 +2248,7 @@ mod tests {
                 again: None,
             }))
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("none.jsonl");
         let line = format!(
             "compare --reference {} --candidate {}",

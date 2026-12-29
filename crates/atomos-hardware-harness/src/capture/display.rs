@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn a_panel_is_captured_with_its_serial_taken_out_and_its_card_by_its_ids() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for path in [
             "/sys/class/drm/card1-eDP-1",
@@ -218,7 +218,7 @@ mod tests {
     fn a_monitor_s_edid_with_a_display_id_extension_is_not_captured() {
         // Its DisplayID block holds a serial of its own, which the scrub
         // does not take out: the EDID is left out, and said.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class/drm/card1-DP-1")).expect("laid out");
         let mut bytes = panel(0x1234_5678);
@@ -249,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_connector_is_unmet_and_says_debugfs_was_silent() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captured = captured(&Machine::under(directory.path()));
         assert_eq!(
             captured.unmet.as_deref(),

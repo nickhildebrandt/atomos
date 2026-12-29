@@ -1,0 +1,4123 @@
+# Chunk lines, and what httparse 1.10.1 read of each: tests/recorded.rs
+# holds atomos-http's decoder of chunks to it (decision 0395).
+#
+# Origin: httparse 1.10.1 (https://github.com/seanmonstar/httparse,
+# crates.io's release of SHA-256
+# 6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87,
+# MIT OR Apache-2.0), its `parse_chunk_size`, each line given with \r\n\r\n and
+# 65,536 bytes of x after it, as the test gives it.
+# Recorded by make-fixtures.rs beside this file, built against that
+# release alone (release build, rustc 1.101.0, on 2026-12-28). The inputs are
+# atomos's own, drawn from the seed 0x336039520261228: the first 1024 as the
+# property tests that asked httparse itself drew theirs, the next
+# 3072 shaped by RFC 9112's grammar, each with one fault at most,
+# some edited. Only what httparse answered is taken of it, no line of
+# its code.
+#
+# Made again by the recipe in make-fixtures.rs's header, from this
+# directory, on a build VM (cargo and the crates.io registry); the
+# same seed draws the same inputs.
+#
+# Rows: 4096. A row: tab-separated, the input first, every byte of
+# it and of each answered part escaped -- printable ASCII as it is but
+# the backslash; \\, \t, \r and \n; \xHH for every other byte --
+# then what httparse answered:
+#   partial                    it waits for more
+#   refused                    it refused the line
+#   taken <bytes of the line> <size>
+tp\nqbAD	refused
+29B7D \rvb= Dl\tB;=	refused
+Eb=E;"C;C\t\t;3;	refused
+ ;\nf\n    	taken	11	0
+af=\\e\\z;"o	refused
+2\t\t\r =\xe8=hqpe\r\n;k  \\=	refused
+16 v =;;"=A\t=;o =6n;;\\ ih	refused
+8A6dl\r\x9b\x08; ; =\n\r\\\r"=\\s ;;d= 	refused
+8d\r\\3=; =gs  \\\xadp;Ea	refused
+bBde;\tD\n	taken	10	48094
+fC84 =E\tm\n	refused
+8cp	refused
+6A	taken	4	106
+AbDw=;nlz	refused
+Aei; =\t\nwB	refused
+AAn \\\\\r=\te	refused
+Cqm\rB	refused
+D6BEa=\rF=i\x87	refused
+aE\\\t\xcb\n \r	refused
+fEaF8DmC ==rE	refused
+\nCyA\x0bF\r"=""2;i= =l	refused
+a\\g=\t \nA=\n	refused
+A=\r;1\t\t; ==kb\n \x1e" 	refused
+A02M84mv==\\\xa7;"\r ;g\x8c\t\x03;; "	refused
+f;fA;w\r=F=\xf8= 6;V"H	refused
+5dcdE"eF\t==\x9a=="$E"\t\xc2;; \t;""	refused
+Ace	taken	5	2766
+c9BD;s"7\t ;\\0;=	taken	17	51645
+7E2f32f\n==" \nEs1;c;	refused
+E\n\x11h\\;9 =k\n\n\r ;"s\n=3	refused
+1\xab\xcd\tB e\r;w\r";;" 	refused
+xw \\\t 	refused
+8;\rvEb;z m\r	refused
+D3=F;=a=9g\\="=vE;\\="e	refused
+FB\nf ;;;\\q\t	refused
+E;4=s	taken	7	14
+a0E\\J=\t\r;P ; t= D;	refused
+\\z5\\=;F""	refused
+Aa60C;\n\rnl	refused
+d88d7	taken	7	886999
+14dDg;a=y	refused
+e64b\t 	taken	8	58955
+516BE C\xd2r \r;\t\\;="\\\r;;;DF Fq	refused
+CCB;"\xb3 f\\ ;\r 4 \tpc\r	refused
+xoA; = 	refused
+F\t.B==4\x15p	refused
+EEfB\t\n\\	refused
+ef\t"\\9w=	refused
+adc\\xC \t	refused
+b8DB r do\\\n\\ "7B\n;s;  \xfe;9	refused
+cBd;=C=;; r\r2\\=\t	refused
+BDaE4\xc4=\\1=E\n\t	refused
+B7=2=s87	refused
+ \n \rh;\t;\nD;;1\n\\y;=\r	refused
+Cp2q=t\\\t;Ag	refused
+7b7\tB;"7\xcf;O\\ 	refused
+=\\;\\\\\r\\=;k \t"h;	refused
+D5 a;;\\	refused
+e9da;\n6;	taken	10	59866
+ACbA=;;\xa8B;s= " \\\n %e c;	refused
+=\rB;o;9	refused
+4BFB8ufo"g8=x	refused
+fAFCe\x08;Q \n9\\	refused
+c\\= ;\n r; o\n=n\r r;"ee\\q	refused
+9BfE"\t"	refused
+ba1f7	taken	7	762359
+C8Ac w"	refused
+=;"\x0bcy=2a;\n= v\\;\r	refused
+9D\n=; 	refused
+B3BCdi=6;;2;\t\te\\a;;\\\t;\n\\=	refused
+"At   =w\r\xccq;;=c c	refused
+D C5\r\rd	refused
+CwA \t	refused
+4d0"\x02\\	refused
+=\\\\"==0;\ryp\n;E"r	refused
+D96a\xfa\r7\n \\\xa4h" u===A ;c	refused
+2  =;\t   E=;;C \x13"	refused
+C1 "9;;9=t\t=q\\;\\7;;rBAah\n	refused
+ 8Fm\t \r\n;	refused
+e9be9;;\xc16  ==6;;	taken	18	957417
+DB"\\;\\" \\;=\ncMv	refused
+58bA;cv32u\n="D\r=z"\n	refused
+6\\\\\r\x88\\=\\\t;\t7=0;	refused
+D41\\k;D; b;;\xb7l =\r 0 \n4 \r	refused
+1F\\F"= ;m	refused
+0eBbay;7\rF	refused
+1Df \tA;\xdab\r;\xbc	refused
+\xbd	refused
+i\r"ym\r==;;d\xc0v\t\n	refused
+ECFDj0=x\t\\n;3d\nerje72F;d;=\x0b	refused
+"au=	refused
+eAjc;e=Ed"6"7 x\\\r"i=	refused
+n=;\n\\ nb\tt;;D\n\r e=\r\rC;	refused
+daC=	refused
+6DdBCs;;=\\;B; v	refused
+59aae "  f=\tF"\n;\nj^	refused
+bal\x85i\n\r =;\n\x1eo 6\ry=;;u\n	refused
+bebd1 \t;\t Ae= D "	taken	19	781265
+\r"0\npz;=;	refused
+\x1c"\\ \t==;9BY	refused
+FE\t\t	taken	6	254
+4f0EC8=b\\;\r\n\x08x"=;s2=s\nec;\r	refused
+B6Dh\n3	refused
+2DbF;\n\xb5p\\\xf9\t\\=\\=z;\n1v\tEC"\xf7\n 	taken	29	11711
+0 ;92\nD	taken	9	0
+8B2F0F\ttCd=";==\\ m\rxtD;2i\t	refused
+10D4D 5\n\r; =\t=\nq \nt\\= 	refused
+6B;;\r\ths;\r;\tark\x8f;d;l\x8b\t	refused
+1B89\t;f;=b 	taken	13	7049
+\\=&;a;=	refused
+8Fy"6A==\\	refused
+A2a\t\nC =\\"k;"C	refused
+;u;=;r\\1ilm=	taken	14	0
+\r;	refused
+	taken	2	0
+Bb9a=l =p=Ds\\  =f;	refused
+a5b95c;Dk=\x11\r\t\rs Eq	refused
+E;p	taken	5	14
+"	refused
+zq\n=	refused
+d7;\tt\r	refused
+84\r;a\t>=\t \n;=	refused
+cAe; 3"\xba\t	taken	11	3246
+a1Ec;=;;yd\r ;o=  ;o	refused
+A7;2;	taken	7	167
+f9a;l8a==rE;\\"\r\ru;\\0	refused
+g\r\xd5\\xp\ncg ;"p	refused
+cu; ;8"=	refused
+;c;ABxn2A=1cj	taken	15	0
+F=  \t;""=g B=\n =A"=	refused
+3F \n\tb;;=B;L	refused
+76C\t\nu\tb\\ \nc;z\reh \t;\xcf" ;=	refused
+DD9 ;\t=ih	taken	11	3545
+=\\h5;	refused
+Ed3\r 	refused
+FFD;=\t5\x19=e\r\r=\nuyo; 7o\t \r	refused
+dp=A\nzkc=\nz2=	refused
+CF\r\r	refused
+BbB; 	taken	7	3003
+e\rzd0\x80jDb	refused
+Fq\nw ;\\;\n9l	refused
+\x99=3	refused
+672d7;v=q;\n ;\t0\n\\ =;_; 9;;	taken	28	422615
+m \tg\n;p6c\no1==i;;== 	refused
+7c9\r;k =D=\t =  \r=k\\\nC\tp\x13\t	refused
+c8g";6=*\\ gm; D\t0 \x0f;"\xb64;i	refused
+e5cfb 	taken	8	941307
+ E"; 	refused
+00cD"c\t\r\\	refused
+a6BA2 e;q\\	refused
+fFe"7"\n "ry" =;"D\rx\xd3h\n;\t\r	refused
+aACk;l qe;ltf \t=\n\x8c=	refused
+a3ADvB\t;cf;kCv 	refused
+Be8F \x1cD\rn2\n\tpd;;\n 	refused
+Ceb\x9c==\t\\	refused
+Eac1c"\\?2;jm=;`\ne\\e 	refused
+d;j48 ;k	taken	10	13
+AbB\n\r\xa0;=\xfa"\ny=C;=\n"BC;l\t=	refused
+8\n;h "\rEi;=\r \r\x8b 06	refused
+97DD5d\n=\x88va	refused
+4CFe6; tze=mb	taken	15	315366
+f5\n; ;8 Dh;== x; x\x81;\t;\r"	refused
+\n 	refused
+Cf9C6s;"v;x;3=\t="1 \r"zh\xde;;	refused
+2bC0d ;r	taken	10	179213
+cd\\\r\\	refused
+D;	taken	4	13
+B189Dr\n\r"  	refused
+;;But \n;;e"\n ==A	taken	18	0
+1Fb\t\r	refused
+b\\	refused
+a"u\xce= =o\n"	refused
+c7BE";"cB=;\nr\nd	refused
+ =fd \n \t0=\n\r"	refused
+x"l=  \tF\r	refused
+5321\n\x97wF\\\n\rc\t r3 \t;o""d=	refused
+9Eo\r yy2\\\xf2\taa	refused
+cn\t\t61;eiz\t	refused
+F6\\D=;\rBt	refused
+==\tl\rzo=0\\rbt\x12?p \t  	refused
+7eFe=j\r\\v\xd6jE\r;3;	refused
+3Ab"\\\xab;;l0\x9d "	refused
+C7FBa;==\\=\t ;k =o5\x9fnF\t"C"  	taken	29	819130
+=;Aa "e 7k= \n=	refused
+3B37; \\  \xb41A;	taken	15	15159
+a\t;=6;	taken	8	10
+be;\n=w;=;;\r;B	refused
+d5C78l c\\ =i\t;=1\t	refused
+;;=C"\tF"	taken	10	0
+77foD\r; lA\n;"a\n\rh;5\r;\ra"	refused
+690dC; ";;>t;\x8f	taken	16	430300
+bF"	refused
+eE\n"\n;yr\t\t\xb2f;E\\b;	refused
+ m	refused
+dik\n;\\j\\ ;\\qu8;m; \xf1\n=	refused
+dc6t;=\t0A4\t"2=\n=;	refused
+BCcCx\tt\xd8C \rm\t\ti \t	refused
+dAAE\t\t\\; ;;zo; ;6B	refused
+df;\r ;=\n\t"; o;=\t9;\\\\n	refused
+8b q\\ ;\n=;ip6u"\\;l\n	refused
+D5Dd\x0b0\xaafo\nD;	refused
+eABC gj=s	refused
+Cd\xb7 g =;;;\r\n\r;\r;e \r	refused
+8a7d=\r=	refused
+6CE1\n\\\n"t\t\\ ;2	refused
+cAFC \\A" \xbc\xb5\\a"Tw\r1=;	refused
+=\\8;ixb	refused
+f8B;\\\xca 	taken	9	3979
+C3EDd\t2\t=u=F\r\\e=;e\ru"r	refused
+;8;";e\x9ez\\;\t;=;jim;E	taken	21	0
+F5F ;e;\\n\t;s;\n\\\\=\x8f\n"\\ 	taken	24	3935
+ ="\\"=y\n"\t\n="=;\tb;	refused
+707\\;=\xe6n ;"\n= A;\x80b	refused
+33;	taken	5	51
+=20= \r\xfa ;	refused
+89E8F=j\\\n\t=;\r;	refused
+2Cdc9=jE^xBg\\"\t i = \\\xa0;=	refused
+\xae;=2s\r;;m="x\r	refused
+2B ;\t Cul F	taken	13	43
+5e2\nxra	refused
+4\nj=m \\x;3\xca\xb1\\E	refused
+13 ;i  \tl D;;== \tbA"u;p	taken	25	19
+EFDBa; =4=\t;l\x82 j;Bvt C"\\ ";"	taken	30	982458
+F4DaB;\\=\\\r;\\	refused
+f0eby \\\rv ;zAA\rA\r\n\r4c=m ;E1	refused
+FAE  l cE6c""q7u"	refused
+C\x15 ;"i ;\r\n5"r	refused
+1d;\r	refused
+ y\tE\xf0\n;\r ;wy==g\\6\n	refused
+bae\n\tu\t\r ==;	refused
+1c7 =b; ;h281=1	refused
+daG;q= v3\\c9=2";	refused
+074D;\r\\ =;m\ndC  ;oB=cq";\n	refused
+";\to	refused
+c3c \nb	refused
+nD	refused
+ h\rw"= "f12\t	refused
+cBB42=\r;=;5noh\\d; p\\k;C;ao\x11	refused
+y;  ;= \xe8\t\n\t \x1a	refused
+CAg5w=="x\tA\\\r   \r\n=	refused
+4bCc\tg;r\xab	refused
+93aD\tb;\\;o;\t	refused
+\nvm ;\nw;\t5u\nx \xe03B5u\\	refused
+ \rg;==l\n;	refused
+Ce6\n	refused
+aD;;s"	taken	8	173
+cfB==\rE;e=\n;\t="3" 	refused
+eBFFa"=f ==== =  	refused
+EC7F6?E=;;5 	refused
+1\t\\;;n;k	refused
+fEDD=;h	refused
+C05bb\\\rlD"\td=6;;6k;f "\\r	refused
+ebfjl\t;;K ;\\h\tq	refused
+ef2\n \\\t\r\n=\n  =mna ;\n=;	refused
+eEDC9"="\r\rb	refused
+7l\n;zzfnD ;;0a; \\;\n	refused
+cEe=\\;c\n\n;;"\\ ;\x0c;;CB9=\tJ\n	refused
+Cc1Dd=t;vn;\nb9	refused
+B267\x8a=0"; ;c ;\r;;\\3	refused
+C\t3 ;A";\r\r\to	refused
+6B\\BE;	refused
+A4Bd\t xld= ;  \\	refused
+fFF\rau= .\tB	refused
+D\\"0 s;\n"\r;5ce\n a\\;qu	refused
+cc""n;;0d\x1e\n	refused
+k\r	refused
+85b= ;\n bi"6;	refused
+a1;1j\nr 4\x99\n \n	taken	15	161
+fADA\t;;xvm5\\F	taken	15	64218
+BaceC;\r\n\r\\;t\t0;=\xdf\t=	taken	8	765164
+aC\n ; ; "" pE;\n\\;\r\\	refused
+AFF67; 9f	taken	11	720743
+be3f \r"8" \\\n\tcq;\tAz	refused
+\x8ej=\t=="qt;==;dk;	refused
+3D0E\t=    g\\\\7\tht;q\\	refused
+9F7Ec	taken	7	653292
+c3bab;;;\\m"\r=hbE \rq\t;\t\x8bd\r	refused
+3g\\o=e\r\x1b	refused
+aCD1"= ;#\nifs\n\\\\"5; =Au	refused
+bE5fFz 7;\nx 6	refused
+DFCab6; \ny\r;=w\x9b;=4;s;Q 	refused
+bB9a =;sy=5z\ri\t\r;f\r	refused
+A6v EE\xdb"; p;F;G;\xc7 \\\nk==	refused
+51a"=\\=j=C;\t\n;=\t\xbe;E "\r 	refused
+0Fa 	taken	6	250
+49Cu;= \xcc=7;\\;k"=ue\r	refused
+FbeC ;\xca"h=c""h;= ;	taken	20	64492
+Dba4	taken	6	56228
+adF";\r\n"\n=="\n	refused
+7Afd; Bp"\t\t \r6b "zd 	refused
+DD7da=q\rx\n=;jb;\rgd a 	refused
+c273\td	refused
+Ca\n;	refused
+e993;b;\t=\\=	taken	13	59795
+C4A8cd\\==;\ng\ti\n;x	refused
+Bf\r; \tD;;\rn\rD\\=	refused
+fAD\xe3rc  \x15;s;D2;v=	refused
+1=	refused
+6\rB0\xb2f"n\tml7 	refused
+86\r"8\x0b	refused
+c1Ee\r="\t\\;=\tr9;jd;\t\r	refused
+F=;;;fp\ntF\\\nt	refused
+de=	refused
+\\;\n;\xf11;;;=;fc	refused
+ee=;aB\n   \\\th\\"\t;	refused
+aBADBvh\\\x1d = "\xef b6\x18Bf\rg"  i\r	refused
+Cl;D"1=c4==;"5;	refused
+fFE	taken	5	4094
+C1E5Bz 	refused
+69C7f6	taken	8	6932470
+dq	refused
+BF3Fc;Bmd\t;F ;x=g  "=!f4d=	taken	28	783356
+2eab= n6c=;\n\\\\	refused
+e8BFnu;""\t"l"";=;\\;c\t	refused
+DDv"==u; y"=\n\\ ;q;2ik;	refused
+d	taken	3	13
+Ac\t	taken	5	172
+EfEcDu\t;=;\t"\t";;C=a=s\n\r	refused
+eDe1v\n	refused
+BBAe30;;g\n;aiD Dx;;=	taken	22	12299824
+e=D"  =;=;\r;\r\\\n\r   \x1cA	refused
+\\Bq;C"\\"\xb9\nyyv\\" 8;aq=	refused
+cfacEeB\x98\ri =; ; =9	refused
+\\\r =v80wq\\	refused
+1A270\\1Fd m;"\n"2==V;\r\\1;	refused
+704> c\r=	refused
+0D\\\\eeY  ";Drn\nd;	refused
+6acC	taken	6	27340
+69fbDj;3=b\\a_j\n ;	refused
+dEBDdFz ;;;\n;C\t;C 	refused
+b5e2rc;\\;\\	refused
+04A;\ro;;	refused
+9D3E6\\ oe;;	refused
+ebf77"=\r c\n\ncu	refused
+Be\\a=";\x19\t\t=i\nl\t$k	refused
+Dbf;;v\x95;"\\\r=\rc$\n\r=	refused
+b6Ed7=" \xc4 =\t;;;y5; Ao=\t F	refused
+125c=\t =;q"\t;\\;;E;C\\	refused
+3D711\r;\r==\rC	refused
+" 	refused
+1c64\t\n;\t y	refused
+ ;z=\r\n\t	taken	6	0
+bE7e; k=\r=\r\x86;\r	refused
+E2feFh"\\c;s	refused
+57C5\n e\x17;l=\tw4\n=	refused
+40f4f2	taken	8	4257010
+f;w\r C"v\row	refused
+0f;;;B;c	taken	10	15
+fDA\n	refused
+zm ;\nE;F"\n;"\\=\xbap1\x1f	refused
+8A\t;;\r \t"\r;f\xc8m" ;\x87	refused
+D6"w\n=D \rb=" ;=CAd"	refused
+7of\\"	refused
+Dd	taken	4	221
+\r\r\t;e4\n=\t\xab\r	refused
+AUe\rn8=	refused
+AeEAb\nd\n3\t "j\xec= "D*;\n\\\x96 	refused
+\t;;B	taken	6	0
+E5ea7 q;\\\t=u=\\"	refused
+ A=\r;;;;A\xc2\xa2\r 	refused
+\r\xffq\t;sp"\tm4\t 	refused
+57CD;3Ah@\t;	taken	13	22477
+b34"\\; =;=\r	refused
+aE\\=;== C;\t\\3au=\n	refused
+826c\xfc\xe3f;fC\xe2;= "\t;m\t	refused
+2a;w7  1z=\\	taken	13	42
+b4DD0\nq\td\xbc\\D;;=;A;ehCi"	refused
+Ad;\n\t\r;;=\\\t"\t\t\t\tBj\\qt	refused
+96=xqc;jl 8	refused
+=\t\r\r	refused
+Fe2fd 1""\n=\xf9;	refused
+eAecFe8  f=;erf=	refused
+B4;;By\r\rDM\\\n\t\t=\n; \n\r=E	refused
+FfC\xb2\r\xe2= \\	refused
+bA08;bEC ;=i6k 3\\\\y=4 \xa0=b	taken	27	47624
+D51\r\\\n3 ;"===="\x0f;	refused
+2FcbFu;" \\;k; \\ sw\n=xj" 	refused
+Ee2D"0;;\n\xd0\nA;\t	refused
+a8E;; h\ns=\ndj	taken	15	2702
+6d1dd\r; \r4l;=bi\\;;\\\til	refused
+DE4F	taken	6	56911
+3t \\"e\\=="a\\\t;=v	refused
+c8D;";i\\;;z  5;=1y sy \\n\\	taken	27	3213
+ 6;\rj \n 	refused
+ 	taken	3	0
+\tto=1==E\ni " \xcd\n"\r=1f=;;	refused
+BCa"=\tm	refused
+4Bc7a;\t=\r;=	refused
+5Dce =pir\\4==\xfc;=A\t\t\r"==\r=b	refused
+=h\x90g"\rq"j02nF\x9a;\xf0";;r\r	refused
+ff   \xff\r"; A	refused
+Ac1d=\tqviq=	refused
+\\s\\;==;	refused
+ffAc\nv ;xz\\\\; A 1"B\t9=\rf6c	refused
+ep\r1E;=ca\r\\\t";\r	refused
+2Bd	taken	5	701
+fFBadDj;\r\\ `qAD\t; 8\\\nte\t a s	refused
+79A3==;"=  ;f ="h=\n2\x8cxh;\n|	refused
+\xa9\t;E =;=  ==\xb7\r\r=k\ng 	refused
+f;	taken	4	15
+1 =\\i ";8c\n"vg=;\\\tt	refused
+B92gr=;C\n\xe8  ;; =	refused
+bbEE1lnv\ti\r  i;3y;;	refused
+DAD\r= v\\;\rv \r	refused
+\\v fB\\m \tA ;9;" Fb i=D	refused
+F5b8b;\xab	taken	9	1006475
+C9Ab\t	taken	7	51627
+F4b\xf5\\ok=3\\s;\nDB r;l;	refused
+eA\n\\;yrAs;km\r"v\tj\r\t\nAp \n	refused
+cou=\t =e;=A\r	refused
+09=ke4;= \r;8t;D;\n\rtan	refused
+C5d\n; C; q"br8rlp	refused
+\xfc\t=hh\\s\n;\r	refused
+4F6a1"	refused
+Ed2	taken	5	3794
+ \t="\r;q3i=1;	refused
+9eBp;n	refused
+eB0DA6;4\t=\x92-; c\r;e\t3;=D	refused
+=\xe36dq"F\t;\r=;"C\r	refused
+c759a\r\x1a\n;	refused
+ccD\\"ogr\\A\\; 6=h ;o4c\\ey 	refused
+eb83B\x19\tch;;;h=o;b\n; \r=	refused
+DB\r;=\t;= i\n\tA\t\t\t  k	refused
+b4='\n q "8i=uF\n=\n26b3 	refused
+2\x9e\rCxfl\t\nA	refused
+bA\r;\x87F=5=E-;9  "\r5\r\n=;\\ 	refused
+4\t ;"\\\\	taken	9	4
+5	taken	3	5
+1e=\r	refused
+F	taken	3	15
+2de=0B=b\xa0g9	refused
+7cbfbG	refused
+bB3a99\rnls v\t lffDh 	refused
+aDc146D ut\\= =\\FmA	refused
+EdFev; =;\\ 52\\;\tt"\t \\a;;Bw;	refused
+=F;=; f;=2\t	refused
+F6eAA\r"0w; 9 7=\r"k\\i\t\t 1	refused
+dBe91\n;\r\t\t f\xf6	refused
+bEC58	taken	7	781400
+6Cecq am\r;==;=;;\\e;=h=	refused
+C\n=;\\  \xfbEs\t;;h"\ty=\t 0a f	refused
+Ef ;;r8;	taken	10	239
+C8eCEq\\= \np\\v\t	refused
+bbc\x03d\r; " e\t  = h&\t\rd\r;	refused
+1CEd=\t\\ ;=\\\r\xfb 8\xdd\t	refused
+e2D4B";  " \n\t;	refused
+90v;4="tc\n=;"o\n\tfc\t	refused
+B1F3=A \nw"h"h7;z\\\xd3fw E =;2	refused
+\nt2=i	refused
+fE524; \xc3\\;;F	taken	14	1041700
+9A ;x\xa7 \nhb=6=7 j;	taken	19	154
+0b14\\\\; \xf1;=pn;\r="0j;N	refused
+ABA1\t"\\EA;;=\t" \\b \\\thd=\r;\r	refused
+eB\r\t 	refused
+5\xf7; \t\r=;== \rj \rAv;;\r;	refused
+c5 \tf;" ;8"	refused
+1bbfvA;\xbd"5m=h""\t=a\r"D 	refused
+1418E\xd0;d\tuC;\n;;	refused
+3B\te	refused
+EdC	taken	5	3804
+12CFF\ni;j	refused
+l;\n	refused
+"l=DB;jX	refused
+DE70F;;\\ 6=\rj\nz"	refused
+CDB0f="vC4\t\r\ncde\r\xabh=F	refused
+aC8 obl"n;;\r\\\r;\t "a\t;	refused
+4d52C  c\n;c	refused
+\xd6";;ml;uF =	refused
+d\n\n	refused
+d;"\\meEE;qF y\\=wt3 "	taken	22	13
+=\x03"C"\\"==	refused
+00DdfTc; ";\t|; 5 ;;\n6\\<	refused
+CE\\;	refused
+CABC\r\\9r	refused
+3n;\n	refused
+ab7o;mj="96 \xbe ; m=\\	refused
+a0e0D ;\n==;=;\nC;==3h=	taken	23	658957
+Ac=;;\rj \x1e	refused
+a50E8\r"	refused
+69BdE	taken	7	433118
+fefdvgl\t\t3k;q	refused
+CE7F ;eh"\n \r 	refused
+4Bd7;\x8de;\rptw;p=D;	refused
+9\nx-p\r; \\  \\d	refused
+Dcb\n\neD \rD <qIdA;==\r;;"l\t;	refused
+c87b;=;B  =2f=;htco	taken	21	51323
+83\rp\r ;;;r\\ei;\\	refused
+F;\r"rl=1;\\	refused
+bC4"\rl;= ;	refused
+C6dad; jk"	taken	12	814509
+aabx\r;\\s=; =;gD	refused
+452C=;;na;5f\\E\x83;""	refused
+F15ao;=\nqx2c;; \rf\t\t=\tF=	refused
+3BCe\\\t;\\;j;;q	refused
+AF13 \t\\d\r\xeb=0\rf1"\\=sA==;	refused
+\n7\n	refused
+Baap;\xbf<;=D==u \\\n"	refused
+dCee2=E1v\rE9;bry"\t;; h;;=\\7	refused
+c2a\n\to	refused
+;=\\;yB9\t\\\r \t\xb8A=	refused
+fDAAe E;2\xdc\nA; d; s\xe7c2	refused
+A;=B9;;\t\r	refused
+f\\=\nB ky=\\==;"="\\\r =rB	refused
+aC7Ba\r;;;"dyE=n\nE";\\;2;m; \\	refused
+;\\=u\nh	taken	8	0
+\xb7 (;= 	refused
+c1l"n\n ;;===	refused
+bAf9;\\;7\r\r\rEv gCx\x9f\\A-a\\	refused
+fee15	taken	7	1043989
+Es=x;\n\r8 Kt\t;k	refused
+8"	refused
+=k;	refused
+0b ; " b 	taken	11	11
+dCe22F\n;x0";=h$\nl;d 0y=	refused
+8ac4t"q\t\n=\n"\t\n \r;h b	refused
+8Da=na ;\r x;;\nE"\\	refused
+c58d9+p;;0\r8e \n \tc	refused
+796B	taken	6	31083
+aDc0e==\nqz	refused
+9 \t\r;i\\w\r5 ; "2	refused
+86b70=	refused
+e;!;=5\\ ;;=B=;\t; =C"""	taken	24	14
+f4E3e\\"ysvf\\";	refused
+aCAE;\n;\t e1;;m	taken	16	44206
+8d60f=h=	refused
+e4r C;	refused
+AF6Da"d";;"A"k	refused
+2;;=\rd\t\\\r\\"0\r"C=	refused
+6D \n\r"dgw\r\nru;"; ;=\\	refused
+D5cEf;p9\t\n\r	refused
+B8C9E\te;\ryEB\\;\\s;	refused
+fFBa05=z3\xe6\r;; s;=;x\r;l\t;y\t	refused
+A3eeEU1="i====;\r"vgm	refused
+5 \\n;4c\r\\ \\	refused
+7\xdcfx===o=2\x01q\nn=	refused
+0dsl\x192"1 \\Ayv"w=\\\r\n";;f	refused
+97ea  ;"  \r=\xba=B\n;;;=qt"w 	refused
+;F \r";l;9vwe\t"; m 9=\t;;	refused
+e	taken	3	14
+76Cco1sCF0=C=t;c;;=g\n\t;;q\r\n	refused
+a\\B; 8\r\\= 	refused
+bbf;iu=;gl=l\t2 \n	taken	18	3007
+ABbDb=\\ u=6;e; ms\t a	refused
+9\n	refused
+aa81f1"\xaa;\tE\t "	refused
+5C7c4;\\q;b;\\;\t ;s\xc6\xc9;\r; \n	refused
+Fc0c6=\\\n w ;;;d2  9= 	refused
+bCr=e\t=A84\\;\\or=t\t\t;q;	refused
+FeeDC'H	refused
+E\n ;F=8\rl; ;`y";e;v9;	refused
+6\n;\r"   ;ns7	refused
+E\nu\x15;7\\	refused
+E3\t5\\ nu=;;\n=== 	refused
+A9A7A\\D\t=;F\n\t  h e\t  \xc8	refused
+aB6\\;;\n=	refused
+Ce\r"kd;=h;	refused
+5Aw\r;\ng\t\\;;g\t\nC	refused
+8yF=\n;\n;\xb9\t"\rA\r g\na	refused
+3F ;b\xe8gf"t"\r\n f="D\np;"	taken	13	63
+adfrB \ni"\r"; ";y4d =;\t6wb\x1c	refused
+Dff\\\\\nd oz\n" \n=;=Fw\r=	refused
+K;\x83n ;\x04"	refused
+c1;4Ao;;y;iz3\\=	taken	17	193
+\rD2;=\\	refused
+4da \\ \r"\\	refused
+5fw\rA; \r;Ff;\r=E\\;E;\\	refused
+45fB7hdkdx\\\rb\\f;l0hl;\\\\h	refused
+b4EB5= "\\\x8a;j5;	refused
+DF7Bn\rh x;c\\=	refused
+F1E4\nz="\n6yu3	refused
+DbC" C l	refused
+;;\n=\xc37B\t=c E; nC;\n=" 	taken	23	0
+00\\"e;n;;\t\t	refused
+cCd;2 ; B=A\rB==;m9	refused
+DaE06x;	refused
+ee9j\n= 	refused
+\\;;\\\rx==\nc\\\\	refused
+8  w\n7==\xf9oe\\;\t;p=d\n\nd=	refused
+4\xe2;iE C1A=;;;>\rwi;\n\\;\r;	refused
+Deb u=DC 2"o\\  ;^20=	refused
+Aq "\tD;nk "A\\;d\\\t;4	refused
+yh	refused
+ebE3C  =\t=\t \xfc\t\n\tv=	refused
+\t\\ ;a;=;q\tq\\\r\r c; \n	refused
+a7AaF\t\\	refused
+e915 \n\t	refused
+a\to\xdd=o=8\t\\=\x1b=\t ;v\r;h\r	refused
+=j;qB s 	refused
+336e\t\t";\\\r\\;\\;z7fEq \t\r\t\t\r	refused
+=e n=2;\\=s;	refused
+8ACe6\\spt\r	refused
+b"=\n	refused
+CC;;\\\n\n  \\qs; \\;y\xa1	taken	20	204
+3\xcb;=y kB=vE=i;buE1 b 	refused
+97FC!v;f0w\t"k 	refused
+E  l\t \ti;	refused
+8;"\t\t	taken	7	8
+Bb0;u;"\n"7m\\i=\n\\""h \n;";\\s	taken	28	2992
+d3da= p6=18 B\r=	refused
+cBBcj\rjw=	refused
+CfA4 ; l; 	taken	12	53156
+ae\\ \\\t \t=\t	refused
+0BFBEm\t4	refused
+b	taken	3	11
+A70f8\\	refused
+16eEqF""\n 8A01"r \n= 	refused
+a0e8;=\n\\ \t	taken	12	41192
+5ce=d=\\x\n ;="=8	refused
+9f;i"=\n\xe3\n=\t=\tE	taken	16	159
+d\xf7|;	refused
+Cf;t; s\xef1Dji	taken	14	207
+\ti\xeeED uq\\;r;l=;;x=\ta	refused
+AE1f;;\r;xa=;\tm\\0ao\\3c\r	refused
+0dr;912;=;; =wab"\n\r\\;	refused
+1A =yu;:x;\tgFwFB;; b	refused
+9a\\	refused
+6\n=";	refused
+D\tr	refused
+v\n\nd;\\=; 6;=\\\n;\\	refused
+62e\r; "\r\\=16	refused
+C4u \n"a7\\;q \\n" m\\as6	refused
+3F1E\r" "\\d7= =;;;\xfe;\\;	refused
+B7e5C;""gu;= 2";;Ei"\x99\x04\n6" \n	taken	29	753244
+E9389q6\nku;t;u\\ \n;="=q\r==;	refused
+3bDFC;;;i\t\\\xf6\t\\fn\nb\x12 r;k0\r	refused
+7D\nBa=Nf	refused
+A0d2k"\t;w=;;Ey;;  \r";	refused
+8C \t=b= ; \\\\\n\nt\\\t=\t;\xf877F	refused
+Ec3=\\"1t\r"	refused
+aCbeq\x10\nD;;o	refused
+ F\n;=2"\\\n" \xb6\t\nn;;1=	refused
+8f2 t\t;2;\rh	refused
+D1 g=; "=;qt;\n="p=\tky 	refused
+\\b\\" q4"t\xcbk;F\r"\\	refused
+F95e\n23lp	refused
+5  ;7"=z g\tk\r \nz	refused
+CDE1\rg84\t; k=d\r\\;="s	refused
+974gA\r= , \n	refused
+ce\rq;\x00f;;=x== ==k =7h 	refused
+axb0\\=D\x0ec;\\ ===\nfv\tn=\t"3	refused
+0aff\\z r;";"\t\nj\t\rr E\xb9;	refused
+fA8\t=\t xDb ;\nr ik=;\to\n 	refused
+e\t\r;\xd6}\r=g	refused
+b\xc5;t\\	refused
+A\\\nB\r	refused
+15y;	refused
+51E\\==	refused
+BfbFD =\r" 9	refused
+A4aAE"=\xa3;\r="b8;k= \t"\n" e	refused
+2\t1D=cE8=i;;7m\r\r \\;q\\\r\x1d	refused
+6a0f";c ;"de	refused
+9FB3;\tBf2;aFi;;5;	taken	19	40883
+5;=\\kq	taken	8	5
+=\t;;;;n =\xd3l\xae\n\n\t"\tik ;	refused
+c5BDeB" ;\nfs\r9b 1"="Fa\rX\n 	refused
+Dc\r\\; f3	refused
+cA=z\n5!a;i	refused
+cD\n	refused
+410\\qvo  ;fq\\	refused
+de4f 	taken	7	56911
+dAe\xc5ve;f\n=b\r6 \\p;;pg;\r\r7\r	refused
+ABDa\n"b;\n\r=\t\rr;	refused
+k\n;8=\t\\r ;\t=b;\t;\n"c	refused
+d1C;;;;\n E; \t";\nF	taken	19	3356
+e8dE7  =""v 4==j	refused
+3D" \rjD;;\n\n=n4h	refused
+cb0fC;=	taken	9	831740
+80=E;\r\n\n; \n;l\r=3\tb;y\t\ra	refused
+04d =2\x07iA;\t \n@;; ;=	refused
+8\n\n;k	refused
+EdD\\p\n b=\t";o=C	refused
+94E\ta =;ko w"pr\xeaug"	refused
+dE3 i;=\na	refused
+7\\Amzy\\\t \n;\xac"\n\x9d;3i=n\xe2[	refused
+5C5eD= ;=\xee\\ \t;n\\\t"F\ts	refused
+acfx\ng\t"r;;;;	refused
+aBf3c C;\r	refused
+2B73F\r\xd8";\n	refused
+n\t\\\tx=\x14;=\n;r pNF\rl	refused
+;	taken	3	0
+cBcE\xfen\tA\t\xe8 \n==k \r;\r\n\r	refused
+a5E1ea \r\t" ;;  B\rE	refused
+7DFu y\n\t;\t=	refused
+; 	taken	4	0
+B f\re\\\t9 ;\xb9B\r\t=B;;\rs	refused
+AF ;\r\t;j;\\\r="\n\\t\rr= wd;z	refused
+e;q"E \t[\r\tg;=;\\\r;	refused
+01=c\r=\\s	refused
+29d\t\xb7 a  f=\n\r	refused
+2D95a;=\xc3xg\xf8\\=;;9;7\\;=\t3\no	taken	27	186714
+DCB4v\xd3Fu\t\nwkwc=F sv"uF===	refused
+ebDCD6;	taken	9	15457494
+z;=g;y\r\\  ;C=0"\n ra	refused
+BF\\; \x97\r\t\r;Eq \xd6;=; \n\n	refused
+Fb8;	taken	6	4024
+A78;Eiu;8==	taken	13	2680
+Fl\t\\\\\\gl;;q" ;7F=o	refused
+BE5C\ni;\t;=\nB;;8 "F\xf8\r4f;\n;	refused
+69e	taken	5	1694
+07DdE\r=="  ;laD ";= 	refused
+c1ab6h;zd	refused
+ddc;y\x83;;z;g ; 	taken	16	3548
+7a = \r db\\jCBt=\t;y\t;\n;\t6=	refused
+=e ;;\n\r d\x96g;m	refused
+B3\\	refused
+\xf9;twFa\n= \t\n\t	refused
+8BADB\\h=;=\r=\n yw;= 	refused
+5EE9Ez;d \\D=	refused
+40bd\x02 \xf0= ";""=;;"\r	refused
+6ae97\tBKF\\\n \\r;;==2\rh	refused
+3ep\t= 0 ;s;l";Bb""k \xb0k\r	refused
+bE;w=E=\t=C;	taken	13	190
+bbB\n	refused
+B4	taken	4	180
+0eeD;=\r\x1b \ts	refused
+a8Acb\\;\rD ;t\\i;\t\x915h	refused
+E\r\\g=;k9"; 	refused
+dE==\tF==\njs\ra\r;n=\x12; =\x03	refused
+ca3e	taken	6	51774
+=i	refused
+\t"wka==\t";l;j=	refused
+8  j\\;" 	refused
+=\\F;\r;A\r;\nl 	refused
+5c9p =\\;";\to9x8;	refused
+99a;h	taken	7	2458
+cBCDbBE=\t\r\r\x88D\re=  \n= ;;=\t=	refused
+cf3;\tB;;t "\r=5B"\r\t\x14  	refused
+16u"q;;\n;	refused
+a8D6Fj;0\r	refused
+fe"==b2w\\k\\\x87	refused
+Aebdb \r\n;;;=B9;;b;\xd9\tuj3=\x00	taken	8	715739
+\\\\\n\\t2"z\tt ""	refused
+BCB==\r9qk0\\m ; g; =;=t=b;2	refused
+f\xaf=D;"z\r"\nhvj;9; E;=;\xf1\r\\	refused
+C71ad6=; 	refused
+B; luw\\B\\;Af;a2 ==;E	taken	22	11
+9="F \r\n =gt\rA	refused
+Bce	taken	5	3022
+9;\t=C;;;\n\tg3 \xd1  \rb% 	refused
+3b80a  ;< xA\\g 4   ;=m E\x0c	taken	27	243722
+d5fBCf	taken	8	14023631
+9fBAa=5e;\xb9;ft\\	refused
+fADF=\x1cq=" 	refused
+0bA	taken	5	186
+4aFdB\\ \rB=;	refused
+z"=\xa6=\tm = \n\n  =p	refused
+c4\n\n ";\nzl 5\\1  =\\\t\\ =	refused
+8f;7;;\n	taken	9	143
+CC;;bv	taken	8	204
+a=\r\r\r; 	refused
+E23ej\nv=7o7 ;;b\\	refused
+E3x=\twu \n\xae\xe7mE;;WCd\n\xf2\\D"\r;	refused
+DDb3Dg=\\\r\xa1"=\t\n\t;\r\\j =;	refused
+dcbd k"\nr4r 	refused
+\\\xac ;A\\\r=\t ;1	refused
+A6aywd\xea\xe0;B\x1c\\w=2B\\u9\noc;;"\\	refused
+o""	refused
+4	taken	3	4
+ebEf 	taken	7	60399
+1\r"" ; ka\n";	refused
+0B\n== Cm\nv"q\tiu"q\n;	refused
+fdF1E\nb=;C\\r;A=;;y	refused
+=;b4f"d2  "=\r \t\x80=h=	refused
+bB"p a1 y\\;\t;=d;\n\\lc 9h"\t	refused
+2e=;\t \r=iy\x11\r"\n	refused
+\x16;\\"; \\"	refused
+4\nm\t\\5  "\\\n	refused
+=\n\\=  \t\n== \\8 \\"Dk6;r 	refused
+FbbE4=;\xe2ga\r\xa5At;;\\\\p\\ \\r	refused
+8EF4d \xdb yt;\\	refused
+3Da6\r=;\xe0\\d"A	refused
+FC00\t==;	refused
+;  r;	taken	7	0
+4cEeAuh	refused
+a\nu  =h"\n\r\\= 	refused
+bAA9	taken	6	47785
+bdCDf	taken	7	777439
+;q;=\\i=;uw"= r\\\xd4	taken	18	0
+j;"\n8 	refused
+;\rrpk=3"	refused
+CDea4 E ==5D9 9z; ;" `";=q;x	refused
+E"=\n"yyc" ;\n;c;	refused
+6a2u\tw\rit \tpO ==\t"\\" ; \r	refused
+5B="u=\\\tjl \nDg;	refused
+Bc\r\x03=\nf =s=\tr=;\xab= 	refused
+8BaBf\t=t;j\\\n; \t\x18=  =\n\n	refused
+0dD= 6"Ez;F\xb7 = A es\\prto \\	refused
+F1Cb\xef\x01\\k; \r5 \n	refused
+28a;;;E\n\r4 	refused
+   "\r;="\t\xb7	refused
+DaFb6q \x1b	refused
+fbCFD\tze=;	refused
+cDfC "E;=;\\;;A\n"tAy;	refused
+F =	refused
+D y\r"r\r\\== jfp w;;t\r3\n=	refused
+EDAb";6; ";\r\x0e\rD	refused
+8Ca8;n=\rya;=86;	refused
+bbEeD";; 	refused
+BFh"\nd"zg\r="20b;=	refused
+F\\Dl\\\\"\r\n\n;  a 	refused
+08; =\n\t\\;== ;	taken	15	8
+941CCg;= \t n=;2\r\r;\r"	refused
+EAE\r=	refused
+587;hin"" \\=\rmx=eAd;\\kle	refused
+\\\x9f =F\r v0\r\t\r==j 	refused
+Abf\t;b	taken	8	2751
+\ny4D;	refused
+2b97	taken	6	11159
+c\xc8;\t1@	refused
+CADeCm\n\r\n\n1y\xc2"\t ;y;Ep	refused
+9l;"f\rnR ;8e;	refused
+C;;;;; ;;"	taken	12	12
+EdF=s=7=a=	refused
+fD\n\\\t;1;\r;7y;=	refused
+\xcc;\n{ s\\;\rj7\xf2yoz=" ==;;	refused
+DBE7D  n	refused
+AaCBE;r\n\\|\xd9=\n;\t \tz \r7";	refused
+e59i \r"l 	refused
+B ; 	taken	6	11
+E=;og=\r";D;z  	refused
+ed9C\n"gd	refused
+aEDFf\r;; "	refused
+eey\\=g\\;z;;o9  =\x94\\Eb b\r;	refused
+s;C62\tA\tf 9	refused
+fecb n\\\re\t==0\n;yh\\3w  \n\\;E	refused
+de9 \r=oa\n;=	refused
+F5\r\n="" \\;l=\\;7d 	taken	4	245
+8= xB;;\np\nt	refused
+B7eee	taken	7	753390
+Bf;  	taken	7	191
+zc;  \r "\x85  ;"m	refused
+351A\n=\r=\n;;\t\t8;	refused
+dAC3\n ; oo;=9\r ; \xa6;i \\g"	refused
+ECw"q;;	refused
+cf =\rA\r=2	refused
+e8;\\\rf=l  \r ;\nfv\r	refused
+8E8Ce; -\nr	taken	12	583886
+dd\t=;b g3fg ;"B=	refused
+A97\x0e\x194=;;B\n\\\t 8m"; 3	refused
+Af\n\n3;=	refused
+3fd1 kvD;o 	refused
+40C \nv\rD\\	refused
+9EE;\r	refused
+79cc\r=;A\r=\\q	refused
+B9b=;\n	refused
+04Ccf\t\\\t";= rez;  j\\    	refused
+;zpr \\v=;x;;; = \t =n=E	taken	24	0
+cccD ;\\	taken	9	52429
+cdBac 2 	refused
+1;\r3\\  ;0 ni \nd  ;==	refused
+e9ecj	refused
+\r\rpn "\tE\t;r\\\n\\	refused
+4CB" \n\n\n ;\\\n;;"\xf0g\t/\x16 \r	refused
+Dce7xku	refused
+= =	refused
+564e\r\td0s ;\n;\r"	refused
+B13C 8;" 	refused
+AfD6B	taken	7	720235
+dA6Cp";\n\\;m\r\n\t;g 	refused
+o 	refused
+121Beo=;	refused
+aeFF\\h  ;	refused
+f"\xe3;kB;\\";=;dv\nuc	refused
+B69\nr=uo; ;B;m"8\t=\r\t=A\n	refused
+3bb;\r	refused
+fDf 4  a;I;\ntt\t	refused
+Aw\\ \\\rw;\\h16pF=;\t7	refused
+dE=a;"	refused
+3FAc8Ddax=G"D4;b; 	refused
+Ab74Da;\\= ; 	taken	14	11236570
+C8FcED\r\n	taken	8	13171949
+bFB6neq\n  h;\xc0z"Dz"	refused
+4Cc7D	taken	7	314493
+62ceC \\ k	refused
+f6Bf;=bb;;=a\ru\n q3=; ;	refused
+F;;=;\xb9\t	taken	9	15
+FCdbjbd  ;1\xbd=;nx\n\rF E|3g\tad	refused
+n\r c0\xdf ";;\xafj\r"\t;c	refused
+b7DB;uwA;"=;wpw==\t;1"	taken	23	47067
+a6FbE\n;="s"c\t;\td9\t\r3  \n\\	refused
+FEb4 	taken	7	65204
+DC"7iD"\\p; ;\r\rb \t-=	refused
+aAF\nBl\r=D=e	refused
+De" \xd4m"	refused
+0f4Cwaw"vj =;==y;=\t\\n i;;	refused
+=\t\n;\t;A;l;=mF \t==maf2\\	refused
+B;;=3	taken	7	11
+D;\t"f \n =pmfb\t;; 1;; \r	refused
+b9A\\;e ;kj=v\n=b=pa"	refused
+ ;\t\xb7wa=3	taken	10	0
+1aBb9"=\\ E;9;1\n\r\th6	refused
+D\x14=\r"7a"g;\n=;\ri A	refused
+0c0b\\  	refused
+\n\r6o2=	refused
+8ax C\n\t;\\ =;h;\xb7 ";w	refused
+1cdE8\n\\\n"\\==\t n"	refused
+Fbxn=	refused
+4994\n	refused
+91d93" \r=;fu  \t=	refused
+EfB3e==;p4;nxu=;;B 0\\;";=\x90;	refused
+FCAE\nq\r 	refused
+ze"lZ"\t	refused
+1z ;\t;s\njx c ;	refused
+e7fe;w;  =;F43\\o;C\t;;D=A"\t\n	taken	29	59390
+ec3E3\\; =;o=;0;\n	refused
+BAdCx=1\r =;;  ii\n;	refused
+ \nq=C;\t\rba	refused
+d13Fcb; ;4==;\r\nq;;  	taken	15	13713355
+E545  \\c;Aw;  ott	refused
+DF=;\n; \r	refused
+E9 B;y;;s=\xbag;\\\t =;	refused
+DcaD;F\n;"E"\t\t\t;;iio	taken	21	56493
+a4aA15v	refused
+f9F1 h\r6=;; =n\n;;1h\r;\r=t; \\	refused
+659\tw;=; 	refused
+=z\t a;;k\\\t\\f	refused
+B==k3""\x8b "\n=\n	refused
+bEg\t2 =;	refused
+bCDE=;ox=wy= 5\xf1;\\7 ff\xdad;\n\t\xd2	refused
+3vl hh;\n\\\n\xe6y\n;Bt a=	refused
+2Ed=;km\n== ;c 	refused
+c \r\n\\\\ 	taken	4	12
+\r";Blz;lC;=d;;  	refused
+Ac72	taken	6	44146
+=e;g\x81 	refused
+Dd9B12j  \tf;\r\xa6C;yq==	refused
+0DbCkD;p\\;; "=;E\x90d;	refused
+DafFdf  \n===\r" ;	refused
+59B59kJ	refused
+bb l\t \r;=E b;"ii 	refused
+;;\r!;=;6=;	refused
+DEhv\n;\\\t3\x9b;;;cD\x1d\n	refused
+Fd;s\xdc\r;\t;F z	refused
+bdbv8;";;Emh\rcD	refused
+b459 \n\xdd";\nq	refused
+eF57\x8e  t"sl\xb1al"r"Eo;\r	refused
+e6Bak=g=6 ;a\t	refused
+ F "=" a \n; 	refused
+1\trd \\\t\t   \n  ;3=;;\tl	refused
+=\\q7\ta5\r g;=\\";"6;	refused
+D\\	refused
+ "	refused
+EAA4"\r;\\\x0bw	refused
+6;C\x82\t7e"tz\nc\r;q m\r\\F;\\0;	refused
+E420=\n "\nm;;= \t \xf2\xf0===b	refused
+DacF9v\\"\r v"C\r"\np;\n;c==2" 	refused
+E0g\t	refused
+F" ;F\rkC;v s\t5;x;a	refused
+BfE7dhlT6;;c	refused
+Bk 	refused
+FEcAC\nqf \t= 0;	refused
+3EE8B\t\t\n\r;;f	refused
+bbB2"\xcf\\f	refused
+c";b"p=u;\rw\\;	refused
+C 3v 6	refused
+D82Cd\r bF=\n\xef ;;\x08\r\n\\	refused
+E=\x93=u\t\\;a =c	refused
+2fff\xa8;\\\\B ;z\t\nn;\xbbu	refused
+F2\\\tC"B= \t\xfcE	refused
+"\t	refused
+aa6	taken	5	2726
+83E0A=h\nl74	refused
+B=\\"e XA"=k\\ c=	refused
+b\r;k\\	refused
+ebDAle=\n\r\tvC=e m;=;	refused
+C3cc=7o=9\x14x\n r\xeb	refused
+2r\t8\t";;\nE\r;;	refused
+b004D;n=\\\r\\z;\xad"F\to\n \\\r=\\ 	refused
+b=;E\nq\rlEa ;;a\n\t\xf0=;dc 	refused
+Fba8D	taken	7	1030797
+A22io=V ;i"mXl\\= \t h;	refused
+f=\n;ym \xca47;\xcck	refused
+27a+\n\tF==D" =;	refused
+A\rbh;	refused
+9de5c=;"ilB=\x0f"d;=E.\\\\lX"	refused
+bf0fj2x; \r=;1k\n\\5  B	refused
+714 "hCB	refused
+cA4\r	refused
+\\;\\\ng\\i	refused
+D46a8\t"\rD"r\n =E ;	refused
+;t\x18ry=\\\n==\\;;;	taken	16	0
+B5E7Da =; \\Ec\\;o\\z=\r"\n \t	refused
+9cdb\r=w\t\na=;; ;	refused
+AAE7;f\t\t\n\nj  \t;x =;oyqor	taken	26	43751
+efe;Er3b\r\x98u;;\t;y; 	refused
+Acd8\\\nrp	refused
+EDt k; nlz	refused
+52E	taken	5	1326
+F\n;w\rrep\r""\n;=\n\t\n"\t@2\t	refused
+bead5;g\t\xf6 ; \tA\n\tz\nd8;="i=	taken	27	781013
+C5fD7\t d\t{;d;	refused
+Fa011\\rpq\t=E\\o	refused
+eC2==lz;;p= 	refused
+FeK\t;m	refused
+d"	refused
+ \t;D\\\r3;	refused
+690\nEn\r\n\\" ;;;@"	refused
+Bf\r\\m= uc;x 9v;;\\\tW =;xxV	refused
+AE\\;;;Qut9	refused
+CA5A\n\\ ?\n\r\t	refused
+kCl\x0fx) kE	refused
+FD=k	refused
+c6\r"	refused
+7C7e\xd0 od=\t= o;d"\xfbt;;	refused
+5tb;d	refused
+e bd;5CFy\xbb;=	refused
+a"\\Fw3;\\x8\n;\t3;\xa5;;\r 	refused
+8\\;\tFa8==b=oc\xb2=\r;C	refused
+D2Aaf\t\\;2 \\=\t\n3="\r	refused
+eee0F\t=;j=\\c\t1"	refused
+b;9  \\\n "a;C;;	taken	16	11
+7\\bys\t\rv\t\xad  z\\\r	refused
+b100d\n4;;	refused
+635;\x19r\t;\\8AC\t;"\t= 	taken	20	1589
+6aCF0\\;  \ry;o\\=j\\\\= =\t= a;	refused
+Cdkby ;	refused
+13Da9;vs=  m; \n;7;n	taken	21	81321
+eaB5C=k"bi	refused
+2";dB;;=\x9c\x814\\	refused
+fbe\xcb=7 ;====="\t; 	refused
+F4C \rvx "b\\d"g ;	refused
+Ez"=\\=tEs ;v	refused
+=; =aum\\;;	refused
+B ;=n7;=\nax;\\\\l\t;d\r \n\\ 	refused
+A-;KRo=Yz|8;JT;Je= ""\r\n	refused
+000b:5;USQ ="caf\xc3\xa9"\r\n	refused
+Ad;HUw;s+-Dw; -=x*#\r\n	taken	21	173
+082eBfdDB1b9F00\nB\r\n	refused
+000cEa; jVLp6\r\n	taken	15	3306
+0004;CfP\r\n	taken	10	4
+C65C\r\n	taken	6	50780
+9c\r\n	taken	4	156
+5 \r\n	taken	4	5
+09F1\r\n	taken	6	2545
+0d ;f3RP; 5=F\r\n	taken	15	13
+09B\n\x00	refused
+a-\r\n	refused
+1A\x00\n	refused
+0f1;g\r\n	taken	7	241
+67\r\n	taken	4	103
+b\x7fE"1\r\n	refused
+055\r\n	taken	5	85
+Ed\r\n	taken	4	237
+9;2%MZHX; /jH= "caf\xc3\xa9"\r	refused
+000\xfffF\r\n	refused
+2cE0b896c01cFDecD\r\n	refused
+E4; |Q =^5Iyo  ;&n~="a \\" b"\r	refused
+000C4Cb\t;0rfI="caf\xc3\xa9"\r\n	taken	23	50379
+D\n	refused
+C;Y=mSF47\r\n	taken	11	12
+EA; rl%t  ;m\xffwctb;gz=k8\r\n	taken	25	234
+x ;X\x00j\r\n	refused
+Bx\r\n	refused
+0ffx ;MmiO^="caf\xc3\xa9"; xD_UO; UYzJq\r\n	refused
+"9\r	refused
+e  ;dE\r\n	taken	8	14
+000De\r\n	taken	7	222
+000dbb- ;FHub\r\n	refused
+b; n'="caf\xc3\xa9"\r\n	taken	15	11
+6\r\n	taken	3	6
+0c2bDf9C29fc3A\nC62 ; kDI#JT="a \\" b"\r	refused
+f48; 5 =nlEuw\r\n	taken	15	3912
+D1;'A=jhyC0\r\n	taken	13	209
+c32e38F78fb645e9b\r\n	refused
+d2\r	refused
+F;_D.UR\r\n	taken	9	15
+00070dB\r\n	taken	9	28891
+4\xc1\r\n	refused
+a\r\n	taken	3	10
+/;9GeT=Z`\n	refused
+4 ; mYu'3\r\n	taken	11	4
+e\r\n	taken	3	14
+E  ;12sa  ;B7UAR=|\r\n	taken	20	14
+25\r\n	taken	4	37
+\x7f\n8\r\n	refused
+D0\r\n	taken	4	208
+BAE;pe;t\t;WrInYK\r\n	taken	18	2990
+EcD8d27c7e1fbe397\r\n	refused
+B;!HFXae="caf\xc3\xa9"\r\n	taken	18	11
+000Ca\r\n	taken	7	202
+cEa1\r\n	taken	6	52897
+D3FDE4Bece1Cebd9e;YB\t;-|B'NH\r\n	refused
+55A;  qGyF\x7fLI=gsCap\r\n	taken	21	1370
+a2A; m\r\n	taken	8	2602
+BB\t;-Mm\r\n	taken	9	187
+00031;JYY_L=uT-\r\n	taken	17	49
+0008a9c	taken	9	35484
+21AD\r\n	taken	6	8621
+4fD\r\n	taken	5	1277
+\xff	refused
+1B09 ;r7!uA\r\n	taken	13	6921
+a/\r\n	refused
+C; B`1|%s\r\n	taken	11	12
+000d;7\t\r\n	taken	9	13
+3;M\r\n	taken	5	3
+9\t\r\n	taken	4	9
+Ne7	refused
+ED\r\n	taken	4	237
+f; n = VXPv\r\n	taken	13	15
+004;N;Z$;ysY\r	refused
+D;\nm\r\r\n	refused
+/\n	refused
+ACCCce7aBa01bc50\r	refused
+cEf\r\n	taken	5	3311
+b9dCA21C31465\xff\nbDf\r\n	refused
+c; DxEEHL = ""\r\n	taken	16	12
+De+;81_7="a \\" b"\r\n	refused
+079  ; KzD0 ="caf\xc3\xa9\r\xff\r\n	refused
+c; 5|mBZv\r\n	taken	11	12
+Bc\t;-H= Vc*_;!UgfF="a \\" b"; OhOo\r\n	taken	35	188
+aA;N\r/\n\x80	refused
+8;IbL_H;wi="";oL\r\n	taken	18	8
+  ;eT&; 0'7; hirwK=.T!^^\r\n	taken	26	0
+d\r\n	taken	3	13
+A4;P;OG'|*="caf\xc3\xa9";Ai\n	taken	24	164
+EAf ; P-.|\r	refused
+66E\r\n	taken	5	1646
+ 0cA9\r\n	refused
+Fb; !+.  ;D5;T7c|C*\r\n	taken	21	251
+606e\r\n	taken	6	24686
+5f\r@	refused
+D6\n	refused
+5;S;Mmf.3!;8Q\r\n	taken	15	5
+26\r\n	taken	4	38
+16;OSR4="a \\" b"\r\n	taken	18	22
+A\x80B ;V/	refused
+\t46\r	refused
+\n	refused
+f\r\n	taken	3	15
+003.;Y%CzJb = o""\r\n	refused
+1a\r\n	taken	4	26
+E\x009B\r\n	refused
+A8EF	taken	6	43247
+CF;1!fygb=Xi#0T\r\n	taken	17	207
+E0ef\r\n	taken	6	57583
+\r\n	taken	2	0
+585;s-\r\n	taken	8	1413
+0D\r	refused
+28c\r	refused
+A3\r	refused
+1C-;N!mywK=|; A#G~&_="";n1!\r\n	refused
+B; KeW2`=OvWaHB\r\n	taken	17	11
+cD7E\n	refused
+2Bf\r\n	taken	5	703
+B6\r\n	taken	4	182
+\x00\r\n	refused
+dB3F;6k\r\n	taken	9	56127
+fCB8Ea4EDE7a8cfA\r\r\n	refused
+3;kN5O!="caf\xc3\xa9";i^^7K =""\r\n	taken	27	3
++620a\r\n	refused
+000a\t;~caR="";_9t\r\n	taken	19	10
+b86\r\n	taken	5	2950
+B7962ee4cb2Dc492;FSA; s#PX ;U$UPO\r$	refused
+2 \r\n	taken	4	2
+0f\r\n	taken	4	15
+dd\r\n	taken	4	221
+BDa\r\n\xff	taken	5	3034
+000b4;7*v6MQ	taken	14	180
+0\rE\r\n	refused
+0:\n	refused
+ADC;h =%u*$d~\r\n	taken	15	2780
+5d\r\n	taken	4	93
+/\t\r\r	refused
+3  ;~= 3ss; #0atxO\r\n	taken	20	3
+07n\n	refused
+4;a`\r\n	taken	6	4
+c24BA192CeF859a7 \r\n	taken	19	14000461518520998311
+00Af\r\n	taken	6	175
+A0\r\n	taken	4	160
+A57\r\n	taken	5	2647
+B0\r\n	taken	4	176
+acF; 4#;YGH\t;-l0=""\r\n	taken	21	2767
+2\r\r	refused
+7A;Zvx*;fTMqOT\n	taken	17	122
+E7F7d40eAeCb884fb  ;%Y;QD ="a \\" b"\r\n	refused
+4fE\r\n	taken	5	1278
+eac\x7f\r\n	refused
+0047\r\n	taken	6	71
+000F\r\n	taken	6	15
+00BaB\r\n	taken	7	2987
+E;%$%A =e20c; |0kjZ=""\r\n	taken	24	14
+000C0e\r\n	taken	8	3086
+483f\r\n	taken	6	18495
+C;0iLly0  ;Tpw2E\r\n	taken	18	12
+\t44\r\n	refused
+fDb7;Xa+pB7=PPn#I^ \r\n	taken	21	64951
+d3c\r\n	taken	5	3388
+f\r	refused
+cDE;-nr\r\n	taken	9	3294
+8\r\n	taken	3	8
+F\r	refused
+\t0  ;c=jy\r\n	refused
+\t94\r\n	refused
+F\r\n	taken	3	15
+0000e8C95b5ce549c225\r\n	refused
+16\r\n	taken	4	22
+04; l6$d\r	refused
+09Fa; &="caf\xc3\xa9";8B^mqv\r\n	taken	24	2554
+006A\n	refused
+08dd6c2bb0CDbDAF;JFt-Q;bcnY#;1CZ=""	taken	37	638785657062145455
+DA \r\n	taken	5	218
+5b1;\x01 =\x7fXi;#\xffm\r\n	taken	16	1457
+0	taken	3	0
+AD\n	refused
+4;7Pv0\r\n	taken	8	4
+F57\t\r\n	taken	6	3927
+129\r\n	taken	5	297
+CC\r\n	taken	4	204
+1\r\n	taken	3	1
+b\r\n	taken	3	11
+6AF; 0wPvG2=T;yt!!W1="caf\xc3\xa9"\r	refused
+8; FX\r\n	taken	7	8
+C3EA;ODZ="a\x01"\r\n	taken	15	50154
+8:	refused
+00030;YM+S=I;ta= "a \\" b"\r\n	taken	27	48
+0xbc;GtCI`=81U3.\r\n	refused
+0142\r\n	taken	6	322
+02e8\t+\r\n	refused
+6;cu ; h ="a \\" b"\r\n	taken	20	6
+000A.\r\n	refused
+4a12Bc8113Fca68eD;-~Oe\r\n	refused
+0a\r\n	taken	4	10
+4;LDYpI=""; M\r\n	taken	15	4
+0\x0077bF\r\n	refused
+20b\r\n	taken	5	523
+7a\t;0&\rb4j$\r\n	refused
+0\r\n	taken	3	0
+0xAd;0vS.\r\n	refused
+c\r\n	taken	3	12
+ff\r\n	taken	4	255
+cFe\r\n	taken	5	3326
+e35a360BD4DA4bDA6\r\n	refused
+d5g\r\n	refused
+\xca; v=N2O! X="caf\xc3\xa9"\n	refused
+00C49192309dCCcFC0;Z =#T\r\n	refused
+N5\r\n	refused
+008\r\n	taken	5	8
+5;o*dGq4	taken	10	5
+0005bC2aae2B3D9A2BC9\r\n	refused
+dFCF9C13A6C2AAe83\r\n	refused
+0dD;B|A=iE	taken	12	221
+cf\r\n	taken	4	207
+ 27; kqMz="caf\xc3\xa9"\r\n	refused
+031\r\n	taken	5	49
+11;3e_8=Ek$\r	refused
+2;v\r\n	taken	5	2
+F;`WhkJ=Da^5\r\n	taken	14	15
+05BbC\r\n	taken	7	23484
+5; $8Y=""\n	taken	12	5
+90F ;Xf="cf\xc3\xa9"\r	refused
+3 ;-5Y= WWnev+\r\n	taken	16	3
+000Ab;2aD="";Nb3g^_=dY6o16\r\n	taken	28	171
+9Cb6\r\n	taken	6	40118
+831; ~=GX\r	refused
+F;RB4p;JfEp7B\r	refused
+0\r	refused
+1;x`;A`18=\xff*QkK\r\n	taken	17	1
+0001\t;o-Gc=Qu|X\r\n	taken	17	1
+E8\r\n	taken	4	232
+0f4dc2EBdc6C83b7Ac; amnU = a; e\r\n	refused
+2\r\n	taken	3	2
+9\r\n	taken	3	9
+F ; 7am= a b\r\n	taken	14	15
+e1;8r\r\n	taken	7	225
+5Da\r\n	taken	5	1498
+Abe3f96a60578310\r\n	taken	18	12386017635477193488
+0005ECF\r\n	taken	9	24271
+000\r\n	taken	5	0
+03ae/a326BB7ee084\r\n	refused
+2 ;z=\r\n	taken	7	2
+8;9K="a \\" b"  ;U;o2NE~=L`30E\r\n	taken	31	8
+7\r\n	taken	3	7
+E8;xh;a_".R="a \\" b"\r\r\n	refused
+9e\r\n	taken	4	158
+7F0;_5= "caf\xc3\xa9";F:nr;UW!=|lzh~\r\n	taken	32	2032
+00\tf;pEs\r\n	refused
+00c ;! ="a \\" b";glZUa=d!KUg;o$%\r\n	taken	34	12
+0c;rV`T=CAR2Xt\r\n	taken	16	12
+ee5\r\n	taken	5	3813
+000FB\r	refused
+d+\r\n	refused
+0005\r\n	taken	6	5
+Df9a ;SHky=""\r\n	taken	15	57242
+C\r\n	taken	3	12
+00a; '-p7;htp2~\r\n	taken	17	10
+92E; N*nwn="caf\xc3\xa9"\r\n	taken	20	2350
+1	taken	3	1
+1F0	taken	5	496
+f49f;YL=gqDJ.;|DG="caf\xc3\xa9"\r	refused
+E9d\r\n	taken	5	3741
+53d 1\r\n	refused
+Ea\r\n	taken	4	234
+E\r\n	taken	3	14
+7f  ;v*zmK+="caf\xc3\xa9"\t;|_L\x1a-# ;kIF= .7\r\n	taken	38	127
+00\t;Yoe!;A4=| {\r\n	taken	17	0
+A\r\n	taken	3	10
+0;\x01 = "";!f4_3g=%4JX\r\n	taken	22	0
+000:C \r\n	refused
+0b\n\r\n	refused
+89\r\n	taken	4	137
+\n\r\r\n	refused
+Fg;6Kl=""\r\n	refused
+00ad706CF84fF51CEc\r\n	refused
+b;&; A\n	taken	9	11
+C41dD0e2c36cDCe7c;&wc =ErTa\r\n	refused
+e\rF\r 	refused
+d;sRNrt#\r\n	taken	10	13
+84\r\n	taken	4	132
+bc;OotKS=3s`LCY;ksf9;yEUT8= ZhIW\r	refused
+1C\r\n	taken	4	28
+000C7; 9Fb4rI= "caf\xc3\xa9";TZB-=7+;Dv\r\n	taken	35	199
+eEFE\t;RN^;5Aj3u$= ""\r\n	taken	22	61182
+6\r\r\n	refused
+8;_GJ9&r= ""\r\n	taken	14	8
+Ba49\r\x00	refused
+002C\r\n	taken	6	44
+ec32\r\n	taken	6	60466
+Aa\r	refused
+2c. ;qG24\r\x7f\n	refused
+4; 7	taken	6	4
+9A;dG`n=nSwu;'d;ug|V\r\n	taken	22	154
+cg\r\n	refused
+fDc\r\n	taken	5	4060
+aC\t;poQkH=1l#w3\r\n	taken	17	172
+DFDe1dAeC6d7de76D\r\n	refused
+0BA\r\n	taken	5	186
+0A30\t; u\n\r	refused
++7; .\x7fBd*\r\n	refused
+00D\r\n	taken	5	13
+7;S;LOrPoBLrCT7\r	refused
+A5\r	refused
+B\r\n	taken	3	11
+29;Y7wa~g;x=do#;fu&!l=7$\r\n	taken	26	41
+1d9B;0P96s!="a\x01"; bag="caf\xc3\xa9"\r\n	taken	31	7579
+;+n8kN\r8; \xffi`m=5LTOP\r\n	refused
+F63\r\n	taken	5	3939
+77 ;A=%tLE\r\n	taken	12	119
+0f	taken	4	15
+DD2;FDf=9;gzPM4="caf\xc3\xa9"\r\n	taken	25	3538
+8D\r\n	taken	4	141
+Ef\r\n	taken	4	239
+063 ;EZg =`Z;kA`;ElZ5r=6qaE\r\n	taken	29	99
+17e35cCD4eDc7465a\r\n	refused
+9 ; 8\r	refused
+d\r	refused
+A;88=I\r\n	taken	8	10
+ee\n	refused
+D\r\n	taken	3	13
+eB8	taken	5	3768
+0fbD4CBZ4693BE e8d7\r\n	refused
+\t0A0\r\n	refused
+00e\r\n	taken	5	14
+2E\t;20G="caf\xc3\xa9"\r\n	taken	17	46
+665g\r\n	refused
+:D\t3C	refused
+E0E8\r	refused
+c\r	refused
+534b80EE3C594087d\r\n	refused
+B;pBzBQ`\r\n	taken	10	11
+4B;1LlX=o^G ;dZK~\r	refused
+D7;q|=Ne*Dj'\r\n	taken	14	215
+1B  ;li4qQ=""\r\n	taken	15	27
+4; WD3p ="caf\xc3\xa9"\r\n	taken	18	4
+4\r\n	taken	3	4
+0  ;ci\x80ETu =zs`g\r\n	taken	18	0
+3D\r\n	taken	4	61
+cfc46A2c5FE5e1Fdf;qalu =WW;*= Fr%\r\n	refused
+0005:\n	refused
+F0;m=R; n\t;Qfn\r	refused
+c;QLNtJ\r	refused
+ D;MgzDc+\r\n	refused
+D0f\r\n	taken	5	3343
+8a\r\n\n	taken	4	138
+087\r\n	taken	5	135
+9B1Ac38cBE1ED9BE0\r\n	refused
+88f; 3g*="";s6d;3wh\r\n	taken	21	2191
+000Efff;B= "caf\xc3\xa9";iXC\r\n	taken	24	61439
+4;0ABU\t\r\n	taken	9	4
+7eB\r\n	taken	5	2027
+0Fe6 ;K~OH3= ""\r\n	taken	17	4070
+0xf36;\x7f#" ="caf\xc3\xa9"\r\n	refused
+000A\t;jxr;uN+\r\n	taken	15	10
+0009\t; Yi&MH\r\n	taken	14	9
+7D\t;Raj6=$aY\r	refused
+C12c6dA7113d93AdF;WqwS8m=Bi^l.3\r\n	refused
+E5a\r\n	taken	5	3674
+00FA0Bdcf4fcB959c7b\r\n	refused
+0003; M\x7fEP; =S\r\n	taken	16	3
+FD\r\n	taken	4	253
+:B"8\r	refused
+Ad;Qe_j6q\t\r\n	taken	12	173
+04\r\n	taken	4	4
+A9A7;tSd=""\r	refused
+0004;o~m=X;1=""  ;7!pQs\r\n	taken	25	4
+F8E;: FC="a\x01"\r\n	taken	15	3982
+000a\r\n	taken	6	10
+\naf\x7f	refused
+007; l =""\r\n	taken	12	7
+009\n;#r="a\x01"\r\r	refused
+9;D1="caf\xc3\xa9";ZDvP	taken	19	9
+Ff64; Pp&="a \\" b";'|ZSYq=4hr;Xc\r\n	taken	34	65380
+0cA	taken	5	202
+929\r\n	taken	5	2345
+9CC\t;PynOn\r\n	taken	12	2508
+0ca\r\n	taken	5	202
+F+;F4~l|I\r\n	refused
+0b\t;Db="caf\xc3\xa9"\r\n	taken	16	11
+B\x7fF\r\n	refused
+ 5;Z\r\n	refused
+8d;0ny\r\n	taken	8	141
+cCb\t\r\n	taken	6	3275
+9D6 ;%w`="ca\xc3\xa9" ;!\r\n	taken	20	2518
+dcD;NnV=y;I;Q_d|Ks =kn_J\r\n	taken	26	3533
+000d2D; ~BP = "caf\xc3\xa9"\r\n	taken	23	3373
+\n\r\n	refused
+A 6B;\x80F3G\r\n	refused
+0;ok3h="caf\xc3\xa9"\r\n	taken	16	0
+001D\teF!43\x7fD\r	refused
+0D;+;2p19bO\r\n	taken	13	13
+00043315cf88e4E22CD7\t;hdf\r\n	refused
+2c0\r\n	taken	5	704
+0\x800\t8\r\n	refused
+d ;9^w;M&CJn\r\n	taken	14	13
+C6d0d8ABF173a0dd;Kv= "caf\xc3\xa9" ;4Ten2-;k = Kud\r\n	taken	46	14326188647667441885
+1A;\x01\r\n	taken	6	26
+De \xff;W9O\r\n	refused
+AbEDf3b84A3f79c9f\r\n	refused
+7f1\n	refused
+0e3\r\n	taken	5	227
+007D77;A;M3| ;9="a \\" b"\r\n	taken	26	32119
+acA8fEdBaf1ADe281\r\n	refused
+deC8;^Uz4 \r\n	taken	12	57032
+6F; +_\x96B*=rgLs\r	refused
+8;&ImF=""\r\n	taken	11	8
+0CcC\r\n	taken	6	3276
+00002\t\r\n	taken	8	2
+D;nR|;ltb'\t; FeEe="caf\xc3\xa9"\r\n	taken	27	13
+\t; OCF_=N77v;D=`F\r\n	taken	19	0
+dE76:\n	refused
+e09\r\n	taken	5	3593
+8C7;+#QG~=L09Kh`\r\n	taken	18	2247
+\x00\n\n	refused
+A; H*rQP= R'+J*;9\r\n	taken	19	10
+A;J0; x= P\r\n	taken	12	10
+00D4E\r\n	taken	7	3406
+3\xbb -edCIp= de~\r\n	refused
+b;0Lk7  ;f=hQWMV4\r\n	taken	19	11
+bA\r\n	taken	4	186
+0C\r\n	taken	4	12
+eC\r	refused
+8	taken	3	8
+163;.aPta\n	taken	12	355
+b;zko\r\n	taken	7	11
+00039A\xff	refused
+09b;5;WG\r\n	taken	10	155
+aD;46ar=\r\n	taken	10	173
+C9f\r\n	taken	5	3231
+00B; &\r\n	taken	8	11
+b85;ili\r\n	taken	9	2949
+d\x7f1E\t;y\r\n	refused
+007c0  ;VVcq|=9MYda\r\n	taken	21	1984
+07Feb16AAb0D2552C\r\n	refused
+\x7f\r\n	refused
+A536;GCovq=R7\r	refused
+0; VBIv5=-T\r\n	taken	13	0
+F;aAQd= "caf\xc3\xa9"\r\n	taken	17	15
+8Cab5474bb8B599F 1  ; !m6 ="a \\" b"\r\n	refused
++D\r\n	refused
+2274841fA9c0BD9fa;7.~9ce=""\r\n	refused
+0d4318A680B56ddF15;nsDZn7\r\n	refused
+d;_*\r\n	taken	6	13
+0067  ; A8\n\r\n	taken	13	103
+\r:\r\n	refused
+aC7\r\n	taken	5	2759
+aF	taken	4	175
+\r:	refused
+E~;.*M\r\r\n	refused
+2c \r\n	taken	5	44
+44B\r\n\x80	taken	5	1099
+63\r\n	taken	4	99
+a7;"\r\n	taken	6	167
+\xcea8\n\n	refused
+5f39bcFEA8575df9\r\n	taken	18	6861723309207674361
+0d5F\r\n	taken	6	3423
+2; %0x =hD1%Zs\r\n\n	taken	16	2
+8\r\nu	taken	3	8
+0004;5~;BBZE;FV\r\n	taken	17	4
+39\r\n	taken	4	57
+0;1Pi. =~y48L|\r\n	taken	16	0
+0c27E;8e; he =a-jwy;CtV8a\r\n	taken	27	49790
+BDDD5dF325fa123F  ;G= "" ;L\r\n	taken	29	13681194541917016639
+00Cb\r\n	taken	6	203
+3; u3HV-|=`jwej\r\n	taken	17	3
+dD\t; 9htp="caf\xc3\xa9"\r\n	taken	19	221
+008D\r\n	taken	6	141
+3\r\n	taken	3	3
+\td795;oT\n	refused
+00E\r\n	taken	5	14
+3F\r\n	taken	4	63
+BL\r\n	refused
+;Z7uJ5E;$0Rn\r\n	taken	14	0
+ d\r\n	refused
+\r` ; K5dn=0K8cv\r\n	refused
+C1;ubW0\r\n	taken	9	193
+2;g=K$; d'j\r\n	taken	13	2
+EE53\r\n	taken	6	61011
+C9;fK|O	taken	9	201
+0039a0B5eBD061C1be5\r\n	refused
+8E;KNY9-\r\n	taken	10	142
+e6\tf\r\n	refused
+e  ;t="a\x01"\r\n	taken	12	14
+d;EJ9Ql\r\n	taken	9	13
+3"	refused
+28; 2iP =j8BOhG; r9Y7\r\n	taken	23	40
+35;Aa~'_=""\r\n	taken	13	53
+8b;h6a0m ="caf\xc3\xa9"  ; 2Re8\r\n	taken	27	139
+/xD3cB\r:\n	refused
+5ac;_d1i;N56s!B\r\n	taken	17	1452
+446AcDAe6AEf 71b;I7+5= "a \\" b"\r\n	refused
+C; trAAM ="a \\" b"\r\n	taken	20	12
+0Ab04\r\n	taken	7	43780
+E\t;AvW.*E=7se1z*;lS2M-t\r\n	taken	25	14
+f;lid\r\n	taken	7	15
+86;B ="a \\" b"  ; 2QhRN;n\r\n	taken	27	134
+C4f\r\n	taken	5	3151
+00005\r\n	taken	7	5
+2;bwhU \n	taken	10	2
+70c2;!L`ut!=J\r\n	taken	15	28866
+0497\r	refused
+9F;K\r	refused
+51; 7Buh ; Y3=zY*A68  ;Y\r\n	taken	26	81
+\tB50CF8aADcf2edB5\t;~-  ;Pmw937\r\n	refused
+5\r\n	taken	3	5
+bE \r\r	refused
+06;^="a\x01"  ;ZfdVb2\r\n	taken	20	6
+0B9567Dc0c82f3142A\r\n	refused
+b6 '0n\r\n	refused
+6;TV ; +Cwc6N;lG7q^r\r	refused
+00f\r\n	taken	5	15
+eE08\r	refused
+8a9\r\n	taken	5	2217
+7\t;QssT0W\r\n	taken	11	7
+000fB1;w'we$8= &  ;N'="caf\xc3\xa9";&'|kX =""\r\n	taken	41	4017
+0x000bBC;5'Lf=VO\x00R\r\n	refused
+000\t	taken	6	0
+B0eD5d6CCD0BEc80\t;j;lKNTE#=4pKd|F  ;#.OZT\r\n	taken	43	12748948842033704064
+\r\n\xda	taken	2	0
+0006\xff0\r	refused
+03aD\r\n	taken	6	941
+00 8\r\n	refused
+E63AdbEAB3e9ABFfD\r\n	refused
+519a\r\n	taken	6	20890
+5; k&Znk ="a \\" b";~n="" ;B\xff`0K\n	taken	34	5
+9b;$I1Q =Xfq|vL\t\r\n	taken	18	155
+6A\xff\xff4\r\n	refused
+0002e4ebB7234a79f0A6;1A=NrH*\r\n	refused
+c2  ; \n_ocV\r\n	taken	13	194
+61\r\n	taken	4	97
+00008\r\n	taken	7	8
+cff\n	refused
++fC\t;!7=`q.wjv ;0mdj=di0;+UCPEW= n6S\r\n	refused
+9;f`Wd\r\n	taken	8	9
+b8\r\n	taken	4	184
+034;xf=UMH\r\n	taken	12	52
+A8\r\n	taken	4	168
+F29\r\n	taken	5	3881
+B9;rLc*y+;mR3k="a \\" b"  ;%max="" \r\n	taken	36	185
+009\r\n	taken	5	9
+1;OlArh ="unended\r\n	taken	19	1
+8D; +gC ="caf\xc3\xa9";kB- =xIqkh\r\n	taken	29	141
+00EC\xff"8\r\n	refused
+0e3DB71EE4B5Ea60f;'DCj9\r\n	refused
+ \ne64\r\n	refused
+006Ae.\r\n	refused
+000BFf\r\n	taken	8	3071
+F  ; 5MAw2 = kRF\r/	refused
+E  ;e\r\n	taken	7	14
+51B\r\n	taken	5	1307
+57;3Q2c\n	taken	10	87
+be93\t;h1T  ; 51=b_ztg;.^H' =*bWK`P\r\n	taken	36	48787
+000a1F3	taken	9	41459
+9CF\r\n	taken	5	2511
+0xE0\t; Z =9N0^ ;LFB=""\r\n	refused
+Ec3;s.E=VQqphq\r\n	taken	16	3779
+dE; J%BL9\r\n	taken	11	222
+c;QKA;8w="a \\"  b"\r\n	taken	20	12
+Fd\r\n:	taken	4	253
+EF8\r\n	taken	5	3832
+\r%1I99z\t;9b:YK\r\n	refused
+0D 7\r\n	refused
+EFD\r\n	taken	5	3837
+0\n05;7p!tG="caf\xc3\xa9"\r	refused
+D9 %=XbAj; A=""  ;N`*9 =Rvhc2\r\n	refused
+0B\t; %MP8~\r\n	taken	12	11
+\x80\n	refused
+771\r\n	taken	5	1905
+032B\x00;Ig\r\n	refused
+F8;Vg1 = 1r`n`|\r\n	taken	17	248
+\r\n\r\n	taken	2	0
+093\r\n	taken	5	147
+00\na3B\n;D\r\n	refused
+4\r	refused
+994\r\n	taken	5	2452
+08D\r\n	taken	5	141
+/08bB\r\n	refused
+000Be9;13h; B4="caf\xc3\xa9"  ;wHXu.\r\n	taken	32	3049
+0\xff0b;A7\rB\r\n	refused
+8C0\r\n	taken	5	2240
+3ae\r\n	taken	5	942
+D4\r\n	taken	4	212
+0x0518; HhY=wiVixf; BNZO;i|H="caf\xc3\xa9"\r\n	refused
+Cc7-\r\n	refused
+31\r\n	taken	4	49
+72\n	refused
++0Bb\r\n	refused
+000;B^`Q.=""\r\n	taken	14	0
+C;\r%#e\n	refused
+3BB\r\n	taken	5	955
+7448e2430a5E2Cfc;NLHos\r\n	taken	24	8379195884287438076
+b  ;8=dmGrDq;+\r\n	taken	16	11
+6;n&\r\n	taken	6	6
+4;6= GN!cz\r\n	taken	12	4
+D;@;~/laSI=qpn\xff\r\n	taken	17	13
+000\tbB\r	refused
+9E28x\r\n	refused
+64\r\n	taken	4	100
+0\x7f3;4|N-\n\n	refused
+ 2\r\n	refused
+9\t;n8= ""\t; f= 3#Q\r	refused
+0000D\r\n	taken	7	13
+a0;|DkX_=V4  ;.aL="a \\" b";y#*="caf\xc3\xa9"\r\n	taken	40	160
+2 ;8&9	taken	8	2
+D4a	taken	5	3402
++A0/\n	refused
+3f  ;+c$;An="a \\" b"; v2|rjj\r\n	taken	30	63
+4EF\r\n	taken	5	1263
+DCC ;am7p7b\r\n	taken	13	3532
+BD;JV&2MV\r\n	taken	11	189
+B1;xu;UIEe!j ;bKNiB\r\n	taken	21	177
+af:A\r\n	refused
+7140; ^0i4c'="caf\xc3\xa9"\r\n	taken	22	28992
+3E\r\n	taken	4	62
+0d;B=\x80.zR\r\n	taken	11	13
+B4F; DISU=TcdJ\r\n	taken	16	2895
+87.\r\n	refused
+0000e3; D4zyw=09; i=v~2QHS;rq=""\t\r\n	taken	35	227
+0C4B;Jm1D\r\n	taken	11	3147
+5616;#Hw=sFP`;5MJ\r\n	taken	19	22038
+a;E%$6\r\n	taken	8	10
+0F\t\r\n	taken	5	15
+003\r\n\x80	taken	5	3
+00D42 ;|V#0i;Jw7x6=aR5w  ;2_q\r\n	taken	31	3394
+\t;mtLO&\r\n	taken	9	0
+9ab\r\n	taken	5	2475
+dc ;\xffh&\r\n	taken	9	220
+e:\rY	refused
+4.\r\n	refused
+d6F;8\r ""\r	refused
+a1CC\r\n	taken	6	41420
+2Ba; 9UO9#;oc1I06; Jwj1l\r\n	taken	26	698
+023e;YQ=9lF-Sr;x#! ;n48\r\n	taken	25	574
+E3B;Z="a \\" b"\r\n	taken	16	3643
+000EE6;4; Y="caf\xc3\xa9";qp\r\n	taken	24	3814
+De1  ;`e+upc\r\n	taken	14	3553
+bc/ ;1..S*4&	refused
+03e4;A%|0="a\x01" ;o27b#="caf\xc3\xa9";SrF\r\n	taken	35	996
+f7E\r\n	taken	5	3966
+;ouWQxz=a \\" b"  ; *EUM"a \\" b"\r\n	taken	33	0
+09;vD8=c`\r\n	taken	11	9
+000C\r\n	taken	6	12
+9C;6Ju=.$7dcb\t;wt=MxF;lS\r\n	taken	26	156
+0003\r\n	taken	6	3
+;\r\r\n	refused
+\x00A\n	refused
+EBCdBd51fC198565\r\n	taken	18	16991445128958281061
+AE;0t;bH%~  ;6Ey#|k\r\n	taken	21	174
+00B\r:	refused
+E7c\t; Kgfo~&="caf\xc3\xa9"\r\n	taken	22	3708
+0;`&4'p-;&$Xo\r\n	taken	15	0
+ M\r\n\r	refused
+92;RNuiI;Wi2WWK="";Q\r\n	taken	22	146
+eF\r\n	taken	4	239
+06aD;jE!u="caf\xc3\xa9"\r\n	taken	19	1709
+Fa;L~u4jw; zB~JW="caf\xc3\xa9"\r\n	taken	26	250
+25b\t; ej$="";X9WH=A\r\n\n	taken	21	603
+CB	taken	4	203
+4;a^=""\r	refused
+9F8;w!\r\n	taken	8	2552
+000;3TOEA=""\r\n	taken	14	0
+00071\r\n	taken	7	113
+B0C\r	refused
+37\r\n	taken	4	55
+000;T8RJ^* =#F;b\x00C ="a \\" b"\r\n	taken	30	0
+3B; M%="";jzY'Y v=4O6\r\n	taken	23	59
+000e4C5\t\r\n	taken	10	58565
+A392F6735e3d026cd\t;~60\r\n	refused
+7E4e;H=I	taken	10	32334
+c\t;bA5="a \\" b"  ;~N8\t\r\n	taken	24	12
+00dF; by9KO=sV ;NB="";2`lws=AacN\r\n	taken	34	223
+936\n\n	refused
+000d 1\r\n	refused
+e56 \r\n	taken	6	3670
+00DB\r\n	taken	6	219
+db;^6DDd=""\r\n	taken	13	219
+00F31\r\n	taken	7	3889
+0006b;Q\r\n	taken	9	107
+07\r\n\x7f	taken	4	7
+bF\r\n	taken	4	191
+dE;y_I =: "caf\xff\xc3\xa9"\r\n	taken	20	222
+5f;5wMh!=+4\r\n	taken	13	95
+00d ;X\t;m;&OKop\r\n	taken	17	13
++5  ;Fn = u2;%*0E;7j|2+\r\n	refused
+0B;rZ\r\n	taken	7	11
+ 6f;`C=go-'\r\n	refused
+000BC \r\n	taken	8	188
+6;xn9D`\r\n	taken	9	6
+0005; @=Ma\r\n	taken	12	5
+6;EbncW="caf\xc3\xa9"\r\n	taken	17	6
+de;%ad\n	taken	9	222
+2b \r\n	taken	5	43
+F 1;xSIF= "caf\xc3\xa9"\r\n	refused
+0ce\r\n	taken	5	206
+00E	taken	5	14
+04aD\t;n-n_R="caf\xc3\xa9"\r\n	taken	21	1197
+\x800\r\n\n	refused
+0018 ;xB ;VI\r\n	taken	14	24
+29\r\n	taken	4	41
+06\r\n	taken	4	6
+1F;Z_~;K_=`jy|^\r\n	taken	17	31
+d5\t; p3&  ;NZOyf=p\r\n	taken	20	213
+000\rF\r"\n	refused
+D;0\t\r	refused
+D;O= ""; 9dyH1G= 7dH-lf;Wh#\r\n	taken	29	13
+8; ^ed\r	refused
+\rB\n2\r\n	refused
+E5\t;k=y;gup6f= 'XT0P ;1|\r\n	taken	26	229
+cc1;O\r\n	taken	7	3265
+2; Y\r	refused
+AFf\r\n	taken	5	2815
+aAA; !;A=rkL!q\n	taken	17	2730
+;gT3T=9ZQga;V=HY|p%6\r\n	taken	22	0
+973\r\n	taken	5	2419
+44b  ;dh`bg=$; 4\t\r\n	taken	19	1099
+A3EF;bn ;zd\r\n	taken	13	41967
+000ed\xff;m\r\n	refused
+aa7\t\r\n	taken	6	2727
+007\r\n	taken	5	7
+38\r\n	taken	4	56
+AD;Pb=RM$R;%dCp\r\n	taken	17	173
+0:\x800ad\r\n	refused
++4\r\n	refused
+2\n	refused
+c  ;oiA=--HJl \r\n	taken	16	12
+21CF8F6Ad47aDBec\t\r\n	taken	19	2436323612424854508
+fC\r\n	taken	4	252
+481\r\n	taken	5	1153
+EE\t;!zPsv\r\n	taken	11	238
+e6c;qkDB\r\n	taken	10	3692
+0E\r\n	taken	4	14
+d5;~h5~f\r\n	taken	10	213
+\r	refused
+\r6	refused
+00004\r\n	taken	7	4
+ 8\r\r\n	refused
+5bc\t; Eh~6wf= "a \\" b"\r\n	taken	24	1468
+e4\r\n	taken	4	228
+000\n\r\n	refused
+4; QK="a \\" b";yC%h2 \r\n	taken	23	4
+000B\r\n	taken	6	11
+E;9'sfUU="caf\xc3\xa9"; f4\t; c\r\n	taken	26	14
+002;GCfDI=|Mp\r\n	taken	15	2
+41\r\n	taken	4	65
+\t;; %="caf\xc3\xa9"\r\n	taken	15	0
+aFa2c8edc61454a1  ;r127x\r\n	taken	26	12655898826420540577
+EB  ;`O; e'QI=HmPcYi\t;g66R+q	taken	30	235
+000D\r\n	taken	6	13
+c4;hKcMWF= \x80"unened\r\n	taken	21	196
+6E1x\t;S8s="a \\" b";A#0ig="a \\" b"\r\n	refused
+912\t;   4D= '-naj \r\n	taken	20	2322
+00Ef\r\n	taken	6	239
+c;UdQ9O=6!~us5;60\r\n	taken	19	12
+00B;U6j="";m9o;S*S\n	taken	21	11
+425"\n	refused
+21; otPS\r\n	taken	10	33
+8B\r\n	taken	4	139
+E6709CcA6d75Ee1d4;SO;Z\r\n	refused
+6\t;i'&m3c="ca\n\xc3\xa9"\r\n	taken	19	6
+04D\t;O-w\t;*&od^ ="caf\xc3\xa9";2%9yUL="caf\xc3\xa9"\r\n	taken	41	77
+2  ;h%3Fz\t;Sm=_Mfx!#;diS.u\r\n	taken	28	2
+C\t\r\n	taken	4	12
+7\r	refused
+d37;N^3Y ; O;dLj	taken	18	3383
+00F\r\n	taken	5	15
+0d\r	refused
+cE0\r\n	taken	5	3296
+6896\n	refused
+c ;C\r\n	taken	6	12
+0009A\r\n	taken	7	154
+09\r\n	taken	4	9
+abCE  ;V7jd\r\n	taken	13	43982
+2C \n1; F&#tx=dl0;i~rj\r\n	refused
+ ;nw|0~r;EJ$-;oS0 = x\r\n	taken	23	0
+6	taken	3	6
+0008;MNm\t="a \\" b" \n	taken	22	8
+2d8E\r\n	taken	6	11662
+00b06\r\n	taken	7	2822
+F;@\r	refused
+4a;'=""\r\n	taken	9	74
+a6+\r\n	refused
+Fb\r\n	taken	4	251
+000fCB\r\n\x7f	taken	8	4043
+c9\n;C\r\n	refused
+0000\r\n	taken	6	0
+A\r\x00J	refused
+2B\r\n	taken	4	43
+4D;q_sg = aH6s\r\n	taken	16	77
+Dx\t;Z~vy7=.1V  ;_;L 506\r\n	refused
+92E1;b\r\n	taken	8	37601
+ ;7n0XiD ="a \\" b"\r\n	taken	20	0
+3DB  ; ` =3a3w5e ;4\t;t2=j6M!43\r\n	taken	32	987
+9\x7f\n	refused
+d\nC\r\n	refused
+5 CC\r\n	refused
+5409\r\n	taken	6	21513
+e9\r\n	taken	4	233
+b\n	refused
+d597; N^_;!#%39=YaXK\r\n	taken	22	54679
+5f\r\n	taken	4	95
+b+\r\n	refused
+1  ;-~+Gn0="caf\xc3\xa9";!O= ""\r\n	taken	27	1
+eCe\r\n	taken	5	3790
+85;-dD=a b\r\n	taken	12	133
+B44;'_Xbb!;U*p#G\n	taken	19	2884
+2e6  ;fYow2\r\n	taken	13	742
+d;`%FN; uAQ0.="" ; CpUY\r\n	taken	25	13
+49;X\r\n	taken	6	73
+:;2\r\n	refused
+BFbEDeFea3bfBD93\r\n	taken	18	13816725892069571987
+01;ZmXCY\r\n	taken	10	1
+3D3E;*l9B0t;kN&T\r\n	taken	18	15678
+D  ;vg2= "caf\xc3\xa9"\r\n	taken	18	13
+8C;zZ7Q=xMIeQd\r\n	taken	16	140
+d0c0\t;&OI9=8\r\n	taken	14	53440
+de \r\n	taken	5	222
+b;H-\r\n	taken	6	11
+\t;USSB= yrTCp;ML\t;8H&2\r\n	taken	24	0
+50F2; 7qBV*\t\r\n	taken	14	20722
+0xc;I.\r\n	refused
+008; R!bs.h="caf\xc3\xa9"\r\n	taken	21	8
+0;dedkk'\r\n	taken	10	0
+0E ;t;ZqAfwj=""\r\n	taken	17	14
+d2\r\n	taken	4	210
+02D; iK' ="a \\" b"\r\n	taken	20	45
+8; j\r	refused
+00Fff\r	refused
+DB;bvm'Kg="a \\" b"\r\n	taken	20	219
+a0\n	refused
+E;aLEr.="caf\xc3\xa9"\r\n	taken	17	14
+000Fe;zd0KJ1;3!ATf;r|rH'\r\n	taken	26	254
+c2bA849aAacaF0B88\r\n	refused
+f1; RTExdU; TTmo  ;8j+=Q\r\n	taken	26	241
+41c\r\r/	refused
+6  ;MQ~8^S \r\n	taken	13	6
+f;'TwR;!#-AL;O=MWzZh\r\n	taken	22	15
+a6.;*Pc5S|= L\r\n	refused
+aa9c  ;^Vr;i3eYKN= "caf\xc3\xa9"\r\n	taken	28	43676
+8794B0d79961b19cf\r\n	refused
+0004B; 'P=#%.L#; |kD~r\r	refused
++8\r0D; L\r/	refused
+1;"\r\n	taken	5	1
+Cb0d\r\n	taken	6	51981
+b \r\n	taken	4	11
+0\xff\n	refused
+c8\r\n	taken	4	200
+CDA\r\n	taken	5	3290
+f\x80e\r\r\n	refused
+6A\r\n	taken	4	106
+0;kw H\r\n	taken	8	0
+\r 	refused
+9cF8;\xffyE#=`;1f~|\r	refused
+7b\r\n	taken	4	123
+cdC ;4cM\r\n	taken	10	3292
+0D\r\n	taken	4	13
+0eF	taken	5	239
+89;0;Eaiw;rftffC\r\n	taken	18	137
+De\r2 \r\n	refused
+1+\r\n	refused
+eF2F\t;sm# \r\n	taken	12	61231
+D;^a7`="caf\xc3\xa9";b6u=_;EpS5O+=""\r	refused
+AEe1c2Ce9dC07eD40\r\n	refused
+1e;6#b74#="a \\" b"\r	refused
+45B9\t;$HQ;oX4ii=zuo&x\r\n	taken	23	17849
+0aA3eF335Aba75245c\r\n	refused
+\x8086\r\r	refused
+f\r\r\n	refused
+39A5\r\n	taken	6	14757
+E15C\r\n	taken	6	57692
+b5d030f2D5c31FAac;L6&|="";Knh|Tj=Y5i\r\n	refused
+62\r\n	taken	4	98
+0ddA"4D05c331DaBF;21YE2|\r\n	refused
+0f3\t;eG4 \xdb;NM`="";00k\r\n	taken	23	243
+0bFDc\r	refused
+d81\t; es="a \\" b;ciIB4 \r\n	taken	25	3457
+095;*$0T|S\r\n	taken	12	149
+bc\r	refused
+6;BGIX\r\n	taken	8	6
+00007\r\n	taken	7	7
+0a \n	refused
+7C\r\n	taken	4	124
+C\n\r\n	refused
+05\r \x00	refused
+46b\nkPp9i\r	refused
+\xabd\x00	refused
+000f\x80\r\n	refused
+;XE=#\r\n	taken	7	0
+; .mjWC  ;^7J3S7=y"  ; M=QzvL&\r\n	taken	32	0
+A3; bv|#\n	taken	11	163
+f; WeAG=On-\r\n	taken	13	15
+e-\r\n	refused
+9F\t\r\n	taken	5	159
+66\na20E5ff21cfefaF\r\n	refused
+4\t; zHzn4\n	taken	12	4
+0c\r\n	taken	4	12
+F\r\r\n	refused
++C;4G0J; H\r\n\xdc	refused
+4;so\r\t\n	refused
+6:A ; sDOZ5\r\n	refused
+B\x00A\r\n	refused
+Df\r\n	taken	4	223
+C0\r	refused
+0xEE1fjYizw=c3t\r\n	refused
+Aa\r\n	taken	4	170
+008;5$ =""\r\n	taken	12	8
+"000D\n	refused
+000dA93\r\n	taken	9	55955
+cE19\r\n	taken	6	52761
+5695\t; F;gZ8="caf\xc3\xa9";e\r\n	taken	24	22165
+3\r	refused
+\t096\r\n	refused
+bf; Cyx+ = "";#$=C4; YyE \r\n	taken	27	191
+A2; @ =m;0_%$6\r\n	taken	16	162
+D49\r\n	taken	5	3401
+E;kV\r\n	taken	6	14
+F;B =z \r\n	taken	9	15
+9F\r\n	taken	4	159
+007BEaB0E0d9Fb4C3D\r\n	refused
+0f3346BbEf46ED768\r\n	refused
+7581792051a9e67B4\r\n	refused
+43\r\n\r	taken	4	67
+b ;4Hmq=SFDG\r\n	taken	14	11
+5;q_n; lrV; aa= "caf\xc3\xa9"\r\n	taken	25	5
+\tB9a6\r\n	refused
+f3d0DFfBeCd\x80Jb83F\r\n	refused
+6\r;7CbKi;z$\r\n	refused
+1;2|`t\r\n	taken	8	1
+d3b\r\n	taken	5	3387
+0x0c\r\n	refused
+00D30\r\n	taken	7	3376
+0;XM\r\n	taken	6	0
+C\r\n 	taken	3	12
+2E\r\n	taken	4	46
+FC40+\r\n	refused
+f95\r\n	taken	5	3989
+5545\r\n	taken	6	21829
+d\r9\n	refused
+000c06\r\n	taken	8	3078
+9a;SDga\n	taken	10	154
+d\t\r	refused
+0c;WhE6i; VfU=+W;4+`K\r\n	taken	23	12
+ddg\r\n	refused
+d8;e3'I1 \r\n	taken	11	216
+c; 0;6Bzo9=0hWS\r\n	taken	17	12
+70eE90E0cd000ea-;Q'\r\n	refused
+b490\n	refused
+0FB/\r\n	refused
+00d0\t\r\n	taken	7	208
+C6C\n\r\n\r	refused
+0\r0b0x\n	refused
+bD ;oCZ5Ev="a \\" b" \r\n	taken	22	189
+\x003b\r\n:	refused
+6a7e7FBcE7D64Ef7 ;UI`W	taken	24	7673711264406064887
+01;0*.MY\r\n	taken	10	1
+DD.;fP1Xa2\r\n	refused
+\n8\r	refused
+8;`Sx.6 =B_gK0T\r\n	taken	17	8
+0593c7d8Bb08a7Fce\r\n	refused
+0c;jB=MDCRR|\r\n	taken	14	12
+a\t;McMHk\r\n	taken	10	10
+61D;Zxjez=FTCPy+;u- =""\r	refused
+4499 \r\n	taken	7	17561
+68c\t; !%Mw=jUHCGh\r\n	taken	19	1676
+/2D\xff;8r\r\n	refused
+3; kuY*\r\n	taken	9	3
+d8\r\r\n	refused
+aD2DbC820F1\x006eab0;h9j8j\r\n	refused
+0:\r\n	refused
+1c\r	refused
+01\r\n	taken	4	1
++0c; ~7v="caf\xc3\xa9"\r\n	refused
+c6\r\n	taken	4	198
+6b035af51A6ea708F;G;U~;2="a \\" b"\r\n	refused
+F-\r\n	refused
+f \r\n	taken	4	15
+04e7d;#6n\r\n	taken	11	20093
+8f6;kN4;D#n6\r\n	taken	14	2294
+2;%46="a \\" b"\r\n	taken	16	2
+41:m51CCd25B779B7\r\n	refused
+1f3cFcBbaBEcf8eac\r\n	refused
+F;%3A2 ="a \\" b";7b7="a " b"\r\n	taken	30	15
+043e 1\r\n	refused
+A1E5DFF646acA3f8b ;NZXGi=G3YcW#\r\n	refused
+9; VNob=r3j45N; 8J =M\t;'y="a \\" b"\r\n	taken	36	9
+ 2;%="caf\xc3\xa9";XOtmZg;qe|!M\r\n	refused
+\x7f\t8\r\n	refused
+b1B\r\n	taken	5	2843
+\nb"e\r\n	refused
+q3;P\r	refused
+3fd;I.d =Mv2'Qs;y.gz;biz$\r\n	taken	27	1021
+00F0cc\r\n	taken	8	61644
+ E;A= \n"\r 	refused
+00D;h;io8;J0h\n	taken	16	13
+b:\x00\n	refused
+\xff006\xff\r\n	refused
+\r305\r\n	refused
+F;c;O#Sy1=Ey;byjiL\r\n	taken	20	15
+Bc\r\n	taken	4	188
+4;Iqq="caf\xc3\xa9"\r\n	taken	15	4
+4ed971A10ACce618f\r\n	refused
+0076fF;Vnb\r\n	taken	12	30463
+0C; Kz1=5Tp\r\n0	taken	13	12
+6BBb;&f0tY\r\n	taken	12	27579
+53\r\n	taken	4	83
++Cf2;Q%V= "a \\" b"\r\n	refused
+dbba\n	refused
+0x6;OF =""\t;WdgH0;s\r\n	refused
+700A39E1af84Ed41\r\n	taken	18	8073328923490184513
+d81\r\n	taken	5	3457
+79\r\n	taken	4	121
+fd3\r\n	taken	5	4051
+E6x; ~ \n"" ;Wf= wRuvtb\r\n	refused
+8;";%m-=f\r\n	taken	11	8
+\x80\r\n	refused
+0003\n	refused
+cA\r\n	taken	4	202
+9 \r\n	taken	4	9
+23B;1;'="caf\xc3\xa9"\r\n	taken	17	571
+000e\r\n	taken	6	14
+Cd;d'-\r\n	taken	8	205
+d\n	refused
+Aa1E\r	refused
+f87\r\n	taken	5	3975
+1c\r\n	taken	4	28
+0Ed\n	refused
+0\n	refused
+9Fc;#^=~LWiL`; oZa*5\t;mU6 =""\r\n	taken	31	2556
+bF0\t; R;0  ;kYnoW= "caf\xc3\xa9"\r\n	taken	28	3056
+37E\r\n	taken	5	894
+9F88FfB0B2b73d6c\r\n	taken	18	11495719183240871276
+6bfE149EA94E186a\r\n	taken	18	7781679877820651626
+FedcfafAFD5d43ef\r\n	taken	18	18364829336409555951
+b8c\r\n	taken	5	2956
+E.\r\n	refused
+50; T;XB6MG;L+\r\n	taken	16	80
+5\r	refused
+\x80\r/\n	refused
+00b	taken	5	11
++94;m6\r\n	refused
+\raF\r\n	refused
+00fCcF582eAaabFD2\t;Xn="caf\xc3\xa9"\r\n	refused
+Fc\r\n	taken	4	252
+3A2;e7="caf\xc3\xa9"\r\n	taken	16	930
+4;8#\xef;1jT|\r\n\xff	taken	12	4
+CF7;Hzmi ;2;`0NG\r\n	taken	18	3319
+\nDB\r\n	refused
+914d;DZ =""\n	taken	14	37197
+;L~cN~\r\n	taken	8	0
+009e\r\r\r	refused
+88F9\r\n	taken	6	35065
+0Dg\r\n	refused
+000\tE;r&q!Y= ""\r\n	refused
+ ; C-`#; Ux~  ; gen="caf\xc3\xa9"\r\n	taken	29	0
+0fAE;E\r\n	taken	8	4014
+000DB\t; e=wp^OK\r\n	taken	17	219
+4d\t;emL!|="caf\xc3\xa9"\r	refused
+3; `w; .="\n\r\n	taken	13	3
+e\t\r\n	taken	4	14
+Fb;P3^SED =W\r\n	taken	14	251
+B;aG|p ="a \\" b"\r\n	taken	18	11
+b24\r\r\n	refused
+0x6d1\r\n	refused
+831a0BA72BCED01fC;cF8B=!U.1d\r\n	refused
+00a32\r\n	taken	7	2610
+009;3&#&kW;1AjrWu=a6hT;9!4b	taken	29	9
+\te\r\x00	refused
+Da9\r\n	taken	5	3497
+dA8\r\n	taken	5	3496
+C;, =.`Pbf\r\n	taken	12	12
+1\xff	refused
+E3\r\n	taken	4	227
+46\r\n	taken	4	70
+33\r\n	taken	4	51
+a; 5ku5D_\r\n	taken	11	10
+B-\r\n	refused
+0xD43\r\n	refused
+E9cCFfdFCf1D74B5;a|$~=rt\r\n	taken	26	16847121642803786933
+0;Zap\r\n	taken	7	0
+c2; _~9	taken	9	194
+004F1;4!uXZp\r\n	taken	14	1265
+9;g8;iAC1Tx = bA1;!\r\n	taken	21	9
+E	taken	3	14
+Fe\r\n	taken	4	254
+4; O =mJKJ_W\r\n	taken	14	4
+d ;E%Ey3k=R|;a9`r\r\n	taken	19	13
+011D;w=w\r\n	taken	10	285
+ed\r\n	taken	4	237
+FD ;h=sd2r5\r\n	taken	13	253
+C\n 7pFD5\r\n	refused
+B\r	refused
+0a ;lr;*etOZk/\x00""\r\n	taken	19	10
+02f;.9=e;8;Oo+6="a \\" b"\r\n	taken	26	47
+3 ;Re';vuC;r#bSkt="a \\" b"\r\n	taken	28	3
+35\r\n	taken	4	53
+000e;13#9#="caf\xc3\xa9"\r\n	taken	20	14
+06\t;3l'fNgs=""\r\n	taken	16	6
+9a 1;EJ\r\n	refused
++eea\r\n	refused
+;Qw; `D\r\n	taken	9	0
+0009\r\n	taken	6	9
+268D2c22d2Cf10dF2\r\n	refused
+aCF0aC68B81BfEF7\r\n	taken	18	12461649734699581175
+A\n	refused
+cDA2\r\n	taken	6	52642
+0\x80\rB\n	refused
+e;H=q\r\n	taken	7	14
+1  ;FK;-D="caf\xc3\xa9"\r	refused
+4A\t;yIJ\r\n	taken	9	74
+A48\t\r\n	taken	6	2632
+A; "\r\n	taken	6	10
+27da\r\n	taken	6	10202
+9b;JhgG+;Z|r4;fT-v=""\r\n	taken	23	155
+00A1\r\n	taken	6	161
+00d8\t; @=bQm5P\r\n	taken	16	216
+b;Z.PsN=; uPn ="caf\xc3\xa9";apxwz ="a \\" b"\r\n	taken	40	11
+83\n	refused
+B3dA\r\n	taken	6	46042
++F\r\n	refused
+a3D5ACBcdd14BeD4F; 6\r\n	refused
+E;.hX\r	refused
+\t;b;5TF="a \\" b"\r\n	taken	18	0
+00bD2E30Ab155348AC;j;IOzT =sfNUy&\r\n	refused
+;k.10v= "caf\xc3f\xa9"\r\n	taken	18	0
+\xff\nC\r\n	refused
+7A6;rgO=W\r\n	taken	11	1958
+b3;NdCvK9\r\n	taken	11	179
+00ffg\r\n	refused
+7;\x80 E\r\n	taken	7	7
+CJffDDc37f86a1F7;VZ6-\r\n	refused
+B5;LTk7= V92C;A'*f-="caf\xc3\xa9";8Fg%8J ="a \\\r" b"\r\n	refused
+8;`n = "caf\xc3\xa9"\r\n	taken	16	8
+e b7\r\n	refused
+\r\r\n\xff	refused
+1:7a\n	refused
+0005C \r\n	taken	8	92
+E; X#ho~6=a b\r\n	taken	15	14
+BFCc\r\n	taken	6	49100
+689F  ;P="unended\r\n	taken	19	26783
+ ;Mhim= "a \\" b"  ;pVx  ;g'pk= 5y6M\r\n	taken	37	0
+h5D0\r\n	refused
+28; YUJ;*F;E6csM="a " b"\r\n	taken	26	40
+b8DCcFF6d2dadCe1E\r\n	refused
+8 1\r\n	refused
+657B;"=Nw#m;n!nh*; '5R8\r\n	taken	25	25979
+3e4CdCe50E098FAa7;iC=""\r\n	refused
+08.;aS%%K  ;OcI;dln3^G= h8b\r\n	refused
+00001E\r\n	taken	8	30
+3D5\n	refused
+E; e= "a \\" b" ;Fzj'B=5-v`L; JvExl =Y|a+2	taken	43	14
+00Ce-; `= _;1QfJ|'\r\n	refused
+fE\r\n	taken	4	254
+99:0\r\n	refused
+(d =x!b\r\n	refused
+00BE\r\n	taken	6	190
+00\r\n	taken	4	0
+002\r\n	taken	5	2
+00e\n42\r\n	refused
+\x80\x14\n	refused
+9"8\r\n	refused
+dE\r\n	taken	4	222
+4\t;wUM01U = upi#OB\r\n	taken	20	4
+EDeDD67F3eAA99e6\r\n	taken	18	17144595198469904870
+bCE\r\n	taken	5	3022
+0828fcA11Dce62B8A\t; 9`jvg\r\n	refused
+f4 ;\x01="a \\" b"; ZBfT\r\n	taken	22	244
+7Ad59bAa727766De;s%="caf\xc3\xa9" ; k+T;mMw="a \\" b"\r\n	taken	48	8851151799033751262
+d8;GYd= "caf\xc3\xa9";oa\x7f7 =k4Ng\t\n; TSxR\n	taken	37	216
+236;Cxr$eT =%nBhy\r\n	taken	19	566
+dF68 49d1CFAC93fb  ;Q6pY="a \\" b"\n	refused
+51\t;c=*5$u\r\n	taken	12	81
+cB;l7Z	taken	8	203
+0b  ;t0gOfH\r\n	taken	13	11
+c2f0e7BeBEEc248dB\n	refused
+edb\r\n	taken	5	3803
+F; S6DP ="a \\" b"\r\n	taken	19	15
+; 1Tz= LQ;J;yy81\r\n	taken	18	0
+;NaB\r\n	taken	6	0
+;dHdXM4\r\n	taken	9	0
+00c\r\n	taken	5	12
+003;PN;%oj-\r\n	taken	13	3
+3B4	taken	5	948
+0A; \xffDW=J%; V~AZ =cfAU4\r\n	taken	25	10
+\rA\r/	refused
+28cA	taken	6	10442
+F5\r\n	taken	4	245
+68A\r\n	taken	5	1674
+B02;6Z.=""; 7xxq- =S6G~9\r\n	taken	26	2818
+f;S="a \\" b"\r	refused
+87\t;f0Z5= y~H;%WsN  ;TV1T.= ""\r\n	taken	32	135
+Aa\t;ZN\r\n	taken	8	170
+54E\r\n	taken	5	1358
+ 99\r\n	refused
+e8d;TWZh=Kn\t; LQDQU;g= 0|r\r\n	taken	28	3725
+00\r1\r\n	refused
+004d\r	refused
+\n\r\x80\n	refused
+ \n	refused
+5;B1\n	taken	7	5
+\r \x00	refused
+1A4;#_s! ;'; sic.\r\n	taken	19	420
+a\t; hH~!c. =n8i^YA;D.'k=aUL'`\t;L%	taken	35	10
+6;Nd9h= a b \r;XK;xT30T\r\n	refused
+000baf\n	refused
+b4eFaB4b7658C7D36\r\n	refused
+D;0Qn4|f\r\n	taken	10	13
+EB ; |ewZm\n	taken	13	235
+A80\r	refused
+a\t;$A\tti\r\n	taken	10	10
+5\rA6\r\x7f	refused
+3;UBycq5\r\n	taken	10	3
+4A2	taken	5	1186
+9F;d bh=ps\nn.Z5;`l|="caf\xc3\xa9"\r\n	taken	29	159
+a3;vMF1=N8YwH\t; H9!=6~W*IL\t\r\n	taken	29	163
+17;nt\r\n	taken	7	23
+9\r\r	refused
+5EfD;Z8 ="a \\" b"\r\n	taken	19	24317
+aCB\r\xff	refused
+20f\n	refused
+000C6DD;`#PSr\r\n	taken	15	50909
+0x003d2c;FAQ#e1\r\n	refused
+E2D5\r\n	taken	6	58069
+000f19AEffEaFAaE6f73\r\n	refused
+e9 \n	refused
+00eB\t;7u\r\n	taken	10	235
+198\r\n	taken	5	408
+6D2; 1bj= ""\n\n	taken	16	1746
+0007F9\r\n	taken	8	2041
+00C; ~#`+v\r\n	taken	12	12
+000fDc1dD5b0FA1BA22\r\n	refused
+00\n\r\n	refused
+6ecE\r\n	taken	6	28366
+2d\r\r	refused
+;WG\r\n	taken	5	0
+2a 1\t;y= "\r\n	refused
+68E4;2;ex\r\n	taken	11	26852
+f4b;wD|2Yt;ivnr4g="caf\xc3\xa9"; t8~Oa\r\n	taken	34	3915
+005\r\n	taken	5	5
+e \r\n	taken	4	14
+0\r00\r\n	refused
+00f7-\r\n	refused
+ 89; D~6uN =""\r\n	refused
+\t\r E\r\n	refused
+2dB0  ;pm=QI4+O_;X\r\n	taken	20	11696
+\r24d\r\n"	refused
+F;TmcD= ""\t;t\nMQ =""\r\n	taken	22	15
+C60\r\n	taken	5	3168
+93\r\n	taken	4	147
+0282b;KCJla="caf\xc3\xa9";v;jC = "a \\" b"\r\n	taken	37	10283
+Cde;'b+&b7	taken	12	3294
+0;0CO=""\n	taken	11	0
+fb9\n	refused
+0;WFb=""; u;3e2ynH\r\n	taken	20	0
+00E2.\r\n	refused
+47\r\n	taken	4	71
+cb\t\r\n	taken	5	203
+c8 ;#\r\n	taken	7	200
+0xf;tVaj; E6O6Dh =""\r\n	refused
+F ;P3T\r\n	taken	8	15
+A;uzs=_wuA~p;Um;JI\r\n	taken	20	10
+0A2E;5Py=n'wqf\r\n	taken	16	2606
+047\r\n	taken	5	71
+e1\n	refused
+0b  ;F`Ni = "a \\" b"\r\n	taken	22	11
+63 ;cj.="caf\xc3\xa9"\t;\rbv=|MrV\r\n	refused
+0B2d \r\n	taken	7	2861
+C;PIie*R\r\n	taken	10	12
+b6; Xf+oZ\r\n	taken	11	182
+  ;po^U;f=""\r\n	taken	14	0
+1C\n	refused
+C; q; f`gd= "a \\" b"\r\n	taken	22	12
+F \r\r	refused
+9AB;^es.bl\r\n	taken	12	2475
+bBFc5FFebbe64aab\r\n	taken	18	13545807326902373035
+9\r5dE2d9C8e6eBCd5\r\n	refused
+00e2F\r\n	taken	7	3631
+3A;CKllv= DddNC\n	taken	18	58
+e\x00:\n	refused
+;XyKyM\r\n	taken	8	0
+ff\n09hAAac2833CCcf\r\n	refused
+bx ;#'p;_ktc\r\n	refused
++fF\r\n	refused
+ED1\r\n	taken	5	3793
+BF\r\n	taken	4	191
+\rba8a;C5*g=""\n	refused
+Be\r\n	taken	4	190
+AAd\r\n	taken	5	2733
+E  ; OkH=w^%M3\r\n	taken	16	14
+2;w= ""\r\n	taken	9	2
+000E+;LxW\n.;tG\r	refused
+EF 1\r\n	refused
+EEfC9E5bdFe8EC7b\r	refused
+0B5d3\r\n	taken	7	46547
+D;hE$-Vx\r\n	taken	10	13
+0x0E8\r\n	refused
+ef\t;dP^Xkh=""; nF!_F=37\r\n	taken	25	239
+dDBe ;6RIv =a b\r\n	taken	17	56766
+2;^H \r\n	taken	7	2
+dd2\r\n	taken	5	3538
+ 0009\r\n	refused
+4A6\r\n	taken	5	1190
+000eBd ;8x; at\r\n	taken	16	3773
+7\x00b6\r\n	refused
+0eeC7Bd8f826cbdEa ;l~|XqJ=!U$\r\n	refused
+00A\x7f+\r\n	refused
+;.L=-eIe'\r\n	taken	11	0
+9;l="a \\" b"\r\n	taken	14	9
+0\x80\x80f1d\r\n	refused
+000B;q =Rkx7P;NN\r\n	taken	18	11
+d;s=+dZ; qg~~P\t; Aw\r\n	taken	21	13
+F\r:\x80	refused
+da	taken	4	218
+00d\r\n	taken	5	13
+f\n	refused
+f9; \nenl="unended\n	taken	20	249
+Df9; OfYaf\n	taken	13	3577
+eF;1=""\r\n	taken	9	239
+"3\r\n 	refused
+6B/O\n =K1\r\n	refused
+cC\r\n	taken	4	204
+c8 ;^#Y`I;vE\r\n	taken	14	200
+\x7f;\x80\r\n	refused
+c;Q#9h~R\r\n	taken	10	12
+72c-;tJL;4UpCZ^="a \\" b";J="a \\" b"\r\n	refused
+\tCdC\r\n"	refused
+aa2B5D022dEfF6ae9\r\n	refused
+9BA\r\n	taken	5	2490
+2 1\r\n	refused
+D6\r\n	taken	4	214
+A04E+;="\r\n	refused
+79D\t; 9_G0=U*\r\n	taken	15	1949
+a	taken	3	10
+3B\r\n	taken	4	59
+000f1; $TX$=""\r\n	taken	16	241
+5;^87mO=K+H*X;6f&x=""\r\n	taken	23	5
+003e0 	taken	8	992
+b90d\r\n	taken	6	47373
+2eB\t\r\n	taken	6	747
+08efe22fC12416bcE;P;%2l\r\n	refused
+4;nAl2="a \\" b";ZRBN6=WGGF;h =""\n	taken	35	4
+25F\r\n	taken	5	607
+F5E; 6HqG#="a \\" b";wWKB6J ="caf\xc3\xa9"\r\n	taken	37	3934
+7b67b680Ce0f0cb3\r\n	taken	18	8892276653595495603
+07f3;DScQuW\r\n	taken	13	2035
+dE/1; J\r\n	refused
+\n3\r\n	refused
+C1;%k = "a \\" b";`2$msR=""; nnv\n	taken	34	193
+0008dAddA3819D83fdC;c;lj2X4\r\n	refused
+4b; 3V2-F`\n	taken	13	75
+C;pk\t\r\n	taken	7	12
+cF\r\n	taken	4	207
+D;kZ =0a\r\n	taken	10	13
+08\r\n	taken	4	8
+f;xX5UU ;pKTky\r\n	taken	16	15
+3;OR5Qx="";0GVba\r\n	taken	18	3
+14;k$~ \r\n	taken	9	20
+f0bA;-=""\r	refused
+\tCc4  ;ofQ= 6&&u~~\r\n	refused
++6\r\n	refused
+0f\t;Ym9MC ;5  ;C63\r	refused
+FDE;4Us^Z8=6Ww.E\r\n	taken	18	4062
+f3651e48b3C37FcA\r\n	taken	18	17538457621466677194
+00CAec2D5befeDe12cb\r\n	refused
+0xA04aeC0Df6c3Ad68\r\n	refused
+0;1zKV;qQ40=#7Htxi; Jx\r\n	taken	24	0
+94Fb\t;Ikih\r\n	taken	12	38139
+004  ;mv;\rxeR2="caf\x00\xa9"\r	refused
+000d  ;q-UfH=""; hOO+="a \\" b" ;jq="caf\xc3\xa9"\r\n	taken	44	13
+8FA\x00; mH!_\x7f4=m0;W!$wPN\t\r\n	refused
+F65\r\n	taken	5	3941
+11D;A=A2\r\n	taken	10	285
+6;#v=/ 3;-1\r\n	taken	13	6
+00d8;|obAZn;+2;sYkl! =Q\r\n	taken	25	216
+0007\r\n	taken	6	7
+B85f; &= "unended\r\n	taken	19	47199
+0\x80d4	refused
+e6f;H\r\n	taken	7	3695
+0B\n	refused
+\t0c5\r\n	refused
+\r[	refused
+ 7\r\n	refused
+b24\r\n	taken	5	2852
+C;A3|%R;g.zK= "caf\xc3\xa9";O31\r\n	taken	27	12
+2; S$Z  ;qX1cB7='c;bxFc2\r\n	taken	26	2
+01;!.0PO ; Z\r\n	taken	14	1
+FF5\r\n	taken	5	4085
+cA;P \r\n	taken	7	202
+f5FF\r\n:	taken	6	62975
+a.\r\n	refused
+0B 1\r\n	refused
+0008.;9Gx="a \\" b/\r\n	refused
+00634F\t;@ = 8'$; ^L1+OH =""  ;!="caf\xc3\xa9"\r\n	taken	41	25423
+000C8c8g\r\n	refused
+000\n2;h*u\x00U =""	refused
+D297196c6EE1cdA3\r\n	taken	18	15174625422955629987
+2;~jyS_H= "a \\" b"; S ="caf\xc3\xa9";U3`V0X=K6\r\n	taken	42	2
+988;+nUMRs="caf\xc3\xa9";KNflfy=&amTJY;ah'kY6\r\n	taken	41	2440
+A.; TgjUP;lX5wn="caf\xc3\xa9";a0=""\r\n	refused
+ACf\r	refused
+Mxd3 ;GS#1\r\r\n	refused
+5c\r\n	taken	4	92
+000a ;\xffkWhAz\r\n"	taken	14	10
+5D;dP = "a \\" b"\r\n	taken	18	93
+094\r\n	taken	5	148
+5; Zps4Q;xl\r\n	taken	13	5
+99ccab1A3FDa5B4D\r	refused
+\r\n/	taken	2	0
+D  ; hc~Pa="caf\xc3\xa9"  ;Nch\r\n	taken	26	13
+F7;oSom=_p'\r\n	taken	13	247
+a4;WLv*"\n=0u\r\n	taken	14	164
+03A4F\t; ^1N=&m#hha; K;un+4= -&J\r\n	taken	33	14927
+f3\r\n	taken	4	243
+B3\r\n	taken	4	179
+c;El0JNp=a b\x80:	taken	16	12
+7  ; ZW  ;4VK="caf\xc3\xa9"\r\n	taken	23	7
+E;5Z!V'= +k_`4\t\r\n	taken	17	14
+D ;+7ljJZ\t\r\n	taken	12	13
+7C\t\r\n	taken	5	124
+0 A"\r\n	refused
+dE ;X7g.Yg\r\n	taken	12	222
+E2	taken	4	226
+\x000A\t\r[	refused
+3A44;"="caf\xc3\xa9"\r\n	taken	16	14916
+000eb8\r\n	taken	8	3768
+86E:;+`=BpkP!;Kg6p*="caf\xc3\xa9";a\r\n	refused
+6\n	refused
+\nECe\n\n	refused
+\x80\r	refused
+;dw`\r\n	taken	6	0
+a2b\n\n	refused
+00089\t; 9uas\r\n	taken	14	137
+\nFDf\r\n	refused
+f3E\r\n	taken	5	3902
+ 0f;J3h6\r\n	refused
+eEB1A86cDdAE68b4e;EvQc=+Bl\r\n	refused
+4b\r\n	taken	4	75
+0001\r\n	taken	6	1
++077\n	refused
+3;KV= xfZTjZ;Isdv`=""\r\n	taken	23	3
+6b7;Xyy; v=*eHu;8H72g=&\r\n	taken	25	1719
+\r\n:\r	taken	2	0
+Ad7\r\n	taken	5	2775
+3082 1;S9JX|="a \\" b"; h5Xy ="";p\r\n	refused
+c\n	refused
+6f;GUaa%=Y8H\r	refused
+0043;a4UwJE;B3; ybc="a \\" b"\r\n	taken	30	67
+D\r	refused
+5e\r\n	taken	4	94
+3e\t; f#\r\n	taken	9	62
+1d\r\n	taken	4	29
+B3D4CE67d78b29E5;Y%tH=""\r\n	taken	26	12958208973244934629
+011\r\n	taken	5	17
+0F7CC4dd3De3d4dDc\t\r\n	refused
+;G.=tb6x; E3^;B =8eDW\r\n	taken	23	0
+0; o&=BWe#\r\n	taken	12	0
+6C;$;E'="caf\xc3\xa9";D9p_d\r\n	taken	23	108
+00e; u2bc\tq	taken	13	14
+00f8;mgh="caf\xc3\xa9";Mt\r\n	taken	21	248
+00081 \r\n\n	taken	8	129
+B162D687ebF6f9fd\r\n	taken	18	12782014571698649597
+02;s;Qyk=y0d;R\r\n	taken	16	2
+sE6+\r\n	refused
+0070\r\n	taken	6	112
+00c9;_p; |Uc =""\r\n	taken	18	201
+4\n	refused
+d5\t;XL^\x80\r:	refused
+0B5\r\n	taken	5	181
+000f\r\n	taken	6	15
+805b	taken	6	32859
+0be5080AEE320A5f13\r\n	refused
+5D\r\n	taken	4	93
+32\r\n	taken	4	50
+A35;91 = !dfsn;9jOcBj=#'k_\r\n	taken	28	2613
+00;n\r\n	taken	6	0
+D \r\n	taken	4	13
+1A\r\n	taken	4	26
+d-\r\n	refused
+cb; v'q~=v1Np;yC=""\r\n	taken	21	203
+fCfc ;s7YG\r\n	taken	12	64764
+4e\r\n	taken	4	78
+\xff4\x00	refused
+b12B\r\n	taken	6	45355
+07CaCfF1F776c0B46F\t;qJM\r\n	refused
+0E\n	refused
+c8e;es="\x80af\xc3\xa9"\r	refused
+BB4\r\n	taken	5	2996
+E;&DIc|d "caf\xc3\xa9"\r\n	taken	18	14
+dB- \n	refused
+C\n	refused
+c\t; r+*7v ;#inc^2;o^=3X8#\r\n	taken	27	12
+0005; ";Cm6 ;QzFn.0\r\n	taken	21	5
+0d04e\r\n	taken	7	53326
+f229\r\n	taken	6	61993
+ 1\r\n	refused
+A2E\r\n	taken	5	2606
+52\t\n\r\n	refused
+8Cc\r\n	taken	5	2252
+0eddAE1af88bf30DBD\r\n	refused
+FCe64150BB64CA501\r\n	refused
+Da\r\n	taken	4	218
+e; R\th0\r	refused
+c8bD4a99eA713a9c\r\n	taken	18	14464799603107642012
+bebDecb8DF35DfAd\r\n	taken	18	13744401916567609261
+1651;Y=""\n	taken	12	5713
+$00\r\n	refused
+00 3c\r\n	refused
+00fbBF;bJ=Bw\r\n	taken	14	64447
+19E;i ;Esk="" \r\n	taken	16	414
+8\r	refused
+008DD`g\n\r\n	refused
+02; JVFQ|.;uAC; K\r\n	taken	19	2
+0Ec3\r\n	taken	6	3779
+000E;c\r\n	taken	8	14
+2e1;+="a \\" b"  ;0\r\n	taken	20	737
+;HK;Z ="a \\" b"\r	refused
+b;#~I5=\r\n	taken	9	11
+006;&7; TMKcg&\n	taken	17	6
+f0c;AZ0|D=U\r\n	taken	13	3852
+79E;hAl=""\r\n	taken	12	1950
+BE5; %A^=1rb\r\n	taken	14	3045
+3DD\t; 5\r\n\x7f	taken	9	989
+B;n=""\r\n	taken	8	11
+9cb7Ae1b9292f278F; C.S= $y$ ;t&!  ;|pw= $J&U\r\n	refused
+0x00048;s\r\n	refused
+48\r\n	taken	4	72
+00002d; RQ&TFk=`Y+V0Z	taken	23	45
+eA;ydT=n|v	taken	12	234
+539CA89da672E01F7;`C`1\r\n	refused
+f\n\n	refused
+fD0f\n:	refused
+\r\n\n	taken	2	0
+0D\n"	refused
+00eF09\r\n	taken	8	61193
+00D	taken	5	13
+002C2\r\n	taken	7	706
+ 00aD	refused
+F1\r\n	taken	4	241
+c3 ;KDq=YA;dU12K;Y&^\r\n	taken	22	195
+000C 79\x806; H2=x\r\n	refused
+18E8;O="caf\xc3\xa9";Ip=O.i8z\r\n	taken	25	6376
+4;i =""\t;kzPb; 4y\n	taken	20	4
+DC5b70E5DBBb712f0\r\n	refused
+0d;x-v5W\r\n	taken	10	13
+\n7\r\n	refused
+c9\r\n	taken	4	201
+\tac;-HMTh\r\n	refused
+Ec5dFc23b71Aed6b\r\n	taken	18	17032046596111134059
+4dF88\nE0Ec\nAED7a6d\r	refused
+A7e;Ko\t;MG*\r\n	taken	13	2686
+3;-`2d9`;%~2m	taken	15	3
+9  ;t*\r\r	refused
+1; rr3y6;q&b!T="caf\xc3\xa9"  ;E~mN\r\n	taken	31	1
+BBB\t\r\n	taken	6	3003
+9e;R="a \\" b"\r\n	taken	15	158
+5D; wLZ="";MhZ=xwrB+;`Li6_\r\n	taken	28	93
+7dE5 1;ClB|=`Z&\r\n	refused
+7; m\r\n	taken	6	7
+00 \r	refused
+1\r\n:	taken	3	1
+5Ed;s="caf/\xc3\xa9"\r\n	taken	16	1517
+749 \r\n	taken	6	1865
+0ceebB7NCe97\x00a4085\r\n	refused
+9;jLxY3f;MEI7\r\n	taken	15	9
+F2;`\r\r\n	refused
+27\r\n	taken	4	39
+00A2;PG#ED+=N\x00coK2\r\n	taken	20	162
+aB5;z0="";cO="ca/\xc3\xa9"\t\r\n	taken	23	2741
+86f4\r\n	taken	6	34548
+008;PfD\n	taken	10	8
+0cb574\xffB03eA304D\r\n	refused
+fcEAD924619f9db4;o=zB;4'="a \\" b";&D\r\n	taken	38	18224617592388033972
+6;,\r\n	taken	5	6
+7;C; qwKU;j= az!M\r\n	taken	19	7
+d 1\r\n	refused
+E6aA;`+Sw8T;WgAf$\r\n	taken	19	59050
+F5bAc3AdAe5d7\r0 ; !y5CmI= 5!p;Rw.c\r\n	refused
+6\r\t	refused
+1"\r	refused
+202Baa454DeCa05dC\r\n	refused
+266BD5A7F4DfeC6F;^9="caf\xc3\xa9"\r\n	taken	29	2768541313293872239
+7E\r\n	taken	4	126
+9f\r\n	taken	4	159
+02Fc\r\n	taken	6	764
+ebd5\r\n	taken	6	60373
+00dF;wfZ="caf\xc3\xa9"\t\r\n	taken	19	223
+0xA;8gv|\r=hjCyle\r\n	refused
+1; Vf\r\n	taken	7	1
+C7;+~="caf\xc3\xa9"\r	refused
+1eC;B9.|=Rv ; pmw;swJe=y\r\n	taken	26	492
+2A\r\n	taken	4	42
+00d9c\r\n	taken	7	3484
+DB\r	refused
+e;hH\tA; +L=""\r\n	taken	15	14
+Dc; 5Yii="a\x80\\" b"; PVcL6\r\n	taken	26	220
+000FEa\n	refused
+35e\r	refused
++009\r\n	refused
+7  ;14xwG\r\n	taken	11	7
++Ed ;FrIZ=^\r\n	refused
+05Fg  ;h="caf\xc3\xa9";qsy="caf\xc3\xa9"; .6Np4=""\r\n	refused
+dA;3|LLIT ="a \\" b"\r\n	taken	21	218
+c; |S\r\n	taken	7	12
+000A\r\n	taken	6	10
+006;NvH\r\n	taken	9	6
+0004\r\n	taken	6	4
+0A\r\n	taken	4	10
+0/DB\r\n	refused
+1;E&xw;j="caf\xc3\xa9"\r\n	taken	18	1
+Af6fD6431b7fAb7Aa;f!w=AEaOrp\r\n	refused
+cc8A\t;vxb\r\n	taken	11	52362
+7e7\r\n	taken	5	2023
+9;!0hLZ =\r\n	taken	11	9
+0005 ;_M3IA;#E|i;0K="a \\" b"\r\n	taken	30	5
+dd3E361bDBcbCb88	taken	18	15942239224217717640
+C	taken	3	12
+01d; u =":af\xc3\n\xa9"\r\n	taken	18	29
+8f\t;&nr18G\r\n	taken	12	143
+b ;q="a \x80\\" b" ;-ZN*1U=6\r\n	taken	26	11
+AFD ;\x7fXO`J= ":"\r\n	taken	17	2813
+53; wi\r\n	taken	8	83
+00;Io6CC=b\r\n	taken	12	0
+F\t\r\n	taken	4	15
+4dC	taken	5	1244
+\x80E\r\n	refused
+\r17bB3A3EBC253b2B\r\n	refused
+E;fw*Q;*i\r\n	taken	11	14
+f91;2="ca\x7f\xc3\xa9"; z=v~|\nB\r\n	taken	24	3985
+F;B1; \x7fvlXs\x7f0Z_Z$7\n	taken	21	15
+d\t;4\r\n	taken	6	13
+7;Kf~&$S=a b ;y&'%3  ;1yn\r\n	taken	27	7
+\x00\t\r\n	refused
+\xff/\r	refused
+7F9bBE2FDb7cB2971\r\n	refused
+5  ;q+IAi\r\n	taken	11	5
+f8+;5HaaV =6H1#Z2\r\n	refused
+5A3	taken	5	1443
+89;r\t; X\t;p="caf\xc3\xa9"	taken	21	137
+3;@= nY$l\r\n	taken	11	3
+\t5\tcA\r\n	refused
+e;1\r\n	taken	5	14
+B62;3N\t\r\n	taken	9	2914
+CBA44449D70Dcd\x7fA\r\n	refused
+9D\r\n	taken	4	157
+9Fe\r	refused
+0002;2A`Qgp="caf\xc3\xa9";R%_V=5uk_G\r\n	taken	32	2
+8\n	refused
+000A\r	refused
+:0	refused
+8 62A0bD7FFca2E\r\n	refused
+79af\r\n	taken	6	31151
+fa71;x;wi|N\r\n	taken	13	64113
+6\t;B||44\r\n	taken	10	6
+6310119dd32EACF5b;FrbHGG= 27a;Y6!_#="a \\" b"\r\n	refused
+8f\x00b;u\n\n	refused
+00EC\r\n	taken	6	236
+00 ; .V\r\n	taken	9	0
+\r\x7f	refused
+5F\r\x7f\n	refused
+EF4;iB=""; c&=b\nG*Gi \r\n	taken	23	3828
+ ; 1\x7fiN\r\n	taken	9	0
+e1;05t%|=&Zhz~;t8= hl;'\t\r\n	taken	26	225
+07;Ci0SS\r\n	taken	10	7
+0007\t\r\n	taken	7	7
+2\re8i\n	refused
+D;TA=ysxx2V;X+z\r	refused
+c\n\n	refused
+8b3;$%CfNs=nh ;FAwcm	taken	22	2227
+4;fPkOFI= 3iySr\r\n	taken	17	4
+9Ec;JQe3t2=AGST^g;N= "a \\" b"\t\r\n	taken	32	2540
+1:\r	refused
+3  ;UAJYs= _Fn1; qiYd=!V;._O2'g =R'__1\r\n	taken	40	3
+000F2\r\n	taken	7	242
+e18	taken	5	3608
+cCEFEbc1bd3C5e6B2\r\n	refused
+0Ca4858bcA8bc31FA\r\n	refused
+005Eb7\r\n	taken	8	24247
+0DF4E2CDc4f6ed25C;^Q="caf\xc3\xa9";6HBPf= I5%2.\r\n	refused
+bb\t;McRm;fz-s;B\r\n	taken	17	187
+aC\x7f\r\n\r	refused
+;O \xba %d\r\x85\n	refused
+51;3p~ \xff=""\r	refused
+0DF\r\n	taken	5	223
+0d\r\n	taken	4	13
+00\xff\n	refused
+009:\r\n	refused
+e;VdONz+ =vj\r\n	taken	14	14
+031c667CAD892dfF\r\n	taken	18	224166767135108607
+0008\r\n	taken	6	8
+f5bbB6aFc3091c68;,\r\n	taken	20	17706947225944923240
+000FD61;PH=WlIaa3\r\n	taken	19	64865
+76eC\r\n	taken	6	30444
+8;1_0 = "caf\xc3\xa9";rFoO="caf\xc3\xa9"; ing\r\n	taken	35	8
+Cf;miE5Ka="";S = h;gA&' = kz27y\r\n	taken	33	207
+eCb;Qr\n;`n|bl+\r\n	taken	16	3787
+2; V*C=Qmg4;5%  ;WQ&=""\r\n	taken	25	2
+00091\r\n	taken	7	145
+4;qFGW=60Z#e\r\n	taken	14	4
+769; 3aW\r\n	taken	10	1897
+F;X3mQ|\t;gE;S+K$B\r\n	taken	19	15
+DDc42\x7fAec59cABC8E;4x ="a \\"  b"\r\n	refused
+e\t;uq#\n="a\x01"\r\n	taken	14	14
+0/\n	refused
+ \t/\n	refused
+a91;gt\r\n	taken	8	2705
+0EE6;--7;BdA$="a \\" b"\r\n	taken	24	3814
+00ECA986183c3a213dC\r\n	refused
+ cE\r\n	refused
+\tdd\r\n	refused
+cafD;\x01= ""\r	refused
+cA6g;_\r\n	refused
+4;|bmhKF\r\n	taken	10	4
+Aa2\r\n	taken	5	2722
+a1\r\n	taken	4	161
+8\t7  ;v`Z|0;ghUF=|2+psT;u6d2xc="a \\" b"\n	refused
+4;Ah\r\n	taken	6	4
+09A\r\n	taken	5	154
+4  ;HyIC=f4\r\n	taken	13	4
+04;Ac=E+iGJ%\r\n	taken	14	4
+000B3\r\n	taken	7	179
+e;G$B="a \\\n b"\x7f	taken	17	14
+9lC\n\r\n	refused
+BAF;*""\n	taken	10	2991
+7;_PjH="a \\" b"\n	taken	18	7
+6D0DCE4D:b\ne7C6B\r\n	refused
+000BFC\n	refused
+B0E; ZoxE\t;'n= "caf\xc3\xa9"\r\n	taken	24	2830
+c1A\r\n	taken	5	3098
+DE\r\n	taken	4	222
++00B;JZOVCY= M#*BXX\r\n	refused
+\x7fD85:\r\n	refused
+2A; l\r\n	taken	7	42
+;#0\r\n	taken	5	0
+4-\r	refused
+6/b\r\n	refused
+D2\r\n	taken	4	210
+000C71;C  \nS1'.y;YcP\r\n	taken	22	3185
+F3B;Ezy=QfL*'|\r\n	taken	16	3899
+9;k\r\n	taken	5	9
+a0\t;%d|iC ="/; 0 =#b;_Z%Z="c\raf\xc3\xa9"\r\n	refused
+d4 4\r\n	refused
+00df\r\n	taken	6	223
+5;f\x88k dzb=D\r\n	taken	13	5
+AF;Xv|\r\n	taken	8	175
+f0C8fe7\r4a67220d10;2y6Fx="";vK1UCG=db\r\n	refused
+:\r\x80\n	refused
+F14\r\n	taken	5	3860
+a  ; \x01=\r"\r\n	refused
+5; nOW4\r\n	taken	9	5
+FB\r\n	taken	4	251
+aFD\t;b;ZB= 2cKI	taken	17	2813
+Fb1\r\n	taken	5	4017
+\tBCeE;N=""\r\n	refused
+f7b;,='Kf; 07rGRd="caf\xc3\xa9"\r\n	taken	27	3963
+06fA1A92d1cb2D47A;eG|\r\n	refused
+abe80073C03eF071a\r\n	refused
+B\xad; "Vk=vwTP3e\r\n	refused
+001;97h7\r\n	taken	10	1
+b";hs=+3\r\n	refused
+00A\r\n	taken	5	10
+0002E\r\n	taken	7	46
+E\r,	refused
+8E697feBbFbDB72DA\r\n	refused
+092badeBadb9D9DbC;#+|Hj=\rc.~u';SK=EsVNsR ;pY_%\r\n	refused
+\r\n 	taken	2	0
+00b9C/\n	refused
+7;!^=:Fxg\r\n	taken	11	7
+7; x&j_ip;B!+5;LZex ="a \\" b"\r\n	taken	31	7
+97; A5= CR14+;3kk="";ffc =""\r	refused
+0xC\r\n	refused
+0000E45\r\n	taken	9	3653
+DD3;.mh1G3 ;4c=+; DzK|5= "a \\" b"\r\n	taken	35	3539
+1F1b\r\n	taken	6	7963
+E;HR2H6e ;0;O=""\r\n	taken	18	14
+000 f\r\n	refused
+f5\r\n	taken	4	245
+1c  ;~gKHC=+mP\xffwL9	taken	20	28
+b5e\r\n	taken	5	2910
+d2u\r 	refused
+6; w; 'T`\r\n	taken	11	6
+17	taken	4	23
+72\r\n	taken	4	114
+bc\r\n	taken	4	188
+3;rQuR=W'Nk~\r\n	taken	14	3
+1\r	refused
+d  ;D.=""\r\n	taken	11	13
+000E5F;DH93$;qls9r=""; 9!\r\n	taken	27	3679
+\rJ	refused
+a2\r\n	taken	4	162
+cA\t;E%*l*U\r\n	taken	12	202
+8C8\r\n	taken	5	2248
+36\r\n	taken	4	54
+03AF\r\n	taken	6	943
+00Ce\r "	refused
+a;^"\r\n	taken	6	10
+"\rn	refused
+2; !kmk^F;`$\r\n	taken	14	2
+0039e33f0fe5fEdED5\r\n	refused
+84bC; L*F3Hc\t\r\n	taken	15	33980
+a59\r\n	taken	5	2649
+a\re;t=zAIP;S="a \\" b";NjIUPu	refused
+6c2be8fECfbc1e36\n	refused
+7\xffC\n	refused
+AA\r\n	taken	4	170
+1\t\r\n	taken	4	1
+00E7;Pj;-Zx	taken	13	231
+d107cb49aC5a2aFbd;vERU.="a \\" b"\r\n	refused
+00dA\t\r\n	taken	7	218
+F\t;.E; wiN\n	taken	13	15
+;3^ws1\r\n	taken	8	0
+006  ; Ga%m\r\n	taken	13	6
+001a	taken	6	26
+9DE5;N#$^ =G#`;_Ii~6 ="caf\xc3\xa9"\r\n	taken	31	40421
+0F53dCfE7a23b4Ac89\r\n	refused
+b7\r\n	taken	4	183
+00B;_\r\n	taken	7	11
+a;%VjJ\r\n	taken	8	10
+B;W$Ir#\t;~bgm3="caf\xc3\xa9"\n	taken	25	11
+CF71bF8FD5FFF0aF\r\n	taken	18	14947939262710935727
+Cbb\n	refused
+\nDa;_Ht	refused
+00\t4169b1abB57E893\r\n	refused
+\t69\r\x7f	refused
+cd8-;&QZ{qa\r\n	refused
+494;-\r\n	taken	7	1172
+0/A\r\n	refused
+b;pop64Q\r\n	taken	10	11
+a; ,\r\n	taken	6	10
+1; \x01=""\r\n	taken	9	1
+1\n	refused
+000B; f2`3	taken	12	11
+B;X="a \\" b"\r\n	taken	14	11
+48\n	refused
+ 40;9eKHB\r\n	refused
+002;bxgP =\r3 H;!=yF\r\n	refused
+A8bF13a5E7F7EfFBF\r\n	refused
+0qb]\r\n	refused
+45l-;L8T6yk= "caf\xc3\xa9"\r	refused
+7A20DefBeBeB89517 ;~rrGL7\r\n	refused
++d;K=S%4\r\n	refused
++9;dI5k;YC='G\r\n	refused
+:0001\x7f5b\r\n	refused
+0fc3D\n\n	refused
+e0\r	refused
+000BD\r\n	taken	7	189
+892fd3349EFd10A9; cFbC=4N';~7`N+Z\r\n	taken	35	9885351930060673193
+e\r	refused
+q7\r	refused
+\t5\x85\r\n	refused
+\td\r\n	refused
+0x0e\r\n	refused
+6;5= "caf\xc3\xa9"\r\n	taken	14	6
+3E83Da0BEDa25895-;L;Rhi\t\r\n	refused
+00E;l$VuN="a \\" b";wvWN= "";\n0|eSBn=oU\r\n	taken	40	14
+A;4CKDvB	taken	10	10
+5;/-= 4-X\r\n	taken	11	5
+000;2D~$;RQ\r\n	taken	13	0
+cf7\r\n	taken	5	3319
+d;FvGJ=_l\r\n	taken	11	13
+e5;1v	taken	7	229
+5b; x+b6E="";nTC ="";9ZYSqu\r\n	taken	29	91
+8638;' = "a \\" b" \r\n	taken	20	34360
+000805;x =~HB9j\r\n	taken	17	2053
+3ab\r\n	taken	5	939
+D135	taken	6	53557
+B;w\r\n	taken	5	11
+f2b2;~sMtNC= "a \\" b"\r\n	taken	23	62130
+54\r\n	taken	4	84
+9;nL0I\t\r\n	taken	9	9
+A0; j =gZ.fK;%'I33g=y392O\r\n	taken	27	160
+bbD4cx ;R\x00Lts\r\n	refused
+0AF; OASM=-jBcx\r\n	taken	17	175
+6; Q\r\n	taken	6	6
+\t2e0;5drKxs\r\n	refused
+Ecd;ax =IGi;-v="a \\" b";u	taken	27	3789
+b0;ms2`t`;XECw\r\n	taken	16	176
+1602\r\n	taken	6	5634
+00Cx;JHQ|RM\r\n	refused
+001\r\n	taken	5	1
+00;JITRz=hc$\r\n	taken	14	0
+9;gU\r\t;vZ ="a \\" b";keCn \r\n	refused
+E6c8524E34f1FaCC \x7f;E&bBeN\r\n	refused
+83fbdfD6eEA6d42A9;FZ$2=$Vc\r\n	refused
+; G&Pib\r\n	taken	9	0
+000bF\r\n	taken	7	191
+C  ;&ov'\r	refused
+5CE5;ERJ=b\r\n	taken	12	23781
+8;wf~=Z'2\r	refused
+aC3a2A8e87fdaef7;a19&K;VWVG\r\n	taken	29	12410278514828095223
+;U#a\r\n	taken	6	0
+7;QILQ\x80r;z\r\n	taken	12	7
+81E\t; #="a \\" b"\r\n	taken	18	2078
+000d7;fZT =dQW^\r\n	taken	17	215
+8;wfJ5=py!Pnd; zO+;^1G\r\n	taken	24	8
+fdBfC5A4D08B7ceb;.\r\n	taken	20	18284550323811613931
+a;GJKv=U|&.4\r\n	taken	14	10
+04d\t\r\n	taken	6	77
+2;zpYE\r\n	taken	8	2
+00d7A\r\n	taken	7	3450
+6  ;i5h\r\n	taken	9	6
+065B5\n	refused
+0008;Lz="caf\xc3\xa9"\r\n	taken	17	8
+00017\r	refused
+00aa58b7aDfabe21b2A\r\n	refused
+ C*	refused
+2104\r\n	taken	6	8452
+081Ea39D6cc9cafC;L=H\r\n	taken	22	585084898135100156
+\t2C56\t;yD6%f\t;TzK~\r\n	refused
+5FE\r\n	taken	5	1534
+0039e; mC*#;f="caf\xc3\xa9" ;F\r\n	taken	26	926
+68c\r	refused
+077\r\n	taken	5	119
+Eb\r\n	taken	4	235
+56\r:	refused
+c; $#=""; m="" ;n%4J._="a \\\n" b"	taken	34	12
+00b\r\n	taken	5	11
+003\r\n	taken	5	3
+13;V=-+P\r\n	taken	10	19
+26700BB6f1F1DeBf;p\r\n	taken	20	2769726651203968703
+b4\r\n	taken	4	180
+ba\r\n	taken	4	186
+005d1B; ue%LhC= hHi; Nx!045;-$jC\r\n	taken	34	23835
+3d;"=""\r\n	taken	9	61
+\t6E; gjO%1U=o; Kd;QJD1b= e#H\r\n	refused
+03;j ="a \\" b"  ; \rI`sZW\r\n	refused
+0\rC8fe\r\n	refused
+005B\r\n	taken	6	91
+5ab792ab1Bf0Fd49;iHns.=60'_ek\r\n	taken	31	6536854647757405513
+C7+\r\n	refused
+\t6B13\r\n	refused
+b;k="a \\" b"\r\n	taken	14	11
+007; _Q5'H =""	taken	16	7
+\tf\r\n	refused
+8D4\r\n	taken	5	2260
+00A;_uAR=""\r\n	taken	13	10
+Cc12\r\n	taken	6	52242
+\x00C\n\r	refused
+AF2\r\n	taken	5	2802
+000f; x="a \\" b"\t; QAhj="caf\xc3\xa9";1c\r\n	taken	36	15
+00F+; u~jsz4=""\r\n	refused
+0DC96Ba618\x80d76F52.\r\n	refused
+066 ; k80D=""\r\n	taken	15	102
+AA;&af`e;vha%rm\r\n	taken	17	170
+4;O+:s'=""\r\n	taken	12	4
+eEbe-\r\n	refused
+000d\r\n	taken	6	13
+; IRG\r\n	taken	7	0
+00485\r\n	taken	7	1157
+dd1\r\n	taken	5	3537
+F73bBaFe32f800ABb\r\n	refused
+\r\r\n"	refused
+cA13 ;qw6-\r\n	taken	12	51731
+000991\r\n	taken	8	2449
+\n7\x00\r\n	refused
+D\r3; 7V\r	refused
+61\t\r\n	taken	5	97
+8;f\r\n	taken	5	8
+045c\n ;4 \r\t	refused
+e:	refused
+8Ae;3\r\n	taken	7	2222
+ ;\x7f50j/\r\n	taken	9	0
+Fed\r\n	taken	5	4077
+18048b30fC9358a50\r\n	refused
+bA	taken	4	186
+ADe\r\n	taken	5	2782
+D8\r\n	taken	4	216
++d ; J`W="caf\xc3\xa9"\r\n	refused
+0b\r\n	taken	4	11
+28dkEEeBcd930:8fda\r\n	refused
+21\r\n	taken	4	33
+Eb2\r\n	taken	5	3762
+17\r\n	taken	4	23
+0400Cb; oS`=Sv;UQy	taken	20	262347
+ 2A7;sTAD%i="caf\xc3\xa9";OL~6Oq=x6QI%\r\n	refused
+00F;DZ'`;A-#n\r\n	taken	15	15
+A ;z1!6PI\t; ni09z6;G\r\n	taken	22	10
+b;X =`O ;w; GoDI4!="a \\" b"\r\n	taken	29	11
+Aa7f;mRgx\r\n	taken	11	43647
+Fa1B7fe0E1BCf723\r\n	taken	18	18022138937689831203
+F\r\n\x80	taken	3	15
++f\r\n	refused
+8; DvqC\t\r\n	taken	10	8
+00bE02DADC6fb85FBCE; iG~tF!; 9a=""  ;UNQB =""\r\n	refused
+00\n\xffB8E\r\n	refused
+e\x00\n	refused
+f0\r\n	taken	4	240
+Cc5;_*\r\n	taken	8	3269
+ca;B6Oh';`lx;h't$8 =""\n	taken	25	202
+d;0XTM="caf\xc3\xa9";`\r\n	taken	18	13
+00fd; bpSNEl=k; b=S\r\n	taken	21	253
+6\r\n\n	taken	3	6
+ce; GJl+="caf\xc3\xa9"\r\n	taken	18	206
+B;c:F"\r\n	taken	8	11
+0045\r\n	taken	6	69
+70\r\n	taken	4	112
+1F0x\r\n	refused
+0082	taken	6	130
+0b;0KS;w0dA$V; -^Km\r	refused
+4:	refused
+9a0416Ffab6E9Ee6;%tY;0ehtbu =-uzV+;#=s#uv\t\r\n	taken	44	11098020669096369894
+:Fb7;w0+W6q;5&& =XweP\r\n	refused
+; E\n*w\r\n	taken	8	0
+c\r\x00	refused
+e4F7\rB28fC8690F3d\r\n	refused
+E5;CV92H=O^;Xc=IaZfx`\r\n	taken	23	229
+e;wVo= |iZ9	taken	13	14
+1D06;iNdCs\r\n	taken	12	7430
+7/\n	refused
+D;^$PV=|\r	refused
+\x80E\x7f\r\n	refused
+8c\r\n	taken	4	140
+Ab3B;frzI="";xhzr;VUmBsV\r\n	taken	26	43835
+88\r\n	taken	4	136
+4;Afh`&\r\n	taken	9	4
+00Db\r\n	taken	6	219
+7Fb5x\r\n	refused
+d2x\r\n	refused
+3A;*LlB;XOC\t;X*O9gz\r\n	taken	21	58
+1CB00c454dcEc90de;JUBK\r\n	refused
+3b\t; FcZf=p+	taken	14	59
+1f1\r\n	taken	5	497
+a; nk~.Up;yKa\r\n	taken	15	10
+c335\n\r	refused
+a3f;Ttw2\r\n	taken	10	2623
+213E64D8F8F0e161B\r\n	refused
+02Ff6a0FE2DC5ceEb\r\n	refused
+E6Dex\r\n	refused
+A: \r\n	refused
+; M'Z# C\r\n	taken	10	0
+C;InO3T=`6\r\n	taken	12	12
+0Cd;+sC5#=jl\t;cxa = q;A=O\r\n	taken	27	205
+F8; Hcn\r\n	taken	9	248
+2fe\t;W0jP~a;m = %#;ZXu=.W\r\n	taken	27	766
+62;NEt ="";!="caf\xc3\xa9"\r\n	taken	22	98
+f90\r\n	taken	5	3984
+Dbc;TO="caf\xc3\xa9";DAkDM ="caf\xc3\xa9";l4~_	taken	36	3516
+f\t;LEhZ=""\r\n	taken	12	15
+10\r\n	taken	4	16
+Bf\r\n	taken	4	191
+00A"C5; kiqY\x803\r\n	refused
+07\t;&+ =Zkms\r\n	taken	14	7
+5\t;Z="caf\xc3\xa9"\r\n	taken	14	5
+d;.|Ld="\r\n	taken	10	13
+B;,\r\n\nY	taken	5	11
+21; Kb="a \\" b"\r\n	taken	17	33
+64B\r\n	taken	5	1611
+/D0\r\n	refused
+B1A\r\n	taken	5	2842
+28;bs4vm; hJrsVK;+v8=Mry|i\r\n	taken	28	40
+f8; F'Hbtq =P';`%v="caf\xc3\xa9"	taken	28	248
+ 000C45\r\n	refused
+4;b=3nXw&;k`;21C= Nr\r\n	taken	22	4
+0033E8\n	refused
+1+; ^;2c\r\n	refused
+0b;,\r\n	taken	6	11
+F6\r\n	taken	4	246
+\t3Eb631F85aE7062e\r\n	refused
+d;`d=LcC	taken	10	13
+eE;LS=f; TP=o;4N\r\n	taken	18	238
+\x80fD;F'sP63="caf\xc3:"\r\n	refused
+4d	taken	4	77
+Bf;IL\x7fk!\r\n	taken	10	191
+8D1C;zWU- = fYWGYY\r\n	taken	20	36124
+b8;D\r\n	taken	6	184
+0\r:	refused
+3B7\r\n	taken	5	951
+A\t;wxNQI#=e\r\n	taken	13	10
+6;wO%=RR\r\n	taken	10	6
+cb; u=U&r`A\r\n	taken	13	203
+7e\r\n	taken	4	126
+5B\r\n	taken	4	91
+00Df\r\n	taken	6	223
+fe\r\n	taken	4	254
+005 ;opo`-R="a \\" b"\r\n	taken	22	5
+3%\t;L\r\n	refused
+2;m*= '-di\n	taken	13	2
+e;9FWtw`="";x7="a \\" b"\r\n	taken	25	14
+003;BG0X\r	refused
+db57bc9C488EdE86;Qjct+L =""\r\n	taken	29	15805308796698287750
+1g\r\n	refused
+f2C/\r\n	refused
+ACE3; j$pm\r\n	taken	12	44259
+a239 \r\nA	taken	7	41529
+26a;uxA.dB\r\n	taken	12	618
+e\rE12f38adB"dEE95 ;kh\r\n	refused
+3z0\r\r\n	refused
+AB;C%Tl;syiqGP="a \\" b";ME="a \\" b"\r\n	taken	37	171
+771A1A2DBC9d/e0E5\r\n	refused
+E9\r\n	taken	4	233
+ c5;cDl^=duX\r\n	refused
+a7b;19=o^Hp\r\n	taken	13	2683
+/000E29;BjU= "caf\xc3\xa9"\r\n	refused
+7;jV;4OkH =-&f\r\n	taken	16	7
+0002c;y#&W3!\r\n	taken	14	44
+a;@\r\n	taken	5	10
+002;w4cH; #ZmND= "";&^\r\n	taken	24	2
+a7B\r\n	taken	5	2683
+0C; xw \r\n	taken	9	12
+4f0\r\n	taken	5	1264
+4E\r\n	taken	4	78
+ae;rRJZ; YByd; aa\r\n	taken	19	174
+e3B  ;#~Wx="caf\xc3\xa9"\t; mVUG="a \\" b"\r\n	taken	36	3643
+0;\nf7S = BjE ;xq\x80P|N=xL%GlM; 0AN\r\n	taken	34	0
+F1F \r\n	taken	6	3871
+\t1e\r\n	refused
+f79183c7Cca53b29\r\n	taken	18	17839184493146356521
+d;%`=""\r\n	taken	9	13
+00Fd00\r\n	taken	8	64768
+9d  ;_1wcdN= n9\r\n	taken	17	157
+\t5\r\n	refused
+F9\r\n	taken	4	249
+adbC AB6BCeFF3"B5E;NFtbj`\n	refused
+ dd1eCbAcc5b3DCa9\r\n	refused
+eb\r\n	taken	4	235
+5C8 ;hN~wB=Behj\t\r\n	taken	18	1480
+5c22Fcf2D3eccd9B;GTnO;'8RJN#;wYW_.\r\n	taken	36	6639146920565329307
+87;Zg; Y\n	taken	11	135
+\n 6B\r\n	refused
+\t0079; j5j\r\n	refused
+A2;.'19Ld=vk986;s	taken	19	162
+000BaF	taken	8	2991
+6AA60AdD65844fbbf ; OoeiEx=""\r\n	refused
+B;! ="caf\xc3\xa9"  ;J\nq+="a \\" b";tCnc\r\n	taken	35	11
+000DE;`BMf=P\r\n	taken	14	222
+00a\r\n	taken	5	10
+9DB\r\n	taken	5	2523
+:0\x7f04	refused
+d9c8\r\n	taken	6	55752
+A-\r\n	refused
+b3\t;TfC3* =y#05u\r	refused
+D;y="caf\xc3\xa9";yI;qCss\r\n	taken	21	13
+"F; pYXn+ 9=""\r\n	refused
+BC0D0f1eAcfDA0Ffc;DPB1\r\n	refused
+86;n6Ty\r\n	taken	9	134
+00e4fC6fA933E66900\r\n	refused
+00eCEAEf66E6EE8FFd6\r\n	refused
+F;rj$I6w\r\n	taken	10	15
+0\t	taken	4	0
+Fa0	taken	5	4000
+EDf1\r\n	taken	6	60913
+0FED\t\r\n	taken	7	4077
+ 0VD8c:E\r\n	refused
+AFn\n	refused
+C\r\r	refused
+4bc;_OW;|X*0u\t;`*!1_*\n	taken	24	1212
+ECa\r\n	taken	5	3786
+:fF\r\n	refused
+24x\r\n	refused
+45;u;9yfb|C =ygJg&u;#xh-4\r\n	taken	27	69
+e+\r\n	refused
+C3A;-_;jqK#N="a \\" b";+n0 ="a \\" b"\r\n	taken	37	3130
+022c\r	refused
+aaFc Va$=ghdMXb; Vz-n=Xw3;mB=YV9\r\n	refused
+1D\r\n	taken	4	29
+ 00\n5C\r\n\r	refused
+ 0d;2Hc'N=orke5u\r\n	refused
+25B\r\n	taken	5	603
+6 U5QR="a \\" b"\r\n	refused
+ 45\r\n	refused
+dB1;K\r\n	taken	7	3505
+C6g\r\n	refused
+21;Fl20D=I;V6M`z"caf\xc3\xa9"\r\n	taken	25	33
+:c\r\n\xde	refused
+e02\r	refused
+6778; Gv=""; ZB.="";38u=_O\n	taken	29	26488
+C;,\r\n	taken	5	12
+C77E\r\n	taken	6	51070
+E;R0A="";Q_RrI=^YU% ;4G\n3\r\n	taken	27	14
+000Fa;X*M\ndf\r\n	taken	14	250
+EfC  ;_Mu.Rv="caf\xc3\xa9"\t; P*CIQ=BA\r\n	taken	33	3836
+0004;#Cqx ="a \\" b"\r\n	taken	21	4
+FC\r\n	taken	4	252
+9e- ; J=$6G6\r\n	refused
+5.\t;knVvBP\r\n	refused
++D;tsg\r\r\n	refused
+52\r\n	taken	4	82
+c54D\r\n	taken	6	50509
+7;9yv|4=GBP*I;BI^Nb="a \\" b"\t;|\r\n	taken	33	7
+/7\n	refused
+000B  ;s*\r\n	taken	11	11
+b5FB;x95O\r\n	taken	11	46587
+9AA;s8\r\n	taken	8	2474
+20F\r\n	taken	5	527
+1d;v2\r\n	taken	7	29
+eb8\r\n	taken	5	3768
+4D;a1`2X\r\n	taken	10	77
+fb  \r"\n	refused
+C;Cz; ~auq="";4lor \r\n	taken	21	12
+6a8F032101f2D4926\r\n	refused
+A\xff\r\n	refused
+bbe\r\n	taken	5	3006
+L8c\r\n	refused
+00069\r\n	taken	7	105
+05;E#e\t\r\n	taken	9	5
+1c8\n	refused
+eEF  ; jRjAK=DJO\r\n	taken	18	3823
+:aFFb-\r\n	refused
+b;J`1: = \nT3\r\n	taken	14	11
+CF;StTU="a \\" b"\r\n	taken	18	207
+f;w9it\r\n	taken	8	15
+2b04\r\n	taken	6	11012
+D\t;AU="caf\xc3\xa9";A\r\n	taken	17	13
+000a;t=":\r\n	taken	11	10
+04CA\r\x7f	refused
+ac\t;@=1TW\r\n	taken	11	172
+aFA;M3q\r\n	taken	9	2810
+D;XgyfA;%;_G=w4^WE3\r\n	taken	21	13
+b\r\r\n	refused
+fb0c;z08*=jd-f\r\n	taken	16	64268
+f;FIao=n.rG1 \r\n	taken	15	15
++6  ; #T=I+; ~F ;9XSHY=s\r\n	refused
+e4D;fP^v=P6uu9H;Nd$1H2  ; n0$1XR=PLpbmE\r\n	taken	41	3661
+9\n\r\n	refused
+0008Ee ;`Wf=""\r	refused
+4F;M6\r\n	taken	7	79
+000e0b 1;yn=""  ; CG; WvDeYX\r\n	refused
+eE;~U4="";^1CC.=hP&wo;jQuWe="a \\" b"\r\n	taken	38	238
+\nc930D624b6B6afa3;|m0SvG ;H`N\r	refused
+7dB1ca78e12acdbc1\r\n	refused
+A;4S\r\n	taken	6	10
+b0f44f8cCd081AbA-;8m~~r =+mwIE; _B=We\r\n	refused
+aD8b\r\n	taken	6	44427
+8\t	taken	4	8
+\t024a2 \n	refused
+a4\r\r\n	refused
+00073\r\n	taken	7	115
+9Be;dd`99M\r\n	taken	12	2494
+b24	taken	5	2852
+Af\r\n	taken	4	175
+A\xffab7) %7X9gl	refused
+Dd\r\n	taken	4	221
+00C  ;l= "a \\" b";Ll=J'Q; pOp \r\n	taken	32	12
+4F0cA9eD3dFcDcbB1 ;-h+YMY\r\n	refused
+E06E5BD8fB3b\x7fb1f4b\n	refused
+\x7ff5;s' \r\n	refused
+57;!4S^Ix=GyC\r\n	taken	15	87
+8ffbEEa69Eca6FAc6;Fl^\r\n	refused
+e9Adbd86482E23229\r\n	refused
+1; +*\r\n	taken	7	1
+D22;qf3z%t ; +;&rk\n	taken	21	3362
+00C\r\n	taken	5	12
+7\n	refused
+DcF; +cxSC';Q="caf\xc3\xa9"\r	refused
+007;z\r\n	taken	7	7
+006D;7_i=eRJEa\r\n	taken	16	109
+f;K2m0\r\n	taken	8	15
+07;K\r\n	taken	6	7
+448\r\n	taken	5	1096
+4;rK.C=Xt\r\n	taken	11	4
+ca\r\n	taken	4	202
+446;Ym\r\n	taken	8	1094
+ 5DA\r\n	refused
+0;Q5\r\n	taken	6	0
+0 ;~mSr= qy``\r\n	taken	15	0
+0cA7\r\n	taken	6	3239
+6;Y_; 58p^2="caf\xc3\xa9";_!n`2\t\r"\n	refused
+a\n	refused
+cC;YG79=\noIw1\r\n	taken	15	204
+000DD;aF6Z\t;Q_7gq^=`.xAdh\r	refused
+ECB\r\n	taken	5	3787
+03\r\n	taken	4	3
+7C;YMZK\r\n	taken	9	124
+:04;9H!c-; Vbx_\rA=ar7\r\n	refused
+D7c; ~.i&n =2CHl;_;c% \r\n	taken	24	3452
+\xff\rE	refused
+0FD9fD0bC \tb3aceB\r\n	refused
+00 \x80	refused
+CAadE4346a63EA0\r\n	taken	17	912786255025421984
+000DdBc0e2aBF6d/54bd6;VQ:\r\n	refused
+8;a^~o;%9_; aruo=V`\r\n	taken	21	8
+aFBAdB5c905cAd7f9; UO6V;2os'; 1j*!="caf\xc3\xa9"\r\n	refused
+000A7C\r\n	taken	8	2684
+b\x00\n	refused
+5f  ;.16; $5C1;Thkr!\r\n	taken	22	95
+"\r\r\n	refused
+A78\r\n	taken	5	2680
+e ;VKrDZ\r\n	taken	10	14
+fB7F2bBC3A106e60+\r\n	refused
+41B;lMF7O=\t;Kv ="a \\" b"; Lo4A\r\n	taken	32	1051
+cd\t;-FCXo\r\n	taken	11	205
+D7:D\n	refused
+000372	taken	8	882
+B;iOHcL =""\r\n	taken	13	11
+fE;:dH*pF;gi;+M=!V&N\r\n	taken	22	254
+;hWHFcm\t; ~qB7O ="caf\xc3\xa9"\r\n	taken	26	0
+6;bq8;v%="caf\x7f\xc3\xa9";L-G\r\n	taken	23	6
+0F3;lcBN=r;Dpax*\r\n	taken	18	243
+007; $n#3m=$S\r\n	taken	15	7
+1d3\r\n	taken	5	467
+1\t; hpb=Y\n	taken	12	1
+F0dF2e34339\x80cc5Hdg\r\n	refused
+0xb\r\n	refused
+ ; $7Zy=iLc;x*OS\r\n	taken	18	0
+07F6+\r\n	refused
+1d4;`z~h=k#TkEQ;*2h="a \\" b";.I_= "caf\xc3\xa9"\r	refused
+eA6\n	refused
+4;c\r\n	taken	5	4
+0E6;AGDV78="caf\xc3\xa9"\r\n	taken	20	230
+fDa;@;6$Q!3m=""\r\n	taken	17	4058
+3;-7W;c-KY= -$rWE; qvH="a \\" b" \r\n	taken	34	3
+DA\r\n	taken	4	218
+09c;&F- ="a \\" b"\r\n	taken	19	156
+00cdfD7E8Cec541aeb7;R3-_JK;mu;FaU= ""\r\n	refused
+F1B;@\r\r	refused
+a75f;@\r\n	taken	8	42847
+a51f83Ca6Cfe4b9cd;hXT;3-O=MQIo1i\r\n	refused
+001cAc08d0bCcE7Cea;7%nwQ$; 0d\r\n	refused
+00EE\t;7av8\t; QPu\r\n	taken	18	238
+a; ^="caf\xc3\xa9"\r\n	taken	14	10
+0fd\n	refused
+000e5;jBShr*\r\n	taken	14	229
+7;1\r\n	taken	5	7
+~a5;#\xffV\r\n	refused
+e1;9+luPM\r\n	taken	11	225
+e;+xgE ="a \\" \x7f"\r\n	taken	18	14
+caeE;@\r\n	taken	8	51950
+0 1;h;a\r\n	refused
+d;~pD#y;SuvcC=""\r\n	taken	18	13
+EB \r\n	taken	5	235
+B  ;6#%h0E=tN^;zyP=apY9%\t\r\n	taken	27	11
+00:AE0	refused
+ 89A\r\n	refused
+5aEA\r\n	taken	6	23274
+09+; jKY`Ir="a \\" b"\r\n	refused
+D;~0r="a \\" b";ZgM=H-\r\n	taken	23	13
+8;L29wsa =APDW&E\r\n	taken	18	8
+856a1F7F0FCD5Ded2\r\n	refused
+A+ ;2ueQ\r\n	refused
+DCEA\r\n	taken	6	56554
+E; r#!o$;wva*8V ;a6f&S\r\n	taken	24	14
+00a;^J41Z=Ad`L	taken	16	10
+fF;e\r\n	taken	6	255
+c8a9D\r\n	taken	7	821917
+0A\n ; aR="caf:\xc3\xa9"\r\n	refused
+c;.'ZY'\r	refused
+acB; ctTr~ ="caf\xc3\xa9"\r\n	taken	21	2763
+C1c\r\n	taken	5	3100
+ 6\r\n	refused
+;a6\r\n	taken	5	0
+Bcef8bA7F679d3094\r\n	refused
+:E;.svM'^= ""\r\n	refused
+E1\t;iJ%=.B.bnI\r\n	taken	16	225
+7CFdfBe0e845F43A6\x7fZ\n-7\r\n	refused
+95e+\r\n	refused
+Acb\r	refused
+a\x7f\r\n	refused
+0x13E  ; eO"b8=PTp%Tb\r\n	refused
+BfdC1c0aee9184Bb  ;TnTq\r\n	taken	25	13824955789398344891
+5.;#IG; rgmL~= %G+b  ;or^l%i=j8Mr8p\r\n	refused
+Ce1\r\n	taken	5	3297
+D52c \n	refused
+0e159CC7Bee55f8AB;m0y!=XYA\r\n	refused
+00AFFc1DaDaebD9CF96;q05iIS;0L*; Rz ='a^h0\r\n	refused
+02dE\r\n	taken	6	734
+d8e;Xq\r\n	taken	8	3470
+\x804\n	refused
+F;lh5eeF\r\n	taken	10	15
+"cA3; Rh="";^-:a\r\n	refused
+B  ;@=""\r\n	taken	10	11
+16A6a7C05FADC299C\r \n	refused
+E;4v#W_~= "caf\xc3\xa9";d="caf\xc3\xa9"\r\n	taken	29	14
+5d2E5E9EE4 d4Eda2\r\n	refused
+9 ;5RG ;n=ps\t\r\n	taken	15	9
+423\r/\n	refused
+4;gL-eW\r\n	taken	9	4
+0DB4;.0YYT="a \\" b"\r\n	taken	21	3508
+\t590 ;o\x7fyga\r\n	refused
+\nBA\r	refused
+001BC280d49e5976aE;839= kniH;Rqt6\r\n	refused
+\tCCB5\r\n	refused
+6f ; ZGt%d="a \\" b"\r\n	taken	21	111
+\r"	refused
+00IC3c;YpE8	refused
+8;j~*=H\nw\r\n	taken	11	8
+c7\r\n	taken	4	199
+000D; C*U;Gk15	taken	16	13
+fCd9;&_\r\n	taken	9	64729
+83E65c5201944dD28;x#UfP  ;v*="";OW%~= ""\r\n	refused
+00558;T=Xs\r\n	taken	12	1368
+C\r:\t	refused
+Ba4d84EdAa93C1FCg;M*r`-h\r\n	refused
+2;2m\xffm; .Sr\n	taken	14	2
+ffc;6kX\t;cd =y'gN$p\r\n	taken	21	4092
+\t269\r\n	refused
+00cdeB ;bE  ;7'a-	taken	19	52715
+Ba  ;Swc=sBc;uZnyS="a \\" b";av4'\r\n	taken	34	186
+1; R!-Wtu ="a \\" b";MzN~Q  oIcl\r\n	taken	33	1
+eF0F3d5DCF9f988a; 7I ; CW;TU5 ="a \\" b"\r\n	taken	41	17226054572840032394
+1\x80\xff\n	refused
+004b\r\n	taken	6	75
+ 8;asP=!0;y&pLb\r\n	refused
+1:\n\xff	refused
+0f;g\r\n	taken	6	15
+000eE;&EUI\r\n	taken	12	238
+D56dcCCF26EF8Cb0c;*+="caf\xc3\xa9";iS324=~H#Zm\r\n	refused
+00B \r\n	taken	6	11
+54bd;N76`^w= "a \\" b";a|r&oT;!is='\n	taken	37	21693
+00647aB66765faE11Af\r\n	refused
+AAfc;4y\xff=PO\r\n	taken	13	43772
+ \r\n	taken	3	0
+E8+;H038\r\n	refused
+B;Huy=hCQ^E;Bsin3 =\nnYP\r\n	taken	25	11
+0C1ceD46a1d8Ac4E;&$.t=""\n	taken	27	872833315421858894
+cf0B;T#fL=a b\r\n	taken	15	53003
+3\r\n\n	taken	3	3
+B:F\n	refused
+dBa7F8D3ACE7C5fBc\r\n	refused
+6;2$4x=hZ5;t="caf\xc3\xa9"\r\n	taken	22	6
+79; a= ""\r\n	taken	11	121
+\nfB\r\n	refused
+E:	refused
+/	refused
+76;kaWCEP\r\n	taken	11	118
+86;Cr$4u' ="";eQD=RQC%Rd\r\n	taken	26	134
+000D8;!aDN  ;dZ~.0J\r\n	taken	21	216
+fafg^\r\n	refused
+b6441cdD6A6AbFB6\r\n	taken	18	13133654150617939894
+; *a=`4$k\r\n	taken	11	0
+00:0\rc95 ;bR5\r\n	refused
+E7\r\n	taken	4	231
+C;6D-="caf\xc3\xa9";~3 =_4J_!\t\r\n	taken	26	12
+00c53a;f2L	taken	12	50490
+2\xff\xff\r\n	refused
+6626793e15\x802e3F0	refused
+3CCCBE1FdA6392883\t;|="a \\" b"\r\n	refused
+DbEf6529A8e73EEC\t\r\n	taken	19	15847996843341856492
+00B\r\n	taken	5	11
+00063;KRG\r\n	taken	11	99
+F;5q ="a \\" b"\r	refused
+Bb\r\n	taken	4	187
+0e\r\n	taken	4	14
+43c2\r\n	taken	6	17346
+\nFd\r	refused
+7A98;XY^8=YZ`\r\n	taken	15	31384
+0041	taken	6	65
+9;1*rI2;8#;sf\r\n	taken	15	9
+FDA\r\n	taken	5	4058
+EF3\t\r\n	taken	6	3827
+e45ca7Fce8CabACE\r\n	taken	18	16455211843184147150
+00fd;0bNWe="unended\r\n	taken	21	253
+6 ;*\r\n	taken	6	6
+e; ,;c; xy8r.g = "a \\" b"\r\n	taken	27	14
+fa.\r\n	refused
+8E\r\n	taken	4	142
+5eA\t;04`C="";.Xy\r\n	taken	18	1514
+77\t;7Kpx="caf\xc3\xa9"\r	refused
+c  ;ox-rO=DOUB-\t;6j3=C\r\n	taken	24	12
+A;\x7fu= E\r\n	taken	9	10
+3;5ar  ;fWa1Y="";.5A2o\r\n	taken	24	3
+d3Fcbff542DDD5c5\r\n	taken	18	15275295096243606981
+2DA0; #r'c=ybKM\r\n	taken	17	11680
+aA095a27F3BcB79b  ;qLy$.- ="caf\xc3\xa9"\r\n	taken	36	12252423388877600667
+C; H.M\r	refused
+dc;ZnS\r\n"	taken	8	220
+65Cc\t;qmy=""\t\r\n	taken	15	26060
+19AAd400B6d34bfF;_^j# =mFN5L\r	refused
+0dF-\r\n	refused
+0\n03Cd	refused
+f; Y~srO9\n	taken	12	15
+\xff\n	refused
+af\x80CFED9EFdf511c4E;U#nil& ="caf\xc3\xa9"\r\n	refused
+BA8; '=.gPf16\r\n	taken	15	2984
+31\r\n\n	taken	4	49
+b32; 7b;e#S=6JR\r\r\n	refused
+\n9;LDe=""; d6HrD =""; 1|=g\r\n	refused
+09E; ee\n""\r\n	taken	12	158
+\tE2\r\n	refused
+0001 + =PG&;YiFsH\r\n	refused
+c0af\r\n	taken	6	49327
+\x7fDE\r\n	refused
+c-:	refused
+0009d;bpp4S; 6O5=T\r\n	taken	20	157
+64bE\t; L=.'uF\r\n	taken	15	25790
+AB;'6\r\x80\r	refused
+7\x7f\r\n	refused
+5\xffe\r\n	refused
+d8ae 1\r\n	refused
+002D6;i`+l|R;Y%; Nri!k=oC\r\n	taken	27	726
++098;M="a \\" b"\r\n	refused
+C;oFG ;+6="a \\" b" ;^cWX~\r\n	taken	27	12
+2\tc;e6_%"W\r\n	refused
+C;JA;C=ZG2_7e\r\n	taken	15	12
+"\r	refused
+/\tf  ;fTv\r\n	refused
++A; r-8m|h=""\r\n	refused
+\r\r\n	refused
+c3d\r\n	taken	5	3133
+\x00\n0	refused
+c;i8y\n	taken	8	12
+0\x80E2\rf	refused
+000f8aE	taken	9	63662
+013+\r\n	refused
+15D;WWj2w:=;TZ\x00H1\r\n	taken	19	349
+2;ZU=M!iu+c\r\n	taken	13	2
+5;t!-LFc=iK8\xc2\r\n	taken	15	5
+c6  ;Iwr2B="a \\" b";Zk =+-;laH~xb="a \\" b"\n	taken	45	198
+;In:`\r\n	taken	7	0
+UF\r\n	refused
+005ef5 ;FJgd\r\n	taken	14	24309
+1  ; -4F0=v7z0;oV="caf\xc3\xa9"\r\n	taken	27	1
+a;E=A\n	taken	8	10
+0006  ;1=X;O+J8y="caf\xc3\xa9"\r\n	taken	26	6
+2CC\r\n	taken	5	716
+FB4abeET6c35b5 56d\r\n	refused
+0bb11Db1bB26c0ead\r\n	refused
+0007;lfH	taken	10	7
++003\r\n	refused
+5:\n	refused
+05;d+O;E1GnM\r\n	taken	14	5
+ fa ;M|Y`$\r\n	refused
+dA3 ; FGc#bJ;ZnF$rw=qi|SE\r\n	taken	27	3491
+0F\r\n	taken	4	15
+Db;4c= O6Ej\r\n	taken	13	219
+00Ff0;,="caf\xc3\xa9";A+s="a \\" b"\r\n	taken	30	4080
+45;"\r\n	taken	6	69
+d;bg^yN9=n;8%  ; Dc\rD|\r\n	refused
+6877;9%\r\n	taken	9	26743
+FF\r\n	taken	4	255
+0075\r\n	taken	6	117
+90e7ce8EcCd0eA124\r\n	refused
+dee\r.; lxB =GHv~\n\n	refused
+08aF\r\n	taken	6	2223
+c;.xO\n	taken	8	12
+6C 1; 6*!= !\r\n	refused
+6b4g;f&Q7Xw\r\n	refused
+A	taken	3	10
+a\n8	refused
+aa1  ;!e5Z! =6F*F\r\n	taken	19	2721
+046;" =--F`\r\n	taken	13	70
+00a/5;0\r	refused
+e9DB5ceFbe3bfDc40\r\n	refused
+9C2F\x7f3AcC05\x7fbCBad\t;ms='Ra; |28f\r\n	refused
+e,\r	refused
++b\t9\r\n	refused
+7e	taken	4	126
+0000\r:	refused
++d\r\n	refused
+6\xff\r"\n	refused
+0f;7OP9\r\n	taken	9	15
+dF4f\r\n	taken	6	57167
+ce;@\r\n	taken	6	206
+CEA8;Q`8de;m1\r\n	taken	15	52904
+1bc ;H'l4s="a \\" b"; 'L; l="caf\xc3\xa9"\r\n	taken	36	444
+C4ed;C\r\n	taken	8	50413
+A;40Bb= 5mWw'\r\n	taken	15	10
+A76aEc2CD6A4ed57;s'x\r\n	taken	22	12063714229189143895
+dA2\t;_="unended\r\n	taken	17	3490
+3;:X=`R$\t\r\n	taken	11	3
+aA;JK^\r\n	taken	8	170
+a\r\x80	refused
+42F\r\n	taken	5	1071
+BC \r:	refused
+Ec\r"-	refused
+82\r\n	taken	4	130
+1fcdBF667227\x00C0\nBf\r\n	refused
+Cf\n	refused
+00CB6\r\n	taken	7	3254
+005b; xdyoz;*_Rx3\r	refused
+1BFD;oqsk3H\r\n	taken	13	7165
+17g\r\n	refused
+90E  ;6vJv|;Bf^T2;Cw="a \\" b"\r\n	taken	31	2318
+D6;rT4$c\r\x00\n	refused
+b\n\n\r\n	refused
+2;a0|= S`i6\r\n	taken	13	2
+dDa8\r\n	taken	6	56744
+2cd; ZPwhn="caf\xc3\xa9"\r\n	taken	20	717
+F\n\r	refused
+aC4\t;U=q;`xQAt^="a \\" b"\r\n	taken	26	2756
+3\x7f\n	refused
+:\n\n	refused
+a4;p_7=""\r\n	taken	11	164
+CD7fB4A19d79dcC9-;st= bX4R\r:\n	refused
+b:1;AKT~0_\r\n	refused
+4F8\r\n	taken	5	1272
+8e6f\r\n	taken	6	36463
+00175\r\n	taken	7	373
+b; aMViD  ;-csq= Y;v5wK\r\n	taken	25	11
+c;3wkew= t7JJ`*\r\n	taken	17	12
+ f\t;vRFDb\r\n	refused
+ e\t;ir=b\r\n	refused
+1F;$yzd9I ='LL*$0  ;-Z="caf\xc3\xa9" ;oFO\r\n	taken	37	31
+a0 1\r\n	refused
+B;XDSur\r\n	taken	9	11
+C7  ;$3%XX="a \\" b"\r\n	taken	21	199
+C7c1dB28BEa12b2aA;42 ="a \\" b";yt\r\n	refused
+92d ;ECj%SJ="caf\xc3\xa9"\r\n	taken	21	2349
+5e; 9HX7;RMq_sD\r\n	taken	17	94
+\t1\r\n	refused
++a\x00C\x00\n	refused
+FACb;ta	taken	9	64203
+De \r\n:	taken	5	222
+00046;Iiar \r\n	taken	13	70
+"0C\r\n	refused
+ D\r\n	refused
+8C7\r\n	taken	5	2247
+06be4C01bb50ea04df\r\n	refused
+03832;GZ\n	taken	11	14386
+\x7ffc; X\r\n	refused
+11589a19a5BBAC14;H;7'7x\r\n	taken	25	1249918331540712468
+000d8\r\n	taken	7	216
+f;lfiX;jc ="caf\xc3\xa9"\r	refused
+B;#a_J=o+t&u;Q!;W\r\n	taken	19	11
+A48C-SMg="a \\" b"\r\n	refused
+e93FaF5953bCed7E9\r\n	refused
+00779\t;Eb$a	taken	13	1913
+9e18\r\n	taken	6	40472
+f1e\r\r\n	refused
+2ce\r\n	taken	5	718
+00\r59C\r\n	refused
+8e:B\r\n	refused
+0072f8\r\n	taken	8	29432
+1e\r\n	taken	4	30
+50\nce\r\n	refused
+000d\r	refused
+05;eNK.b; W'%= cBmJ\r\n	taken	21	5
+aa.;t=""  ;#b; #I ""\r\x80	refused
+1dD;I_AJ="a \\" b"; ~nvP~D  ;0 jIV-="a \\" b"\r\n	taken	45	477
+000ed\r\n	taken	7	237
+a;!V"i\r\n	taken	8	10
+DE; \r!\r:\n	refused
+0\t;D\r\n	taken	6	0
+009; 0 ="a \\" b";|fe\r\n	taken	22	9
+da3\r\n	taken	5	3491
+FaF\r\n	taken	5	4015
+B\n	refused
+5;_\n	taken	6	5
+3 \r\n	taken	4	3
+02\t;tmu= "a \\" b"\r\n	taken	19	2
+E9ab4A35faCaEDd\r\n	taken	17	1052352076722253533
+8d 1;&\r\n	refused
+af2;IX!3F=""\r\n	taken	14	2802
+000F\t;4\r/\n	refused
+\t000C\r\n	refused
+001; n.kEb%\r\n	taken	13	1
+BF ;8Ge=""\r\n	taken	12	191
+d;$Ndc\r\n	taken	8	13
+000d4d  ;&\r\n	taken	12	3405
+\rCed\r\n	refused
+8bbeEF2b74d6Fbb1;B-k3^$="caf\xc3\xa9";S =CFg; o^r\r\n	taken	45	10069748786769886129
+50\n	refused
+0abEd;D8\r\n	taken	10	44013
+f; +oBUG1=D#Q\r\n	taken	15	15
+CCC;MtM \r\n	taken	10	3276
+00e02c; pT.=3Ra%5;6jB4Za\r\n	taken	26	57388
+7 "\n	refused
++0Dc ;L;Xqf="a \\" b"\r\n	refused
+E.  ; 0 ;0xb^|z="caf\xc3\xa9"; 8Kk=M\r\n	refused
+000B85eeE592CEc9144F;IK*xOG  ;hG="";R2gA. ="a \\" b"\r\n	refused
+e1d; @=0'-N~\r\n	taken	14	3613
+7b8; fgjmyM;AdO =b  ;Z8u\r\n	taken	26	1976
+fe; QBdxEm\r\n	taken	12	254
+D22\r\n	taken	5	3362
+2d\r\n	taken	4	45
+\x00	refused
+00Fx\r\n	refused
+45f5cedEF7E1c04A0\r\n	refused
+000A2Bb;J\r\n	taken	11	41659
+8c77\r\n	taken	6	35959
+bB928eed9\n20a:Ec7\r\n	refused
+dC;PJUozn;4Fv.z=qz\r\n	taken	20	220
+eD\r\n	taken	4	237
+d31dBEAD627B6eFf5\r\n	refused
+c;,\r\n	taken	5	12
+E7ECB66E429A193E\r\n	taken	18	16711932901945121086
+E0790b80eaa3C4Cd3;97wDr1=Hh\r\n	refused
+0a;rg'tL8 =*!r\r\n	taken	16	10
+6 1;a= "a \\" b";drg =x1XIk*\r\n	refused
+8;Ex=eqTE\r\n	taken	11	8
+7B3b\r\n	taken	6	31547
+\t4;hp\r\n	refused
+7a6\r\n	taken	5	1958
+6cE\r\n	taken	5	1742
+b9Fec5fc5dc6A94A\r\n	taken	18	13402367228796905802
+99;FNBQ= gk\r	refused
+e\n\r\n	refused
+94;G\n	taken	7	148
+9d;M7ic\n-\r\nj	taken	11	157
+00e; +u%;mWN="";^$\r\n	taken	20	14
+c71;3\r7N_=:lwN\r\n	refused
+05b;z;O=%f4$\r\n	taken	14	91
+64d\r\n	taken	5	1613
+:	refused
+d4d\r\n	taken	5	3405
+\t54  ; x1=ZwP+; QQ^=f|2\r\n	refused
+B\n]	refused
+719;XJ=q	taken	10	1817
+9\na\x7fA\r\n	refused
+b45b  ; 1pT=""\t;Zg'S= CV ; +v'g+T\r\n	taken	35	46171
+00\n	refused
+00e;nVXk9d;4=vjHL*;RUH=migZ \r\n	taken	30	14
+9520\r\n	taken	6	38176
+D5a3F6cE\xf8FeCACb\r\n	refused
+873\r\n	taken	5	2163
+3dDd;Act|*^\r\n	taken	13	15837
+fI\r\n	refused
+2e+\r"\n	refused
+01;BCkV\r\n	taken	9	1
+18;~&="caf\xc3\xa9"\r\n	taken	15	24
+000cE\r\n	taken	7	206
+0\x80c8224BBe43f94828\r\n	refused
+F \r\n	taken	4	15
+0dE\r.\r\n	refused
+f  ;g` ="";2vYd#P\t;%%Klw=73L*IH\r\n	taken	33	15
+E2;j~%= !xQJ|x\r	refused
+65C;9`Gc=$sh\r\n	taken	14	1628
+9Ee\r\n	taken	5	2542
+C31;0-\r\n	taken	8	3121
+1;oR;xQM  ;vrx	taken	16	1
+46a;`3Hn="a \\" b"\r\n	taken	19	1130
+B\x80 \r	refused
+5-\r\n	refused
+081;kZ51u ;7U3= \t"a \\" b"\r\n	taken	27	129
+\t\r\n	taken	3	0
+1/	refused
+98\r\n	taken	4	152
+EdA;u8|LKm\r\n	taken	12	3802
+DbC874D3Afbc\x806abC\r\n	refused
+8b5D;wkdFAE= O;d9yWf\n	taken	23	35677
+c+;E4%8F=""\r\n	refused
+E0\r	refused
+00a\r\t\r\x00	refused
+2ax\r\n:\n	refused
+0002;KsFo\r\n	taken	11	2
+bdcB9fa1AcBBeBCD;lZI'w`\r\n	taken	25	13676200210177190861
+E8b\r\x00\n	refused
+4E; MXK\t;Om="";_ps =9/w`\r\n	taken	26	78
+000b\r\n	taken	6	11
+4g;FUgz =oA\r\n	refused
+\tD\r5	refused
+dc9\r\n	taken	5	3529
+\n8\xff\r	refused
+bCB;t'=a b\r\n	taken	12	3019
+:5\r\n	refused
+\r\t	refused
++0X03bB\r\n	refused
+000dA; 7EO9\r\n	taken	13	218
+3A2f\r	refused
+BeB8ffFFEFCD04F7D\r\n	refused
+0100\t; 7%KJ;6P;m7o \r\n	taken	21	256
+6Ce;wAF\r\n	taken	9	1742
+aA	taken	4	170
+000c;zGC="caf\xc3\xa9";61gE\r\n	taken	23	12
+043\x05\n	refused
+f;d$3R\r\n	taken	8	15
+CB\r\n	taken	4	203
+2;^t!U.y;Px; hozJ8=DT$`	taken	25	2
+\tE\r\n	refused
+000\n;wo\r:	refused
+4;NT%\r	refused
+"9b\r|	refused
+A;e=M;'="a \\" b";BGGEf6=_S^Paj\r\n	taken	32	10
+:E5\r\n	refused
+0004C\xff\n	refused
+3E;qQS;Y\r\n	taken	10	62
+0005FbEb4Ef9ECb40EBa;m+ykT+ ; +l+= B\r\n	refused
+7:\r\n	refused
+F315dBeEd2E06320c;Bs\r\n	refused
+006\rf9\r\n	refused
+Eb.;G;c\r\n	refused
+fD\n;Z 9mHO=""\r	refused
+Fx;J\r\n	refused
+8e08\t; PaK`v=lk$r'5\r\n	taken	21	36360
+6\r"	refused
+a43B\r\n	taken	6	42043
+91 \r\n	taken	5	145
+24240ad7Fb88A0FC\r\n	taken	18	2604218407281271036
+8cB;$os= "a \\" b";OL2xu\r\n	taken	25	2251
+F5C. ;YSs =a;yv|1t\r\n	refused
++6  ;Uhj;a*=\na \\" b"\r\n	refused
+000B2;TB9q =v0rQK1;M72=nDh  ;K\n	taken	33	178
+8;5z-f6T=HgV6h\r	refused
+48;s="caf\xc3\xa9"\r\n	taken	14	72
+db;9;Ew;uQtoc=OiOx%\r\n	taken	21	219
+\nb;L*6V\rB\r\n	refused
+2 ;M2 ="";iKU'33=R-F4H\r\n	taken	24	2
+00:\r\n	refused
+dD83537A35F756F1\r\n	taken	18	15961693288687687409
+6;C-mfLN= U5  ;Pb3nP="";P%9\r\n	taken	29	6
+597758b1A9f27a66B R'\r\n	refused
+ 0a;OX="caf\xc3\xa9"\r\n	refused
+f\n\r\n	refused
+c1\r	refused
+0016;4m_G_=cC.A;T="a \\" b";Wdsu \r\n	taken	34	22
+EB;Hr52=dw'b`\n	taken	16	235
+Bc ; $mpXBR="a \\" b"; n=""\r\n	taken	28	188
+e ;LwC\r\n	taken	8	14
+Fd6; FmP\r\n	taken	10	4054
+Ab\r\n	taken	4	171
+0001e7E;c96Ac=l\r\n	taken	17	7806
+;kZ8nU =QqlIsW;+~* ="" ; O3#! =*W|\r\n	taken	36	0
+21;qu1tS\r\n	taken	10	33
+\x00d\r\n\n	refused
++00Bc7D6457C1fEbDD5;!UV\r\n	refused
++1F2; X= "a \\" b";Nx  ;7N="a \\" b"\r\n	refused
+FEe\r\n	taken	5	4078
+000 b\r	refused
+a8\r\n	taken	4	168
+\nb\t\r\n	refused
+2a6\r\n	taken	5	678
+3b\r\n	taken	4	59
+bf;'\r\n	taken	6	191
+B;6 ="a \\" b"\r\n	taken	15	11
+047:9\r\n	refused
+0x4b5b\r\n	refused
+b  ; `1XG=yzJ'Jn;.bMi=o^\r\n	taken	26	11
+41;i\r\n	taken	6	65
+E\r	refused
+5C;qBwRC7 = "a \\" b"\r\n	taken	22	92
+008x;PT= $7#zk\r\n	refused
+Fd\r\n	taken	4	253
+6;kW3~;VTaHtM="a \\" b";.Pag%\r\n	taken	30	6
+a\raf\n	refused
+F9\n2+5\r\n	refused
+\r|{	refused
+1Ex\t; e =71rn2~;sLda ="a \\" b";caQ5Ex\r\n	refused
+ba\n	refused
+15\r\n	taken	4	21
+C\t;rl5\r\n	taken	8	12
+0bF;I5Fo5\r\n	taken	11	191
+2;.el9\r\n	taken	8	2
+000EA\r\n	taken	7	234
++f;&m9E\r\n	refused
+00E ; kV$2=OhmOR\r\n	taken	18	14
+B  ;KrQ5JD  ;^\r\n	taken	16	11
+0/E\r\n	refused
+d;an="a \\" b"\r\n	taken	15	13
+d;8z=i;Us.;_W$~l\r\n	taken	18	13
+bd;bUB~72\r\n	taken	11	189
++17;7lgn^k =!\r\n	refused
+4b3A8A\tdAaFBDeAE1;e;H="cafk\xa9";k6wl.=""\r\n	refused
+C6\r\n	taken	4	198
+c2d\r\n	taken	5	3117
+B; OCA\r\n	taken	8	11
+0217\r\n	taken	6	535
+00f615;W#\r\n	taken	11	62997
+c; Z\xff!'Gn= "\r\n	taken	14	12
+87\r	refused
+\x80	refused
+13\r\n	taken	4	19
+A32\r\n	taken	5	2610
+00;KNeT\r\n	taken	9	0
+23;GS8="caf\xc3\xa9";Tf+7|\r\n	taken	22	35
+5\n	refused
+096AF0"EBFDddFa1ffF;Pgk`0 ="\raf\xc3\xa9"\r\n	refused
+aFB;n3=32 \r\n	taken	12	2811
+00063e\r\n	taken	8	1598
+00 bF\r\n	refused
+eE1\r\n	taken	5	3809
+fb\r\n	taken	4	251
+0xfa\r\n	refused
+EC\t; , ="a \\" b"\r\n	taken	18	236
+\t4\r\n	refused
+39 1; $0GKVb=+RNAH';T|C = "a \\" b"\r\n	refused
+D	taken	3	13
+f\t\n	refused
+\nF\r\xff	refused
+aA; OoIOU2\r\n	taken	12	170
+000EF1	taken	8	3825
+0fbfF\r\n	taken	7	64511
+C83\r\n	taken	5	3203
+1;\x01  ;!p*TNp=MB#QQ'\r\n	taken	21	1
+\tb\r\n	refused
+0;'YV=PLJJD\r\n	taken	13	0
+B;!\r	refused
+44f ;cBVT="a \\" b";6Sv!\t;i\r\n	taken	28	1103
+\x801C;dW=iRmXF\r\x80\n	refused
+0x00a\r\n	refused
+b2;\xff=""\r\n	taken	9	178
+ 00Cd\r\n	refused
+67C\r\n	taken	5	1660
+09;hFwR;`u= "a \\" b";Z="a \\" b"\r\n	taken	33	9
+Fc\r/	refused
+c1;mk#=""\r\n	taken	11	193
+5D437f6\rddcE4eAB\r\n	refused
+18\r\t	refused
+Df0\t;%j;'lS$V0\r\n	taken	16	3568
+B7; !bzut=Kq4sw  ;wetD;Ej*Rsw= "a " b"\r\r\n	refused
+B7"11fE:B0245b8A5\t\r\n	refused
+E; -\r:\n	refused
+6 ;jdg=BNX~n;QNuf; QRf!\r\n	taken	25	6
+00006;2bYt= Z\r\n	taken	15	6
+a7 	taken	5	167
+B1cd\r\n	taken	6	45517
+0dc\r\n	taken	5	220
+:3EF\r\n	refused
+121Ece3E9EE7dD3a\r\n	taken	18	1305707710333312314
+00F3Fe9cbc/5E1bb3E\r\n	refused
+005Ba;qo#6\r\n	taken	12	1466
+BA\r\n	taken	4	186
+8DF;tzV\xd0-U\x80\n	taken	14	2271
+07\t;tSkKsN;HGTww\r\n	taken	18	7
+Ce;n%b ;K$E ="a \\" b"\r\n	taken	23	206
+a;FrI= %X\t;|ckb ="caf\xc3\xa9"\n	taken	27	10
+03fC  ;b%V\r\n	taken	12	1020
+1b7c3Ae3EAd226707\t; `v9W="a \\" b"\r\n	refused
+f;6duk%="a\x01"\r\n	taken	14	15
+eax;K*1="a \\" b";pJ2="a \\" b";g\r\n	refused
+D;'Ur1VN\t;bx\r\n	taken	14	13
+a;EA_E=67YLA\r\n	taken	14	10
+000891;g;nJY1 ="a \\" b"\n	taken	26	2193
+ 2aa0\r\n	refused
+;c5_m; z1\r\n	taken	11	0
+7+\r\n	refused
+f;u#	taken	6	15
+\x7fD9\n	refused
+D4a1;,;YyFqbT=&v\x80B0 ; rK:Tl=DS\r\n	taken	32	54433
+6; QBKbO;xZ= ""\r\n	taken	17	6
+0003DF7539D87c9768e2\t;bdStu= ~GX0+5;%QoP= T\r\n	refused
+3e8f5d129E8dBEf60\r\n	refused
+0e3c32b15CCFbc597;McgQ\r\n	refused
+E\n6a\rd;WHO8sB="caf\xc3\xa9"\r\n	refused
+45c  ;C~FO\r\n	taken	12	1116
+0b5\r\n	taken	5	181
+e-  ;+b^Ko;bGM="caf\xc3\xa9"\r\n	refused
+C;%RkK; iVv=Ch.ut\r\n	taken	19	12
+c;6oe\r\n	taken	7	12
+be4;8y=iT\r\n	taken	11	3044
+000;QQs="\x7f"\r\n	taken	13	0
+f65\r\n	taken	5	3941
+0; j_HY:L\r\n	taken	11	0
+33\r\n\xff	taken	4	51
+a74Ada9aC4c67E23b ;iquyL|;6IIl\r\n	refused
+c6-; Alw\r\n	refused
+1e	taken	4	30
+00d\n	refused
+76\r\n	taken	4	118
+00CD7\r\n	taken	7	3287
+0xA3E\r\n	refused
+4Bc85b6C56a6d8f5;L%n= "caf\xc3\xa9"\t;EUClFy= !zC\t\r\n	taken	45	5460715069055097077
+0F; rQMlv\r\n	taken	11	15
+4  ;*1^h; b4Dd+~="a \\" b"\r\n	taken	27	4
+41	taken	4	65
+E\t;vbmWB=o%M;3HP;qqxq.=0wd2\r\n	taken	29	14
+FF; Ji\r	refused
+7" OvQx3="a \\" b"\t\n\r\n	refused
+8bf6;UFB;m4B~_R;d|2="caf\xc3\xa9"\t\r\n	taken	30	35830
+Ff; Z0EN\r\n	taken	10	255
+00;e`c`t$\r\n	taken	11	0
+9;^MpC7;_||&;|YJCN=8Xy+\r\n	taken	25	9
+51a;!:\n	taken	9	1306
+4D7A6cBdDB3F060d4;9I\r\n	refused
+006; hBDroz= MKk#4;3ar  ;_Z=7Q4P\r\n	taken	34	6
+b;T-1d=!s|ATx\r\r	refused
+0:\x8007\r\n	refused
+B5b\r\n	taken	5	2907
+00B4\r\n	taken	6	180
+0\t-\r\n	refused
+BDC11feE5dBbfa4 ;7="caf\xc3\xa9"\r\n	taken	28	854577815769300900
+B89B \n	refused
+5EE79DfCb990e2a4;GKKF\r	refused
+2eE\r\n	taken	5	750
+3F\n\r\n	refused
+12 /\r\n	refused
+":7\n	refused
+d;MntGc="a \\" b"\n	taken	19	13
+000 a\r\n	refused
+000E8B9dA55e4cBDEC2\r\n	refused
+3f	taken	4	63
+F; `RRwzT="caf\xc3\xa9" ;y'\r\n	taken	23	15
+00048\r\n	taken	7	72
+0A;Ump|\r\n	taken	9	10
+\x8018B6;xDb\x06  ;ZvTe=4cXdw\r\n	refused
++B\r\n	refused
+9c;N	taken	6	156
+AEF+;mSgA=C4P*\r\n	refused
+:\n	refused
+C9;b4X=7qeq;&ON\r\n	taken	17	201
+000ee	taken	7	238
+\x7f01\x80\r\n	refused
+/\r \n	refused
+a0\r:	refused
+;BTmFJ\r\n	taken	8	0
+8  ;@;wd;tl'R\r\n	taken	15	8
+DCD \r\n	taken	6	3533
+d;f&V;tv\r\n	taken	10	13
+dc4D\r\n	taken	6	56397
+6C;$Rxp\r\n	taken	9	108
+00b7A\r\n	taken	7	2938
+4;A\r\n	taken	5	4
+A3\r\n	taken	4	163
+ee; - ="caf\xc3\xa9"\x05	taken	17	238
+b ;soR7A\r\n	taken	10	11
+8 ;LP6=7^#qT \r\n	taken	15	8
+3;dG`;-p|*=AV;%*	taken	18	3
+D3f\r	refused
+2d;_ ="a \\" b"\r\n	taken	16	45
+fE8  ;TVf\r\n	taken	11	4072
+7;kT ;X.2SI`=T\r\n	taken	16	7
+A\t;Zs2 ;7\r\n	taken	11	10
+4 	taken	4	4
+CFb8\r\n	taken	6	53176
+6;P#bh:3q	taken	11	6
+000D;%7D|sG\r\n	taken	13	13
+\t0007c\r\n	refused
+f5\r	refused
+EC;osTs-=""\r\n	taken	13	236
+5;\x7f#+;cx="a \\" b"\n	taken	20	5
+ddb+\r\n	refused
+6\r	refused
+070\r\n	taken	5	112
+AD\r\n	taken	4	173
+B	taken	3	11
+F; L;T~= ""  ;h^\r\n	taken	18	15
+545BD8AD936C784e.\r\n	refused
+f  ; exq&j="caf\xc3\xa9"\r\n	taken	20	15
+c6;+\r\n	taken	6	198
+e5\r\n	taken	4	229
+ECC ;zOE=Wf  ; S=3+cng;7="caf\xc3\xa9"\r\n	taken	34	3788
+aF6\r\n	taken	5	2806
+8BA45adaDD3BcDbF\r\n	taken	18	10062267363513585087
+0B6;wA=fQ#3z2\r\n	taken	15	182
++f;\n!+440zU=""\r\n	refused
+243B\r\n	taken	6	9275
+f669BcDD3a8A0ba1D;zL  ;2 =D1R^;O\r\n	refused
+0fCB\r\n	taken	6	4043
+;X*`Y$;f9WKJY\r\n	taken	15	0
+AD2\r\n	taken	5	2770
+000; QQTo;Y$wxY="a \\" b"\r\n	taken	26	0
+2 ;QQs$5e; _3D7=LL\r\n	taken	20	2
+3; _+\r\n	taken	7	3
+000Aa21c04Af2B169bAf;uxH=""\r\n	refused
+;`jL= EwZV\r\n	taken	12	0
+0;|9C`C;$PnJ=^ct.GS;1Dc!_\r\n	taken	27	0
+cA;D`K ="a \\" b"\r\n	taken	18	202
+E0c;-="a \\" b"\r\n	taken	16	3596
+c3+;5 =qwDTf;| ;.M9=p\r\n	refused
+7ax;9C1T;Ix0F!P\r\n	refused
+0d0BEeFaF0faB7CDB+\r\n	refused
+008;_Wr=""\r\n	taken	12	8
+00k07fd\n6\r\n	refused
+3Cf0fa98aFd7A07\r\n	taken	17	274455323148646919
+F06\n\x7f	refused
+02C6\r\n	taken	6	710
+0B  ;W%hfm\t; tuh0^j=CM0\r\n	taken	25	11
+72 ;G^s0="";.$\r\n	taken	16	114
+0xF\r\n	refused
+c7D;'eB2a="caf\xc3\xa9";~Ka;HA\r\n	taken	26	3197
+00F9a\t\r\n	taken	8	3994
+892c ;F8w=|U\r\n	taken	14	35116
+96\r	refused
+". \n	refused
+4988d391bA1bFe5F\r\n	taken	18	5298717584447503967
+08;M!v\r\n	taken	8	8
+bC\r\n	taken	4	188
+000CeD 1;In7  ;D.Z`b*\r\n	refused
+00A  ;fU3q =WQMS;R="caf\xc3\xa9";&5XFq\r\n	taken	34	10
+D5A ; |b4y\r\n	taken	12	3418
+cF; B="caf\xc3\xa9"	taken	15	207
+F; ";wLxV8\r\n	taken	12	15
+00d80Cd125F9AeAC3D\r\n	refused
+4D;\nfT&Ex\r\n	taken	11	77
+F ; 2Dxx=|5  ;_OX'rC\r\n	taken	22	15
+ 6\x07	refused
+19A  ;X1*j^\t\r\n	taken	14	410
+0xfb\t;slC-t=l^Y`;-#&H=""\r\n	refused
+\x7f2\xff$=G	refused
+DafBbFAA390ce01D9;ZzTP^7;r#M-h=&\r\n	refused
+00dD\r\n	taken	6	221
+0001c  ;@= "caf\xc3\xa9"\r\n	taken	20	28
+000b6\r\n	taken	7	182
+29\n	refused
+cE88;Tzlk=":a \\" b"\r	refused
+6D; m'f-7A= "a \\" b";WpZ4d =B;1F=&\r\n	taken	36	109
+d;`;y_="caf\xc3\xa9";UFZC1O\r\n	taken	23	13
+5;fxo$\r\n	taken	8	5
+b;*gu_T = p\r\n	taken	13	11
+A;!Jsz;n0+P="a \\" b\n"\r\n	taken	23	10
+0070D;L26sU1;2;Moa="caf\xc3\xa9"\r\n	taken	28	1805
+278bFcbDD80AbEFBC\r\n	refused
+7;2km = mVUvA2;09x= "" ; U\r\n	taken	28	7

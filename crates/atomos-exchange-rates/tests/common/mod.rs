@@ -28,14 +28,6 @@ pub(crate) fn of_day(date: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-/// A directory of the test's own, removed when it ends.
-pub(crate) fn directory() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-exchange-rates-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// The instant `text` writes, in RFC 3339.
 pub(crate) fn at(text: &str) -> jiff::Timestamp {
     text.parse().expect("an instant")

@@ -79,7 +79,7 @@ fn a_fast_closing_is_split_into_four_phases_that_together_are_the_closing() {
     // Said for a machine on which the Files service still runs, from the
     // machine's own root and mount namespace, and whose image defines each
     // unit of its group.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let machine = Machine::under(directory.path());
     for unit in [
         "/usr/lib/systemd/system/user.slice",

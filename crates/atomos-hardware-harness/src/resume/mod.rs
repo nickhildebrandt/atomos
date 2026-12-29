@@ -1065,7 +1065,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_claim_is_asked_with_the_instance_which_is_taken_away_after_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/kernel/tracing/instances")).expect("laid out");
         let record = recording(&machine, Span::Resume, |instance| {

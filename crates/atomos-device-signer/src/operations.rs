@@ -231,7 +231,14 @@ mod tests {
     /// A machine whose files are under a directory of the test's own -- the
     /// image's PCR public key handed on where `key` says so, this boot
     /// `5a...`, where `booted` -- and whose TPM refuses every connection.
-    fn machine(key: bool, booted: bool) -> (Machine, tempfile::TempDir, std::os::fd::OwnedFd) {
+    fn machine(
+        key: bool,
+        booted: bool,
+    ) -> (
+        Machine,
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        std::os::fd::OwnedFd,
+    ) {
         let root = atomos_testkit::shallow::directory("signer").expect("a directory");
         let handed = root.path().join(atomos_init::policy::TO);
         std::fs::create_dir_all(&handed).expect("a directory");

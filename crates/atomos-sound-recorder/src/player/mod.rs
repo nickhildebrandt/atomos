@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn a_seek_that_waited_is_made_once_the_recording_is_ready() {
         on_a_context_of_its_own(|| {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let path = recorded(directory.path(), 20);
             let player = super::Player::new(crate::devices::Devices {
                 source: crate::devices::microphone,
@@ -538,7 +538,7 @@ mod tests {
     #[test]
     fn a_seek_made_while_another_waits_takes_its_place() {
         on_a_context_of_its_own(|| {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let path = recorded(directory.path(), 20);
             let recording = crate::recording::Recording::new(
                 &path,

@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn a_disk_is_external_by_its_bus_its_port_or_itself() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let at = root.path();
         let fixed = device(at, "pci/nvme/nvme0n1", None, "0\n");
         assert_eq!(external(&fixed, &fixed), None);
@@ -288,7 +288,7 @@ mod tests {
     /// Verifies: REQ-PLANE-16. Technique: partition. Oracle: specification.
     #[test]
     fn a_disk_is_on_local_nvme_by_the_pcie_controller_it_hangs_off() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let at = root.path();
         let pci0 = controller(at, "devices/pci0000:00/0000:00:04.0/nvme/nvme0", "pcie");
         let pci = linked(
@@ -378,7 +378,7 @@ mod tests {
     /// drivers/xen, drivers/hv and drivers/nvme/host.
     #[test]
     fn a_disk_is_virtualised_by_the_paravirtual_transport_above_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let at = root.path();
         let virtio = linked(
             at,

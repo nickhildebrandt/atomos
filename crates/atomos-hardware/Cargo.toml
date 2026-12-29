@@ -40,7 +40,6 @@ atomos-syscall-process = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -143,7 +143,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_desktop_session_s_image_carries_the_manual_whole() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         laid(directory.path());
         let manual = Manual::read(directory.path()).expect("read");
         assert_eq!(
@@ -216,7 +216,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_manual_without_its_desktop_pages_or_unreadable_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = Manual::read(&directory.path().join("nowhere")).expect_err("missing");
         assert!(
             matches!(missing, Unread::Tree(crate::tree::Unread::Io { .. })),

@@ -44,7 +44,7 @@ use glib::translate::IntoGlib;
 
 use crate::{
     MINUTE, SECOND, START, TENTH, act, bus_drained, clock, fresh_settings, key_pressed, looks,
-    narrowest, of_type, part, said, scratch, test, toasted, until_undrained, window_with,
+    narrowest, of_type, part, said, test, toasted, until_undrained, window_with,
 };
 
 /// The tests of the stopwatches.
@@ -237,7 +237,11 @@ fn classes(widget: &impl IsA<gtk::Widget>) -> Vec<String> {
 }
 
 /// A file of a scratch directory, holding `text`.
-fn file_holding(directory: &tempfile::TempDir, name: &str, text: &str) -> gio::File {
+fn file_holding(
+    directory: &atomos_syscall_process::temporary::TemporaryDirectory,
+    name: &str,
+    text: &str,
+) -> gio::File {
     let path = directory.path().join(name);
     std::fs::write(&path, text).unwrap_or_else(|error| panic!("{}", said(&error)));
     gio::File::for_path(path)
@@ -711,7 +715,7 @@ fn copied_and_exported() {
         Some("Lap\tLap time\tTotal\n1\t0:00:05.3\t0:00:05.3\n2\t0:01:00.1\t0:01:05.4\n")
     );
     assert_eq!(file_name(&item), "Stopwatch 2024-03-05.csv");
-    let directory = scratch("stopwatch-export");
+    let directory = atomos_testkit::directory!();
     let file = gio::File::for_path(directory.path().join("laps.csv"));
     glib::MainContext::default().block_on(page.export_to(&file));
     let exported = std::fs::read_to_string(directory.path().join("laps.csv"))
@@ -731,7 +735,7 @@ fn copied_and_exported() {
 /// its toast shows, and no more once it ends.
 fn deleted_with_undo() {
     let (window, clock) = stopwatch_window();
-    let directory = scratch("stopwatch-delete");
+    let directory = atomos_testkit::directory!();
     let file = gio::File::for_path(directory.path().join("stopwatches"));
     keep_in_files(&window, &file, &file_holding(&directory, "boot_id", BOOT));
     let face = window.stopwatch();
@@ -804,7 +808,7 @@ fn deleted_with_undo() {
 /// the running one counted on by the time since boot.
 fn restarted() {
     let clock = clock();
-    let directory = scratch("stopwatch-restart");
+    let directory = atomos_testkit::directory!();
     let file = gio::File::for_path(directory.path().join("state").join("stopwatches"));
     let boot = file_holding(&directory, "boot_id", BOOT);
     let window = stopwatch_window_on(&clock);
@@ -870,7 +874,7 @@ fn restarted() {
 /// boot, by the wall clock: the time since boot starts again from zero.
 fn rebooted() {
     let clock = clock();
-    let directory = scratch("stopwatch-reboot");
+    let directory = atomos_testkit::directory!();
     let file = gio::File::for_path(directory.path().join("stopwatches"));
     let window = stopwatch_window_on(&clock);
     keep_in_files(&window, &file, &file_holding(&directory, "boot_id", BOOT));
@@ -906,7 +910,7 @@ fn rebooted() {
 /// the stopwatches change.
 fn unreadable() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-unreadable");
+    let directory = atomos_testkit::directory!();
     let file = file_holding(&directory, "stopwatches", "not a variant");
     keep_in_files(&window, &file, &file_holding(&directory, "boot_id", BOOT));
     let face = window.stopwatch();
@@ -933,7 +937,7 @@ fn unreadable() {
 /// nothing is written.
 fn no_boot() {
     let (window, clock) = stopwatch_window();
-    let directory = scratch("stopwatch-no-boot");
+    let directory = atomos_testkit::directory!();
     let file = gio::File::for_path(directory.path().join("stopwatches"));
     let face = window.stopwatch();
     face.keep_in(
@@ -1043,7 +1047,7 @@ fn page_alone() {
     page.clipboard().set_text("before");
     page.copy_laps();
     assert_eq!(clipboard_text(&page).as_deref(), Some("before"));
-    let directory = scratch("stopwatch-page-alone");
+    let directory = atomos_testkit::directory!();
     let file = gio::File::for_path(directory.path().join("laps.csv"));
     glib::MainContext::default().block_on(page.export_to(&file));
     assert!(!directory.path().join("laps.csv").exists());
@@ -1115,7 +1119,7 @@ fn stopwatches_alone() {
     assert!(face.add().is_some());
     assert!(face.activate_new().is_none(), "at the limit, no dialog");
 
-    let directory = scratch("stopwatch-unattached");
+    let directory = atomos_testkit::directory!();
     let file = gio::File::for_path(directory.path().join("stopwatches"));
     std::fs::write(
         directory.path().join("stopwatches"),
@@ -1134,7 +1138,7 @@ fn stopwatches_alone() {
 /// not read, and all are written.
 fn changed_before_read() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-changed-first");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("stopwatches");
     let mut broken = record::stopwatch_record(&kept_paused());
     broken.retain(|(key, _)| key != "state");
@@ -1172,7 +1176,7 @@ fn changed_before_read() {
 /// may hold.
 fn changed_before_full() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-changed-before-full");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("stopwatches");
     let full: Vec<Named> = (0..LIMIT)
         .map(|index| Named {
@@ -1246,7 +1250,7 @@ fn ran_dry(held: &glib::MainContext) {
 /// which runs only once the second change has settled.
 fn written_in_turn() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-in-turn");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("stopwatches");
     keep_in_files(
         &window,
@@ -1288,7 +1292,7 @@ fn written_in_turn() {
 /// that does not answer would.
 fn flush_bounded() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-flush-bounded");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("stopwatches");
     keep_in_files(
         &window,
@@ -1315,7 +1319,7 @@ fn flush_bounded() {
 /// stands there is left as it is.
 fn unwritable() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-unwritable");
+    let directory = atomos_testkit::directory!();
     let state = directory.path().join("state");
     keep_in_files(
         &window,
@@ -1341,7 +1345,7 @@ fn unwritable() {
 /// file that cannot be read -- writes nothing.
 fn given_up() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-given-up");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("stopwatches");
     let boot = file_holding(&directory, "boot_id", BOOT);
     keep_in_files(&window, &gio::File::for_path(&path), &boot);
@@ -1360,7 +1364,7 @@ fn given_up() {
 /// written after.
 fn closed_waiting() {
     let (window, _clock) = stopwatch_window();
-    let directory = scratch("stopwatch-closed");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("stopwatches");
     keep_in_files(
         &window,
@@ -1418,7 +1422,7 @@ fn exported_by_chooser() {
     clock.advance(SECOND * 5);
     act(&page, "stopwatch.secondary", None);
     act(&page, "stopwatch.primary", None);
-    let directory = scratch("stopwatch-chooser");
+    let directory = atomos_testkit::directory!();
     let listed = || {
         std::fs::read_dir(directory.path())
             .unwrap_or_else(|error| panic!("{}", said(&error)))

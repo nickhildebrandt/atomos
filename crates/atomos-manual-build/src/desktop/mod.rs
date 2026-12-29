@@ -452,8 +452,8 @@ pub(crate) mod tests {
 
     /// A target directory with the programs as a release builds them,
     /// each in its profile's directory: each a few bytes of its own name.
-    pub(crate) fn programs() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    pub(crate) fn programs() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         for program in desktop() {
             let profile = directory.path().join(program.profile);
             std::fs::create_dir_all(&profile).expect("made");
@@ -484,8 +484,8 @@ pub(crate) mod tests {
     /// A workspace of the test's own: each app's crate with a desktop
     /// entry, one icon, a schema, and `de`, which `LINGUAS` ships, and
     /// `fr`, which it does not.
-    fn small_workspace() -> tempfile::TempDir {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    fn small_workspace() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let workspace = atomos_testkit::directory!();
         for app in apps() {
             let crate_dir = crate_directory(workspace.path(), app.package);
             let icons = crate_dir.join("data/icons/hicolor/scalable/apps");
@@ -867,7 +867,7 @@ pub(crate) mod tests {
         let workspace = small_workspace();
         let programs = programs();
         let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         let into = target.path().join("release/desktop");
         write(&tree, &into, target.path()).expect("written");
         let mode = |path: &str| {
@@ -891,7 +891,7 @@ pub(crate) mod tests {
         assert!(!into.join("stale").exists());
 
         // Empty, anywhere: taken.
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         write(&tree, elsewhere.path(), target.path()).expect("written into an empty one");
         // Holding files, outside the target directory: refused, untouched.
         let refused = write(&tree, elsewhere.path(), target.path()).expect_err("refused");
@@ -919,7 +919,7 @@ pub(crate) mod tests {
         let workspace = small_workspace();
         let programs = programs();
         let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         // A directory of the tree where a file of it is to go.
         let mut blocked = tree.clone();
         blocked.insert(
@@ -993,7 +993,7 @@ pub(crate) mod tests {
         // GNU gettext's own merge of every app's entry and catalogues, held
         // to the one atomos writes, byte for byte.
         let directories = super::crates_by_package(&crates()).expect("the crates found");
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         for app in apps() {
             let crate_dir = &directories[app.package];
             let template = crate_dir.join(format!("data/{}.desktop.in", identifier(app)));
@@ -1050,7 +1050,7 @@ pub(crate) mod tests {
         // a service with every kind but an entry and icons. Oracle: the
         // D-Bus Specification's place of an activation file, GNU gettext's
         // of a catalogue, and the desktop's schema directory.
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let crate_dir = workspace.path().join("crates/atomos-example");
         std::fs::create_dir_all(crate_dir.join("data")).expect("made");
         std::fs::write(crate_dir.join("Cargo.toml"), "").expect("written");
@@ -1072,7 +1072,7 @@ pub(crate) mod tests {
             "[D-BUS Service]\n",
         )
         .expect("written");
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         std::fs::create_dir(target.path().join("release")).expect("made");
         std::fs::write(target.path().join("release/atomos-example"), "example").expect("written");
         let tree = tree_of(&[&SERVICE], &workspace.path().join("crates"), target.path())
@@ -1137,7 +1137,7 @@ pub(crate) mod tests {
         // Technique: partition (one kind of data alone, in a crate under its
         // place; a directory of crates that is not there). Oracle: the D-Bus
         // Specification's place of an activation file.
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let crate_dir = workspace
             .path()
             .join("crates/desktop/session/example/atomos-example");
@@ -1148,7 +1148,7 @@ pub(crate) mod tests {
             "[D-BUS Service]\n",
         )
         .expect("written");
-        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let target = atomos_testkit::directory!();
         std::fs::create_dir(target.path().join("release")).expect("made");
         std::fs::write(target.path().join("release/atomos-example"), "example").expect("written");
         let tree = tree_of(

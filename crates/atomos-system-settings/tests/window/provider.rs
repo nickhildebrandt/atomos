@@ -17,7 +17,7 @@ use atomos_system_settings::search_provider::{self, OBJECT};
 use atomos_system_settings::settings::SCHEMA;
 use atomos_system_settings_model::panel::Panel;
 
-use super::{nowhere, part, registered, said, scratch, until, window_on};
+use super::{nowhere, part, registered, said, until, window_on};
 
 /// The tests of this module.
 pub(crate) fn provider_tests() -> Vec<Test> {
@@ -118,7 +118,7 @@ fn metas() {
 /// (`SearchProvider2`'s `ActivateResult` and `LaunchSearch`; decision 0262
 /// point 5: the application's own actions).
 fn opened_by_the_search() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::Sound);
     let shell = shell();

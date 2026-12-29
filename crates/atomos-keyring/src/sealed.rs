@@ -132,13 +132,9 @@ mod tests {
         assert_eq!(TO_SEAL, vault::TO_SEAL);
     }
 
-    fn directory() -> tempfile::TempDir {
-        atomos_testkit::shallow::directory("keyring-sealed").expect("a directory of its own")
-    }
-
     #[test]
     fn what_the_tpm_opened_is_read_once_and_taken_away() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let path = at.path().join("opened");
         assert!(opened(&path).expect("none").is_none());
         std::fs::write(&path, "the passphrase").expect("written");
@@ -163,7 +159,7 @@ mod tests {
 
     #[test]
     fn what_cannot_be_opened_or_is_too_long_is_refused_never_read_as_nothing() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         // A path through a file: the kernel refuses its opening (ENOTDIR),
         // which is no "nothing left".
         let file = at.path().join("file");
@@ -195,7 +191,7 @@ mod tests {
 
     #[test]
     fn one_line_ending_after_the_passphrase_is_taken_away_and_no_more() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let path = at.path().join("opened");
         for (written, read) in [
             ("hunter2\n", "hunter2"),
@@ -211,7 +207,7 @@ mod tests {
 
     #[test]
     fn the_early_unit_reads_what_the_tpm_opened_and_leaves_it_for_the_keyring() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let path = at.path().join("opened");
         assert!(kept(&path).expect("none").is_none());
         std::fs::write(&path, "the passphrase").expect("written");
@@ -227,7 +223,7 @@ mod tests {
 
     #[test]
     fn a_passphrase_left_to_seal_is_root_s_alone_and_written_anew() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let path = at.path().join("seal").join("passphrase");
         left_to_seal(&path, &SecretString::from("first")).expect("left");
         let mode = |path: &std::path::Path| {

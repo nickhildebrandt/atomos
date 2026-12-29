@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn atomos_s_entry_goes_under_the_first_free_number_and_first_in_the_boot_order() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         variable(at, "Boot0000", &theirs());
         variable(at, "Boot0002", b"an entry nobody can read");
@@ -463,7 +463,7 @@ mod tests {
     fn an_entry_that_names_atomos_s_loader_already_is_taken_again() {
         // An earlier installation's, already first: nothing is written. One
         // made inactive since, and not first: made active again, and first.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         variable(at, "Boot0003", &ours().bytes().expect("small"));
         variable(at, "BootOrder", &boot_order::bytes(&[3, 0]));
@@ -510,7 +510,7 @@ mod tests {
         // or of another loader, is not atomos's -- and nor is the
         // firmware's own entry for the disk's fallback path, which is left
         // byte for byte, atomos's taking a number of its own before it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let handing = LoadOption {
             optional: b"\x4e\xac\x08\x81".to_vec(),
@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn firmware_without_a_boot_order_is_given_one_and_a_bad_one_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let efivars = Efivars::at(at);
         assert_eq!(
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn every_number_taken_and_what_cannot_be_read_or_written_are_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let missing = at.join("missing");
         let said = |error: super::Error| atomos_error::said(&error);
@@ -690,7 +690,7 @@ mod tests {
         // The entry's write failed before the kernel made its file, as a
         // write efivarfs refuses may: its undoing finds nothing to take
         // away, and puts back the boot order written before it all the same.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         variable(at, "BootOrder", &boot_order::bytes(&[2]));
         let efivars = Efivars::at(at);

@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn a_socket_listened_on_accepts() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let socket = directory.path().join("server");
         let _listening = UnixListener::bind(&socket).expect("bound and listened on");
         assert!(accepts(&socket));
@@ -63,7 +63,7 @@ mod tests {
         // listen(2): bound, its file there, and a stream connection to it
         // refused -- the moment a test that looked for the file connected
         // in, and was refused.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let socket = directory.path().join("server");
         let _bound = UnixDatagram::bind(&socket).expect("bound");
         assert!(socket.exists());
@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn nothing_bound_and_no_directory_do_not_accept() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         assert!(!accepts(&directory.path().join("server")));
         assert!(!accepts(&directory.path().join("absent/server")));
         assert!(!accepts(std::path::Path::new("/")));
@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn a_socket_deeper_than_an_address_holds_is_reached_by_its_directory() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let deep = crate::qemu::deeper_than_an_address(temporary.path());
         let socket = deep.join("server");
         assert!(

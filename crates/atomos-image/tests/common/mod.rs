@@ -22,16 +22,6 @@ pub(crate) fn guid(last: u8) -> Guid {
     Guid::from_bytes(bytes)
 }
 
-/// A directory of the test `name`'s own, gone when the test is: under the
-/// build's target, where the file system the build runs on keeps its
-/// files -- one that stores holes, as a disk's raw file needs.
-pub(crate) fn place(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-image-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// `front`, the front of a disk of `sector`-byte sectors, changed by
 /// `change` and sealed again: the entry array's CRC32 and then the header's
 /// taken anew, as a tool that writes such a table would. What reaches the

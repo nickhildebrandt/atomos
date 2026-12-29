@@ -240,7 +240,7 @@ mod tests {
     /// group's own members alone.
     #[test]
     fn a_group_s_processes_are_its_own_and_its_subgroups() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let unit = format!("{CGROUP}/app.slice/app-x.service");
         lay(&machine, &format!("{unit}/cgroup.procs"), "41\n7\n");

@@ -666,7 +666,7 @@ mod tests {
 
     #[test]
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cache = Cache::at(directory.path()).expect("a store");
         let hash = atomos_cryptography::digest::sha256(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
@@ -717,7 +717,7 @@ mod tests {
     #[test]
     fn a_source_outlasts_every_collection_but_the_cache_emptied() {
         use atomos_cache::collection::Policy;
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = |text: &[u8]| {
             let hash = atomos_cryptography::digest::sha256(text);
             let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
@@ -806,7 +806,7 @@ mod tests {
 
     #[test]
     fn a_file_fetched_for_a_pin_needs_a_cache_to_arrive_in_and_bytes_that_read() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let hash = atomos_cryptography::digest::sha256(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
         let url = "https://example.org/release.tar.gz";
@@ -841,7 +841,7 @@ mod tests {
     #[test]
     fn a_store_served_only_serves_what_was_kept_and_refuses_a_miss_by_its_key() {
         use atomos_modulekit::facility::Made;
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let keeping = Cache::at(directory.path()).expect("a store");
         assert!(
             !keeping.recipes_served_only(),
@@ -894,7 +894,7 @@ mod tests {
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
         use std::os::unix::fs::PermissionsExt as _;
         let log = atomos_testkit::heard::listen();
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cache = Cache::at(directory.path()).expect("a store");
         // A result kept whole that is no layer: read, and built again.
         cache
@@ -1006,7 +1006,7 @@ mod tests {
         // lines docs/build/cache.md shows a build saying of its recipes.
         use atomos_modulekit::facility::Made;
         let log = atomos_testkit::heard::listen();
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cache = Cache::at(directory.path()).expect("a store");
         let result = || {
             let mut result = atomos_modulekit::rootfs::Rootfs::new();
@@ -1082,7 +1082,7 @@ mod tests {
     #[test]
     fn a_result_its_check_refuses_is_said_and_never_kept_and_a_kept_one_is_held_too() {
         use atomos_modulekit::facility::Made;
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cache = Cache::at(directory.path()).expect("a store");
         let result = || {
             let mut result = atomos_modulekit::rootfs::Rootfs::new();

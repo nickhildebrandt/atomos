@@ -570,7 +570,7 @@ mod tests {
     /// The digests of `texts`, by [`sha256sum`] in a directory of the
     /// test's own.
     fn digests(texts: &[String]) -> Result<Vec<String>, Undigested> {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         sha256sum(texts, &directory.path().join("digests"))
     }
 
@@ -614,8 +614,11 @@ mod tests {
 
     /// A repository of the test's own with an empty list, committed: the
     /// base.
-    fn repository() -> (tempfile::TempDir, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q"]);
         write(root, "ci/secrets-allowed.tsv", "# the list\n");
@@ -808,7 +811,7 @@ mod tests {
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("secrets: Git could not say what to read: ")),
             "{outcome:?}"
         );
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         let log = elsewhere.path().join("log");
         let (outcome, read) = run(
             elsewhere.path(),
@@ -835,7 +838,7 @@ mod tests {
         let (directory, _) = repository();
         let root = directory.path();
         write(root, "notes.txt", &key(BODY));
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         let digests = elsewhere.path().join("digests");
         let log = elsewhere.path().join("log");
         let (outcome, read) = run(
@@ -864,7 +867,7 @@ mod tests {
     #[test]
     fn the_digest_is_sha_256_s_first_sixteen_digits() {
         // FIPS 180-4's "abc", and the empty text's, in the order asked.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let made = directory.path().join("digests");
         assert_eq!(
             sha256sum(&["abc".to_owned(), String::new()], &made).expect("digests"),

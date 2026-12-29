@@ -3,7 +3,6 @@
 //! The packages a file declares, named as Debian names them.
 
 use atomos_config::error::Error;
-use indoc::indoc;
 
 use crate::common::projects::alone;
 use crate::common::refusals::expect_invalid;
@@ -34,11 +33,7 @@ fn real_package_names_are_accepted() {
 
 #[test]
 fn a_bad_package_name_names_the_line_it_is_on() {
-    let source = indoc! {"
-        packages:
-          - vim
-          - Nope
-    "};
+    let source = concat!("packages:\n", "  - vim\n", "  - Nope\n");
     let Error::Invalid(invalid) = alone(source).expect_err("rejected") else {
         panic!("expected a validation error");
     };

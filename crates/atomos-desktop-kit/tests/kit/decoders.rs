@@ -75,10 +75,7 @@ const PICTURE: (i32, i32) = (WIDTH, HEIGHT);
 const NONE: Option<&gio::Cancellable> = None;
 
 fn refused_decoders() {
-    let directory = tempfile::Builder::new()
-        .prefix("decoders-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("picture.png");
     let bytes = gtk::gdk::MemoryTexture::new(
         WIDTH,

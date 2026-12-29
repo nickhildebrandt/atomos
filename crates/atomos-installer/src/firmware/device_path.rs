@@ -403,13 +403,13 @@ mod tests {
     /// A tree of sysfs under a directory of the test's own: its devices,
     /// and `dev/block`, whose links name them by their numbers.
     struct Sysfs {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Sysfs {
         fn new() -> Self {
             Self {
-                directory: tempfile::tempdir().expect("a directory"),
+                directory: atomos_testkit::directory!(),
             }
         }
 

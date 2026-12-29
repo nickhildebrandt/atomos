@@ -1059,14 +1059,6 @@ mod tests {
         }
     }
 
-    /// A directory of the test's own.
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-replacement-")
-            .tempdir()
-            .expect("a directory")
-    }
-
     /// The names in `directory`, in order.
     fn names(directory: &Path) -> Vec<OsString> {
         let mut names: Vec<OsString> = fs::read_dir(directory)
@@ -1146,7 +1138,10 @@ mod tests {
                     Step::Place,
                     Step::SyncDirectory,
                 ] {
-                    let directory = scratch();
+                    let directory = crate::temporary::TemporaryDirectory::for_test(option_env!(
+                        "CARGO_TARGET_TMPDIR"
+                    ))
+                    .expect("a directory of the test's own");
                     let target = directory.path().join("settings");
                     let before = (existing == Existing::Replaced).then(|| {
                         fs::write(&target, &old).expect("the old content");
@@ -1218,7 +1213,9 @@ mod tests {
             (named, Existing::Refused, order(false)),
         ] {
             TOLD.with(|told| told.borrow_mut().clear());
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let target = directory.path().join("record");
             let replacement =
                 staged(&target, Attributes::mode(0o600), existing, kernel).expect("staged");
@@ -1237,7 +1234,9 @@ mod tests {
     #[test]
     fn a_file_there_is_replaced_or_refused_as_its_caller_asks() {
         for kernel in STAGINGS {
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let target = directory.path().join("state");
             let mode = Attributes::mode(0o644);
             replaced(&target, b"first", mode, Existing::Refused, kernel).expect("a free name");
@@ -1259,7 +1258,9 @@ mod tests {
     /// taken, and the name of its own gone either way.
     #[test]
     fn a_rename_without_noreplace_is_made_a_second_name_that_a_taken_one_refuses() {
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let target = directory.path().join("key");
         let mode = Attributes::mode(0o600);
         replaced(
@@ -1301,7 +1302,9 @@ mod tests {
     /// killed between its two names. Oracle: specification.
     #[test]
     fn a_name_of_its_own_begins_with_the_prefix_its_caller_sweeps_by() {
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let target = directory.path().join("archive.zip");
         let replacement = Replacement::staged(
             &target,
@@ -1359,7 +1362,10 @@ mod tests {
     fn the_file_has_the_mode_its_caller_states_whatever_the_umask() {
         for kernel in STAGINGS {
             for mode in [0o600, 0o644, 0o666, 0o755, 0o2750, 0o1777, 0o000, 0o7777] {
-                let directory = scratch();
+                let directory = crate::temporary::TemporaryDirectory::for_test(option_env!(
+                    "CARGO_TARGET_TMPDIR"
+                ))
+                .expect("a directory of the test's own");
                 let target = directory.path().join("moded");
                 replaced(
                     &target,
@@ -1382,7 +1388,9 @@ mod tests {
     #[test]
     fn a_masked_mode_is_the_one_a_new_file_is_made_with() {
         for kernel in STAGINGS {
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let created = directory.path().join("created");
             File::create(&created).expect("made as open(2) makes it");
             let expected = fs::metadata(&created).expect("there").permissions().mode() & 0o7777;
@@ -1401,7 +1409,9 @@ mod tests {
     /// the file has, or the refusal named, and then the target as it was.
     #[test]
     fn the_file_has_the_owner_its_caller_states_or_is_refused_named() {
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let own = fs::metadata(directory.path()).expect("the directory");
         let target = directory.path().join("owned");
         for owner in [
@@ -1484,7 +1494,9 @@ mod tests {
     #[test]
     fn a_replacement_that_fails_leaves_the_target_and_no_file_of_its_own() {
         for kernel in STAGINGS {
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let target = directory.path().join("kept");
             fs::write(&target, b"as it was").expect("the old content");
             let replacement = staged(&target, Attributes::mode(0o600), Existing::Replaced, kernel)
@@ -1522,7 +1534,9 @@ mod tests {
             .expect_err("no name");
             assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{refused:?}");
         }
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let missing = directory.path().join("absent").join("file");
         let error = replace(
             &missing,
@@ -1552,7 +1566,9 @@ mod tests {
         let private = (0o600, STAGING_PREFIX);
         // The directory's refusal of an unnamed file is answered, never
         // written around under a name.
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let refusing = Kernel {
             unnamed: |_, _| Err(Errno::ACCESS),
             ..KERNEL
@@ -1576,7 +1592,9 @@ mod tests {
     /// written under a name of its own, put in place, and nothing left.
     #[test]
     fn a_process_without_named_descriptors_writes_under_a_name_of_its_own() {
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let target = directory.path().join("unlinkable");
         let nameless = Kernel {
             descriptors: "/nonexistent/fd",
@@ -1602,7 +1620,9 @@ mod tests {
     #[test]
     fn a_directory_gone_before_the_commit_is_answered() {
         for kernel in STAGINGS {
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let inner = directory.path().join("inner");
             fs::create_dir(&inner).expect("made");
             let replacement = staged(
@@ -1629,7 +1649,9 @@ mod tests {
     #[test]
     fn the_new_content_reads_back_before_it_is_committed() {
         for kernel in STAGINGS {
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let target = directory.path().join("checked");
             let replacement = staged(&target, Attributes::mode(0o600), Existing::Replaced, kernel)
                 .expect("staged");
@@ -1654,11 +1676,10 @@ mod tests {
 
     /// A directory of the test's own in memory: tmpfs, which every Linux
     /// system has at `/dev/shm`.
-    fn in_memory() -> tempfile::TempDir {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-replacement-")
-            .tempdir_in("/dev/shm")
-            .expect("a directory in memory");
+    fn in_memory() -> crate::temporary::TemporaryDirectory {
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test_in(std::path::Path::new("/dev/shm"))
+                .expect("a directory of the test's own");
         let opened = File::open(directory.path()).expect("opened");
         assert_eq!(
             (KERNEL.file_system)(opened.as_fd()),
@@ -1696,7 +1717,9 @@ mod tests {
             ),
         ] {
             TOLD.with(|told| told.borrow_mut().clear());
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let opened = File::open(directory.path()).expect("opened");
             let mut batch = Batch::asking(batch_recording(magic));
             let mut staged = Vec::new();
@@ -1751,7 +1774,9 @@ mod tests {
     /// by itself, and the kernel's errors answered.
     #[test]
     fn a_batch_holds_each_file_system_once_and_answers_the_kernel() {
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let opened = File::open(directory.path()).expect("opened");
         let mut batch = Batch::asking(batch_recording(KERNEL.file_system));
         assert_eq!(batch.holds(opened.as_fd()).ok(), Some(false));
@@ -1827,7 +1852,9 @@ mod tests {
     #[test]
     fn a_name_taken_hands_the_replacement_back_whole() {
         for kernel in [KERNEL, WITHOUT_UNNAMED_FILES, WITHOUT_NOREPLACE] {
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             fs::write(directory.path().join("report.txt"), b"someone's").expect("taken");
             let replacement = Replacement::staged(
                 &directory.path().join("report.txt"),
@@ -1900,7 +1927,9 @@ mod tests {
                 ..listing
             },
         ] {
-            let directory = scratch();
+            let directory =
+                crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
             let target = directory.path().join("kept");
             replaced(
                 &target,
@@ -1986,9 +2015,16 @@ mod tests {
     /// whole; a taken name refuses the move and both stay as they were.
     #[test]
     fn a_move_takes_a_free_name_and_refuses_a_taken_one() {
-        for place in [scratch(), in_memory()] {
+        for place in [
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+            in_memory(),
+        ] {
             for kernel in [KERNEL, WITHOUT_NOREPLACE] {
-                let directory = tempfile::tempdir_in(place.path()).expect("a directory");
+                let directory = crate::temporary::TemporaryDirectory::for_test_in(
+                    std::path::Path::new(place.path()),
+                )
+                .expect("a directory of the test's own");
                 let at = directory.path();
                 let opened = File::open(at).expect("opened");
                 for (name, was) in movables(at) {
@@ -2033,7 +2069,9 @@ mod tests {
             }
         }
         // Replaced, a file is renamed over another, as rename(2) moves.
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let at = directory.path();
         fs::write(at.join("old"), b"old").expect("made");
         fs::write(at.join("new"), b"new").expect("made");
@@ -2053,7 +2091,9 @@ mod tests {
     /// other held, and the refusal leaves both as they were.
     #[test]
     fn two_names_swap_what_they_hold() {
-        let directory = scratch();
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let at = directory.path();
         fs::write(at.join("session"), b"written").expect("made");
         fs::create_dir(at.join("folder")).expect("made");
@@ -2089,8 +2129,15 @@ mod tests {
     /// its old name.
     #[test]
     fn a_name_taken_between_the_fallbacks_calls_is_refused() {
-        for place in [scratch(), in_memory()] {
-            let directory = tempfile::tempdir_in(place.path()).expect("a directory");
+        for place in [
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+            in_memory(),
+        ] {
+            let directory = crate::temporary::TemporaryDirectory::for_test_in(
+                std::path::Path::new(place.path()),
+            )
+            .expect("a directory of the test's own");
             let at = directory.path();
             let opened = File::open(at).expect("opened");
             for (name, was) in movables(at) {
@@ -2162,7 +2209,7 @@ mod tests {
             unnamed in prop::bool::ANY,
         ) {
             let kernel = if unnamed { KERNEL } else { WITHOUT_UNNAMED_FILES };
-            let directory = scratch();
+            let directory = crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
             let target = directory.path().join("sequence");
             for content in &contents {
                 replaced(&target, content, Attributes::mode(0o600), Existing::Replaced, kernel)

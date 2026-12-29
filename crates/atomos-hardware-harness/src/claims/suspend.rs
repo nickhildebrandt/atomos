@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn each_resume_is_split_and_a_slow_one_says_which_phase_grew() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle]\n");
         let sleeps = Rc::new(RefCell::new(Vec::new()));
         let going = Going {
@@ -588,7 +588,7 @@ mod tests {
 
     #[test]
     fn a_recorder_that_fails_leaves_each_resume_unsplit_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle]\n");
         let going = Going {
             resume_ms: 420,
@@ -629,7 +629,7 @@ mod tests {
 
     #[test]
     fn a_timeline_switched_on_is_said_for_what_it_costs_the_resume() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle] deep\n");
         machine.write(TIMELINE[0], "1\n").expect("written");
         machine.write(TIMELINE[1], "0\n").expect("written");
@@ -654,7 +654,7 @@ mod tests {
 
     #[test]
     fn good_cycles_hold_with_their_resume_and_deepest_state_measured() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle] deep\n");
         let record = asked(&machine, 420, 980, true, false);
         assert_eq!(record.verdict, Verdict::Held, "{record:?}");
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn deep_sleep_is_turned_to_s2idle_and_put_back() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "s2idle [deep]\n");
         let record = asked(&machine, 300, 990, true, false);
         assert_eq!(record.verdict, Verdict::Held, "{record:?}");
@@ -715,7 +715,7 @@ mod tests {
 
     #[test]
     fn a_slow_shallow_or_uncounted_sleep_fails_the_claim() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle]\n");
         let record = asked(&machine, 1_500, 500, false, false);
         assert_eq!(record.verdict, Verdict::Failed);
@@ -744,7 +744,7 @@ mod tests {
                 Ok(())
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle]\n");
         let mut pace = Ticking {
             machine: machine.clone(),
@@ -774,7 +774,7 @@ mod tests {
 
     #[test]
     fn a_refused_sleep_fails_its_cycle_and_clears_the_alarm() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle]\n");
         let record = asked(&machine, 300, 990, true, true);
         assert_eq!(record.verdict, Verdict::Failed);
@@ -808,7 +808,7 @@ mod tests {
                 machine.write("/none/state", "mem")
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle]\n");
         let mut pace = Ticking {
             machine: machine.clone(),
@@ -843,7 +843,7 @@ mod tests {
                 Ok(())
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[s2idle]\n");
         std::fs::create_dir_all(machine.path("/proc/2999")).expect("laid out");
         std::os::unix::fs::symlink(crate::session::COMPOSITOR, machine.path("/proc/2999/exe"))
@@ -873,7 +873,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_s2idle_or_its_files_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "[deep]\n");
         let record = asked(&machine, 300, 990, true, false);
         assert_eq!(record.verdict, Verdict::Unmet);
@@ -889,7 +889,7 @@ mod tests {
 
     #[test]
     fn a_choice_the_kernel_refuses_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "s2idle [deep]\n");
         // The gates run as a person, whom a read-only file refuses.
         std::fs::set_permissions(
@@ -923,7 +923,7 @@ mod tests {
                 Ok(())
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine(directory.path(), "s2idle [deep]\n");
         let mut pace = Ticking {
             machine: machine.clone(),
@@ -953,7 +953,7 @@ mod tests {
 
     #[test]
     fn the_claim_on_a_machine_without_its_files_is_unmet_at_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = super::run(&Machine::under(directory.path()), &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(record.claim, "suspend");
@@ -961,7 +961,7 @@ mod tests {
 
     #[test]
     fn the_kernel_is_asked_by_mem_in_its_state_file() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         Kernel.sleep(&machine).expect("written");
         assert_eq!(machine.text(STATE).expect("read"), "mem");

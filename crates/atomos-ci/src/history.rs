@@ -579,7 +579,7 @@ mod tests {
 
     #[test]
     fn a_history_is_appended_to_and_read_back() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("machine/stages.tsv");
         assert_eq!(read_file(&path).expect("none yet"), []);
         assert_eq!(read(&path).expect("none yet"), b"");
@@ -611,7 +611,7 @@ mod tests {
     #[test]
     fn the_history_s_directories_are_made_the_user_s_alone_beside_atomos_s() {
         use std::os::unix::fs::PermissionsExt as _;
-        let home = tempfile::tempdir().expect("a home of the test's own");
+        let home = atomos_testkit::directory!();
         let places = places(None, None, Some(home.path()));
         let directory = places.directory("machine").expect("a place");
         append(&directory.join("stages.tsv"), &row(1.0, "lint")).expect("kept");

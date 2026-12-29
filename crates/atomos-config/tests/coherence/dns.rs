@@ -2,8 +2,6 @@
 
 //! Where a machine asks, against what it serves and where it can reach.
 
-use indoc::indoc;
-
 use super::{accepts_on, gateway, providing};
 use crate::common::refusals::expect_contradiction_on;
 
@@ -23,20 +21,20 @@ fn a_machine_that_serves_a_network_has_to_say_where_it_asks() {
 #[test]
 fn a_machine_with_no_way_out_asks_nobody_and_names_no_resolver_it_cannot_reach() {
     // Q-268: it answers its own names and refuses every other at once.
-    let blocks = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: private
-            range: 192.168.10.0/24
-            vlan: 270
-    "};
-    let alone = indoc! {"
-        vault:
-          unlock: passphrase
-        networks:
-          - network: private
-            role: provider
-    "};
+    let blocks = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: private\n",
+        "    range: 192.168.10.0/24\n",
+        "    vlan: 270\n",
+    );
+    let alone = concat!(
+        "vault:\n",
+        "  unlock: passphrase\n",
+        "networks:\n",
+        "  - network: private\n",
+        "    role: provider\n",
+    );
     accepts_on(blocks, alone);
     // A resolver on a network of its own is one it reaches.
     accepts_on(

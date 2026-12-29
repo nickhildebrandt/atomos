@@ -124,16 +124,9 @@ mod tests {
 
     use super::{MARK, config_of, config_of_project, configure, configured_key};
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-git-signing-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     #[test]
     fn a_repository_is_told_once_to_sign_with_the_key() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let repository = at.path().join("office");
         std::fs::create_dir_all(repository.join(".git")).expect("a repository");
         std::fs::create_dir_all(repository.join("sites")).expect("a directory in it");
@@ -188,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_worktree_s_configuration_is_its_repository_s() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let common = at.path().join("main/.git");
         let own = common.join("worktrees/feature");
         std::fs::create_dir_all(&own).expect("the worktree's git directory");

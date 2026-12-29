@@ -235,7 +235,7 @@ mod tests {
         // one rule (`serial::found`). Technique: example -- found at once,
         // found once attached late, never attached by the deadline; two of a
         // serial. Oracle: what is said, and the watches counted.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().to_path_buf();
         let by_id = root.join(crate::serial::BY_ID.trim_start_matches('/'));
         let devices = root.join("sys/dev/block");
@@ -336,7 +336,7 @@ mod tests {
         // example -- nothing reported; a link made beside and renamed into
         // place as udev makes one; a node made; a watch that cannot be
         // read; links not there. Oracle: the clock and the errors.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let by_id = root.join(crate::serial::BY_ID.trim_start_matches('/'));
         std::fs::create_dir_all(&by_id).expect("made");

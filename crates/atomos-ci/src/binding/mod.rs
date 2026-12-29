@@ -679,8 +679,13 @@ mod tests {
     /// A repository of the test's own: the tests' crate with a binding
     /// naming `version` and an empty list, committed on develop -- the
     /// base -- and a branch made from it.
-    fn repository(version: &str) -> (tempfile::TempDir, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository(
+        version: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q", "-b", "develop"]);
         write(root, "generate/safety.txt", "");
@@ -702,7 +707,7 @@ mod tests {
         installed: &Result<String, Uninstalled>,
         failing: Option<&'static str>,
     ) -> (Vec<String>, Outcome) {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let path = scratch.path().join("bindings");
         let said = every(
             root,
@@ -857,7 +862,7 @@ mod tests {
         assert!(matches!(outcome, Outcome::Failed(_)));
         assert!(reason(&lines).contains("failed, so"), "{lines:?}");
         let silent = |_: &Path, _: &Binding, _: &str, _: &Path| Ok(());
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let (lines, outcome) = every(
             root,
             &[X],
@@ -929,7 +934,7 @@ mod tests {
     /// fails naming both.
     #[test]
     fn the_job_writes_its_log_and_comes_out_as_judged() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let log = root.join("log");
         let judged = || {
@@ -969,7 +974,7 @@ mod tests {
     /// each asked for what it is given.
     #[test]
     fn the_job_and_the_task_ask_the_machine_s_dpkg_and_generator() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let out = directory.path().join("ffi.rs");
         let (installed, generated) = on_the_machine(|installed, generate| {
             (

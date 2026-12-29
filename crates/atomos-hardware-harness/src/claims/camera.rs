@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_bound_capture_node_holds_and_every_node_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         camera(&machine, "video0", "0\n", Some("uvcvideo"));
         camera(&machine, "video1", "1\n", Some("uvcvideo"));
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_bound_capture_node_fails() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         camera(&machine, "video0", "1\n", None);
         std::fs::create_dir_all(machine.path(&format!("{NODES}/video9"))).expect("laid out");

@@ -358,7 +358,7 @@ mod tests {
     /// Verifies: REQ-CI-597. Technique: scenario. Oracle: relation.
     #[test]
     fn a_tree_written_over_another_and_read_back_is_itself() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = atomos_testkit::directory!();
         let mut before = tree(&["a/b/c.rs", "a/kept.rs", "gone/deep/x.rs"]);
         before.insert(
             "run.sh",
@@ -406,13 +406,13 @@ mod tests {
     #[test]
     fn a_tree_is_refused_where_its_files_cannot_be_read_or_written() {
         use std::os::unix::ffi::OsStrExt as _;
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = atomos_testkit::directory!();
         let file = scratch.path().join("file");
         std::fs::write(&file, "x").unwrap();
         // A root that is a file has no entries to list.
         assert!(matches!(Tree::read(&file), Err(super::Error::Read(..))));
         // A name that is not UTF-8.
-        let odd = tempfile::tempdir().unwrap();
+        let odd = atomos_testkit::directory!();
         std::fs::write(odd.path().join(std::ffi::OsStr::from_bytes(b"\xff")), "x").unwrap();
         assert!(matches!(Tree::read(odd.path()), Err(super::Error::Name(_))));
         // A file below a file cannot be made.
@@ -441,7 +441,7 @@ mod tests {
     /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
     #[test]
     fn what_git_and_the_builds_own_is_never_read() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = atomos_testkit::directory!();
         for unread in [".git/HEAD", "target/x", "fuzz/target/y", "fuzz/artifacts/z"] {
             let at = scratch.path().join(unread);
             std::fs::create_dir_all(at.parent().unwrap()).unwrap();

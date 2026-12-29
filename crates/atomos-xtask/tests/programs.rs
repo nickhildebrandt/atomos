@@ -40,11 +40,6 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// of no row is this alone.
 const MACHINE_BOUND: &str = "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n";
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
-}
-
 /// The environment a planted program is recorded with: its name, the
 /// path, and where an instrumented driver writes its counters.
 fn environment(name: &str) -> BTreeMap<String, String> {
@@ -189,7 +184,7 @@ fn lines(steps: &[Step<'_>]) -> String {
 /// `steps` run `jobs` at once, the machine's history at `history`, the
 /// list of the tests bound to the machine `bound`.
 fn steps_ran(root: &Path, jobs: &str, history: &Path, steps: &[Step<'_>], bound: &str) -> StepsRan {
-    let results = tempfile::tempdir_in(root).expect("a directory of the run's");
+    let results = atomos_testkit::directory::within(root);
     let list = results.path().join("machine-bound.tsv");
     std::fs::write(&list, format!("{MACHINE_BOUND}{bound}")).expect("the list");
     let said: Said = Run::new(PROGRAM)
@@ -264,7 +259,7 @@ fn written_id(file: &Path) -> u32 {
 /// cargo's order, the failure named as cargo names it, and each run kept.
 #[test]
 fn every_program_runs_as_recorded_its_output_in_cargo_s_order_and_a_failure_named() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let passing = plant(
         root.path(),
         "passing",
@@ -329,7 +324,7 @@ fn every_program_runs_as_recorded_its_output_in_cargo_s_order_and_a_failure_name
 /// it -- the program itself ended by it -- killed with it.
 #[test]
 fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let orphan = root.path().join("orphan");
     let hanging = plant(
         root.path(),
@@ -365,7 +360,7 @@ fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
 /// step names the first that was late.
 #[test]
 fn of_two_programs_past_their_deadlines_the_first_late_is_named() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let hanging = plant(
         root.path(),
         "hanging",
@@ -393,7 +388,7 @@ fn of_two_programs_past_their_deadlines_the_first_late_is_named() {
 /// grace after its deadline, and not long after.
 #[test]
 fn a_program_deaf_to_its_end_is_killed_with_its_group_a_grace_later() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let orphan = root.path().join("orphan");
     let stubborn = plant(
         root.path(),
@@ -431,7 +426,7 @@ fn a_program_deaf_to_its_end_is_killed_with_its_group_a_grace_later() {
 /// Three programs of known medians, one at a time: the slowest first.
 #[test]
 fn the_slowest_starts_first() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let order = root.path().join("order");
     let scripts: Vec<String> = (0..3)
         .map(|index| format!("echo ordered{index} >> {}", order.display()))
@@ -467,7 +462,7 @@ fn the_slowest_starts_first() {
 /// stage of the program and keeps no time of it.
 #[test]
 fn a_binary_built_again_since_it_was_recorded_is_refused_and_its_program_not_started() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let binary = root.path().join("binary");
     std::fs::write(&binary, "the first build\n").expect("a build");
     let linked = root.path().join("linked");
@@ -544,7 +539,7 @@ fn a_binary_built_again_since_it_was_recorded_is_refused_and_its_program_not_sta
 /// arguments, and a recording that cannot be written refused.
 #[test]
 fn what_cargo_hands_its_runner_is_noted_whole_and_taken_again_with_other_arguments() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let noted = root.path().join("noted");
     let said: Said = Run::new(PROGRAM)
         .args(["programs", "record"])
@@ -621,7 +616,7 @@ fn what_cargo_hands_its_runner_is_noted_whole_and_taken_again_with_other_argumen
 /// ticks the kernel counted for it.
 #[test]
 fn the_cores_a_program_kept_busy_are_kept_with_its_time() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     // Its own processor time, as the kernel counts it, in clock ticks.
     let busy = plant(
         root.path(),
@@ -659,7 +654,7 @@ fn the_cores_a_program_kept_busy_are_kept_with_its_time() {
 /// stage started and no time kept -- as Python's runner kept none.
 #[test]
 fn a_program_that_cannot_be_started_fails_its_step_saying_why() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let missing = root.path().join("missing.recorded");
     let program = Recorded::new(
         root.path().join("no-such-program").display().to_string(),
@@ -733,7 +728,7 @@ fn a_program_that_cannot_be_started_fails_its_step_saying_why() {
 /// history not, until the lock is let go.
 #[test]
 fn the_machine_s_history_is_written_under_its_lock() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let history = root.path().join("locked");
     let quick = plant(root.path(), "quick", &["true"]);
     let results = root.path().join("results");
@@ -789,7 +784,7 @@ fn the_machine_s_history_is_written_under_its_lock() {
 /// ran it: its step's deadline, not one drawn from another tree's runs.
 #[test]
 fn a_program_s_deadline_is_its_tree_s_not_the_machine_s() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let script = "sleep 3; echo 'test result: ok. 1 passed;'";
     let slow = plant(root.path(), "slow", &[script]);
     let history = root.path().join("elsewhere");
@@ -807,7 +802,7 @@ fn a_program_s_deadline_is_its_tree_s_not_the_machine_s() {
 /// A history beneath a file: said, and no step failed for it.
 #[test]
 fn a_history_that_cannot_be_written_fails_no_step_and_is_said() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let passing = plant(root.path(), "passing", &["true"]);
     let blocked = root.path().join("a-file");
     std::fs::write(&blocked, "").expect("a file");
@@ -834,7 +829,7 @@ fn a_history_that_cannot_be_written_fails_no_step_and_is_said() {
 /// network: the program ends with it.
 #[test]
 fn a_runner_killed_outright_leaves_no_program_running() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let pipe = root.path().join("alive");
     atomos_testkit::told::pipe(&pipe);
     for network in ["own", "machine"] {
@@ -843,7 +838,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
             &format!("lone-{network}"),
             &[&format!("echo $$ > {}; exec sleep 600", pipe.display())],
         );
-        let results = tempfile::tempdir_in(root.path()).expect("results");
+        let results = atomos_testkit::directory::within(root.path());
         let list = results.path().join("machine-bound.tsv");
         std::fs::write(&list, MACHINE_BOUND).expect("the list");
         let mut runner = atomos_testkit::run::command(PROGRAM)
@@ -888,7 +883,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
 /// kept, and the run's status 128 and the signal's number.
 #[test]
 fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let pipe = root.path().join("orphan");
     atomos_testkit::told::pipe(&pipe);
     let sleeping = plant(
@@ -989,7 +984,7 @@ fn probed(log: &str) -> Vec<BTreeMap<String, String>> {
 /// capabilities, as the kernel says them.
 #[test]
 fn each_program_runs_in_a_network_of_its_own_but_what_needs_the_machine() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let machine = std::fs::read_link("/proc/self/ns/net")
         .expect("this network")
         .display()
@@ -1080,7 +1075,7 @@ fn entered_in(directory: &Path, prefix: &[&str], rest: &[&str]) -> Said {
 /// reason it starts nothing said with the shell's 126.
 #[test]
 fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let entered = |prefix: &[&str], rest: &[&str]| entered_in(root.path(), prefix, rest);
     let unshare = [
         "/usr/bin/unshare",
@@ -1152,7 +1147,7 @@ fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
 /// shell's 126.
 #[test]
 fn the_stage_says_which_of_its_needs_it_lacks() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     // What the stage needs, which a mount namespace of this test's own
     // covers: `ip`, which brings the loopback up, and the last stage,
     // `setpriv`, each a file nobody can run, every stage before it having
@@ -1200,7 +1195,7 @@ fn the_stage_says_which_of_its_needs_it_lacks() {
 /// line, a recording -- refused, saying why.
 #[test]
 fn the_runner_refuses_what_it_cannot_read_saying_why() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let list = root.path().join("machine-bound.tsv");
     std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let list = list.display().to_string();
@@ -1273,7 +1268,7 @@ fn the_runner_refuses_what_it_cannot_read_saying_why() {
 /// and nothing recorded.
 #[test]
 fn what_is_no_text_or_has_no_name_is_not_recorded() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let noted = root.path().join("noted");
     let record = |run: Run| -> Said {
         run.args(["programs", "record"])
@@ -1330,7 +1325,7 @@ fn what_is_no_text_or_has_no_name_is_not_recorded() {
 /// program does not.
 #[test]
 fn a_program_is_handed_no_descriptor_its_runner_was_started_with() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let probe = plant(
         root.path(),
         "inheriting",
@@ -1371,13 +1366,13 @@ fn a_program_is_handed_no_descriptor_its_runner_was_started_with() {
 /// once its programs ran -- fail the run, saying which.
 #[test]
 fn a_step_s_files_that_cannot_be_written_fail_the_run_saying_which() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let list = root.path().join("machine-bound.tsv");
     std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let list = list.display().to_string();
     let history = root.path().join("history").display().to_string();
     // A step's output that cannot be written, its programs having run.
-    let blocked = tempfile::tempdir_in(root.path()).expect("results");
+    let blocked = atomos_testkit::directory::within(root.path());
     std::fs::create_dir(blocked.path().join("0.ran")).expect("in the way");
     let in_the_way = blocked.path().display().to_string();
     let unsaid = driven(
@@ -1465,8 +1460,8 @@ fn refused(
     ([marker, calls, errno], which): ([&str; 3], Which),
     input: &[u8],
     arguments: impl Fn(&Path) -> Vec<String>,
-) -> (Said, tempfile::TempDir) {
-    let traced = directory();
+) -> (Said, atomos_syscall_process::temporary::TemporaryDirectory) {
+    let traced = atomos_testkit::directory!();
     let trace = traced.path().join("trace");
     let words = |root: &Path, injected: Option<String>| -> Vec<String> {
         let mut words = owned(&["-qq", "-s", &shown().to_string(), "-o"]);
@@ -1513,7 +1508,7 @@ fn refused(
         .take(at + 1)
         .filter(|line| line.starts_with(&format!("{call}(")))
         .count();
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let said = started(words(
         root.path(),
         Some(format!("inject={call}:error={errno}:when={nth}")),
@@ -1529,7 +1524,7 @@ fn refused(
 /// and no step is said as run.
 #[test]
 fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let passing = plant(root.path(), "passing", &["true"]);
     let input = format!("0\t60\t{}\n", passing.display());
     let list = root.path().join("machine-bound.tsv");
@@ -1599,7 +1594,7 @@ fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
             "the programs' keys could not be taken",
         ),
     ] {
-        let results = directory();
+        let results = atomos_testkit::directory!();
         let mut started = Run::new(PROGRAM).args(words(results.path()));
         if let Some(variable) = variable {
             started = started.env(variable, "/proc/no-such");
@@ -1620,7 +1615,7 @@ fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
 /// status 1 saying which.
 #[test]
 fn a_step_s_log_the_kernel_refuses_ends_the_run_saying_which() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let passing = plant(root.path(), "passing", &["true"]);
     let missing = root.path().join("missing.recorded");
     let program = Recorded::new(
@@ -1713,7 +1708,7 @@ const LEFT_LINE: &str = "the program left a process running as it ended, ended n
 /// ID, and ended.
 #[test]
 fn a_program_that_leaves_a_process_running_fails_its_step_and_the_process_is_named_and_ended() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     for network in ["own", "machine"] {
         for index in 0..3 {
             let id = root.path().join(format!("{network}-{index}.id"));
@@ -1759,7 +1754,7 @@ fn a_program_that_leaves_a_process_running_fails_its_step_and_the_process_is_nam
 /// ran: nothing outlived either, and both pass.
 #[test]
 fn a_program_whose_processes_ended_with_it_or_before_passes() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     for network in ["own", "machine"] {
         let pipe = root.path().join(format!("{network}.pipe"));
         let ended = plant(
@@ -1803,7 +1798,7 @@ fn a_program_whose_processes_ended_with_it_or_before_passes() {
 /// parent: both named, both ended.
 #[test]
 fn what_a_left_process_started_is_found_as_it_is_handed_over_and_ended_too() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let [parent, child, pipe] =
         ["parent.id", "child.id", "child.pipe"].map(|name| root.path().join(name));
     let (parent_said, child_said, pipe) = (parent.display(), child.display(), pipe.display());
@@ -1860,7 +1855,7 @@ fn staged(words: &[&str]) -> Said {
 fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_did() {
     use std::os::unix::process::CommandExt as _;
 
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let pipe = root.path().join("started");
     atomos_testkit::told::pipe(&pipe);
     // Asked to end while it waits: it says so, waits for its `sleep`, which

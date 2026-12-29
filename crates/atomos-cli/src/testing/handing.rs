@@ -665,10 +665,7 @@ mod tests {
         // boot's `unasked` and the networks a neighbour provides.
         use atomos_config::expectations::wire::{Fed, Keeper};
         use atomos_config::schema::dyndns::Protocol;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-handed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let run = temporary.path();
         let mut carried = super::super::tests::wired("lan\tprovider\n", "", Vec::new());
         carried.keeper = Some(Keeper {
@@ -787,10 +784,7 @@ mod tests {
         built
             .put("dyndns-key", &SecretBox::new(Box::new(b"sesame".to_vec())))
             .expect("kept");
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-cli-copied-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let built_with = directory.path().join("built.vault");
         std::fs::write(&built_with, built.written().expect("written")).expect("kept");
         let wrong: SecretBox<str> = SecretBox::from(String::from("another"));
@@ -870,10 +864,7 @@ mod tests {
     fn the_instance_s_root_is_read_from_the_keys_directory_where_it_is() {
         // Q-198: none where there is no directory or no root in it; a root
         // that cannot be read is said, not taken for none.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-root-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         assert_eq!(instance_root(None).expect("nothing to read"), None);
         assert_eq!(instance_root(Some(at)).expect("nothing there"), None);
@@ -925,10 +916,7 @@ mod tests {
         )
         .expect("the world");
         let access = &config.wireguard[0];
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-borrowed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let written = |name: &str, private: &str, peer: usize| {
             let file = at.join(name);
@@ -1019,10 +1007,7 @@ mod tests {
         // Q-159: each account's private half, which the prober logs in with,
         // escaped as a claim's field; not its public half, and nothing else
         // the directory holds.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-logins-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let keys = temporary.path().to_path_buf();
         for (name, text) in [
             (
@@ -1071,10 +1056,7 @@ mod tests {
         .expect("the world");
         let access = &config.wireguard[0];
         let server = "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=";
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-devices-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let keys = temporary.path().join("keys");
         let peer = keys.join("wireguard").join("camera");
         std::fs::create_dir_all(&peer).expect("made");
@@ -1181,10 +1163,7 @@ mod tests {
         )
         .expect("the world");
         let access = &config.wireguard[0];
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-borrowed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("camera.conf");
         let lent = |text: &str| {
             std::fs::write(&file, text).expect("written");
@@ -1234,10 +1213,7 @@ mod tests {
 
         use crate::testing::qemu::Opened;
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-handed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let passphrase = SecretString::from("the copy's");
         for (way, name) in [
             (Unlock::Hypervisor, "atomos.vault"),

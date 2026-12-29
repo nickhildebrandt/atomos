@@ -305,7 +305,7 @@ fn the_line_has_one_plan() {
 #[test]
 fn the_release_and_a_persons_build_differ_only_in_where_results_come_from() {
     let written = runnable();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let released = {
         let builder = Builder::new(&written.recipes);
         let built = run_line(&written, &cache(directory.path()), &builder)
@@ -346,7 +346,7 @@ fn the_release_and_a_persons_build_differ_only_in_where_results_come_from() {
         assert_eq!(made.digests, release.digests, "{item}: the same artefact");
     }
 
-    let empty = tempfile::tempdir().expect("a directory");
+    let empty = atomos_testkit::directory!();
     std::fs::write(empty.path().join(RECIPES_SERVED_ONLY), b"").expect("the flag");
     let builder = Builder::new(&written.recipes);
     match run_line(&written, &cache(empty.path()), &builder) {
@@ -388,7 +388,7 @@ fn a_node_is_keyed_by_what_its_inputs_built() {
         .inputs = input;
     let mut keyed = Vec::new();
     for salt in ["", " again"] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut builder = Builder::new(&written.recipes);
         builder.salted.insert(read, salt);
         let built = run_line(&written, &cache(directory.path()), &builder)
@@ -418,7 +418,7 @@ fn a_node_is_keyed_by_what_its_inputs_built() {
 #[test]
 fn a_failed_node_ends_the_run() {
     let written = runnable();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut builder = Builder::new(&written.recipes);
     builder.failing = Some("probe");
     match run_line(&written, &cache(directory.path()), &builder) {
@@ -474,7 +474,7 @@ fn a_failed_node_ends_the_run() {
 #[test]
 fn the_line_s_kernel_is_refused_unkeyed_by_name() {
     let written = written();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let builder = Builder::new(&written.recipes);
     match run_line(&written, &cache(directory.path()), &builder) {
         Err(Failure::Unkeyed(atomos_recipe::key::Unkeyed::Uncertified { recipe })) => {
@@ -532,7 +532,7 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
         .find(|recipe| recipe.name.as_str() == "curl")
         .expect("curl")
         .inputs = input;
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let builder = Builder::new(&written.recipes);
     let released = |recipe: &Recipe| -> Result<line::Releases, Unmade> {
         Ok(vec![
@@ -600,7 +600,7 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
 #[test]
 fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
     let written = runnable();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut builder = Builder::new(&written.recipes);
     builder.passes_make = vec![("/usr/lib/notes.txt", b"made by the line")];
     let built = run_line(&written, &cache(directory.path()), &builder)
@@ -614,7 +614,7 @@ fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
         "the last pass's root is the toolchain's"
     );
 
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut builder = Builder::new(&written.recipes);
     builder.passes_make = vec![("/usr/lib/gcc/specs", b"-L/tools/lib -rpath /tools/lib")];
     match run_line(&written, &cache(directory.path()), &builder) {
@@ -644,7 +644,7 @@ fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
 #[test]
 fn what_a_node_made_comes_back_from_the_store_as_it_was_made() {
     let written = runnable();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut builder = Builder::new(&written.recipes);
     builder.effective = Some(b"--disable-static\n");
     builder.debug_linked = true;
@@ -754,7 +754,7 @@ fn a_build_that_unwinds_ends_the_run() {
         .find(|recipe| recipe.name.as_str() == "curl")
         .expect("curl")
         .inputs = input;
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut builder = Builder::new(&written.recipes);
     builder.unwinding = Some("zstd");
     match run_line(&written, &cache(directory.path()), &builder) {

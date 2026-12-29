@@ -327,8 +327,11 @@ mod tests {
 
     /// A book of its own in a directory of the test's own: `book.toml`,
     /// the terminology and the pages given.
-    fn book(toml: &str, pages: &[(&str, &str)]) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn book(
+        toml: &str,
+        pages: &[(&str, &str)],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::write(root.join("book.toml"), toml).expect("written");
         std::fs::write(
@@ -342,11 +345,6 @@ mod tests {
             std::fs::write(at, text).expect("written");
         }
         directory
-    }
-
-    /// A directory of the test's own to build into, outside the book.
-    fn elsewhere() -> tempfile::TempDir {
-        tempfile::tempdir().expect("a directory of the test's own")
     }
 
     const TOML: &str = "[book]\ntitle = \"A test\"\n[output.html]\n";
@@ -373,7 +371,7 @@ mod tests {
         std::fs::write(root.join("diagrams/shown.dot"), "digraph shown {}\n").expect("written");
         std::fs::write(root.join(super::diagrams::RECIPE), crate::manual::RECIPED)
             .expect("written");
-        let out = tempfile::tempdir().expect("a directory of the test's own");
+        let out = atomos_testkit::directory!();
         crate::manual::rendered_for(root, &out.path().join("manual/diagrams"));
         let into = out.path().join("html");
         build(root, &into, out.path()).expect("it builds");
@@ -424,7 +422,7 @@ mod tests {
                 ),
             ],
         );
-        let out = tempfile::tempdir().expect("a directory of the test's own");
+        let out = atomos_testkit::directory!();
         let into = out.path().join("html");
         let pages = build(directory.path(), &into, out.path()).expect("it builds");
         assert!(pages > 5, "the written pages and every command's: {pages}");
@@ -450,7 +448,7 @@ mod tests {
         );
         let refused = build(
             directory.path(),
-            &elsewhere().path().join("html"),
+            &atomos_testkit::directory!().path().join("html"),
             nowhere(),
         )
         .expect_err("refused");
@@ -504,7 +502,7 @@ mod tests {
         let directory = book("[book\n", &[]);
         let refused = build(directory.path(), Path::new("unused"), nowhere()).expect_err("refused");
         assert!(matches!(refused, Error::Book(_)), "{refused:?}");
-        let missing = tempfile::tempdir().expect("a directory of the test's own");
+        let missing = atomos_testkit::directory!();
         let refused =
             build(missing.path(), Path::new("unused"), nowhere()).expect_err("no book.toml");
         assert!(matches!(
@@ -532,7 +530,7 @@ mod tests {
         assert_eq!(
             build(
                 directory.path(),
-                &elsewhere().path().join("html"),
+                &atomos_testkit::directory!().path().join("html"),
                 nowhere()
             )
             .expect("it builds"),
@@ -546,7 +544,7 @@ mod tests {
         // mdBook says what its preprocessor said, in its own words.
         let refused = build(
             directory.path(),
-            &elsewhere().path().join("html"),
+            &atomos_testkit::directory!().path().join("html"),
             nowhere(),
         )
         .expect_err("refused");
@@ -617,7 +615,7 @@ mod tests {
         );
         let refused = build(
             directory.path(),
-            &elsewhere().path().join("html"),
+            &atomos_testkit::directory!().path().join("html"),
             nowhere(),
         )
         .expect_err("refused");
@@ -648,7 +646,7 @@ mod tests {
         assert!(refused(&root.join(".."), nowhere()).starts_with("it holds the manual's sources"));
         assert!(root.join("src/index.md").is_file(), "nothing was emptied");
 
-        let out = elsewhere();
+        let out = atomos_testkit::directory!();
         std::fs::write(out.path().join("notes.txt"), "mine").expect("written");
         assert!(
             refused(out.path(), nowhere())
@@ -690,13 +688,13 @@ mod tests {
         ];
         let directory = book(TOML, &pages);
         let root = directory.path();
-        let target = elsewhere();
+        let target = atomos_testkit::directory!();
         let kept = target.path().join("kept");
         std::fs::create_dir(&kept).expect("made");
         std::fs::write(kept.join("old.html"), "old").expect("written");
 
         // The same directory, its target directory another: refused.
-        let elsewhere = elsewhere();
+        let elsewhere = atomos_testkit::directory!();
         assert!(matches!(
             build(root, &kept, elsewhere.path()),
             Err(Error::Destination { .. })
@@ -741,7 +739,7 @@ mod tests {
             resolved(Path::new("relative/out")).expect("resolved"),
             here.canonicalize().expect("real").join("relative/out")
         );
-        let directory = elsewhere();
+        let directory = atomos_testkit::directory!();
         let real = directory.path().canonicalize().expect("real");
         std::fs::create_dir(real.join("sources")).expect("made");
         std::os::unix::fs::symlink(real.join("sources"), real.join("link")).expect("linked");

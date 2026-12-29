@@ -158,7 +158,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     // requirements a build records, what the configuration asks closed
     // over the boot image (`atomos_hardware::asked`), and what the hardware
     // crate judges.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("machine");
     let output = atomos_output::Output::new(false);
     let built = uki("roothash=00");
@@ -267,7 +267,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
     // refused with 8 GiB and no NVMe disk, with 16 GiB and its NVMe disk
     // lent over a fabric, and with an NVMe disk of 255 GB; carried with 16
     // GiB and 256 GB on PCI Express.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("machine");
     let output = atomos_output::Output::new(false);
     let built = uki("roothash=00");
@@ -392,7 +392,7 @@ impl FrontEnd for Counting {
 /// would be, udev's link by its serial not made yet -- its mount table, and
 /// its image.
 struct Desk {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     root: PathBuf,
     mounts: PathBuf,
     built: Vec<u8>,
@@ -406,7 +406,7 @@ const DESK: &str = "pools:\n  - pool: data\n    disks: [LATE-1]\n";
 
 impl Desk {
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("root");
         std::fs::create_dir_all(root.join("dev")).expect("made");
         std::fs::File::create(root.join("dev/sdb"))
@@ -640,7 +640,7 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
     // one, a socket of tagged networks none of them a session -- and the
     // mount table unread, said as the boot entries' reason. Oracle:
     // `atomos_settings`' own rules and positions.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let refused = |declared: &Declared, text: &str| {
         let mut front = Counting {
             root: directory.path().to_path_buf(),

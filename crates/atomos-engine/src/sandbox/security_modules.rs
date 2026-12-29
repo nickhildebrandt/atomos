@@ -111,10 +111,7 @@ mod tests {
 
     #[test]
     fn under_the_sandbox_s_profile_atomos_runs_nothing_but_the_inside() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-inside-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let current = temporary.path().join("current");
         for (label, inside, refused) in [
             ("atomos//sandbox (enforce)\n", false, true),
@@ -148,10 +145,7 @@ mod tests {
 
     #[test]
     fn the_programs_are_put_under_the_sandboxed_profile_only_from_atomos_s_own() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-confine-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let dir = temporary.path();
         let (current, exec) = (dir.join("current"), dir.join("exec"));
         for (label, asked) in [

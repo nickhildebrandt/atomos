@@ -16,7 +16,7 @@
 )]
 mod common;
 
-use common::{Workspace, run};
+use common::run;
 
 /// `atomos validate` of `gw`, with the settings
 /// [`project_with_a_generated_key`] writes beside it.
@@ -29,42 +29,42 @@ const VALIDATE: &[&str] = &[
 
 /// A directory of this test's own, with a project of one machine that asks
 /// for a key.
-fn project_with_a_generated_key(name: &str) -> Workspace {
-    let at = Workspace::new(&format!("keys-{name}"));
+fn project_with_a_generated_key() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = atomos_testkit::directory!();
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    vlan: 30\nmachines:\n  - name: gw\n    \
          instances: one\n",
     )
     .expect("a project");
     std::fs::write(
-        at.join("gw.atomos.yaml"),
+        at.path().join("gw.atomos.yaml"),
         "networks:\n  - network: private\n    role: provider\nusers:\n  - name: nick\n    service: false\nssh:\n  reachable_from: \
          [private]\n  users:\n    - user: nick\n      keys: [generate]\nvault:\n  unlock: \
          passphrase\n",
     )
     .expect("a machine");
-    atomos_config::recommended::write(&at).expect("its choices written");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
     // Its network is the settings', as its build is given them (Q-119):
     // what it is validated with.
-    common::fixtures::settings_binding_slots(&at, "gw", &["private"]);
+    common::fixtures::settings_binding_slots(at.path(), "gw", &["private"]);
     at
 }
 
 #[test]
 fn validating_a_configuration_leaves_no_key_behind() {
-    let at = project_with_a_generated_key("validate");
+    let at = project_with_a_generated_key();
 
-    let (ok, said) = run(&at, VALIDATE, &[]);
+    let (ok, said) = run(at.path(), VALIDATE, &[]);
     assert!(ok, "{said}");
     assert!(
-        !at.join("atomos.project.keys").exists(),
+        !at.path().join("atomos.project.keys").exists(),
         "validate made a key directory: {said}"
     );
     // And it planned the account anyway, rather than refusing a configuration
     // it cannot make a key for.
-    let (ok, said) = run(&at, &[VALIDATE, &["--plan"][..]].concat(), &[]);
+    let (ok, said) = run(at.path(), &[VALIDATE, &["--plan"][..]].concat(), &[]);
     assert!(ok, "{said}");
     assert!(said.contains("Create user account: nick"), "{said}");
 }
@@ -73,8 +73,12 @@ fn validating_a_configuration_leaves_no_key_behind() {
 fn a_generated_key_is_named_among_the_claims_this_image_answers() {
     // The other end of the same feature: the machine is asked, once it is
     // running, whether the account really does have a generated key on it.
-    let at = project_with_a_generated_key("claims");
-    let (ok, said) = run(&at, &[VALIDATE, &["--expectations"][..]].concat(), &[]);
+    let at = project_with_a_generated_key();
+    let (ok, said) = run(
+        at.path(),
+        &[VALIDATE, &["--expectations"][..]].concat(),
+        &[],
+    );
     assert!(ok, "{said}");
     assert!(said.contains("ssh:generated_key/nick"), "{said}");
 }
@@ -86,21 +90,21 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
     // installed machine opens its sealed secrets under -- which is refused
     // before anything is fetched, naming the command that makes one; and
     // that command never makes one over one that is there.
-    let at = Workspace::new("keys-policy");
+    let at = atomos_testkit::directory!();
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
          name: gw\n    instances: one\n",
     )
     .expect("a project");
     std::fs::write(
-        at.join("gw.atomos.yaml"),
+        at.path().join("gw.atomos.yaml"),
         "users:\n  - name: nick\n    service: false\n",
     )
     .expect("a machine");
-    atomos_config::recommended::write(&at).expect("its choices written");
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
-    let keys = at.join("atomos.project.keys/gw");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
+    std::fs::write(at.path().join("program"), common::a_static_program()).expect("a program");
+    let keys = at.path().join("atomos.project.keys/gw");
     common::signing_keys(&keys);
     let policy = keys.join("pcr-policy.key");
     std::fs::remove_file(&policy).expect("lost");
@@ -109,7 +113,7 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
         arguments.extend(more.iter().map(|more| (*more).to_owned()));
         arguments.extend(common::released::stood_in("build", "program", &[]));
         arguments.extend(["--cache".to_owned(), "cache".to_owned()]);
-        run(&at, &arguments, &[])
+        run(at.path(), &arguments, &[])
     };
     let (ok, said) = build(&["gw.atomos.yaml"]);
     assert!(!ok, "{said}");
@@ -127,7 +131,7 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
     common::signing_keys(&keys);
     let kept = std::fs::read(&policy).expect("kept");
     let (ok, said) = run(
-        &at,
+        at.path(),
         &["key", "create", "pcr-policy", "--machine", "gw"],
         &[],
     );

@@ -123,7 +123,8 @@ pub fn keys_of(programs: &[(&str, &[String], Option<&str>)]) -> Result<Vec<Strin
         .iter()
         .map(|(_, arguments, _)| digested(arguments))
         .collect();
-    let scratch = tempfile::tempdir().map_err(Undigested::Written)?;
+    let scratch = atomos_syscall_process::temporary::TemporaryDirectory::new("atomos-ci-kept-")
+        .map_err(Undigested::Written)?;
     let digests = crate::secrets::sha256sum(&texts, &scratch.path().join("keys"))?;
     Ok(programs
         .iter()
@@ -442,7 +443,7 @@ mod tests {
     /// None, one line, two, past the bound and rewritten whole, under the lock.
     #[test]
     fn runs_are_appended_to_a_history_made_where_there_is_none() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let history = directory.path().join("state/programs.tsv");
         assert_eq!(read(&history).expect("none yet"), "");
         let kept = |line: &str| kept_in(&history, line, 3, 1);
@@ -478,7 +479,7 @@ mod tests {
     fn a_history_s_lock_and_its_files_refused_are_said_each() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let failed = |history: &std::path::Path, lines: &str| {
             kept_in(history, lines, 1, 1)
                 .err()

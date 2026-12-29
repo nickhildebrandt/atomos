@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{PHRASE, Workspace, opened, run, stored};
+use super::{PHRASE, opened, run, stored};
 
 /// A project of one machine, `gw`, with nothing in it to build.
 ///
@@ -18,15 +18,21 @@ const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Eur
 
 /// A directory of this test's own, with [`PROJECT`] in it -- and its
 /// administrators, where `administrators` lists any.
-pub(crate) fn project_with(name: &str, administrators: &str) -> Workspace {
-    let at = Workspace::new(&format!("admin-{name}"));
+pub(crate) fn project_with(
+    administrators: &str,
+) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = atomos_testkit::directory!();
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         format!("{PROJECT}{administrators}"),
     )
     .expect("a project");
-    std::fs::write(at.join("gw.atomos.yaml"), "# gw, with nothing to build\n").expect("gw");
-    atomos_config::recommended::write(&at).expect("its choices written");
+    std::fs::write(
+        at.path().join("gw.atomos.yaml"),
+        "# gw, with nothing to build\n",
+    )
+    .expect("gw");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
     at
 }
 

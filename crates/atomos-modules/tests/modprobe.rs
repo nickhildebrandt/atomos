@@ -97,14 +97,11 @@ fn no_modprobe_d_file_atomos_writes_holds_what_kmod_or_a_shell_would_change() {
 /// What `modprobe --showconfig` says of `text`, read as its only file: the
 /// image's modprobe, Debian's pinned (decision 0077).
 fn configuration_read(text: &str) -> String {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-modprobe-")
-        .suffix(".conf")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    std::fs::write(temporary.path(), text).expect("a file for modprobe to read");
+    let directory = atomos_testkit::directory!();
+    let configuration = directory.path().join("atomos-modprobe.conf");
+    std::fs::write(&configuration, text).expect("a file for modprobe to read");
     let out = atomos_testkit::run::pinned("/usr/sbin/modprobe")
-        .arg(format!("--config={}", temporary.path().display()))
+        .arg(format!("--config={}", configuration.display()))
         .arg("--showconfig")
         .output()
         .expect("modprobe runs");

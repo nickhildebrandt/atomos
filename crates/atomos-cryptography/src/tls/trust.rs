@@ -592,7 +592,10 @@ mod tests {
 
     #[test]
     fn a_directory_counts_only_with_a_name_openssl_looks_a_root_up_by() {
-        let temporary = crate::tls::tests::directory("hashed");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         assert!(!hashed(at));
         assert!(!hashed(&at.join("nonexistent")));
@@ -692,7 +695,10 @@ mod tests {
     /// white space folded). Oracle: `openssl x509 -subject_hash`.
     #[test]
     fn subjects_that_differ_in_case_and_spacing_alone_share_a_hash_and_stay_two_roots() {
-        let temporary = crate::tls::tests::directory("subject-hash");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         let (spaced, said) = made(at, "spaced.crt", "/CN=Office  Root/O=Example");
         let (folded, _) = made(at, "folded.crt", "/CN=office root/O=EXAMPLE");

@@ -163,7 +163,7 @@ mod tests {
     /// said as the cause of an unread file).
     #[test]
     fn a_commit_is_held_for_no_file_an_unread_file_or_no_root() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         git(root, &["init", "-q"]);
         let committed = |text: Option<&str>| {

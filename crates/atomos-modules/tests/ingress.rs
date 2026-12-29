@@ -12,7 +12,7 @@ use atomos_ingress_definition::layout::OBJECT;
 use atomos_modules::ingress::VLAN_OFFLOADS;
 
 use common::files::text;
-use common::oracle::{laid_out, scratch};
+use common::oracle::laid_out;
 use common::sandboxes::Nothing;
 use common::{build_config, on};
 
@@ -318,7 +318,7 @@ fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {
 fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {
     // Two directories, so that the object depends on neither: the module
     // compiles in its sources' directory, and names the source alone.
-    let (one, two) = (scratch("atomos-xdp-one-"), scratch("atomos-xdp-two-"));
+    let (one, two) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     let first = compiled(one.path());
     assert_eq!(first, compiled(two.path()), "reproducible");
     // An ELF object, little-endian 64-bit, for BPF's machine, 247.
@@ -346,7 +346,7 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
     };
     // Bound, so that a network has its wait for its bond's cards.
     let image = build_config(&router_on_its_card(), &Nothing);
-    let temporary = scratch("atomos-ingress-unit-");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     laid_out(
         &image,

@@ -1721,7 +1721,7 @@ mod tests {
     #[test]
     fn the_programs_are_given_only_a_package_the_record_names() {
         let recorded = recorded();
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let noting = Noting::default();
         let origin = Origin::Archive;
         let given = Taken::new(Some(&recorded), &origin, &noting);
@@ -1776,7 +1776,7 @@ mod tests {
         assert_eq!(pinned.addresses(vim), [vim]);
         let snapshot = Origin::Snapshot(none);
         assert_eq!(snapshot.addresses(vim), Vec::<String>::new());
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let noting = Noting::default();
         let taken = Taken::new(None, &snapshot, &noting);
         let refused = crate::pool::Fetcher::have(&taken, &wanted(vim, directory.path()))

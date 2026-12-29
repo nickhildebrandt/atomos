@@ -173,7 +173,7 @@ fn a_candidate_clearly_slower_fails_once_measured_again_and_says_so_with_the_loa
     // verdicts in, the rounds in turn and each version first as often,
     // and docs/cli.md's `--locked`: the seed writes the lock list,
     // every measured run takes it.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let before = Planted::new("0", 0)
         .busy(50_000)
         .checkout(&root.path().join("before"));
@@ -300,7 +300,7 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     // Oracle: the rerun's rule (slower only where both are) and
     // ci/bench-accepted.tsv's (accepted up to its factor, for its
     // release before alone), and the CI's statuses.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     // Both versions count their runs the same way, so that their
     // programs differ in the loop's turns alone: a counter in one of
     // them only cost a tick of processor time on a loaded machine and
@@ -382,7 +382,7 @@ fn runs_of_one_version_that_found_the_cache_differently_are_not_judged() {
     // in turns and not. Oracle: the bench's rule -- runs that did
     // unlike work compare nothing -- said in left-out.tsv by its fixed
     // cause, and the CI's status 2 for a run with a skip.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let good = Planted::new("0", 0)
         .timed(CACHED)
         .checkout(&root.path().join("good"));
@@ -408,7 +408,7 @@ fn a_failed_candidate_fails_and_a_failed_before_or_an_outstanding_scenario_is_sa
     // not be compared and is not the candidate's, and none changed by
     // a scenario that waits for its row -- left-out.tsv's fixed causes,
     // which the bench stage says as skips, and outstanding.tsv's rows.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let good = Planted::new("0", 0).checkout(&root.path().join("good"));
     let broken = Planted::new("0", 1).checkout(&root.path().join("broken"));
     let in_runs = Planted::new("0", 0)
@@ -463,7 +463,7 @@ fn a_version_without_the_project_or_a_place_of_the_cache_fails_only_as_the_candi
     // Technique: fault injection, a version that lacks what a scenario
     // needs -- its example, a place of the cache docs/build/cache.md
     // names. Oracle: the exit statuses, as for a failed run.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let good = Planted::new("0", 0).checkout(&root.path().join("good"));
     let projectless = Planted::new("0", 0).checkout(&root.path().join("projectless"));
     std::fs::remove_dir_all(projectless.join("examples/lobby")).expect("removed");
@@ -493,7 +493,7 @@ fn the_archive_moving_between_the_two_seeds_leaves_the_project_uncompared() {
     // Oracle: the scenario's premise -- both versions build the same
     // packages -- the lock list's `archive` line
     // (docs/build/packages.md), and one seed a project.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let pinned = |state: &str, at: &str| {
         Planted::new("0", 0)
             .made(&format!(
@@ -550,7 +550,7 @@ fn a_timeline_that_does_not_read_fails_its_run_and_none_at_all_is_timed_whole() 
     // failed (the candidate's: 1; the version before's: said, 2) --
     // and the bench's rule for a version that writes no timeline yet:
     // its runs measured whole, no phase of them.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let good = Planted::new("0", 0).checkout(&root.path().join("good"));
     let cut = Planted::new("0", 0)
         .timed(UNREADABLE)
@@ -594,7 +594,7 @@ fn a_run_past_its_deadline_fails_as_its_version_fails() {
     // rule -- the run ended and failed, the candidate's failing the
     // bench, which a run let take its time would not -- and the exit
     // statuses.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let good = Planted::new("0", 0).checkout(&root.path().join("good"));
     let hung = Planted::new("30", 0).checkout(&root.path().join("hung"));
     for (name, (before, candidate), expected) in
@@ -617,7 +617,7 @@ fn the_bench_writes_into_a_directory_of_its_own_and_stops_where_it_cannot_prepar
     // already, one that cannot be made, an example that cannot be
     // copied. Oracle: §6a, each an error said, status 1, and nothing
     // mixed into an earlier bench's files.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let good = Planted::new("0", 0).checkout(&root.path().join("good"));
     let (status, _) = benched(&asked(
         &root.path().join("a"),
@@ -709,7 +709,7 @@ fn a_machine_whose_claims_did_not_all_hold_is_judged_by_its_start() {
     // though the claims are the effect stage's; the programs' time, of
     // a test that stops early, said and not judged, and judged where
     // every claim held.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let at = root.path();
     let before = tested_machine(at, "before", ("1000000000", Kept::Once), 1);
     let slower = tested_machine(at, "slower", ("8000000000", Kept::Once), 1);
@@ -775,7 +775,7 @@ fn a_line_another_writer_broke_into_costs_what_it_held_not_the_run() {
     // cannot be told spoils readiness and the memory, said alone, not the
     // start -- and the bench's: a measure some run did not say is
     // unjudged, the start still the gate.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let at = root.path();
     let before = machine(at, "before", "1000000000", Kept::Once);
     let broken = machine(at, "broken", "1000000000", Kept::Broken);
@@ -826,7 +826,7 @@ fn a_machine_that_spends_more_processor_time_coming_up_fails_and_its_readings_ar
     // memory said -- the CI's statuses for a candidate's failure and a
     // version before's, and docs/boot/testd.md's readings in
     // readings.tsv.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let at = root.path();
     let before = machine(at, "before", "1000000000", Kept::Once);
     let slower = machine(at, "slower", "8000000000", Kept::Once);
@@ -935,7 +935,7 @@ fn a_test_judges_its_programs_and_its_machine_and_a_build_its_programs_alone() {
     // and its machine's until its daemon started (decision 0059's
     // images' start time, rule 45), at the least change of each; a
     // build, which boots no machine, the programs' alone.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let planted = machine(root.path(), "one", "1000000000", Kept::Once);
     let (status, file) = benched(&asked(
         &root.path().join("a"),
@@ -979,7 +979,7 @@ fn a_cold_build_says_its_images_bytes_and_never_judges_them() {
     // measured and shown, never gated -- docs/cli.md's parts of an
     // image beside its UKI, and the run's own: what it did not write
     // is not its.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let built = |efi: usize| {
         format!(
             r#"if [ "$verb" = build ]; then head -c {efi} /dev/zero > kiosk01.efi; \
@@ -1033,7 +1033,7 @@ fn every_comparison_of_every_scenario_says_the_images_quantities_still_awaited()
     // with each of decision 0059's images' quantities that waits, and
     // the status no waiting changes (2 here: the other projects'
     // scenarios are not compared, as their examples are missing).
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let planted = machine(root.path(), "one", "1000000000", Kept::Once);
     let (status, file) = benched(&asked(&root.path().join("a"), (&planted, &planted), &[]));
     assert_eq!(status, 2, "{}", file("left-out.tsv"));
@@ -1136,7 +1136,7 @@ fn a_test_alone_is_seeded_from_its_project_s_build_and_failed_claims_judge_the_s
     // status 1 for claims that did not hold (docs/cli.md), and the
     // bench's rule for such runs: the programs' time said, not judged,
     // the machine's start judged, nothing left out.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let tested =
         |status: u8, at: &str| tested_machine(root.path(), at, ("1000000000", Kept::Once), status);
     let (held, unheld) = (tested(0, "held"), tested(1, "unheld"));
@@ -1255,7 +1255,7 @@ fn a_directory_whose_disk_cannot_hold_the_seeds_is_refused_before_anything_is_la
     );
     assert_eq!(super::seeds(&[]), 0);
     // df answers for a directory there is, and not for one there is not.
-    let here = tempfile::tempdir().expect("a directory");
+    let here = atomos_testkit::directory!();
     assert!(super::room(here.path()).expect("df answers") > 0);
     assert!(matches!(
         super::room(&here.path().join("nowhere")),
@@ -1471,7 +1471,7 @@ fn the_studio_is_operated_as_atomos_asks_and_measured_as_its_administrator() {
     // -- each write where its refusal asks, the administrator's key in
     // the run's own directory and removed when it is done, every
     // command given the run's passphrase -- and the statuses.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let version = studio(&root.path().join("version"), &studio_refusals(""));
     let (status, file) = benched(&asked(root.path(), (&version, &version), &["studio-warm"]));
     assert_eq!(status, 0, "{}", file("runs.tsv"));
@@ -1507,7 +1507,7 @@ fn a_version_that_asks_beyond_the_operator_s_data_fails_only_as_the_candidate() 
     // before is operated as far as it reaches -- and the statuses: 1
     // for the candidate, 2 for the version before, whose scenarios of
     // the project are not compared.
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let good = studio(&root.path().join("good"), &studio_refusals(""));
     let more = studio(
         &root.path().join("more"),

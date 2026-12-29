@@ -78,7 +78,7 @@ fn holds(bytes: &[u8], needle: &[u8]) -> bool {
 
 #[test]
 fn every_entry_appended_is_read_back_and_proven_in_every_later_head() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut log = opened(&directory.path().join("log"));
     assert_eq!(log.reader().checkpoint().size, 0);
     let verifier = Verifier::of(&common::signer()).expect("a verifier");
@@ -168,7 +168,7 @@ proptest! {
     fn appending_never_changes_an_earlier_leaf_and_every_two_heads_are_consistent(
         batches in proptest::collection::vec(0u64..300, 1..6),
     ) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut log = opened(&directory.path().join("log"));
         let mut heads = vec![log.reader().checkpoint().clone()];
         let mut size = 0;
@@ -262,7 +262,7 @@ impl<S: Store> Store for Cut<S> {
 fn a_power_cut_anywhere_in_an_append_leaves_a_valid_head_and_the_next_append_mends_it() {
     let (mut before, mut after) = (0, 0);
     for steps in 0.. {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("log");
         let mut log = opened(&root);
         log.append(&borrowed(&entries(0, 250)), None)
@@ -335,7 +335,7 @@ fn a_power_cut_anywhere_in_an_append_leaves_a_valid_head_and_the_next_append_men
 
 #[test]
 fn a_pruned_range_loses_its_entries_and_keeps_every_proof_above_it() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut log = opened(&directory.path().join("log"));
     log.append(&borrowed(&entries(0, 600)), None)
         .expect("appended");
@@ -431,7 +431,7 @@ fn a_pruned_range_loses_its_entries_and_keeps_every_proof_above_it() {
 /// refused, never read.
 #[test]
 fn the_entries_handed_out_are_the_ones_the_head_signs() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 300)), None)
@@ -463,7 +463,7 @@ fn the_entries_handed_out_are_the_ones_the_head_signs() {
 
 #[test]
 fn a_checkpoint_records_the_count_its_anchor_is_asked_for_and_keeps_it_between() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     assert_eq!(log.reader().checkpoint().anchored, None);
@@ -492,7 +492,7 @@ fn a_checkpoint_records_the_count_its_anchor_is_asked_for_and_keeps_it_between()
 
 #[test]
 fn a_head_that_is_not_the_signer_s_checkpoint_of_the_log_is_refused() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     opened(&root).append(&[b"one"], None).expect("appended");
     // Another key, another origin, no text at all.
@@ -540,7 +540,7 @@ fn a_head_that_is_not_the_signer_s_checkpoint_of_the_log_is_refused() {
 
 #[test]
 fn a_tile_or_bundle_changed_under_the_head_is_found_by_its_verification() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 300)), None)
@@ -629,7 +629,7 @@ fn forge(root: &Path, forged: &Checkpoint) {
 
 #[test]
 fn a_head_whose_root_its_tiles_do_not_make_is_found_and_never_appended_to() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 300)), None)
@@ -650,7 +650,7 @@ fn a_head_whose_root_its_tiles_do_not_make_is_found_and_never_appended_to() {
 
 #[test]
 fn a_partial_tile_or_bundle_changed_under_the_head_is_refused_before_an_append_signs_it() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 300)), None)
@@ -689,7 +689,7 @@ fn a_partial_tile_or_bundle_changed_under_the_head_is_refused_before_an_append_s
 
 #[test]
 fn a_writer_whose_head_another_moved_stops_before_it_writes() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 10)), None)
@@ -715,7 +715,7 @@ fn a_writer_whose_head_another_moved_stops_before_it_writes() {
 
 #[test]
 fn a_range_gone_without_the_minimum_signed_is_lost_and_one_gone_above_it_too() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 1000)), None)
@@ -766,7 +766,7 @@ fn a_range_gone_without_the_minimum_signed_is_lost_and_one_gone_above_it_too() {
 fn a_power_cut_anywhere_in_a_prune_leaves_the_range_pruned_or_whole_never_lost() {
     let (mut before, mut after) = (0, 0);
     for steps in 0.. {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("log");
         opened(&root)
             .append(&borrowed(&marked(0, 600)), None)
@@ -822,7 +822,7 @@ fn a_power_cut_anywhere_in_a_prune_leaves_the_range_pruned_or_whole_never_lost()
 
 #[test]
 fn an_entry_changed_under_the_head_is_refused_by_its_proof() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 300)), None)
@@ -850,7 +850,7 @@ fn an_entry_changed_under_the_head_is_refused_by_its_proof() {
 
 #[test]
 fn a_reader_holding_an_older_head_reads_a_tile_its_writer_filled_since_as_a_prefix() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 250)), None)
@@ -970,7 +970,7 @@ impl<S: Store> Store for Racing<S> {
 /// fills the tile between the reader's listing and its read.
 #[test]
 fn a_tile_keeps_one_partial_form_and_a_reader_of_an_older_head_reads_a_wider_one() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 10)), None)
@@ -1071,7 +1071,7 @@ fn a_tile_keeps_one_partial_form_and_a_reader_of_an_older_head_reads_a_wider_one
 /// forms: none listed, the full tile read.
 #[test]
 fn a_reader_whose_tile_fills_before_it_lists_the_forms_reads_the_full_tile() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let verifier = Verifier::of(&common::signer()).expect("a verifier");
     let root = directory.path().join("filled");
     let mut log = opened(&root);
@@ -1104,7 +1104,7 @@ fn a_reader_whose_tile_fills_before_it_lists_the_forms_reads_the_full_tile() {
 
 #[test]
 fn a_log_behind_its_counter_takes_no_append_until_its_writer_begins_it_anew() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     // A new log under a counter that counted already: behind.
@@ -1170,7 +1170,7 @@ fn a_log_behind_its_counter_takes_no_append_until_its_writer_begins_it_anew() {
 
 #[test]
 fn a_reader_opens_a_log_its_writer_holds_with_the_verifier_key_alone() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 300)), None)
@@ -1232,7 +1232,7 @@ fn a_reader_opens_a_log_its_writer_holds_with_the_verifier_key_alone() {
 
 #[test]
 fn a_checkpoint_changed_under_its_signature_is_forged() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let mut log = opened(&root);
     log.append(&borrowed(&entries(0, 3)), None)
@@ -1259,7 +1259,7 @@ fn a_checkpoint_changed_under_its_signature_is_forged() {
 
 #[test]
 fn what_lies_beyond_the_log_or_a_bundle_is_refused_with_what_was_asked() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut log = opened(&directory.path().join("log"));
     log.append(&borrowed(&entries(0, 3)), None)
         .expect("appended");
@@ -1369,7 +1369,7 @@ impl<S: Store> Store for Contended<S> {
 
 #[test]
 fn a_writer_whose_head_moved_or_whose_signer_refuses_changes_nothing() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     let contended = |stale, colliding| Contended {
         store: Directory::open(&root).expect("a store"),
@@ -1411,7 +1411,7 @@ fn a_writer_whose_head_moved_or_whose_signer_refuses_changes_nothing() {
 
 #[test]
 fn an_append_whose_tidying_fails_has_moved_the_head_and_says_so() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("log");
     opened(&root)
         .append(&borrowed(&entries(0, 250)), None)
@@ -1462,7 +1462,7 @@ fn an_append_whose_tidying_fails_has_moved_the_head_and_says_so() {
 fn a_power_cut_anywhere_in_an_append_leaves_no_byte_of_what_a_later_prune_takes_away() {
     let (mut before, mut after, mut left_behind) = (0, 0, 0);
     for steps in 0.. {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("log");
         opened(&root)
             .append(&borrowed(&marked(0, 250)), None)

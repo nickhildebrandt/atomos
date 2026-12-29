@@ -625,14 +625,6 @@ mod tests {
         }
     }
 
-    /// A directory of the test's own, gone when the test is.
-    fn directory(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-cryptography-audit-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// A connection to the loopback's `port`, given ten seconds a step.
     fn connected(port: u16) -> Uninterrupted<TcpStream> {
         let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
@@ -673,7 +665,10 @@ mod tests {
 
     #[test]
     fn what_a_server_agrees_to_and_shows_is_met_and_its_chain_verified_where_roots_are_given() {
-        let temporary = directory("met");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &[]);
@@ -746,7 +741,10 @@ mod tests {
         // A server that requires a certificate of its clients meets the
         // handshake in TLS 1.3 and refuses at the first request of a client
         // that showed none: what `headers` reads is the refusal, said.
-        let temporary = directory("refused");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &["-tls1_3", "-Verify", "1", "-CAfile", "root.crt"]);
@@ -769,7 +767,10 @@ mod tests {
     fn a_request_that_cannot_be_written_is_said_unasked() {
         // The connection's deadline passed before the request: the write is
         // refused, and nothing is read.
-        let temporary = directory("unasked");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &["-tls1_3"]);
@@ -829,7 +830,10 @@ mod tests {
         // instance's (§12f).
         if let Some(port) = std::env::var_os(AGAIN) {
             let port = port.to_string_lossy().parse().expect("a port");
-            let other = directory("other");
+            let other = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+                option_env!("CARGO_TARGET_TMPDIR"),
+            )
+            .expect("a directory of the test's own");
             certificates(other.path(), "site.test");
             let given = other.path().join("root.crt");
             let met = handshake(
@@ -851,7 +855,10 @@ mod tests {
             );
             return;
         }
-        let temporary = directory("machine");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &[]);
@@ -866,7 +873,10 @@ mod tests {
 
     #[test]
     fn the_group_a_key_is_agreed_in_is_the_one_openssl_names() {
-        let temporary = directory("group");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let met = |more: &[&str], versions: (Version, Version)| {
@@ -919,7 +929,10 @@ mod tests {
     fn what_openssl_passes_over_before_a_hello_is_no_refusal() {
         use atomos_testkit::prefaced::Prefaced;
 
-        let temporary = directory("prefaced");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let tls12 = (Version::Tls12, Version::Tls12);
@@ -973,7 +986,10 @@ mod tests {
         // OpenSSL's server told the one protocol NTS's key exchange agrees
         // (RFC 8915 section 4): offered it, the client is agreed it; offered
         // nothing, nothing is agreed.
-        let temporary = directory("alpn");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &["-alpn", "ntske/1"]);
@@ -1004,7 +1020,10 @@ mod tests {
 
     #[test]
     fn what_a_server_does_not_take_is_no_handshake() {
-        let temporary = directory("refused");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &["-tls1_3", "-ciphersuites", "TLS_AES_256_GCM_SHA384"]);
@@ -1090,7 +1109,10 @@ mod tests {
     /// The facts a certificate `openssl req -x509` makes in a directory of
     /// its own, with `more`, says of itself.
     fn made(more: &[&str]) -> Shown {
-        let temporary = directory("shown");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         openssl(
             at,

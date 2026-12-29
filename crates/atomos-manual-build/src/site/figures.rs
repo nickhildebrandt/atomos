@@ -206,8 +206,8 @@ mod tests {
     }
 
     /// A workspace with one measurement.
-    fn workspace(name: &str, text: &str) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn workspace(name: &str, text: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir_all(directory.path().join("docs/measurements")).expect("made");
         std::fs::write(directory.path().join("docs/measurements").join(name), text)
             .expect("written");

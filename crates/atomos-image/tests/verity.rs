@@ -93,7 +93,7 @@ fn ours(image: &[u8]) -> (Verity, Vec<u8>) {
 #[test]
 #[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_writes_the_same_partition_for_every_number_of_levels() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     // One block, no level; one level; two; three; and parity of one round
     // and of many.
     for blocks in [1, 2, 128, 129, 300, 16_385, 20_000] {
@@ -124,7 +124,7 @@ fn veritysetup_writes_the_same_partition_for_every_number_of_levels() {
 #[test]
 #[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_holds_the_image_to_our_tree_and_refuses_a_flipped_bit() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut image = common::noise(1000 * BLOCK);
     let (verity, partition) = ours(&image);
     let (file, hash) = (
@@ -147,7 +147,7 @@ fn veritysetup_holds_the_image_to_our_tree_and_refuses_a_flipped_bit() {
 #[test]
 #[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_finds_a_damaged_block_repairable_from_our_parity() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let image = common::noise(1000 * BLOCK);
     let (verity, partition) = ours(&image);
     let tree = usize::try_from(verity.parity_offset()).expect("in memory");

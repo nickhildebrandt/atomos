@@ -22,7 +22,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::{
     DAY, act, chmod, drained, file, fresh_settings, made, missing, names, places, provider,
-    registered, row, said, scratch, three, toasted, tone, until, window,
+    registered, row, said, three, toasted, tone, until, window,
 };
 
 /// The tests of this module.
@@ -71,7 +71,7 @@ fn listed(places: &Places, devices: Devices, count: usize) -> Window {
 /// recording that cannot be decoded, or read, is, has no waveform, and
 /// cannot be played: said.
 fn unplayable() {
-    let root = scratch("unplayable-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     std::fs::write(places.recordings().join("Notes.txt"), b"no sound in here\n")
@@ -117,7 +117,7 @@ fn unplayable() {
 /// is listed without an age. Not every file system holds such a time, so
 /// the recording is the list's alone.
 fn undated() {
-    let root = scratch("undated-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = listed(&places, super::TONE, 0);
     let origin = Origin {
@@ -136,7 +136,7 @@ fn undated() {
 /// A recording kept that a listing already caught while it was being
 /// written is listed once, as kept.
 fn caught_while_written() {
-    let root = scratch("caught-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     made(&places, "Caught", 5, DAY);
     let window = listed(&places, super::TONE, 1);
@@ -160,7 +160,7 @@ fn unopenable() -> Result<gstreamer::Element, glib::BoolError> {
 
 /// A sink that refuses to start fails the play and the seek: said.
 fn refusing_sink() {
-    let root = scratch("refusing-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = listed(
@@ -186,7 +186,7 @@ fn refusing_sink() {
 
 /// A sink that cannot be made fails the play: said.
 fn missing_sink() {
-    let root = scratch("missing-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = listed(
@@ -209,7 +209,7 @@ fn missing_sink() {
 
 /// A kept recording whose file goes before the list reads it is said.
 fn kept_gone() {
-    let root = scratch("vanished-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     let directory = places.recordings().to_owned();
@@ -241,7 +241,7 @@ fn dismissed(window: &Window) {
 /// A deleted recording whose file is gone before the toast goes is said;
 /// so is one the closed window can no longer say, in the journal.
 fn deletion_failed() {
-    let root = scratch("undeletable-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let first = window(&places);
@@ -269,7 +269,7 @@ fn deletion_failed() {
 /// A deletion undone by its toast's button, the toast gone with it,
 /// deletes nothing.
 fn undone_kept() {
-    let root = scratch("undone-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -291,7 +291,7 @@ fn undone_kept() {
 /// A waveform whose cache cannot be written is read all the same, and the
 /// journal says the cache was not written, at warning.
 fn uncached() {
-    let root = scratch("uncached-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     // The caches' directory beneath a device, which no write makes a
     // directory of, whenever the worker comes to it: one beneath the
     // test's own directory was made anew once the test had ended and
@@ -319,7 +319,7 @@ fn uncached() {
 /// `peaks::read`, and is the cache of the recording's file and of the
 /// peaks the window was given.
 fn damaged_cache() {
-    let root = scratch("damaged-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     made(&places, "Kept", 5, DAY);
     let cache = places.cache_of("Kept.ogg");
@@ -360,7 +360,7 @@ fn damaged_cache() {
 /// Recordings under a file that is no directory: nothing is listed, and
 /// the journal says why.
 fn unlisted() {
-    let root = scratch("unlisted-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     std::fs::write(root.path().join("data"), b"a file")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let places = places(root.path());
@@ -373,10 +373,10 @@ fn unlisted() {
 /// A file moved in and out again before the window hears of it is not
 /// listed.
 fn in_and_out() {
-    let root = scratch("passing-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
-    let elsewhere = scratch("passing-elsewhere-");
+    let elsewhere = atomos_testkit::directory::within(glib::home_dir());
     let outside = crate::places(elsewhere.path());
     let passing = made(&outside, "Passing", 5, DAY);
     let marker = made(&outside, "Marker", 5, std::time::Duration::ZERO);
@@ -407,7 +407,7 @@ fn in_and_out() {
 /// already deleted deletes nothing; the recorder's word that
 /// it kept nothing changes nothing; a value set again tells nobody.
 fn unreached() {
-    let root = scratch("unreached-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -478,7 +478,7 @@ fn unreached() {
 
 /// A window destroyed while a row plays stops the row's tick.
 fn closed_playing() {
-    let root = scratch("playing-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);

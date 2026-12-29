@@ -266,7 +266,7 @@ mod tests {
     /// tests) and `atomos-weather` (not), and cargo's command for a package.
     #[test]
     fn a_program_is_taken_as_the_effect_stage_builds_it_or_named_with_what_is_missing() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         let signer = at.path().join("atomos-device-signer");
         let absent = located("atomos-device-signer", at.path());
         assert_eq!(
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn each_share_has_a_name_of_its_own_and_is_an_ext4_file_system_without_a_journal() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         let shares = at.path().join("shares");
         let first = made_in(&shares);
         let second = made_in(&shares);
@@ -372,7 +372,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "where the measured machines' shares are made: ")]
     fn shares_under_a_file_are_refused_by_where_they_were_to_be_made() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         std::fs::write(at.path().join("file"), b"").expect("written");
         let _ = made_in(&at.path().join("file/shares"));
     }
@@ -380,21 +380,21 @@ mod tests {
     #[test]
     #[should_panic(expected = "/nonexistent/mkfs.ext4 did not make a measured machine's share")]
     fn a_mkfs_that_does_not_start_is_said_by_its_path() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         let _ = made_by("/nonexistent/mkfs.ext4", at.path());
     }
 
     #[test]
     #[should_panic(expected = "/bin/false made no share at ")]
     fn a_mkfs_that_fails_is_said_by_its_path_and_the_share() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         let _ = made_by("/bin/false", at.path());
     }
 
     #[test]
     #[should_panic(expected = "a measured machine's share, cannot be made: ")]
     fn a_share_in_no_directory_is_refused_at_once_rather_than_counted_on() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         let _ = named_anew(&at.path().join("missing"));
     }
 }

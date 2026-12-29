@@ -55,7 +55,7 @@ fn ended(program: Child) -> Output {
 // would count.
 #[test]
 fn a_home_it_refuses_is_said_to_the_peer_and_to_the_journal_and_ends_with_success() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let program = started(theirs);
     let mut client = Client::over(ours, LIMIT);

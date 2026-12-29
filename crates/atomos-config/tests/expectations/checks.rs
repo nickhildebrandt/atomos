@@ -3,7 +3,6 @@
 //! The words a claim looks for: whole answers, files and programs.
 
 use atomos_config::expectations::Check;
-use indoc::indoc;
 
 use super::common::claims::claims_on;
 use super::{argv, check_of};
@@ -14,26 +13,26 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // every profile, and "default" is in every default route: each would
     // pass on a machine where the claim is false. So each is pinned whole.
     let expectations = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 70
-                range: 192.168.10.0/24
-              - name: external
-                internet: exposed
-        "},
-        indoc! {"
-            vault:
-              unlock: passphrase
-            target: installation
-            networks:
-              - network: private
-                role: provider
-              - network: external
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 70\n",
+            "    range: 192.168.10.0/24\n",
+            "  - name: external\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "vault:\n",
+            "  unlock: passphrase\n",
+            "target: installation\n",
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: external\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
     );
     let running = |unit: &str| Check::CommandOutputContains {
         argv: argv(&["systemctl", "show", "--property=ActiveState", unit]),

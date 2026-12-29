@@ -504,13 +504,13 @@ echo 'test closes ... ok'
     /// needs proof on a tree without the change.
     #[test]
     fn a_row_is_honoured_only_with_proof_on_a_tree_of_the_base() {
-        let held = tempfile::tempdir().expect("a directory of the test's own");
+        let held = atomos_testkit::directory!();
         held_with_proof(held.path(), true);
         let (admitted, passed_over) = super::entries(held.path(), Some("HEAD~1"));
         assert_eq!(admitted.len(), 1, "{passed_over:?}");
         assert_eq!(admitted[0].entry().test.test, "closes");
         assert_eq!(passed_over, Vec::<String>::new());
-        let beside = tempfile::tempdir().expect("a directory of the test's own");
+        let beside = atomos_testkit::directory!();
         held_with_proof(beside.path(), false);
         let (admitted, passed_over) = super::entries(beside.path(), Some("HEAD~1"));
         assert_eq!(admitted.len(), 0);
@@ -521,7 +521,7 @@ echo 'test closes ... ok'
         );
         // A base whose sources no longer say what the test verifies: its
         // class unread, the row is not honoured.
-        let untraced = tempfile::tempdir().expect("a directory of the test's own");
+        let untraced = atomos_testkit::directory!();
         held_with_proof(untraced.path(), true);
         git(
             untraced.path(),
@@ -634,7 +634,7 @@ echo 'test closes ... ok'
     /// failure counts.
     #[test]
     fn a_row_passed_over_holds_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         held_with_proof(&root, false);
         let program = directory.path().join("window-0123456789abcdef");
@@ -658,7 +658,7 @@ echo 'test closes ... ok'
     /// the run reads written beside the job's log.
     #[test]
     fn a_flaky_test_in_quarantine_is_judged_quarantined_and_written() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         held_in_quarantine(&root);
         let program = directory.path().join("window-0123456789abcdef");
@@ -757,7 +757,7 @@ exit 101
     /// signature or runs; archreview-r48 R48-6).
     #[test]
     fn the_verdict_file_names_the_failed_tests_the_program_lists_and_no_other() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir_all(&root).expect("made");
         let program = directory.path().join("window-0123456789abcdef");
@@ -838,7 +838,7 @@ exit 101
     /// pass.
     #[test]
     fn a_test_that_fails_on_its_seed_fails_on_it_again_and_is_broken() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         held_in_quarantine(&root);
         let program = directory.path().join("window-0123456789abcdef");
@@ -902,7 +902,7 @@ exit 101
         );
         // A run's directory that is not there: nothing to judge, and no
         // verdict written.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let gone = directory.path().join("gone");
         let (status, written) = task(directory.path(), &gone);
         assert_eq!(status, format!("{:?}", ExitCode::FAILURE));

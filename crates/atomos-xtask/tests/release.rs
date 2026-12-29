@@ -77,13 +77,13 @@ struct Answered {
 /// A project of a test's own -- a repository -- whose release's build is in
 /// `mode`.
 struct Project {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Project {
     fn new(mode: &str) -> Self {
         let fixture = Self {
-            directory: tempfile::tempdir().expect("a directory of the test's own"),
+            directory: atomos_testkit::directory::system(),
         };
         let root = fixture.root();
         fs::create_dir_all(root.join("ci")).expect("made");

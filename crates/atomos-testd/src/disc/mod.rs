@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn a_read_only_disc_whose_files_read_back_holds() {
-        let folder = tempfile::tempdir().expect("a temporary directory");
+        let folder = atomos_testkit::directory!();
         let at = folder.path().join("mounted");
         laid(&at);
         assert_eq!(
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn each_way_the_mount_can_differ_is_said() {
-        let folder = tempfile::tempdir().expect("a temporary directory");
+        let folder = atomos_testkit::directory!();
         let at = folder.path().join("mounted");
         laid(&at);
         let fails = |mountinfo: &str, said: &str| {
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn a_mount_elsewhere_is_no_mount_of_the_disc() {
-        let folder = tempfile::tempdir().expect("a temporary directory");
+        let folder = atomos_testkit::directory!();
         let at = folder.path().join("mounted");
         laid(&at);
         let why = read_back(
@@ -484,14 +484,19 @@ mod tests {
 
     /// The claim asked of `kernel` under a temporary directory, the
     /// kernel's own table read.
-    fn asked_of(kernel: &Kernel) -> (Answer, tempfile::TempDir) {
-        let run = tempfile::tempdir().expect("a temporary directory");
+    fn asked_of(
+        kernel: &Kernel,
+    ) -> (
+        Answer,
+        atomos_syscall_process::temporary::TemporaryDirectory,
+    ) {
+        let run = atomos_testkit::directory!();
         let answer = asked(run.path(), &|argv| kernel.run(argv), &|| Ok(kernel.table()));
         (answer, run)
     }
 
     /// Nothing the claim made is left under `run`, and nothing mounted.
-    fn nothing_left(kernel: &Kernel, run: &tempfile::TempDir) {
+    fn nothing_left(kernel: &Kernel, run: &atomos_syscall_process::temporary::TemporaryDirectory) {
         assert!(kernel.mounts.borrow().is_empty(), "still mounted");
         assert_eq!(
             std::fs::read_dir(run.path()).expect("listed").count(),
@@ -529,7 +534,7 @@ mod tests {
     #[test]
     fn a_read_only_mount_the_table_does_not_show_is_no_mount() {
         let kernel = Kernel::linux();
-        let run = tempfile::tempdir().expect("a temporary directory");
+        let run = atomos_testkit::directory!();
         let answer = asked(run.path(), &|argv| kernel.run(argv), &|| Ok(Vec::new()));
         let Answer::Failed(why) = answer else {
             panic!("nothing was mounted: {answer:?}");
@@ -657,7 +662,7 @@ mod tests {
         // An unmount that says it worked where the table still shows the
         // mount: asked as often as mounts were made, and then said.
         let kernel = Kernel::linux();
-        let run = tempfile::tempdir().expect("a temporary directory");
+        let run = atomos_testkit::directory!();
         let place = run
             .path()
             .join(format!("atomos-testd-udf-{}", std::process::id()));
@@ -682,7 +687,7 @@ mod tests {
         // Mounted, and the table unreadable: neither the reading nor the
         // sweep takes that for nothing mounted.
         let kernel = Kernel::linux();
-        let run = tempfile::tempdir().expect("a temporary directory");
+        let run = atomos_testkit::directory!();
         let unreadable = || {
             Err(atomos_mounts::Error::Unreadable {
                 path: "/nowhere".into(),
@@ -745,7 +750,7 @@ mod tests {
             }
             kernel.run(argv)
         };
-        let run = tempfile::tempdir().expect("a temporary directory");
+        let run = atomos_testkit::directory!();
         let answer = asked(run.path(), &stray, &|| Ok(kernel.table()));
         let Answer::Failed(why) = answer else {
             panic!("something left: {answer:?}");

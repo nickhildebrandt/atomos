@@ -85,14 +85,6 @@ fn a_commit_git_did_not_sign_or_one_changed_is_refused() {
 
 // --- what Git and OpenSSH make of it ---------------------------------------
 
-/// A directory of its own, gone again afterwards.
-fn scratch(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-administrator-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a scratch directory")
-}
-
 /// `contents` written to `path` for its owner alone, as OpenSSH wants a
 /// private key.
 fn private(path: &Path, contents: &str) {
@@ -199,7 +191,7 @@ fn committed(repository: &Path, askpass: Option<&Path>) -> Vec<u8> {
 #[test]
 #[ignore = "an oracle: needs git and the pinned ssh-keygen, and the mechanism stage runs it"]
 fn a_commit_git_signs_with_ssh_keygen_s_key_is_verified_here() {
-    let at = scratch("git");
+    let at = atomos_testkit::directory!();
     let (ok, said) = run(
         "ssh-keygen",
         &["-q", "-t", "ed25519", "-N", "", "-f", "signer"],
@@ -231,7 +223,7 @@ fn a_commit_git_signs_with_ssh_keygen_s_key_is_verified_here() {
 #[test]
 #[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn git_signs_with_the_key_atomos_wrote_and_it_is_verified_here() {
-    let at = scratch("pkcs8");
+    let at = atomos_testkit::directory!();
     let key = PrivateKey::generate().expect("a key");
     let passphrase = SecretBox::new(Box::from("a long passphrase"));
     let file = at.path().join("id_atomos");
@@ -261,7 +253,7 @@ fn git_signs_with_the_key_atomos_wrote_and_it_is_verified_here() {
 #[test]
 #[ignore = "an oracle: needs the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn ssh_keygen_opens_the_key_atomos_wrote_and_says_its_public_half() {
-    let at = scratch("ssh-keygen");
+    let at = atomos_testkit::directory!();
     let key = PrivateKey::generate().expect("a key");
     let passphrase = SecretBox::new(Box::from("a long passphrase"));
     private(
@@ -299,7 +291,7 @@ fn ssh_keygen_opens_the_key_atomos_wrote_and_says_its_public_half() {
 #[test]
 #[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
 fn a_signature_atomos_makes_ssh_keygen_verifies_and_the_other_way() {
-    let at = scratch("sshsig");
+    let at = atomos_testkit::directory!();
     let key = PrivateKey::generate().expect("a key");
     let made = Signature::made(&key, "atomos-administrator", b"a statement\n").expect("made");
     std::fs::write(at.path().join("statement.sig"), made.to_string()).expect("written");

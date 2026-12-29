@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn an_adapter_is_captured_by_what_it_is_and_never_by_what_it_knows() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for path in [
             "/sys/class/bluetooth/hci0",
@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_an_adapter_is_unmet_and_an_adapter_without_a_device_says_none() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class/rfkill/rfkill1")).expect("laid out");
         machine

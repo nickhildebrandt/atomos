@@ -656,11 +656,8 @@ mod tests {
 
     /// A root of the test's own, holding the two texts an image carries
     /// where `texts` says so.
-    fn root(texts: Option<(&str, &str)>) -> tempfile::TempDir {
-        let root = tempfile::Builder::new()
-            .prefix("atomos-init-layers-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn root(texts: Option<(&str, &str)>) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         if let Some((base, workload)) = texts {
             for (path, text) in [(BASE_MEMORY_TEXT, base), (WORKLOAD_MEMORY_TEXT, workload)] {
                 let path = root.path().join(path);

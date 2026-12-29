@@ -37,14 +37,6 @@ fn test_uki() -> Vec<u8> {
     uki
 }
 
-/// A directory of the test's own, gone when the test is.
-fn of_its_own(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-overlay-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// A machine's disk as a build and an update write one, as `format`, in
 /// `at`: systemd-boot at the fallback path, the version before and the
 /// update's UKI under `EFI/Linux/`, the list of its pool's members, the
@@ -124,7 +116,7 @@ fn an_esp_says_how_it_was_last_let_go_where_the_fat_specification_puts_it() {
 
     use atomos_image::fat::State;
 
-    let place = of_its_own("state");
+    let place = atomos_testkit::directory!();
     let image = a_machine_s_disk(place.path(), Format::Raw);
     let esp = read::esp(&image).expect("read");
     assert_eq!(esp.state, State::CLEAN);
@@ -174,7 +166,7 @@ fn an_esp_says_how_it_was_last_let_go_where_the_fat_specification_puts_it() {
 
 #[test]
 fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
-    let place = of_its_own("esp");
+    let place = atomos_testkit::directory!();
     let image = a_machine_s_disk(place.path(), Format::Raw);
     let esp = read::esp(&image).expect("read");
     assert_eq!(esp.format, Format::Raw);
@@ -224,7 +216,7 @@ fn a_disk_started_again_holds_the_image_s_own_but_the_test_s_uki() {
     // gives it, which QEMU reads it by.
     let uki = test_uki();
     for format in [Format::Qcow2, Format::Raw] {
-        let place = of_its_own("started");
+        let place = atomos_testkit::directory!();
         let image = a_machine_s_disk(place.path(), format);
         // A raw disk is gibibytes, holes and all: what it was is its
         // length and the moment it was last written.
@@ -272,7 +264,7 @@ fn a_disk_started_again_holds_the_image_s_own_but_the_test_s_uki() {
 
 #[test]
 fn an_overlay_is_read_over_the_image_it_names_and_no_other() {
-    let place = of_its_own("named");
+    let place = atomos_testkit::directory!();
     let image = a_machine_s_disk(place.path(), Format::Qcow2);
     let start = started_over(
         &image,
@@ -362,7 +354,7 @@ fn an_overlay_is_read_over_the_image_it_names_and_no_other() {
 
 #[test]
 fn an_overlay_is_written_over_a_disk_that_is_there_and_nothing_else() {
-    let place = of_its_own("written");
+    let place = atomos_testkit::directory!();
     let gone = place.path().join("gone.qcow2");
     let said = overlay::write(
         &gone,
@@ -400,7 +392,7 @@ fn an_overlay_names_its_backing_file_and_its_format_and_reads_its_esp_whole() {
     // image is found by at the offset the header gives, the format in its
     // extension, and the ESP's clusters each the overlay's own -- data, or
     // zeroes -- and none beyond it.
-    let place = of_its_own("fields");
+    let place = atomos_testkit::directory!();
     let image = a_machine_s_disk(place.path(), Format::Qcow2);
     let start = started_over(
         &image,
@@ -460,7 +452,7 @@ fn a_fat_tree_that_loops_or_names_clusters_twice_is_refused() {
     // The ESP may be anyone's: a directory that leads back to one above it,
     // or files longer together than the volume holds, would have the
     // reader read the same clusters without end.
-    let place = of_its_own("loops");
+    let place = atomos_testkit::directory!();
     let image = a_machine_s_disk(place.path(), Format::Raw);
     let esp = read::esp(&image).expect("read");
     let window = 4 << 20;
@@ -517,7 +509,7 @@ fn qemu_img_reads_the_overlay_over_its_image_as_this_does() {
     // What QEMU makes of the overlay is what every test boots: no fault in
     // it, its backing file and that file's format as written, the ESP read
     // from it and everything else from the image beneath.
-    let place = of_its_own("qemu-img");
+    let place = atomos_testkit::directory!();
     let image = a_machine_s_disk(place.path(), Format::Qcow2);
     let uki = test_uki();
     let start = started_over(
@@ -588,7 +580,7 @@ fn a_disk_of_4096_byte_sectors_is_started_again_in_its_own_sectors() {
     // partition the image's.
     let uki = test_uki();
     for format in [Format::Qcow2, Format::Raw] {
-        let place = of_its_own("started-4096");
+        let place = atomos_testkit::directory!();
         let image = a_machine_s_disk_in(place.path(), format, Size::Bytes4096);
         let esp = read::esp(&image).expect("read");
         assert_eq!((esp.sector, esp.at), (Size::Bytes4096, 1 << 20));
@@ -613,7 +605,7 @@ fn a_disk_of_4096_byte_sectors_is_started_again_in_its_own_sectors() {
 fn qemu_img_reads_an_overlay_over_a_disk_of_4096_byte_sectors_with_its_fat_in_them() {
     // What QEMU reads of the overlay, flattened: an ESP whose FAT counts in
     // 4096-byte sectors, as the disk beneath it does.
-    let place = of_its_own("qemu-img-4096");
+    let place = atomos_testkit::directory!();
     let image = a_machine_s_disk_in(place.path(), Format::Qcow2, Size::Bytes4096);
     let uki = test_uki();
     let start = started_over(

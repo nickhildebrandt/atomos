@@ -867,7 +867,7 @@ fn sent(connection: &gio::DBusConnection, update: &glib::Variant) {
 /// an update for another app is ignored.
 fn launcher_entries_arrive_on_the_bus() {
     let (state, _) = state();
-    let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let directory = atomos_testkit::directory!();
     state.set_processes(running_as(directory.path(), "test.atomos.Games"));
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
@@ -989,7 +989,7 @@ fn launcher_entries_leave_with_their_sender() {
     atomos_shell::application::listen_on(&state, Ok(bus.clone()));
     // Each sender is told once, at its first update: as Music, then -- the
     // files changed between -- as Pictures.
-    let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let directory = atomos_testkit::directory!();
     let progress = |progress: f64| {
         let dictionary = glib::VariantDict::new(None);
         dictionary.insert_value("progress", &progress.to_variant());

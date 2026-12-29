@@ -55,9 +55,6 @@ atomos-test-harness = { workspace = true }
 atomos-testkit = { workspace = true }
 # The tokens' numbers, held to round-trip whatever their fields (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): a regular file, which epoll refuses to watch.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

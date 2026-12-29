@@ -34,8 +34,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::{
     act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, drained, enabled,
-    laid_out, made, made_of, names, opened, part, registered, respond, said, scratch, select,
-    toasted, until, until_telling, window,
+    laid_out, made, made_of, names, opened, part, registered, respond, said, select, toasted,
+    until, until_telling, window,
 };
 
 /// The tests of this module.
@@ -89,8 +89,14 @@ pub(crate) fn operation_tests() -> Vec<Test> {
 }
 
 /// A window showing the archive `name`, made under a scratch folder.
-fn operated(name: &str) -> (Window, tempfile::TempDir, PathBuf) {
-    let root = scratch("operated-");
+fn operated(
+    name: &str,
+) -> (
+    Window,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+) {
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), name);
     let window = window();
     opened(&window, &path);
@@ -545,7 +551,7 @@ fn deleted() {
     asked.chosen();
     until("everything is deleted", || names(&window).is_empty());
     // An archive gone from its place cannot be changed.
-    let gone = scratch("gone-");
+    let gone = atomos_testkit::directory!();
     let path = made(gone.path(), "gone.tar");
     opened(&window, &path);
     std::fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1531,7 +1537,7 @@ fn closed_and_cancelled() {
 
 /// A read-only archive: nothing that would change it is on.
 fn read_only() {
-    let root = scratch("read-only-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1569,7 +1575,7 @@ fn read_only() {
     assert!(!enabled(&window, "win.delete"));
     // A writable archive in a folder that is not: its replacement could
     // not be made beside it.
-    let locked = scratch("locked-");
+    let locked = atomos_testkit::directory!();
     let inside = made(locked.path(), "project.zip");
     std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o555))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1613,7 +1619,7 @@ fn tar_with(path: &Path, members: &[(&str, u8, &str)]) {
 /// Entries whose names lead outside the archive are left out, the banner
 /// says how many, and the archive is not changed.
 fn refused_names() {
-    let root = scratch("refused-");
+    let root = atomos_testkit::directory!();
     let path = root.path().join("evil.tar");
     tar_with(
         &path,

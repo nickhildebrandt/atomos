@@ -1253,7 +1253,7 @@ mod tests {
     /// refused, naming the file, why, and how the program is built.
     #[test]
     fn a_shipped_program_that_is_no_binary_is_refused_saying_how_to_build_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let script = directory.path().join("atomos-testd");
         std::fs::write(&script, "#!/bin/sh\necho testd\n").expect("a script");
         let said = format!(
@@ -1414,10 +1414,7 @@ mod tests {
         // no image, no record and no key is written, and the transcript's
         // refusal of `--output`.
         use clap::Parser as _;
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-recipes-only-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let project = directory.path().join("project");
         std::fs::create_dir(&project).expect("made");
         std::fs::write(

@@ -50,7 +50,7 @@ pub(crate) struct Reference {
     /// The daemon, ended before its directory is removed: the fields are
     /// dropped in their order.
     _daemon: Kept,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// Where it is, as a connection is told.
     pub(crate) address: String,
 }

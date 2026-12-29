@@ -272,7 +272,7 @@ mod tests {
         // and nothing at all; a page that is none is refused. The oracle is
         // the kernel's sysfs layout of each.
         let disk = |serial: &str| Some(Shown::Disk(serial.to_owned()));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let controller = directory.path().join("pci/nvme/nvme0");
         std::fs::create_dir_all(&controller).expect("made");
         let sys = directory.path().join("259:0");
@@ -313,7 +313,7 @@ mod tests {
         // where it does not (an enclosure, whose disk udev asks itself).
         // The oracle is udev's 60-persistent-storage.rules (systemd 257.13)
         // and the kernel's USB layout.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let hub = directory.path().join("usb1");
         let stick = hub.join("1-2");
         let scsi = stick.join("1-2:1.0/host0/target0:0:0/0:0:0:0");
@@ -348,7 +348,7 @@ mod tests {
         // its number alone, nothing (no namespace), and each identifier as
         // the kernel never writes it, refused naming the file. Oracle:
         // `drivers/nvme/host/sysfs.c` (`%pU`, `%8ph`).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         assert_eq!(namespace(at).expect("read"), None);
         put(at, "nsid", b"2\n");
@@ -364,7 +364,7 @@ mod tests {
             Some("0025385b-2140-1234-0000-000000000001")
         );
         for (file, contents) in [("nguid", &b"0025385b\n"[..]), ("eui", b"00 25\n")] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             put(directory.path(), file, contents);
             let refused = namespace(directory.path()).expect_err("refused");
             assert!(refused.path().ends_with(file), "{refused:?}");

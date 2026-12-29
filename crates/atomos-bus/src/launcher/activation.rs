@@ -659,7 +659,10 @@ mod tests {
     /// `atomos_peer::unit::person_instance` and the reader's refusals.
     #[test]
     fn the_names_are_compiled_and_each_file_left_out_is_said_with_why() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let here = directory.path();
         service_file(
             here,
@@ -745,7 +748,10 @@ mod tests {
     /// and one past it. Oracle: `service::MOST`.
     #[test]
     fn a_bus_starts_its_bound_of_names_and_says_the_one_past_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         for index in 0..=service::MOST {
             let name = format!("org.example.N{index:03}");
             service_file(
