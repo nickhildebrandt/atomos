@@ -67,11 +67,13 @@ fn exercise(data: &[u8]) {
         base: Step {
             name: "the base".to_owned(),
             tree: Tree::new(),
+            day: None,
         },
         start: None,
         steps: vec![Step {
             name: "the input".to_owned(),
             tree: tree.clone(),
+            day: Some(today),
         }],
         today,
     };

@@ -927,6 +927,7 @@ mod tests {
             grants: before,
             earlier: &[],
             today: day(today),
+            written: Some(day(today)),
         }
     }
 
