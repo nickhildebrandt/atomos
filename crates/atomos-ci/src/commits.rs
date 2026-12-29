@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The commit stage (CONTRIBUTING §9 and §2, the desktop's rulebook R9.5):
-//! every commit message of the scope in Conventional Commits' form, with no
-//! invisible formatting character, no trailer outside §9's vocabulary and
-//! no mention of AI authorship; every language a commit takes out of an
-//! app's `po/LINGUAS` named in its `Languages-Dropped` trailers; and every
-//! change of `rust-toolchain.toml` a commit of its own, which says why
-//! where it raises the release.
+//! The commit stage (CONTRIBUTING §9 and §2, §7a rule 14, the desktop's
+//! rulebook R9.5): every commit message of the scope in Conventional
+//! Commits' form, with no invisible formatting character, no trailer outside
+//! §9's vocabulary and no mention of AI authorship; every fix naming its
+//! fault in the words of `docs/escapes.md`, and an escaped one the entry of
+//! the ledger its own change adds, classified alike; every language a
+//! commit takes out of an app's `po/LINGUAS` named in its
+//! `Languages-Dropped` trailers; and every change of `rust-toolchain.toml` a
+//! commit of its own, which says why where it raises the release.
 //!
 //! What a commit must be is `atomos-conformance`'s, pure functions of its
 //! message, of the trailers Git reads from it, of the lists of languages
@@ -45,6 +47,8 @@ use std::path::Path;
 
 use atomos_conformance::commits::{self as rules, Changed, ListChange, PinChange, Pinned, Verdict};
 use atomos_conformance::domains::InCrate;
+use atomos_conformance::escapes::LEDGER;
+use atomos_conformance::fault_trailers;
 
 use crate::base;
 use crate::repository::{self, Error};
@@ -334,6 +338,7 @@ fn message_judged(
 ) {
     if let Some(trailers) = trailers_of(root, said, label, message) {
         said.verdicts(label, &rules::judged(message, &trailers));
+        said.verdicts(label, &fault_trailers::faulted(message, &trailers));
         let before = revision(root, said, parents.0);
         let amended = parents.1.and_then(|amended| revision(root, said, amended));
         change(
@@ -410,11 +415,13 @@ fn change(
 }
 
 /// Every verdict on the change `before` against `after`, a commit, or the
-/// index where it is none ([`change`]).
+/// index where it is none ([`change`]): the languages it drops, the entry
+/// of the escape ledger its message's `Escape` names, and its change of the
+/// pinned release.
 ///
 /// # Errors
 ///
-/// Git could not compare them, or read a list or a pin.
+/// Git could not compare them, or read a list, the ledger or a pin.
 fn verdicts_of(
     root: &Path,
     (message, trailers): (Option<&str>, &str),
@@ -423,6 +430,15 @@ fn verdicts_of(
 ) -> Result<Vec<Verdict>, Error> {
     let changed = changed(root, before, after)?;
     let mut verdicts = rules::dropped(&changes(root, &changed, before, after)?, trailers);
+    // The ledger is read only for a message whose trailers name an escape,
+    // on both sides of the change: its entry is the change's own.
+    if message.is_some() && fault_trailers::names_escape(trailers) {
+        verdicts.extend(fault_trailers::escaped(
+            trailers,
+            &text_at(root, Some(before), LEDGER)?,
+            &text_at(root, after, LEDGER)?,
+        ));
+    }
     // The pins, the manifests and the locks are read only where the
     // change names the pin's file.
     if changed.iter().any(|path| path.path == rules::PIN) {
@@ -455,20 +471,15 @@ fn manifests(
     before: &str,
     after: Option<&str>,
 ) -> Result<Vec<(String, String)>, Error> {
-    let text = |commit: Option<&str>, manifest: &str| -> Result<String, Error> {
-        if !tracked(root, commit, manifest)? {
-            return Ok(String::new());
-        }
-        let object = format!("{}:{manifest}", commit.unwrap_or_default());
-        let text = repository::asked(root, &["cat-file", "blob", &object], None)?;
-        Ok(String::from_utf8_lossy(&text).into_owned())
-    };
     let mut keys = Vec::new();
     for (manifest, _) in rules::MANIFEST_FORCED
         .iter()
         .filter(|(manifest, _)| changed.iter().any(|path| path.path == *manifest))
     {
-        let (was, is) = (text(Some(before), manifest)?, text(after, manifest)?);
+        let (was, is) = (
+            text_at(root, Some(before), manifest)?,
+            text_at(root, after, manifest)?,
+        );
         keys.extend(
             rules::changed_keys(&was, &is)
                 .into_iter()
@@ -638,6 +649,21 @@ fn pinned(root: &Path, commit: Option<&str>) -> Result<Pinned, Error> {
         .map_or(Pinned::Refused, Pinned::Release))
 }
 
+/// The text of the file at `path` at `commit`, or in the index where there
+/// is none; empty where it is not there.
+///
+/// # Errors
+///
+/// Git could not read it.
+fn text_at(root: &Path, commit: Option<&str>, path: &str) -> Result<String, Error> {
+    if !tracked(root, commit, path)? {
+        return Ok(String::new());
+    }
+    let object = format!("{}:{path}", commit.unwrap_or_default());
+    let text = repository::asked(root, &["cat-file", "blob", &object], None)?;
+    Ok(String::from_utf8_lossy(&text).into_owned())
+}
+
 /// Whether `path` is tracked at `commit`, or in the index where there is
 /// none.
 ///
@@ -723,6 +749,11 @@ mod tests {
 
     /// The trailer that names the languages a commit drops.
     const TRAILER: &str = "Languages-Dropped";
+
+    /// The trailers of a fault a fix carries, found where it should be.
+    const FAULT: &str = "Fault-type: build, incorrect\nTrigger: normal-mode\n\
+                         Impact: maintainability\nFault-class: integration\nFound-by: review\n\
+                         Should-find: review";
 
     /// Git asked in `root`, by a person of the test's own; what it said.
     fn git(root: &Path, arguments: &[&str]) -> String {
@@ -860,7 +891,7 @@ mod tests {
     fn a_message_s_file_is_judged_against_head_or_the_amended_parent() {
         let directory = repository();
         let root = directory.path();
-        let named = format!("fix: it out\n\n{TRAILER}: atomos-alpha it\n");
+        let named = format!("fix: it out\n\n{TRAILER}: atomos-alpha it\n{FAULT}\n");
         std::fs::write(root.join("MESSAGE"), &named).expect("written");
         let arguments = ["MESSAGE".to_owned()];
         // No commit yet: the message alone is judged, one commit's work.
@@ -1621,7 +1652,7 @@ mod tests {
             );
         };
         let range = ["HEAD~1..HEAD".to_owned()];
-        empty("fix: a credit\n\nWhy.\n\nCo-Authored-By: Claude <noreply@example.org>");
+        empty("docs: a credit\n\nWhy.\n\nCo-Authored-By: Claude <noreply@example.org>");
         let said = text(&judged(root, &range, None));
         assert!(
             said.contains(
@@ -1630,7 +1661,7 @@ mod tests {
             "{said}"
         );
         git(root, &["reset", "-q", "--soft", "HEAD~1"]);
-        empty("fix: a credit\n\nWhy.\nCo-Authored-By: Claude <noreply@example.org>\nMore.");
+        empty("docs: a credit\n\nWhy.\nCo-Authored-By: Claude <noreply@example.org>\nMore.");
         let said = text(&judged(root, &range, None));
         assert!(
             said.contains(": mentions AI authorship (\u{a7}9, without exception)"),
@@ -1638,7 +1669,7 @@ mod tests {
         );
         assert!(!said.contains("vocabulary"), "{said}");
         git(root, &["reset", "-q", "--soft", "HEAD~1"]);
-        empty("fix: a quoted patch\n\nAs sent:\nReported-by: Kai\nMore.");
+        empty("docs: a quoted patch\n\nAs sent:\nReported-by: Kai\nMore.");
         let said = judged(root, &range, None);
         assert_eq!(said.findings, 0, "{}", text(&said));
         git(root, &["reset", "-q", "--soft", "HEAD~1"]);
@@ -1650,5 +1681,164 @@ mod tests {
             ),
         );
         assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+    }
+
+    /// The escape ledger's entries' table of `rows`, each an entry's cells
+    /// after its id: one found by chance after the landing that a unit test
+    /// should have found.
+    fn ledger(ids: &[&str]) -> String {
+        let mut text = format!(
+            "## The entries\n\n| ID | Found | Symptom | Root cause | Type | Trigger | Impact | \
+             Class | Found by | Should find | Escape class | Would have caught it | Added |\n|{}\n",
+            " --- |".repeat(13)
+        );
+        text.extend(ids.iter().map(|id| {
+            format!(
+                "| {id} | a | b | c | timing, incorrect | workload | reliability | race | \
+                 chance-red | unit | flaky | d | added: flakes by M0.1 |\n"
+            )
+        }));
+        text
+    }
+
+    /// The trailers of a fault found by chance after the landing that a
+    /// unit test should have found.
+    const ESCAPED: &str = "Fault-type: timing, incorrect\nTrigger: workload\nImpact: reliability\n\
+                           Fault-class: race\nFound-by: chance-red\nShould-find: unit";
+
+    /// Verifies: REQ-CI-6123, REQ-CI-6124. Technique: state-transition --
+    /// a fix found where it should be; one that escaped, its entry added in
+    /// its own commit; one whose entry an earlier commit added; one whose
+    /// entry is missing; a fix without its trailers. Oracle: specification
+    /// (§7a rule 14), as Git reads each commit's change.
+    #[test]
+    fn an_escaped_fix_adds_its_entry_to_the_ledger_in_its_own_commit() {
+        let directory = repository();
+        let root = directory.path();
+        laid(root, "docs/escapes.md", &ledger(&["ESC-1"]));
+        commit(root, "docs: the ledger");
+        let range = ["HEAD~1..HEAD".to_owned()];
+        // Found where it should be: no entry, no Escape.
+        laid(root, "a.rs", "fn a() {}\n");
+        commit(root, &format!("fix: a\n\nWhy.\n\n{FAULT}\n"));
+        assert_eq!(
+            judged(root, &range, None).findings,
+            0,
+            "{}",
+            text(&judged(root, &range, None))
+        );
+        // Escaped: its entry added beside the mend.
+        laid(root, "a.rs", "fn a() -> u8 { 1 }\n");
+        laid(root, "docs/escapes.md", &ledger(&["ESC-1", "ESC-2"]));
+        commit(
+            root,
+            &format!("fix: b\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-2\n"),
+        );
+        let said = judged(root, &range, None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        // Its entry the ledger held before: refused.
+        laid(root, "a.rs", "fn a() -> u8 { 2 }\n");
+        commit(
+            root,
+            &format!("fix: c\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-2\n"),
+        );
+        let said = judged(root, &range, None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].ends_with(
+                ": names Escape: ESC-2, an entry docs/escapes.md held before it: an escape's \
+                 entry is added by the fix that mends it (\u{a7}7a rule 14)"
+            ),
+            "{}",
+            text(&said)
+        );
+        // Its entry nowhere: refused; and so is a fix that escaped and names
+        // no Escape, and one without its trailers.
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        commit(
+            root,
+            &format!("fix: c\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-3\n"),
+        );
+        let said = judged(root, &range, None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].ends_with(
+                ": names Escape: ESC-3, which docs/escapes.md does not hold after it (\u{a7}7a rule \
+                 14)"
+            ),
+            "{}",
+            text(&said)
+        );
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        commit(root, &format!("fix: c\n\nWhy.\n\n{ESCAPED}\n"));
+        let said = judged(root, &range, None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].contains("the fault escaped, and the fix names no Escape"),
+            "{}",
+            text(&said)
+        );
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        commit(root, "fix: c\n\nWhy.\n");
+        let said = judged(root, &range, None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0]
+                .contains(": a fix names its fault in its trailers, and these are missing"),
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-6124. Technique: state-transition -- the message
+    /// the hook hands over with the entry staged, and with it not staged.
+    /// Oracle: specification (§7a rule 14): the index is what is judged.
+    #[test]
+    fn a_message_s_file_names_the_entry_staged_beside_it() {
+        let directory = repository();
+        let root = directory.path();
+        laid(root, "docs/escapes.md", &ledger(&["ESC-1"]));
+        commit(root, "docs: the ledger");
+        std::fs::write(
+            root.join(".git/MESSAGE"),
+            format!("fix: b\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-2\n"),
+        )
+        .expect("written");
+        let arguments = [".git/MESSAGE".to_owned()];
+        let said = judged(root, &arguments, None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].contains("names Escape: ESC-2, which docs/escapes.md does not hold"),
+            "{}",
+            text(&said)
+        );
+        laid(root, "docs/escapes.md", &ledger(&["ESC-1", "ESC-2"]));
+        let said = judged(root, &arguments, None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        // Committed, the same message judged again, as the hook judges an
+        // amend: HEAD holds the entry already, its parent did not.
+        commit(
+            root,
+            &format!("fix: b\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-2\n"),
+        );
+        let said = judged(root, &arguments, None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        // The hook cannot tell an amend from a new commit, so a new fix
+        // naming the entry its parent added passes it there; the stage,
+        // which judges each commit against its own parent, refuses it.
+        laid(root, "a.rs", "fn a() {}\n");
+        let said = judged(root, &arguments, None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        commit(
+            root,
+            &format!("fix: c\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-2\n"),
+        );
+        let said = judged(root, &["HEAD~1..HEAD".to_owned()], None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].contains("an entry docs/escapes.md held before it"),
+            "{}",
+            text(&said)
+        );
     }
 }

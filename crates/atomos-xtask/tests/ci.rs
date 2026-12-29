@@ -14,6 +14,8 @@
 mod common;
 mod conformant_fixture;
 mod deps_fixture;
+#[path = "ci/fixture_texts.rs"]
+mod fixture_texts;
 #[path = "ci/judging.rs"]
 mod judging;
 #[path = "ci/landing.rs"]
@@ -41,6 +43,7 @@ use atomos_testkit::timeout::Timeout;
 
 use common::Said;
 use conformant_fixture::CONFORMANT;
+use fixture_texts::{budgets, register};
 
 /// `SIGTERM`'s number, as signal(7) gives it on Linux.
 const SIGTERM: u32 = 15;
@@ -165,58 +168,10 @@ const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\
 /// release, which the deps stage's one reader of it takes.
 const PINNED: &str = "1.99.0";
 
-/// The register of technology choices in `docs/planning/performance.md`
-/// (C-TECHNOLOGY-1): a row for each of its layers, chosen by the fixture's
-/// settled question, looked at on `day`.
-fn register(day: &str) -> String {
-    let mut rows = String::new();
-    for layer in [
-        "Kernel interfaces",
-        "Storage and compression",
-        "TLS and HTTP",
-        "Network",
-        "Journal and logs",
-        "Image format and updates",
-        "Start of the machine",
-        "Build",
-        "Test",
-        "Databases",
-        "Rendering",
-        "Input",
-        "Codecs",
-        "Power",
-    ] {
-        rows.push_str("| ");
-        rows.push_str(layer);
-        rows.push_str(" | the fixture's | Q-1 | another | none | ");
-        rows.push_str(day);
-        rows.push_str(" |\n");
-    }
-    format!(
-        "# Performance\n\n## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives \
-         compared | Open gap, carried by | Looked at |\n| --- | --- | --- | --- | --- | --- |\n\
-         {rows}"
-    )
-}
-
 /// A repository of a test's own, its history and its build directory
 /// beside it, in a directory removed when the test ends.
 struct Fixture {
     directory: tempfile::TempDir,
-}
-
-/// The table of budgets of a fixture, its one row stage 1's bound of
-/// `seconds` of the processor: its instrument the fixture's program, its
-/// breaker the one test a conformant fixture holds ([`CONFORMANT`]).
-fn budgets(seconds: &str) -> String {
-    format!(
-        "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-         instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
-         stage-one\tprocessor time of the commit tier\tprocessor-seconds\tstage:commit\t\
-         cpu-gate\t<= {seconds}\tthe fixture's\tcrates/atomos-xtask/src/main.rs::main\t0220\t\
-         STD-BUILD-09\tcrates/atomos-modules/tests/golden.rs::each_module_writes_its_cases\t\
-         the fixture's\n"
-    )
 }
 
 /// The fixture's registry of generated files: the two locks the deps
@@ -235,9 +190,9 @@ const GENERATED: &str = "# kind: data\n\
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
-    /// the contract stage's job of the test targets asks cargo for, and the
+    /// the contract stage's job of the test targets asks cargo for, the
     /// character database and width table the lint stage's rule of \u{a7}6b
-    /// reads.
+    /// reads, and the escape ledger its rules of \u{a7}7a rule 14 read.
     fn new(tools: &str) -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let fixture = Self { directory };
@@ -296,7 +251,7 @@ impl Fixture {
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
                  [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
                  [the modules](modules/README.md), [the test kinds](test-kinds.md), \
-                 [performance](planning/performance.md)\n",
+                 [performance](planning/performance.md), [the escape ledger](escapes.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The format table, which the formats' rules read (C-FORMATS-1
@@ -336,6 +291,7 @@ impl Fixture {
         )
         .expect("a table");
         fixture.write(atomos_conformance::character_database::TABLE, &table);
+        fixture_texts::ledger(&fixture);
         let said = Run::new("date")
             .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
             .output()
