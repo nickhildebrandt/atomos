@@ -87,7 +87,7 @@ impl<'a> Sink<'a> {
                 found,
             });
         }
-        self.crc = atomos_crc::IEEE.update(self.crc, data);
+        self.crc = atomos_checksum::IEEE.update(self.crc, data);
         if let Some(out) = &mut self.out {
             out.write_all(data).map_err(|source| Error::Write {
                 name: self.name.to_owned(),
@@ -688,7 +688,7 @@ mod tests {
         sink.put(b"abc")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let whole = sink
-            .finish(Some(atomos_crc::IEEE.checksum(b"abc")))
+            .finish(Some(atomos_checksum::IEEE.checksum(b"abc")))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(whole, 3);
     }
