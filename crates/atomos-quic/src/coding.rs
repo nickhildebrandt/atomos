@@ -18,7 +18,7 @@ use crate::{VarInt, VarIntBoundsExceeded};
 
 /// A buffer that ended before the value read from it did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("unexpected end of buffer")]
+#[error("the bytes end before the value read from them does")]
 pub struct UnexpectedEnd;
 
 /// A value QUIC writes in a form of its own: read from the front of a

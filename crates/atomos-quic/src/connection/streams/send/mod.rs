@@ -172,15 +172,15 @@ pub enum Unwritten {
     /// Where the peer grants more credit, a
     /// [`StreamEvent::Writable`](crate::StreamEvent::Writable) says so, and
     /// the write may be tried again.
-    #[error("unable to accept further writes")]
+    #[error("the stream takes no more data until the peer grants more credit")]
     Blocked,
     /// The peer no longer takes data on the stream, which was reset by that;
     /// it can be neither written to nor finished. Carries the application's
     /// error code.
-    #[error("stopped by peer: code {0}")]
+    #[error("the peer stopped the stream with application error code {0}")]
     Stopped(VarInt),
     /// The stream has not been opened, or was finished or reset already.
-    #[error("closed stream")]
+    #[error("the stream is not open: never opened, or finished or reset already")]
     ClosedStream,
 }
 
@@ -204,10 +204,10 @@ pub enum Unfinished {
     /// The peer no longer takes data on the stream; no
     /// [`StreamEvent::Finished`](crate::StreamEvent::Finished) follows.
     /// Carries the application's error code.
-    #[error("stopped by peer: code {0}")]
+    #[error("the peer stopped the stream with application error code {0}")]
     Stopped(VarInt),
     /// The stream has not been opened, or was finished or reset already.
-    #[error("closed stream")]
+    #[error("the stream is not open: never opened, or finished or reset already")]
     ClosedStream,
 }
 

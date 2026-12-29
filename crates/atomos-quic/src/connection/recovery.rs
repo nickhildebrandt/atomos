@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     Duration, Instant, TIMER_GRANULARITY, TransportError, frame, packet::SpaceId,
-    range_set::ArrayRangeSet,
+    range_set::ArrayRangeSet, transport_error::reason,
 };
 
 impl Connection {
@@ -38,7 +38,7 @@ impl Connection {
         ack: &frame::Ack,
     ) -> Result<(), TransportError> {
         if ack.largest >= self.spaces[space].next_packet_number {
-            return Err(TransportError::PROTOCOL_VIOLATION("unsent packet acked"));
+            return Err(TransportError::PROTOCOL_VIOLATION(reason::ACK_OF_UNSENT));
         }
         let new_largest = {
             let space = &mut self.spaces[space];
@@ -94,9 +94,6 @@ impl Connection {
                     .on_mtu_update(self.path.mtud.current_mtu());
             }
 
-            // Notify ack frequency that a packet was acked, because it might contain an ACK_FREQUENCY frame
-            self.ack_frequency.on_acked(packet);
-
             self.on_packet_acked(now, info);
         }
 
@@ -110,7 +107,7 @@ impl Connection {
         if new_largest && ack_eliciting_acked {
             let ack_delay = if space == SpaceId::Data {
                 cmp::min(
-                    self.ack_frequency.peer_max_ack_delay,
+                    self.peer_max_ack_delay,
                     Duration::from_micros(ack.delay << self.peer_params.ack_delay_exponent.0),
                 )
             } else {
@@ -341,7 +338,6 @@ impl Connection {
                 self.path
                     .congestion
                     .on_mtu_update(self.path.mtud.current_mtu());
-                self.datagrams().drop_oversized();
             }
 
             // Don't apply congestion penalty for lost ack-only packets
@@ -415,7 +411,7 @@ impl Connection {
                         "1-RTT packets are in flight during the handshake"
                     );
                     // The peer's acknowledgement delay counts here alone.
-                    duration + self.ack_frequency.max_ack_delay_for_pto() * backoff
+                    duration + self.peer_max_ack_delay * backoff
                 } else {
                     duration
                 };
@@ -481,7 +477,7 @@ impl Connection {
     pub(super) fn pto(&self, space: SpaceId) -> Duration {
         let max_ack_delay = match space {
             SpaceId::Initial | SpaceId::Handshake => Duration::ZERO,
-            SpaceId::Data => self.ack_frequency.max_ack_delay_for_pto(),
+            SpaceId::Data => self.peer_max_ack_delay,
         };
         self.path.rtt.pto_base() + max_ack_delay
     }

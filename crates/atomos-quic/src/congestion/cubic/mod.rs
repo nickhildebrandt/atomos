@@ -198,15 +198,12 @@ impl Controller for Cubic {
         self.state.cwnd_inc = bytes_of(float(self.state.cwnd_inc) * BETA_CUBIC);
 
         if is_persistent_congestion {
+            // ssthresh holds the one reduction by beta_cubic of the window
+            // before the event, as RFC 9438 section 4.8 has a timeout set
+            // it as section 4.6 does; only the window falls further, to its
+            // minimum (quinn 2a9f45e4, after 0.11.19).
             self.recovery_start_time = None;
             self.state.w_max = float(self.window);
-
-            // A timeout lowers ssthresh by beta_cubic (RFC 9438 section 4.8).
-            self.ssthresh = cmp::max(
-                bytes_of(float(self.window) * BETA_CUBIC),
-                self.minimum_window(),
-            );
-
             self.state.cwnd_inc = 0;
 
             self.window = self.minimum_window();

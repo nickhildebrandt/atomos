@@ -25,6 +25,7 @@ use crate::{
     crypto::Keys,
     frame,
     packet::{Packet, SpaceId},
+    transport_error::reason,
     transport_parameters::TransportParameters,
 };
 
@@ -60,7 +61,7 @@ impl Connection {
         let end = crypto.offset + crypto.data.len() as u64;
         if space < expected && end > self.spaces[space].crypto_stream.bytes_read() {
             return Err(TransportError::PROTOCOL_VIOLATION(
-                "new data at unexpected encryption level",
+                reason::CRYPTO_AT_PASSED_LEVEL,
             ));
         }
 
@@ -144,7 +145,7 @@ impl Connection {
                 .crypto
                 .next_1rtt_keys()
                 .ok_or(TransportError::INTERNAL_ERROR(
-                    "the keys of the first key update could not be made",
+                    reason::FIRST_UPDATE_KEYS_UNMADE,
                 ))?;
             self.next_crypto = Some(next);
         }
@@ -184,8 +185,7 @@ impl Connection {
     /// # Errors
     ///
     /// `TRANSPORT_PARAMETER_ERROR` where an ID the parameters name differs
-    /// from the one used, or the preferred address's connection ID cannot
-    /// be kept.
+    /// from the one used.
     #[expect(
         clippy::large_types_passed_by_value,
         reason = "the parameters are kept whole as the peer's; passed by reference they would be \
@@ -201,26 +201,14 @@ impl Connection {
                     || self.retry_src_cid != params.retry_src_cid))
         {
             return Err(TransportError::TRANSPORT_PARAMETER_ERROR(
-                "CID authentication failure",
+                reason::IDS_UNAUTHENTICATED,
             ));
         }
 
         self.streams.set_params(&params);
         self.idle_timeout =
             negotiate_max_idle_timeout(self.config.max_idle_timeout, Some(params.max_idle_timeout));
-        if let Some(ref info) = params.preferred_address {
-            // The preferred address's ID is the first the peer issues past
-            // its handshake's, so it is always one the queue keeps.
-            let preferred = frame::NewConnectionId {
-                sequence: 1,
-                id: info.connection_id,
-                reset_token: info.stateless_reset_token,
-                retire_prior_to: 0,
-            };
-            let kept = self.rem_cids.insert(preferred);
-            kept.map_err(|_| TransportError::TRANSPORT_PARAMETER_ERROR(UNKEPT_PREFERRED_ID))?;
-        }
-        self.ack_frequency.peer_max_ack_delay = get_max_ack_delay(&params);
+        self.peer_max_ack_delay = get_max_ack_delay(&params);
         self.peer_params = params;
         self.path.mtud.on_peer_max_udp_payload_size_received(
             u16::try_from(self.peer_params.max_udp_payload_size.into_inner()).unwrap_or(u16::MAX),
@@ -305,7 +293,7 @@ impl Connection {
             new,
         ) else {
             return Err(TransportError::INTERNAL_ERROR(
-                "the keys of the next key phase could not be made",
+                reason::NEXT_PHASE_KEYS_UNMADE,
             ));
         };
         self.key_phase_size = new
@@ -323,10 +311,6 @@ impl Connection {
         Ok(())
     }
 }
-
-/// Why the peer's transport parameters are refused where the queue of its
-/// IDs does not keep the one of its preferred address.
-const UNKEPT_PREFERRED_ID: &str = "the preferred address's connection ID could not be kept";
 
 /// Perform key updates this many packets before the AEAD confidentiality limit.
 ///

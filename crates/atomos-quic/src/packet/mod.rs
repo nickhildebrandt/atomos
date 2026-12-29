@@ -20,7 +20,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use thiserror::Error;
 
 use crate::{
-    ConnectionId,
+    ConnectionId, MAX_CID_SIZE,
     coding::{self, ReadCoded, WriteCoded},
     crypto,
 };
@@ -58,7 +58,8 @@ impl PartialDecode {
     /// # Errors
     ///
     /// [`Undecoded::InvalidHeader`] where the header is not RFC 9000
-    /// section 17's or its length runs past the datagram's end, and
+    /// section 17's, [`Undecoded::Short`] where the datagram ends inside
+    /// it or its length runs past the datagram's end, and
     /// [`Undecoded::UnsupportedVersion`] where a long header's
     /// version is not supported.
     pub fn new(
@@ -78,9 +79,10 @@ impl PartialDecode {
                 .checked_add(length)
                 .and_then(|end| usize::try_from(end).ok())
                 .filter(|end| *end <= datagram_length)
-                .ok_or(Undecoded::InvalidHeader(
-                    "packet too short to contain payload length",
-                ))?,
+                .ok_or(Undecoded::Short {
+                    at: datagram_length,
+                    what: "payload, which its length says runs further",
+                })?,
         };
         if packet_length == datagram_length {
             Ok((
@@ -283,7 +285,11 @@ impl PartialDecode {
         // packet too short to hold it.
         let first = header_crypto
             .decrypt(number_at, buffer.get_mut())
-            .map_err(|_| Undecoded::InvalidHeader("header protection did not come off"))?;
+            .map_err(|_| {
+                Undecoded::InvalidHeader(
+                    "the header protection did not come off: the packet is too short for its sample",
+                )
+            })?;
         PacketNumber::decode(PacketNumber::decode_len(first), buffer)
     }
 }
@@ -656,33 +662,53 @@ impl ProtectedHeader {
     /// # Errors
     ///
     /// [`Undecoded::InvalidHeader`] where the header is not RFC 9000
-    /// section 17's, and [`Undecoded::UnsupportedVersion`] where a
-    /// long header's version is not supported.
+    /// section 17's, [`Undecoded::Short`] where the datagram ends inside
+    /// it, and [`Undecoded::UnsupportedVersion`] where a long header's
+    /// version is not supported.
     pub fn decode(
         buffer: &mut io::Cursor<BytesMut>,
         cid_parser: &(impl ConnectionIdParser + ?Sized),
         supported_versions: &[u32],
         grease_quic_bit: bool,
     ) -> Result<Self, Undecoded> {
-        let first = buffer.get::<u8>()?;
+        // Where the datagram ends, which a header cut short is refused at.
+        let at = buffer.get_ref().len();
+        let short =
+            |what: &'static str| move |_: coding::UnexpectedEnd| Undecoded::Short { at, what };
+        let first = buffer.get::<u8>().map_err(short("first byte"))?;
         if !grease_quic_bit && first & FIXED_BIT == 0 {
-            return Err(Undecoded::InvalidHeader("fixed bit unset"));
+            return Err(Undecoded::InvalidHeader("the fixed bit is unset"));
         }
         if first & LONG_HEADER_FORM == 0 {
             let spin = first & SPIN_BIT != 0;
 
             return Ok(Self::Short {
                 spin,
-                dst_cid: cid_parser.parse(buffer)?,
+                dst_cid: cid_parser.parse(buffer).ok_or(Undecoded::Short {
+                    at,
+                    what: "destination connection ID",
+                })?,
             });
         }
 
-        let version = buffer.get::<u32>()?;
+        let version = buffer.get::<u32>().map_err(short("version"))?;
 
-        let dst_cid =
-            ConnectionId::decode_long(buffer).ok_or(Undecoded::InvalidHeader("malformed cid"))?;
-        let src_cid =
-            ConnectionId::decode_long(buffer).ok_or(Undecoded::InvalidHeader("malformed cid"))?;
+        // A long header's ID, its length first: 20 bytes at most in
+        // version 1 (RFC 9000 section 17.2).
+        let mut long_cid = |what: &'static str| {
+            let length = usize::from(buffer.get::<u8>().map_err(short(what))?);
+            if length > MAX_CID_SIZE {
+                return Err(Undecoded::InvalidHeader(
+                    "a connection ID is longer than 20 bytes",
+                ));
+            }
+            if buffer.remaining() < length {
+                return Err(Undecoded::Short { at, what });
+            }
+            Ok(ConnectionId::from_buffer(buffer, length))
+        };
+        let dst_cid = long_cid("destination connection ID")?;
+        let src_cid = long_cid("source connection ID")?;
 
         // TODO: Support long CIDs for compatibility with future QUIC versions
         if version == 0 {
@@ -704,13 +730,13 @@ impl ProtectedHeader {
 
         match LongHeaderType::from_byte(first) {
             LongHeaderType::Initial => {
-                let token_len = usize::try_from(buffer.get_var()?)
+                let token_len = usize::try_from(buffer.get_var().map_err(short("token length"))?)
                     .ok()
                     .filter(|length| *length <= buffer.remaining())
-                    .ok_or(Undecoded::InvalidHeader("token out of bounds"))?;
+                    .ok_or(Undecoded::Short { at, what: "token" })?;
                 let token = buffer.copy_to_bytes(token_len);
 
-                let len = buffer.get_var()?;
+                let len = buffer.get_var().map_err(short("length"))?;
                 Ok(Self::Initial(ProtectedInitialHeader {
                     dst_cid,
                     src_cid,
@@ -728,7 +754,7 @@ impl ProtectedHeader {
                 ty,
                 dst_cid,
                 src_cid,
-                len: buffer.get_var()?,
+                len: buffer.get_var().map_err(short("length"))?,
                 version,
             }),
         }
@@ -819,21 +845,29 @@ impl PacketNumber {
     ///
     /// # Errors
     ///
-    /// [`Undecoded::InvalidHeader`] where `len` is not one to four
-    /// or `r` ends first.
-    pub(crate) fn decode<R: Buf>(len: usize, r: &mut R) -> Result<Self, Undecoded> {
+    /// [`Undecoded::InvalidHeader`] where `len` is not one to four, and
+    /// [`Undecoded::Short`] where `r` ends first.
+    pub(crate) fn decode<T: AsRef<[u8]>>(
+        len: usize,
+        r: &mut io::Cursor<T>,
+    ) -> Result<Self, Undecoded> {
+        let at = r.get_ref().as_ref().len();
+        let short = |_: coding::UnexpectedEnd| Undecoded::Short {
+            at,
+            what: "packet number",
+        };
         Ok(match len {
-            1 => Self::U8(r.get()?),
-            2 => Self::U16(r.get()?),
+            1 => Self::U8(r.get().map_err(short)?),
+            2 => Self::U16(r.get().map_err(short)?),
             3 => {
                 if r.remaining() < 3 {
-                    return Err(coding::UnexpectedEnd.into());
+                    return Err(short(coding::UnexpectedEnd));
                 }
                 let mut bytes = [0; 4];
                 r.copy_to_slice(&mut bytes[1..]);
                 Self::U24(u32::from_be_bytes(bytes))
             }
-            4 => Self::U32(r.get()?),
+            4 => Self::U32(r.get().map_err(short)?),
             _ => {
                 return Err(Undecoded::InvalidHeader(
                     "a packet number is one to four bytes long",
@@ -907,23 +941,18 @@ impl FixedLengthConnectionIdParser {
 }
 
 impl ConnectionIdParser for FixedLengthConnectionIdParser {
-    fn parse(&self, buffer: &mut dyn Buf) -> Result<ConnectionId, Undecoded> {
+    fn parse(&self, buffer: &mut dyn Buf) -> Option<ConnectionId> {
         (buffer.remaining() >= self.expected_len)
             .then(|| ConnectionId::from_buffer(buffer, self.expected_len))
-            .ok_or(Undecoded::InvalidHeader("packet too small"))
     }
 }
 
 /// The reader of the destination ID of a short header, which carries no
 /// length: the end that chose its IDs knows it.
 pub trait ConnectionIdParser {
-    /// Reads a connection ID from the front of `buffer`.
-    ///
-    /// # Errors
-    ///
-    /// [`Undecoded::InvalidHeader`] where `buffer` does not begin
-    /// with one.
-    fn parse(&self, buffer: &mut dyn Buf) -> Result<ConnectionId, Undecoded>;
+    /// Reads a connection ID from the front of `buffer`, or none where
+    /// `buffer` ends before one does.
+    fn parse(&self, buffer: &mut dyn Buf) -> Option<ConnectionId>;
 }
 
 /// Long packet type including non-uniform cases
@@ -976,7 +1005,7 @@ pub enum LongType {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Error)]
 pub enum Undecoded {
     /// Packet uses a QUIC version that is not supported
-    #[error("unsupported version {version:x}")]
+    #[error("the packet's QUIC version 0x{version:08x} is not one this endpoint speaks")]
     UnsupportedVersion {
         /// Source Connection ID
         src_cid: ConnectionId,
@@ -986,14 +1015,18 @@ pub enum Undecoded {
         version: u32,
     },
     /// The packet header is invalid
-    #[error("invalid header: {0}")]
+    #[error("the packet's header breaks RFC 9000 section 17: {0}")]
     InvalidHeader(&'static str),
-}
-
-impl From<coding::UnexpectedEnd> for Undecoded {
-    fn from(_: coding::UnexpectedEnd) -> Self {
-        Self::InvalidHeader("unexpected end of packet")
-    }
+    /// The datagram ends inside a packet's header, or before the payload
+    /// its header gives a length.
+    #[error("the datagram ends {at} bytes into a packet, inside its {what}")]
+    Short {
+        /// Where the datagram ends, counted from the packet's first byte:
+        /// the datagram's length for its first packet.
+        at: usize,
+        /// The field of the packet it ends inside.
+        what: &'static str,
+    },
 }
 
 /// The bit of a first byte that says a header is long (RFC 9000 section

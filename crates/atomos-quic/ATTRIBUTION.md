@@ -66,10 +66,8 @@ lies now; a directory module holds its tests beside it in `tests.rs`
 | `src/congestion.rs` | `crates/atomos-quic/src/congestion/mod.rs` |
 | `src/congestion/cubic.rs` | `crates/atomos-quic/src/congestion/cubic/mod.rs` |
 | `src/connection/mod.rs` | `crates/atomos-quic/src/connection/mod.rs`, split by concern into `crates/atomos-quic/src/connection/handshake.rs`, `crates/atomos-quic/src/connection/migration.rs`, `crates/atomos-quic/src/connection/reception.rs`, `crates/atomos-quic/src/connection/recovery.rs` and `crates/atomos-quic/src/connection/transmission.rs` |
-| `src/connection/ack_frequency.rs` | `crates/atomos-quic/src/connection/ack_frequency/mod.rs` |
 | `src/connection/assembler.rs` | `crates/atomos-quic/src/connection/assembler/mod.rs` (rewritten: blocks of 4,096 bytes with arrival bitmaps) |
 | `src/connection/cid_state.rs` | `crates/atomos-quic/src/connection/cid_state.rs` |
-| `src/connection/datagrams.rs` | `crates/atomos-quic/src/connection/datagrams/mod.rs` |
 | `src/connection/mtud.rs` | `crates/atomos-quic/src/connection/mtud/mod.rs` |
 | `src/connection/pacing.rs` | `crates/atomos-quic/src/connection/pacing/mod.rs` |
 | `src/connection/packet_builder.rs` | `crates/atomos-quic/src/connection/packet_builder.rs` |
@@ -95,7 +93,7 @@ lies now; a directory module holds its tests beside it in `tests.rs`
 | `src/transport_error.rs` | `crates/atomos-quic/src/transport_error.rs` |
 | `src/transport_parameters.rs` | `crates/atomos-quic/src/transport_parameters/mod.rs` |
 | `src/varint.rs` | `crates/atomos-quic/src/varint/mod.rs` |
-| `src/tests/mod.rs`, `src/tests/token.rs`, `src/tests/util.rs` | `crates/atomos-quic/src/tests.rs` (the pair of endpoints and the connection-level tests) and `crates/atomos-quic/src/endpoint/tests.rs` (streams, datagrams, MTU, ACK frequency) |
+| `src/tests/mod.rs`, `src/tests/token.rs`, `src/tests/util.rs` | `crates/atomos-quic/src/tests.rs` (the pair of endpoints and the connection-level tests) and `crates/atomos-quic/src/endpoint/tests.rs` (streams, acknowledgements, MTU) |
 
 `crates/atomos-quic/src/link/`, `crates/atomos-quic/src/payload/`,
 `crates/atomos-quic/src/prefilter/` and `crates/atomos-quic/tests/` are
@@ -121,6 +119,29 @@ reason; files are named by their path under upstream's `src/`:
 - `connection/qlog.rs`, the qlog configuration and sink, and the
   controllers' `metrics()`, which only qlog read: the transport returns
   what it sees to its caller instead (decision 0256).
+- `connection/ack_frequency.rs`, the `ACK_FREQUENCY` and `IMMEDIATE_ACK`
+  frames and the `min_ack_delay` transport parameter of the ACK frequency
+  draft (codepoint 0xff04de1b), with `TransportConfig::ack_frequency_config`
+  and `Connection`'s immediate acknowledgement: a draft no product code and
+  no queued brief calls (decision 0382 item 8, archreview-r72 item 6). A
+  receiver acknowledges as RFC 9000 section 13.2 says alone -- every second
+  ack-eliciting packet, at once one out of order, within its
+  `max_ack_delay` -- and a probe with nothing else to send, an MTU probe
+  and the answer to a path challenge carry a `PING`. A frame of these
+  types is unknown, a `FRAME_ENCODING_ERROR` (section 12.4).
+- `connection/datagrams.rs`, the `DATAGRAM` frames and the
+  `max_datagram_frame_size` transport parameter of RFC 9221, with
+  `Connection::datagrams`, its two events and the transport's
+  `datagram_receive_buffer_size` and `datagram_send_buffer_size`: the link
+  sends its attestation on a stream, and nothing sends an unreliable
+  datagram (archreview-r72 item 6). A `DATAGRAM` frame is unknown, a
+  `FRAME_ENCODING_ERROR`.
+- The server's preferred address (RFC 9000 section 9.6): `ServerConfig`'s
+  `preferred_address_v4` and `preferred_address_v6`, the transport
+  parameter and the connection ID of sequence 1 it carries: a link's
+  server listens on one address (archreview-r72 item 6). A client skips
+  the parameter, as a client that never migrates may; a server refuses it
+  from a client with `TRANSPORT_PARAMETER_ERROR` (section 18.2).
 - `bloom_token_log.rs`, `token_memory_cache.rs`, the token store
   and log traits, and the issuing of NEW_TOKEN address-validation tokens:
   the link retries every attempt and resumes nothing; a received NEW_TOKEN
@@ -198,12 +219,16 @@ reason; files are named by their path under upstream's `src/`:
   upstream's bound of 1,024 chunks.
 - Every `unwrap`, `expect` and panic a peer's bytes reach turned into the
   transport error RFC 9000 names, or a drop.
+- Every text the crate says in the project's words: its errors, the
+  transport codes and TLS alerts by name, value and meaning, and the
+  reasons it closes a connection with, said once in
+  `transport_error::reason` (archreview-r72 item 6 and its review).
 
 ## The tests quinn-proto brings
 
 quinn-proto 0.11.19 brings 300 test functions in 26 files (313 cases:
 `range_set/tests.rs`'s 13 run for both sets). Each was read and given a
-verdict; 259 run here, and 41 test what was removed or what no end of
+verdict; 227 run here, and 73 test what was removed or what no end of
 the link can build.
 A ported test keeps upstream's oracle and is renamed for what it holds
 (CONTRIBUTING §7); its doc comment says `Adapted:` and how wherever its
@@ -213,16 +238,16 @@ server-name argument gone, the seeded generator in place of `rand`).
 
 | Upstream | Ported | Not taken | Where now |
 |---|---|---|---|
-| `tests/mod.rs` | 102 | 13 | `crates/atomos-quic/src/tests.rs`, `crates/atomos-quic/src/endpoint/tests.rs` |
+| `tests/mod.rs` | 80 | 35 | `crates/atomos-quic/src/tests.rs`, `crates/atomos-quic/src/endpoint/tests.rs` |
 | `tests/token.rs` | 3 | 6 | `crates/atomos-quic/src/tests.rs` (`retry`) |
 | `bloom_token_log.rs` | 0 | 7 | -- |
 | `cid_generator.rs` | 1 | 0 | `crates/atomos-quic/src/cid_generator/tests.rs` |
 | `cid_queue.rs` | 11 | 0 | `crates/atomos-quic/src/cid_queue/tests.rs` |
 | `congestion/bbr/min_max.rs` | 0 | 1 | -- |
 | `congestion/cubic.rs` | 2 | 0 | `crates/atomos-quic/src/congestion/cubic/tests.rs` |
-| `connection/ack_frequency.rs` | 2 | 0 | `crates/atomos-quic/src/connection/ack_frequency/tests.rs` |
+| `connection/ack_frequency.rs` | 0 | 2 | -- |
 | `connection/assembler.rs` | 26 | 0 | `crates/atomos-quic/src/connection/assembler/tests.rs` |
-| `connection/datagrams.rs` | 5 | 0 | `crates/atomos-quic/src/connection/datagrams/tests.rs` |
+| `connection/datagrams.rs` | 0 | 5 | -- |
 | `connection/mod.rs` | 2 | 0 | `crates/atomos-quic/src/connection/tests.rs`, `crates/atomos-quic/src/tests.rs` |
 | `connection/mtud.rs` | 28 | 0 | `crates/atomos-quic/src/connection/mtud/tests.rs` |
 | `connection/pacing.rs` | 4 | 0 | `crates/atomos-quic/src/connection/pacing/tests.rs` |
@@ -232,12 +257,12 @@ server-name argument gone, the seeded generator in place of `rand`).
 | `connection/streams/recv.rs` | 1 | 0 | `crates/atomos-quic/src/connection/streams/recv/tests.rs` |
 | `connection/streams/send.rs` | 0 | 2 | -- |
 | `connection/streams/state.rs` | 25 | 0 | `crates/atomos-quic/src/connection/streams/state/tests.rs` |
-| `frame.rs` | 3 | 0 | `crates/atomos-quic/src/frame/tests.rs` |
+| `frame.rs` | 1 | 2 | `crates/atomos-quic/src/frame/tests.rs` |
 | `packet.rs` | 4 | 0 | `crates/atomos-quic/src/packet/tests.rs` |
 | `range_set/btree_range_set.rs`, `range_set/tests.rs` | 13 | 7 | `src/range_set/tests.rs` |
 | `token.rs` | 2 | 1 | `crates/atomos-quic/src/token/tests.rs` |
 | `token_memory_cache.rs` | 0 | 3 | -- |
-| `transport_parameters.rs` | 7 | 1 | `crates/atomos-quic/src/transport_parameters/tests.rs` |
+| `transport_parameters.rs` | 6 | 2 | `crates/atomos-quic/src/transport_parameters/tests.rs` |
 
 Not taken, each because what it tests is gone:
 
@@ -267,6 +292,43 @@ Not taken, each because what it tests is gone:
 - The B-tree range set's `replace`, which nothing calls: `replace_contained`,
   `replace_contains`, `replace_pred`, `replace_succ`, `replace_exact_pred`,
   `replace_exact_succ`, `replace_empty`.
+- RFC 9221's `DATAGRAM` frames: `datagram_send_recv`,
+  `datagram_recv_buffer_overflow`, `datagram_send_buffer_overflow`,
+  `datagram_send_buffer_space_preserves_queued_datagrams`,
+  `datagram_larger_than_send_buffer_is_too_large`,
+  `datagram_send_buffer_metadata_boundaries`,
+  `datagram_send_buffer_blocks_until_drained`, `datagram_unsupported`,
+  `large_datagram_with_acks`, `voluntary_ack_with_large_datagrams`,
+  `path_changes_unblock_oversized_datagrams`,
+  `oversized_datagrams_trigger_unblock`, and `datagram_gso` and
+  `gso_truncation`, whose batches are built of datagrams of chosen sizes
+  (`stream_gso` holds the batching); `datagrams.rs`'s
+  `make_space_for_accounts_for_new_datagram`,
+  `make_space_for_handles_overflowing_capacity_check`,
+  `make_space_for_accounts_for_empty_datagram_metadata`,
+  `send_buffer_space_handles_metadata_overflow` and
+  `drop_oversized_keeps_datagrams_at_limit`.
+- The ACK frequency draft: `ack_frequency_ack_delayed_from_first_of_flight`,
+  `ack_frequency_ack_sent_after_max_ack_delay`,
+  `ack_frequency_ack_sent_after_packets_above_threshold`,
+  `ack_frequency_ack_sent_after_reordered_packets_below_threshold`,
+  `ack_frequency_ack_sent_after_reordered_packets_above_threshold`,
+  `ack_frequency_update_max_delay`, `immediate_ack_triggers_ack`;
+  `frame.rs`'s `ack_frequency_coding` and `immediate_ack_coding`;
+  `ack_frequency.rs`'s `peer_min_ack_delay_can_exceed_rtt` and
+  `peer_min_ack_delay_can_exceed_rtt_with_large_max`.
+- The preferred address: `preferred_address`,
+  `read_preferred_address_length_mismatch`.
+
+Ported again on what stays when those three went, each saying
+`Adapted:`: `loss_probe_requests_immediate_ack` (a probe after a lost
+`PING` is a `PING`), `mtud_probes_include_immediate_ack` (each probe
+carries a `PING`), `tail_loss_respect_max_datagrams` and
+`ack_bundled_with_datagrams` (on stream data), the migration test whose
+client answered a challenge with an immediate acknowledgement (it sends
+a `PING`), `read_length_mismatch` and `read_min_ack_delay_length_mismatch`
+(on `max_idle_timeout`), and `read_semantic_validation` (without the
+preferred address).
 
 Ported with a changed verdict, because atomos-quic decides otherwise:
 
@@ -294,6 +356,44 @@ transport end to end with loss, reordering and duplication, a
 model-based property test of a connection's states, and the readers'
 fuzz targets (`fuzz/README.md`).
 
+## Fixes since 0.11.19
+
+The crate follows quinn-proto 0.11.19 and takes, besides, the fixes
+upstream made after it that reach what the crate keeps, each with
+upstream's test as its oracle and its code's comment naming the commit
+(archreview-r72 item 6):
+
+- 815162be: a repeated `RESET_STREAM` gives no flow-control credit back
+  a second time (`connection/streams/recv/mod.rs`; the test
+  `a_repeated_reset_takes_no_credit_again_after_another_stream_used_the_window`).
+- 6c69f9f4: stopping a stream already reset returns no credit a second
+  time (`stopping_a_reset_stream_returns_no_credit_a_second_time`).
+- 2a9f45e4: CUBIC's persistent congestion lowers its slow-start threshold
+  by beta once, not twice (RFC 9438 section 4.6;
+  `persistent_congestion_reduces_ssthresh_by_beta_cubic_once`).
+- ecc0dcfd: a close's reason is cut by the bytes its code and the frame's
+  type take, whatever their length
+  (`an_application_close_s_reason_is_cut_to_the_bytes_given_whatever_its_code`
+  and its transport twin).
+- aea1e538: no MTU probe goes to an address not validated
+  (`a_server_sends_no_mtu_probe_to_an_address_it_has_not_validated`).
+- 6e62fda9: a close in a client's first Initial drains the server's
+  connection (`a_close_in_a_client_s_first_initial_drains_the_server_s_connection`).
+- 3d5ea8ee: a client keeps up to four packets that arrived before their
+  keys and handles them once the keys come
+  (`a_handshake_packet_ahead_of_its_keys_waits_for_them`,
+  `a_client_keeps_at_most_four_packets_ahead_of_their_keys`). Measured on
+  the link's handshake over an in-memory path of 10 ms each way, the
+  server's first flight two datagrams, the key share being post-quantum,
+  and delivered in reverse: the client connected after 90 ms without it
+  and 30 ms with it, as in order.
+
+2c575013, which ends a segmentation offload batch when the space a
+`DATAGRAM` frame needs runs out after the first datagram, is not taken:
+without `DATAGRAM` frames every frame the crate writes can be split, so a
+datagram of a batch is short only when nothing is left to send, and the
+case it fixes cannot arise.
+
 ## Not taken
 
 What of its upstream's `src/` the crate did not take, a unit each, and why
@@ -303,6 +403,9 @@ Within the units it follows, what was left out is said above.
 - `quinn-proto:src/bloom_token_log.rs` -- the Bloom token log of NEW_TOKEN tokens: the link issues none and resumes nothing
 - `quinn-proto:src/congestion/bbr/` -- BBR version 1, which 05-quicbbr measured sending without bound
 - `quinn-proto:src/congestion/new_reno.rs` -- NewReno: CUBIC is the controller, and nothing selects another
+- `quinn-proto:src/connection/ack_frequency.rs` -- the ACK frequency draft (codepoint 0xff04de1b): no product code and no queued brief calls it; acknowledgements follow RFC 9000 section 13.2
+- `quinn-proto:src/connection/datagrams.rs` -- RFC 9221's unreliable datagrams: the link sends its attestation on a stream, and nothing sends a datagram
+- `quinn-proto:src/connection/qlog.rs` -- the qlog sink: the transport returns what it sees to its caller instead (decision 0256)
 - `quinn-proto:src/constant_time.rs` -- replaced by `atomos_cryptography::secret::equal`
 - `quinn-proto:src/crypto/` -- rustls and the ring and aws-lc-rs glue: atomos's one cryptography is OpenSSL's, through `atomos-cryptography`
 - `quinn-proto:src/token_memory_cache.rs` -- the token cache of NEW_TOKEN tokens: the link retries every attempt and resumes nothing
@@ -320,13 +423,9 @@ Within the units it follows, what was left out is said above.
 - `quinn-proto:src/congestion/cubic.rs` -> `src/congestion/cubic/mod.rs`
 - `quinn-proto:src/congestion/cubic.rs` -> `src/congestion/cubic/tests.rs` -- its tests
 - `quinn-proto:src/congestion.rs` -> `src/congestion/mod.rs`
-- `quinn-proto:src/connection/ack_frequency.rs` -> `src/connection/ack_frequency/mod.rs`
-- `quinn-proto:src/connection/ack_frequency.rs` -> `src/connection/ack_frequency/tests.rs` -- its tests
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/mod.rs` -- rewritten: blocks of 4,096 bytes with arrival bitmaps
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/tests.rs` -- its tests
 - `quinn-proto:src/connection/cid_state.rs` -> `src/connection/cid_state.rs`
-- `quinn-proto:src/connection/datagrams.rs` -> `src/connection/datagrams/mod.rs`
-- `quinn-proto:src/connection/datagrams.rs` -> `src/connection/datagrams/tests.rs` -- its tests
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/handshake.rs` -- the handshake, split out by concern
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/migration.rs` -- migration and connection IDs, split out by concern
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/mod.rs`
@@ -358,7 +457,7 @@ Within the units it follows, what was left out is said above.
 - `quinn-proto:src/crypto.rs` -> `src/crypto/mod.rs` -- concrete types over the provider in place of traits
 - own -> `src/crypto/tests.rs`
 - `quinn-proto:src/endpoint.rs` -> `src/endpoint/mod.rs`
-- `quinn-proto:src/tests/mod.rs` -> `src/endpoint/tests.rs` -- the end-to-end tests of streams, datagrams, MTU and ACK frequency
+- `quinn-proto:src/tests/mod.rs` -> `src/endpoint/tests.rs` -- the end-to-end tests of streams, acknowledgements and MTU
 - `quinn-proto:src/frame.rs` -> `src/frame/mod.rs`
 - `quinn-proto:src/frame.rs` -> `src/frame/tests.rs` -- its tests
 - `quinn-proto:src/lib.rs` -> `src/lib.rs`

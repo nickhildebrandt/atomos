@@ -1,6 +1,6 @@
 # 0382 -- QUIC's transport, `atomos-quic`, adopted from quinn-proto: what is taken, trimmed and watched
 
-**Date:** 2026-12-25 · **Status:** accepted · **Paragraphs:** §3, §4, §5,
+**Date:** 2026-12-25, amended 2026-12-29 (item 8) · **Status:** accepted · **Paragraphs:** §3, §4, §5,
 §5d, §6, §7 · follows [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
 (adoption the one way to take in another's code), [decision
 0125](0125-atomos-syscall.md) §6 (adopted code watched), [decision
@@ -141,6 +141,21 @@ buffer" on a real path.
    method no code or test of atomos calls, found when every line of the
    crate was brought under test (CONTRIBUTING §7). The crate's
    `ATTRIBUTION.md` lists each under "Not taken".
+   *Amended 2026-12-29 (archreview-r72 item 6):* a caller is product code
+   or a queued brief, never only the crate's own tests -- a part only its
+   ported tests call is removed too. So went the ACK frequency draft
+   (`connection/ack_frequency.rs`, codepoint 0xff04de1b, with its
+   `ACK_FREQUENCY` and `IMMEDIATE_ACK` frames and `min_ack_delay`),
+   RFC 9221's `DATAGRAM` frames (`connection/datagrams.rs`, with
+   `max_datagram_frame_size` and the datagram buffers) and the server's
+   preferred address (RFC 9000 section 9.6), each with its settings,
+   transport parameter, frames and ported tests; a frame of theirs is
+   unknown, a `FRAME_ENCODING_ERROR`. Segmentation offload and path MTU
+   discovery stay because the queued brief 05-http3 uses them -- its
+   server sends with GSO and GRO and discovers the path's MTU, where the
+   link turns discovery off (`link/mod.rs`); migration stays until
+   05-http3's item 3a decides it, on or off, against the cBPF steering of
+   its connection IDs.
 9. **Logging.** quinn's `tracing` calls are removed, not translated: the
    transport is a library without input or output, and what it sees is
    returned to its caller -- an event, an error, a drop with its reason
