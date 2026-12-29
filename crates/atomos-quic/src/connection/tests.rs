@@ -604,10 +604,10 @@ mod handshake {
     };
     use crate::{
         ConnectionHandle, ConnectionId, Lost, TransportErrorCode,
-        connection::{ConnectionSide, State},
+        connection::{ConnectionSide, State, timer::Timer},
         frame::FrameType,
         packet::SpaceId,
-        tests::pair::{Pair, client_config, version},
+        tests::pair::{Pair, client_config, validate_incoming, version},
         transport_parameters::TransportParameters,
     };
 
@@ -843,6 +843,40 @@ mod handshake {
             "{reason:?}"
         );
         assert!(pair.server_connection(server).is_closed());
+    }
+
+    /// Verifies: REQ-QUIC-6. Technique: state-transition. Oracle: specification.
+    ///
+    /// A client that takes a Retry resets its loss recovery (RFC 9002
+    /// section 6.3): its first flight lost and probed once, the Retry
+    /// leaves its probe count at nought, and the handshake completes. That
+    /// its congestion controller is built anew and hears no Initial
+    /// settled, `congestion::tests` holds.
+    #[test]
+    fn a_retry_resets_the_client_s_loss_recovery() {
+        let mut pair = Pair::default();
+        pair.server.handle_incoming = Box::new(validate_incoming);
+        let client = pair.begin_connect(client_config());
+        pair.drive_client();
+        pair.server.inbound.clear();
+        let due = pair
+            .client_connection(client)
+            .timers
+            .get(Timer::LossDetection)
+            .expect("a probe is timed");
+        pair.time = due;
+        pair.drive_client();
+        assert_eq!(pair.client_connection(client).pto_count, 1);
+
+        pair.drive_server();
+        let now = pair.time;
+        take_in(&mut pair.client, now, pair.server.address);
+        let connection = pair.client_connection(client);
+        assert!(connection.retry_src_cid.is_some(), "the Retry was taken");
+        assert_eq!(connection.pto_count, 0);
+
+        pair.drive();
+        pair.server.assert_accept();
     }
 
     /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
