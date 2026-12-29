@@ -2486,6 +2486,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-programs",
  "atomos-unit-file",
+ "thiserror",
 ]
 
 [[package]]

@@ -1039,6 +1039,34 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
     common::golden_text("registry/levels", &written);
 }
 
+/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: approved.
+///
+/// Every system service's `AppArmor` profile in the images of four examples
+/// (roadmap M4.9, Q-576): the office's gateway and the studio's router,
+/// which route; the studio's file server, which keeps; and the laptop of the
+/// desktop's example, whose services beside its session's are class S --
+/// each profile as the unit builder lays it under `/etc/apparmor.d`, held to
+/// its golden copy `apparmor/<example>.txt`, so that a rule a manifest's
+/// change adds or drops is a reviewed diff.
+#[test]
+fn the_examples_profiles_are_held_to_their_goldens() {
+    for (example, case) in [
+        ("office/gw01.atomos.yaml", "office-gateway"),
+        ("studio/router.atomos.yaml", "studio-router"),
+        ("studio/files.atomos.yaml", "studio-files"),
+        ("laptop-desktop/kq7zvx.atomos.yaml", "laptop-desktop"),
+    ] {
+        let built = common::built_example(example);
+        let mut profiles = String::new();
+        for (path, _) in built.image.under("/etc/apparmor.d") {
+            let _ = writeln!(profiles, "== /{path}");
+            profiles.push_str(&built.text(&format!("/{path}")));
+        }
+        assert_ne!(profiles, "", "{example} has system services");
+        common::golden_text(&format!("apparmor/{case}"), &profiles);
+    }
+}
+
 /// The plan each machine of the examples the project's layout was tried on
 /// builds (decision 0282, amended 2026-12-25, L7): the studio, the office,
 /// the lobby and the company, each step's module and summary in the order

@@ -240,7 +240,7 @@ fn seen(printed: &str, own: &str) -> Result<Seen, String> {
                 &field("_SOURCE_REALTIME_TIMESTAMP").unwrap_or_default(),
                 &message,
             )),
-            ("driver", _) if missed_kernel_lines(&message) => {
+            ("driver", _) if refusal::journald_missed_kernel_lines(&message) => {
                 seen.losses.push(format!("journald said: {message}"));
                 None
             }
@@ -269,13 +269,6 @@ fn seen(printed: &str, own: &str) -> Result<Seen, String> {
         }
     }
     Ok(seen)
-}
-
-/// Whether journald says it missed lines of the kernel's log: overwritten
-/// before it read them (systemd 257, `journald-kmsg.c`, its one driver
-/// message of the kind).
-fn missed_kernel_lines(message: &str) -> bool {
-    message.starts_with("Missed ") && message.ends_with(" kernel messages")
 }
 
 /// The answer, by what was read and what breakers excused: the records

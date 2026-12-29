@@ -1485,13 +1485,13 @@ mod tests {
         let two = derived(&format!(
             "{}{}",
             service("db", "postgresql, redis"),
-            service("cache", "memcache")
+            service("sessions", "memcache")
         ));
         let subjects: Vec<_> = two
             .iter()
             .map(|warning| warning.subject.as_deref())
             .collect();
-        assert_eq!(subjects, [Some("service db"), Some("service cache")]);
+        assert_eq!(subjects, [Some("service db"), Some("service sessions")]);
     }
 
     #[test]

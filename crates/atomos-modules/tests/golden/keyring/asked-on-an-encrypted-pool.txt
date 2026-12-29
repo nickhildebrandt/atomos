@@ -1,3 +1,197 @@
+== /etc/apparmor.d/atomos-ask-password-serial  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-ask-password-serial service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-ask-password-serial service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-ask-password-serial" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/bin/systemd-tty-ask-password-agent mr,
+  # BindReadOnlyPaths (its own /run)=/run/systemd/ask-password
+  /run/systemd/ask-password r,
+  /run/systemd/ask-password/ r,
+  /run/systemd/ask-password/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/ttyS0 rw
+  /dev/ttyS0 rw,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-ask-password-serial",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-early-unlock  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-early-unlock service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-early-unlock service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-early-unlock" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # RuntimeDirectory=atomos-early
+  /run/atomos-early/ rwk,
+  /run/atomos-early/** rwk,
+  # BindPaths (its own /run)=/run/systemd/ask-password
+  /run/systemd/ask-password rwk,
+  /run/systemd/ask-password/ rwk,
+  /run/systemd/ask-password/** rwk,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-early-unlock",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-keyring  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-keyring service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-keyring service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-keyring" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # RuntimeDirectory=atomos-keyring
+  /run/atomos-keyring/ rwk,
+  /run/atomos-keyring/** rwk,
+  # ReadWritePaths=/var/lib/atomos-keyring/vault
+  /var/lib/atomos-keyring/vault rwk,
+  /var/lib/atomos-keyring/vault/ rwk,
+  /var/lib/atomos-keyring/vault/** rwk,
+  # BindPaths (its own /run)=/run/systemd/ask-password
+  /run/systemd/ask-password rwk,
+  /run/systemd/ask-password/ rwk,
+  /run/systemd/ask-password/** rwk,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-early
+  /run/atomos-early r,
+  /run/atomos-early/ r,
+  /run/atomos-early/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-keyring",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/atomos/credentials.d/ r,
+  /etc/atomos/credentials.d/atomos-time-serve r,
+  /etc/atomos/credentials.d/ssh r,
+  /etc/atomos/credentials.d/updates r,
+  /etc/ssl/openssl.cnf r,
+  /usr/lib/atomos/vault r,
+  /usr/share/zoneinfo/Etc/UTC r,
+}
+== /etc/apparmor.d/atomos-vault-opened  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-vault-opened service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-vault-opened service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-vault-opened" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-vault-opened",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/systemd/system/atomos-ask-password-serial.path  file, 0644, 0:0
 # Written by atomos: what starts atomos-ask-password-serial.
 # Changes here are replaced on the next build; change the configuration instead.
