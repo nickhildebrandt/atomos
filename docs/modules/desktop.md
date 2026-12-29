@@ -398,8 +398,10 @@ opens, and **the browser** it opens in, offline.
   `~/.local/share/atomos-secret-service`, hands a secret out on the bus
   only encrypted to its caller's session, `plain` only on its own socket
   in the person's runtime directory, and serves the Secret portal's back
-  end to the portal's front end alone. With it come OpenSSL, which it
-  links, and libsecret's `secret-tool`, the person's own client of it.
+  end to the portal's front end alone. With it comes OpenSSL, which it
+  links. Its clients are the apps, over the bus or the portal, and no
+  command-line client is laid: no `secret-tool`, and with it no
+  libsecret, which nothing else in the image links.
 - **Realtime scheduling** ([decision 0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
   rulebook R22.47): a thread that must keep a deadline -- the sound
   server's data threads, and the compositor's KMS thread once it has one

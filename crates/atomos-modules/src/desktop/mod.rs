@@ -98,8 +98,8 @@
 //!   a user unit of the session's infrastructure started with the graphical
 //!   session and by its bus name, `org.freedesktop.secrets` -- an internal
 //!   program of the atomos Desktop, as the alarm service is -- with
-//!   OpenSSL, which it links, and libsecret's `secret-tool`, the person's
-//!   own client of it.
+//!   OpenSSL, which it links. Its clients are the apps, over the session
+//!   bus or the Secret portal, and no command-line client is laid.
 //! - **The scanners** (decision 0224): atomos's scan service,
 //!   `atomos-scand`, the one owner of every scanner of the local networks,
 //!   serving `de.ts13.atomos.Scanner` to the apps over Varlink -- a system
@@ -487,11 +487,10 @@ pub const ALARMS_ENTRY: &str = concat!(
 pub const BROKER: &str = "atomos-wake";
 
 /// The packages the Secret Service needs: OpenSSL, which it links (the
-/// store's seal, the transfer's exchange and cipher), the session's bus,
-/// which it owns `org.freedesktop.secrets` on, and libsecret's
-/// `secret-tool`, the person's own client of the secrets -- the libsecret
-/// every app of the person's keeps its secrets through.
-pub const SECRETS_PACKAGES: [&str; 3] = ["libssl3t64", "dbus-user-session", "libsecret-tools"];
+/// store's seal, the transfer's exchange and cipher), and the session's
+/// bus, which it owns `org.freedesktop.secrets` on. Its clients are the
+/// apps, and no command-line client is laid.
+pub const SECRETS_PACKAGES: [&str; 2] = ["libssl3t64", "dbus-user-session"];
 
 /// The Secret Service's unit's name, without `.service`.
 pub const SECRETS_UNIT_NAME: &str = "atomos-secret-service";
