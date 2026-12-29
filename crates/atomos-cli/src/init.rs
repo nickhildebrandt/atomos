@@ -1091,7 +1091,7 @@ mod tests {
     fn a_project_init_cannot_write_says_where() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let output = atomos_output::Output::new(false);
+        let output = atomos_output::Output::kept(false).0;
         let empty = super::init(
             Some(Path::new("")),
             (Some("ada"), Some("ada@example.org"), (None, None)),

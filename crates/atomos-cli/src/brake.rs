@@ -44,15 +44,15 @@ use crate::command_line::arguments::Brakes;
 use crate::publish::store::{self, BEFORE, MANIFEST, PLANNED};
 use crate::reading;
 
-/// `atomos brake <verb>`.
+/// `atomos brake <verb>`, answered through `output`.
 ///
 /// # Errors
 ///
 /// As [`shown`].
-pub(crate) fn command(what: &Brakes) -> Result<(), Error> {
+pub(crate) fn command(what: &Brakes, output: &Output) -> Result<(), Error> {
     let Brakes::Show { config } = what;
     let project = reading::found(config.as_deref())?;
-    atomos_output::answer(&shown(&project, &now())?);
+    output.answer(&shown(&project, &now())?);
     Ok(())
 }
 

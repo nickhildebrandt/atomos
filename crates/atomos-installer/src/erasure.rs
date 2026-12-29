@@ -612,7 +612,7 @@ mod tests {
                         at: directory,
                         what: "a test's directory",
                     },
-                    &atomos_output::Output::new(false),
+                    &atomos_output::Output::kept(false).0,
                 )
                 .expect("written");
             }

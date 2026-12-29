@@ -898,6 +898,32 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_board_with_no_line_wakes_nobody_and_its_ticker_ends_with_its_last_line() {
+        let (board, kept, told) = told_board(60);
+        assert!(!board.ticking(), "no line, no ticker");
+        let first = board.add(step("Read configuration"), None);
+        let doing = board.add(Line::Doing("reading".to_owned()), Some(first));
+        assert!(board.ticking(), "started with the first line");
+        board.remove(doing);
+        assert!(board.ticking(), "a line is still there to move");
+        board.remove(first);
+        assert!(!board.ticking(), "stopped with the last");
+        // What taking the last line off wrote is told already; nothing
+        // writes after it within two ticks and a half.
+        while told.try_recv().is_ok() {}
+        assert_eq!(
+            told.recv_timeout(Duration::from_millis(250)),
+            Err(RecvTimeoutError::Timeout),
+            "nothing drawn with no line on the board"
+        );
+        // A line again, a ticker again.
+        board.add(step("Check schema"), None);
+        assert!(board.ticking());
+        drop(board);
+        assert!(String::from_utf8_lossy(&kept.bytes()).contains("Check schema"));
+    }
+
+    #[test]
     fn a_question_has_the_terminal_to_itself() {
         let (board, kept, told) = told_board(60);
         board.add(step("Open the vault"), None);
