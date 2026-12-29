@@ -395,6 +395,8 @@ struct Over<'a>(&'a AtomicBool);
 
 impl Drop for Over<'_> {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the pulls' Acquire load: what was
+        // done beside them is seen once they see the flag.
         self.0.store(true, Ordering::Release);
     }
 }
@@ -410,6 +412,7 @@ fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (
     std::thread::scope(|scope| {
         let pulling = scope.spawn(|| {
             let mut refused = Vec::new();
+            // Ordering: Acquire -- pairs with `Over`'s Release store as the meanwhile ends.
             while !over.load(Ordering::Acquire) {
                 let answer = keeper.asked_once(&claim, Timeout::Scenario.duration());
                 if !answer.starts_with("TESTD ok ") {

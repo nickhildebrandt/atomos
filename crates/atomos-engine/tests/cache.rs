@@ -664,6 +664,8 @@ struct Counting(std::sync::atomic::AtomicUsize);
 
 impl atomos_image::squashfs::Compressor for Counting {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, atomos_image::squashfs::Uncompressed> {
+        // Ordering: Relaxed -- a count whose own value is all that is read (`asked`); no
+        // other data is published through it.
         self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(data.iter().rev().copied().collect())
     }
@@ -673,6 +675,8 @@ impl atomos_image::squashfs::Compressor for Counting {
 }
 
 fn asked(counting: &Counting) -> usize {
+    // Ordering: Relaxed -- the count is read once the compressing that made it has returned;
+    // no other data is published through it.
     counting.0.load(std::sync::atomic::Ordering::Relaxed)
 }
 
