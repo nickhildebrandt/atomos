@@ -13,9 +13,10 @@
 //! workspace turns on (`fuzzing-only`, C-CRYPTO-3).
 
 use std::collections::BTreeMap;
-use std::error::Error;
 
+use atomos_cryptography::jose::{Jwk, Signature, Signer, Thumbprint, Unsigning, Unusable};
 use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::SignatureScheme;
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::public_key::ecdsa_integers;
 use atomos_cryptography::{Refused, mac};
@@ -23,8 +24,6 @@ use atomos_http::server::{Heard, Inbound, Receiving};
 use atomos_http::{Head, Limits, MessageLimits, Request, Scheme};
 use jiff::Timestamp;
 
-use crate::jws::{Signature, Signer};
-use crate::key::{Algorithm, Jwk, Thumbprint};
 use crate::problem::{Kind, Problem};
 use crate::renewal::{CertificateIdentifier, RenewalInformation};
 use crate::resource::{ChallengeKind, Identifier, IdentifierKind, NewOrder};
@@ -191,7 +190,7 @@ pub enum Unmade {
     Key(#[source] Refused),
     /// Its public half is no account key.
     #[error("the key's public half is no account key")]
-    Public(#[source] crate::key::Unusable),
+    Public(#[source] Unusable),
 }
 
 impl Software {
@@ -206,7 +205,8 @@ impl Software {
             .public()
             .and_then(|public| public.der())
             .map_err(Unmade::Key)?;
-        let public = Jwk::from_der(Algorithm::Es384, &der).map_err(Unmade::Public)?;
+        let public =
+            Jwk::from_der(SignatureScheme::EcdsaP384Sha384, &der).map_err(Unmade::Public)?;
         Ok(Self { key, public })
     }
 }
@@ -216,7 +216,7 @@ impl Signer for Software {
         &self.public
     }
 
-    fn sign(&self, input: &[u8]) -> Result<Signature, Box<dyn Error + Send + Sync>> {
+    fn sign(&self, input: &[u8]) -> Result<Signature, Unsigning> {
         // OpenSSL signs in DER, `ECDSA-Sig-Value`; atomos-cryptography reads
         // its two integers back, as a JSON Web Signature carries them.
         let (r, s) = ecdsa_integers(&self.key.sign(input)?)?;
