@@ -2676,13 +2676,23 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     (`cycle-group`) and `switch-windows` are not ported. Ctrl+Alt+Tab
     (`switch-panels`) stays GNOME's, for the desktop shell's components; nothing
     binds it yet (`input::bindings`), roadmap M22.318.
-  - **The look:** of the overview's and the switcher's look nothing can
-    be set; of the whole look, only the background picture
-    (D-20261223-0742). Open contradiction: R23's header-bar rule below
-    still has the window's controls follow the system's `button-layout`,
-    and `atomos-portal` forwards it to the apps; roadmap M22.317 puts the
-    close button at the top right for good, amends that rule and stops
-    forwarding the setting.
+  - **The look:** of the overview's and the switcher's look nothing can be
+    set; of the whole look, only the background picture (D-20261223-0742).
+    The window's controls are part of the look: the close button stands
+    alone at the window's top right, whatever a setting says, in a language
+    written right to left too (R23.1; roadmap M22.317; the owner's word is
+    literal, "the close button always at the top right"). It holds for every
+    program that takes its layout from the Settings portal -- every atomos
+    app -- and for the compositor's own overview. The compositor draws no
+    frame of its own round a window -- no `xdg-decoration`, as Mutter has
+    none -- so a window's controls are its program's. One program departs,
+    named: Chromium, the browser, as Debian builds it. It runs on GTK 3,
+    which reads the person's `button-layout` from GSettings itself rather
+    than from the portal, and mirrors its frame in a language written right
+    to left. Its carrier is 03-chromiumbuild: the images' own build of
+    Chromium with `use_gtk=false`, which reads no GSettings, and whose
+    acceptance holds its close button at the top right and no other,
+    whatever a GSettings key says (decision 0227, amended 2026-12-26).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -3698,9 +3708,22 @@ cleared -- so that the target's later tests do not pay for it.
     indicator in its header placement (R23.5), then at most two toggles or
     menu buttons of the view: search, a utility pane (R23.7), the View
     Options (R23.4).
-  - The window's controls follow the system's `button-layout`, never the
-    app. (Open: contradicts R21.7's "only the background picture" can be
-    set, D-20261223-0742; roadmap M22.317 amends this rule.)
+  - The window's controls are the desktop's, never the app's nor a
+    setting's: the close button alone at the window's top right
+    (D-20261223-0742, R21.7), in a language written either way. GTK lays a
+    header bar's start at its right in a language written right to left, so
+    `atomos-portal` tells every app that reads the Settings portal `:close`
+    as `org.gnome.desktop.wm.preferences` `button-layout` in a session whose
+    language is written left to right and `close:` in one written right to
+    left, and the `button-placement` of `org.freedesktop.appearance` from
+    the same controls, in place of what the person, a site or a vendor's
+    default for a desktop set (`settings::controls`); the window's other
+    parts mirror as GTK mirrors them. *(Amended 2026-12-26, roadmap M22.317:
+    the controls followed the system's `button-layout` until then.)*
+    Chromium is the one named departure until 03-chromiumbuild (R21.7).
+    atomos's own UI library (the owner, 2026-12-26) is to lay the controls
+    out by itself, at the top right in either direction, with no layout to
+    read; until it does, the kit's header bars follow the portal's.
   - With a sidebar, the primary menu sits in the sidebar's header bar and
     the operations indicator, in its sidebar placement, at the sidebar's
     bottom, as Files has them. While the sidebar is hidden -- toggled off,
