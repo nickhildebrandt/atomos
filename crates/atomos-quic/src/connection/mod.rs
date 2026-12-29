@@ -49,6 +49,7 @@ use crate::{
     cid_generator::ConnectionIdGenerator,
     cid_queue::CidQueue,
     config::{ServerConfig, TransportConfig},
+    congestion,
     crypto::{self, KeyPair, Keys, PacketKey},
     frame::{self, Close},
     packet::SpaceId,
@@ -219,6 +220,13 @@ pub struct Connection {
     /// Whether the last `poll_transmit` call yielded no data because there was
     /// no outgoing application data.
     app_limited: bool,
+    /// Whether the congestion window held back what the last
+    /// `poll_transmit` call could have sent.
+    window_limited: bool,
+    /// The packets the acknowledgement being taken settled for the
+    /// congestion controller, kept between acknowledgements so that none
+    /// allocates the list anew.
+    congestion_acked: Vec<congestion::Acked>,
 
     streams: StreamsState,
     /// Surplus remote CIDs for future use on new paths
@@ -345,6 +353,8 @@ impl Connection {
             pto_count: 0,
 
             app_limited: false,
+            window_limited: false,
+            congestion_acked: Vec::new(),
             receiving_ecn: false,
             total_authed_packets: 0,
 

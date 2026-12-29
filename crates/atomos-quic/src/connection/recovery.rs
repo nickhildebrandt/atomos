@@ -9,7 +9,7 @@
 //! and the time thresholds, persistent congestion, ECN's counts, and the
 //! probe timeout and its timer.
 
-use std::cmp;
+use std::{cmp, mem};
 
 use super::{
     Connection,
@@ -17,9 +17,24 @@ use super::{
     timer::Timer,
 };
 use crate::{
-    Duration, Instant, TIMER_GRANULARITY, TransportError, frame, packet::SpaceId,
+    Duration, Instant, TIMER_GRANULARITY, TransportError,
+    congestion::{Acked, Event, Lost, LostProbe},
+    frame,
+    packet::SpaceId,
     range_set::ArrayRangeSet,
 };
+
+/// What loss detection declared lost on the current path, for its
+/// congestion controller.
+#[derive(Debug, Default)]
+struct Losses {
+    /// The packets lost that were in flight on the path.
+    lost: Vec<Lost>,
+    /// The MTU probe lost that was in flight on the path.
+    lost_probe: Option<LostProbe>,
+    /// Whether they show persistent congestion (RFC 9002 section 7.6).
+    persistent_congestion: bool,
+}
 
 impl Connection {
     /// Takes the acknowledgement `ack` the peer sent in `space`: the
@@ -74,6 +89,11 @@ impl Connection {
 
         // Each was found among the sent packets just above.
         let settled = Self::taken(&mut self.spaces[space], newly_acked.elts());
+        let prior_in_flight = self.path.in_flight.bytes;
+        // The connection's one list of what an acknowledgement settled,
+        // kept between acknowledgements so that none allocates it anew.
+        let mut acked = mem::take(&mut self.congestion_acked);
+        acked.clear();
         let mut ack_eliciting_acked = false;
         for (packet, info) in settled {
             if let Some(acked) = info.largest_acked {
@@ -97,15 +117,8 @@ impl Connection {
             // Notify ack frequency that a packet was acked, because it might contain an ACK_FREQUENCY frame
             self.ack_frequency.on_acked(packet);
 
-            self.on_packet_acked(now, info);
+            acked.extend(self.on_packet_acked(now, space, packet, info));
         }
-
-        self.path.congestion.on_end_acks(
-            now,
-            self.path.in_flight.bytes,
-            self.app_limited,
-            self.spaces[space].largest_acked_packet,
-        );
 
         if new_largest && ack_eliciting_acked {
             let ack_delay = if space == SpaceId::Data {
@@ -125,13 +138,14 @@ impl Connection {
         }
 
         // Must be called before crypto/pto_count are clobbered
-        self.detect_lost_packets(now, space, true);
+        let losses = self.detect_lost_packets(now, space, true);
 
         if self.peer_completed_address_validation() {
             self.pto_count = 0;
         }
 
         // Explicit congestion notification
+        let mut ecn_marked = None;
         if self.path.sending_ecn {
             if let Some(ecn) = ack.ecn {
                 // We only examine ECN counters from ACKs that we are certain we received in transmit
@@ -140,7 +154,7 @@ impl Connection {
                 // reordering.
                 if new_largest {
                     let sent = self.spaces[space].largest_acked_packet_sent;
-                    self.process_ecn(now, space, newly_acked.len() as u64, ecn, sent);
+                    ecn_marked = self.process_ecn(space, newly_acked.len() as u64, ecn, sent);
                 }
             } else {
                 // We always start out sending ECN, so any ack that doesn't acknowledge it disables it.
@@ -148,19 +162,51 @@ impl Connection {
             }
         }
 
+        self.on_congestion_event(now, prior_in_flight, &acked, &losses, ecn_marked);
+        self.congestion_acked = acked;
         self.set_loss_detection_timer(now);
         Ok(())
     }
 
-    /// Process a new ECN block from an in-order ACK
-    fn process_ecn(
+    /// Tells the path's congestion controller what an acknowledgement or a
+    /// loss timeout settled, `prior_in_flight` bytes in flight before it,
+    /// with the delivery rate it measured (RFC 9002 appendix A.7).
+    fn on_congestion_event(
         &mut self,
         now: Instant,
+        prior_in_flight: u64,
+        acked: &[Acked],
+        losses: &Losses,
+        ecn_marked: Option<Instant>,
+    ) {
+        let sample = self.path.delivery.sample(self.path.rtt.min());
+        let event = Event {
+            now,
+            acked,
+            lost: &losses.lost,
+            lost_probe: losses.lost_probe,
+            persistent_congestion: losses.persistent_congestion,
+            ecn_marked,
+            app_limited: self.app_limited,
+            window_limited: self.window_limited,
+            prior_in_flight,
+            in_flight: self.path.in_flight.bytes,
+            sample,
+            rtt: &self.path.rtt,
+        };
+        self.path.congestion.on_congestion_event(&event);
+    }
+
+    /// Process a new ECN block from an in-order ACK: when the packet of
+    /// the largest number it names, sent at `largest_sent_time`, met
+    /// congestion by the counts, that time.
+    fn process_ecn(
+        &mut self,
         space: SpaceId,
         newly_acked: u64,
         ecn: frame::EcnCounts,
         largest_sent_time: Instant,
-    ) {
+    ) -> Option<Instant> {
         match self.spaces[space].detect_ecn(newly_acked, ecn) {
             Err(_) => {
                 // The peer's counts contradict what was sent: ECN is not
@@ -169,34 +215,43 @@ impl Connection {
                 // Wipe out the existing value because it might be garbage and could interfere with
                 // future attempts to use ECN on new paths.
                 self.spaces[space].ecn_feedback = frame::EcnCounts::ZERO;
+                None
             }
-            Ok(false) => {}
+            Ok(false) => None,
             Ok(true) => {
                 self.stats.path.congestion_events += 1;
-                self.path
-                    .congestion
-                    .on_congestion_event(now, largest_sent_time, false, 0);
+                Some(largest_sent_time)
             }
         }
     }
 
-    /// Settles the sent packet `info` as acknowledged: out of the bytes in
-    /// flight, into the congestion controller, its stream frames and
-    /// resets delivered. Not timing-aware, so it's safe to call this for
-    /// inferred acks, such as arise from high-latency handshakes.
-    pub(super) fn on_packet_acked(&mut self, now: Instant, info: SentPacket) {
+    /// Settles the sent packet `number` of `space`, `info`, as
+    /// acknowledged at `now`: out of the bytes in flight, into the path's
+    /// delivery count, its stream frames and resets delivered; answers what
+    /// the congestion controller is to be told of it -- a packet in flight
+    /// on this path, never one of a path before, whose acknowledgements
+    /// say nothing of this one's. The delivery is counted at `now`: only
+    /// an acknowledgement the peer sent settles a packet here, never one
+    /// inferred.
+    pub(super) fn on_packet_acked(
+        &mut self,
+        now: Instant,
+        space: SpaceId,
+        number: u64,
+        info: SentPacket,
+    ) -> Option<Acked> {
         self.remove_in_flight(&info);
-        if info.ack_eliciting && self.path.challenge.is_none() {
-            // Only pass ACKs to the congestion controller if we are not validating the current
-            // path, so as to ignore any ACKs from older paths still coming in.
-            self.path.congestion.on_ack(
-                now,
-                info.time_sent,
-                info.size.into(),
-                self.app_limited,
-                &self.path.rtt,
-            );
-        }
+        let acked = self.path.mark_of(&info).map(|mark| {
+            self.path
+                .delivery
+                .on_acked(now, mark, info.time_sent, info.size);
+            Acked {
+                space,
+                number,
+                time_sent: info.time_sent,
+                size: info.size,
+            }
+        });
 
         // Update state for confirmed delivery of frames
         if let Some(retransmits) = info.retransmits.get() {
@@ -208,6 +263,7 @@ impl Connection {
         for frame in info.stream_frames {
             self.streams.received_ack_of(frame);
         }
+        acked
     }
 
     /// Acts on the loss detection timer: declares lost what the time
@@ -215,7 +271,9 @@ impl Connection {
     pub(super) fn on_loss_detection_timeout(&mut self, now: Instant) {
         if let Some((_, space)) = self.loss_time_and_space() {
             // Time threshold loss Detection
-            self.detect_lost_packets(now, space, false);
+            let prior_in_flight = self.path.in_flight.bytes;
+            let losses = self.detect_lost_packets(now, space, false);
+            self.on_congestion_event(now, prior_in_flight, &[], &losses, None);
             self.set_loss_detection_timer(now);
             return;
         }
@@ -237,10 +295,10 @@ impl Connection {
     }
 
     /// Declares lost the packets of `space` sent before its largest
-    /// acknowledged one by the packet or the time threshold, sends their
-    /// frames again and tells the congestion controller, persistent
-    /// congestion included (RFC 9002 sections 6.1 and 7.6).
-    fn detect_lost_packets(&mut self, now: Instant, space_id: SpaceId, due_to_ack: bool) {
+    /// acknowledged one by the packet or the time threshold and sends their
+    /// frames again; answers what the congestion controller is to be told,
+    /// persistent congestion included (RFC 9002 sections 6.1 and 7.6).
+    fn detect_lost_packets(&mut self, now: Instant, space_id: SpaceId, due_to_ack: bool) -> Losses {
         let mut lost_packets = Vec::<u64>::new();
         let mut lost_mtu_probe = None;
         let in_flight_mtu_probe = self.path.mtud.in_flight_mtu_probe();
@@ -253,7 +311,7 @@ impl Connection {
         let largest_acked_packet = self.spaces[space_id].largest_acked_packet.unwrap_or(0);
         let packet_threshold = u64::from(self.config.packet_threshold);
         let mut size_of_lost_packets = 0u64;
-        let mut largest_lost_sent = None;
+        let mut losses = Losses::default();
 
         // InPersistentCongestion: Determine if all packets in the time period before the newest
         // lost packet, including the edges, are marked lost. PTO computation must always
@@ -284,7 +342,6 @@ impl Connection {
                     lost_mtu_probe = in_flight_mtu_probe;
                 } else {
                     lost_packets.push(packet);
-                    largest_lost_sent = Some(info.time_sent);
                     size_of_lost_packets += u64::from(info.size);
                     if info.ack_eliciting && due_to_ack {
                         match persistent_congestion_start {
@@ -320,8 +377,7 @@ impl Connection {
         }
 
         // OnPacketsLost
-        if let Some(largest_lost_sent) = largest_lost_sent {
-            let old_bytes_in_flight = self.path.in_flight.bytes;
+        if !lost_packets.is_empty() {
             self.stats.path.lost_packets += lost_packets.len() as u64;
             self.stats.path.lost_bytes += size_of_lost_packets;
 
@@ -329,6 +385,18 @@ impl Connection {
             let lost = Self::taken(&mut self.spaces[space_id], lost_packets.iter().copied());
             for (packet, info) in lost {
                 self.remove_in_flight(&info);
+                // A congestion response follows the loss of what was in
+                // flight on this path; an acknowledgement alone, or a
+                // packet of a path before, makes none.
+                if let Some(mark) = self.path.mark_of(&info) {
+                    losses.lost.push(Lost {
+                        space: space_id,
+                        number: packet,
+                        time_sent: info.time_sent,
+                        size: info.size,
+                        at_send: self.path.delivery.on_lost(info.size, mark),
+                    });
+                }
                 for frame in info.stream_frames {
                     self.streams.retransmit(frame);
                 }
@@ -344,29 +412,31 @@ impl Connection {
                 self.datagrams().drop_oversized();
             }
 
-            // Don't apply congestion penalty for lost ack-only packets
-            let lost_ack_eliciting = old_bytes_in_flight != self.path.in_flight.bytes;
-
-            if lost_ack_eliciting {
+            if !losses.lost.is_empty() {
                 self.stats.path.congestion_events += 1;
-                self.path.congestion.on_congestion_event(
-                    now,
-                    largest_lost_sent,
-                    in_persistent_congestion,
-                    size_of_lost_packets,
-                );
+                losses.persistent_congestion = in_persistent_congestion;
             }
         }
 
-        // Handle a lost MTU probe: it is kept out of `lost_packets`, so it
-        // is still among the sent packets.
-        if let Some(packet) = lost_mtu_probe
-            && let Some(info) = self.spaces[SpaceId::Data].take(packet)
-        {
-            self.remove_in_flight(&info);
-            self.path.mtud.on_probe_lost();
-            self.stats.path.lost_plpmtud_probes += 1;
-        }
+        losses.lost_probe = lost_mtu_probe.and_then(|packet| self.settle_lost_probe(packet));
+        losses
+    }
+
+    /// Settles the MTU probe `packet` loss detection declared lost: it was
+    /// kept out of the packets lost, so it is still among those sent. It
+    /// leaves the flight with no congestion response and counts among no
+    /// losses of the delivery estimator (RFC 8899 section 4.4); answers it
+    /// where it was in flight on this path, for the controller to hear
+    /// that it left.
+    fn settle_lost_probe(&mut self, packet: u64) -> Option<LostProbe> {
+        let info = self.spaces[SpaceId::Data].take(packet)?;
+        self.remove_in_flight(&info);
+        self.path.mtud.on_probe_lost();
+        self.stats.path.lost_plpmtud_probes += 1;
+        self.path.mark_of(&info).map(|_| LostProbe {
+            number: packet,
+            size: info.size,
+        })
     }
 
     /// The earliest time a packet of some space is declared lost by the

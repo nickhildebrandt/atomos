@@ -125,7 +125,10 @@ impl Connection {
         let mut sent_frames = None;
         let mut pad_datagram = false;
         let mut pad_datagram_to_mtu = false;
+        // Whether something other than the application held sending back:
+        // the window, the pacer or the anti-amplification limit.
         let mut congestion_blocked = false;
+        let mut window_blocked = false;
 
         // Iterate over all spaces and find data to send
         let mut space_index = 0;
@@ -198,11 +201,13 @@ impl Connection {
                     .path
                     .anti_amplification_blocked(segment_size as u64 * (num_datagrams as u64) + 1)
                 {
+                    congestion_blocked = true;
                     break;
                 }
 
-                // Congestion control and pacing checks
-                // Tail loss probes must not be blocked by congestion, or a deadlock could arise
+                // Congestion control and pacing checks. Loss probes pass
+                // both: blocked by congestion, they could deadlock the
+                // connection (RFC 9002 section 7.5).
                 if ack_eliciting && self.spaces[space_id].loss_probes == 0 {
                     // Assume the current packet will get padded to fill the segment
                     let untracked_bytes = if let Some(builder) = &builder_storage {
@@ -216,24 +221,17 @@ impl Connection {
                     if self.path.in_flight.bytes + bytes_to_send >= self.path.congestion.window() {
                         space_index += 1;
                         congestion_blocked = true;
+                        window_blocked = true;
                         // We continue instead of breaking here in order to avoid
                         // blocking loss probes queued for higher spaces.
                         continue;
                     }
 
                     // Check whether the next datagram is blocked by pacing
-                    let smoothed_rtt = self.path.rtt.get();
-                    if let Some(delay) = self.path.pacing.delay(
-                        smoothed_rtt,
-                        bytes_to_send,
-                        self.path.current_mtu(),
-                        self.path.congestion.window(),
-                        now,
-                    ) {
+                    let pacing = self.path.congestion.pacing(&self.path.rtt);
+                    if let Some(delay) = self.path.pacing.delay(pacing, bytes_to_send, now) {
                         self.timers.set(Timer::Pacing, delay);
                         congestion_blocked = true;
-                        // Loss probes should be subject to pacing, even though
-                        // they are not congestion controlled.
                         break;
                     }
                 }
@@ -457,14 +455,19 @@ impl Connection {
                 builder.pad_to(u16::try_from(segment_size).unwrap_or(u16::MAX));
             }
 
-            let last_packet_number = builder.exact_number;
             builder.finish_and_track(now, self, sent_frames, buffer);
-            self.path
-                .congestion
-                .on_sent(now, buffer.len() as u64, last_packet_number);
         }
 
         self.app_limited = buffer.is_empty() && !congestion_blocked;
+        self.window_limited = window_blocked;
+        if self.app_limited {
+            // Neither the window, the pacer nor the amplification limit held
+            // anything back: what is delivered until the packets in flight
+            // are says what the application offered, not what the path
+            // holds. Data a peer's flow control holds back counts as the
+            // application's: the peer's reading, not the path, limits it.
+            self.path.delivery.on_app_limited(self.path.in_flight.bytes);
+        }
 
         // Send MTU probe if necessary
         if buffer.is_empty() && self.state.is_established() && self.write_mtu_probe(now, buffer) {
