@@ -2258,6 +2258,7 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-json",
+ "atomos-matching",
  "atomos-motion",
  "atomos-mounts",
  "atomos-namespace",
