@@ -50,34 +50,10 @@ use std::path::Path;
 
 use atomos_conformance::generated::{REGISTRY, Registered, registered};
 use atomos_gettext::{Catalogue, Entry};
-use atomos_output::Output;
 
-use super::Error;
-use super::check::{OURS, RESULT, THEIRS, reported, short};
+use super::check::{OURS, RESULT, THEIRS};
+use super::{Error, Side};
 use crate::repository;
-
-/// The tree a translation was read from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Side {
-    /// A pin's base.
-    Base,
-    /// The stack before the pick.
-    Ours,
-    /// The block's commit.
-    Theirs,
-}
-
-impl Side {
-    /// Its name, as the fold's messages say it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Base => "the base",
-            Self::Ours => "ours",
-            Self::Theirs => "theirs",
-        }
-    }
-}
 
 /// How the result holds a message a side translated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -544,34 +520,6 @@ pub fn pinned(root: &Path, base: &str, pin: &str) -> Result<(usize, Vec<Finding>
         });
     }
     judged(root, &listing, &catalogues)
-}
-
-/// `fold check --base <base> <pin>`, said on `output`: how many of its
-/// parts failed -- its one, the translations.
-///
-/// # Errors
-///
-/// A name that is no commit, or the trees could not be read.
-pub fn check_pin(root: &Path, base: &str, pin: &str, output: &Output) -> Result<usize, Error> {
-    let [base, pin] = [
-        super::check::commit(root, base)?,
-        super::check::commit(root, pin)?,
-    ];
-    output.note(&format!(
-        "the pin {} against its base {}: the translations alone",
-        short(&pin),
-        short(&base)
-    ));
-    let (catalogues, found) = pinned(root, &base, &pin)?;
-    let held = reported(
-        output,
-        &format!(
-            "every message the base translated is translated at the pin, where its template \
-             holds it ({catalogues} catalogue(s) judged)"
-        ),
-        found.iter().map(ToString::to_string).collect(),
-    );
-    Ok(usize::from(!held))
 }
 
 #[cfg(test)]
