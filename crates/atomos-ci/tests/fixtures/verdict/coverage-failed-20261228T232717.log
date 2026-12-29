@@ -1,0 +1,690 @@
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/4e379e8f0394ade3/out/doctests-4e379e8f0394ade3
+
+running 1 test
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling stand-ins v0.0.0 (/tmp/.tmpuno6mW/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+   Doc-tests stand_ins
+
+running 3 tests
+ ✓ [2/2] docbuild/doctests                                                                     0.2 s
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... ok
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... ok
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling stand-ins v0.0.0 (/tmp/.tmpuno6mW/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+   Doc-tests stand_ins
+
+running 3 tests
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... ok
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... ok
+   [2/2] docbuild/doctests                                                        failed after 0.2 s
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... FAILED
+
+failures:
+
+---- stand-ins/src/lib.rs - Renderer (line 5) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    stand-ins/src/lib.rs - Renderer (line 5)
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+error: doctest failed, to rerun pass `--doc`
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+   Compiling stand-ins v0.0.0 (/tmp/.tmpuno6mW/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+   Doc-tests stand_ins
+
+running 3 tests
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... ok
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... ok
+   [2/2] docbuild/doctests                                                        failed after 0.2 s
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... FAILED
+
+failures:
+
+---- stand-ins/src/lib.rs - ScanoutBuffer (line 13) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    stand-ins/src/lib.rs - ScanoutBuffer (line 13)
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+error: doctest failed, to rerun pass `--doc`
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+   Compiling stand-ins v0.0.0 (/tmp/.tmpuno6mW/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+   Doc-tests stand_ins
+
+running 3 tests
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... ok
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... ok
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... FAILED
+
+failures:
+
+---- stand-ins/src/lib.rs - Giac (line 21) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    stand-ins/src/lib.rs - Giac (line 21)
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+error: doctest failed, to rerun pass `--doc`
+   [2/2] docbuild/doctests                                                        failed after 0.2 s
+test each_compile_fail_block_fails_the_job_once_its_type_is_send ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/aa48f07c4c46ff33/out/parts-aa48f07c4c46ff33
+
+running 2 tests
+The stages named · 1 step
+The stages named · 1 step
+ ✓ [1/1] effect/legacy                                                                         0.0 s
+part 1/2
+ ✓ [1/1] effect/legacy                                                                         0.0 s
+part 1/2
+test a_part_s_events_open_with_what_it_is_and_hold_its_division ... ok
+The stages named · 1 step
+ ✓ [1/1] effect/legacy                                                                         0.0 s
+part 2/2
+The stages named · 1 step
+ ✓ [1/1] effect/legacy                                                                         0.0 s
+part 2/2
+test the_verdict_over_both_parts_runs_is_one_exit_code ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/41beb7b0a580bcfb/out/password_lists-41beb7b0a580bcfb
+
+running 8 tests
+test stage_3_builds_the_lists_of_compromised_passwords_again ... ok
+test a_record_or_a_cache_the_job_cannot_take_fails_it ... ok
+test a_source_the_cache_lacks_and_curl_cannot_fetch_fails_the_job ... ok
+test a_job_asked_to_end_is_cancelled ... ok
+test a_job_asked_to_end_while_a_source_is_fetched_is_cancelled ... ok
+test lists_their_kept_sources_make_pass ... ok
+test a_job_asked_to_end_while_its_test_runs_ends_the_test ... ok
+test a_test_that_fails_is_not_run_or_does_not_build_fails_the_job ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/21db9e9a9aa44047/out/plan-21db9e9a9aa44047
+
+running 2 tests
+test each_tier_is_planned_to_the_machine_it_runs_on ... ok
+test the_page_shows_the_stages_and_the_caller_s_variables_as_the_driver_lists_them ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/2891d469ee32f627/out/reaper-2891d469ee32f627
+
+running 1 test
+test an_orphan_that_ends_while_the_driver_runs_is_reaped_at_once ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/d1e51d8f845987d6/out/release-d1e51d8f845987d6
+
+running 20 tests
+test the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_s_request ... ok
+test an_artefact_missing_or_extra_on_one_side_is_refused_naming_it_and_the_build_that_made_it ... ok
+test a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_with_its_evidence ... ok
+test two_builds_of_the_same_list_agree_wherever_they_ran ... ok
+note: building f98f7b989c42483063d069a00dbfee7040339f14 in the reference surroundings: CARGO_BUILD_JOBS=48 umask=022
+note: building c92a2d464aa0394708cf57624b72105fd03a588f in the reference surroundings: CARGO_BUILD_JOBS=48 umask=022
+test the_signer_checks_for_itself_and_signs_nothing_it_was_not_given_to_check ... ok
+test a_build_s_file_beyond_the_longest_is_refused_unread ... ok
+test a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_its_build_attests_it ... ok
+test a_release_build_whose_list_or_statement_is_none_is_refused ... ok
+test a_release_build_whose_version_or_lock_list_is_not_its_commit_s_is_refused_by_the_lane ... ok
+test checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing_differs ... ok
+test a_commit_whose_list_holds_a_row_for_a_shipped_language_is_held ... ok
+test a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so ... ok
+test a_release_build_whose_statement_is_not_of_the_tested_package_of_the_commit_is_refused ... ok
+test a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane ... ok
+test a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own_list ... ok
+test one_exchange_signs_twice_in_a_row_with_a_refusal_between ... ok
+test a_lane_whose_signer_does_not_answer_is_refused_and_says_so ... ok
+test a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_refused ... ok
+test a_release_build_past_its_deadline_is_ended_and_leaves_no_release ... ok
+test a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_nothing ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.21s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/6f212ccb0abb521e/out/replay-6f212ccb0abb521e
+
+running 10 tests
+test no_target_and_no_index_fail_saying_why ... ok
+test a_replay_asked_to_end_is_cancelled ... ok
+test a_target_the_manifest_does_not_build_and_a_stale_lock_fail_the_build ... ok
+test every_target_built_and_every_committed_input_passing_passes ... ok
+test an_input_that_crashes_its_target_fails_the_job_naming_it ... ok
+test a_replay_builds_where_its_setting_names_and_nowhere_else ... ok
+test a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job ... ok
+test a_replay_asked_to_end_while_a_target_runs_is_cancelled ... ok
+test a_build_past_its_bound_and_a_program_not_found_fail_saying_why ... ok
+test an_input_past_a_bound_of_the_processor_the_clock_or_the_memory_fails ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.11s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-ci/db52c0b1080447ee/out/run-db52c0b1080447ee
+
+running 12 tests
+The stages named · 1 step
+The stages named · 1 step
+The stages named · 1 step
+The stages named · 1 step
+The stages named · 1 step
+The stages named · 1 step
+The stages named · 2 steps
+test a_run_whose_directory_cannot_be_made_starts_nothing ... ok
+The stages named · 1 step
+The stages named · 3 steps
+The stages named · 1 step
+== outstanding
+== outstanding
+== affected
+     Running /tmp/.tmpEy54K3/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmpEy54K3/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+== contract
+== outstanding
+   [1/1] contract/legacy                                                          failed after 0.0 s
+== contract
+note: a property test kept a failing case in crates/a/tests/search.proptest-regressions: cc 0a # shrinks to text = "\\u{85}"; commit it with the change that mends what it found (§5d rule 51)
+test a_case_a_failing_property_kept_is_named_in_the_run_s_record ... ok
+ ✓ [1/1] contract/legacy                                                                       0.0 s
+error: the cases property tests kept could not all be read (crates: Not a directory (os error 20)); a case found there may be named nowhere (§5d rule 51)
+test a_place_the_run_cannot_read_for_kept_cases_is_named_beside_the_outcomes ... ok
+== contract
+== affected
+     Running /tmp/.tmp5NHoib/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmp5NHoib/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+== contract
+== affected
+     Running /tmp/.tmpWhns0p/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmpWhns0p/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+judged by the fixture: affected/legacy of /tmp/.tmpWhns0p/run in 15.000 s
+ ✓ [1/1] affected/legacy                                                                       0.1 s
+judged by the fixture: affected/legacy of /tmp/.tmpEy54K3/run in 15.000 s
+test a_test_job_comes_out_as_its_judging_says ... ok
+   [1/2] contract/legacy                                                          failed after 0.1 s
+== outstanding
+   [1/1] affected/legacy                                                          failed after 0.1 s
+judged by the fixture: affected/legacy of /tmp/.tmp5NHoib/run in 15.000 s
+   [1/1] affected/legacy                                                          failed after 0.1 s
+   [1/3] contract/legacy                                                          failed after 0.1 s
+== outstanding
+test a_red_of_the_base_is_carried_beside_its_failed_job ... ok
+The stages named · 1 step
+test the_route_shows_each_job_as_it_ended ... ok
+   [2/2] outstanding/legacy                                                       failed after 0.1 s
+ ✓ [2/3] outstanding/legacy                                                                    0.1 s
+The stages named · 2 steps
+== affected
+     Running /tmp/.tmp2oLgG3/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmp2oLgG3/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+== contract
+== affected
+     Running /tmp/.tmpTKd64K/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmpTKd64K/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+   [1/1] affected/legacy                                                          failed after 0.1 s
+judged by the fixture: affected/legacy of /tmp/.tmpTKd64K/run in 15.000 s
+The stages named · 1 step
+   [3/3] affected/legacy                                                          failed after 0.1 s
+judged by the fixture: affected/legacy of /tmp/.tmp2oLgG3/run in 3600.000 s
+   [1/2] contract/legacy                                                          failed after 0.1 s
+== outstanding
+test a_run_that_keeps_going_ends_with_every_failure_it_met ... ok
+ ✓ [2/2] outstanding/legacy                                                                    0.1 s
+test a_failure_ends_the_others_unless_the_run_keeps_going ... ok
+== affected
+     Running /tmp/.tmp88RAWD/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmp88RAWD/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+   [1/1] affected/legacy                                                          failed after 0.1 s
+judged by the fixture: affected/legacy of /tmp/.tmp88RAWD/run in 15.000 s
+The stages named · 1 step
+== affected
+     Running /tmp/.tmp2kCa1x/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmp2kCa1x/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+   [1/1] affected/legacy                                                          failed after 0.1 s
+judged by the fixture: affected/legacy of /tmp/.tmp2kCa1x/run in 15.000 s
+The stages named · 1 step
+test a_log_that_cannot_be_read_ends_the_run_with_why ... ok
+== affected
+ ✓ [1/1] outstanding/legacy                                                                    0.4 s
+test a_log_taken_away_is_relayed_as_far_as_it_was_there ... ok
+   [1/1] affected/legacy                                                          failed after 0.1 s
+judged by the fixture: affected/legacy of /tmp/.tmpaUsfws/run in 15.000 s
+The stages named · 1 step
+== affected
+     Running /tmp/.tmpicVeuW/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmpicVeuW/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+judged by the fixture: affected/legacy of /tmp/.tmpicVeuW/run in 7.500 s
+   [1/1] outstanding/legacy                                                      failed after 30.0 s
+test a_job_past_its_deadline_is_ended_with_its_group_and_named ... ok
+   [1/1] affected/legacy                                                         failed after 30.0 s
+The stages named · 1 step
+== affected
+     Running /tmp/.tmpr9m513/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmpr9m513/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+judged by the fixture: affected/legacy of /tmp/.tmpr9m513/run in 15.000 s
+   [1/1] affected/legacy                                                          failed after 0.1 s
+The stages named · 1 step
+== affected
+     Running /tmp/.tmpKjHzge/window-01
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /tmp/.tmpKjHzge/window-01 of atomos-files ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected
+judged by the fixture: affected/legacy of /tmp/.tmpKjHzge/run in 15.000 s
+   [1/1] affected/legacy                                                          failed after 0.1 s
+test a_judging_that_fails_fails_its_job_held_to_its_deadline ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.79s
+
+     Running /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-files/107e4e2f01c87154/out/window-107e4e2f01c87154
+
+running 94 tests
+test application_before_the_command_line_opens_no_window ... ok
+<4>a file action was refused: the file action of de.ts13.atomos.test.Long.desktop is refused: the name is longer than 64 characters
+test a_folder_is_drawn_and_named_in_the_grid ... ok
+test a_folder_is_drawn_and_named_in_the_list ... ok
+test an_empty_folder_says_so ... ok
+test the_keyboard_reaches_every_control_of_the_window ... ok
+test the_shortcuts_dialog_lists_every_key_set ... ok
+test the_window_speaks_german ... ok
+test the_dark_style_is_drawn ... ok
+test the_high_contrast_style_is_drawn ... ok
+test the_window_keeps_every_pattern_of_the_desktop ... ok
+test the_window_at_its_narrowest_and_widest_fits_and_is_drawn ... ok
+test the_primary_menu_is_the_template_s_groups_then_the_kit_s ... ok
+test the_about_dialog_names_files ... ok
+test the_mirrored_enumerations_are_the_schema_s ... ok
+test every_template_is_indented_by_its_depth ... ok
+test the_documentation_is_wrapped_at_80_columns ... ok
+test the_command_line_answers_alone ... ok
+test the_compiled_schema_fixture_is_glib_s ... ignored
+test the_grid_shares_each_row_s_room_between_its_items_at_every_width ... ok
+test the_grid_s_cell_is_as_wide_as_its_icon_asks_at_every_icon_size ... ok
+test the_grid_s_cell_lays_out_the_size_its_icon_is_given_alone ... ok
+the grid resized pixel by pixel: 401 frames in 111.232167105s, the app's work per frame p50 91.667435ms, p95 181.770487ms, max 246.743622ms
+test the_grid_resized_pixel_by_pixel_draws_every_frame_shared_and_keeps_the_selection_the_focus_and_the_place ... ok
+test browsing_goes_back_forward_up_and_home ... ok
+test browsing_follows_the_path_bar_s_crumbs_and_typing ... ok
+test browsing_opens_the_location_entry_on_slash_and_tilde ... ok
+test browsing_searches_in_batches_and_says_when_cut_short ... ok
+test browsing_gives_the_view_the_keyboard_but_not_from_a_search ... ok
+test browsing_reads_recent_starred_and_the_trash ... ok
+test a_window_made_at_recent_lists_its_files ... ok
+test browsing_says_why_a_place_shows_nothing ... ok
+test browsing_reads_a_folder_again_once_it_changed ... ok
+test browsing_shows_hidden_files_and_sorts_as_asked ... ok
+test browsing_switches_views_and_folds_the_columns ... ok
+test browsing_crossfades_between_the_views_and_their_pages ... ok
+test browsing_fades_in_another_place_alone ... ok
+<4>a file action was refused: the file action of de.ts13.atomos.test.Long.desktop is refused: the name is longer than 64 characters
+test browsing_lists_the_places_and_the_drives ... ok
+test browsing_keeps_whether_the_sidebar_shows ... ok
+test browsing_lists_no_drive_from_a_table_it_cannot_read ... ok
+test browsing_opens_the_context_menus_and_selects_all ... ok
+test browsing_shows_loading_only_past_a_second ... ok
+test browsing_writes_dates_relative_to_now ... ok
+test browsing_makes_no_thumbnail_where_they_are_off ... ok
+test browsing_items_and_icons_show_what_they_are ... ok
+
+(process:1106992): Gtk-WARNING **: 23:22:18.439: Trying to measure GtkLabel 0x55ba7fa739b0 for width of 324, but it needs at least 411
+
+(process:1106992): Gtk-WARNING **: 23:22:18.444: Trying to measure GtkLabel 0x55ba7fa739b0 for width of 324, but it needs at least 411
+
+(process:1106992): Gtk-WARNING **: 23:22:18.568: Trying to measure GtkLabel 0x55ba7e095d00 for width of 324, but it needs at least 411
+
+(process:1106992): Gtk-WARNING **: 23:22:18.574: Trying to measure GtkLabel 0x55ba7e095d00 for width of 324, but it needs at least 411
+
+(process:1106992): Gtk-WARNING **: 23:22:18.651: Trying to measure GtkLabel 0x55ba7dd0a460 for width of 324, but it needs at least 411
+
+(process:1106992): Gtk-WARNING **: 23:22:18.657: Trying to measure GtkLabel 0x55ba7dd0a460 for width of 324, but it needs at least 411
+
+(process:1106992): Gtk-WARNING **: 23:22:18.753: Trying to measure GtkLabel 0x55ba7dc95c10 for width of 324, but it needs at least 392
+
+(process:1106992): Gtk-WARNING **: 23:22:18.763: Trying to measure GtkLabel 0x55ba7dc95c10 for width of 324, but it needs at least 392
+test operations_copy_and_move_through_the_clipboard_and_are_undone ... ok
+test operations_read_only_the_clipboard_s_files ... ok
+
+(process:1106992): Gtk-WARNING **: 23:22:19.491: Trying to measure GtkLabel 0x55ba7db9b810 for width of 324, but it needs at least 330
+
+(process:1106992): Gtk-WARNING **: 23:22:19.512: Trying to measure GtkLabel 0x55ba7db9b810 for width of 324, but it needs at least 330
+
+(process:1106992): Gtk-WARNING **: 23:22:19.635: Trying to measure GtkLabel 0x55ba7dfbbcb0 for width of 324, but it needs at least 330
+
+(process:1106992): Gtk-WARNING **: 23:22:19.642: Trying to measure GtkLabel 0x55ba7dfbbcb0 for width of 324, but it needs at least 330
+
+(process:1106992): Gtk-WARNING **: 23:22:19.702: Trying to measure GtkLabel 0x55ba7dc46a10 for width of 324, but it needs at least 392
+
+(process:1106992): Gtk-WARNING **: 23:22:19.720: Trying to measure GtkLabel 0x55ba7dc46a10 for width of 324, but it needs at least 392
+test operations_move_to_the_trash_and_restore_from_it ... ok
+
+(process:1106992): Gtk-WARNING **: 23:22:20.666: Trying to measure GtkLabel 0x55ba7eb2fe80 for width of 324, but it needs at least 325
+
+(process:1106992): Gtk-WARNING **: 23:22:20.677: Trying to measure GtkLabel 0x55ba7eb2fe80 for width of 324, but it needs at least 325
+
+(process:1106992): Gtk-WARNING **: 23:22:20.792: Trying to measure GtkLabel 0x55ba7e149fb0 for width of 324, but it needs at least 325
+
+(process:1106992): Gtk-WARNING **: 23:22:20.808: Trying to measure GtkLabel 0x55ba7e149fb0 for width of 324, but it needs at least 325
+test operations_name_a_new_folder_and_rename_and_are_undone ... ok
+
+(process:1106992): GLib-GIO-WARNING **: 23:22:21.237: unable to send notifications through org.freedesktop.Notifications: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: the name has no owner and is not activatable
+test operations_undo_a_new_folder_unasked_only_while_it_is_empty ... ok
+test operations_name_dialog_judges_what_is_typed ... ok
+test operations_rename_selects_the_stem ... ok
+test operations_disabled_actions_do_nothing ... ok
+test operations_rename_outlives_a_reload ... ok
+test operations_a_closed_window_leaves_no_handler_behind ... ok
+test operations_rename_judges_names_in_the_file_s_own_folder ... ok
+<4>the stars could not follow the files moved: /tmp/atomos-display-pqrJm7/data/atomos-files/starred could not be read or written: Is a directory (os error 21)
+test operations_star_and_unstar_files ... ok
+test operations_that_fail_say_why_in_a_toast ... ok
+
+(process:1106992): Gtk-WARNING **: 23:22:24.779: Trying to measure GtkLabel 0x55ba7dccd9b0 for width of 324, but it needs at least 338
+
+(process:1106992): Gtk-WARNING **: 23:22:24.793: Trying to measure GtkLabel 0x55ba7dccd9b0 for width of 324, but it needs at least 338
+test operations_that_fail_later_say_why_in_a_toast ... ok
+test operations_cancelled_end_without_a_word ... ok
+<4>a file action was refused: the file action of de.ts13.atomos.test.Long.desktop is refused: the name is longer than 64 characters
+
+(process:1106992): Gtk-WARNING **: 23:22:27.142: Attempting to add 'file:///tmp/atomos-display-pqrJm7/home/project/Zebra.txt' to the list of recently used resources, but no name of the application that is registering it was defined
+test operations_open_files_in_their_apps_by_d_bus_activation ... ok
+test operations_make_thumbnails_a_few_at_a_time ... ok
+test operations_make_no_thumbnail_where_none_is_asked ... ok
+test operations_history_offers_what_it_holds ... ok
+
+(atomos-files:1106992): Gtk-WARNING **: 23:22:30.487: Trying to measure GtkLabel 0x55ba7df50d80 for width of 324, but it needs at least 371
+
+(atomos-files:1106992): Gtk-WARNING **: 23:22:30.496: Trying to measure GtkLabel 0x55ba7df50d80 for width of 324, but it needs at least 371
+test operations_end_after_their_window_closes ... ok
+test operations_that_write_ask_before_the_last_window_closes ... ok
+
+(atomos-files:1106992): Gtk-WARNING **: 23:22:34.287: Trying to measure GtkLabel 0x55ba7e7f0630 for width of 324, but it needs at least 417
+
+(atomos-files:1106992): Gtk-WARNING **: 23:22:34.304: Trying to measure GtkLabel 0x55ba7e7f0630 for width of 324, but it needs at least 417
+test operations_on_the_trash_fail_or_are_cancelled ... ok
+test application_opens_the_folders_given_and_new_windows ... ok
+test application_s_main_window_opens_at_the_size_the_last_one_closed_at ... ok
+<4>the translations could not be bound: the app's translations could not be bound: the directory "in\0valid" holds a zero byte, which the C library cannot be told
+test application_refused_translations_leave_the_messages ... ok
+test application_started_by_the_bus_shows_the_one_window_asked ... ok
+<4>the file action "More Actions..." of de.ts13.atomos.test.Submenu.desktop is not offered: it is named as an item of the menu or as another app's action
+<4>the file action "Move to Trash" of de.ts13.atomos.test.Impostor.desktop is not offered: it is named as an item of the menu or as another app's action
+test file_actions_are_offered_for_what_each_menu_is_for ... ok
+<4>a file action did not run: file:///w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/tmp/actionshb8SrI/photo.png may not be written
+<4>a file action did not run: file:///w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/tmp/actionshb8SrI/photo.png may not be written
+test file_actions_hand_over_exactly_the_files_chosen ... ok
+test earlier_versions_are_offered_only_where_a_dataset_of_the_person_s_keeps_them ... ok
+
+thread 'main' (1106992) panicked at crates/atomos-files/tests/window/versions.rs:221:33:
+a dialog did not happen within 30s, Answer's bound
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place ... FAILED
+test earlier_versions_are_shown_in_german ... ok
+test replace_is_offered_only_for_a_file_s_version_the_home_trash_takes ... ok
+test a_file_without_earlier_versions_says_since_when_they_are_kept ... ok
+test a_folder_s_version_is_browsed_read_only_and_a_deleted_file_copied_back ... ok
+<4>a file action was refused: the file action of de.ts13.atomos.test.Long.desktop is refused: the name is longer than 64 characters
+test an_earlier_version_of_a_file_opens_in_its_app_and_is_not_kept_in_recent ... ok
+test a_replace_that_stops_says_why_and_keeps_the_file_now ... ok
+test the_actions_of_earlier_versions_do_nothing_where_they_have_nothing_to_act_on ... ok
+test a_new_tab_opens_beside_the_tab_shown_at_its_place_and_keeps_its_own ... ok
+test a_closed_tab_opens_again_with_its_history_the_newest_first ... ok
+test the_window_closes_with_its_last_tab_unless_its_overview_is_open ... ok
+test folders_opened_together_open_in_a_tab_each_the_first_shown ... ok
+test open_in_new_tab_opens_behind_and_open_in_new_window_in_windows ... ok
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:11.624: Trying to measure GtkLabel 0x55ba806d9e30 for width of 324, but it needs at least 406
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:11.633: Trying to measure GtkLabel 0x55ba806d9e30 for width of 324, but it needs at least 406
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:11.756: Trying to measure GtkLabel 0x55ba7e79e9c0 for width of 324, but it needs at least 406
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:11.764: Trying to measure GtkLabel 0x55ba7e79e9c0 for width of 324, but it needs at least 406
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:11.921: Trying to measure GtkLabel 0x55ba8070fad0 for width of 324, but it needs at least 406
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:11.932: Trying to measure GtkLabel 0x55ba8070fad0 for width of 324, but it needs at least 406
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:12.052: Trying to measure GtkLabel 0x55ba7eb8b0d0 for width of 324, but it needs at least 406
+
+(atomos-files:1106992): Gtk-WARNING **: 23:23:12.069: Trying to measure GtkLabel 0x55ba7eb8b0d0 for width of 324, but it needs at least 406
+test more_tabs_and_windows_than_upstream_s_five_are_asked_first ... ok
+
+(atomos-files:1106992): GLib-GObject-CRITICAL **: 23:23:12.747: g_object_unref: assertion 'G_IS_OBJECT (object)' failed, logged from:
+   0: {closure#0}
+             at /w/crates/atomos-desktop-testkit/src/warnings.rs:54:56
+   1: <&mut atomos_desktop_testkit::warnings::stacked::{closure#0} as core::ops::function::FnMut<(&glib::log::LogField,)>>::call_mut
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:298:21
+   2: find_map<glib::log::LogField, (glib::gstring::GString, alloc::vec::Vec<u8, alloc::alloc::Global>), &mut atomos_desktop_testkit::warnings::stacked::{closure_env#0}>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/slice/iter/macros.rs:361:38
+   3: <core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<glib::log::LogField>, atomos_desktop_testkit::warnings::stacked::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/adapters/filter_map.rs:64:19
+   4: extend_desugared<(glib::gstring::GString, alloc::vec::Vec<u8, alloc::alloc::Global>), alloc::alloc::Global, core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<glib::log::LogField>, atomos_desktop_testkit::warnings::stacked::{closure_env#0}>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:4290:44
+   5: <alloc::vec::Vec<(glib::gstring::GString, alloc::vec::Vec<u8>)> as alloc::vec::spec_extend::SpecExtend<(glib::gstring::GString, alloc::vec::Vec<u8>), core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<glib::log::LogField>, atomos_desktop_testkit::warnings::stacked::{closure#0}>>>::spec_extend
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/spec_extend.rs:18:14
+   6: from_iter<(glib::gstring::GString, alloc::vec::Vec<u8, alloc::alloc::Global>), core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<glib::log::LogField>, atomos_desktop_testkit::warnings::stacked::{closure_env#0}>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/spec_from_iter_nested.rs:41:9
+   7: <alloc::vec::Vec<(glib::gstring::GString, alloc::vec::Vec<u8>)> as alloc::vec::spec_from_iter::SpecFromIter<(glib::gstring::GString, alloc::vec::Vec<u8>), core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<glib::log::LogField>, atomos_desktop_testkit::warnings::stacked::{closure#0}>>>::from_iter
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/spec_from_iter.rs:33:9
+   8: <alloc::vec::Vec<(glib::gstring::GString, alloc::vec::Vec<u8>)> as core::iter::traits::collect::FromIterator<(glib::gstring::GString, alloc::vec::Vec<u8>)>>::from_iter::<core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<glib::log::LogField>, atomos_desktop_testkit::warnings::stacked::{closure#0}>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:4185:9
+   9: <core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<glib::log::LogField>, atomos_desktop_testkit::warnings::stacked::{closure#0}> as core::iter::traits::iterator::Iterator>::collect::<alloc::vec::Vec<(glib::gstring::GString, alloc::vec::Vec<u8>)>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:2086:9
+  10: atomos_desktop_testkit::warnings::stacked
+             at /w/crates/atomos-desktop-testkit/src/warnings.rs:60:10
+  11: atomos_desktop_testkit::warnings::kept::{closure#0}
+             at /w/crates/atomos-desktop-testkit/src/warnings.rs:31:13
+  12: <alloc::boxed::Box<dyn for<'a, 'b> core::ops::function::Fn<(glib::log::LogLevel, &'a [glib::log::LogField<'b>]), Output = glib::auto::enums::LogWriterOutput> + core::marker::Send + core::marker::Sync> as core::ops::function::Fn<(glib::log::LogLevel, &[glib::log::LogField])>>::call
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2480:9
+  13: writer_trampoline
+             at /home/nick/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-0.22.11/src/log.rs:476:13
+  14: g_log_structured_array
+  15: g_log_default_handler
+  16: g_logv
+  17: g_log
+  18: <glib::object::ObjectRef as core::ops::drop::Drop>::drop
+             at /home/nick/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-0.22.11/src/object.rs:403:13
+  19: core::ptr::drop_glue::<glib::object::ObjectRef>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:844:1
+  20: core::ptr::drop_glue::<glib::object::TypedObjectRef<*mut core::ffi::c_void, ()>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:844:1
+  21: core::ptr::drop_glue::<libadwaita::auto::tab_view::TabView>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:844:1
+  22: window::tabs::moved
+             at ./tests/window/tabs.rs:608:1
+  23: <fn() as core::ops::function::FnOnce<()>>::call_once
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+  24: do_call<fn(), ()>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+  25: __rust_try
+  26: catch_unwind<(), fn()>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+  27: catch_unwind<fn(), ()>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+  28: atomos_desktop_testkit::harness::trials::{closure#0}::{closure#0}
+             at /w/crates/atomos-desktop-testkit/src/harness.rs:589:31
+  29: <atomos_desktop_testkit::harness::trials::{closure#0}::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+  30: <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = core::result::Result<(), atomos_test_harness::Failed>> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2466:9
+  31: <core::panic::unwind_safe::AssertUnwindSafe<alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = core::result::Result<(), atomos_test_harness::Failed>> + core::marker::Send>> as core::ops::function::FnOnce<()>>::call_once
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+  32: do_call<core::panic::unwind_safe::AssertUnwindSafe<alloc::boxed::Box<(dyn core::ops::function::FnOnce<(), Output=core::result::Result<(), atomos_test_harness::Failed>> + core::marker::Send), alloc::alloc::Global>>, core::result::Result<(), atomos_test_harness::Failed>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+  33: __rust_try
+  34: catch_unwind<core::result::Result<(), atomos_test_harness::Failed>, core::panic::unwind_safe::AssertUnwindSafe<alloc::boxed::Box<(dyn core::ops::function::FnOnce<(), Output=core::result::Result<(), atomos_test_harness::Failed>> + core::marker::Send), alloc::alloc::Global>>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+  35: catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<alloc::boxed::Box<(dyn core::ops::function::FnOnce<(), Output=core::result::Result<(), atomos_test_harness::Failed>> + core::marker::Send), alloc::alloc::Global>>, core::result::Result<(), atomos_test_harness::Failed>>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+  36: atomos_test_harness::ran
+             at /w/crates/atomos-test-harness/src/lib.rs:361:11
+  37: atomos_test_harness::run_into
+             at /w/crates/atomos-test-harness/src/lib.rs:298:17
+  38: atomos_test_harness::run
+             at /w/crates/atomos-test-harness/src/lib.rs:240:5
+  39: <atomos_desktop_testkit::harness::Harness>::run
+             at /w/crates/atomos-desktop-testkit/src/harness.rs:328:30
+  40: window::main
+             at ./tests/window.rs:84:10
+  41: <fn() -> std::process::ExitCode as core::ops::function::FnOnce<()>>::call_once
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+  42: __rust_begin_short_backtrace<fn() -> std::process::ExitCode, std::process::ExitCode>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+  43: {closure#0}<std::process::ExitCode>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:206:18
+  44: <&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ops/function.rs:287:21
+  45: std::panicking::catch_unwind::do_call::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:573:43
+  46: std::panicking::catch_unwind::<i32, &dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:541:19
+  47: std::panic::catch_unwind::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panic.rs:359:14
+  48: std::rt::lang_start_internal::{closure#0}
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/rt.rs:175:24
+  49: std::panicking::catch_unwind::do_call::<std::rt::lang_start_internal::{closure#0}, isize>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:573:43
+  50: std::panicking::catch_unwind::<isize, std::rt::lang_start_internal::{closure#0}>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:541:19
+  51: std::panic::catch_unwind::<std::rt::lang_start_internal::{closure#0}, isize>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panic.rs:359:14
+  52: std::rt::lang_start_internal
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/rt.rs:171:5
+  53: std::rt::lang_start::<std::process::ExitCode>
+             at /home/nick/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:205:5
+  54: main
+  55: __libc_start_call_main
+             at ./csu/../sysdeps/nptl/libc_start_call_main.h:58:16
+  56: __libc_start_main_impl
+             at ./csu/../csu/libc-start.c:360:3
+  57: _start
+
+test a_tab_moves_into_a_window_of_its_own_with_its_history ... ok
+test the_tab_bar_gives_way_to_the_tab_button_below_the_narrow_width ... ok
+test work_ends_in_the_tab_it_was_asked_in_after_another_is_shown ... ok
+test a_page_of_another_kind_is_no_tab_of_the_window ... ok
+<4>"file:///tmp/atomos-display-pqrJm7/home/project/data.bin" is not opened: no app opens application/octet-stream
+<4>"file:///tmp/atomos-display-pqrJm7/home/project/gone.txt" is not opened: the file is gone
+<4>a file action was refused: the file action of de.ts13.atomos.test.Long.desktop is refused: the name is longer than 64 characters
+test open_file_opens_a_file_in_its_type_s_app ... ok
+<4>"file:///tmp/atomos-display-pqrJm7/home/project/notes.txt" could not be opened: GDBus.Error:org.freedesktop.DBus.Error.Failed: Refused by the test.
+test open_file_opens_a_folder_in_a_window_of_files ... ok
+<4>a file action was refused: the file action of de.ts13.atomos.test.Long.desktop is refused: the name is longer than 64 characters
+<4>"trash:///notes.txt" is not opened: it is not a file: URI
+<4>"notes.txt" is not opened: it is not a file: URI
+<4>"file:///tmp/atomos-display-pqrJm7/home/project/docs/../notes.txt" is not opened: it names its file other than as written
+<4>"file:///tmp/atomos-display-pqrJm7/home/project/./notes.txt" is not opened: it names its file other than as written
+<4>"file:///tmp/atomos-display-pqrJm7/home/project//notes.txt" is not opened: it names its file other than as written
+<4>"file://elsewhere/tmp/atomos-display-pqrJm7/home/project/notes.txt" is not opened: it names its file other than as written
+<4>"file:///tmp/atomos-display-pqrJm7/home" is not opened: it names no file beneath the home folder
+<4>"file:///w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/tmp/outside-tYzCUG/notes.txt" is not opened: it names no file beneath the home folder
+test open_file_refuses_a_uri_of_no_file_of_the_home ... ok
+test search_opens_the_home_folder_searching_for_the_terms ... ok
+
+failures:
+
+---- earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place ----
+test panicked: a dialog did not happen within 30s, Answer's bound
+
+
+failures:
+    earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place
+
+test result: FAILED. 92 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 222.04s
+
+
+thread 'main' (1106412) panicked at crates/atomos-files/tests/window.rs:85:33:
+FAILED: earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed: /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-files/107e4e2f01c87154/out/window-107e4e2f01c87154 of atomos-files ended with status 101

@@ -1,0 +1,9 @@
+commit: a lane's change on 3b033c2131ac69c6148cb3e0f7a89fc671433c8e of develop, before 5462dc9ed0f (whose atomos-ci tests no longer let their fixtures' output reach the job's log)
+test: atomos-ci verdict::log::tests::the_kept_coverage_log_names_no_program_the_run_did_not_start, verdict::tests::the_kept_coverage_verdict_names_no_test_a_test_printed
+run: the coverage stage of gate atomos-actiongraph-gate-20261229T001325-2821424, CI run 1798499765-799343
+date: 2026-12-28
+what: the coverage stage's job log and the run it kept whole, whose verdict listed ten failed tests "closes" of programs /tmp/.tmpXXXXXX/window-01 that no step started -- the lines atomos-ci's tests/run.rs fixture prints, interleaved in the run as the passing tests' own output -- beside the one red, atomos-files' window earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place; the same ten rows as foldtrainb's pin 9ccc1bb1168, whose own log its VM no longer holds
+coverage-legacy.log: the job's log whole, target/ci/1798499765-799343/coverage-legacy.log
+coverage-failed-20261228T232717.log: lines 10253-10621 (atomos-ci's test programs doctests to run) and 25116-25436 (atomos-files' window) of target/coverage-failed-20261228T232717.log, the 4.4 MB run whole
+coverage-started.tsv: the programs of those lines the run recorded starting (target/ci/1798499765-799343/programs/*.recorded): file, package, target
+paths: the checkout's directory, under a home directory, written /w in all three, each of its occurrences and nothing else
