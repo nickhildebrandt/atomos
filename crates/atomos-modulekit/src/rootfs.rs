@@ -1276,6 +1276,19 @@ impl Rootfs {
         self.entries
     }
 
+    /// The bytes of every regular file's contents: what the tree holds in
+    /// memory of what it carries, the files' own bytes. Read without
+    /// counting as a read of the tree.
+    #[must_use]
+    pub fn file_bytes(&self) -> u64 {
+        (self.entries.values())
+            .map(|entry| match &entry.content {
+                Content::File(contents) => u64::try_from(contents.len()).unwrap_or(u64::MAX),
+                Content::Directory | Content::Symlink(_) | Content::HardLink(_) => 0,
+            })
+            .fold(0, u64::saturating_add)
+    }
+
     /// How many things are in it.
     #[must_use]
     pub fn len(&self) -> usize {
