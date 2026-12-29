@@ -1,0 +1,282 @@
+# FFmpeg 9.1, the corpus build: what the pool build carries, and the
+# BSD-licensed encoders the test kit's corpus generator needs -- OpenH264,
+# Kvazaar, libtheora, FFmpeg's own WavPack, PCM and raw encoders --
+# libswscale with the scale filter for the references, and the ffmpeg
+# program that runs them (decision 0399, point 4: "built on the build VMs
+# for atomos-testkit's corpus generator alone and carried by no image").
+# Its libraries are named libavcodec_corpus.so.63 and so on. x264 and x265
+# stay out (GPL). Its components are the component list's, build corpus.
+# 10-bit HEVC is no source of its libkvazaar encoder: Kvazaar's bit depth
+# is fixed when it is compiled (src/kvazaar.h:90-91@v2.3.2) and FFmpeg
+# 9.1's libkvazaar encoder takes 8-bit 4:2:0 alone
+# (libavcodec/libkvazaar.c:297) -- the lab asked it for yuv420p10le and got
+# 8-bit pictures (ffmpegrecipe lab, 2026-12-29). The corpus's Main 10 HEVC
+# is Kvazaar's own program built at 10 bits (kvazaar-main10), fed raw
+# pictures by this build's ffmpeg and read back by its hevc demuxer.
+#
+# The source is FFmpeg's signed release tarball, verified by its release
+# signing key FCF986EA15E6E293A5644F10B4322F04D67658D8 (RSA; ffmpeg.org's
+# ffmpeg-devel.asc), signature made 2026-11-20T00:18:20Z. Beside it
+# ffmpeg.org publishes ffmpeg-9.1.tar.xz.pq.asc, two OpenPGP version-6
+# signatures of a post-quantum key, which atomos's verifier does not read;
+# the RSA signature is the one verified. The three builds -- ffmpeg,
+# ffmpeg-pool, ffmpeg-corpus -- are of this one release and differ only by
+# their switches and their components.
+#
+# The configure script is FFmpeg's own (the `configure` kind): it reads no
+# CC of the environment, so the plan gives the recipe's compilers as its
+# options (compiler), held to the CC and CXX of ffbuild/config.mak
+# (configure:8476-8477); it takes CFLAGS and LDFLAGS from the environment, and
+# adds its own -O3 after them (configure:5302, 7944-7952). What it took is
+# held to config.h, config_components.h and ffbuild/config.mak, its licence
+# among it: "LGPL version 2.1 or later", which any GPL or non-free
+# component would turn to another (configure:4825-4835) -- no --enable-gpl,
+# no x264, x265 or libpostproc. buffer, buffersink, abuffer and
+# abuffersink are libavfilter's own, built with it and no component
+# (configure:8804-8808).
+#
+# No suite of the release's own is run (D-20261225-0414-8; FATE is the
+# project's test suite, which the brief asked for and the decision does
+# not take): atomos tests its own use of the libraries (atomos-media-codec).
+name: ffmpeg-corpus
+version: "9.1"
+tag: n9.1
+released: 2026-11-20T00:18:20Z
+licence:
+  expression: LGPL-2.1-or-later
+  verified_in: ["LICENSE.md:1-11", "COPYING.LGPLv2.1:1-2"]
+source:
+  url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+  sha256: 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+  size: 12557532
+  signature:
+    url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
+    over: file
+    key:
+      file: ffmpeg.asc
+      sha256: fa61c53d7ebf10e4e2c6d3d5f635455d04a5a2846027cec11767d5cdbe39b371
+watch:
+  listing: https://ffmpeg.org/releases/
+  fixes_in: point
+build:
+  configure:
+    records: [config.h, config_components.h, ffbuild/config.mak]
+    compiler: {verified_in: ["configure:401-403", "configure:4393", "configure:5052"]}
+    licence:
+      define: FFMPEG_LICENSE
+      records: '"LGPL version 2.1 or later"'
+      verified_in: ["configure:4825-4835", "configure:8623"]
+    components: {list: ffmpeg, build: corpus}
+    switches:
+      # Every component off, then the list's own on, each its switch
+      # (components above): held to the build's whole set, so that no
+      # component the list does not name is built.
+      - disable: everything
+        verified_in: ["configure:148", "configure:4698-4700"]
+        reason: {decision: "0399"}
+      - enable: shared
+        verified_in: ["configure:106", "configure:2197"]
+        reason: {decision: "0300"}
+      - disable: static
+        verified_in: ["configure:105", "configure:2199"]
+        reason: {decision: "0300"}
+      # FFmpeg strips what it installs unless told not to
+      # (ffbuild/library.mak:116-117): the plan separates the debug
+      # information itself, into an artefact never shipped.
+      - disable: stripping
+        output: STRIPTYPE
+        records: nostrip
+        verified_in: ["configure:510", "configure:2818", "configure:8447", "configure:8501"]
+        reason: {row: M24.23}
+      - disable: doc
+        verified_in: ["configure:123", "configure:2183"]
+        reason: {decision: D-20261223-0309}
+      - disable: network
+        verified_in: ["configure:139", "configure:2235"]
+        reason: {decision: "0399"}
+      # Nothing found on the build host turned on behind the recipe's back:
+      # every library the build links is a switch of its own here.
+      - disable: autodetect
+        verified_in: ["configure:113", "configure:2251"]
+        reason: {decision: "0399"}
+      - disable: avdevice
+        verified_in: ["configure:130", "configure:2206"]
+        reason: {decision: "0399"}
+      # The corpus generator's references are scaled and converted by
+      # libswscale -- here alone, never in an image (decision 0399 as
+      # amended 2026-12-27, the coordinator's ruling (a)).
+      - enable: swscale
+        verified_in: ["configure:134", "configure:2208"]
+        reason: {decision: "0399"}
+      # The ffmpeg program, which the corpus generator runs; no other.
+      - enable: ffmpeg
+        verified_in: ["configure:118", "configure:2224"]
+        reason: {decision: "0399"}
+      - disable: ffprobe
+        verified_in: ["configure:120", "configure:2223"]
+        reason: {decision: "0399"}
+      - disable: ffplay
+        verified_in: ["configure:119", "configure:2222"]
+        reason: {decision: "0399"}
+      - enable: libdav1d
+        verified_in: ["configure:229", "configure:2063", "configure:7242"]
+        reason: {decision: "0399"}
+      - enable: vaapi
+        verified_in: ["configure:369", "configure:2155", "configure:7639-7650"]
+        reason: {decision: "0399"}
+      - enable: libdrm
+        verified_in: ["configure:361", "configure:2152", "configure:7245"]
+        reason: {decision: "0399"}
+      # The line's one zlib, zlib-rs's libz.so.1 (decision 0300 point 3):
+      # the exr decoder needs it (decision 0421), Matroska's and MP4's
+      # compressed headers too.
+      - enable: zlib
+        verified_in: ["configure:349", "configure:2002", "configure:7172-7175"]
+        reason: {decision: "0421"}
+      # Off, so that configure probes for no iconv (configure:4779-4781):
+      # glibc's loads its gconv modules with dlopen at run time, inside a
+      # worker whose Landlock domain grants no paths; Matroska's and MP4's
+      # text tracks are UTF-8 by their formats, and a side file is read by
+      # the app (D-20261222-2335). The coordinator's ruling of 2026-12-29
+      # on the block's review, point 3.
+      - disable: iconv
+        verified_in: ["configure:214", "configure:1988", "configure:4779-4781", "configure:7816-7819"]
+        reason: {row: M24.23}
+      - enable: libopus
+        verified_in: ["configure:267", "configure:2091", "configure:7332"]
+        reason: {decision: "0399"}
+      - enable: libvorbis
+        verified_in: ["configure:300", "configure:2119", "configure:7378"]
+        reason: {decision: "0399"}
+      - enable: libmp3lame
+        verified_in: ["configure:254", "configure:2081", "configure:7307"]
+        reason: {decision: "0399"}
+      - enable: libvpx
+        verified_in: ["configure:302", "configure:2120", "configure:7383"]
+        reason: {decision: "0399"}
+      - enable: libsvtav1
+        verified_in: ["configure:285", "configure:2108", "configure:7358"]
+        reason: {decision: "0399"}
+      # The corpus's own encoders, BSD-licensed (decision 0399 point 4).
+      - enable: libopenh264
+        verified_in: ["configure:261", "configure:2087", "configure:7324"]
+        reason: {decision: "0399"}
+      - enable: libkvazaar
+        verified_in: ["configure:249", "configure:2077", "configure:7268"]
+        reason: {decision: "0399"}
+      - enable: libtheora
+        verified_in: ["configure:290", "configure:2112", "configure:7362"]
+        reason: {decision: "0399"}
+      # Its libraries under names of their own, beside the royalty-free
+      # build's: libavcodec_corpus.so.63 (decision 0399 point 8).
+      - set: build-suffix
+        value: _corpus
+        define: BUILDSUF
+        records: '"_corpus"'
+        verified_in: ["configure:435", "configure:8543", "configure:8631"]
+        reason: {decision: "0399"}
+inputs:
+  - link: dav1d
+    verified_in: ["configure:7242"]
+  - link: opus
+    verified_in: ["configure:7332"]
+  - link: libvorbis
+    verified_in: ["configure:7378"]
+  - link: lame
+    verified_in: ["configure:7307"]
+  - link: libvpx
+    verified_in: ["configure:7383"]
+  - link: svt-av1
+    verified_in: ["configure:7358"]
+  - link: libva
+    verified_in: ["configure:7639-7650"]
+  - link: libdrm
+    verified_in: ["configure:7245"]
+  - link: zlib-rs
+    verified_in: ["configure:7172-7175"]
+  - link: openh264
+    verified_in: ["configure:7324"]
+  - link: kvazaar
+    verified_in: ["configure:7268"]
+  - link: libtheora
+    verified_in: ["configure:7362"]
+profile:
+  # Tuning row (M24.55): FFmpeg's own release configuration, its -O3 after
+  # the line's flags (configure:5302, 7944-7952); no measurement has been
+  # made for this recipe.
+  kept: "its project's release: FFmpeg's configure and its -O3; no measurement has been made for this recipe"
+outputs:
+  runtime:
+    - file: /usr/bin/ffmpeg
+      mode: "0755"
+    - link: /usr/lib/libavcodec_corpus.so.63
+      target: libavcodec_corpus.so.63.24.100
+    - file: /usr/lib/libavcodec_corpus.so.63.24.100
+      mode: "0644"
+    - link: /usr/lib/libavfilter_corpus.so.12
+      target: libavfilter_corpus.so.12.8.100
+    - file: /usr/lib/libavfilter_corpus.so.12.8.100
+      mode: "0644"
+    - link: /usr/lib/libavformat_corpus.so.63
+      target: libavformat_corpus.so.63.16.100
+    - file: /usr/lib/libavformat_corpus.so.63.16.100
+      mode: "0644"
+    - link: /usr/lib/libavutil_corpus.so.61
+      target: libavutil_corpus.so.61.19.100
+    - file: /usr/lib/libavutil_corpus.so.61.19.100
+      mode: "0644"
+    - link: /usr/lib/libswresample_corpus.so.7
+      target: libswresample_corpus.so.7.6.100
+    - file: /usr/lib/libswresample_corpus.so.7.6.100
+      mode: "0644"
+    - link: /usr/lib/libswscale_corpus.so.10
+      target: libswscale_corpus.so.10.5.100
+    - file: /usr/lib/libswscale_corpus.so.10.5.100
+      mode: "0644"
+    - file: /usr/share/ffmpeg/ffprobe.xsd
+      mode: "0644"
+    - file: /usr/share/ffmpeg/libvpx-1080p.ffpreset
+      mode: "0644"
+    - file: /usr/share/ffmpeg/libvpx-1080p50_60.ffpreset
+      mode: "0644"
+    - file: /usr/share/ffmpeg/libvpx-360p.ffpreset
+      mode: "0644"
+    - file: /usr/share/ffmpeg/libvpx-720p.ffpreset
+      mode: "0644"
+    - file: /usr/share/ffmpeg/libvpx-720p50_60.ffpreset
+      mode: "0644"
+  development:
+    # The headers, one directory a library, and FFmpeg's examples, which
+    # its install lays whatever --disable-doc says
+    # (doc/examples/Makefile:45-49); never shipped.
+    - directory: /usr/include/libavcodec
+    - directory: /usr/include/libavfilter
+    - directory: /usr/include/libavformat
+    - directory: /usr/include/libavutil
+    - directory: /usr/include/libswresample
+    - directory: /usr/include/libswscale
+    - link: /usr/lib/libavcodec_corpus.so
+      target: libavcodec_corpus.so.63.24.100
+    - link: /usr/lib/libavfilter_corpus.so
+      target: libavfilter_corpus.so.12.8.100
+    - link: /usr/lib/libavformat_corpus.so
+      target: libavformat_corpus.so.63.16.100
+    - link: /usr/lib/libavutil_corpus.so
+      target: libavutil_corpus.so.61.19.100
+    - link: /usr/lib/libswresample_corpus.so
+      target: libswresample_corpus.so.7.6.100
+    - link: /usr/lib/libswscale_corpus.so
+      target: libswscale_corpus.so.10.5.100
+    - file: /usr/lib/pkgconfig/libavcodec_corpus.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libavfilter_corpus.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libavformat_corpus.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libavutil_corpus.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libswresample_corpus.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libswscale_corpus.pc
+      mode: "0644"
+    - directory: /usr/share/ffmpeg/examples

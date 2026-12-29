@@ -1,0 +1,88 @@
+# Opus 1.6.1, the reference library of the Opus audio codec (RFC 6716),
+# libopus.so.0. Consumer: FFmpeg 9.1's builds (ffmpeg, ffmpeg-pool,
+# ffmpeg-corpus), through libavcodec's `libopus` encoder, which records
+# Opus (decision 0399, point 4; roadmap M24.23). FFmpeg decodes Opus
+# itself, so the library is linked for encoding alone.
+#
+# Its SIMD code is its release's own default on x86-64 and is kept on by
+# two switches, each an `auto` feature that the plan's auto_features=disabled
+# would otherwise turn off:
+# - `intrinsics`: off, the codec is built without any of its SSE, SSE2,
+#   SSE4.1 or AVX2 code (meson.build:389-551); on, every one of the four
+#   links with the line's -march=x86-64-v3 as it is, so each is presumed
+#   (OPUS_X86_PRESUME_*), compiled in and called directly (the evidence's
+#   meson summary: "Intrinsics optimizations: SSE, SSE2, SSE4.1, AVX2").
+# - `rtcd`, run-time CPU detection: at the line's level it changes no
+#   compiled file today -- every intrinsic is presumed, so OPUS_HAVE_RTCD is
+#   not defined and the x86 dispatch is not built (meson.build:631-646,
+#   celt/meson.build:15-17; the evidence's summary: "Run-time CPU
+#   detection: not needed"). It stays as its release has it, so that an
+#   instruction set a later release adds beyond x86-64-v3 is chosen at run
+#   time rather than dropped without a word.
+# The neural parts (deep PLC, DRED, OSCE) stay off, their release's default
+# (meson_options.txt:10-12); `asm` is ARM's alone (meson.build:232-234);
+# its extra programs (demos, uninstalled, src/meson.build:27-35) and its
+# API documentation (doxygen, meson.build:684-687) are `auto` features
+# that auto_features turns off. Its own run-time `hardening` checks stay on,
+# its release's default (meson_options.txt:18). Its release's meson default
+# buildtype is debugoptimized (meson.build:4-6); the plan's is release, as
+# for every meson build.
+#
+# Unsigned: Xiph publishes the tarball with an unsigned SHA256SUMS.txt
+# beside it, whose digest matches. The git tag v1.6.1 is signed (by Jean-Marc
+# Valin; tag object a5d6c1b6f4e582df97390f9ac5c6e7c51cbffffe on commit
+# 22244de5a79bd1d6d623c32e72bf1954b56235be), but an archive of the tag lacks
+# `package_version`, from which meson reads the project's version outside a
+# git checkout (meson.build:2, meson/get-version.py:29-55), so the tag
+# cannot be built as it is; the tarball carries files the tag's tree does
+# not, package_version among them, so the tag's signature vouches for no
+# tarball. Its moment is the signed tag's tagger time,
+# 2026-01-13T22:02:08Z (1768341728, -0500): the release's own date; the
+# listing below is where the tarball is published.
+name: opus
+version: 1.6.1
+tag: v1.6.1
+released: 2026-01-13T22:02:08Z
+licence:
+  expression: BSD-3-Clause
+  verified_in: ["COPYING:1-32"]
+source:
+  url: https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
+  sha256: 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+  size: 10472813
+  unsigned:
+    reason: "Xiph publishes opus-1.6.1.tar.gz with an unsigned SHA256SUMS.txt beside it (its digest matches the pin) and no signature. The git tag v1.6.1 is signed, but an archive of it lacks package_version, which the meson build reads the version from outside a git checkout (meson/get-version.py:29-55), and the tarball carries files the tag's tree does not, package_version among them, so the signed tag vouches for no tarball. The pin is atomos's own checksum of the tarball, taken 2026-12-29."
+    announced: https://downloads.xiph.org/releases/opus/
+watch:
+  listing: https://downloads.xiph.org/releases/opus/
+  fixes_in: series
+build:
+  meson:
+    switches:
+      - enable: intrinsics
+        verified_in: ["meson_options.txt:8", "meson.build:389-391,503-551,627-629", "celt/meson.build:19-31"]
+        reason: {row: M24.23}
+      - enable: rtcd
+        verified_in: ["meson_options.txt:6", "meson.build:553-615,631-646", "celt/meson.build:15-17"]
+        reason: {row: M24.23}
+      - disable: tests
+        verified_in: ["meson_options.txt:23", "meson.build:672-676"]
+        reason: {decision: D-20261225-0414-8}
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; no measurement is named for it.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+# No suite of the release's own is run (D-20261225-0414-8): its tests are
+# not built (tests, above).
+outputs:
+  runtime:
+    - file: /usr/lib/libopus.so.0.11.1
+      mode: "0644"
+    - link: /usr/lib/libopus.so.0
+      target: libopus.so.0.11.1
+  development:
+    - directory: /usr/include/opus
+    - link: /usr/lib/libopus.so
+      target: libopus.so.0
+    - file: /usr/lib/pkgconfig/opus.pc
+      mode: "0644"

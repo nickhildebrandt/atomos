@@ -1,0 +1,90 @@
+# SVT-AV1 4.3.0, the Alliance for Open Media's AV1 encoder library
+# libSvtAv1Enc.so.4 (roadmap M24.23; decision 0399, atomos Media on
+# FFmpeg's codecs). It is an input of every FFmpeg build (ffmpeg,
+# ffmpeg-pool, ffmpeg-corpus), whose `libsvtav1` encoder writes AV1 for
+# the export in software (the component list,
+# data/components/ffmpeg.yaml); FFmpeg 9.1 asks for SvtAv1Enc 0.9.0 or
+# later (configure:7358@n9.1). M24.23 asks for 4.0.0 or later, the first
+# release without the one unguarded table of processor groups its encoders
+# share (measurement 0413): 4.3.0 is the newest release, which names
+# multi-instance data races fixed besides (CHANGELOG.md:51).
+#
+# Only the library is built: its programs (SvtAv1EncApp) by BUILD_APPS,
+# its unit, API and end-to-end tests by BUILD_TESTING. Its project's own
+# release configuration stands: CMake's Release, its own default
+# (CMakeLists.txt:26-27), with the LTO its CMakeLists turns on for Clang
+# 12 or later where the compiler supports it (CMakeLists.txt:445-457).
+# Its build adds -fno-stack-clash-protection before the line's flags,
+# which the line's -fstack-clash-protection after it overrides, and
+# -mno-avx after them, so that its plain C is built without AVX and its
+# AVX2 and AVX-512 code, compiled apart (Source/Lib/ASM_AVX2/
+# CMakeLists.txt:24), is chosen at run time (CMakeLists.txt:478-482);
+# its assembly is nasm's, from the build environment (CMakeLists.txt:126).
+# Its library logs its build's date and time (__DATE__, __TIME__) unless
+# REPRODUCIBLE_BUILDS is on (Source/Lib/Globals/enc_handle.c:6040-6041):
+# the compiler takes them from SOURCE_DATE_EPOCH, and two builds of the lab
+# (2026-12-29) installed the same bytes.
+#
+# No suite of the release's own is run (D-20261225-0414-8): its tests are
+# not built (BUILD_TESTING off).
+#
+# Unsigned: the project publishes the tag alone (below).
+name: svt-av1
+version: 4.3.0
+tag: v4.3.0
+# Unsigned, so no signed moment: the time is the GitLab release's
+# (released_at 2026-11-02T07:25:23.781Z, to the second); the tag's commit
+# is of 2026-11-02T07:20:12Z, every member's time in the archive.
+released: 2026-11-02T07:25:23Z
+licence:
+  # The Clear BSD licence of SVT-AV1 since 0.9 with the Alliance for Open
+  # Media Patent License 1.0 (README.md:16-22, PATENTS.md), which no SPDX
+  # identifier names; the BSD-2-Clause of the code it keeps from before
+  # and of libaom's and dav1d's parts; FAST's corner detector
+  # (third_party/fastfeat, BSD-3-Clause), x86inc.asm's ISC and a vector of
+  # the encoder's own under MIT, each compiled into the library.
+  expression: BSD-3-Clause-Clear AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MIT
+  verified_in: ["LICENSE.md:1-32", "LICENSE-BSD2.md:1-27", "README.md:16-22", "third_party/aom_dsp/src/bitreader.c:1-10", "Source/Lib/ASM_AVX2/itx_avx2.asm:1-24", "third_party/fastfeat/LICENSE:1-30", "Source/Lib/CMakeLists.txt:83-87", "Source/Lib/ASM_SSE2/x86inc.asm:30-32", "Source/Lib/Codec/vector.c:1-21"]
+source:
+  url: https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.3.0/SVT-AV1-v4.3.0.tar.gz
+  sha256: 95ce8fc2381ba707e65ac8b9b2e165915bfbe9cd4d2f7b0f58d64ce31bd98f6d
+  size: 11191942
+  unsigned:
+    reason: "SVT-AV1 publishes no signature and no tarball of its own: the GitLab release v4.3.0 links no asset, and v4.3.0 is a lightweight tag on commit e3d63405f9ba8219913a7276c2c47d10e5d022fe (GitLab API, 2026-12-29: no tag message, the tag's target the commit itself). The source is GitLab's archive of the tag, which names that commit (its pax header's comment)."
+    announced: https://gitlab.com/AOMediaCodec/SVT-AV1/-/releases/v4.3.0
+watch:
+  gitlab: https://gitlab.com/AOMediaCodec/SVT-AV1
+  # Fixes arrive in the next minor release of the one series (4.0.1, 4.1,
+  # 4.2, 4.3).
+  fixes_in: series
+build:
+  cmake:
+    switches:
+      - enable: BUILD_SHARED_LIBS
+        verified_in: ["CMakeLists.txt:262-265", "Source/Lib/CMakeLists.txt:29"]
+        reason: {row: M24.23}
+      # SvtAv1EncApp: no image carries it, and no recipe runs it.
+      - disable: BUILD_APPS
+        verified_in: ["CMakeLists.txt:304", "CMakeLists.txt:707"]
+        reason: {row: M24.23}
+      - disable: BUILD_TESTING
+        verified_in: ["CMakeLists.txt:267-275", "CMakeLists.txt:783"]
+        reason: {decision: D-20261225-0414-8}
+profile:
+  # Tuning row (M24.55): CMake's Release, its project's own default, with
+  # the LTO its CMakeLists sets; no measurement has been made for this
+  # recipe.
+  kept: "its project's release: CMake's Release, its own default, with its own LTO; no measurement has been made for this recipe"
+outputs:
+  runtime:
+    - file: /usr/lib/libSvtAv1Enc.so.4.3.0
+      mode: "0644"
+    - link: /usr/lib/libSvtAv1Enc.so.4
+      target: libSvtAv1Enc.so.4.3.0
+  development:
+    - directory: /usr/include/svt-av1
+    - link: /usr/lib/libSvtAv1Enc.so
+      target: libSvtAv1Enc.so.4
+    - directory: /usr/lib/cmake/SVT-AV1
+    - file: /usr/lib/pkgconfig/SvtAv1Enc.pc
+      mode: "0644"

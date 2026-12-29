@@ -1,0 +1,99 @@
+# libogg 1.3.6, the Ogg container's bitstream and framing library
+# libogg.so.0 (roadmap M24.23, the audio and video recipes; decision 0399,
+# atomos Media on FFmpeg's codecs). Its consumers are the two Xiph codec
+# libraries the line builds: libvorbis (every FFmpeg build's `libvorbis`
+# encoder) and libtheora (the test kit's corpus build alone). FFmpeg
+# itself does not link it: its Ogg demuxer and muxer are its own, and
+# libogg reaches its builds through libvorbis's DT_NEEDED alone (the
+# lab's needed1.txt, 2026-12-29).
+#
+# Built with GNU Autotools, the release's own configure (Autoconf 2.71);
+# the release also carries a CMake build, which its configure-made tarball
+# does not need. Only the shared library is built (`--disable-static`):
+# libtool's LT_INIT (configure.ac:5) records whether a static archive is
+# built in no automake conditional, config.h definition or summary line,
+# but configure logs the result of its check (`checking whether to build
+# static libraries... no`), which the switch is held to. libogg has no
+# other switch that reaches the library: `--disable-crc` (configure.ac:
+# 164-173) would drop the demuxer's checksum test, which stays on as
+# upstream ships it; the sanitizer and Valgrind switches are for its own
+# suite.
+#
+# No suite of the release's own is run (D-20261225-0414-8): its tests are
+# check_PROGRAMS, built and run by `make check` alone (src/Makefile.am:
+# 23-24), which no plan runs, so no switch is needed to leave them out.
+#
+# Unsigned: Xiph.Org publishes for libogg 1.3.6 the tarballs and a
+# SHA256SUMS list, neither signed (no .asc or .sig beside the tarball, the
+# lab's probe of 2026-12-29); the list names the pinned digest.
+name: libogg
+version: 1.3.6
+tag: v1.3.6
+# Unsigned, so no signed moment: CHANGES:1 dates 1.3.6 "2025 June 16"; the
+# moment is the newest member of the tarball, libogg.spec, which `make
+# dist` wrote at 2025-06-16T16:02:31Z (its member times, read from the
+# unpacked release). The announcement's own time was not read.
+released: 2025-06-16T16:02:31Z
+licence:
+  expression: BSD-3-Clause
+  verified_in: ["COPYING:1-28"]
+source:
+  url: https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.xz
+  sha256: 5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061
+  size: 439952
+  unsigned:
+    reason: "Xiph.Org publishes no signature for libogg 1.3.6: downloads.xiph.org/releases/ogg/ carries the tarballs (tar.gz, tar.xz, zip) and MD5SUMS, SHA1SUMS and SHA256SUMS, none of them signed, and no .asc or .sig beside libogg-1.3.6.tar.xz (probed 2026-12-29). The unsigned SHA256SUMS names this tarball's digest; that ties the file to the project's listing, not to its authors."
+    announced: https://downloads.xiph.org/releases/ogg/
+watch:
+  listing: https://downloads.xiph.org/releases/ogg/
+  # One series, 1.3, for a decade: fixes arrive as its point releases
+  # (1.3.5, 1.3.6).
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      # libtool keeps whether it builds a static archive in its own script
+      # and in the result configure logs for its check, which the switch is
+      # held to: no archive is built, none installed.
+      - disable: static
+        verified_in: ["configure.ac:5", "m4/ltoptions.m4:214-245"]
+        reason: {row: M24.23}
+        checked: whether to build static libraries
+        records: "no"
+profile:
+  # Tuning row (M24.55): its project's release as it is. Its configure sets
+  # its own flags for a GNU C compiler on Linux -- Clang counts as one, as
+  # it defines __GNUC__ -- and puts them before the environment's CFLAGS
+  # whatever those hold (configure.ac:26-27, 45-50, 69; the evidence
+  # config.log's CFLAGS begins "-O2 -Wall -Wextra -ffast-math
+  # -fsigned-char").
+  kept: "its project's release: its configure's own -O2 -ffast-math -fsigned-char, taken as they are; no measurement has been made for this recipe"
+  # The flags its project's configuration sets for its release, those that
+  # make code (its -Wall -Wextra make none).
+  release:
+    flags: [-O2, -ffast-math, -fsigned-char]
+    verified_in: ["configure.ac:26-27", "configure.ac:45-50", "configure.ac:69", "configure:13656", "configure:13676-13679", "configure:13699"]
+outputs:
+  runtime:
+    - file: /usr/lib/libogg.so.0.8.6
+      mode: "0644"
+    - link: /usr/lib/libogg.so.0
+      target: libogg.so.0.8.6
+  development:
+    - directory: /usr/include/ogg
+    - link: /usr/lib/libogg.so
+      target: libogg.so.0.8.6
+    # libtool's archive: the install leaves it and no switch omits it.
+    - file: /usr/lib/libogg.la
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/ogg.pc
+      mode: "0644"
+    # Autoconf's macro for finding libogg (XIPH_PATH_OGG), installed
+    # unconditionally (Makefile.am:10-11).
+    - file: /usr/share/aclocal/ogg.m4
+      mode: "0644"
+    # The HTML documentation and the format's RFCs, installed
+    # unconditionally (doc/Makefile.am:5-8, doc/libogg/Makefile.am:3-5):
+    # no switch leaves them out; never shipped, documentation being on the
+    # web only (D-20261223-0309).
+    - directory: /usr/share/doc/libogg

@@ -32,6 +32,7 @@
 //! | `makefile` | GNU make's data base, as `make --print-data-base` prints it with the switches given | its variable, given on the command line with its value -- not overridden by the Makefile |
 //! | `cmake` | `CMakeCache.txt`, configured with `-DCMAKE_BUILD_TYPE=Release`, held | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one; a `variable`, which the project reads and declares no entry for, its `UNINITIALIZED` entry as given |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
+//! | `configure` (FFmpeg's design) | its headers and make fragments, as `tail -v -n +1` prints them | the definition `CONFIG_N` its header writes for the switch's option, `1` or `0`, or the definition or make variable it names with its value; with a component list, `disable: everything` the set of every component built, as its header of components (`config_components.h`) says it in `CONFIG_<NAME>_<CLASS>` |
 //! | `go` | what `go version -m` prints of each program built: Go's own record of its build, which the go command embeds in it | `CGO_ENABLED`, a build tag, a string its link sets (`-X`), and the module whose version or replacement such a string is |
 //!
 //! Where a record holds no form of a switch it is said so where the switch
@@ -89,6 +90,14 @@ pub enum Format {
     /// record the go command embeds in every program it links -- its Go,
     /// its modules, and every setting it was built with.
     Go,
+    /// The headers and make fragments a configure of FFmpeg's design writes
+    /// ([`crate::system::Configure`]), each after the heading `tail -v`
+    /// gives it: every `#define` of a header, every plain assignment of a
+    /// fragment.
+    Configure,
+    /// [`Self::Configure`], of a build that builds components one by one
+    /// ([`crate::components`]): with the set of every component built.
+    Components,
 }
 
 impl Format {
@@ -110,6 +119,10 @@ impl Format {
             Build::Cmake(_) => Some(Self::Cmake),
             Build::Cargo(_) => Some(Self::Cargo),
             Build::Go(_) => Some(Self::Go),
+            Build::Configure(configure) if configure.components().is_some() => {
+                Some(Self::Components)
+            }
+            Build::Configure(_) => Some(Self::Configure),
         }
     }
 }
@@ -126,6 +139,8 @@ impl fmt::Display for Format {
             Self::Cmake => "CMake's CMakeCache.txt",
             Self::Cargo => "cargo tree's features",
             Self::Go => "Go's build information",
+            Self::Configure => "configure's headers and make fragments",
+            Self::Components => "configure's headers and make fragments with its components",
         })
     }
 }
@@ -187,6 +202,8 @@ impl Format {
             Self::Cmake => cmake(text, refused)?,
             Self::Cargo => cargo(text, refused)?,
             Self::Go => go(text, refused)?,
+            Self::Configure => configure(text, refused, false)?,
+            Self::Components => configure(text, refused, true)?,
         };
         Ok(Effective { entries })
     }
@@ -290,6 +307,201 @@ fn kconfig(
         })?;
     }
     Ok(entries)
+}
+
+/// The header FFmpeg's configure writes its components in.
+const COMPONENT_HEADER: &str = "config_components.h";
+
+/// What of a configure's record a file is, by its name.
+#[derive(Clone, Copy)]
+pub(crate) enum Recorded {
+    /// A C header: `#define` lines, comments and its guard; whether it is
+    /// FFmpeg's header of components, `config_components.h`, which its
+    /// configure writes apart from its options (`configure:8676-8688@n9.1`).
+    Header {
+        /// Whether its definitions are components.
+        components: bool,
+    },
+    /// A make fragment: assignments, comments and make's conditionals.
+    Fragment,
+}
+
+/// What the record file `name` is, by its extension: a header (`.h`), a
+/// make fragment (`.mak`, `.mk`), or None for any other file.
+pub(crate) fn recorded(name: &str) -> Option<Recorded> {
+    match std::path::Path::new(name)
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+    {
+        Some("h") => Some(Recorded::Header {
+            components: name == COMPONENT_HEADER,
+        }),
+        Some("mak" | "mk") => Some(Recorded::Fragment),
+        _ => None,
+    }
+}
+
+/// A configure's headers and make fragments of FFmpeg's design, as `tail
+/// -v -n +1` prints them: each file after a heading `==> <file> <==`, a
+/// header's by its `.h`, a fragment's by its `.mak` or `.mk`. A header's
+/// `#define NAME value` is an entry `define NAME` -- the last, where a name
+/// is defined twice, as the compiler sees it -- beside its comments, its
+/// guard (`#ifndef`, `#endif`) and empty lines; any other line is refused,
+/// since a definition inside a condition has no one value. A fragment's
+/// assignment `NAME=value` is an entry `output NAME` (FFmpeg writes an
+/// option off as `!CONFIG_X=yes`, an entry `output !CONFIG_X`), and its
+/// `NAME += value` adds to it ([`assigned`]); its other lines -- comments,
+/// make's conditionals, `:=` and `?=` assignments, variables named by what
+/// is no identifier (`CFLAGS-ffplay`) -- are no entry, as no switch is held
+/// to one. Where `components` is
+/// asked, the set of every component FFmpeg's header of components,
+/// `config_components.h`, defines as `1`
+/// ([`crate::components::Class::defined`]; one of a class no list names,
+/// as `indev`, by its definition) is the entry `components`; its
+/// other headers' `CONFIG_` definitions are options, some named like a
+/// component (`CONFIG_FRAME_THREAD_ENCODER`).
+fn configure(
+    text: &str,
+    refused: impl Fn(usize, &str) -> Unread,
+    components: bool,
+) -> Result<BTreeMap<String, String>, Unread> {
+    let mut entries = BTreeMap::new();
+    let mut file = None;
+    let mut comment = false;
+    let mut listed = BTreeSet::new();
+    for (at, line) in text.lines().enumerate() {
+        let line_number = at + 1;
+        if let Some(name) = line
+            .strip_prefix("==> ")
+            .and_then(|rest| rest.strip_suffix(" <=="))
+        {
+            file = Some(recorded(name).ok_or_else(|| {
+                refused(
+                    line_number,
+                    "a configure's record is a C header (.h) or a make fragment (.mak, .mk)",
+                )
+            })?);
+            comment = false;
+            continue;
+        }
+        match file {
+            None => {
+                return Err(refused(
+                    line_number,
+                    "a line before the first file's heading, ==> <file> <==",
+                ));
+            }
+            Some(Recorded::Header {
+                components: of_components,
+            }) => {
+                header(line, &mut comment, &mut entries).ok_or_else(|| {
+                    refused(
+                        line_number,
+                        "a header's line is a comment, its guard (#ifndef, #endif), empty or \
+                         #define NAME value",
+                    )
+                })?;
+                if let Some(name) = of_components
+                    .then(|| line.strip_prefix("#define "))
+                    .flatten()
+                    .and_then(|rest| rest.split(' ').next())
+                {
+                    listed.insert(format!("define {name}"));
+                }
+            }
+            Some(Recorded::Fragment) => assigned(line, &mut entries),
+        }
+    }
+    if components {
+        // A component of no class a list names (FFmpeg's `indev` and
+        // `outdev`) stands in the set by its definition, so that a build
+        // that took one is held to a set its list never says.
+        let mut built = BTreeSet::new();
+        let mut unnamed = Vec::new();
+        for definition in listed
+            .iter()
+            .filter(|key| entries.get(*key).is_some_and(|value| value == "1"))
+            .filter_map(|key| key.strip_prefix("define "))
+        {
+            match crate::components::Class::defined(definition) {
+                Some(component) => {
+                    built.insert(component);
+                }
+                None => unnamed.push(definition.to_owned()),
+            }
+        }
+        let said = std::iter::once(crate::components::said(&built))
+            .chain(unnamed)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+        entries.insert(crate::system::COMPONENTS.to_owned(), said);
+    }
+    Ok(entries)
+}
+
+/// One line of a make fragment, its assignment entered: `NAME=value` sets
+/// `output NAME`, `NAME += value` adds the value to it after a space, as
+/// make's own `+=` does (libvpx's `ALL_TARGETS += libs`, the targets its
+/// `--disable-examples`, `--disable-tools` and `--disable-docs` leave out,
+/// `build/make/configure.sh:514-526@v1.17.0`); the value without the
+/// spaces before it, as make reads it. Any other line is no entry.
+fn assigned(line: &str, entries: &mut BTreeMap<String, String>) {
+    let Some((name, value)) = line.split_once('=') else {
+        return;
+    };
+    let value = value.trim_start();
+    let (name, added) = match name.trim_end().strip_suffix('+') {
+        Some(name) => (name.trim_end(), true),
+        None => (name.trim_end(), false),
+    };
+    if !identifier(name.strip_prefix('!').unwrap_or(name)) {
+        return;
+    }
+    let key = format!("output {name}");
+    match entries.get_mut(&key) {
+        Some(earlier) if added && !earlier.is_empty() => {
+            earlier.push(' ');
+            earlier.push_str(value);
+        }
+        _ => {
+            entries.insert(key, value.to_owned());
+        }
+    }
+}
+
+/// One line of a configure's header, its definition entered: whether
+/// `comment`, a comment of several lines, goes on after it. None for a line
+/// that is not one of a header's.
+fn header(line: &str, comment: &mut bool, entries: &mut BTreeMap<String, String>) -> Option<()> {
+    let line = line.trim_end();
+    if *comment {
+        *comment = !line.ends_with("*/");
+        return Some(());
+    }
+    if line.is_empty() {
+        return Some(());
+    }
+    if line.starts_with("/*") {
+        *comment = !line.ends_with("*/");
+        return Some(());
+    }
+    if let Some(guard) = line.strip_prefix("#ifndef ") {
+        return identifier(guard).then_some(());
+    }
+    if line == "#endif"
+        || line
+            .strip_prefix("#endif /*")
+            .is_some_and(|rest| rest.ends_with("*/"))
+    {
+        return Some(());
+    }
+    let (name, value) = line
+        .strip_prefix("#define ")
+        .map(|rest| rest.split_once(' ').unwrap_or((rest, "")))
+        .filter(|(name, _)| macro_name(name))?;
+    entries.insert(format!("define {name}"), value.to_owned());
+    Some(())
 }
 
 /// One option of meson's `intro-buildoptions.json`: its name and value;
@@ -1196,6 +1408,10 @@ pub enum Unheld {
     /// ([`crate::system::Autotools::unread`]).
     #[error("the build's record is unread, as its recipe says why")]
     Unread,
+    /// A configure's `disable: everything`, of a recipe not yet read with
+    /// its component list ([`crate::read_with`]), whose set it is held to.
+    #[error("the build's whole set of components, which its recipe's component list says")]
+    Unlisted,
 }
 
 /// A kind of build whose record names a switch by the switch's own name --
@@ -1336,9 +1552,12 @@ impl Requested {
     /// -- meson's `buildtype=release`, `CMake`'s `CMAKE_BUILD_TYPE=Release`
     /// -- which a project's own `default_options` or a cache entry it
     /// forces could otherwise replace unseen; a Makefile's directory
-    /// variables with `layout`'s directories. The build type is held, not
+    /// variables with `layout`'s directories; an autotools build's C
+    /// definitions, with the `CPPFLAGS` its log keeps. The build type is held, not
     /// the flags a project sets for it. A switch the record holds no form
-    /// of, as its recipe says, is passed over.
+    /// of, as its recipe says, is passed over; a configure's whole set of
+    /// components, of a recipe not read with its list ([`Unheld::Unlisted`]),
+    /// is held to none, and fails the hold.
     #[must_use]
     pub fn all(build: &Build, layout: &Layout) -> Vec<Self> {
         // The plan's own option, as it passes it, and the entry and value
@@ -1361,10 +1580,32 @@ impl Requested {
                     value: Some(directory.value(layout)),
                 })
                 .collect(),
+            // The licence a configure of FFmpeg's design records for its
+            // build: held, so that a component under another fails it.
+            Build::Configure(configure) => (configure.licence().iter())
+                .map(|licence| licence.requested())
+                .collect(),
+            // The definitions an autotools build is given in `CPPFLAGS`,
+            // held to the value its log keeps of them.
+            Build::Autotools(autotools) => (autotools.definitions().iter())
+                .map(|definitions| definitions.requested())
+                .collect(),
             _ => Vec::new(),
         };
         for switch in build.switches() {
-            requested.extend(switch.held().ok().cloned());
+            match switch.held() {
+                Ok(asked) => requested.push(asked.clone()),
+                // The whole set of components, which nothing says until
+                // the recipe is read with its list: held to none, which the
+                // record's set never is, so that the hold fails rather than
+                // passes it over.
+                Err(Unheld::Unlisted) => requested.push(Self {
+                    switch: switch.spelled().to_owned(),
+                    key: crate::system::COMPONENTS.to_owned(),
+                    value: None,
+                }),
+                Err(Unheld::Valued | Unheld::Unread) => {}
+            }
             requested.extend(switch.module().cloned());
         }
         requested
@@ -1396,7 +1637,9 @@ impl fmt::Display for Difference {
 /// absence.
 fn word(format: Format, key: &str, value: Option<&str>) -> String {
     match (format, value) {
-        (Format::Autoconf | Format::Dickey, Some("")) if key.starts_with("define ") => {
+        (Format::Autoconf | Format::Dickey | Format::Configure | Format::Components, Some(""))
+            if key.starts_with("define ") =>
+        {
             "defined as nothing".to_owned()
         }
         // A string option set to nothing (`clear`), said so that it reads
@@ -1404,8 +1647,13 @@ fn word(format: Format, key: &str, value: Option<&str>) -> String {
         (Format::Meson | Format::Cmake, Some("")) => "''".to_owned(),
         (_, Some(value)) => value.to_owned(),
         (Format::Kconfig, None) => format!("# CONFIG_{key} is not set"),
-        (Format::Autoconf | Format::Dickey, None) if key.starts_with("define ") => {
+        (Format::Autoconf | Format::Dickey | Format::Configure | Format::Components, None)
+            if key.starts_with("define ") =>
+        {
             "not defined".to_owned()
+        }
+        (Format::Components, None) if key == crate::system::COMPONENTS => {
+            "unknown until the recipe is read with its component list".to_owned()
         }
         (Format::Cargo, None) => "not enabled".to_owned(),
         (Format::Go, None) if key.starts_with("tag ") => "not enabled".to_owned(),

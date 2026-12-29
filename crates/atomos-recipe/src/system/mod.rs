@@ -6,7 +6,7 @@
 //! suite has no place here: a foreign project's suite is not run for what
 //! atomos only builds (D-20261225-0414-8).
 //!
-//! The eight kinds, and how each spells a switch:
+//! The ten kinds, and how each spells a switch:
 //!
 //! | Kind | `enable` | `disable` | `with` / `without` | `set` | `clear` |
 //! |---|---|---|---|---|---|
@@ -19,6 +19,7 @@
 //! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` | `CONFIG_N=""` |
 //! | `headers` | -- | -- | -- | -- | -- |
 //! | `go` | the build tag `N`; `cgo`: `CGO_ENABLED=1` | `cgo` only: `CGO_ENABLED=0` | -- | `-X N=V`, a string the link sets | -- |
+//! | `configure` | `--enable-N[=V]` | `--disable-N` | -- | `--N=V` | -- |
 //!
 //! A kernel's `set` writes its value as Kconfig writes it: `m` (a module)
 //! and a number as they stand, every other value a string in double quotes
@@ -102,6 +103,12 @@
 //! own record of the build says, so that a bump whose `go.mod` moves the
 //! module fails where the string was not moved with it.
 //!
+//! A `configure` build is a configure script of FFmpeg's design, not
+//! GNU's (FFmpeg's, libvpx's; [`Configure`]): every switch is held to the
+//! definition its header writes for the option, `CONFIG_N` 1 or 0, or to
+//! the definition or make variable it names (`define`, `output`) with the
+//! value it `records` -- a `set`'s always.
+//!
 //! `cgo` is the build constraint Go itself satisfies exactly where
 //! `CGO_ENABLED=1` (the `go/build` package's documentation, "Build
 //! Constraints"), so it is the one tag a Go recipe turns off as well as on:
@@ -119,9 +126,11 @@ use super::source::Source;
 use super::value::{Citations, GitObject, Moment, Sha256, Word};
 use go::RawGo;
 
+pub use configure::{COMPONENTS, Configure, EVERYTHING, Licence, Listed};
 pub(crate) use go::CGO;
 pub use go::{Definitions, Embedded, Go, Program};
 
+mod configure;
 mod go;
 
 /// One switch a recipe sets, where its release's build file says what it
@@ -776,10 +785,52 @@ pub enum Unbuildable {
     },
     /// None, or more than one, build system.
     #[error(
-        "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel, headers or go \
-         -- exactly one"
+        "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel, headers, go or \
+         configure -- exactly one"
     )]
     NotOneKind,
+    /// A configure build that names no record.
+    #[error(
+        "a configure build names the files of its build directory its script records what it \
+         took in (records): at least one"
+    )]
+    Unrecorded,
+    /// A configure build's record that is neither a header nor a make
+    /// fragment.
+    #[error("{0}: a configure's record is a C header (.h) or a make fragment (.mak, .mk)")]
+    RecordKind(String),
+    /// Components without `disable: everything`, or it without them.
+    #[error(
+        "a configure build names its components (components) exactly where it turns every other \
+         one off, once (disable: everything): the list is then the build's whole"
+    )]
+    Everything,
+    /// A build of components that holds no licence.
+    #[error(
+        "a configure build of components holds the licence its header records (licence): a \
+         component of another licence changes the whole library's"
+    )]
+    Unlicensed,
+    /// A build's components resolved a second time.
+    #[error("{0}: the build's components are its switches already")]
+    Resolved(String),
+    /// A build the component list does not name.
+    #[error("{0}: no build of the component list the recipe names")]
+    ComponentBuild(String),
+    /// A configure switch whose name makes no definition, or that names a
+    /// symbol its record has none of.
+    #[error(
+        "{0}: a configure switch is held to the definition CONFIG_<NAME> of its header, or names \
+         the define or make fragment's output that records it -- a conditional, a summary line \
+         or a check's result is autoconf's"
+    )]
+    ConfigureSymbol(String),
+    /// A configure switch with a value, held to no value.
+    #[error(
+        "{0}: a configure switch that sets a value names the define or the make fragment's \
+         output that records it, with the value it keeps there (records)"
+    )]
+    ConfigureValue(String),
     /// A switch the build system does not spell.
     #[error("{toggle}: {name} is no switch a {build} build spells{why}")]
     Unspelled {
@@ -969,12 +1020,21 @@ pub enum Unbuildable {
     /// A Go build that builds no program.
     #[error("a go build builds one program at least: its programs are empty")]
     NoProgram,
-    /// A C definition for a Go build's cgo that is not one.
+    /// A C definition for a Go build's cgo, or an autotools build's
+    /// `CPPFLAGS`, that is not one.
     #[error(
-        "{0}: what a go build adds to its cgo's C compile is a definition, -DNAME or -DNAME=VALUE, \
-         and nothing else -- every other flag is the profile's"
+        "{0}: what a go build adds to its cgo's C compile, or an autotools build to its CPPFLAGS, \
+         is a definition, -DNAME or -DNAME=VALUE, and nothing else -- every other flag is the \
+         profile's"
     )]
     NotADefinition(String),
+    /// A definition given an autotools build that the value it is held to
+    /// does not hold.
+    #[error(
+        "{0}: each definition given in CPPFLAGS is a word of the value configure's log keeps of \
+         CPPFLAGS (records), which the build is held to"
+    )]
+    DefinitionUnrecorded(String),
     /// A string the link sets that does not name a variable.
     #[error(
         "{0}: a string a go build's link sets names its variable as importpath.name -- the \
@@ -1026,6 +1086,49 @@ enum Owner {
     /// only by a measurement (M24.55).
     Release,
 }
+
+/// A configure's options of the build system's own: its tools, its
+/// machine, its environment and the flags it adds (FFmpeg's
+/// `configure:369-440@n9.1`, libvpx's
+/// `build/make/configure.sh:63-110@v1.17.0`).
+const CONFIGURE_OWNED: [&str; 36] = [
+    "ar",
+    "arch",
+    "as",
+    "cpu",
+    "cross-prefix",
+    "dep-cc",
+    "env",
+    "glslc",
+    "glslcflags",
+    "host-cc",
+    "host-cflags",
+    "host-cppflags",
+    "host-extralibs",
+    "host-ld",
+    "host-ldflags",
+    "host-os",
+    "ld",
+    "metalcc",
+    "metallib",
+    "nm",
+    "nvcc",
+    "nvccflags",
+    "objcc",
+    "pkg-config",
+    "pkg-config-flags",
+    "ranlib",
+    "stdc",
+    "stdcxx",
+    "strip",
+    "sysinclude",
+    "sysroot",
+    "target",
+    "target-os",
+    "toolchain",
+    "windres",
+    "x86asmexe",
+];
 
 /// Who decides the option `option` of `build`: none for an option that is
 /// its project's own. By name where a build system marks its own --
@@ -1086,6 +1189,28 @@ fn owner(build: &Build, option: &str) -> Option<Owner> {
                 | "LIBS"
         )
         .then_some(Owner::BuildSystem),
+        // A configure of FFmpeg's design: the line's directories and the
+        // compilers are the plan's, its toolchain and flags the profile's,
+        // its optimisation and debugging the release's own.
+        Build::Configure(_) => match option {
+            // Its directories follow --prefix and --libdir
+            // (`configure:84-92@n9.1`): one layout.
+            "prefix" | "libdir" | "bindir" | "datadir" | "docdir" | "shlibdir" | "incdir"
+            | "mandir" | "pkgconfigdir" | "install-name-dir" => Some(Owner::Plan {
+                passed: "--prefix and --libdir, the line's layout",
+                instead: "the line's layout is one for every recipe",
+            }),
+            "cc" | "cxx" => Some(Owner::Plan {
+                passed: "the recipe's compilers, as its compiler field says",
+                instead: "a recipe names its compiler, and its configure takes it as the \
+                          compiler field says",
+            }),
+            "optimizations" | "optflags" | "lto" | "small" | "debug" => Some(Owner::Release),
+            _ if CONFIGURE_OWNED.contains(&option) || option.starts_with("extra-") => {
+                Some(Owner::BuildSystem)
+            }
+            _ => None,
+        },
         // A Makefile's compiler and flags are the plan's (`COMPILER_OWNED`),
         // its directories the line's layout: refused where it is planned.
         Build::Make(_)
@@ -1382,6 +1507,9 @@ pub enum Build {
     /// `go build` of each program, with the modules the release's `go.sum`
     /// pins.
     Go(Go),
+    /// A configure script of FFmpeg's design, run in the build directory,
+    /// its records held, `make`, and `make install`.
+    Configure(Configure),
 }
 
 /// An autotools build: its switches, in the order passed
@@ -1398,6 +1526,8 @@ pub struct Autotools {
     builddir: Option<Citations>,
     bootstrap: Option<Bootstrap>,
     install: Option<Targets>,
+    // Boxed: a build of every other kind would carry its size.
+    definitions: Option<Box<Preprocessor>>,
 }
 
 impl Autotools {
@@ -1461,6 +1591,80 @@ impl Autotools {
     pub fn install(&self) -> Option<&Targets> {
         self.install.as_ref()
     }
+
+    /// The C definitions it is given in `CPPFLAGS`, where its release takes
+    /// a setting by a definition alone.
+    #[must_use]
+    pub fn definitions(&self) -> Option<&Preprocessor> {
+        self.definitions.as_deref()
+    }
+}
+
+/// The C definitions an autotools build is given in `CPPFLAGS`, where its
+/// release takes a setting by a definition alone and by no option of its
+/// `configure` (Kvazaar's bit depth, `KVZ_BIT_DEPTH`): each `-DNAME` or
+/// `-DNAME=VALUE`, so that no flag of the profile's is written in a recipe;
+/// the value configure's log keeps of `CPPFLAGS` -- to which a project's
+/// own `configure.ac` may add its own -- which the build is held to, each
+/// definition a word of it; and where the release reads them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, try_from = "RawPreprocessor")]
+pub struct Preprocessor {
+    /// The definitions, in the order given.
+    pub definitions: Vec<Word>,
+    /// The value configure's log keeps of `CPPFLAGS`.
+    pub records: Recorded,
+    /// Where the release reads them, and where its `configure` adds to them.
+    pub verified_in: Citations,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPreprocessor {
+    definitions: Vec<Word>,
+    records: Recorded,
+    verified_in: Citations,
+}
+
+impl TryFrom<RawPreprocessor> for Preprocessor {
+    type Error = Unbuildable;
+
+    fn try_from(raw: RawPreprocessor) -> Result<Self, Unbuildable> {
+        go::defined(&raw.definitions)?;
+        if let Some(unrecorded) = raw.definitions.iter().find(|definition| {
+            !(raw.records.as_str().split(' ')).any(|word| word == definition.as_str())
+        }) {
+            return Err(Unbuildable::DefinitionUnrecorded(unrecorded.to_string()));
+        }
+        Ok(Self {
+            definitions: raw.definitions,
+            records: raw.records,
+            verified_in: raw.verified_in,
+        })
+    }
+}
+
+impl Preprocessor {
+    /// The `CPPFLAGS` the plan gives the build: the definitions, in order,
+    /// a space apart.
+    #[must_use]
+    pub fn flags(&self) -> String {
+        (self.definitions.iter())
+            .map(Word::as_str)
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The entry of configure's log it is held to, as a plan's hold asks
+    /// it: `output CPPFLAGS`, with the value the recipe says it keeps.
+    #[must_use]
+    pub fn requested(&self) -> Requested {
+        Requested {
+            switch: format!("CPPFLAGS={}", self.flags()),
+            key: "output CPPFLAGS".to_owned(),
+            value: Some(self.records.as_str().to_owned()),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -1486,6 +1690,8 @@ struct RawAutotools {
     bootstrap: Option<Bootstrap>,
     #[serde(default)]
     install: Option<Targets>,
+    #[serde(default)]
+    definitions: Option<Preprocessor>,
 }
 
 /// Where a project says a thing of its build that is no switch: that it
@@ -2113,6 +2319,125 @@ struct RawBuild {
     headers: Option<Headers>,
     #[serde(default)]
     go: Option<RawGo>,
+    #[serde(default)]
+    configure: Option<configure::RawConfigure>,
+}
+
+/// `written`, spelled `spelled`, as a configure build of FFmpeg's design
+/// takes it: held to the definition or make variable of its record it
+/// decides, and `disable: everything` to the build's whole set once the
+/// recipe is read with its component list.
+fn configured(written: Written, spelled: String) -> Result<Switch, Unbuildable> {
+    if written.module.is_some() {
+        return Err(Unbuildable::Module(written.toggle.name().to_string()));
+    }
+    let held = if written.toggle.name().as_str() == EVERYTHING && written.symbol.is_none() {
+        configure::unlisted()
+    } else {
+        Ok(configure::held(&spelled, &written.toggle, written.symbol)?)
+    };
+    Ok(Switch {
+        toggle: written.toggle,
+        verified_in: written.verified_in,
+        reason: written.reason,
+        spelled,
+        held,
+        derived: written.derived,
+        module: None,
+    })
+}
+
+/// Each build kind `raw` writes, with the switches written under it: one
+/// for a sound recipe, which [`Build`]'s `try_from` requires.
+fn written_kinds(raw: RawBuild) -> Vec<(Build, Vec<Written>)> {
+    let empty = || Switches::default();
+    [
+        raw.autotools.map(|raw| {
+            let autotools = Autotools {
+                switches: Vec::new(),
+                apart: raw.apart.map(|said| said.verified_in),
+                baseline: raw.baseline,
+                beside: raw.beside,
+                autoconf: raw.autoconf,
+                unread: raw.unread,
+                dickey: raw.dickey.map(|said| said.verified_in),
+                builddir: raw.builddir.map(|said| said.verified_in),
+                bootstrap: raw.bootstrap,
+                install: raw.install,
+                definitions: raw.definitions.map(Box::new),
+            };
+            (Build::Autotools(autotools), raw.switches)
+        }),
+        raw.meson.map(|raw| (Build::Meson(empty()), raw.switches)),
+        raw.cmake.map(|raw| {
+            let cmake = Cmake {
+                switches: Vec::new(),
+                directory: raw.directory,
+            };
+            (Build::Cmake(cmake), raw.switches)
+        }),
+        raw.make.map(|raw| {
+            let make = Make {
+                configure: raw.configure,
+                platform: raw.platform,
+                install: raw.install,
+                switches: Vec::new(),
+            };
+            (Build::Make(make), raw.switches)
+        }),
+        raw.makefile.map(|raw| {
+            let makefile = Makefile {
+                directory: raw.directory,
+                directories: raw.directories.0,
+                targets: raw.targets,
+                install: raw.install,
+                switches: Vec::new(),
+            };
+            (Build::Makefile(makefile), raw.switches)
+        }),
+        raw.cargo.map(|raw| {
+            let cargo = Cargo {
+                directory: raw.directory,
+                switches: Vec::new(),
+                crates: raw.crates,
+                library: raw.library,
+            };
+            (Build::Cargo(cargo), raw.switches)
+        }),
+        raw.kernel.map(|raw| {
+            let kernel = Kernel {
+                configuration: raw.configuration,
+                test_modules: raw.test_modules,
+                switches: Vec::new(),
+            };
+            (Build::Kernel(kernel), raw.switches)
+        }),
+        raw.headers
+            .map(|headers| (Build::Headers(headers), Vec::new())),
+        raw.go.map(|raw| {
+            let go = Go {
+                directory: raw.directory,
+                programs: raw.programs,
+                embedded: raw.embedded,
+                definitions: raw.definitions,
+                switches: Vec::new(),
+            };
+            (Build::Go(go), raw.switches)
+        }),
+        raw.configure.map(|raw| {
+            let configure = Configure {
+                records: raw.records,
+                compiler: raw.compiler.map(|said| said.verified_in),
+                licence: raw.licence,
+                components: raw.components,
+                switches: Vec::new(),
+            };
+            (Build::Configure(configure), raw.switches)
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 impl TryFrom<RawBuild> for Build {
@@ -2124,83 +2449,7 @@ impl TryFrom<RawBuild> for Build {
     /// meson switch on what the plan sets itself is refused here, so that
     /// no build holds one.
     fn try_from(raw: RawBuild) -> Result<Self, Unbuildable> {
-        let empty = || Switches::default();
-        let kinds: Vec<(Self, Vec<Written>)> = [
-            raw.autotools.map(|raw| {
-                let autotools = Autotools {
-                    switches: Vec::new(),
-                    apart: raw.apart.map(|said| said.verified_in),
-                    baseline: raw.baseline,
-                    beside: raw.beside,
-                    autoconf: raw.autoconf,
-                    unread: raw.unread,
-                    dickey: raw.dickey.map(|said| said.verified_in),
-                    builddir: raw.builddir.map(|said| said.verified_in),
-                    bootstrap: raw.bootstrap,
-                    install: raw.install,
-                };
-                (Self::Autotools(autotools), raw.switches)
-            }),
-            raw.meson.map(|raw| (Self::Meson(empty()), raw.switches)),
-            raw.cmake.map(|raw| {
-                let cmake = Cmake {
-                    switches: Vec::new(),
-                    directory: raw.directory,
-                };
-                (Self::Cmake(cmake), raw.switches)
-            }),
-            raw.make.map(|raw| {
-                let make = Make {
-                    configure: raw.configure,
-                    platform: raw.platform,
-                    install: raw.install,
-                    switches: Vec::new(),
-                };
-                (Self::Make(make), raw.switches)
-            }),
-            raw.makefile.map(|raw| {
-                let makefile = Makefile {
-                    directory: raw.directory,
-                    directories: raw.directories.0,
-                    targets: raw.targets,
-                    install: raw.install,
-                    switches: Vec::new(),
-                };
-                (Self::Makefile(makefile), raw.switches)
-            }),
-            raw.cargo.map(|raw| {
-                let cargo = Cargo {
-                    directory: raw.directory,
-                    switches: Vec::new(),
-                    crates: raw.crates,
-                    library: raw.library,
-                };
-                (Self::Cargo(cargo), raw.switches)
-            }),
-            raw.kernel.map(|raw| {
-                let kernel = Kernel {
-                    configuration: raw.configuration,
-                    test_modules: raw.test_modules,
-                    switches: Vec::new(),
-                };
-                (Self::Kernel(kernel), raw.switches)
-            }),
-            raw.headers
-                .map(|headers| (Self::Headers(headers), Vec::new())),
-            raw.go.map(|raw| {
-                let go = Go {
-                    directory: raw.directory,
-                    programs: raw.programs,
-                    embedded: raw.embedded,
-                    definitions: raw.definitions,
-                    switches: Vec::new(),
-                };
-                (Self::Go(go), raw.switches)
-            }),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let kinds = written_kinds(raw);
         let [(mut build, written)] =
             <[(Self, Vec<Written>); 1]>::try_from(kinds).map_err(|_| Unbuildable::NotOneKind)?;
         if let Self::Autotools(autotools) = &build
@@ -2218,6 +2467,9 @@ impl TryFrom<RawBuild> for Build {
         }
         if let Self::Go(go) = &build {
             go.sound()?;
+        }
+        if let Self::Configure(configure) = &build {
+            configure.sound()?;
         }
         Ok(build)
     }
@@ -2237,6 +2489,7 @@ impl Build {
             Self::Kernel(_) => "kernel",
             Self::Headers(_) => "headers",
             Self::Go(_) => "go",
+            Self::Configure(_) => "configure",
         }
     }
 
@@ -2284,6 +2537,11 @@ impl Build {
                 level: "CMake passes its build type's flags after the environment's, so a \
                         CFLAGS level changes nothing",
             },
+            Self::Configure(_) => Release::Option {
+                level: "its configure adds its own optimisation flags after the environment's \
+                        (FFmpeg's optflags, libvpx's optimizations), so a CFLAGS level changes \
+                        nothing",
+            },
             Self::Cargo(_) => Release::Profile,
             // The go command builds one way, optimised: it has no release
             // configuration to ask for, and no setting of the profile
@@ -2315,6 +2573,7 @@ impl Build {
             Self::Cargo(cargo) => &cargo.switches,
             Self::Headers(_) => &[],
             Self::Go(go) => &go.switches,
+            Self::Configure(configure) => &configure.switches,
         }
     }
 
@@ -2329,6 +2588,7 @@ impl Build {
             Self::Cargo(cargo) => Some(&mut cargo.switches),
             Self::Headers(_) => None,
             Self::Go(go) => Some(&mut go.switches),
+            Self::Configure(configure) => Some(&mut configure.switches),
         }
     }
 
@@ -2356,6 +2616,9 @@ impl Build {
         }
         let (grammar, what) = self.grammar(&written.toggle);
         grammar.held(written.toggle.name().as_str(), what)?;
+        if let Self::Configure(_) = self {
+            return configured(written, spelled);
+        }
         let named = match self {
             Self::Autotools(autotools) if autotools.unread.is_some() => {
                 // A record nothing reads: no switch of it names a symbol,
@@ -2376,7 +2639,7 @@ impl Build {
                     module: None,
                 });
             }
-            Self::Autotools(_) | Self::Headers(_) => None,
+            Self::Autotools(_) | Self::Headers(_) | Self::Configure(_) => None,
             Self::Meson(_) => Some(Named::Meson),
             Self::Cmake(_) => Some(Named::Cmake),
             Self::Make(_) => Some(Named::Make),
@@ -2456,6 +2719,7 @@ impl Build {
             Self::Cargo(_) => (Grammar::Feature, "a cargo switch's feature"),
             Self::Kernel(_) | Self::Headers(_) => (Grammar::Symbol, "a kernel switch's symbol"),
             Self::Go(_) => (Grammar::Go, "a go switch's tag or variable"),
+            Self::Configure(_) => (Grammar::Autoconf, "a configure switch's name"),
         }
     }
 
@@ -2511,21 +2775,58 @@ impl Build {
         Ok(())
     }
 
+    /// The component list its components are of, where its recipe is read
+    /// without it yet: none for every build that names none, and for one
+    /// whose components are its switches already.
+    #[must_use]
+    pub fn unlisted(&self) -> Option<&Listed> {
+        match self {
+            Self::Configure(configure) => configure
+                .components
+                .as_ref()
+                .filter(|listed| !listed.resolved),
+            _ => None,
+        }
+    }
+
+    /// Its components of `list`, made switches after its own, and its
+    /// `disable: everything` held to the set its build of `list` carries.
+    ///
+    /// # Errors
+    ///
+    /// [`Unbuildable::ComponentBuild`]: a build `list` does not name;
+    /// [`Unbuildable::Resolved`]: components resolved before.
+    pub(crate) fn listed(
+        &mut self,
+        list: &crate::components::ComponentList,
+    ) -> Result<(), Unbuildable> {
+        match self {
+            Self::Configure(configure) => configure.resolve(list),
+            _ => Ok(()),
+        }
+    }
+
     /// `toggle` as this kind spells it on its command line or in its
     /// configuration.
     fn spelled(&self, toggle: &Toggle) -> Result<String, Unbuildable> {
         let spelled = match (self, toggle) {
-            (Self::Autotools(_), Toggle::Enable(name, None)) => Some(format!("--enable-{name}")),
-            (Self::Autotools(_), Toggle::Enable(name, Some(value))) => {
+            (Self::Autotools(_) | Self::Configure(_), Toggle::Enable(name, None)) => {
+                Some(format!("--enable-{name}"))
+            }
+            (Self::Autotools(_) | Self::Configure(_), Toggle::Enable(name, Some(value))) => {
                 Some(format!("--enable-{name}={value}"))
             }
-            (Self::Autotools(_), Toggle::Disable(name)) => Some(format!("--disable-{name}")),
+            (Self::Autotools(_) | Self::Configure(_), Toggle::Disable(name)) => {
+                Some(format!("--disable-{name}"))
+            }
             (Self::Autotools(_), Toggle::With(name, None)) => Some(format!("--with-{name}")),
             (Self::Autotools(_), Toggle::With(name, Some(value))) => {
                 Some(format!("--with-{name}={value}"))
             }
             (Self::Autotools(_), Toggle::Without(name)) => Some(format!("--without-{name}")),
-            (Self::Autotools(_), Toggle::Set(name, value)) if !feature_or_package(name) => {
+            (Self::Autotools(_) | Self::Configure(_), Toggle::Set(name, value))
+                if !feature_or_package(name) =>
+            {
                 Some(format!("--{name}={value}"))
             }
             (Self::Make(_), Toggle::Set(name, value)) => Some(format!("--{name}={value}")),
@@ -2572,6 +2873,10 @@ impl Build {
                 Self::Autotools(_) if matches!(toggle, Toggle::Set(..)) => {
                     ": configure's --enable-, --disable-, --with- and --without- options are \
                      switches of those kinds, each with its value"
+                }
+                Self::Configure(_) if matches!(toggle, Toggle::Set(..)) => {
+                    ": configure's --enable- and --disable- options are switches of those \
+                     kinds, each with its value"
                 }
                 _ if matches!(toggle, Toggle::Enable(_, Some(_))) => {
                     ": only configure enables a feature with a value"

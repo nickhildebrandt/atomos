@@ -1,0 +1,77 @@
+# dav1d 1.6.0, VideoLAN's AV1 decoder, libdav1d.so.7. Consumer: FFmpeg
+# 9.1's builds (ffmpeg, ffmpeg-pool, ffmpeg-corpus), through libavcodec's
+# `libdav1d` decoder: AV1 played in software, with dav1d's own frame
+# threads (decision 0399, point 4; roadmap M24.23); on the graphics card AV1
+# goes through FFmpeg's `av1` decoder with VA-API instead.
+#
+# The library alone is built: its command-line player and its test
+# programs are switched off (enable_tools, enable_tests); its examples and
+# documentation are off by its release's default (meson_options.txt:18-21,
+# 33-36), and its xxhash muxer, an `auto` feature of the command-line tool
+# alone (tools/meson.build:55-65), is off by the plan's auto_features. Both
+# bit depths are built, its default (meson_options.txt:3-6: every choice),
+# so that 10-bit AV1 plays. Its assembly is on, its default
+# (meson_options.txt:8-11), and is assembled by nasm 2.14 or later from the
+# build environment (meson.build:536-556; the evidence's Debian nasm
+# 2.16.03). Its release configuration under the plan's buildtype release
+# trims redundant DSP functions (trim_dsp if-release, meson.build:84-85) and
+# adds -fomit-frame-pointer and -ffast-math (meson.build:316-319).
+#
+# Unsigned, for atomos. VideoLAN signs the tarball (dav1d-1.6.0.tar.xz.asc)
+# with its Release Signing Key (2018), 65F7C6B4206BD057A7EB73787180713BE58D1ADC,
+# a DSA key, which atomos's one verifier does not check (as MPC's in gcc's
+# recipe); and the signature was made on 2026-12-26T06:36:52Z, after that
+# key had expired on 2026-08-01T20:08:16Z, so it vouched for nothing when it
+# signed and no renewed certificate exists to carry (keys.openpgp.org and
+# keyserver.ubuntu.com, 2026-12-29: gpg's EXPKEYSIG). The pin is atomos's own
+# checksum; VideoLAN's unsigned dav1d-1.6.0.tar.xz.sha256 beside it matches.
+# Its moment is the one that signature states, the only moment VideoLAN
+# gives the release, cited at the directory it is published in.
+name: dav1d
+version: 1.6.0
+tag: 1.6.0
+released: 2026-12-26T06:36:52Z
+licence:
+  expression: BSD-2-Clause
+  verified_in: ["COPYING:1-23"]
+source:
+  url: https://downloads.videolan.org/pub/videolan/dav1d/1.6.0/dav1d-1.6.0.tar.xz
+  sha256: bf6e056c1260cd0de03bacc41a49c738809750c7c3544ec2629070dc512562b7
+  size: 1063196
+  unsigned:
+    reason: "VideoLAN signs dav1d-1.6.0.tar.xz with its Release Signing Key (2018), 65F7C6B4206BD057A7EB73787180713BE58D1ADC, a DSA key, which atomos's one verifier does not check; and the signature was made 2026-12-26T06:36:52Z, after the key expired on 2026-08-01T20:08:16Z, so it vouched for nothing when it signed. The pin is atomos's own SHA-256, taken 2026-12-29; VideoLAN's unsigned dav1d-1.6.0.tar.xz.sha256 matches it."
+    announced: https://downloads.videolan.org/pub/videolan/dav1d/1.6.0/
+watch:
+  listing: https://downloads.videolan.org/pub/videolan/dav1d/
+  fixes_in: series
+build:
+  meson:
+    switches:
+      # The command-line player: FFmpeg links the library, and no image
+      # carries the tool.
+      - set: enable_tools
+        value: "false"
+        verified_in: ["meson_options.txt:13-16", "tools/meson.build:42-45,107-120"]
+        reason: {row: M24.23}
+      - set: enable_tests
+        value: "false"
+        verified_in: ["meson_options.txt:23-26", "tests/meson.build:29-32"]
+        reason: {decision: D-20261225-0414-8}
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; no measurement is named for it.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+# No suite of the release's own is run (D-20261225-0414-8): its tests are
+# not built (enable_tests, above).
+outputs:
+  runtime:
+    - file: /usr/lib/libdav1d.so.7.0.0
+      mode: "0644"
+    - link: /usr/lib/libdav1d.so.7
+      target: libdav1d.so.7.0.0
+  development:
+    - directory: /usr/include/dav1d
+    - link: /usr/lib/libdav1d.so
+      target: libdav1d.so.7
+    - file: /usr/lib/pkgconfig/dav1d.pc
+      mode: "0644"

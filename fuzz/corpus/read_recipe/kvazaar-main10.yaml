@@ -1,0 +1,120 @@
+# Kvazaar 2.3.2 at 10 bits, Tampere University's HEVC encoder as its own
+# program, kvazaar-main10: test material for the corpus alone, never on an
+# image (the coordinator's ruling of 2026-12-29 on the block ffmpegrecipe's
+# review, point 1; roadmap M24.23; decision 0399, atomos Media on FFmpeg's
+# codecs). atomos-testkit's corpus generator feeds it raw 10-bit pictures
+# from the corpus build of FFmpeg (ffmpeg-corpus) and reads its stream back
+# through that build's hevc demuxer: the corpus's Main 10 HEVC, which the
+# 8-bit library cannot write -- FFmpeg 9.1's libkvazaar encoder takes
+# yuv420p alone (libavcodec/libkvazaar.c:296-299@n9.1).
+#
+# Kvazaar's bit depth is fixed when it is compiled: KVZ_BIT_DEPTH, 8 unless
+# defined (src/kvazaar.h:90-91), and no option of its configure sets it;
+# at 8, input of a greater depth is refused (src/cfg.c:1251). So the
+# recipe gives the definition in CPPFLAGS, held to the value configure's
+# log keeps of it, which its configure.ac begins with its own
+# -DKVZ_DLL_EXPORTS (configure.ac:100, 104).
+#
+# A program of its own, linked with its library statically: a 10-bit
+# libkvazaar.so.7 would carry the 8-bit library's soname, so the two could
+# not lie in one root. Only the static archive is built (--disable-shared)
+# and the program named apart (--program-suffix=-main10), so that it never
+# takes the 8-bit program's place. A departure from the line's dynamic
+# linking for test material alone, reported with the block.
+#
+# The lab proved it (ffmpegrecipe, atomos-build20, 2026-12-29, Clang
+# 23.1.8): a lossless Main 10 stream of eight 352x288 pictures read back by
+# the corpus build to the byte, and a lossy one to every picture; and the
+# corpus's interlaced source, field-coded (--source-scan-type tff or bff),
+# read back lossless field for field, top or bottom first, where its GOP
+# has no B-frames (--gop 0, or the low-delay lp-g4d3t1). Kvazaar 2.3.2's
+# default GOP of 8 writes a field-coded stream without its parameter sets
+# and first intra picture, which no decoder opens, the 8-bit program's as
+# well: the corpus generator names a GOP for its field-coded files.
+#
+# Built with GNU Autotools, the release tarball's configure (Autoconf
+# 2.72), as the 8-bit recipe (kvazaar.yaml): its configure puts its own
+# flags before the environment's CFLAGS, and no suite of the release's own
+# is run (D-20261225-0414-8).
+#
+# Unsigned: Kvazaar publishes its release tarballs on GitHub with no
+# signature (below).
+name: kvazaar-main10
+version: 2.3.2
+tag: v2.3.2
+# Unsigned, so no signed moment: the time is the GitHub release's
+# publication (published_at).
+released: 2025-09-17T10:41:47Z
+licence:
+  # src/extras/libmd5.c, compiled into the library, is in the public
+  # domain (src/extras/libmd5.c:1-5), which no licence term names.
+  expression: BSD-3-Clause
+  verified_in: ["LICENSE:1-28", "README.md:3", "README.md:55"]
+source:
+  url: https://github.com/ultravideo/kvazaar/releases/download/v2.3.2/kvazaar-2.3.2.tar.xz
+  sha256: 35e506a6d2be9ae343f17787eb80fa214492b276e9c88b6e93749050ae380070
+  size: 708352
+  unsigned:
+    reason: "Kvazaar publishes no signature: the GitHub release v2.3.2 carries the tarballs (tar.bz2, tar.gz, tar.xz) and Windows builds, and no signature or list of checksums beside them; v2.3.2 is a lightweight tag on commit 6040962bed5cc68c5ad01234c38c08b8b2822068 (git ls-remote, 2026-12-29: no tag object). The source is the release's own tarball."
+    announced: https://github.com/ultravideo/kvazaar/releases/tag/v2.3.2
+watch:
+  github: ultravideo/kvazaar
+  # Fixes arrive in the next release of the one series (2.2, 2.3, 2.3.1,
+  # 2.3.2).
+  fixes_in: series
+build:
+  autotools:
+    definitions:
+      definitions: [-DKVZ_BIT_DEPTH=10]
+      records: "-DKVZ_DLL_EXPORTS -DKVZ_BIT_DEPTH=10 "
+      verified_in: ["src/kvazaar.h:90-91", "src/cfg.c:1251", "configure.ac:100", "configure.ac:104"]
+    switches:
+      # libtool keeps whether it builds a shared library in its own script
+      # and in the result configure logs for its check, which the switch is
+      # held to: the archive alone is built, the program linked with it.
+      - disable: shared
+        verified_in: ["configure.ac:46", "m4/ltoptions.m4:161-192"]
+        reason: {row: M24.23}
+        checked: whether to build shared libraries
+        records: "no"
+      # Autoconf's own option, kept by configure as the sed expression that
+      # renames each program it installs, and its manual page with it.
+      - set: program-suffix
+        value: -main10
+        output: program_transform_name
+        records: "s&$$&-main10&"
+        verified_in: ["configure:871", "configure:1106-1111", "configure:3350-3355"]
+        reason: {row: M24.23}
+profile:
+  # Tuning row (M24.55): its project's release, Autoconf's -O2; no
+  # measurement has been made for this recipe.
+  kept: "its project's release: Autoconf's -O2; no measurement has been made for this recipe"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4771-4784"]
+outputs:
+  runtime:
+    # The corpus generator's encoder, on the build VMs alone.
+    - file: /usr/bin/kvazaar-main10
+      mode: "0755"
+  development:
+    # The archive the program is linked with, its header, libtool's archive
+    # and pkg-config file, installed unconditionally: no switch leaves
+    # them out.
+    - file: /usr/include/kvazaar.h
+      mode: "0644"
+    - file: /usr/lib/libkvazaar.a
+      mode: "0644"
+    - file: /usr/lib/libkvazaar.la
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/kvazaar.pc
+      mode: "0644"
+    # The licences, credits and README and the program's manual page,
+    # installed unconditionally (Makefile.am:5, 7): no switch leaves them
+    # out; never shipped, documentation being on the web only
+    # (D-20261223-0309).
+    - directory: /usr/share/doc/kvazaar
+    - file: /usr/share/man/man1/kvazaar-main10.1
+      mode: "0644"
