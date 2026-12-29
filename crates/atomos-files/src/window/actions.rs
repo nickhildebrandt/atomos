@@ -83,7 +83,7 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         },
     );
     class.install_action("win.context-menu", None, |window, _, _| {
-        window.in_slot(|slot| window.context_menu(slot, &slot.view_widget(), None));
+        window.in_slot(|slot| window.context_menu(slot, &slot.menu_owner(), None));
     });
     class.install_action("win.toggle-view", None, |window, _, _| {
         let next = match View::of(&window.settings()) {
