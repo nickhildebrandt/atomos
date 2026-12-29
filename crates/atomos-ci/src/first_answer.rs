@@ -730,12 +730,26 @@ fn own_program() -> Result<PathBuf, Error> {
     std::env::current_exe().map_err(file(Path::new("/proc/self/exe"), "read"))
 }
 
+/// A word `cargo xtask first-answer` was given: it takes none.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{TASK} takes no {0}: its base is ATOMOS_AFFECTED_BASE, or the driver's own")]
+pub struct Misused(pub String);
+
+/// `first-answer`'s command line read: it takes no word.
+///
+/// # Errors
+///
+/// The first word it was given.
+pub fn read_command(arguments: &[String]) -> Result<(), Misused> {
+    arguments
+        .first()
+        .map_or(Ok(()), |word| Err(Misused(word.clone())))
+}
+
 /// `cargo xtask first-answer`.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    if let Some(word) = arguments.first() {
-        output.error(&format!(
-            "{TASK} takes no {word}: its base is ATOMOS_AFFECTED_BASE, or the driver's own"
-        ));
+    if let Err(misused) = read_command(arguments) {
+        output.error(&misused.to_string());
         return ExitCode::from(crate::task::USAGE);
     }
     // Noted, so that a signal ends cargo, the helper, the programs or a
@@ -1114,7 +1128,7 @@ mod tests {
 
     use super::{
         Answer, Class, Error, Judged, Member, Ran, Tally, distances, file, hosted, jobs, owner,
-        rings, runner, sections, words,
+        read_command, rings, runner, sections, words,
     };
 
     /// A crate `name` in `crates/<name>`, using `uses`.
@@ -1765,5 +1779,23 @@ mod tests {
         assert_eq!(hosted("rustc 1.101.0\n"), None);
         let error = file(Path::new("/r/x"), "read")(std::io::Error::other("gone"));
         assert_eq!(atomos_error::said(&error), "/r/x could not be read: gone");
+    }
+
+    /// Verifies: REQ-CI-6129. Technique: partition -- no word, a word.
+    /// Oracle: specification -- a word is a usage error, said before
+    /// anything runs.
+    #[test]
+    fn the_command_line_takes_no_word() {
+        assert_eq!(read_command(&[]), Ok(()));
+        let (output, kept) = atomos_output::Output::kept(false);
+        assert_eq!(
+            super::main(&["now".to_owned()], &output),
+            std::process::ExitCode::from(crate::task::USAGE)
+        );
+        assert_eq!(
+            kept.status(),
+            "error: first-answer takes no now: its base is ATOMOS_AFFECTED_BASE, or the \
+             driver's own\n"
+        );
     }
 }

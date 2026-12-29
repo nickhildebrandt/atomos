@@ -240,6 +240,11 @@ file and line of the function that panicked.
 
 ### The build machine
 
+A contributor's first day on one such machine -- what it needs, the one
+setup, a change's workflow from an edit to stage 2, and how long each step
+takes there, its figures generated from their measurement -- is [the
+development machine](docs/development-machine.md).
+
 A Debian 13 machine, with what `cargo xtask setup` installs on top of it,
 from the one list `ci/tools.tsv` (decision 0200): the `-dev` packages §3
 links against, the programs the oracles, the checks and the measurements
@@ -8640,7 +8645,9 @@ and never edited by hand:
   every row of the tree names, and `cargo xtask generate <name>...` the
   generators named alone: the driver writes the page of the host's tools itself
   (`host-tools`, from `ci/tools.tsv`, without the product it may not link,
-  §5); `atomos-manual-build`, which links the product, writes what its
+  §5), the dependency tables (`dependencies`) and the figures of the
+  development machine's page (`development-machine`, from the measurement
+  it cites); `atomos-manual-build`, which links the product, writes what its
   generators make from the tree (`requirements`, `vocabulary`, `wayland`,
   `every-construct`), each exactly the files its rows name; and each test
   that writes its files is run by `cargo xtask bless`, the command its rows

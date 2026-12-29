@@ -10,6 +10,10 @@ product (CONTRIBUTING.md §8).
   principles, the target system, and the decision register.
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — the binding contract, and the check
   behind each paragraph.
+- [The development machine](development-machine.md) — a contributor's first
+  day on one computer: what it needs, the setup, a change's
+  workflow from an edit to stage 2, and how long each step takes, as
+  measured.
 - [Open questions](QUESTIONS.md) — what is unresolved right now, each with the
   context needed to pick it up, and a note on why it was left rather than
   guessed at.

@@ -247,13 +247,18 @@ The pages are written to `target/manual/html`; open `index.html` there.
 
 ## Development
 
-[CONTRIBUTING.md](CONTRIBUTING.md) is the binding contract for every change:
-the code rules, the tests every change brings, the commit format and the
-three stages of the pipeline. Each of its rules names the check that
-enforces it.
+A first day takes one computer: [the development
+machine](docs/development-machine.md) says what it needs -- the memory a
+first answer takes, and the disk, included --, the setup, a change's
+workflow from an edit to stage 2, and how long each step takes there, as
+measured. [CONTRIBUTING.md](CONTRIBUTING.md) is the binding contract for
+every change: the code rules, the tests every change brings, the commit
+format and the three stages of the pipeline. Each of its rules names the
+check that enforces it.
 
 | Document | Contents |
 | --- | --- |
+| [The development machine](docs/development-machine.md) | A first day on one computer: the setup, a change's workflow and each step's time |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | The rules, their checks and the stages |
 | [Decisions](docs/decisions/README.md) | One record per decision: what was chosen, why, and the alternatives |
 | [Open questions](docs/QUESTIONS.md) | What is unresolved, and the index of every settled question |
