@@ -192,9 +192,11 @@ fn manifest(journal: &str) -> ProgramManifest {
 /// the power supplies, which the baseline lets every unit read. Never after
 /// the network, as the journal's shipper ([`unit`]): the readings the
 /// receiver has not taken wait in its state directory until a way out is
-/// there.
+/// there. In the agent's layer beside the journal's shipper (decision
+/// 0152): the machine's readings are to go out while the workload is
+/// flooded, not die with it.
 fn metrics_unit() -> Service {
-    let mut service = Service::declared(metrics_manifest());
+    let mut service = Service::declared(metrics_manifest()).in_layer(Layer::Agent);
     service.after = vec!["nss-lookup.target".to_owned()];
     service.at_boot(
         Stage::MultiUser,
@@ -231,7 +233,8 @@ fn metrics_manifest() -> ProgramManifest {
 /// to connect to; the service its declared account's, no network of its
 /// own -- the connection is handed in --, of `/run` what it reads alone,
 /// read-only, and a minute at the most, as every unit of atomos's is under
-/// the baseline.
+/// the baseline. In the agent's layer, as the shipper that asks it is: a
+/// reading is to be answered while the workload is flooded.
 fn provided(provider: &Provider) -> Service {
     let mut program =
         ProgramManifest::new(provider.unit, provider.description).running(provider.command);
@@ -250,7 +253,7 @@ fn provided(provider: &Provider) -> Service {
             .collect(),
     );
     program.limits.time = Some("1min".to_owned());
-    let mut service = Service::declared(program);
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {
         at: Address::Path {
             path: atomos_metrics::socket(provider.interface)
