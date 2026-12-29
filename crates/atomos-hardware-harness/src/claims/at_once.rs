@@ -261,25 +261,20 @@ pub struct Reading {
 
 impl Reading {
     /// The reading of a session whose environment is `environment`, its
-    /// entries `NAME=value` apart by NUL: the locale of `LC_ALL`, else of
-    /// `LC_MESSAGES`, else of `LANG`, as gettext takes the messages'.
+    /// entries `NAME=value` apart by NUL: its language as the harness's one
+    /// reader of it says ([`crate::launcher::locale`]), and its desktops.
     #[must_use]
     pub fn of(environment: &[u8]) -> Self {
-        let value = |name: &str| {
-            environment
-                .split(|byte| *byte == 0)
-                .find_map(|entry| entry.strip_prefix(format!("{name}=").as_bytes()))
-                .and_then(|value| std::str::from_utf8(value).ok())
-                .filter(|value| !value.is_empty())
-        };
-        let locale = value("LC_ALL")
-            .or_else(|| value("LC_MESSAGES"))
-            .or_else(|| value("LANG"))
-            .filter(|locale| {
-                !["C", "POSIX"].contains(&locale.split(['.', '@']).next().unwrap_or(locale))
-            })
-            .and_then(|locale| locale.parse().ok());
-        let desktops = value("XDG_CURRENT_DESKTOP")
+        let entries: Vec<String> = environment
+            .split(|byte| *byte == 0)
+            .filter_map(|entry| std::str::from_utf8(entry).ok())
+            .map(str::to_owned)
+            .collect();
+        let locale = crate::launcher::locale(&entries);
+        let desktops = entries
+            .iter()
+            .find_map(|entry| entry.strip_prefix("XDG_CURRENT_DESKTOP="))
+            .filter(|desktops| !desktops.is_empty())
             .map_or_default(|desktops| desktops.split(':').map(str::to_owned).collect());
         Self { locale, desktops }
     }
