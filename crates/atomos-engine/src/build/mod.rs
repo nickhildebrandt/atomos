@@ -18,6 +18,7 @@
 
 pub mod accounts;
 pub mod consent;
+mod init;
 pub(crate) mod laid;
 pub mod udisks;
 
@@ -369,6 +370,11 @@ pub enum Error {
     /// The atomos Desktop could not be laid into the image (M12.1).
     #[error("laying the atomos Desktop into the image: {0}")]
     DesktopLaid(Box<rootfs::Error>),
+
+    /// `atomos-init` could not be laid into the system's root, where a unit
+    /// of the started system runs it.
+    #[error("laying atomos-init into the system's root")]
+    InitLaid(#[source] Box<rootfs::Error>),
 
     /// The index of the apps' types cannot be written: an entry's desktop
     /// file ID holds a character no key file writes (decision 0342).
@@ -1389,7 +1395,7 @@ fn fit_out(
     }
     crate::manual::written(config, rootfs, delivery.manual)?;
     crate::desktop::written(config, rootfs, delivery.desktop)?;
-    crate::desktop::consoles_written(config, rootfs, delivery.init)?;
+    init::written(config, rootfs, delivery.init)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)

@@ -408,16 +408,11 @@ pub enum Error {
 pub fn hand(esp: &Path, root: &Path, kept: &Kept) -> Result<Handed, Error> {
     let verdict = match read(&esp.join(kept.sealed)) {
         Ok(None) => Ok(None),
-        Ok(Some(file)) => {
-            let path = root.join(crate::policy::TO).join(crate::policy::FILES[1]);
-            match std::fs::read(&path) {
-                Ok(key) => check(&file, &key).map(|()| Some(file)),
-                Err(why) if why.kind() == std::io::ErrorKind::NotFound => Err(Refusal::NoPolicy),
-                Err(why) => Err(Refusal::PolicyUnread {
-                    why: atomos_error::said(&why),
-                }),
-            }
-        }
+        Ok(Some(file)) => held_to_the_policy(
+            &file,
+            &root.join(crate::policy::TO).join(crate::policy::FILES[1]),
+        )
+        .map(|()| Some(file)),
         Err(refusal) => Err(refusal),
     };
     match verdict {
@@ -435,6 +430,28 @@ pub fn hand(esp: &Path, root: &Path, kept: &Kept) -> Result<Handed, Error> {
             left(&root.join(kept.refused), said.as_bytes(), 0o444)?;
             Ok(Handed::Refused(refusal))
         }
+    }
+}
+
+/// Whether `file`, a credential as `systemd-creds` writes it, is sealed as
+/// atomos seals it ([`check`]) to the image's PCR public key at
+/// `policy_key`, as `atomos-init` hands that on: what PID 1 holds a key on
+/// the ESP to before it hands it on, and what the sealing holds a key it
+/// sealed to before it puts it on the ESP ([`crate::sealing`]) -- so that
+/// no key is kept there that a later start would refuse.
+///
+/// # Errors
+///
+/// [`Refusal::NoPolicy`] where no key is at `policy_key`,
+/// [`Refusal::PolicyUnread`] where it cannot be read, and those of
+/// [`check`].
+pub fn held_to_the_policy(file: &[u8], policy_key: &Path) -> Result<(), Refusal> {
+    match std::fs::read(policy_key) {
+        Ok(key) => check(file, &key),
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => Err(Refusal::NoPolicy),
+        Err(why) => Err(Refusal::PolicyUnread {
+            why: atomos_error::said(&why),
+        }),
     }
 }
 
@@ -457,7 +474,12 @@ fn left(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
 }
 
 /// The file at `path`, [`LARGEST`] at most: nothing where there is none.
-fn read(path: &Path) -> Result<Option<Vec<u8>>, Refusal> {
+///
+/// # Errors
+///
+/// [`Refusal::Unread`] where it cannot be read, [`Refusal::Large`] where
+/// it is larger than any credential atomos seals.
+pub fn read(path: &Path) -> Result<Option<Vec<u8>>, Refusal> {
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(None),
