@@ -1038,13 +1038,13 @@ fn the_realisers_say_before_realising_what_they_do_not_make() {
     let built = Realisers::built();
     let lines = file("/etc/a", Content::Lines(Vec::new()), ("root", "root"));
     let (directory, _) = owned("root", "root");
-    let (account, ..) = example(ResourceKind::Account);
+    let (link, ..) = example(ResourceKind::Link);
     let (sysctl, ..) = example(ResourceKind::Sysctl);
     assert_eq!(built.unmade(&lines), None);
     assert_eq!(built.unmade(&directory), None);
     assert_eq!(
-        built.unmade(&account),
-        Some(Refusal::Unrealised(ResourceKind::Account))
+        built.unmade(&link),
+        Some(Refusal::Unrealised(ResourceKind::Link))
     );
     assert_eq!(
         built.unmade(&sysctl),

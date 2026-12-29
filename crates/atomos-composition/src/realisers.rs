@@ -226,6 +226,12 @@ enum Of<'a> {
     DropIn(&'a crate::resource::DropIn),
     /// An enablement.
     Enablement(&'a crate::resource::Enablement),
+    /// An account.
+    Account(&'a crate::resource::Account),
+    /// A group.
+    Group(&'a crate::resource::Group),
+    /// An aggregate's owner.
+    Owns(&'a crate::resource::Owns),
 }
 
 impl Built {
@@ -250,6 +256,11 @@ impl Built {
             Resource::Enablement(enablement) if self.0 == ResourceKind::Enablement => {
                 Ok(Of::Enablement(enablement))
             }
+            Resource::Account(account) if self.0 == ResourceKind::Account => {
+                Ok(Of::Account(account))
+            }
+            Resource::Group(group) if self.0 == ResourceKind::Group => Ok(Of::Group(group)),
+            Resource::Owns(owns) if self.0 == ResourceKind::Owns => Ok(Of::Owns(owns)),
             other => Err(Refusal::Unrealised(other.kind())),
         }
     }
@@ -267,7 +278,10 @@ impl Realiser for Built {
             | Of::Download(_)
             | Of::Unit(_)
             | Of::DropIn(_)
-            | Of::Enablement(_) => Ok(()),
+            | Of::Enablement(_)
+            | Of::Account(_)
+            | Of::Group(_)
+            | Of::Owns(_) => Ok(()),
         }
     }
 
@@ -279,6 +293,9 @@ impl Realiser for Built {
             Of::Unit(unit) => crate::realiser_unit::realise(unit, view),
             Of::DropIn(drop_in) => crate::realiser_drop_in::realise(drop_in, view),
             Of::Enablement(enablement) => crate::realiser_enablement::realise(enablement, view),
+            Of::Account(account) => crate::realiser_account::realise(account, view),
+            Of::Group(group) => Ok(crate::realiser_group::realise(group)),
+            Of::Owns(owns) => crate::realiser_owns::realise(owns, view),
         }
     }
 }
@@ -303,9 +320,10 @@ impl Realisers {
     /// The realisers this crate holds, one a kind: the file (lines and a
     /// download's bytes), the directory and the download (roadmap M3.139
     /// and M3.144, their first parts), the unit, the drop-in and the
-    /// enablement (roadmap M3.142), each a resource at a time, and the
-    /// kernel's parameters' and modules', each a set at a time (roadmap
-    /// M3.138) -- each the kind of a module `realiser_<kind>` whose epoch
+    /// enablement (roadmap M3.142), the account, the group and an
+    /// aggregate's owner -- the accounts' composer (roadmap M3.140) --,
+    /// each a resource at a time, and the kernel's parameters' and
+    /// modules', each a set at a time (roadmap M3.138) -- each the kind of a module `realiser_<kind>` whose epoch
     /// the build script worked out ([`realised`]; a test holds the two
     /// lists to each other). The engine's executor realises through these
     /// a resource at a time (roadmap M15.79); a module's step realises the
@@ -319,6 +337,9 @@ impl Realisers {
             ResourceKind::Unit,
             ResourceKind::DropIn,
             ResourceKind::Enablement,
+            ResourceKind::Account,
+            ResourceKind::Group,
+            ResourceKind::Owns,
         ]
         .into_iter()
         .map(|kind| Registered::One(Box::new(Built(kind))));
@@ -448,13 +469,13 @@ impl Realisers {
 
 #[cfg(test)]
 mod tests {
-    use atomos_objects::{Line, Name, NormalPath, SysctlKey};
+    use atomos_objects::{Line, Name, NormalPath, SysctlKey, UnitName};
 
     use super::{Built, BuiltSet, Realiser, Realisers, Registered, epoch_in, realised};
     use crate::declaration::Resource;
     use crate::node::ResourceKind;
     use crate::realise::{Nothing, Refusal};
-    use crate::resource::{Directory, Group, Identifier, Mode, Owner, Sysctl};
+    use crate::resource::{BootCritical, Directory, Group, Identifier, Mode, Owner, Sysctl};
 
     /// A directory, root's.
     fn directory() -> Resource {
@@ -531,12 +552,15 @@ mod tests {
         assert_eq!(
             found,
             [
+                "account",
                 "directory",
                 "download",
                 "drop-in",
                 "enablement",
                 "file",
+                "group",
                 "kmod",
+                "owns",
                 "sysctl",
                 "unit"
             ]
@@ -557,13 +581,16 @@ mod tests {
             name: Name::read("staff")?,
             gid: Identifier::Fixed(50),
         });
+        let critical = Resource::BootCritical(BootCritical {
+            unit: UnitName::read("sshd.service")?,
+        });
         assert_eq!(
             Built(ResourceKind::Unit).realise(&group, &mut Nothing),
             Err(Refusal::Unrealised(ResourceKind::Group))
         );
         assert_eq!(
-            Built(ResourceKind::Group).realise(&group, &mut Nothing),
-            Err(Refusal::Unrealised(ResourceKind::Group))
+            Built(ResourceKind::BootCritical).realise(&critical, &mut Nothing),
+            Err(Refusal::Unrealised(ResourceKind::BootCritical))
         );
         assert_eq!(
             Built(ResourceKind::Enablement).kind(),
