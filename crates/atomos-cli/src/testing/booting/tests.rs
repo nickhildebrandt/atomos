@@ -39,7 +39,7 @@ fn after_the_round_the_floods_and_the_reload_are_steps_of_their_own_each_failure
     // Technique: state transition over a scripted machine and prober,
     // each step failing its claim. Oracle: docs/cli.md, a test's route
     // and its timeline; docs/boot/testd.md, `tracked` and `reloaded`.
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     let route = output.route("Test gw");
     let after = AfterTheRound::planned(&route, AFTER, true).expect("planned");
     assert_eq!((after.flooding, after.reloading), (Some(0), Some(1)));
@@ -121,7 +121,7 @@ fn no_step_comes_after_the_round_where_no_prober_asks_or_nothing_is_claimed_of_i
     // run without a prober asks nothing. Technique: partition -- no
     // prober, no such claim, a claim short of a field. Oracle:
     // docs/cli.md, a test's route.
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     let route = output.route("Test gw");
     for (claims, probed) in [(AFTER, false), ("", true)] {
         let after = AfterTheRound::planned(&route, claims, probed).expect("planned");
@@ -833,7 +833,7 @@ fn a_boot_is_held_to_the_main_world_s_record_only_where_its_machines_are_the_mai
     assert_eq!(super::super::steps::Boots::claims(&boot), CLAIMED);
     assert_eq!(super::super::steps::Boots::display(&boot), "gw.efi");
     assert!(super::super::steps::Boots::unbroken(&boot).is_empty());
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     let route = output.route("Take tests:t in a world of its own");
     let again = super::super::steps::Boots::planned(&boot, &route);
     assert!(again.standing.is_some() && again.probing.is_some());
@@ -1576,7 +1576,7 @@ impl super::Starts for Saying {
 /// (docs/boot/testd.md).
 #[test]
 fn a_boot_after_the_first_starts_the_prober_then_the_image_and_waits_for_each_summary() {
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     let run = Path::new("/run/steps/t");
     let image = Saying::new("TESTD ok a:one [a:1]\nTESTD summary 1 answered, 0 failed\n");
     let prober = Saying::new(

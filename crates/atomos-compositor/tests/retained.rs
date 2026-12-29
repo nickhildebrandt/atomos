@@ -450,7 +450,8 @@ fn life_of_a_child(tidy: bool) -> bool {
 /// lives of one process, one after another under memcheck, would share
 /// it. [`Ended`] with what the child said where its life ended first.
 fn life(socket: &Path, test: &str) -> Result<(), Ended> {
-    let output = run::test_output(test, LIFE, socket, WITHIN).expect("the life's process ran");
+    let output = atomos_testkit::child_output::test_output(test, LIFE, socket, WITHIN)
+        .expect("the life's process ran");
     if output.status.success() {
         Ok(())
     } else {
