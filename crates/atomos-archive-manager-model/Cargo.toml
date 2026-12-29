@@ -36,6 +36,9 @@ atomos-archive-encoder = { features = ["bzip2", "deflate", "xz", "zstd"], worksp
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The launcher the archive reader is started by, a helper confined before
 # it reads a byte (decision 0139).
 atomos-confinement = { workspace = true }

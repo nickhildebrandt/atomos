@@ -323,12 +323,26 @@ is open, no key keeping them (the coordinator on archreview-r31,
 
 ## 6. Command line
 
-`--version` (`-v`) prints the version and ends. The application is unique,
-and a second start presents the first window. GStreamer is started first
-in `main`, before the application (R12.4 as amended 2026-12-25, decision
-0111's amendment, measurement 0347); the portal is asked after the
-window's first frame, and the cameras' device provider started then on a
-worker thread (R12.4).
+`--version` (`-v`) prints the version and ends.
+
+The tree is declared in the model, `atomos-camera-model`'s `command_line`
+(`COMMAND_LINE`, D-20261223-0659-4), and is what the program will read its
+words by, as GNU's `getopt_long` reads them and before the toolkit sees
+any, once the own application library takes the hand-over to the first
+instance (uiapplication1); until then GLib reads the command line as
+above. The tree says `atomos-camera [OPTION]...`: no option of the
+Camera's own and no operand, so that every launch it takes is an
+activation; `--help` is written from the tree, in English as every atomos
+command line's help (CLI-074), and a word the tree does not take is
+refused in GNU's words with status 2. What the tree changes, and why: the
+version is GNU's `--version` alone, as in every program of atomos, and the
+app's `-v` is refused; none of GApplication's own options is taken.
+
+The application is unique, and a second start presents the first window.
+GStreamer is started first in `main`, before the application (R12.4 as
+amended 2026-12-25, decision 0111's amendment, measurement 0347); the
+portal is asked after the window's first frame, and the cameras' device
+provider started then on a worker thread (R12.4).
 
 ## 7. Tests, and what was measured
 

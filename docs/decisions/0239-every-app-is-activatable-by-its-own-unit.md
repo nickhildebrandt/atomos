@@ -151,7 +151,16 @@ GIO finds by its ID, is this lane's own.
   -- one window, as upstream's service shows. The Archive Manager and
   the Console show their first window beside the one asked: an empty
   Archive Manager, a Console in the unit's working directory. When the dock lands and the session no
-  longer starts every app, the unit gains `--gapplication-service`.
+  longer starts every app, the unit gains a switch that asks for the
+  service with no window -- one each app's command-line tree declares
+  (`atomos-arguments`, D-20261223-0659-4), not GLib's own
+  `--gapplication-service`, which no tree but the Weather's takes; its
+  name is the own application library's to give (05-uiapplication1).
+  (*Amended 2026-12-27*, block desktopgrammar, the coordinator's ruling
+  on its review, roadmap M3.223.) The Weather's tree keeps
+  `--gapplication-service` for now because the session bus starts the
+  Weather by that word today: its own D-Bus service file,
+  `de.ts13.atomos.Weather.service`, for the shell's search and date menu.
 - Until the compositor speaks `xdg-activation-v1` (M22.5) the token a
   launcher hands reaches GTK and goes no further.
 - Files, the Console, the Camera and the System Monitor are in `APPS`
@@ -200,9 +209,11 @@ GIO finds by its ID, is this lane's own.
 
 ## Alternatives
 
-- **`--gapplication-service` in the unit now.** The apps would start with
+- **The service switch in the unit now.** The apps would start with
   no window, so the session's stand-in for the dock would show nothing;
-  it is the unit's line once the dock exists.
+  it is the unit's line once the dock exists -- a switch each app's tree
+  declares, not GLib's `--gapplication-service` (*Amended 2026-12-27*,
+  see Consequences).
 - **A template unit per app with an instance per launch.** D-Bus
   activation starts a named unit, and a `GApplication` is one instance;
   a template would be a second name for the same thing.
