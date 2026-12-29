@@ -74,6 +74,10 @@ atomos-bus-policy = { workspace = true }
 # module): a leaf, which the CI's driver reads it from too, since the driver
 # may not link the harness (§5d rule 3).
 atomos-cargo = { workspace = true }
+# The catalogue's entries a test hears the build side say, which it asks
+# by the message, never by its prose (decision 0256 §2, amended
+# 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The workspace's one FNV-1a, a test's directory named by it (roadmap
 # M0.296): a leaf.
 atomos-checksum = { workspace = true }

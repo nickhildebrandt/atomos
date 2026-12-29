@@ -6,15 +6,16 @@
 //! manager keeps for it, a run that broke or left what it wrote, and a
 //! caller it refused.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The service could not start, or ended otherwise than asked.
-    OPERATIONS_ENDED = Message {
-        id: 0x03dc_40ee_91e5_40d4_b8a3_1f21_d912_6b5b,
-        name: "operations-ended",
-        subject: "The person's operations service could not serve",
+    OPERATIONS_ENDED = {
+        id: "operations-ended",
+        message_id: 0x03dc_40ee_91e5_40d4_b8a3_1f21_d912_6b5b,
+        kind: Operational,
+        category: Reliability,
+        title: "The person's operations service could not serve",
         explanation: "The service that runs every app's long work of the \
                       person's -- a copy, a move, an extraction -- ended \
                       otherwise than its stop asked, or did not start: it \
@@ -31,10 +32,12 @@ messages! {
     };
 
     /// The service was asked to stop, and stops every run in order.
-    OPERATIONS_STOPPING = Message {
-        id: 0x345f_fd30_3286_483d_8c49_6c0f_cd8e_44de,
-        name: "operations-stopping",
-        subject: "The operations service stops, as it was asked",
+    OPERATIONS_STOPPING = {
+        id: "operations-stopping",
+        message_id: 0x345f_fd30_3286_483d_8c49_6c0f_cd8e_44de,
+        kind: Information,
+        category: Build,
+        title: "The operations service stops, as it was asked",
         explanation: "The service was sent the signal the entry names -- \
                       systemd's stop, at the end of the session -- and \
                       stops every run in order: each is recorded \
@@ -45,10 +48,12 @@ messages! {
     };
 
     /// The service stopped in order.
-    OPERATIONS_STOPPED = Message {
-        id: 0x9c85_67fd_147f_4aa2_bb8f_e2aa_fa8f_d182,
-        name: "operations-stopped",
-        subject: "The operations service stopped in order",
+    OPERATIONS_STOPPED = {
+        id: "operations-stopped",
+        message_id: 0x9c85_67fd_147f_4aa2_bb8f_e2aa_fa8f_d182,
+        kind: Information,
+        category: Build,
+        title: "The operations service stopped in order",
         explanation: "Every run stopped and recorded where it was; the \
                       service ended as the signal the entry names asked.",
         remedy: "Nothing.",
@@ -57,10 +62,12 @@ messages! {
 
     /// A piece of work found at the start, and what the service does with
     /// it.
-    OPERATIONS_WORK_FOUND = Message {
-        id: 0x25f0_2d21_ede7_4fd2_95e4_afd4_be8e_198c,
-        name: "operations-work-found",
-        subject: "The operations service found a piece of work at its start",
+    OPERATIONS_WORK_FOUND = {
+        id: "operations-work-found",
+        message_id: 0x25f0_2d21_ede7_4fd2_95e4_afd4_be8e_198c,
+        kind: Information,
+        category: Build,
+        title: "The operations service found a piece of work at its start",
         explanation: "A journal of a piece of work was left by the \
                       service's last run, by its crash or by the machine's \
                       restart. The entry names the work and what follows: \
@@ -73,10 +80,12 @@ messages! {
 
     /// A journal of the service's could not be read, cut back or removed,
     /// or records no work.
-    OPERATIONS_JOURNAL_FAULT = Message {
-        id: 0x7b7b_fc50_bfc5_4105_baa5_630e_e5be_52a0,
-        name: "operations-journal-fault",
-        subject: "A journal of the operations service could not be kept",
+    OPERATIONS_JOURNAL_FAULT = {
+        id: "operations-journal-fault",
+        message_id: 0x7b7b_fc50_bfc5_4105_baa5_630e_e5be_52a0,
+        kind: Operational,
+        category: Reliability,
+        title: "A journal of the operations service could not be kept",
         explanation: "The service keeps each piece of work's journal in \
                       the person's state directory. The entry names the \
                       journal and what failed: its folder or the journal \
@@ -92,10 +101,12 @@ messages! {
 
     /// The service manager did not keep, or did not let go, a work's
     /// folders.
-    OPERATIONS_FOLDERS_UNKEPT = Message {
-        id: 0xdc14_5ae6_4714_44f7_85d3_8d13_da8d_c142,
-        name: "operations-folders-unkept",
-        subject: "The service manager did not keep a work's folders",
+    OPERATIONS_FOLDERS_UNKEPT = {
+        id: "operations-folders-unkept",
+        message_id: 0xdc14_5ae6_4714_44f7_85d3_8d13_da8d_c142,
+        kind: Operational,
+        category: Reliability,
+        title: "The service manager did not keep a work's folders",
         explanation: "The service hands the folders a piece of work was \
                       given to the service manager's store, so that after \
                       its own crash it has them again; the store refused \
@@ -112,10 +123,12 @@ messages! {
     /// A caller was refused: another user's process, an app the service
     /// does not serve, or one placed where no app or program of the
     /// person's runs.
-    OPERATIONS_CALLER_REFUSED = Message {
-        id: 0x13a1_2e8a_7d1c_4443_9368_e6e0_5352_e97f,
-        name: "operations-caller-refused",
-        subject: "The operations service refused a caller",
+    OPERATIONS_CALLER_REFUSED = {
+        id: "operations-caller-refused",
+        message_id: 0x13a1_2e8a_7d1c_4443_9368_e6e0_5352_e97f,
+        kind: Operational,
+        category: Security,
+        title: "The operations service refused a caller",
         explanation: "The service serves the person's own programs -- \
                       those of a login's session and the shells a \
                       terminal starts -- and the apps whose program needs \
@@ -131,10 +144,12 @@ messages! {
     };
 
     /// A run of a piece of work broke, or left what it wrote.
-    OPERATIONS_RUN_BROKEN = Message {
-        id: 0x4625_1a20_6a53_4e54_9a47_d1a1_7aed_b11a,
-        name: "operations-run-broken",
-        subject: "A run of the operations service broke",
+    OPERATIONS_RUN_BROKEN = {
+        id: "operations-run-broken",
+        message_id: 0x4625_1a20_6a53_4e54_9a47_d1a1_7aed_b11a,
+        kind: Operational,
+        category: Reliability,
+        title: "A run of the operations service broke",
         explanation: "The helper a piece of work ran in ended before it \
                       told its end, what it wrote could not be removed, or \
                       its end could not be recorded in its journal. The \

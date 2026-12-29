@@ -7,15 +7,16 @@
 //! microphones it shares with the Camera say [`super::microphones`]'s, and
 //! GStreamer's one start [`super::gstreamer`]'s.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A recording failed, or one that was kept could not be read.
-    SOUND_RECORDER_RECORDING_FAILED = Message {
-        id: 0xdec9_87c8_c8d9_45f1_8f02_40bb_6799_3e7b,
-        name: "sound-recorder-recording-failed",
-        subject: "A recording failed",
+    SOUND_RECORDER_RECORDING_FAILED = {
+        id: "sound-recorder-recording-failed",
+        message_id: 0xdec9_87c8_c8d9_45f1_8f02_40bb_6799_3e7b,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording failed",
         explanation: "A recording could not be made, or ended in a failure: \
                       its file could not be made in the recordings' folder, a \
                       plugin of GStreamer was missing, the microphone or the \
@@ -31,10 +32,12 @@ messages! {
 
     /// A recording's stream did not end within its bound once it was
     /// stopped.
-    SOUND_RECORDER_STREAM_NOT_ENDED = Message {
-        id: 0xf38b_38c4_f144_4b78_9ba0_6bec_5cef_83a8,
-        name: "sound-recorder-stream-not-ended",
-        subject: "A recording's stream did not end in time",
+    SOUND_RECORDER_STREAM_NOT_ENDED = {
+        id: "sound-recorder-stream-not-ended",
+        message_id: 0xf38b_38c4_f144_4b78_9ba0_6bec_5cef_83a8,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording's stream did not end in time",
         explanation: "A recording that is stopped ends its stream, so that \
                       the encoder writes what it holds and the file its end. \
                       The stream did not end within five seconds, and the \
@@ -48,10 +51,12 @@ messages! {
     };
 
     /// GStreamer warned while a recording ran; the recording goes on.
-    SOUND_RECORDER_RECORDING_WARNED = Message {
-        id: 0x655a_e983_6e30_4bbd_9c4f_ab14_e4c7_57c3,
-        name: "sound-recorder-recording-warned",
-        subject: "GStreamer warned while a recording ran",
+    SOUND_RECORDER_RECORDING_WARNED = {
+        id: "sound-recorder-recording-warned",
+        message_id: 0x655a_e983_6e30_4bbd_9c4f_ab14_e4c7_57c3,
+        kind: Operational,
+        category: Reliability,
+        title: "GStreamer warned while a recording ran",
         explanation: "An element of the recording's pipeline -- the \
                       microphone's source, the encoder, the file's writer -- \
                       posted a warning, which the entry says whole. The \
@@ -64,10 +69,12 @@ messages! {
     };
 
     /// A recording could not be played.
-    SOUND_RECORDER_PLAYBACK_FAILED = Message {
-        id: 0x04fc_3e0f_9699_4c3b_bc7e_2782_62d8_f291,
-        name: "sound-recorder-playback-failed",
-        subject: "A recording could not be played",
+    SOUND_RECORDER_PLAYBACK_FAILED = {
+        id: "sound-recorder-playback-failed",
+        message_id: 0x04fc_3e0f_9699_4c3b_bc7e_2782_62d8_f291,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording could not be played",
         explanation: "The Sound Recorder could not play a recording, or its \
                       playback failed while it ran, for the reason the entry \
                       says: its file is gone or unreadable, no decoder takes \
@@ -81,10 +88,12 @@ messages! {
     };
 
     /// A recording's file could not be renamed, exported or deleted.
-    SOUND_RECORDER_FILE_NOT_CHANGED = Message {
-        id: 0xf229_a2ec_4c4c_4ac2_ac2c_6ff1_00ec_45b0,
-        name: "sound-recorder-file-not-changed",
-        subject: "A recording's file could not be renamed, exported or deleted",
+    SOUND_RECORDER_FILE_NOT_CHANGED = {
+        id: "sound-recorder-file-not-changed",
+        message_id: 0xf229_a2ec_4c4c_4ac2_ac2c_6ff1_00ec_45b0,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording's file could not be renamed, exported or deleted",
         explanation: "A person renamed, exported or deleted a recording, and \
                       the file system refused it -- the entry says which, with \
                       the file and the cause -- and the recording stays as it \
@@ -97,10 +106,12 @@ messages! {
     };
 
     /// The recordings' folder could not be made, watched or listed.
-    SOUND_RECORDER_RECORDINGS_NOT_LISTED = Message {
-        id: 0xab4e_60c4_3813_45c1_944c_58bb_b355_0697,
-        name: "sound-recorder-recordings-not-listed",
-        subject: "The Sound Recorder could not list its recordings",
+    SOUND_RECORDER_RECORDINGS_NOT_LISTED = {
+        id: "sound-recorder-recordings-not-listed",
+        message_id: 0xab4e_60c4_3813_45c1_944c_58bb_b355_0697,
+        kind: Operational,
+        category: Reliability,
+        title: "The Sound Recorder could not list its recordings",
         explanation: "The Sound Recorder lists the recordings of its folder \
                       and watches it for files moved in and out. The folder \
                       could not be made, or could not be read, for the reason \
@@ -112,10 +123,12 @@ messages! {
     };
 
     /// The duration of a file in the recordings' folder was not found.
-    SOUND_RECORDER_DURATION_NOT_FOUND = Message {
-        id: 0x4b83_bae3_e2f2_4c59_a908_10ae_c7fc_a84a,
-        name: "sound-recorder-duration-not-found",
-        subject: "A recording's duration was not found",
+    SOUND_RECORDER_DURATION_NOT_FOUND = {
+        id: "sound-recorder-duration-not-found",
+        message_id: 0x4b83_bae3_e2f2_4c59_a908_10ae_c7fc_a84a,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording's duration was not found",
         explanation: "The Sound Recorder reads each listed file's duration \
                       with GStreamer's discoverer. The file the entry names \
                       could not be read for it -- it is no recording, is \
@@ -128,10 +141,12 @@ messages! {
 
     /// A waveform's cache could not be read, and the waveform is decoded
     /// anew.
-    SOUND_RECORDER_WAVEFORM_CACHE_NOT_READ = Message {
-        id: 0xb9aa_3da2_ec80_4e34_8c2d_3715_0c5e_6e4d,
-        name: "sound-recorder-waveform-cache-not-read",
-        subject: "A recording's waveform cache could not be read",
+    SOUND_RECORDER_WAVEFORM_CACHE_NOT_READ = {
+        id: "sound-recorder-waveform-cache-not-read",
+        message_id: 0xb9aa_3da2_ec80_4e34_8c2d_3715_0c5e_6e4d,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording's waveform cache could not be read",
         explanation: "The Sound Recorder keeps each recording's waveform in \
                       a cache file of the person's cache folder \
                       (~/.cache/de.ts13.atomos.SoundRecorder), so that it need \
@@ -147,10 +162,12 @@ messages! {
     };
 
     /// A recording's waveform could not be decoded: it is shown without.
-    SOUND_RECORDER_WAVEFORM_NOT_DECODED = Message {
-        id: 0x5ca6_56a8_e51a_4518_9620_9617_c009_8872,
-        name: "sound-recorder-waveform-not-decoded",
-        subject: "A recording's waveform could not be decoded",
+    SOUND_RECORDER_WAVEFORM_NOT_DECODED = {
+        id: "sound-recorder-waveform-not-decoded",
+        message_id: 0x5ca6_56a8_e51a_4518_9620_9617_c009_8872,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording's waveform could not be decoded",
         explanation: "Where its cache holds none, the Sound Recorder decodes a \
                       recording to measure its waveform. The recording the \
                       entry names could not be decoded, for the reason the \
@@ -163,10 +180,12 @@ messages! {
     };
 
     /// A waveform's cache could not be written, moved or deleted.
-    SOUND_RECORDER_WAVEFORM_CACHE_NOT_WRITTEN = Message {
-        id: 0x4001_9a5f_2a73_403b_b0d1_b06f_d048_1452,
-        name: "sound-recorder-waveform-cache-not-written",
-        subject: "A recording's waveform cache could not be written, moved or deleted",
+    SOUND_RECORDER_WAVEFORM_CACHE_NOT_WRITTEN = {
+        id: "sound-recorder-waveform-cache-not-written",
+        message_id: 0x4001_9a5f_2a73_403b_b0d1_b06f_d048_1452,
+        kind: Operational,
+        category: Reliability,
+        title: "A recording's waveform cache could not be written, moved or deleted",
         explanation: "The Sound Recorder writes a recording's waveform to its \
                       cache file once it is decoded, moves the file as the \
                       recording is renamed, and deletes it with the recording. \
@@ -180,10 +199,12 @@ messages! {
     };
 
     /// A microphone's level could not be measured in the preferences.
-    SOUND_RECORDER_LEVEL_NOT_MEASURED = Message {
-        id: 0x84c6_44f9_db9f_4c7c_bac7_afa0_31c0_6e63,
-        name: "sound-recorder-level-not-measured",
-        subject: "A microphone's level could not be measured",
+    SOUND_RECORDER_LEVEL_NOT_MEASURED = {
+        id: "sound-recorder-level-not-measured",
+        message_id: 0x84c6_44f9_db9f_4c7c_bac7_afa0_31c0_6e63,
+        kind: Operational,
+        category: Reliability,
+        title: "A microphone's level could not be measured",
         explanation: "While its preferences are shown, the Sound Recorder \
                       measures the chosen microphone's level, so that a person \
                       sees it hears them. The measurement could not start, or \

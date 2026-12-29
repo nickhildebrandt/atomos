@@ -23,7 +23,6 @@ use std::time::{Duration, Instant};
 
 use atomos_config::media::{SOUND_UNITS, own_runtime, sound_units};
 use atomos_journal::identity::{self, Read};
-use atomos_journal::message::Message;
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_REFUSED,
     REALTIME_STARVATION,
@@ -111,7 +110,7 @@ impl Seated {
     /// the journal's reader of the export format reads `journalctl -o
     /// export`, by their identity (`atomos_journal::identity`; decision
     /// 0256: an entry is matched by its identity, never by its prose).
-    fn entries(&self, message: &Message) -> Vec<Exported> {
+    fn entries(&self, message: &atomos_catalogue::Entry) -> Vec<Exported> {
         let mut entries = atomos_journal_export::entries(
             self.as_root(&format!(
                 "journalctl -b -q --no-pager -o export --output-fields={GRANT_S_FIELDS} \
@@ -149,7 +148,11 @@ impl Seated {
 
     /// The first of the grant's entries of `message` that `matches`,
     /// waited for within [`Timeout::Answer`].
-    fn said(&self, message: &Message, matches: impl Fn(&Exported) -> bool) -> Exported {
+    fn said(
+        &self,
+        message: &atomos_catalogue::Entry,
+        matches: impl Fn(&Exported) -> bool,
+    ) -> Exported {
         let until = Instant::now() + Timeout::Answer.duration();
         loop {
             if let Some(entry) = self
@@ -162,7 +165,7 @@ impl Seated {
             assert!(
                 Instant::now() < until,
                 "no such entry of the grant's ({}):\n{}",
-                message.name,
+                message.id,
                 self.journal()
             );
             #[expect(

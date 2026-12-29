@@ -50,10 +50,9 @@ use atomos_confinement::layers::{self, Confinement};
 use atomos_dhcp::message::HardwareAddress;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::intrusion_detection::{
-    INTRUSION_DETECTION_CONNECTION_FAILED, INTRUSION_DETECTION_COUNTS_UNTAKEN,
-    INTRUSION_DETECTION_MISPLACED, INTRUSION_DETECTION_SOCKET_UNREAD,
-    INTRUSION_DETECTION_UNCONFINABLE, INTRUSION_DETECTION_UNHEARD, INTRUSION_DETECTION_UNREAD,
-    INTRUSION_DETECTION_UNSERVED, INTRUSION_DETECTION_WATCHING, ROGUE_DHCP_SERVER,
+    INTRUSION_DETECTION_COUNTS_UNTAKEN, INTRUSION_DETECTION_MISPLACED,
+    INTRUSION_DETECTION_SOCKET_UNREAD, INTRUSION_DETECTION_UNCONFINABLE,
+    INTRUSION_DETECTION_UNREAD, INTRUSION_DETECTION_WATCHING, ROGUE_DHCP_SERVER,
     ROGUE_DHCP_SERVER_CLEARED, ROGUE_IPV6_ROUTER, ROGUE_IPV6_ROUTER_CLEARED,
 };
 use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
@@ -175,9 +174,8 @@ pub fn serve(connection: OwnedFd, memory: u64, journal: OwnedFd) -> u8 {
         Ok(journal) => journal,
         Err(error) => {
             let stream: &mut dyn Journal = &mut Stream;
-            stream.say(
-                Priority::Error,
-                &INTRUSION_DETECTION_UNHEARD,
+            crate::journal::unheard(
+                stream,
                 format_args!(
                     "the journal's socket it was handed cannot be taken: {}",
                     atomos_error::said(&error)
@@ -212,11 +210,7 @@ fn served(connection: OwnedFd, memory: u64, system: &mut System) -> u8 {
         Ok(called) => called,
         Err(unserved) => {
             let _ = connection.flush();
-            journal.say(
-                Priority::Error,
-                &INTRUSION_DETECTION_UNSERVED,
-                atomos_error::said(&unserved),
-            );
+            crate::journal::unserved(journal, atomos_error::said(&unserved));
             return 1;
         }
     };
@@ -234,7 +228,7 @@ fn served(connection: OwnedFd, memory: u64, system: &mut System) -> u8 {
                 );
                 connection.send(&interface::refused(&reason).json(), Vec::new());
                 let _ = connection.flush();
-                journal.say(Priority::Error, &INTRUSION_DETECTION_UNSERVED, &reason);
+                crate::journal::unserved(journal, &reason);
                 return 1;
             }
         }
@@ -252,7 +246,7 @@ fn served(connection: OwnedFd, memory: u64, system: &mut System) -> u8 {
             );
             connection.send(&interface::refused(&reason).json(), Vec::new());
             let _ = connection.flush();
-            journal.say(Priority::Error, &INTRUSION_DETECTION_UNSERVED, &reason);
+            crate::journal::unserved(journal, &reason);
             return 1;
         }
     };
@@ -367,9 +361,8 @@ impl Serving {
                 poll(&mut ready, Some(&Timespec::from(left)))
             };
             if let Err(error) = waited_out(waited.map(drop)) {
-                journal(system).say(
-                    Priority::Error,
-                    &INTRUSION_DETECTION_CONNECTION_FAILED,
+                crate::journal::connection_failed(
+                    journal(system),
                     format_args!("waiting failed: {}", atomos_error::said(&error)),
                 );
                 return 1;
@@ -396,7 +389,7 @@ impl Serving {
                      started anew on the socket that stands now",
                     atomos_error::said(error)
                 );
-                journal(system).say(Priority::Error, &INTRUSION_DETECTION_UNHEARD, reason);
+                crate::journal::unheard(journal(system), reason);
                 return 1;
             }
             match connection.flush() {
@@ -413,11 +406,7 @@ impl Serving {
                     return 0;
                 }
                 Err(error) => {
-                    journal(system).say(
-                        Priority::Error,
-                        &INTRUSION_DETECTION_CONNECTION_FAILED,
-                        atomos_error::said(&error),
-                    );
+                    crate::journal::connection_failed(journal(system), atomos_error::said(&error));
                     return 1;
                 }
             }
@@ -440,19 +429,14 @@ impl Serving {
                 return ControlFlow::Break(0);
             }
             Ok(Filled::Read) => {
-                journal.say(
-                    Priority::Error,
-                    &INTRUSION_DETECTION_CONNECTION_FAILED,
+                crate::journal::connection_failed(
+                    journal,
                     "the reconciler sent a second message on a connection of one call",
                 );
                 return ControlFlow::Break(1);
             }
             Err(error) => {
-                journal.say(
-                    Priority::Error,
-                    &INTRUSION_DETECTION_CONNECTION_FAILED,
-                    atomos_error::said(&error),
-                );
+                crate::journal::connection_failed(journal, atomos_error::said(&error));
                 return ControlFlow::Break(1);
             }
         }
@@ -523,6 +507,11 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
             |network| (network.name().to_owned(), network.socket().to_owned()),
         )
     };
+    // The finding a server raises, said from here alone (C-WARNINGS-2).
+    let raised = |role: Role| match role {
+        Role::Ipv6Router => &ROGUE_IPV6_ROUTER,
+        Role::DhcpServer => &ROGUE_DHCP_SERVER,
+    };
     match *change {
         Change::Raised {
             network,
@@ -544,14 +533,12 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
                     HardwareAddress(client).to_string(),
                 ),
             };
-            let (message, what, remedy) = match role {
+            let (what, remedy) = match role {
                 Role::Ipv6Router => (
-                    &ROGUE_IPV6_ROUTER,
                     "advertises itself as an IPv6 router",
                     "switch on RA guard and DHCPv6-Shield",
                 ),
                 Role::DhcpServer => (
-                    &ROGUE_DHCP_SERVER,
                     "serves as a DHCP server",
                     "switch on DHCP snooping with ARP inspection",
                 ),
@@ -569,13 +556,13 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
                 (PEER_ADDRESS, address.as_str()),
                 (field, hardware.as_str()),
             ];
-            journal.record(&Entry::new(Priority::Warning, message, &text).with(&fields));
+            journal.record(&Entry::new(Priority::Warning, raised(role), &text).with(&fields));
         }
         Change::Crowded { network, role } => {
             let (network, socket) = named(network);
-            let (message, what) = match role {
-                Role::Ipv6Router => (&ROGUE_IPV6_ROUTER, "IPv6 routers"),
-                Role::DhcpServer => (&ROGUE_DHCP_SERVER, "DHCP servers"),
+            let what = match role {
+                Role::Ipv6Router => "IPv6 routers",
+                Role::DhcpServer => "DHCP servers",
             };
             let text = format!(
                 "atomos-intrusion-detection: {finding} (crowded): more {what} than the \
@@ -585,7 +572,7 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
                 finding = role.finding(),
             );
             let fields = [(NETWORK, network.as_str()), (SOCKET, socket.as_str())];
-            journal.record(&Entry::new(Priority::Warning, message, &text).with(&fields));
+            journal.record(&Entry::new(Priority::Warning, raised(role), &text).with(&fields));
         }
         Change::Cleared {
             network,
@@ -724,7 +711,7 @@ mod tests {
         );
         assert_eq!(
             journal.said(),
-            [ROGUE_DHCP_SERVER.name, ROGUE_DHCP_SERVER_CLEARED.name]
+            [ROGUE_DHCP_SERVER.id, ROGUE_DHCP_SERVER_CLEARED.id]
         );
         let datagram = offer.get(14 + 20..).expect("its datagram");
         let (head, tail) = datagram.split_at(16);
@@ -857,14 +844,14 @@ mod tests {
         assert_eq!(
             journal.said(),
             [
-                ROGUE_IPV6_ROUTER.name,
-                ROGUE_DHCP_SERVER.name,
-                ROGUE_IPV6_ROUTER_CLEARED.name,
-                ROGUE_DHCP_SERVER_CLEARED.name,
-                ROGUE_DHCP_SERVER_CLEARED.name,
-                ROGUE_IPV6_ROUTER.name,
-                ROGUE_DHCP_SERVER.name,
-                ROGUE_DHCP_SERVER_CLEARED.name,
+                ROGUE_IPV6_ROUTER.id,
+                ROGUE_DHCP_SERVER.id,
+                ROGUE_IPV6_ROUTER_CLEARED.id,
+                ROGUE_DHCP_SERVER_CLEARED.id,
+                ROGUE_DHCP_SERVER_CLEARED.id,
+                ROGUE_IPV6_ROUTER.id,
+                ROGUE_DHCP_SERVER.id,
+                ROGUE_DHCP_SERVER_CLEARED.id,
             ]
         );
         let field = |entry: usize| {

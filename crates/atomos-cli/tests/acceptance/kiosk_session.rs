@@ -36,7 +36,6 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_SCREEN_OFF,
     COMPOSITOR_SWITCH_NOT_MADE,
@@ -150,7 +149,7 @@ impl OneProgram {
 
     /// The compositor's entries of this boot of `message`, as root reads
     /// them.
-    fn entries(&self, message: &Message) -> Vec<CompositorEntry> {
+    fn entries(&self, message: &atomos_catalogue::Entry) -> Vec<CompositorEntry> {
         compositor::read_through(&|script| self.as_root(script), &[message])
     }
 }

@@ -26,7 +26,7 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
     MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
-    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_RUNTIME_DIRECTORY_UNUSABLE,
+    SLEEP_DELAY_REFUSED, USB_RUNTIME_DIRECTORY_UNUSABLE,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -126,7 +126,7 @@ pub fn started<A: Announcements>(
     let announcements = match listen() {
         Ok(announcements) => announcements,
         Err(error) => {
-            journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
+            crate::journal::announcements_unheard(journal, said(&error));
             return 1;
         }
     };
@@ -302,7 +302,7 @@ pub fn serve(
         due = match wait(announcements, run.logind.as_ref(), seat.is_some()) {
             Ok(due) => due,
             Err(error) => {
-                journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
+                crate::journal::announcements_unheard(journal, said(&error));
                 return;
             }
         };

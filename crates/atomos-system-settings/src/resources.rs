@@ -9,7 +9,6 @@
 use std::sync::Once;
 
 use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 
 /// Where the resource's icons are, as GTK's icon theme looks a resource
 /// path through: `scalable/apps/<name>.svg` under it.
@@ -41,9 +40,9 @@ pub fn register() -> Result<(), glib::Error> {
 /// then show no icons.
 pub fn registered(result: Result<(), glib::Error>, journal: &mut dyn atomos_journal::Journal) {
     if let Err(error) = result {
-        journal.say(
+        atomos_journal::desktop::resources_not_registered(
+            journal,
             Priority::Warning,
-            &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the icons could not be registered: {}",
                 atomos_error::said(&error)

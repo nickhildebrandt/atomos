@@ -26,8 +26,6 @@ use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_forecasts_interface::call::Method;
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
 use atomos_places::{Coordinates, Place, Table};
 use atomos_shell_interface::search::{
     self as interface, Activate, Answer, Call, Initial, Launch, Metas, Subsearch,
@@ -92,9 +90,8 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, application, sources, places)
         .inspect_err(|error| {
-            atomos_journal::say(
-                Priority::Error,
-                &APP_SEARCH_PROVIDER_NOT_SERVED,
+            atomos_journal::desktop::search_provider_not_served(
+                &mut atomos_journal::Process,
                 format_args!(
                     "the search provider could not be served: {}",
                     atomos_error::said(error)

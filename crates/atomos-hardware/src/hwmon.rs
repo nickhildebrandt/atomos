@@ -9,9 +9,11 @@
 //! input with the critical marks the driver gives it.
 //!
 //! [`devices`] lists the monitors under a root the caller hands in, and
-//! what each offers; the values are read by [`raised`] and [`millidegrees`],
-//! each taking exactly what the kernel writes and nothing else, held to any
-//! input by the fuzz target `read_hwmon_attributes`. Nothing here judges:
+//! what each offers, with the label a driver gives a sensor
+//! (`<type><N>_label`), by which a person is told of it; the values are
+//! read by [`raised`] and [`millidegrees`], each taking exactly what the
+//! kernel writes and nothing else, held to any input by the fuzz target
+//! `read_hwmon_attributes`. Nothing here judges:
 //! which alarm is critical is the interface's own grammar ([`Severity`]),
 //! and what a reading means for a machine is its watcher's
 //! (`atomos-node-health`).
@@ -54,6 +56,21 @@ pub enum Severity {
     Limit,
 }
 
+impl Severity {
+    /// Both, in the order they are said.
+    pub const ALL: [Self; 2] = [Self::Critical, Self::Limit];
+
+    /// Its word, as the runtime catalogue's checks of an alarm read it
+    /// (`fan-alarm`'s states): `critical`, `limit`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Critical => "critical",
+            Self::Limit => "limit",
+        }
+    }
+}
+
 /// A critical mark of a temperature, as the interface names it beside the
 /// input: `temp<N>_crit`, `temp<N>_lcrit`, `temp<N>_emergency`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,14 +109,17 @@ impl Mark {
     }
 }
 
-/// One temperature a monitor measures and marks: its channel, and the
-/// critical marks its driver gives it.
+/// One temperature a monitor measures and marks: its channel, the
+/// critical marks its driver gives it, and its label.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Temperature {
     /// The channel, `<N>` of `temp<N>_input`.
     pub channel: u32,
     /// Its marks, in [`Mark::ALL`]'s order.
     pub marks: Vec<Mark>,
+    /// What its driver labels it (`temp<N>_label`, [`label`]): `Tctl`,
+    /// `Package id 0`; none where it gives none.
+    pub label: Option<String>,
 }
 
 impl Temperature {
@@ -116,13 +136,17 @@ impl Temperature {
     }
 }
 
-/// An alarm a monitor's driver keeps: its attribute and what it means.
+/// An alarm a monitor's driver keeps: its attribute, what it means, and
+/// the label of its sensor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alarm {
     /// The attribute, `fan1_alarm`.
     pub attribute: String,
     /// How much it matters.
     pub severity: Severity,
+    /// What the driver labels its sensor (`fan1_label` of `fan1_alarm`,
+    /// [`label`]); none where it gives none.
+    pub label: Option<String>,
 }
 
 /// One monitor, as its directory lays it out.
@@ -181,12 +205,23 @@ pub fn devices(sysfs: &Path) -> Result<Vec<Device>, Unread> {
         let chip = text(&path.join("name"))
             .ok()
             .and_then(|said| chip(&said).map(str::to_owned));
+        let labelled = |kind: &str, channel: u32| {
+            let attribute = format!("{kind}{channel}_label");
+            attributes
+                .contains(&attribute)
+                .then(|| text(&path.join(&attribute)).ok())
+                .flatten()
+                .and_then(|said| label(&said).map(str::to_owned))
+        };
         let alarms = attributes
             .iter()
             .filter_map(|attribute| {
-                severity(attribute).map(|severity| Alarm {
+                let severity = severity(attribute)?;
+                let (kind, channel) = sensor(attribute)?;
+                Some(Alarm {
                     attribute: attribute.clone(),
                     severity,
+                    label: labelled(kind, channel),
                 })
             })
             .collect();
@@ -198,7 +233,11 @@ pub fn devices(sysfs: &Path) -> Result<Vec<Device>, Unread> {
                     .into_iter()
                     .filter(|mark| attributes.contains(&format!("temp{channel}_{}", mark.word())))
                     .collect();
-                (!marks.is_empty()).then_some(Temperature { channel, marks })
+                (!marks.is_empty()).then(|| Temperature {
+                    channel,
+                    marks,
+                    label: labelled("temp", channel),
+                })
             })
             .collect();
         // By channel: a listing's order puts `temp10_input` before
@@ -229,24 +268,38 @@ fn channel(digits: &str) -> Option<u32> {
     canonical.then(|| digits.parse().ok()).flatten()
 }
 
+/// The sensor an attribute, `<type><N>_<rest>`, is of: its type and its
+/// channel, `fan` and 1 of `fan1_alarm`, `temp` and 2 of `temp2_input`;
+/// none for an attribute of no sensor (`name`, `update_interval`).
+#[must_use]
+pub fn sensor(attribute: &str) -> Option<(&str, u32)> {
+    let (sensor, _) = attribute.split_once('_')?;
+    let kind_ends = sensor
+        .find(|character: char| character.is_ascii_digit())
+        .filter(|at| *at > 0)?;
+    let (kind, number) = sensor.split_at(kind_ends);
+    if !lowercase(kind) {
+        return None;
+    }
+    Some((kind, channel(number)?))
+}
+
+/// Whether `word` is one of the interface's in a name: lowercase letters,
+/// and something.
+fn lowercase(word: &str) -> bool {
+    !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
 /// What an alarm's attribute, `<type><N>[_<limit>]_alarm`, means; none for
 /// an attribute that is no alarm.
 #[must_use]
 pub fn severity(attribute: &str) -> Option<Severity> {
     let named = attribute.strip_suffix("_alarm")?;
-    let (sensor, limit) = match named.split_once('_') {
-        Some((sensor, limit)) => (sensor, Some(limit)),
-        None => (named, None),
-    };
-    let kind_ends = sensor
-        .find(|character: char| character.is_ascii_digit())
-        .filter(|at| *at > 0)?;
-    let (kind, number) = sensor.split_at(kind_ends);
-    let words = |word: &str| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_lowercase());
-    if !words(kind) || !limit.is_none_or(words) {
+    let limit = named.split_once('_').map(|(_, limit)| limit);
+    let (kind, _) = sensor(attribute)?;
+    if !limit.is_none_or(lowercase) {
         return None;
     }
-    channel(number)?;
     let critical = matches!(limit, Some("crit" | "lcrit" | "emergency"))
         || kind == "fan"
         || (kind == "temp" && limit.is_none());
@@ -292,11 +345,24 @@ pub fn chip(text: &str) -> Option<&str> {
     fits.then_some(name)
 }
 
+/// A sensor's label, as `<type><N>_label` says it: printable ASCII words
+/// parted by one space, and a line's end, at most 64 bytes long; none for
+/// any other text, which no person is told.
+#[must_use]
+pub fn label(text: &str) -> Option<&str> {
+    let label = text.strip_suffix('\n')?;
+    let fits = label.len() <= LONGEST_NAME
+        && label
+            .split(' ')
+            .all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_graphic()));
+    fits.then_some(label)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::{Mark, Severity, chip, devices, millidegrees, raised, severity};
+    use super::{Mark, Severity, chip, devices, label, millidegrees, raised, sensor, severity};
 
     /// `contents` written at `path` under `root`.
     fn put(root: &Path, path: &str, contents: &str) {
@@ -410,6 +476,61 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-OBSERVE-4. Technique: partition. Oracle: specification.
+    /// A sensor's label is what a person is told of it: words of printable
+    /// ASCII parted by one space -- `Package id 0` -- and a line's end, at
+    /// most 64 bytes; nothing else, so that no label read says what is not
+    /// a name.
+    #[test]
+    fn a_label_is_printable_words_parted_by_one_space() {
+        assert_eq!(label("Tctl\n"), Some("Tctl"));
+        assert_eq!(label("Package id 0\n"), Some("Package id 0"));
+        assert_eq!(label("CPU_FAN\n"), Some("CPU_FAN"));
+        let longest = format!("{} b\n", "a".repeat(62));
+        assert_eq!(label(&longest).map(str::len), Some(64), "{longest:?}");
+        for refused in [
+            "Tctl".to_owned(),
+            "\n".to_owned(),
+            " Tctl\n".to_owned(),
+            "Tctl \n".to_owned(),
+            "two  spaces\n".to_owned(),
+            "tab\there\n".to_owned(),
+            "line\nbreak\n".to_owned(),
+            "k\u{e4}\n".to_owned(),
+            format!("{} b\n", "a".repeat(63)),
+        ] {
+            assert_eq!(label(&refused), None, "{refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-OBSERVE-4. Technique: partition. Oracle: specification.
+    /// The sensor of an attribute is its type and channel, by the
+    /// interface's names (`<type><N>_<item>`); an attribute of no sensor
+    /// has none. A severity's word is the runtime catalogue's state.
+    #[test]
+    fn an_attribute_names_its_sensor_s_type_and_channel() {
+        assert_eq!(sensor("fan1_alarm"), Some(("fan", 1)));
+        assert_eq!(sensor("temp12_crit_alarm"), Some(("temp", 12)));
+        assert_eq!(sensor("temp2_input"), Some(("temp", 2)));
+        assert_eq!(sensor("in0_alarm"), Some(("in", 0)));
+        assert_eq!(sensor("intrusion0_alarm"), Some(("intrusion", 0)));
+        for none in [
+            "name",
+            "update_interval",
+            "temp1",
+            "Temp1_input",
+            "temp01_input",
+            "1_input",
+        ] {
+            assert_eq!(sensor(none), None, "{none}");
+        }
+        let words: Vec<&str> = Severity::ALL
+            .iter()
+            .map(|severity| severity.word())
+            .collect();
+        assert_eq!(words, ["critical", "limit"]);
+    }
+
     /// Verifies: REQ-OBSERVE-4. Technique: boundary. Oracle: specification.
     /// An upper mark is passed at it and above, the lower at it and below.
     #[test]
@@ -439,6 +560,8 @@ mod tests {
             ("class/hwmon/hwmon0/name", "k10temp\n"),
             ("class/hwmon/hwmon0/temp1_input", "45000\n"),
             ("class/hwmon/hwmon0/temp1_crit", "90000\n"),
+            ("class/hwmon/hwmon0/temp1_label", "Tctl\n"),
+            ("class/hwmon/hwmon0/temp3_label", "\n"),
             ("class/hwmon/hwmon0/temp2_input", "40000\n"),
             ("class/hwmon/hwmon0/temp3_input", "-1000\n"),
             ("class/hwmon/hwmon0/temp3_lcrit", "-40000\n"),
@@ -447,6 +570,7 @@ mod tests {
             ("class/hwmon/hwmon0/temp10_crit", "100000\n"),
             ("class/hwmon/hwmon1/name", "nct6775\n"),
             ("class/hwmon/hwmon1/fan1_alarm", "0\n"),
+            ("class/hwmon/hwmon1/fan1_label", "CPU fan\n"),
             ("class/hwmon/hwmon1/in0_alarm", "0\n"),
             ("class/hwmon/hwmon1/fan1_input", "1200\n"),
             ("class/hwmon/hwmon2/name", "bad name\n"),
@@ -468,17 +592,24 @@ mod tests {
         );
         let processor = &found[0];
         assert_eq!(processor.alarms.len(), 0);
-        let marked: Vec<(u32, Vec<Mark>)> = processor
+        let marked: Vec<(u32, Vec<Mark>, Option<&str>)> = processor
             .temperatures
             .iter()
-            .map(|temperature| (temperature.channel, temperature.marks.clone()))
+            .map(|temperature| {
+                (
+                    temperature.channel,
+                    temperature.marks.clone(),
+                    temperature.label.as_deref(),
+                )
+            })
             .collect();
+        // The label the driver gives is read; one that is no label is none.
         assert_eq!(
             marked,
             [
-                (1, vec![Mark::Critical]),
-                (3, vec![Mark::LowerCritical, Mark::Emergency]),
-                (10, vec![Mark::Critical])
+                (1, vec![Mark::Critical], Some("Tctl")),
+                (3, vec![Mark::LowerCritical, Mark::Emergency], None),
+                (10, vec![Mark::Critical], None)
             ]
         );
         assert_eq!(processor.temperatures[0].input(), "temp1_input");
@@ -488,16 +619,22 @@ mod tests {
         );
         assert_eq!(processor.millidegrees("temp3_input").ok(), Some(-1000));
         let board = &found[1];
-        let alarms: Vec<(&str, Severity)> = board
+        let alarms: Vec<(&str, Severity, Option<&str>)> = board
             .alarms
             .iter()
-            .map(|alarm| (alarm.attribute.as_str(), alarm.severity))
+            .map(|alarm| {
+                (
+                    alarm.attribute.as_str(),
+                    alarm.severity,
+                    alarm.label.as_deref(),
+                )
+            })
             .collect();
         assert_eq!(
             alarms,
             [
-                ("fan1_alarm", Severity::Critical),
-                ("in0_alarm", Severity::Limit)
+                ("fan1_alarm", Severity::Critical, Some("CPU fan")),
+                ("in0_alarm", Severity::Limit, None)
             ]
         );
         assert_eq!(board.temperatures.len(), 0);

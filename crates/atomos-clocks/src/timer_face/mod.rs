@@ -26,7 +26,6 @@ use atomos_clocks_interface::interface::Call;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_journal::Priority;
-use atomos_journal::message::clocks::CLOCKS_ALARM_RECORD_LEFT_OUT;
 
 use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
@@ -109,9 +108,9 @@ impl TimerFace {
             .filter_map(|kept| {
                 record::timer(kept, &now)
                     .inspect_err(|error| {
-                        atomos_journal::say(
+                        crate::journal::alarm_record_left_out(
+                            &mut atomos_journal::Process,
                             Priority::Warning,
-                            &CLOCKS_ALARM_RECORD_LEFT_OUT,
                             format_args!("a timer is left out: {}", atomos_error::said(error)),
                         );
                     })

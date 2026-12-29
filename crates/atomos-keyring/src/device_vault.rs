@@ -41,11 +41,10 @@
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use atomos_journal::message::Message;
+use atomos_catalogue::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_VAULT_LOST, KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN,
     KEYRING_DEVICE_VAULT_NOT_MADE, KEYRING_DEVICE_VAULT_NOT_OPEN,
-    KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_secret::Buffer;
@@ -159,7 +158,7 @@ impl Refusal {
     /// alert and the unit's status tell them apart by its name, never by a
     /// field (decision 0256).
     #[must_use]
-    pub fn message(&self) -> &'static Message {
+    pub fn message(&self) -> &'static Entry {
         match self {
             Self::Lost { .. } => &KEYRING_DEVICE_VAULT_LOST,
             Self::NotMade { .. } => &KEYRING_DEVICE_VAULT_NOT_MADE,
@@ -489,7 +488,7 @@ impl Kept {
             Half::Refused(refusal) => format!(
                 "The vault is open, {entries} entries; the device vault is refused at this start \
                  [{}], and what takes from it is held",
-                refusal.message().name
+                refusal.message().id
             ),
             Half::Undecided { .. } => format!(
                 "The vault is open, {entries} entries; the device vault is not there, and this \
@@ -741,9 +740,7 @@ fn failed(path: &Path, source: std::io::Error) -> Failure {
 /// that has said it made it.
 fn said_beside(written: Result<(), Failure>, said: &mut Vec<Said>) {
     if let Err(undone) = written {
-        said.push((
-            Priority::Warning,
-            &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
+        said.push(crate::journal::device_vault_write_unfinished(
             atomos_error::said(&undone),
         ));
     }

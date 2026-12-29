@@ -48,12 +48,11 @@ use atomos_error::said;
 use atomos_ingress_definition::attachment::Attachment;
 use atomos_ingress_definition::leases::{self, Held};
 use atomos_journal::Priority;
-use atomos_journal::message::ingress::{
-    LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
-};
+use atomos_journal::message::ingress::{LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD};
 use atomos_journal::notify::{Supervisor, last_words};
 use atomos_syscall::fs::inotify::Directory;
 
+use crate::journal;
 use crate::program::{Context, attachments, unrun};
 use crate::xdp::loader;
 
@@ -243,9 +242,8 @@ pub fn run<T: Table, W: Watch>(
                     // by its stream and keep its unit, though it ends at once
                     // (decision 0256 §1).
                     last_words(supervisor, || {
-                        journal.say(
-                            Priority::Error,
-                            &LEASES_NOT_WATCHED,
+                        journal::leases_not_watched(
+                            journal,
                             format_args!(
                                 "Kea's leases in {} cannot be watched any longer: {}",
                                 context.kea.display(),
@@ -295,9 +293,8 @@ pub fn serve<T: Table>(
             rounds,
         ),
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &LEASES_NOT_WATCHED,
+            journal::leases_not_watched(
+                journal,
                 format_args!(
                     "Kea's leases in {} cannot be watched: {}",
                     context.kea.display(),

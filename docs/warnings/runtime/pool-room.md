@@ -28,7 +28,7 @@ By the row `pool-room-used` of the [table of thresholds](README.md#the-table-of-
 
 - **warning:** Make room before the pool fills: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. Its datasets have a fifth of their room left, or less.
 - **fault:** Make room now: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. The rest of this room is all a dataset without a reservation of its own can still write: what ZFS keeps for itself is not in it, and a reservation counts as taken whole.
-- **unknown:** The pool's state could not be read: see whether it is imported, and the machine's messages say why its state was not read.
+- **unknown:** The pool's state could not be read: see whether it is imported -- the journal of its import's unit says how its import ended -- and the machine's messages say why its state was not read.
 
 ## Test vectors
 

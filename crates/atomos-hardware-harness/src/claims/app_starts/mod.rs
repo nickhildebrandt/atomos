@@ -2538,9 +2538,10 @@ pub(crate) mod tests {
             fields: vec![
                 (
                     "MESSAGE_ID".to_owned(),
-                    atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED
-                        .id()
-                        .into_bytes(),
+                    atomos_journal::message::id(
+                        &atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED,
+                    )
+                    .into_bytes(),
                 ),
                 ("_EXE".to_owned(), COMPOSITOR.as_bytes().to_vec()),
                 ("MESSAGE".to_owned(), fixture.as_bytes().to_vec()),
@@ -2705,7 +2706,9 @@ pub(crate) mod tests {
     fn a_first_presentation_is_the_compositor_s_entry_of_the_process_asked() {
         let fixture =
             include_str!("../../../../atomos-compositor/data/first-presentation.said").trim_end();
-        let id = atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED.id();
+        let id = atomos_journal::message::id(
+            &atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED,
+        );
         let entry = |id: &str, exe: &str, message: Option<&str>| {
             let fields = [
                 ("MESSAGE_ID", Some(id.to_owned())),

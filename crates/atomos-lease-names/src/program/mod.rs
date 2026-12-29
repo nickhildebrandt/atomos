@@ -229,9 +229,8 @@ pub fn run(
         match source.changes(now) {
             Ok(changes) => served.apply(changes),
             Err(error) => {
-                journal.say(
-                    Priority::Error,
-                    &LEASE_NAMES_NOT_FOLLOWED,
+                not_followed(
+                    journal,
                     format_args!("the leases can no longer be followed: {}", said(&error)),
                 );
                 return 1;
@@ -294,15 +293,28 @@ pub fn run(
             }
             Ok(Woken::Stop) => return 0,
             Err(error) => {
-                journal.say(
-                    Priority::Error,
-                    &LEASE_NAMES_NOT_FOLLOWED,
+                not_followed(
+                    journal,
                     format_args!("the leases cannot be waited for: {}", said(&error)),
                 );
                 return 1;
             }
         }
     }
+}
+
+/// Says to `journal` that the service was asked wrongly, `text` saying
+/// how: an error, said from here alone (C-WARNINGS-2).
+#[track_caller]
+pub fn not_asked(journal: &mut dyn Journal, text: impl std::fmt::Display) {
+    journal.say(Priority::Error, &LEASE_NAMES_NOT_ASKED, text);
+}
+
+/// Says to `journal` that the leases cannot be followed, `text` saying
+/// why: an error, said from here alone (C-WARNINGS-2).
+#[track_caller]
+fn not_followed(journal: &mut dyn Journal, text: impl std::fmt::Display) {
+    journal.say(Priority::Error, &LEASE_NAMES_NOT_FOLLOWED, text);
 }
 
 /// What systemd is told as a reload begins: `RELOADING=1`, and the
@@ -407,9 +419,8 @@ pub fn serve(
     let mut networks: Vec<String> = Vec::new();
     for word in words {
         if !network(word) || networks.contains(word) {
-            journal.say(
-                Priority::Error,
-                &LEASE_NAMES_NOT_ASKED,
+            not_asked(
+                journal,
                 format_args!(
                     "{word:?} is no network to name the leases of, or one named twice: {USAGE}"
                 ),
@@ -419,7 +430,7 @@ pub fn serve(
         networks.push(word.clone());
     }
     if networks.is_empty() {
-        journal.say(Priority::Error, &LEASE_NAMES_NOT_ASKED, USAGE);
+        not_asked(journal, USAGE);
         return 2;
     }
     let waited = Signals::blocked()
@@ -427,9 +438,8 @@ pub fn serve(
     let (mut signals, mut source) = match waited {
         Ok(both) => both,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &LEASE_NAMES_NOT_FOLLOWED,
+            not_followed(
+                journal,
                 format_args!(
                     "Kea's leases in {} and systemd's signals cannot be waited for: {}",
                     context.kea.display(),

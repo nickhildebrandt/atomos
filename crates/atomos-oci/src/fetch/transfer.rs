@@ -1070,17 +1070,17 @@ mod tests {
             .said()
             .into_iter()
             .filter(|line| !line.is(&HOST_CONNECTIONS_CHANGED))
-            .map(|line| (line.identity.map(|message| message.name), line.text))
+            .map(|line| (line.identity.map(|message| message.id), line.text))
             .collect();
         assert_eq!(
             said,
             [
                 (
-                    Some(HOST_RANGES_NOT_RELIED_ON.name),
+                    Some(HOST_RANGES_NOT_RELIED_ON.id),
                     format!("{host}: its ranges are not to be relied on; whole files from now")
                 ),
                 (
-                    Some(TRANSFER_BEGUN_ANEW.name),
+                    Some(TRANSFER_BEGUN_ANEW.id),
                     format!("{URL}: an earlier transfer's bytes were not its own; anew")
                 ),
             ]

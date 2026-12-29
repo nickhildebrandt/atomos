@@ -21,6 +21,7 @@ pub mod grid_cell;
 pub mod history;
 pub mod icon;
 pub mod item;
+pub mod journal;
 pub mod keys;
 pub mod launcher;
 pub mod messages;

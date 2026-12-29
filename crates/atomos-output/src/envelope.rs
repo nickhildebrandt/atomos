@@ -137,6 +137,8 @@ mod tests {
             title: "Less memory than recommended",
             impact: Some(atomos_catalogue::Severity::Medium),
             check: None,
+            message_id: None,
+            logged: None,
         };
         static INFORMATION: atomos_catalogue::Entry = atomos_catalogue::Entry {
             id: "feeds-reproduced",
@@ -147,6 +149,8 @@ mod tests {
             title: "A reproduction",
             impact: None,
             check: None,
+            message_id: None,
+            logged: None,
         };
         let findings = [
             Finding {

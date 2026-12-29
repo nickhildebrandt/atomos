@@ -29,7 +29,6 @@ use atomos_clocks_interface::{files, records};
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record::Record;
 use atomos_journal::Priority;
-use atomos_journal::message::clocks::CLOCKS_ALARM_SERVICE_UNREACHED;
 use gio::prelude::*;
 
 use crate::clock::Clock;
@@ -304,7 +303,11 @@ impl AlarmService {
     /// A call failed: said and kept, and where it asked for a change,
     /// told to those who say so to a person.
     fn failed(&self, change: bool, why: &str) {
-        atomos_journal::say(Priority::Warning, &CLOCKS_ALARM_SERVICE_UNREACHED, why);
+        crate::journal::alarm_service_unreached(
+            &mut atomos_journal::Process,
+            Priority::Warning,
+            why,
+        );
         self.inner.failure.replace(Some(why.to_owned()));
         if change {
             let refused: Vec<Refused> = self.inner.refused.borrow().clone();
@@ -367,9 +370,9 @@ impl AlarmService {
 /// where it could not.
 fn reached(bus: Result<gio::DBusConnection, glib::Error>) -> Option<gio::DBusConnection> {
     bus.inspect_err(|error| {
-        atomos_journal::say(
+        crate::journal::alarm_service_unreached(
+            &mut atomos_journal::Process,
             Priority::Warning,
-            &CLOCKS_ALARM_SERVICE_UNREACHED,
             format_args!(
                 "the session bus, and with it the alarm service, could not be reached: {}",
                 atomos_error::said(error)

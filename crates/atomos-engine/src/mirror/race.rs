@@ -1325,7 +1325,7 @@ mod tests {
             );
             assert_eq!(cache.mirror(super::RACED), None, "not kept");
             // Said, with why, at debug: nothing the build need heed.
-            let said = |message: &atomos_journal::message::Message, start: &str| {
+            let said = |message: &atomos_catalogue::Entry, start: &str| {
                 let heard = log.said();
                 assert!(
                     heard.iter().any(|line| line.is(message)

@@ -25,7 +25,6 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Recording;
-use atomos_journal::message::Message;
 use atomos_settingsd::idle::Conditions;
 use atomos_testkit::timeout::Timeout;
 
@@ -104,19 +103,23 @@ impl Journal {
     }
 
     /// The entries of `message` said so far whose text holds `data`.
-    pub(crate) fn count(&self, message: &Message, data: &str) -> usize {
+    pub(crate) fn count(&self, message: &atomos_catalogue::Entry, data: &str) -> usize {
         self.spoken().holding(message, data)
     }
 
     /// Waits until `message` has been said with a text that holds `data`.
-    pub(crate) fn awaited(&self, message: &Message, data: &str) {
+    pub(crate) fn awaited(&self, message: &atomos_catalogue::Entry, data: &str) {
         self.heard(message, data, 1);
     }
 
     /// How the daemon's thread answered a wait for `message` said with a
     /// text that holds `data`, within [`Timeout::Answer`]: told by each
     /// entry and by the end, never looked at again after a while.
-    pub(crate) fn said_unless_ended(&self, message: &Message, data: &str) -> Outcome {
+    pub(crate) fn said_unless_ended(
+        &self,
+        message: &atomos_catalogue::Entry,
+        data: &str,
+    ) -> Outcome {
         let (spoken, _) = self
             .0
             .entry
@@ -148,7 +151,7 @@ impl Journal {
     /// Waits until `message` has been said `times` times with a text that
     /// holds `data`, within [`Timeout::Answer`]: told by each entry, an
     /// event waited for, never a while.
-    pub(crate) fn heard(&self, message: &Message, data: &str, times: usize) {
+    pub(crate) fn heard(&self, message: &atomos_catalogue::Entry, data: &str, times: usize) {
         let (spoken, _) = self
             .0
             .entry
@@ -162,7 +165,7 @@ impl Journal {
         assert!(
             held >= times,
             "waited in vain for {} holding {data:?} said {times} times: {text}",
-            message.name
+            message.id
         );
     }
 }
@@ -180,7 +183,7 @@ pub(crate) enum Outcome {
 
 impl Spoken {
     /// How many entries of `message` have a text that holds `data`.
-    fn holding(&self, message: &Message, data: &str) -> usize {
+    fn holding(&self, message: &atomos_catalogue::Entry, data: &str) -> usize {
         self.recording
             .of(message)
             .iter()
@@ -193,7 +196,7 @@ impl Spoken {
     fn text(&self) -> String {
         let mut text = String::new();
         for entry in &self.recording.entries {
-            let name = entry.message.map_or("-", |message| message.name);
+            let name = entry.message.map_or("-", |message| message.id);
             text.push_str(name);
             text.push_str(": ");
             text.push_str(&entry.text);

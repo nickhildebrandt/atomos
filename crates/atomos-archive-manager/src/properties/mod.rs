@@ -14,7 +14,6 @@ use adw::subclass::prelude::*;
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::reading::Archive;
 use atomos_desktop_kit::file_manager;
-use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_NOT_OPENED;
 use atomos_quantity_notation::{Count, Stored};
 
 use crate::clock;
@@ -95,9 +94,5 @@ impl Properties {
 
 /// Says in the journal that the archive's folder could not be opened.
 fn unopened(error: &file_manager::Error) {
-    atomos_journal::say(
-        atomos_journal::Priority::Warning,
-        &ARCHIVE_MANAGER_NOT_OPENED,
-        atomos_error::said(error),
-    );
+    crate::journal::not_opened(atomos_journal::Priority::Warning, atomos_error::said(error));
 }

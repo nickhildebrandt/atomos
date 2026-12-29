@@ -21,7 +21,6 @@ use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::Fetcher;
 use atomos_forecasts::service::{Clock, Journal, Service};
-use atomos_journal::message::Message;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_testkit::published::{Document, Published};
 
@@ -92,7 +91,11 @@ impl Said {
     /// The texts of the entries of `message` said so far, in order, each
     /// asserted said at `priority`: what a test reads of an entry besides
     /// its identity is the data its text carries.
-    pub(crate) fn texts(&self, message: &Message, priority: Priority) -> Vec<String> {
+    pub(crate) fn texts(
+        &self,
+        message: &atomos_catalogue::Entry,
+        priority: Priority,
+    ) -> Vec<String> {
         self.recording()
             .of(message)
             .into_iter()
@@ -117,7 +120,12 @@ impl Said {
 
     /// Whether an entry said so far is of `message` at `priority`, its
     /// text carrying each of `data`.
-    pub(crate) fn carried(&self, message: &Message, priority: Priority, data: &[&str]) -> bool {
+    pub(crate) fn carried(
+        &self,
+        message: &atomos_catalogue::Entry,
+        priority: Priority,
+        data: &[&str],
+    ) -> bool {
         self.recording()
             .entries
             .iter()
@@ -145,7 +153,7 @@ impl Said {
 /// `data` -- a status, a wait, a cause -- however its words put them.
 pub(crate) fn carries(
     entry: &Recorded,
-    message: &Message,
+    message: &atomos_catalogue::Entry,
     priority: Priority,
     data: &[&str],
 ) -> bool {

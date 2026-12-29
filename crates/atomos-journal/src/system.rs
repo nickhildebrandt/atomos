@@ -52,7 +52,6 @@ use crate::Priority;
 use crate::entry::{Entry, FieldName};
 use crate::life::Life;
 use crate::limit::{LeftOut, Limiter, Line};
-use crate::message::Message;
 use crate::message::journal::{ENTRIES_DROPPED, ENTRIES_LEFT_OUT};
 
 /// The socket journald takes native entries on.
@@ -232,7 +231,12 @@ impl dyn Journal + '_ {
     /// through its code says an entry (CONTRIBUTING §5d rule 27), as
     /// [`say`] does for the process.
     #[track_caller]
-    pub fn say(&mut self, priority: Priority, message: &'static Message, text: impl Display) {
+    pub fn say(
+        &mut self,
+        priority: Priority,
+        message: &'static atomos_catalogue::Entry,
+        text: impl Display,
+    ) {
         let text = text.to_string();
         self.record(&Entry::new(priority, message, &text));
     }
@@ -243,7 +247,12 @@ impl dyn Journal + Send + '_ {
     /// `say` of a `dyn Journal`, which a `dyn Journal + Send` is not, as
     /// it is.
     #[track_caller]
-    pub fn say(&mut self, priority: Priority, message: &'static Message, text: impl Display) {
+    pub fn say(
+        &mut self,
+        priority: Priority,
+        message: &'static atomos_catalogue::Entry,
+        text: impl Display,
+    ) {
         let journal: &mut dyn Journal = self;
         journal.say(priority, message, text);
     }
@@ -609,7 +618,7 @@ pub fn record(entry: &Entry<'_>) {
 /// the process's journal, from the line that calls it: how every program
 /// says an entry (CONTRIBUTING §5d rule 27).
 #[track_caller]
-pub fn say(priority: Priority, message: &'static Message, text: impl Display) {
+pub fn say(priority: Priority, message: &'static atomos_catalogue::Entry, text: impl Display) {
     let text = text.to_string();
     record(&Entry::new(priority, message, &text));
 }
@@ -624,7 +633,7 @@ pub fn say(priority: Priority, message: &'static Message, text: impl Display) {
 pub fn failed_if<T, E: std::error::Error>(
     outcome: &Result<T, E>,
     priority: Priority,
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     what: impl Display,
 ) {
     if let Err(error) = outcome {
@@ -653,7 +662,7 @@ pub struct Lines<'j, J: Journal + ?Sized> {
     /// Each line's priority.
     priority: Priority,
     /// The catalogue's entry each line is an instance of.
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     /// What was written past the last line's end.
     pending: Vec<u8>,
 }
@@ -662,7 +671,11 @@ impl<'j, J: Journal + ?Sized> Lines<'j, J> {
     /// Lines said in `journal` at `priority`, each an instance of the
     /// catalogue's `message`.
     #[must_use]
-    pub fn new(journal: &'j mut J, priority: Priority, message: &'static Message) -> Self {
+    pub fn new(
+        journal: &'j mut J,
+        priority: Priority,
+        message: &'static atomos_catalogue::Entry,
+    ) -> Self {
         Self {
             journal,
             priority,
@@ -817,7 +830,10 @@ mod tests {
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 1);
         assert!(datagrams[0].starts_with("SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=5\n"));
-        assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
+        assert!(datagrams[0].contains(&format!(
+            "MESSAGE_ID={}\n",
+            crate::message::id(&ENTRIES_LEFT_OUT)
+        )));
         assert!(datagrams[0].ends_with("MESSAGE=ready\n"));
     }
 
@@ -851,7 +867,10 @@ mod tests {
         );
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 2);
-        assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
+        assert!(datagrams[0].contains(&format!(
+            "MESSAGE_ID={}\n",
+            crate::message::id(&ENTRIES_LEFT_OUT)
+        )));
         assert!(datagrams[0].contains("PRIORITY=4\n"));
         assert!(datagrams[0].contains("ATOMOS_LEFT_OUT=3\n"));
         assert!(datagrams[0].contains(&format!("CODE_LINE={line}\n")));
@@ -891,7 +910,10 @@ mod tests {
         );
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 2);
-        assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
+        assert!(datagrams[0].contains(&format!(
+            "MESSAGE_ID={}\n",
+            crate::message::id(&ENTRIES_LEFT_OUT)
+        )));
         assert!(datagrams[0].contains(
             "CODE_FILE=../gtk/gtkwidget.c\nCODE_LINE=4021\nCODE_FUNC=gtk_widget_measure\n"
         ));
@@ -1227,7 +1249,7 @@ mod tests {
         let count = entry(&counted[0]);
         assert_eq!(
             count.text("MESSAGE_ID"),
-            Some(ENTRIES_DROPPED.id().as_str())
+            Some(crate::message::id(&ENTRIES_DROPPED).as_str())
         );
         assert_eq!(count.text("PRIORITY"), Some("4"));
         let dropped = (64 - taken).to_string();
@@ -1268,7 +1290,7 @@ mod tests {
         let count = entry(&next[0]);
         assert_eq!(
             count.text("MESSAGE_ID"),
-            Some(ENTRIES_DROPPED.id().as_str())
+            Some(crate::message::id(&ENTRIES_DROPPED).as_str())
         );
         // The second round's: of its 64, those after the count and the
         // entries the socket took.

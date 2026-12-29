@@ -74,9 +74,7 @@ use std::cell::{Cell, RefCell};
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::numbers;
 use atomos_journal::Priority;
-use atomos_journal::message::shell::{
-    SHELL_KEEP_AWAKE_NOT_HELD, SHELL_NAME_NOT_OWNED, SHELL_QUICK_SETTING_NOT_ANSWERED,
-};
+use atomos_journal::message::shell::SHELL_KEEP_AWAKE_NOT_HELD;
 use atomos_quantity_notation::Share;
 use atomos_shell_model::quick_settings::{self, Action, Answer, Device, Direction, PowerMenu};
 use gio::prelude::*;
@@ -173,14 +171,14 @@ pub fn own_shell_name(bus: &gio::DBusConnection) {
         // another.
         match answer.map(|reply| reply.get::<(u32,)>()) {
             Ok(Some((1 | 4,))) => {}
-            Ok(reply) => atomos_journal::say(
+            Ok(reply) => crate::journal::name_not_owned(
+                &mut atomos_journal::Process,
                 Priority::Warning,
-                &SHELL_NAME_NOT_OWNED,
                 format_args!("{SHELL} is another's, the desktop shell waits for it ({reply:?})"),
             ),
-            Err(error) => atomos_journal::say(
+            Err(error) => crate::journal::name_not_owned(
+                &mut atomos_journal::Process,
                 Priority::Warning,
-                &SHELL_NAME_NOT_OWNED,
                 format_args!(
                     "{SHELL} could not be asked for: {}",
                     atomos_error::said(&error)
@@ -308,9 +306,9 @@ impl QuickSettings {
         };
         signals.push(named("NameAcquired", Self::ask_state));
         signals.push(named("NameLost", |model, _| {
-            atomos_journal::say(
+            crate::journal::name_not_owned(
+                &mut atomos_journal::Process,
                 Priority::Warning,
-                &SHELL_NAME_NOT_OWNED,
                 format_args!("the shell lost {SHELL}: Do Not Disturb is not known"),
             );
             model.forget_do_not_disturb();
@@ -430,9 +428,9 @@ impl QuickSettings {
                 changed = power.heard(turn, |power| (question.told)(power, answer));
             });
             if let Some(error) = reply.err().filter(|_| changed) {
-                atomos_journal::say(
+                crate::journal::quick_setting_not_answered(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!("{}: {}", question.failed, atomos_error::said(&error)),
                 );
             }
@@ -480,9 +478,9 @@ impl QuickSettings {
                 )
                 .await;
             if let Err(error) = &answer {
-                atomos_journal::say(
+                crate::journal::quick_setting_not_answered(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!(
                         "the settings daemon did not take the brightness: {}",
                         atomos_error::said(error)
@@ -619,9 +617,9 @@ impl QuickSettings {
                 )
                 .await;
             if let Err(error) = &answer {
-                atomos_journal::say(
+                crate::journal::quick_setting_not_answered(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!("{failed}: {}", atomos_error::said(error)),
                 );
             }
@@ -683,9 +681,9 @@ impl QuickSettings {
                 )
                 .await;
             if let Err(error) = &answer {
-                atomos_journal::say(
+                crate::journal::quick_setting_not_answered(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!(
                         "the notification daemon did not take Do Not Disturb: {}",
                         atomos_error::said(error)
@@ -808,9 +806,9 @@ impl QuickSettings {
                 .await;
             match answer {
                 Ok(reply) => answered(&model, &reply),
-                Err(error) => atomos_journal::say(
+                Err(error) => crate::journal::quick_setting_not_answered(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!("{failed}: {}", atomos_error::said(&error)),
                 ),
             }

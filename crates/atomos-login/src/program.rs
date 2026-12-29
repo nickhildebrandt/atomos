@@ -27,8 +27,7 @@ use std::time::{Duration, SystemTime};
 use atomos_arguments::Invocation;
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::login::{
-    LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_ENDING, LOGIN_NOT_SERVING,
-    LOGIN_SERVING,
+    LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_ENDING, LOGIN_SERVING,
 };
 use atomos_journal::notify::{Supervisor as _, Systemd, last_words};
 use atomos_journal::{Priority, say};
@@ -42,7 +41,7 @@ use crate::command_line::{ATTEMPTS, COMMAND_LINE, SERVE, SOCKET, VERIFY};
 use crate::places::Places;
 use crate::server::{self, Daemon};
 use crate::session::Systemd as Sessions;
-use crate::{caller, store_key, verify};
+use crate::{caller, journal, store_key, verify};
 
 /// The accounts.
 const PASSWD: &str = "/etc/passwd";
@@ -225,14 +224,10 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
             // The loop returns only where it failed: the daemon, which
             // answers nobody without its socket, ends, and its unit says so.
             let failed = server::serve(listener, &name, &daemon);
-            say(
-                Priority::Error,
-                &LOGIN_NOT_SERVING,
-                format_args!(
-                    "the socket {name} is served no more: {}",
-                    atomos_error::said(&failed)
-                ),
-            );
+            journal::not_serving(format_args!(
+                "the socket {name} is served no more: {}",
+                atomos_error::said(&failed)
+            ));
             std::process::exit(1);
         })
         .map_err(Error::Spawn)?;
@@ -286,11 +281,7 @@ pub fn run(invocation: &Invocation) -> u8 {
                     // Its last words, whether it served or not (decision
                     // 0256 §1).
                     last_words(&mut Systemd::of_the_process(), || {
-                        say(
-                            Priority::Error,
-                            &LOGIN_NOT_SERVING,
-                            atomos_error::said(&error),
-                        );
+                        journal::not_serving(atomos_error::said(&error));
                     });
                     atomos_arguments::FAILURE.status
                 }
