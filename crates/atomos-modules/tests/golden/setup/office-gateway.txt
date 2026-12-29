@@ -59,7 +59,7 @@ After=sysinit.target
 Before=shutdown.target
 
 [Service]
-Type=oneshot
+Type=exec
 Slice=base-agent.slice
 StandardError=journal+console
 StandardOutput=journal+console
@@ -67,7 +67,7 @@ StandardOutput=journal+console
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-setup
 Restart=no
-KillSignal=SIGKILL
+X-AtomosStopAnswered=atomos-setup blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it at once with status 1, saying how far it came
 # As root (§12b): this unit installs the machine onto its disks in atomos Setup: the disks, their ESPs and the firmware's variables are root's.
 User=root
 Group=root
@@ -77,7 +77,7 @@ RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 ReadWritePaths=/sys/firmware/efi/efivars
 ReadOnlyPaths=/efi /usr/lib/atomos/installation /usr/lib/atomos/secure-boot-db.pem
-TimeoutStartSec=2h
+RuntimeMaxSec=2h
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any

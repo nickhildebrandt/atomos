@@ -657,11 +657,12 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   own end or its limit, which held every halt and shutdown during such a run
   (measurement 0358; the build's audit refuses it of every unit). The one
   exception is a case whose program handles `SIGTERM`
-  (`Root::answers_its_stop`, the power service's, which reads it from a
-  signal descriptor of its own): it may keep running, the signal reaches
-  it, and its unit is stopped by `SIGTERM` and says why
-  (`X-AtomosStopAnswered=`), so that the stop is the program's own clean
-  end, never a kill systemd records as a failure. **A stop
+  (`Root::answers_its_stop`: the power service's and atomos Setup's, which
+  read it from a signal descriptor of their own): it may keep running, the
+  signal reaches it, and its unit is stopped by `SIGTERM` and says why
+  (`X-AtomosStopAnswered=`), so that the stop is the program's own end,
+  never a kill -- the power service's a clean one, Setup's at once, as a
+  power cut ends it, saying how far it came (roadmap M8.50). **A stop
   such a unit holds off is waited for only from systemd 258 on** (the
   coordinator's ruling of 2026-12-24 on zfsjoincover's held stop, its
   version corrected by the ruling of 2026-12-27 on the power red). Under

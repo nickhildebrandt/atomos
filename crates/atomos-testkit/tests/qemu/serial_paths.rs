@@ -666,6 +666,15 @@ fn serial_paths_installers_find(
 struct SerialPathsFront;
 
 impl atomos_installer::installation::FrontEnd for SerialPathsFront {
+    /// Nothing is written: the guest confirms by nothing.
+    fn confirmed(
+        &mut self,
+        _: &str,
+        _: &[atomos_installer::install::Target],
+    ) -> Result<(), atomos_installer::Error> {
+        Ok(())
+    }
+
     fn staging(&mut self) -> Result<(PathBuf, &'static str), atomos_installer::Error> {
         Ok((PathBuf::from("/run"), "the guest's memory"))
     }

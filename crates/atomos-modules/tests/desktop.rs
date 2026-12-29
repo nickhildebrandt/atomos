@@ -997,15 +997,68 @@ fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts
     }
 }
 
+/// Whether atomos Setup's install program's service in `image` wants
+/// `atomos-consoles.service` and is ordered after it, as systemd reads the
+/// unit: its own file and, where `with_the_drop_in`, the consoles' drop-in
+/// beside it, each `Wants=` and `After=` line adding to the last.
+fn setup_s_lines_reach_the_screen(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    with_the_drop_in: bool,
+) -> bool {
+    use atomos_config::schema::desktop::CONSOLES_UNIT;
+    use atomos_modules::desktop::CONSOLES_DROP_IN;
+
+    let unit = "/etc/systemd/system/atomos-setup.service";
+    let drop_in = format!("{unit}.d/{CONSOLES_DROP_IN}.conf");
+    let read: String = [unit, drop_in.as_str()]
+        .iter()
+        .take(if with_the_drop_in { 2 } else { 1 })
+        .filter(|path| image.exists(path))
+        .map(|path| text(image, path))
+        .collect();
+    let named = |key: &str| {
+        read.lines()
+            .filter_map(|line| line.strip_prefix(key))
+            .flat_map(str::split_whitespace)
+            .any(|named| named == CONSOLES_UNIT)
+    };
+    named("Wants=") && named("After=")
+}
+
+#[test]
+fn atomos_setup_s_lines_are_drawn_on_the_screen_of_a_machine_a_session_draws_on() {
+    // Decision 0269 point 3 as amended 2026-12-28 (the coordinator's ruling
+    // C27-b): a desktop machine's kernel line keeps the consoles off the
+    // screen, and atomos Setup's line is the image's with its target after
+    // it (decision 0260), so Setup puts the consoles on the screen before
+    // its program says its first line -- by the one drop-in the rescue
+    // modes have. Technique: example, and its breaker. Oracle: the unit as
+    // systemd reads it, its own file and its drop-ins together.
+    let image = build(&desktop(""), &Recording::default());
+    assert!(image.exists("/etc/systemd/system/atomos-setup.service"));
+    assert!(setup_s_lines_reach_the_screen(&image, true));
+    // A machine with no session on a screen keeps its consoles there, and
+    // needs none of it.
+    let bare = build("", &Recording::default());
+    assert!(bare.exists("/etc/systemd/system/atomos-setup.service"));
+    assert!(!setup_s_lines_reach_the_screen(&bare, true));
+    // The breaker: the drop-in left out of what systemd reads -- the tree
+    // lets no test take a unit file the builder placed -- and Setup's lines
+    // go to no screen.
+    assert!(!setup_s_lines_reach_the_screen(&image, false));
+}
+
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes() {
+fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes_and_setup() {
     use atomos_config::schema::desktop::{CONSOLES_UNIT, RESCUE_UNITS};
     use atomos_modules::desktop::CONSOLES_DROP_IN;
 
     // Every word of the unit and of the drop-in over the units Debian's
-    // systemd ships read by systemd itself; atomos-init stood in for by the
-    // build machine's `env`, as verify asks that the program is there.
+    // systemd ships, and over atomos Setup's own unit (the third the one
+    // writer lays it over, decision 0269 point 3 as amended 2026-12-28),
+    // read by systemd itself; atomos-init and atomos-setup stood in for by
+    // the build machine's `env`, as verify asks that the program is there.
     let image = build(&desktop(""), &Recording::default());
     let temporary = tempfile::Builder::new()
         .prefix("atomos-desktop-consoles-")
@@ -1037,6 +1090,30 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes() {
         .expect("the drop-in");
         paths.push(path);
     }
+    // atomos Setup's unit as the image writes it, with what it starts once
+    // it succeeded, and the drop-in over it.
+    for name in ["atomos-setup.service", "atomos-setup-restart.service"] {
+        let path = directory.join(name);
+        std::fs::write(
+            &path,
+            text(&image, &format!("/etc/systemd/system/{name}")).replace(
+                "ExecStart=/usr/lib/atomos/atomos-setup",
+                "ExecStart=/usr/bin/env",
+            ),
+        )
+        .expect("the unit");
+        paths.push(path);
+    }
+    let drop_ins = directory.join("atomos-setup.service.d");
+    std::fs::create_dir_all(&drop_ins).expect("made");
+    std::fs::write(
+        drop_ins.join(format!("{CONSOLES_DROP_IN}.conf")),
+        text(
+            &image,
+            &format!("/etc/systemd/system/atomos-setup.service.d/{CONSOLES_DROP_IN}.conf"),
+        ),
+    )
+    .expect("the drop-in");
     let argv = atomos_testkit::systemd::verify(&paths);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])

@@ -166,7 +166,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-ingress-definition | yes | no -- data and pure readers, each held by its unit and property tests where it is, and what the build and the units make of them by atomos-modules' and atomos-config's integration tests | yes | yes |
 | atomos-init | yes | yes | yes | yes |
-| atomos-installer | yes | no -- a library of the two installers, held through its public functions by its unit tests on files and directories of the test's own, by `atomos install`'s and `atomos installer write`'s tests, and on a machine by the QEMU tests of both (`installed`, `installed_by_setup`) | yes | yes |
+| atomos-installer | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | yes | yes | yes |
 | atomos-keyring | yes | yes | yes | yes |

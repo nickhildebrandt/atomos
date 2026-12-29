@@ -14,10 +14,19 @@ domain = "machine"
 [package.metadata.atomos.origin]
 kind = "own"
 
+# The stop is blocked only in a process of one thread: the case of a stop is
+# a program of its own, on its one thread.
+[[test]]
+harness = false
+name = "stop"
+
 [dependencies]
 # Every hash and every drawn GUID: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The stop, SIGTERM, blocked and waited for by the one source of signals
+# (atomos-event-loop's `Signals`), never a signalfd of its own.
+atomos-event-loop = { workspace = true }
 # What carries a disk, and the kernel's files of a device: the one
 # definition the installer, the pools and the inventory share (Q-370,
 # decision 0099).
@@ -43,6 +52,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The case of a stop, listed and run with libtest's arguments and output, on
+# the one thread a blocked signal needs (decision 0104).
+atomos-test-harness = { workspace = true }
 # A whole disk of the machine a test runs on, which a test that is not root
 # is refused writing onto.
 atomos-testkit = { workspace = true }

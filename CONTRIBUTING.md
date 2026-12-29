@@ -13675,9 +13675,9 @@ or 120 s for the minimum's wait for the clock (measurement 0358). The
 build's audit refuses such a stop of every unit of every image unless the
 unit says why its program answers `SIGTERM` (`X-AtomosStopAnswered=`: a
 kiosk's program, killed five seconds after where it does not, and the
-power service, which reads it from a signal descriptor of its own and is
-stopped by it, never killed -- a stop is judged by what the program does,
-not by the namespace alone), and the
+power service and atomos Setup, which read it from a signal descriptor of
+their own and are stopped by it, never killed -- a stop is judged by what
+the program does, not by the namespace alone), and the
 claim `hardening:stops_reach_their_services` asks it of the running
 machine. A unit of root's that needs the machine's process numbers says why
 (`X-AtomosMachinePIDs=`) in place of the namespace, and is the one kind of

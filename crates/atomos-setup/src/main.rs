@@ -3,9 +3,13 @@
 //! `atomos-setup`: atomos Setup's install program (roadmap M8.29), which
 //! its service runs once `atomos-setup.target` is reached (decision 0260).
 //! It installs the image the machine started from onto the disks the
-//! settings on its ESP name, asking nobody -- an installed disk's, or, on
-//! the project's installer medium, the settings of the machine whose entry
-//! started it ([`started::Origin`]): the UKI and the system as
+//! settings on its ESP name -- an installed disk's, or, on the project's
+//! installer medium, the settings of the machine whose entry started it
+//! ([`started::Origin`]), the choice of that entry in the medium's menu the
+//! consent (decision 0133 as amended 2026-12-27). Before anything is
+//! written it names each disk it writes over and what the disk holds, and
+//! refuses a disk that holds the atomos installation of another machine
+//! than the one chosen (roadmap M8.50, [`Setup::confirmed`]): the UKI and the system as
 //! `atomos-init` found them ([`started`]), what the image declares
 //! (`atomos_installer::declared`), and the installer's one installation
 //! (`atomos_installer::installation`) -- the settings held to the image,
@@ -20,7 +24,9 @@
 //! its standard output, both on the console as well; what stops it is
 //! said, and it ends 1 -- among it a boot entry not written, as the
 //! firmware would start the medium again. Its service starts the machine
-//! again where it ends 0.
+//! again where it ends 0. Stopped -- a halt, a restart, its time limit --
+//! it ends at once, as a power cut would, and says how far it came
+//! ([`at_its_stop`], `atomos_installer::installation::stop`).
 
 #![forbid(unsafe_code)]
 
@@ -31,7 +37,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_installer::declared;
-use atomos_installer::install::{Destination, Unwritten};
+use atomos_installer::install::{Destination, Target, Unwritten};
+use atomos_installer::installation::stop::{AtItsStop, Stop};
 use atomos_installer::installation::{self, Disks, FrontEnd, Here, Image, Settings};
 use atomos_output::Output;
 
@@ -43,6 +50,16 @@ const ESP: &str = atomos_init::esp::RUNNING_AT;
 /// (`RuntimeDirectory=atomos-setup`), where the writer lays each disk out
 /// before it writes it: in the memory Setup runs in, as `/run` is.
 const STAGED: &str = "/run/atomos-setup";
+
+/// What a person at the machine can do once Setup has stopped short of
+/// installing it, the last line it says: nothing in Setup answers the
+/// power button -- no logind runs there (decision 0260: no login on a
+/// console) -- and the machine is started again only from what Setup
+/// installed, so the firmware's own power-off is the one step left, which
+/// every machine's power button takes when it is held (ACPI's power button
+/// override, four seconds).
+const WAY_OUT: &str =
+    "Nothing more happens here: hold the power button until the machine turns off.";
 
 /// What stops an installation.
 #[derive(Debug, thiserror::Error)]
@@ -68,6 +85,9 @@ enum Error {
     /// The installation.
     #[error(transparent)]
     Installer(#[from] atomos_installer::Error),
+    /// Its stop, which it could not make one it hears.
+    #[error(transparent)]
+    Unheard(#[from] atomos_installer::installation::stop::Unheard),
     /// Installed, and no boot entry written: the firmware would start the
     /// medium again.
     #[error(
@@ -92,6 +112,9 @@ enum Error {
 }
 
 fn main() {
+    // systemd's stop blocked first of all, while the program is its one
+    // thread, so that every thread it makes blocks it too.
+    let stop = Stop::blocked();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         std::process::exit(i32::from(status));
@@ -104,40 +127,145 @@ fn main() {
         );
         std::process::exit(2);
     }
-    let installed = installed(
-        Path::new("/"),
-        (
-            &BTreeMap::new(),
-            atomos_hardware::cpuid::Processor::detected(),
+    let said = AtItsStop::new(at_its_stop(Reached::Reading));
+    let install = {
+        let (output, said) = (output.clone(), said.clone());
+        move || {
+            let installed = installed(
+                Path::new("/"),
+                (
+                    &BTreeMap::new(),
+                    atomos_hardware::cpuid::Processor::detected(),
+                ),
+                (&output, &said),
+            )
+            .map_err(|error| output.error(&stopped(&error)));
+            i32::from(installed.is_err())
+        }
+    };
+    // The installation on a thread of its own, this one waiting for the
+    // stop: returns only where the stop cannot be heard, before anything is
+    // written.
+    let Err(unheard) = stop.and_then(|stop| stop.heard_while(&said, &output, install));
+    output.error(&stopped(&Error::from(unheard)));
+    std::process::exit(1);
+}
+
+/// How far Setup came, as a stop finds it.
+#[derive(Debug, Clone, Copy)]
+enum Reached<'a> {
+    /// Nothing written: what it reads, holds and names.
+    Reading,
+    /// Waiting for a disk not attached yet, its own entry the machine's
+    /// next start ([`one_shot`]).
+    Waiting,
+    /// Writing over the disks named, from its first write on.
+    Writing(&'a [String]),
+    /// Every disk written and read back, and the boot entries written where
+    /// they were: the machine not started again yet.
+    Installed,
+}
+
+/// What Setup says as a stop ends it, having come as far as `reached`:
+/// before its first write, that nothing was written; while it writes, that
+/// it ended as a power cut ends it, the lines before saying how far each
+/// disk came, and what its next start does with a disk half written -- what
+/// it does with every disk, which it reads by the partition table at its
+/// front, the first thing the writer writes, and installs again where it is
+/// no other machine's ([`atomos_installer::contents::Holds::of_another`]).
+fn at_its_stop(reached: Reached<'_>) -> String {
+    match reached {
+        Reached::Reading => "atomos Setup was stopped before it wrote anything: no disk has \
+                             been written"
+            .to_owned(),
+        Reached::Waiting => "atomos Setup was stopped while it waited for its disks, before it \
+                             wrote anything: no disk has been written, and the machine's next \
+                             start is atomos Setup again"
+            .to_owned(),
+        Reached::Writing(disks) => format!(
+            "atomos Setup was stopped while it wrote over {}: it ended at once, as a power cut \
+             would, and the lines before say how far it came -- the machine is not taken as \
+             installed and not started again; started into atomos Setup again, it reads each \
+             disk by the partition table at its front, which is written first, and installs it \
+             again: one the writing had not reached as it found it before, one it had as this \
+             machine's own",
+            disks.join(" and ")
         ),
-        &output,
-    )
-    .map_err(|error| output.error(&atomos_error::said(&error)));
-    std::process::exit(i32::from(installed.is_err()));
+        Reached::Installed => "atomos Setup was stopped once every disk was installed and read \
+                               back, before the machine was started again: started again, it \
+                               starts from its disks where their boot entry was written first"
+            .to_owned(),
+    }
+}
+
+/// What Setup says as it stops short of installing the machine: why, and
+/// on its last line the way out ([`WAY_OUT`]).
+fn stopped(error: &Error) -> String {
+    format!("{}\n{WAY_OUT}", atomos_error::said(error))
 }
 
 /// atomos Setup as the installation's front end: the disks laid out in the
-/// memory it runs in, nobody asked, and its own entry the machine's next
-/// start while it waits for a disk ([`one_shot`]).
-struct Setup {
+/// memory it runs in, each disk it writes over named before anything is
+/// written and one of another machine's installation refused
+/// ([`Setup::confirmed`]), and its own entry the machine's next start while
+/// it waits for a disk ([`one_shot`]).
+struct Setup<'o> {
     /// The firmware's variables.
     efivars: PathBuf,
     /// The entry systemd-boot started.
     entry: String,
     /// The next start, while Setup holds it.
     armed: Option<one_shot::Armed>,
+    /// Where it says what it does.
+    output: &'o Output,
+    /// What it says where a stop ends it, kept up to date as it goes.
+    said: AtItsStop,
+    /// Each disk it writes over, named, once confirmed.
+    disks: Vec<String>,
 }
 
-impl Setup {
+impl<'o> Setup<'o> {
     /// Setup on the machine whose firmware's variables are at `efivars`,
-    /// started as `entry`.
-    fn new(efivars: PathBuf, entry: String) -> Self {
+    /// started as `entry`, saying what it does on `output` and, where a
+    /// stop ends it, how far it came in `said`.
+    fn new(efivars: PathBuf, entry: String, (output, said): (&'o Output, &AtItsStop)) -> Self {
         Self {
             efivars,
             entry,
             armed: None,
+            output,
+            said: said.clone(),
+            disks: Vec::new(),
         }
     }
+}
+
+/// A disk the settings name that holds the atomos installation of another
+/// machine than the one Setup installs -- its partition table written for
+/// another machine, whatever its settings name: refused, nothing written
+/// (roadmap M8.50) -- the catalogue's `disk-of-another-machine`.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "{path} ({said}), the disk {serial} of the pool {pool}, {holds}, whose partition table \
+     atomos wrote for another machine than {machine}: atomos Setup never writes over another \
+     machine's installation, and nothing has been written -- name {machine}'s own disks in its \
+     settings (`{finding}`)",
+    finding = atomos_hardware::DISK_OF_ANOTHER_MACHINE
+)]
+struct OfAnotherMachine {
+    /// Where the disk was found.
+    path: String,
+    /// What it is, as the one description says it.
+    said: String,
+    /// The serial the settings name it by.
+    serial: String,
+    /// The pool it would be a member of.
+    pool: String,
+    /// What it holds, as a person reads it: the installation of the
+    /// machine its settings name, or one that names none.
+    holds: String,
+    /// The machine Setup installs.
+    machine: String,
 }
 
 /// What holding the next start refused, as the installation stops on it.
@@ -145,9 +273,12 @@ fn front_end(error: one_shot::Error) -> atomos_installer::Error {
     atomos_installer::Error::FrontEnd(Box::new(error))
 }
 
-impl FrontEnd for Setup {
+impl FrontEnd for Setup<'_> {
     fn waiting(&mut self, _missing: &[&str]) -> Result<(), atomos_installer::Error> {
         self.armed = one_shot::Armed::of(&self.efivars, &self.entry).map_err(front_end)?;
+        if self.armed.is_some() {
+            self.said.now(at_its_stop(Reached::Waiting));
+        }
         Ok(())
     }
 
@@ -156,19 +287,70 @@ impl FrontEnd for Setup {
         _settings: &atomos_settings::Settings,
         _whose: &Destination,
     ) -> Result<(), atomos_installer::Error> {
+        self.said.now(at_its_stop(Reached::Reading));
         self.armed
             .take()
             .map_or(Ok(()), one_shot::Armed::spent)
             .map_err(front_end)
     }
 
+    /// The machine chosen in the medium's menu is the consent (decision
+    /// 0133 as amended 2026-12-27); before anything is written, a disk
+    /// that holds the atomos installation of another machine than
+    /// `machine` -- its table written for another, whatever its settings
+    /// name ([`atomos_installer::contents::Holds::of_another`]) -- is
+    /// refused, nothing written and no disk said to be written over; else
+    /// each disk written over is named -- what it is, by the one
+    /// description, and what it holds. The machine's own disk is installed
+    /// again.
+    fn confirmed(
+        &mut self,
+        machine: &str,
+        targets: &[Target],
+    ) -> Result<(), atomos_installer::Error> {
+        if let Some(target) = targets
+            .iter()
+            .find(|target| target.holds.of_another(machine, &target.serial))
+        {
+            return Err(atomos_installer::Error::FrontEnd(Box::new(
+                OfAnotherMachine {
+                    path: target.path.display().to_string(),
+                    said: target.said.clone(),
+                    serial: target.serial.clone(),
+                    pool: target.pool.clone(),
+                    holds: target.holds.to_string(),
+                    machine: machine.to_owned(),
+                },
+            )));
+        }
+        for target in targets {
+            self.output.note(&format!(
+                "atomos Setup writes over {} ({}), the disk {} of the pool {}, which {}",
+                target.path.display(),
+                target.said,
+                target.serial,
+                target.pool,
+                target.holds
+            ));
+        }
+        self.disks = targets
+            .iter()
+            .map(|target| format!("{} (the disk {})", target.path.display(), target.serial))
+            .collect();
+        Ok(())
+    }
+
+    /// Asked last before the first write: from here on, a stop finds it
+    /// writing.
     fn staging(&mut self) -> Result<(PathBuf, &'static str), atomos_installer::Error> {
+        self.said.now(at_its_stop(Reached::Writing(&self.disks)));
         Ok((PathBuf::from(STAGED), "the memory atomos Setup runs in"))
     }
 }
 
 /// The image the machine under `root` started installed onto the disks the
-/// settings on its ESP name, said on `output`: each found by its serial
+/// settings on its ESP name, said on `output`, and how far it came kept in
+/// `said` for a stop ([`at_its_stop`]): each found by its serial
 /// among the disks attached, or where `named` puts it -- nowhere, in the
 /// program, which nobody names a disk to; a file, in a test of it -- the
 /// machine's processor as `processor` says.
@@ -182,9 +364,14 @@ fn installed(
         &BTreeMap<String, PathBuf>,
         atomos_hardware::cpuid::Processor,
     ),
-    output: &Output,
+    (output, said): (&Output, &AtItsStop),
 ) -> Result<(), Error> {
-    written(root, &Read::under(root)?, (named, processor), output)
+    written(
+        root,
+        &Read::under(root)?,
+        (named, processor),
+        (output, said),
+    )
 }
 
 /// What Setup reads of the machine under `root` before it writes anything:
@@ -251,7 +438,7 @@ fn written(
         &BTreeMap<String, PathBuf>,
         atomos_hardware::cpuid::Processor,
     ),
-    output: &Output,
+    (output, said): (&Output, &AtItsStop),
 ) -> Result<(), Error> {
     let Read {
         declared,
@@ -281,7 +468,7 @@ fn written(
         efivars,
         mounts: &mounts,
     };
-    let mut front = Setup::new(efivars.clone(), started.entry().to_owned());
+    let mut front = Setup::new(efivars.clone(), started.entry().to_owned(), (output, said));
     let admitted = installation::admitted(
         declared,
         Settings {
@@ -312,6 +499,7 @@ fn written(
         &mut front,
         output,
     )?;
+    said.now(at_its_stop(Reached::Installed));
     output.summary(&installed.summary());
     restarted(root, installed.entries)
 }
@@ -348,7 +536,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
-    use super::{ESP, Error, STAGED, installed};
+    use proptest::strategy::Strategy as _;
+
+    use super::{AtItsStop, ESP, Error, STAGED, installed};
 
     /// The record of the hardware an image asks that asks a processor and
     /// a boot disk beside its boot image's copies.
@@ -365,10 +555,19 @@ mod tests {
 
     /// The program run under `root`, a disk `named` where one is.
     fn run(root: &Path, named: &BTreeMap<String, std::path::PathBuf>) -> Result<(), Error> {
+        run_saying(root, named, &AtItsStop::new(String::new()))
+    }
+
+    /// [`run`], how far it came kept in `said`.
+    fn run_saying(
+        root: &Path,
+        named: &BTreeMap<String, std::path::PathBuf>,
+        said: &AtItsStop,
+    ) -> Result<(), Error> {
         installed(
             root,
             (named, atomos_hardware::cpuid::Processor::default()),
-            &atomos_output::Output::new(false),
+            (&atomos_output::Output::new(false), said),
         )
     }
 
@@ -575,7 +774,10 @@ mod tests {
             &root,
             &read,
             (&named, atomos_hardware::cpuid::Processor::default()),
-            &atomos_output::Output::new(false),
+            (
+                &atomos_output::Output::new(false),
+                &AtItsStop::new(String::new()),
+            ),
         )
         .expect_err("no boot entry");
         assert!(
@@ -644,6 +846,404 @@ mod tests {
         );
     }
 
+    /// What the disk at `disk`'s ESP holds: its machine's ID and its
+    /// settings.
+    fn on_the_esp(disk: &Path) -> (Vec<u8>, Vec<u8>) {
+        let esp = atomos_image::read::esp(disk).expect("its ESP");
+        let file = |path: &str| {
+            esp.files
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(path))
+                .map_or_else(|| panic!("no {path}"), |(_, contents)| contents.clone())
+        };
+        (
+            file("EFI/ATOMOS/MACHINE.ID"),
+            file("EFI/ATOMOS/SETTINGS.YML"),
+        )
+    }
+
+    #[test]
+    fn a_disk_of_another_machine_s_installation_is_refused_and_the_machine_s_own_installed_again() {
+        // Requirement: roadmap M8.50 -- before anything is written, a disk
+        // the settings name that holds the atomos installation of another
+        // machine is refused, nothing written; the chosen machine's own
+        // disk is installed again. Technique: scenario, end to end -- the
+        // disk installed for `other`, then the program run for `box` over
+        // it, then for `other` again. Oracle: the disk's ESP read back --
+        // the machine's ID Setup drew, and the settings -- and the refusal's
+        // finding.
+        let directory = tempfile::tempdir().expect("a directory");
+        let declared = |machine: &str| {
+            format!("machine {machine}\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n")
+        };
+        let settings = |machine: &str| {
+            format!("hostname: {machine}\npools:\n  - pool: data\n    disks: [S1]\n")
+        };
+        let (laid, named) = started(directory.path(), &declared("other"), &settings("other"));
+        let root = directory.path().join("root");
+        let as_machine = |machine: &str| {
+            crate::started::tests::made(
+                &root.join(atomos_installer::declared::FILE.trim_start_matches('/')),
+                declared(machine).as_bytes(),
+            );
+            crate::started::tests::made(
+                &laid
+                    .esp
+                    .join(atomos_installer::install::SETTINGS_ON_THE_ESP),
+                settings(machine).as_bytes(),
+            );
+        };
+        let disk = &named["S1"];
+        assert!(matches!(run(&root, &named), Err(Error::NotFirst(_))));
+        let (first, other) = on_the_esp(disk);
+        assert_eq!(other, settings("other").as_bytes());
+        // Started for `box`, the disk `other`'s: refused, nothing written.
+        as_machine("box");
+        let refused = run(&root, &named).expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(
+                &refused,
+                Error::Installer(atomos_installer::Error::FrontEnd(why))
+                    if why.downcast_ref::<super::OfAnotherMachine>().is_some()
+            ),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "holds the atomos installation of other, whose partition table atomos wrote for \
+                 another machine than box"
+            ) && said.ends_with("(`disk-of-another-machine`)"),
+            "{said}"
+        );
+        assert_eq!(on_the_esp(disk), (first.clone(), other.clone()));
+        // Started for `other` again: its own disk, installed anew.
+        as_machine("other");
+        assert!(matches!(run(&root, &named), Err(Error::NotFirst(_))));
+        let (again, settings_again) = on_the_esp(disk);
+        assert_ne!(again, first, "a new installation draws a new ID");
+        assert_eq!(settings_again, settings("other").as_bytes());
+    }
+
+    #[test]
+    fn a_disk_of_a_class_device_named_by_nobody_is_refused_to_another_machine() {
+        // Requirement: roadmap M8.50 (setupconsent review, finding 1): the
+        // disk of a class's device, whose settings name no machine, is
+        // another machine's by its table -- refused to `box`, nothing
+        // written. Technique: scenario, end to end -- the disk installed
+        // for the device `desk01`, then the program run for `box` over it.
+        // Oracle: the disk's ESP read back, and the refusal's words.
+        let directory = tempfile::tempdir().expect("a directory");
+        let device = "pools:\n  - pool: data\n    disks: [S1]\n";
+        let (laid, named) = started(
+            directory.path(),
+            &format!(
+                "machine desk01\nnaming by-its-image\n{HARDWARE}pool data 1 67108864 internal\n"
+            ),
+            device,
+        );
+        let root = directory.path().join("root");
+        let disk = &named["S1"];
+        assert!(matches!(run(&root, &named), Err(Error::NotFirst(_))));
+        let before = on_the_esp(disk);
+        crate::started::tests::made(
+            &root.join(atomos_installer::declared::FILE.trim_start_matches('/')),
+            format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n")
+                .as_bytes(),
+        );
+        crate::started::tests::made(
+            &laid
+                .esp
+                .join(atomos_installer::install::SETTINGS_ON_THE_ESP),
+            format!("hostname: box\n{device}").as_bytes(),
+        );
+        let refused = atomos_error::said(&run(&root, &named).expect_err("refused"));
+        assert!(
+            refused.contains(
+                "holds an atomos installation that names no machine, whose partition table \
+                 atomos wrote for another machine than box"
+            ),
+            "{refused}"
+        );
+        assert_eq!(on_the_esp(disk), before);
+    }
+
+    /// What a disk installed for `owner` on the serial `S1` holds, its
+    /// settings naming `named`.
+    fn installed_for(owner: &str, named: Option<&str>) -> atomos_installer::contents::Holds {
+        atomos_installer::contents::Holds::Atomos {
+            disk: atomos_installer::layout::disk_guid(owner, "S1"),
+            machine: named.map(str::to_owned),
+        }
+    }
+
+    /// A disk of the pool `data` at `/dev/sdb`, its serial `S1`, holding
+    /// `holds`.
+    fn target(holds: atomos_installer::contents::Holds) -> atomos_installer::install::Target {
+        atomos_installer::install::Target {
+            pool: "data".to_owned(),
+            member: 1,
+            partition: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            serial: "S1".to_owned(),
+            identification: atomos_installer::serial::Identification::BySerial,
+            path: std::path::PathBuf::from("/dev/sdb"),
+            bytes: 24 << 30,
+            sector: atomos_image::sector::Size::Bytes512,
+            device: true,
+            numbers: (8, 16),
+            said: "QEMU HARDDISK, 24.0 GiB, serial S1".to_owned(),
+            holds,
+        }
+    }
+
+    #[test]
+    fn each_disk_is_named_with_what_it_holds_before_one_of_another_machine_is_refused() {
+        // Requirement: roadmap M8.50, Setup says before anything is written
+        // each disk it writes over and what it holds; the refusal says the
+        // disk, the machine whose installation it holds and the one
+        // installed, and its finding. Technique: example. Oracle: the
+        // words written out.
+        use atomos_installer::contents::Holds;
+        use atomos_installer::installation::FrontEnd as _;
+        let output = atomos_output::Output::new(false);
+        let said = AtItsStop::new(String::new());
+        let mut setup = super::Setup::new(
+            std::path::PathBuf::from("/nowhere"),
+            "box.conf".to_owned(),
+            (&output, &said),
+        );
+        let refused = setup
+            .confirmed(
+                "box",
+                &[
+                    target(Holds::Nothing),
+                    target(installed_for("other", Some("other"))),
+                ],
+            )
+            .expect_err("another machine's");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "/dev/sdb (QEMU HARDDISK, 24.0 GiB, serial S1), the disk S1 of the pool data, holds \
+             the atomos installation of other, whose partition table atomos wrote for another \
+             machine than box: atomos Setup never writes over another machine's installation, \
+             and nothing has been written -- name box's own disks in its settings \
+             (`disk-of-another-machine`)"
+        );
+        // One whose settings name no machine -- another class device's, or
+        // settings damaged -- is refused by its table all the same.
+        let unnamed = setup
+            .confirmed("box", &[target(installed_for("desk01", None))])
+            .expect_err("another machine's, named by nobody");
+        assert!(
+            atomos_error::said(&unnamed)
+                .contains("holds an atomos installation that names no machine, whose partition"),
+            "{}",
+            atomos_error::said(&unnamed)
+        );
+        // The machine's own, whatever its settings name, is written again.
+        assert!(
+            setup
+                .confirmed(
+                    "box",
+                    &[
+                        target(installed_for("box", Some("box"))),
+                        target(installed_for("box", None))
+                    ]
+                )
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn what_stops_setup_is_said_with_the_way_out_last() {
+        // Requirement: the brief's item 5 -- after Setup stops short, its
+        // last line is the step a person at the machine can take to leave
+        // it. Technique: example. Oracle: the lines written out.
+        let said = super::stopped(&Error::NotFirst(atomos_installer::install::Unwritten(
+            "a disk is a file".to_owned(),
+        )));
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(
+            lines.last(),
+            Some(&"Nothing more happens here: hold the power button until the machine turns off.")
+        );
+        assert!(lines[0].starts_with("every disk is installed, and no boot entry was written"));
+    }
+
+    #[test]
+    fn a_stop_before_the_first_write_says_nothing_was_written_and_one_after_how_far_it_came() {
+        // Requirement: roadmap M8.50 (the setupconsent review, finding 2) --
+        // stopped before its first write, Setup says nothing was written;
+        // from its first write on, that it ended as a power cut would, the
+        // disks it was writing over, and that the machine is not taken as
+        // installed. Technique: state-transition, the front end's moments
+        // in the installation's order -- a disk refused, the disks
+        // confirmed, and where they are laid out asked, the last moment
+        // before the first write. Oracle: that order
+        // (`atomos_installer::installation::installed`).
+        use atomos_installer::contents::Holds;
+        use atomos_installer::installation::FrontEnd as _;
+        let output = atomos_output::Output::new(false);
+        let said = AtItsStop::new(super::at_its_stop(super::Reached::Reading));
+        let mut setup = super::Setup::new(
+            std::path::PathBuf::from("/nowhere"),
+            "box.conf".to_owned(),
+            (&output, &said),
+        );
+        let before = "atomos Setup was stopped before it wrote anything: no disk has been written";
+        assert_eq!(said.said(), before);
+        setup
+            .confirmed("box", &[target(installed_for("other", Some("other")))])
+            .expect_err("another machine's");
+        assert_eq!(said.said(), before);
+        setup
+            .confirmed("box", &[target(Holds::Nothing)])
+            .expect("confirmed");
+        assert_eq!(said.said(), before);
+        setup.staging().expect("laid out in memory");
+        let within = said.said();
+        assert!(
+            within.starts_with(
+                "atomos Setup was stopped while it wrote over /dev/sdb (the disk S1): it ended at \
+                 once, as a power cut would, and the lines before say how far it came -- the \
+                 machine is not taken as installed and not started again"
+            ),
+            "{within}"
+        );
+    }
+
+    #[test]
+    fn a_disk_a_stop_cut_short_is_not_taken_as_installed_and_its_next_start_installs_it_again() {
+        // Requirement: roadmap M8.50 (the setupconsent review, finding 2) --
+        // a stop while Setup writes leaves a disk as a power cut would and
+        // the machine not marked installed; its next start treats the disk
+        // by the rule it has for every disk: read by the partition table at
+        // its front, which the writer writes first -- this machine's own
+        // once that was written, so installed again, and another
+        // machine's to any other. Technique: scenario -- what Setup writes
+        // onto a disk, cut short within its ESP as a stop leaves it, then
+        // Setup started again. Oracle: the writer's order, front to back
+        // (`atomos_installer::device`), the mark the restart's condition
+        // names, and the disk's table and ESP read back.
+        use std::io::Read as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let settings = "hostname: box\npools:\n  - pool: data\n    disks: [S1]\n";
+        let (_laid, named) = started(
+            directory.path(),
+            &format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n"),
+            settings,
+        );
+        let root = directory.path().join("root");
+        let said = AtItsStop::new(String::new());
+        // What Setup writes, whole, and what a stop says once it has.
+        let whole = &named["S1"];
+        assert!(matches!(
+            run_saying(&root, &named, &said),
+            Err(Error::NotFirst(_))
+        ));
+        assert!(
+            said.said().starts_with(
+                "atomos Setup was stopped once every disk was installed and read back"
+            ),
+            "{}",
+            said.said()
+        );
+        let (first, _) = on_the_esp(whole);
+        // The same onto another disk as far as a stop let it: past its
+        // partition table, a mebibyte into its ESP.
+        let sector = atomos_image::sector::Size::Bytes512;
+        let mut front = vec![0; atomos_image::gpt::front_bytes(sector)];
+        std::fs::File::open(whole)
+            .and_then(|mut file| file.read_exact(&mut front))
+            .expect("its front");
+        let table = atomos_image::gpt::read(&front, sector).expect("its table");
+        let esp = table
+            .held()
+            .into_iter()
+            .find(|partition| partition.kind == atomos_image::gpt::Kind::EfiSystem.guid())
+            .expect("an ESP");
+        let cut = esp.extent.first() * sector.bytes() + (1 << 20);
+        let cut_short = directory.path().join("cut-short.raw");
+        let mut written = std::fs::File::create(&cut_short).expect("a disk");
+        std::io::copy(
+            &mut std::fs::File::open(whole).expect("opened").take(cut),
+            &mut written,
+        )
+        .expect("written as far as the stop let it");
+        written.set_len(24 << 30).expect("its size");
+        // Not taken as installed: no mark the restart's condition names.
+        assert!(
+            !root
+                .join(atomos_installer::installation::INSTALLED.trim_start_matches('/'))
+                .exists()
+        );
+        // Read as the next start reads it: this machine's own by its table,
+        // another machine's to any other.
+        let holds = atomos_installer::contents::read(
+            &std::fs::File::open(&cut_short).expect("opened"),
+            sector,
+            24 << 30,
+        )
+        .expect("read");
+        assert!(
+            matches!(
+                holds,
+                atomos_installer::contents::Holds::Atomos { disk, .. }
+                    if disk == atomos_installer::layout::disk_guid("box", "S1")
+            ),
+            "{holds:?}"
+        );
+        assert!(!holds.of_another("box", "S1"));
+        assert!(holds.of_another("gw", "S1"));
+        // Started into Setup again: installed again, whole.
+        let again = BTreeMap::from([("S1".to_owned(), cut_short.clone())]);
+        assert!(matches!(run(&root, &again), Err(Error::NotFirst(_))));
+        let (id, kept) = on_the_esp(&cut_short);
+        assert_ne!(id, first, "a new installation draws a new ID");
+        assert_eq!(kept, settings.as_bytes());
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Roadmap M8.50: for any machine chosen and any disks its settings
+        /// name, each holding what it may, Setup goes on exactly where no
+        /// disk holds the atomos installation of another machine -- the
+        /// chosen machine's own disks, blank ones and other systems'
+        /// always written, another machine's never, whatever its settings
+        /// name or whether they name one.
+        #[test]
+        fn setup_writes_exactly_where_no_disk_is_another_machine_s(
+            chosen in proptest::sample::select(vec!["box", "gw"]),
+            held in proptest::collection::vec(
+                proptest::prop_oneof![
+                    proptest::strategy::Just((atomos_installer::contents::Holds::Nothing, None)),
+                    proptest::strategy::Just((atomos_installer::contents::Holds::Partitions, None)),
+                    (
+                        proptest::sample::select(vec!["box", "gw", "desk01"]),
+                        proptest::option::of(proptest::sample::select(vec!["box", "gw", "desk01"])),
+                    )
+                        .prop_map(|(owner, named)| (installed_for(owner, named), Some(owner))),
+                ],
+                1..4,
+            ),
+        ) {
+            use atomos_installer::installation::FrontEnd as _;
+            let output = atomos_output::Output::new(false);
+            let said = AtItsStop::new(String::new());
+            let mut setup = super::Setup::new(
+                std::path::PathBuf::from("/nowhere"),
+                "box.conf".to_owned(),
+                (&output, &said),
+            );
+            let targets: Vec<_> = held.iter().map(|(holds, _)| target(holds.clone())).collect();
+            let another = held
+                .iter()
+                .any(|(_, owner)| owner.is_some_and(|owner| owner != chosen));
+            proptest::prop_assert_eq!(setup.confirmed(chosen, &targets).is_err(), another);
+        }
+    }
+
     #[test]
     fn setup_holds_the_next_start_while_it_waits_and_lets_it_go_once_its_disks_are_found() {
         // Requirement: the one-shot entry is spent only once the disks were
@@ -660,16 +1260,31 @@ mod tests {
             .join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
         let settings = atomos_settings::Settings::read("hostname: box\n").expect("settings");
         let whose = atomos_installer::install::Destination::This;
+        let output = atomos_output::Output::new(false);
+        let said = AtItsStop::new(String::new());
         let mut setup = super::Setup::new(
             directory.path().to_path_buf(),
             "atomos_20261223t0900z.efi@setup".to_owned(),
+            (&output, &said),
         );
         setup.found(&settings, &whose).expect("nothing held");
         // Made only by the wait, and only where nothing made it before:
         // the variable is created exclusively (O_EXCL), so the wait's
         // success says no earlier moment held the next start.
         setup.waiting(&["S1"]).expect("held");
+        // A stop while it waits says the next start is Setup's again.
+        assert!(
+            said.said().ends_with(
+                "no disk has been written, and the machine's next start is atomos Setup again"
+            ),
+            "{}",
+            said.said()
+        );
         setup.found(&settings, &whose).expect("let go");
+        assert!(
+            said.said()
+                .ends_with("before it wrote anything: no disk has been written")
+        );
         let mut expected = vec![7, 0, 0, 0];
         expected.extend(
             "atomos_20261223t0900z.efi@setup\0"
@@ -681,9 +1296,22 @@ mod tests {
         let mut nowhere = super::Setup::new(
             directory.path().join("nothing"),
             "atomos_20261223t0900z.efi@setup".to_owned(),
+            (&output, &said),
         );
         let said = atomos_error::said(&nowhere.waiting(&["S1"]).expect_err("no variables"));
         assert!(said.starts_with("making "), "{said}");
+        // Where somebody chose the next start before, it is left to them,
+        // and a stop while Setup waits says nothing of it.
+        std::fs::write(&one_shot, b"theirs").expect("chosen before");
+        let theirs = AtItsStop::new("before".to_owned());
+        let mut left = super::Setup::new(
+            directory.path().to_path_buf(),
+            "atomos_20261223t0900z.efi@setup".to_owned(),
+            (&output, &theirs),
+        );
+        left.waiting(&["S1"]).expect("left to them");
+        assert_eq!(std::fs::read(&one_shot).expect("kept"), b"theirs");
+        assert_eq!(theirs.said(), "before");
     }
 
     #[test]

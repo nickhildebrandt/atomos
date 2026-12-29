@@ -5,7 +5,8 @@
 //! roadmap M19.16; research zfs-tuning §3.1): which class of device it is,
 //! its sectors, its write cache, its zone model, whether it can bound its
 //! error recovery, whether a RAID controller stands between it and the
-//! machine, the controller and the place it hangs off, and its model --
+//! machine, the controller and the place it hangs off, and its maker and
+//! model --
 //! each read from the file the kernel writes it in, never from a tool, and
 //! never guessed: each fact is a [`Reading`], the one reading of a
 //! machine's facts (decision 0099 as amended 2026-12-24), in its four
@@ -25,6 +26,7 @@
 //! | RAID ([`Raid`]) | a PCI function of the class RAID bus controller (01 04) above it; a logical volume by its controller's driver ([`VOLUMES`]) | A controller in RAID mode -- Intel's RST and VMD, a RAID adapter -- is named by its class, and a volume it presents in place of the disks is told by where its driver puts volumes: no file says it for every driver |
 //! | Controller | the nearest PCI function of the class mass storage controller (01) above it -- under `NVMe`'s native multipath, above the first controller of its subsystem | The controller is a fault domain: every disk on it goes when it does |
 //! | Place ([`Place`]) | the enclosure slot the SCSI enclosure services link it from (`enclosure_device:<slot>`); else the longest link of `/dev/disk/by-path` that names it | The bay a person pulls a disk from, by the enclosure's own identifier and its slot's name; where there is no enclosure, the port, as udev names it for every disk it handled -- by its own scheme where it keeps an older one beside it |
+//! | Maker | a SCSI device's `vendor`, but SAT's `ATA` | Who made the disk, in words: the T10 vendor identification a SCSI device answers in its standard INQUIRY data (SPC-5), a word T10 assigns its maker -- `SEAGATE`, a USB bridge's `SanDisk`. A disk on ATA answers `ATA` through a SCSI-to-ATA translation (SAT-4's standard INQUIRY data; libata's `ata_scsiop_inq_std` writes it), which names no maker; a virtio disk's `vendor` is its PCI vendor's number and an `NVMe` controller has none: their makers are in their models, never guessed from a number |
 //! | Model | `device/model` | What the disk's driver says it is: SCSI's and ATA's INQUIRY product, `NVMe`'s controller model |
 //!
 //! Which disk it is ([`Identity`]) is its serial as udev spells it -- the
@@ -152,6 +154,11 @@ pub struct Disk {
     pub controller: Option<String>,
     /// Where it is: its bay, or its port; none where neither is said.
     pub place: Option<Place>,
+    /// Who made it, in words, as its SCSI device answers it -- its T10
+    /// vendor word, never SAT's `ATA` nor a bus's number -- written as
+    /// [`escaped`] writes a name; none where nothing names its maker in
+    /// words.
+    pub maker: Option<String>,
     /// Its model as its driver says it, written as [`escaped`] writes a
     /// name; none where its driver says none.
     pub model: Option<String>,
@@ -453,6 +460,50 @@ pub enum Place {
 }
 
 impl Disk {
+    /// What it is called, as a person reads it: its maker and its model in
+    /// words, each as its record has it with its blanks shown as blanks and
+    /// runs of them made one, the maker left out where the model begins with
+    /// it -- `SEAGATE ST20000NM007D`, `QEMU HARDDISK` -- none where the
+    /// record names neither. A byte no person reads stays as the record
+    /// writes it, `\x1b`.
+    #[must_use]
+    pub fn product(&self) -> Option<String> {
+        let words = |written: &str| -> String {
+            let read = unescaped(written);
+            let mut out = String::new();
+            for byte in read {
+                if byte == b' ' {
+                    out.push(' ');
+                } else {
+                    out.push_str(&escaped(OsStr::from_bytes(&[byte])));
+                }
+            }
+            out.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let maker = self
+            .maker
+            .as_deref()
+            .map(words)
+            .filter(|maker| !maker.is_empty());
+        let model = self
+            .model
+            .as_deref()
+            .map(words)
+            .filter(|model| !model.is_empty());
+        match (maker, model) {
+            (Some(maker), Some(model))
+                if model
+                    .split(' ')
+                    .next()
+                    .is_some_and(|first| first.eq_ignore_ascii_case(&maker)) =>
+            {
+                Some(model)
+            }
+            (Some(maker), Some(model)) => Some(format!("{maker} {model}")),
+            (one, other) => one.or(other),
+        }
+    }
+
     /// Whether it is on `NVMe`: a namespace of a local `NVMe` controller,
     /// on PCI Express.
     #[must_use]
@@ -467,7 +518,8 @@ impl Disk {
     /// or `host` where it is not known, as the inventory writes every
     /// reading ([`crate::inventory`]) -- then what is said of it, each
     /// `<key>=<value>`: `namespace=`, `controller=`, `enclosure=` and
-    /// `bay=` or `port=`, `model=`, and `path=` for each other path.
+    /// `bay=` or `port=`, `maker=`, `model=`, and `path=` for each other
+    /// path.
     #[must_use]
     pub fn line(&self) -> String {
         let mut line = format!(
@@ -504,6 +556,9 @@ impl Disk {
             }
             Some(Place::Port(port)) => said("port", port),
             None => {}
+        }
+        if let Some(maker) = &self.maker {
+            said("maker", maker);
         }
         if let Some(model) = &self.model {
             said("model", model);
@@ -556,6 +611,7 @@ impl Disk {
             raid,
             controller: None,
             place: None,
+            maker: None,
             model: None,
             paths: Vec::new(),
         };
@@ -583,6 +639,7 @@ impl Disk {
                     });
                 }
                 "port" if disk.place.is_none() => disk.place = Some(Place::Port(value)),
+                "maker" => disk.maker = Some(value),
                 "model" => disk.model = Some(value),
                 "path" => disk.paths.push(value),
                 _ => return None,
@@ -593,12 +650,13 @@ impl Disk {
 }
 
 /// The keys a disk's line may say after its facts, in their order.
-const KEYS: [&str; 7] = [
+const KEYS: [&str; 8] = [
     "namespace",
     "controller",
     "enclosure",
     "bay",
     "port",
+    "maker",
     "model",
     "path",
 ];
@@ -624,6 +682,55 @@ fn sector(said: &str) -> Option<u32> {
 fn canonical(value: &str) -> bool {
     named(value) && escaped(OsStr::from_bytes(&unescaped(value))) == value
 }
+
+/// The disk at `at` -- its directory under `root`'s `sys/block`, or the
+/// kernel's link to it by its numbers in `sys/dev/block` -- whatever
+/// carries it, one a person plugs in among them, its kernel's name the
+/// last part of where `at` leads: what a disk an installation writes is
+/// described by ([`Disk::product`]), read as every disk of the record is --
+/// but for its other paths, which only the record of every disk knows
+/// ([`disks`]).
+///
+/// # Errors
+///
+/// A directory that leads nowhere, or a disk whose size or identity cannot
+/// be read: what names a disk is required.
+pub fn one(root: &Path, at: &Path) -> Result<Disk, Unread> {
+    let real = std::fs::canonicalize(at).map_err(|source| Unread::File {
+        path: at.to_path_buf(),
+        source,
+    })?;
+    let name = real
+        .file_name()
+        .ok_or_else(|| crate::inventory::malformed(at, "a disk's directory without a name"))?;
+    read(root, at, name)
+}
+
+/// Who made the disk at `at`, in words, as its record writes a name
+/// ([`escaped`]): the T10 vendor identification its SCSI device answers in
+/// its standard INQUIRY data (SPC-5), `device/vendor` of a device on the
+/// SCSI bus -- never `ATA`, which a SCSI-to-ATA translation answers for any
+/// ATA disk (SAT-4; libata's `ata_scsiop_inq_std`) and which names no
+/// maker. None for a disk on no SCSI bus: a virtio disk's `device/vendor`
+/// is its PCI vendor's number, `0x1af4`, and an `NVMe` controller says
+/// none -- their makers are in their models, never guessed from a number.
+fn maker(at: &Path) -> Option<String> {
+    let on_scsi = std::fs::read_link(at.join("device/subsystem"))
+        .is_ok_and(|bus| bus.file_name() == Some(OsStr::new("scsi")));
+    if !on_scsi {
+        return None;
+    }
+    said(&at.join("device/vendor"))
+        .ok()
+        .flatten()
+        .filter(|vendor| vendor.as_slice() != SAT_VENDOR)
+        .map(|vendor| escaped(OsStr::from_bytes(&vendor)))
+        .filter(|vendor| named(vendor))
+}
+
+/// The vendor identification every SCSI-to-ATA translation answers for an
+/// ATA disk, its padding trimmed.
+const SAT_VENDOR: &[u8] = b"ATA";
 
 /// The disks under `root`'s `sys/block`: each with a device under it,
 /// fixed in the machine -- on no bus a person plugs disks into, not
@@ -702,6 +809,7 @@ fn read(root: &Path, at: &Path, name: &OsStr) -> Result<Disk, Unread> {
         raid: Reading::Host,
         controller: controller.as_deref().and_then(Path::file_name).map(escaped),
         place: place(root, at, name),
+        maker: maker(at),
         model: model
             .map(|model| escaped(OsStr::from_bytes(&model)))
             .filter(|model| named(model)),
@@ -1082,6 +1190,7 @@ pub(crate) mod tests {
             },
             controller: None,
             place: None,
+            maker: None,
             model: None,
             paths: Vec::new(),
         }
@@ -1171,7 +1280,10 @@ pub(crate) mod tests {
             (
                 proptest::option::of(name.clone()),
                 place,
-                proptest::option::of(name.clone()),
+                (
+                    proptest::option::of(name.clone()),
+                    proptest::option::of(name.clone()),
+                ),
                 proptest::collection::vec(name, 0..3),
             ),
         )
@@ -1180,7 +1292,7 @@ pub(crate) mod tests {
                     (name, bytes, (identity, namespace), class),
                     sectors,
                     (cache, zones, recovery, raid),
-                    (controller, place, model, paths),
+                    (controller, place, (maker, model), paths),
                 )| Disk {
                     name,
                     bytes,
@@ -1194,6 +1306,7 @@ pub(crate) mod tests {
                     raid,
                     controller,
                     place,
+                    maker,
                     model,
                     paths,
                 },
@@ -1221,15 +1334,20 @@ pub(crate) mod tests {
     }
 
     /// A SCSI disk `name` of `sectors` at `device` -- its SCSI device's
-    /// directory -- under `root`, its serial `serial` in its page 0x80, its
-    /// model `model`, its world-wide name `wwid`, and its queue as `queue`
-    /// says: linked from sys/block.
+    /// directory, on the SCSI bus -- under `root`, its serial `serial` in
+    /// its page 0x80, its vendor `vendor` and its model `model` as INQUIRY
+    /// answers them, padded as SCSI pads them, its world-wide name `wwid`,
+    /// and its queue as `queue` says: linked from sys/block.
     fn scsi(
         root: &Path,
         (device, name): (&str, &str),
-        (serial, model, wwid): (&str, &str, Option<&str>),
+        ((vendor, serial), model, wwid): ((&str, &str), &str, Option<&str>),
         queue: ((bool, u32, u32), (&str, &str)),
     ) {
+        link(root, "sys/bus/scsi", &format!("{device}/subsystem"));
+        // libata's vendor `ATA` of every disk it drives (`ata_id`'s rule);
+        // a USB bridge's own word for a stick.
+        put(root, &format!("{device}/vendor"), format!("{vendor:<8}\n"));
         let block = format!("{device}/block/{name}");
         put(root, &format!("{block}/size"), "7814037168\n");
         put(root, &format!("{block}/removable"), "0\n");
@@ -1241,8 +1359,6 @@ pub(crate) mod tests {
             [&[0, 0x80, 0, length][..], serial.as_bytes()].concat(),
         );
         put(root, &format!("{device}/model"), format!("{model}\n"));
-        // libata's vendor of every disk it drives (`ata_id`'s rule).
-        put(root, &format!("{device}/vendor"), "ATA     \n");
         if let Some(wwid) = wwid {
             put(root, &format!("{device}/wwid"), format!("{wwid}\n"));
         }
@@ -1257,7 +1373,7 @@ pub(crate) mod tests {
     /// it.
     #[expect(
         clippy::too_many_lines,
-        reason = "a fixture of thirteen disks, each beside its expected reading"
+        reason = "a fixture of fourteen disks, each beside its expected reading"
     )]
     fn machine() -> (tempfile::TempDir, Vec<Disk>) {
         let root = tempfile::tempdir().expect("a directory");
@@ -1269,6 +1385,7 @@ pub(crate) mod tests {
         // it cannot, and declares itself drive-managed.
         let ahci = "sys/devices/pci0000:00/0000:00:1f.2";
         function(at, ahci, "0x010601", "ahci");
+        // Each answers SAT's vendor, `ATA`, which names no maker.
         for (port, name, rotational, sct, model) in [
             (1, "sda", true, 0x0009, "WDC WD40EFAX-68J"),
             (2, "sdb", false, 0x0001, "Samsung SSD 870"),
@@ -1279,7 +1396,7 @@ pub(crate) mod tests {
             scsi(
                 at,
                 (&device, name),
-                (&format!("S{port}"), model, None),
+                (("ATA", &format!("S{port}")), model, None),
                 ((rotational, sectors.0, sectors.1), ("write back", "none")),
             );
             put(
@@ -1408,7 +1525,11 @@ pub(crate) mod tests {
             scsi(
                 at,
                 (&device, name),
-                ("ZL2A3", "ST20000NM007D", Some("naa.5000c500a1b2c3d4")),
+                (
+                    ("ATA", "ZL2A3"),
+                    "ST20000NM007D",
+                    Some("naa.5000c500a1b2c3d4"),
+                ),
                 ((true, 512, 4096), ("write back", "none")),
             );
             link(
@@ -1435,7 +1556,11 @@ pub(crate) mod tests {
         scsi(
             at,
             (&format!("{hba}/host1/target1:1:0/1:1:0:0"), "sde"),
-            ("V1", "Logical Volume", Some("naa.600508b1001c0000")),
+            (
+                ("ATA", "V1"),
+                "Logical Volume",
+                Some("naa.600508b1001c0000"),
+            ),
             ((false, 512, 512), ("write through", "none")),
         );
         expected.push(Disk {
@@ -1445,6 +1570,24 @@ pub(crate) mod tests {
             controller: Some("0000:01:00.0".to_owned()),
             model: Some("Logical\\x20Volume".to_owned()),
             ..plain("sde", 4_000_787_030_016, Class::Ssd)
+        });
+        // A SAS disk on the same HBA, as servers are bought with them: its
+        // own T10 vendor word, `SEAGATE`, which names its maker -- no SAT
+        // between it and the HBA to answer `ATA` for it.
+        scsi(
+            at,
+            (
+                &format!("{hba}/host1/port-1:4/end_device-1:4/target1:0:4/1:0:4:0"),
+                "sdn",
+            ),
+            (("SEAGATE", "ZC1A2B3C"), "ST4000NM0035", None),
+            ((true, 512, 512), ("write back", "none")),
+        );
+        expected.push(Disk {
+            maker: Some("SEAGATE".to_owned()),
+            controller: Some("0000:01:00.0".to_owned()),
+            model: Some("ST4000NM0035".to_owned()),
+            ..plain("sdn", 4_000_787_030_016, Class::Hdd)
         });
         // A RAID adapter of megaraid_sas's, a RAID bus controller: a volume
         // on its channel 2, and a disk it passes through on channel 0.
@@ -1460,7 +1603,7 @@ pub(crate) mod tests {
                     &format!("{megaraid}/host2/target2:{channel}:0/2:{channel}:0:0"),
                     name,
                 ),
-                (name, "PERC H730", None),
+                (("ATA", name), "PERC H730", None),
                 ((true, 512, 512), ("write back", "none")),
             );
             expected.push(Disk {
@@ -1483,7 +1626,7 @@ pub(crate) mod tests {
             scsi(
                 at,
                 (&device, name),
-                (name, "LOGICAL VOLUME", None),
+                (("ATA", name), "LOGICAL VOLUME", None),
                 ((true, 512, 512), ("write back", "none")),
             );
             put(at, &format!("{device}/raid_level"), format!("{level}\n"));
@@ -1498,10 +1641,12 @@ pub(crate) mod tests {
         // A disk on USB: anybody's, no disk of the machine's own.
         let usb = "sys/devices/pci0000:00/0000:00:14.0/usb2/2-1";
         link(at, "sys/bus/usb", &format!("{usb}/subsystem"));
+        // SanDisk's USB vendor number, which makes it a USB device.
+        put(at, &format!("{usb}/idVendor"), "0781\n");
         scsi(
             at,
             (&format!("{usb}/2-1:1.0/host9/target9:0:0/9:0:0:0"), "sdz"),
-            ("U1", "Cruzer", None),
+            (("SanDisk", "U1"), "Cruzer", None),
             ((true, 512, 512), ("write back", "none")),
         );
         expected.sort_by(|one, another| one.name.cmp(&another.name));
@@ -1560,7 +1705,7 @@ pub(crate) mod tests {
         let ahci = "sys/devices/pci0000:00/0000:00:17.0";
         function(at, ahci, "0x010601", "ahci");
         let twin = (
-            "TWIN",
+            ("ATA", "TWIN"),
             "Crucial MX500",
             Some("t10.ATA     Crucial MX500                           TWIN"),
         );
@@ -1604,7 +1749,7 @@ pub(crate) mod tests {
         scsi(
             at,
             (&unit, "sdl"),
-            ("L1", "ST1000", None),
+            (("ATA", "L1"), "ST1000", None),
             ((true, 512, 512), ("write back", "none")),
         );
         put(
@@ -1666,7 +1811,7 @@ pub(crate) mod tests {
         scsi(
             at,
             (&device, "sdm"),
-            ("E1", "ST20000NM007D", Some("naa.5000c500a1b2c3e5")),
+            (("ATA", "E1"), "ST20000NM007D", Some("naa.5000c500a1b2c3e5")),
             ((true, 512, 4096), ("write back", "none")),
         );
         let enclosure = at.join(format!("{hba}/host6/target6:0:9/6:0:9:0/enclosure/6:0:9:0"));
@@ -2021,7 +2166,8 @@ pub(crate) mod tests {
     #[test]
     fn a_disk_s_line_out_of_its_one_way_is_refused() {
         let good = "sda 2 S hdd 512/4096 write-back drive-managed-listed supported raid-mode \
-                    controller=0000:00:17.0 enclosure=0x5 bay=SLOT\\x2002 model=WD path=sdb path=sdc";
+                    controller=0000:00:17.0 enclosure=0x5 bay=SLOT\\x2002 maker=WDC model=WD path=sdb \
+                    path=sdc";
         let disk = Disk::from_line(good).expect("read");
         assert_eq!(disk.line(), format!("disk {good}"));
         let port = "sda 2 S ssd 512/512 write-through not-reported:none not-reported:none no-raid port=pci-1";
@@ -2054,6 +2200,8 @@ pub(crate) mod tests {
             "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid enclosure=e model=m",
             "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid enclosure=e bay=s port=p",
             "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid path=a model=b",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model=b maker=a",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid maker=",
             "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model=",
             "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model=\\x41",
             "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid  model=a",
@@ -2071,6 +2219,107 @@ pub(crate) mod tests {
         ] {
             assert_eq!(Disk::from_line(wrong), None, "{wrong}");
         }
+    }
+
+    /// Roadmap M8.50, the one description of a disk: one disk read whatever
+    /// carries it -- on virtio, on SATA, on `NVMe` and on USB, which the
+    /// record of the machine's own disks leaves out -- as the record reads
+    /// every disk, its maker named only by the word a SCSI device answers
+    /// for it. Technique: partition, by the bus a disk hangs off. Oracle:
+    /// the record's own reading of the same machine ([`super::disks`]),
+    /// and the USB disk's facts as the fixture lays them.
+    #[test]
+    fn one_disk_is_read_as_the_record_reads_it_whatever_carries_it() {
+        let (root, _) = machine();
+        let at = root.path();
+        let record = super::disks(at).expect("the record");
+        for name in ["vda", "sda", "nvme0n1", "sdc"] {
+            let one = super::one(at, &at.join("sys/block").join(name)).expect("read");
+            let recorded = record
+                .iter()
+                .find(|disk| disk.name == name)
+                .expect("in the record");
+            // Its other paths aside, which only the whole record knows.
+            let recorded = Disk {
+                paths: Vec::new(),
+                ..recorded.clone()
+            };
+            assert_eq!(one, recorded, "{name}");
+        }
+        // Linked by its numbers, as `/sys/dev/block` names it.
+        link(at, "sys/block/vda", "sys/dev/block/252:0");
+        assert_eq!(
+            super::one(at, &at.join("sys/dev/block/252:0")).expect("read"),
+            *record
+                .iter()
+                .find(|disk| disk.name == "vda")
+                .expect("in the record")
+        );
+        // The stick on USB, which the record leaves out: its maker its
+        // bridge's answer, its serial its own.
+        let stick = super::one(at, &at.join("sys/block/sdz")).expect("read");
+        assert!(record.iter().all(|disk| disk.name != "sdz"));
+        assert_eq!(stick.identity, Identity::Serial("U1".to_owned()));
+        assert_eq!(stick.maker.as_deref(), Some("SanDisk"));
+        assert_eq!(stick.product().as_deref(), Some("SanDisk Cruzer"));
+        // The SAS disk on the HBA: its maker the vendor its SCSI device
+        // answers itself, SAT's `ATA` nowhere between.
+        let sas = super::one(at, &at.join("sys/block/sdn")).expect("read");
+        assert_eq!(sas.maker.as_deref(), Some("SEAGATE"));
+        assert_eq!(sas.product().as_deref(), Some("SEAGATE ST4000NM0035"));
+        assert_eq!(
+            Some(&sas),
+            record.iter().find(|disk| disk.name == "sdn"),
+            "as the record reads it"
+        );
+        // A directory that leads nowhere is refused, saying where.
+        // The root names no disk: no name to read it by.
+        let unnamed = super::one(at, Path::new("/")).expect_err("no name");
+        assert!(
+            atomos_error::said(&unnamed).contains("without a name"),
+            "{}",
+            atomos_error::said(&unnamed)
+        );
+        let gone = super::one(at, &at.join("sys/block/sdy")).expect_err("nothing there");
+        let said = atomos_error::said(&gone);
+        assert!(said.contains("sys/block/sdy"), "{said}");
+    }
+
+    /// Roadmap M8.50: a disk named as a person reads it -- its maker and
+    /// its model in words, the maker once where the model begins with it.
+    /// Technique: partition -- both, the maker in the model, either alone,
+    /// neither, blanks and an unreadable byte. Oracle: the words written
+    /// out.
+    #[test]
+    fn a_disk_is_called_by_its_maker_and_its_model_in_words() {
+        let called = |maker: Option<&str>, model: Option<&str>| {
+            Disk {
+                maker: maker.map(str::to_owned),
+                model: model.map(str::to_owned),
+                ..plain("sda", 1, Class::Hdd)
+            }
+            .product()
+        };
+        assert_eq!(
+            called(Some("SEAGATE"), Some("ST20000NM007D")).as_deref(),
+            Some("SEAGATE ST20000NM007D")
+        );
+        assert_eq!(
+            called(Some("QEMU"), Some("QEMU\\x20HARDDISK")).as_deref(),
+            Some("QEMU HARDDISK")
+        );
+        assert_eq!(
+            called(Some("WDC"), Some("wdc\\x20\\x20WD40EFAX")).as_deref(),
+            Some("wdc WD40EFAX")
+        );
+        assert_eq!(
+            called(None, Some("Samsung\\x20SSD")).as_deref(),
+            Some("Samsung SSD")
+        );
+        assert_eq!(called(Some("SanDisk"), None).as_deref(), Some("SanDisk"));
+        assert_eq!(called(None, None), None);
+        assert_eq!(called(None, Some("\\x20")), None);
+        assert_eq!(called(None, Some("A\\x1bB")).as_deref(), Some("A\\x1bB"));
     }
 
     /// Verifies: REQ-STORAGE-347. Technique: exhaustive. Oracle: specification.

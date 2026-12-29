@@ -200,6 +200,36 @@ fn who_names_the_machine_is_its_image_s_to_say() {
 }
 
 #[test]
+fn whose_file_it_is_is_read_from_its_name_whatever_else_it_holds() {
+    // Requirement: a disk's settings tell whose installation it is to a
+    // Setup of another version (roadmap M8.50) -- the name alone, every
+    // other key let be.
+    let named = |written: &str| Settings::machine_named(written);
+    assert_eq!(named(&gateway().written()).as_deref(), Some("gw01"));
+    assert_eq!(named(BARE).as_deref(), Some("box"));
+    // A key no settings take today, or a field held to a rule this reader
+    // refuses: the strict reader refuses the file, the name stands.
+    for later in [
+        bare("added-later: [1, 2]\n"),
+        bare("networks:\n  - network: lan\n    socket: nowhere\n    tagged: maybe\n"),
+    ] {
+        assert!(Settings::read(&later).is_err(), "{later}");
+        assert_eq!(named(&later).as_deref(), Some("box"), "{later}");
+    }
+    // No name: a class's device's file, no YAML, or a name no
+    // configuration gives.
+    for unnamed in [
+        "networks: []\n",
+        "hostname: [\n",
+        "hostname: Box\n",
+        "hostname: [box]\n",
+        "",
+    ] {
+        assert_eq!(named(unnamed), None, "{unnamed:?}");
+    }
+}
+
+#[test]
 fn a_machine_with_nothing_bound_yet_is_still_settings() {
     let settings = Settings::read(BARE).expect("a name is enough");
     assert_eq!(settings.hostname.as_deref(), Some("box"));

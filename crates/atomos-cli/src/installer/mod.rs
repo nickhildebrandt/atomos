@@ -290,7 +290,9 @@ pub(crate) struct Named<'a> {
     pub(crate) path: &'a Path,
     /// Its name as the kernel gives it.
     pub(crate) name: &'a str,
-    /// Its maker, model, size and serial, and whether it comes out.
+    /// What it is, by the one description of a disk
+    /// ([`atomos_installer::device::said`]): its maker and model as the
+    /// hardware record reads them, its size and its serial.
     pub(crate) said: &'a str,
 }
 

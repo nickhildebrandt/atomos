@@ -273,9 +273,9 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
     for line in [
         "\nDefaultDependencies=no\n",
         "\nAfter=sysinit.target\n",
-        "\nType=oneshot\n",
+        "\nType=exec\n",
         "\nExecStart=/usr/lib/atomos/atomos-setup\n",
-        "\nTimeoutStartSec=2h\n",
+        "\nRuntimeMaxSec=2h\n",
         "\nDeviceAllow=block-sd rw\n",
         "\nDeviceAllow=block-device-mapper r\n",
         "\nReadWritePaths=/sys/firmware/efi/efivars\n",
@@ -290,6 +290,17 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
+    // Started once its program runs, so that systemd says nothing of it
+    // after the program's own last line; stopped by `SIGTERM` in its own
+    // PID namespace, which the program answers by ending at once, said
+    // for the build's audit -- never `SIGKILL` (roadmap M8.50).
+    assert!(!unit.contains("\nTimeoutStartSec="), "{unit}");
+    assert!(!unit.contains("\nKillSignal="), "{unit}");
+    assert!(unit.contains("\nPrivatePIDs=yes\n"), "{unit}");
+    assert!(
+        unit.contains("\nX-AtomosStopAnswered=atomos-setup blocks SIGTERM"),
+        "{unit}"
+    );
     assert!(image.exists("/etc/systemd/system/atomos-setup.target.wants/atomos-setup.service"));
     // Started again once it is installed, and only then: what restarts the
     // machine is the program's `OnSuccess=`, runs nothing, and starts on

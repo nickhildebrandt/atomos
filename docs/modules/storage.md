@@ -993,6 +993,7 @@ machine's hardware record:
 
 ```text
 disk sda 4000787030016 WD-WX12345 hdd 512/4096 write-back drive-managed-listed supported no-raid controller=0000:00:17.0 port=pci-0000:00:17.0-ata-1 model=WDC\x20WD40EFAX-68J
+disk sdc 20000588955648 ZL2A3 hdd 512/4096 write-back not-reported:the\x20disk\x20declares\x20no\x20zones\x2c\x20and\x20its\x20model\x20is\x20on\x20no\x20maker's\x20list not-reported:only\x20ATA's\x20IDENTIFY\x20says\x20it\x2c\x20and\x20the\x20disk\x20is\x20no\x20ATA\x20disk no-raid controller=0000:01:00.0 enclosure=0x500605b0000272bf bay=SLOT\x2002 maker=SEAGATE model=ST20000NM007D
 disk nvme0n2 1000204886016 S64PNX0R123456 nvme 4096/4096 write-through not-reported:the\x20disk\x20declares\x20no\x20zones\x2c\x20and\x20its\x20model\x20is\x20on\x20no\x20maker's\x20list not-reported:only\x20ATA's\x20IDENTIFY\x20says\x20it\x2c\x20and\x20the\x20disk\x20is\x20no\x20ATA\x20disk no-raid namespace=0025385b21401235 controller=0000:01:00.0
 disk vda 21474836480 vd-serial-1 virtual host host host host host controller=0000:00:05.0
 disk vdb 42949672960 [vdb] virtual host host host host host controller=0000:00:06.0
@@ -1061,6 +1062,16 @@ disk vdb 42949672960 [vdb] virtual host host host host host controller=0000:00:0
   SCSI enclosure services link the disk -- else the port udev names it by;
   a disk reached by several paths, a SAS disk on two ports, is one disk,
   its other names its paths.
+- **Maker and model**: the model as its driver says it (`model=`), and
+  who made it (`maker=`) only where a word names the maker -- the T10
+  vendor identification a SCSI device answers to INQUIRY, `SEAGATE`, a USB
+  bridge's `SanDisk` -- never SAT's `ATA`, which every ATA disk answers
+  through libata, nor a virtio disk's PCI vendor number: those makers are
+  in their models. Together they are what the one description of a disk
+  calls it (`Disk::product`): the installer's prompt and summary,
+  `atomos installer write` and atomos Setup's list name a disk by it, its
+  size and its serial (roadmap M8.50), read of the one disk by the same
+  reader whatever carries it (`atomos_hardware::disk::one`).
 
 Each fact is the one reading of a machine's facts
 (`atomos_hardware::fact::Reading`, decision 0099), known or saying why it

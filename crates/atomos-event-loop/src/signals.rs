@@ -4,14 +4,18 @@
 // contributors, under the MIT licence (ATTRIBUTION.md); on atomos-syscall's
 // signalfd rather than nix's, the source made only in a process of one
 // thread, the mask restored to exactly what it was where the descriptor
-// cannot be made and never lifted after, and a signal said by
-// atomos-syscall's own type, are atomos's own.
+// cannot be made and never lifted after, a signal said by atomos-syscall's
+// own type, and the one signal waited for with no loop
+// (`Signals::waited`), are atomos's own.
 
 //! Signals as a source: blocked in the process's one thread and read from
-//! a signalfd, so that their default action never runs.
+//! a signalfd, so that their default action never runs -- handed to a
+//! loop's callback, or, for a program with no loop that waits for its end,
+//! the first of them waited for ([`Signals::waited`]).
 
 use std::os::fd::OwnedFd;
 
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -101,6 +105,22 @@ impl Signals {
             Err(Errno::AGAIN) => Ok(None),
             Err(errno) => Err(errno),
         }
+    }
+
+    /// The first of its signals that arrives, waited for in the calling
+    /// thread with no loop made: the descriptor waited for once by
+    /// `poll(2)`, then read once. For a program whose one wait is its end
+    /// -- systemd's `SIGTERM` -- and which runs no loop for it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kernel`] where the kernel refuses the wait (`ppoll`) or the
+    /// read (`read`).
+    pub fn waited(&mut self) -> Result<Signal, Error> {
+        let descriptor = self.descriptor.get_ref();
+        let mut ready = [PollFd::new(descriptor, PollFlags::IN)];
+        atomos_syscall::event::poll(&mut ready, None).map_err(Error::kernel("ppoll"))?;
+        signal::signalfd_read(descriptor).map_err(Error::kernel("read"))
     }
 }
 

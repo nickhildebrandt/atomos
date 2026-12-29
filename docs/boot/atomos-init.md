@@ -724,8 +724,9 @@ thing --
 says so, `0`; a mapping the kernel refuses is said, `1`; any other line
 is refused, `2` -- and the unit `atomos-consoles.service` runs it, as
 root with no capability. The unit is started by a drop-in over
-`emergency.service` and `rescue.service`, before what they say, and by
-the desktop's session once it failed for good (`OnFailure=`).
+`emergency.service` and `rescue.service`, before what they say, and over
+atomos Setup's `atomos-setup.service`, before its program, and by the
+desktop's session once it failed for good (`OnFailure=`).
 
 Its second word holds a console. A compositor's session holds no terminal
 ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),

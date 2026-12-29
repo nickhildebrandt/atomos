@@ -9,10 +9,13 @@
 //! boot entry for it first in the firmware's boot order and starts the
 //! machine again; the disk it wrote then starts alone, the medium taken
 //! out, every claim holding -- its network up on the socket the settings
-//! name (Q-121). And its breakers: settings that name the very disk Setup
-//! started from are refused before anything is written, and so is a UKI
-//! the image Setup runs does not admit -- another project's, or older than
-//! its own (roadmap M8.51).
+//! name (Q-121). Before it writes, Setup names each disk and what it
+//! holds, refuses a disk that holds another machine's atomos installation
+//! and installs the chosen machine's own again (roadmap M8.50). And its
+//! breakers: settings that name the very disk Setup started from are
+//! refused before anything is written, and so is a UKI the image Setup runs
+//! does not admit -- another project's, or older than its own (roadmap
+//! M8.51).
 //!
 //! The machine is built with the settings, which bind its network in the
 //! image (`atomos build --settings`), and the medium carries the same
@@ -70,10 +73,24 @@ fn setup_patience() -> std::time::Duration {
 /// file, carrying the same settings for Setup. The project, the medium, and
 /// the version built.
 fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
+    medium_with(at, None)
+}
+
+/// [`medium`], of a machine with a desktop where `desktop` gives the words
+/// its configuration and its project's say after their own ([`DESKTOP`]):
+/// the atomos Manual and the atomos Desktop read beside the programs a
+/// release lays them with (`--programs`, `released::programs`).
+fn medium_with(at: &Path, desktop: Option<(&str, &str)>) -> (PathBuf, PathBuf, String) {
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
         std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
+    }
+    let more = desktop.unwrap_or_default();
+    for (file, more) in [("box.atomos.yaml", more.0), ("atomos.project.yaml", more.1)] {
+        let configuration = project.join(file);
+        let own = std::fs::read_to_string(&configuration).expect("the fixture's file");
+        std::fs::write(&configuration, format!("{own}{more}")).expect("written");
     }
     every_machine_keyed(&project);
     shared_with_every_test(&at.join("cache"));
@@ -178,6 +195,21 @@ fn booted_into_setup(
     entry: &str,
     disks: Vec<Disk>,
 ) -> Machine {
+    booted_into_setup_showing(
+        at,
+        (keys, beside),
+        entry,
+        (disks, machine::Display::OF_A_MACHINE),
+    )
+}
+
+/// [`booted_into_setup`], its screen on `display`.
+fn booted_into_setup_showing(
+    at: &Path,
+    (keys, beside): (&Path, &[&[u8]]),
+    entry: &str,
+    (disks, display): (Vec<Disk>, machine::Display),
+) -> Machine {
     let firmware = Firmware::enrolled_beside(&db_certificate(keys), beside, at).changed(
         at,
         "setup.vars.fd",
@@ -199,6 +231,7 @@ fn booted_into_setup(
             disks,
             cards: vec![card("52:54:00:00:03:01", Some(0x10), user_network())],
             reboot: Reboot::Ends,
+            display,
             // An installation's, whose console is its screen.
             ..described_with_a_harness_line(at)
         },
@@ -447,11 +480,366 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
         said.contains("is in use") && said.contains("nothing has been written"),
         "Setup did not refuse the disk it runs from:\n{said}"
     );
+    the_way_out_last(&machine);
     // Ended, not shut down: Setup starts no logind, which alone answers the
     // power button, and the program has stopped -- what is on the disk now
     // is all it ever wrote there.
     drop(machine);
     assert!(table(&overlay) == before, "the medium's table changed");
+}
+
+/// What Setup tells a person at the machine once it stopped short, its
+/// last line (atomos-setup's `WAY_OUT`).
+const WAY_OUT: &str =
+    "Nothing more happens here: hold the power button until the machine turns off.";
+
+/// What `machine` said once systemd took Setup's end, a failure -- as its
+/// journal, which the test image forwards to the console, says it -- held
+/// to the way out being the last line on the console of Setup's and of
+/// systemd's about Setup (roadmap M8.50; the setupconsent review, finding
+/// 2): after the way out Setup says nothing, and no status line of
+/// systemd's names its unit -- no `[FAILED]`, which a unit whose start
+/// lasts as long as its program said as it ended. Another unit of Setup's
+/// target still starting may say its own line after it.
+fn the_way_out_last(machine: &Machine) -> String {
+    let said = plain(&machine.until(
+        &["atomos-setup.service: Failed with result"],
+        setup_patience(),
+    ));
+    let lines: Vec<&str> = said.lines().collect();
+    let Some(out) = lines
+        .iter()
+        .position(|line| line.contains("atomos-setup[") && line.ends_with(WAY_OUT))
+    else {
+        panic!("Setup did not say the way out:\n{said}");
+    };
+    for line in lines.iter().skip(out + 1) {
+        let (ours, status) = (
+            line.contains("atomos-setup["),
+            !timed(line) && line.contains("atomos-setup"),
+        );
+        assert!(!ours && !status, "{line:?} said after the way out:\n{said}");
+    }
+    said
+}
+
+/// Whether `line` is one the kernel or the journal's forwarding times:
+/// `[`, spaces, the seconds since the start with their fraction, `] `, as
+/// no status line of systemd's begins.
+fn timed(line: &str) -> bool {
+    line.strip_prefix('[')
+        .and_then(|rest| rest.split_once("] "))
+        .and_then(|(stamp, _)| stamp.trim_start().split_once('.'))
+        .is_some_and(|(whole, fraction)| {
+            [whole, fraction]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        })
+}
+
+/// Where a disk laid out by [`installed_for`] has its ESP: from the first
+/// mebibyte, 260 MiB, FAT32.
+const LAID_ESP: (u64, u64) = (1 << 20, 260 << 20);
+
+/// A disk of twenty-four gibibytes at `file`, sparse, holding the atomos
+/// installation of `machine` as an installation leaves it for Setup to
+/// read: a GUID partition table whose own GUID atomos draws for `machine`
+/// and the disk's serial, as the installer writes it
+/// (`atomos_installer::layout::disk_guid`), an ESP holding a machine's ID
+/// and settings that name `machine`, and a pool's member beside it.
+fn installed_for(file: &Path, machine: &str) {
+    use std::os::unix::fs::FileExt as _;
+
+    use atomos_image::gpt::{Guid, Kind, Partition, Table};
+    let bytes: u64 = 24 << 30;
+    let disk = std::fs::File::create(file).expect("a disk");
+    disk.set_len(bytes).expect("sparse");
+    let sector = atomos_image::sector::Size::Bytes512;
+    let per = sector.bytes();
+    let table = atomos_image::gpt::write(&Table {
+        guid: atomos_installer::layout::disk_guid(machine, SERIAL),
+        sector,
+        sectors: bytes / per,
+        partitions: vec![
+            Partition {
+                kind: Kind::EfiSystem,
+                guid: Guid::from_bytes([1; 16]),
+                first: LAID_ESP.0 / per,
+                sectors: LAID_ESP.1 / per,
+                name: "EFI System".to_owned(),
+            },
+            Partition {
+                kind: Kind::PoolMember,
+                guid: Guid::from_bytes([2; 16]),
+                first: (LAID_ESP.0 + LAID_ESP.1) / per,
+                sectors: (1 << 30) / per,
+                name: atomos_image::disk::member("data", 1),
+            },
+        ],
+    })
+    .expect("a table");
+    disk.write_all_at(&table.front, 0).expect("written");
+    disk.write_all_at(&table.back, bytes - table.back.len() as u64)
+        .expect("written");
+    let settings = format!("hostname: {machine}\npools:\n  - pool: data\n    disks: [{SERIAL}]\n");
+    let volume = atomos_image::fat::write(
+        &[
+            atomos_image::fat::File {
+                path: "EFI/ATOMOS/MACHINE.ID",
+                contents: b"0123456789abcdef0123456789abcdef\n",
+            },
+            atomos_image::fat::File {
+                path: "EFI/ATOMOS/SETTINGS.YML",
+                contents: settings.as_bytes(),
+            },
+        ],
+        (
+            u32::try_from(LAID_ESP.0 / per).expect("small"),
+            u32::try_from(LAID_ESP.1 / per).expect("small"),
+        ),
+        sector,
+    )
+    .expect("a volume");
+    for piece in &volume.pieces {
+        disk.write_all_at(&piece.bytes, LAID_ESP.0 + piece.at)
+            .expect("written");
+    }
+}
+
+/// What the disk at `file` holds where Setup would write first: its
+/// partition table's front, and the machine's ID and settings on the ESP
+/// its table names -- read by the one reader of a FAT volume on a disk, as
+/// Setup reads them, which asks no boot file of the volume as the image
+/// reader does.
+fn as_it_is(file: &Path) -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
+    use std::os::unix::fs::FileExt as _;
+    let sector = atomos_image::sector::Size::Bytes512;
+    let disk = std::fs::File::open(file).expect("the disk");
+    let mut front = vec![0; 1 << 20];
+    disk.read_exact_at(&mut front, 0).expect("its front");
+    let table = atomos_image::gpt::read(&front[..atomos_image::gpt::front_bytes(sector)], sector)
+        .expect("its table");
+    let esp = table
+        .held()
+        .into_iter()
+        .find(|partition| partition.kind == atomos_image::gpt::Kind::EfiSystem.guid())
+        .expect("an ESP");
+    let volume = atomos_init::esp::shared::Shared::open(
+        &disk,
+        esp.extent.first() * sector.bytes(),
+        esp.extent.sectors() * sector.bytes(),
+    )
+    .expect("its volume");
+    let files = ["EFI/ATOMOS/MACHINE.ID", "EFI/ATOMOS/SETTINGS.YML"]
+        .into_iter()
+        .filter_map(|path| {
+            volume
+                .file(path, 1 << 20)
+                .expect("read")
+                .map(|contents| (path.to_owned(), contents))
+        })
+        .collect();
+    (front, files)
+}
+
+#[test]
+fn atomos_setup_refuses_a_disk_installed_for_another_machine_before_anything_is_written() {
+    // Roadmap M8.50: the medium chosen for `box` beside a disk that holds
+    // the atomos installation of `other` -- the serial `box`'s settings
+    // name, its table written for `other` -- refuses it before a byte is
+    // written and before any disk is said to be written over, naming the
+    // disk by the one description and what it holds, and says the way
+    // out.
+    // Technique: scenario, the disk laid out as an installation leaves its
+    // ESP. Oracle: what Setup says on the console, the kernel's own words
+    // for the disk among it, and the disk's table and ESP read back as they
+    // were.
+    let at = workspace();
+    let (project, medium, _) = medium(&at);
+    let keys = machine_keys(&project, "box");
+    let (overlay, entry, _) = started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
+    let target = at.join("target.raw");
+    installed_for(&target, "other");
+    let before = as_it_is(&target);
+    let run = at.join("setup");
+    std::fs::create_dir_all(&run).expect("a directory for the start");
+    let machine = booted_into_setup(
+        &run,
+        (&keys, &[]),
+        &entry,
+        vec![
+            booted_from(&overlay),
+            named_by_its_serial(&target, machine::Format::Raw),
+        ],
+    );
+    let said = the_way_out_last(&machine);
+    eprintln!("{said}");
+    for words in [
+        // The disk as the one description says it -- QEMU's SATA disk
+        // answers SAT's vendor, which names no maker -- and what it holds.
+        "/dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 of the \
+         pool data, holds the atomos installation of other, whose partition table atomos wrote \
+         for another machine than box",
+        WAY_OUT,
+    ] {
+        assert!(said.contains(words), "{words:?} not said:\n{said}");
+    }
+    // No disk is said to be written over that is refused.
+    assert!(!said.contains("atomos Setup writes over"), "{said}");
+    drop(machine);
+    assert!(as_it_is(&target) == before, "the disk was written");
+}
+
+#[test]
+fn atomos_setup_installs_the_chosen_machine_s_own_disk_again() {
+    // Roadmap M8.50's other half: a disk that holds `box`'s own atomos
+    // installation, started from the medium by `box`'s entry, is named as
+    // such and installed again. Technique: scenario. Oracle: what Setup
+    // says, and the disk's ESP read back -- a machine's ID drawn anew,
+    // the operator's settings.
+    let at = workspace();
+    let (project, medium, _) = medium(&at);
+    let keys = machine_keys(&project, "box");
+    let (overlay, entry, fitted) =
+        started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
+    let target = at.join("target.raw");
+    installed_for(&target, "box");
+    let (_, laid) = as_it_is(&target);
+    let run = at.join("setup");
+    std::fs::create_dir_all(&run).expect("a directory for the start");
+    let mut machine = booted_into_setup(
+        &run,
+        (&keys, &[]),
+        &entry,
+        vec![
+            booted_from(&overlay),
+            named_by_its_serial(&target, machine::Format::Raw),
+        ],
+    );
+    let said = plain(&machine.finished(setup_patience()));
+    eprintln!("{said}");
+    setup_s_targets_alone(&said);
+    for words in ["which holds the atomos installation of box", "Installed"] {
+        assert!(said.contains(words), "{words:?} not said:\n{said}");
+    }
+    let installed = atomos_image::read::image(&target).expect("the disk Setup wrote");
+    assert!(installed.uki == fitted, "the disk starts another UKI");
+    let (_, files) = as_it_is(&target);
+    let file = |files: &[(String, Vec<u8>)], path: &str| {
+        files
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(path))
+            .map_or_else(
+                || panic!("no {path} on the ESP"),
+                |(_, contents)| contents.clone(),
+            )
+    };
+    assert_ne!(
+        file(&files, "EFI/ATOMOS/MACHINE.ID"),
+        file(&laid, "EFI/ATOMOS/MACHINE.ID"),
+        "no machine's ID drawn anew"
+    );
+    assert_eq!(
+        file(&files, "EFI/ATOMOS/SETTINGS.YML"),
+        std::fs::read(project.join("settings.yaml")).expect("the settings")
+    );
+}
+
+/// What makes `box` a machine whose session draws on its screen: a person
+/// and the desktop's session for that person -- its kernel's line keeps the
+/// consoles off the screen (`fbcon=map:9`, decision 0269) -- and the choice
+/// a project with a desktop writes, whom it asks where it is: beaconDB, the
+/// recommended one, as this test is not about where it is (decision 0201;
+/// no project chooses nobody, D-20261222-2231).
+const DESKTOP: (&str, &str) = (
+    "\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\ndesktop:\n  users: [ada]\n",
+    "\nlocation:\n  lookup: beacondb\n",
+);
+
+/// How many bands of sixteen rows of `picture` -- a line of the console's
+/// smallest font each -- hold anything but black: the lines of text drawn.
+fn lit_lines(picture: &atomos_testkit::screen::Picture) -> usize {
+    picture
+        .pixels
+        .chunks(picture.width.max(1) * 16)
+        .filter(|band| {
+            band.iter()
+                .any(|pixel| pixel.iter().any(|value| *value > 0x20))
+        })
+        .count()
+}
+
+#[test]
+fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
+    // Decision 0269 point 3 as amended 2026-12-28 (C27-b): a machine whose
+    // session draws on its screen starts Setup with the consoles off the
+    // screen, as its image's line says; Setup puts them on it before its
+    // first line. The medium itself, as a person starts it -- unfitted, its
+    // kernel's console the screen alone (an installed machine's line names
+    // no serial console) -- on QEMU's standard VGA, 4 GiB, where Setup
+    // stops short of writing (the layout staged in memory, roadmap M8.44;
+    // the case that installs waits for 05-setupstream). Technique:
+    // scenario, the screen read as QEMU shows it. Oracle: the lines of text
+    // drawn -- the EFI stub's three alone stood there from 4.2 s to 900 s
+    // before (clarity round 27, strand S, its run 4), and the consoles'
+    // whole scrollback once mapped -- and the blank disk read back blank.
+    let at = workspace();
+    let (project, medium, _) = medium_with(&at, Some(DESKTOP));
+    let keys = machine_keys(&project, "box");
+    let target = at.join("target.raw");
+    std::fs::File::create(&target)
+        .and_then(|file| file.set_len(24 << 30))
+        .expect("a blank disk of twenty-four gibibytes");
+    let run = at.join("setup");
+    std::fs::create_dir_all(&run).expect("a directory for the start");
+    let machine = booted_into_setup_showing(
+        &run,
+        (&keys, &[]),
+        &atomos_image::installer::entry_id("box"),
+        (
+            vec![
+                Disk {
+                    format: machine::Format::Raw,
+                    written: machine::Written::Discarded,
+                    ..booted_from(&medium)
+                },
+                named_by_its_serial(&target, machine::Format::Raw),
+            ],
+            machine::Display::Vga,
+        ),
+    );
+    // The reference, a frame taken as the entry is chosen, before Setup's
+    // service starts: the loader's few lines, the consoles off the screen
+    // -- what a screen whose consoles stay off shows to the end (round 27,
+    // strand S: the stub's three lines from 4.2 s to 900 s).
+    let before = machine.screen().expect("the screen as the entry is chosen");
+    assert!(
+        lit_lines(&before) < 12,
+        "{} line(s) lit before Setup started, kept at {:?}",
+        lit_lines(&before),
+        machine.keep(&before, "before.ppm")
+    );
+    // The consoles' lines drawn: nothing else on this medium puts the
+    // consoles on the screen -- rescue and emergency are the only other
+    // units their drop-in is laid over, and a Setup that stops enters
+    // neither (the machine stays in Setup, its reason said). The breaker,
+    // Setup taken out of the units the drop-in is laid over, leaves the
+    // screen as the reference shows it.
+    let drawn = crate::acceptance::desktop::first_screen_that(
+        &machine,
+        "Setup's lines drawn on the screen",
+        |picture| lit_lines(picture) >= 12,
+    );
+    eprintln!(
+        "{} line(s) lit, kept at {:?}",
+        lit_lines(&drawn),
+        machine.keep(&drawn, "drawn.ppm")
+    );
+    drop(machine);
+    let blank = std::fs::File::open(&target).expect("the disk");
+    let mut front = vec![0xff; 1 << 20];
+    std::os::unix::fs::FileExt::read_exact_at(&blank, &mut front, 0).expect("its first mebibyte");
+    assert!(front.iter().all(|&byte| byte == 0), "the disk was written");
 }
 
 #[test]

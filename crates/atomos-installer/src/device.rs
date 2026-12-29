@@ -21,7 +21,8 @@
 //! the device is a whole disk, in use by nothing, large enough, and of the
 //! sectors the image was laid out in -- never found out halfway. Writing
 //! over a device is confirmed by typing its name, `sdc`, as the kernel
-//! names it and as it is said with its maker, model, size and serial; under
+//! names it and as the one description of a disk says it ([`said`]):
+//! its maker, model, size and serial; under
 //! `--yes`, by giving that name as its value, `--yes=sdc`.
 //!
 //! What the image does not store is not written as zeroes: the device is told
@@ -36,7 +37,6 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_hardware::serial::Shown;
 use atomos_image::sector;
 use atomos_image::sparse::Extent;
 use atomos_init::direct::{self, Alignment};
@@ -672,7 +672,16 @@ impl Device {
                 bytes,
                 sector,
                 name: named(&sys, at),
-                said: said(&sys, bytes),
+                said: said(
+                    &atomos_hardware::disk::one(Path::new("/"), &sys).said_with(|| {
+                        format!(
+                            "reading what {} is, which names it before it is written: nothing \
+                             has been written",
+                            at.display()
+                        )
+                    })?,
+                    &sys,
+                ),
             }),
             bytes,
             sector,
@@ -687,8 +696,8 @@ impl Device {
         &self.name
     }
 
-    /// What it is as a person recognises it: its maker, model, size and
-    /// serial, and whether it comes out.
+    /// What it is as a person recognises it: the one description of a disk
+    /// ([`said`]).
     #[must_use]
     pub fn said(&self) -> &str {
         &self.said
@@ -809,9 +818,30 @@ impl Device {
     }
 }
 
+impl Admitted<Device> {
+    /// What the disk holds before it is written over ([`crate::contents`]):
+    /// read through what was admitted -- a device past the page cache, as
+    /// it was opened, a file as it is -- never through its name again.
+    ///
+    /// # Errors
+    ///
+    /// What the disk said where it could not be read.
+    pub fn holds(&self) -> Result<crate::contents::Holds, Error> {
+        match &self.disk {
+            Disk::Device(device) => crate::contents::read(
+                &direct::Direct::new(&device.out.file, device.out.alignment),
+                self.sector,
+                self.bytes,
+            ),
+            Disk::FileStandIn(file) => crate::contents::read(file, self.sector, self.bytes),
+        }
+        .said("reading what the disk holds before it is written over")
+    }
+}
+
 /// The disk as it is confirmed by: its name as the kernel gives it, and what
-/// it is as a person recognises it -- `sdc: SanDisk Cruzer Blade, 28.7 GiB,
-/// serial 4C530001, removable`.
+/// it is as a person recognises it ([`said`]) -- `sdc: SanDisk Cruzer
+/// Blade, 28.7 GiB, serial 4C530001`.
 impl std::fmt::Display for Device {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{}: {}", self.name, self.said)
@@ -1054,46 +1084,25 @@ fn named(sys: &Path, device: &Path) -> String {
         )
 }
 
-/// A disk as a person recognises it: who made it, what it is called, how
-/// large it is, its serial and whether it comes out -- `SanDisk Cruzer
-/// Blade, 28.7 GiB, serial 4C530001, removable`. What the kernel does not
-/// know is left out rather than guessed.
-fn said(sys: &Path, holds: u64) -> String {
-    let read = |at: &Path| {
-        std::fs::read_to_string(at)
-            .ok()
-            .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
-            .filter(|text| !text.is_empty())
-    };
+/// A disk as a person recognises it, the one description of a disk
+/// wherever one is named to a person -- `atomos install`'s question and
+/// its summary, `atomos installer write`'s, atomos Setup's list (roadmap
+/// M8.50): what it is called, its maker and its model in words
+/// ([`atomos_hardware::disk::Disk::product`]), how large it is, by the one
+/// size writer ([`atomos_output::size`]), and its serial as udev spells it
+/// -- `SEAGATE ST20000NM007D, 18.2 TiB, serial ZL2A3` -- each as the
+/// machine's hardware record has it, the serial with its label's beside it
+/// and the warning of roadmap M19.70 read of the disk under `sys`
+/// (`with_label`). What the record does not know is left out rather than
+/// guessed.
+#[must_use]
+pub fn said(disk: &atomos_hardware::disk::Disk, sys: &Path) -> String {
     let mut parts = Vec::new();
-    let maker: Vec<String> = [
-        read(&sys.join("device/vendor")),
-        read(&sys.join("device/model")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    if !maker.is_empty() {
-        parts.push(maker.join(" "));
+    parts.extend(disk.product());
+    parts.push(atomos_output::size(disk.bytes));
+    if let atomos_hardware::disk::Identity::Serial(serial) = &disk.identity {
+        parts.push(with_label(serial, sys));
     }
-    parts.push(atomos_output::size(holds));
-    // The serial by the one reader, spelled as udev spells it: the string
-    // the machine's hardware record writes and a settings file names the
-    // disk by (`atomos_hardware::serial`).
-    match atomos_hardware::serial::shown(sys).ok().flatten() {
-        Some(Shown::Disk(serial)) => parts.push(with_label(&serial, sys)),
-        Some(Shown::Bridge(serial)) => {
-            parts.push(format!("its USB bridge's serial {serial}"));
-        }
-        None => {}
-    }
-    parts.push(
-        match read(&sys.join("removable")).as_deref() {
-            Some("1") => "removable",
-            _ => "not removable",
-        }
-        .to_owned(),
-    );
     parts.join(", ")
 }
 
@@ -1299,8 +1308,8 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Device, IntoFile, Laid, Onto, Out, alone, esp_unopened, in_use, mounted, named, said,
-        sector_of, sector_said, unopened, whole_disk,
+        Device, IntoFile, Laid, Onto, Out, alone, esp_unopened, in_use, mounted, named, sector_of,
+        sector_said, unopened, whole_disk,
     };
 
     /// A block of the writes a test makes: a page, a multiple of every
@@ -1593,15 +1602,13 @@ mod tests {
         )
         .expect("written");
         assert_eq!(
-            said(&sys, 1 << 30),
-            "SEAGATE ST4000NM0035, 1.0 GiB, serial 5000c50015ea71ac (its label's ZC1A2B3C), \
-             not removable"
+            serial_said(&sys),
+            "serial 5000c50015ea71ac (its label's ZC1A2B3C)"
         );
         std::fs::remove_file(device.join("vpd_pg83")).expect("removed");
         assert_eq!(
-            said(&sys, 1 << 30),
-            "SEAGATE ST4000NM0035, 1.0 GiB, serial SEAGATE_ST4000NM0035_ZC1A2B3C (its label's \
-             ZC1A2B3C), not removable"
+            serial_said(&sys),
+            "serial SEAGATE_ST4000NM0035_ZC1A2B3C (its label's ZC1A2B3C)"
         );
     }
 
@@ -1626,57 +1633,128 @@ mod tests {
         std::fs::write(sys.join("removable"), "0\n").expect("written");
         std::os::unix::fs::symlink(&scsi, sys.join("device")).expect("a link");
         assert_eq!(
-            said(&sys, 1 << 30),
-            "1.0 GiB, serial SSD001, which udev names it by only where its USB bridge passes \
-             ATA's IDENTIFY through -- atomos may not find it again by it (roadmap M19.70), not \
-             removable"
+            serial_said(&sys),
+            "serial SSD001, which udev names it by only where its USB bridge passes ATA's \
+             IDENTIFY through -- atomos may not find it again by it (roadmap M19.70)"
         );
         std::fs::write(sys.join("removable"), "1\n").expect("written");
-        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial BRIDGE01, removable");
+        assert_eq!(serial_said(&sys), "serial BRIDGE01");
+    }
+
+    /// The serial part of the one description of the disk under `sys`
+    /// ([`super::said`]): the serial the one reader shows of it, as the
+    /// hardware record's identity holds it, with its label's and the warning
+    /// of roadmap M19.70 ([`super::with_label`]).
+    fn serial_said(sys: &Path) -> String {
+        let serial = match atomos_hardware::serial::shown(sys)
+            .expect("read")
+            .expect("a serial")
+        {
+            atomos_hardware::serial::Shown::Disk(serial)
+            | atomos_hardware::serial::Shown::Bridge(serial) => serial,
+        };
+        super::with_label(&serial, sys)
     }
 
     #[test]
-    fn a_device_is_said_as_a_person_recognises_it_and_in_use_by_its_partitions_mounts() {
+    fn a_disk_is_described_by_its_record_whatever_carries_it() {
+        // Roadmap M8.50, the one description of a disk: its maker and model
+        // in words, its size and its serial, read of the one disk by the
+        // hardware record's reader -- a virtio disk's PCI vendor number and
+        // SAT's `ATA` never a maker. Technique: partition, by what carries
+        // the disk -- virtio, SATA, `NVMe`, USB -- in sysfs trees laid out
+        // as Linux 6.12 lays them. Oracle: the machine's hardware record
+        // of the same tree (`atomos_hardware::disk::disks`), which leaves
+        // the stick on USB out, and each description written out.
+        let root = tempfile::tempdir().expect("a directory");
+        let at = root.path();
+        let put = |path: &str, contents: &[u8]| {
+            let file = at.join(path);
+            std::fs::create_dir_all(file.parent().expect("a parent")).expect("made");
+            std::fs::write(file, contents).expect("written");
+        };
+        let link = |target: &str, link: &str| {
+            std::fs::create_dir_all(at.join(target)).expect("made");
+            let named = at.join(link);
+            std::fs::create_dir_all(named.parent().expect("a parent")).expect("made");
+            std::os::unix::fs::symlink(at.join(target), named).expect("linked");
+        };
+        let disk = |device: &str, block: &str, name: &str, removable: &[u8]| {
+            put(&format!("{block}/size"), b"2097152\n");
+            put(&format!("{block}/removable"), removable);
+            link(device, &format!("{block}/device"));
+            link(block, &format!("sys/block/{name}"));
+        };
+        // virtio: its device's `vendor` is the PCI vendor's number.
+        let virtio = "sys/devices/pci0000:00/0000:00:05.0/virtio2";
+        link("sys/bus/virtio", &format!("{virtio}/subsystem"));
+        put(&format!("{virtio}/vendor"), b"0x1af4\n");
+        put(&format!("{virtio}/block/vda/serial"), b"vd-serial-1\n");
+        disk(virtio, &format!("{virtio}/block/vda"), "vda", b"0\n");
+        // SATA through libata: SAT's vendor, the model, page 0x80.
+        let sata = "sys/devices/pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0";
+        link("sys/bus/scsi", &format!("{sata}/subsystem"));
+        put(&format!("{sata}/vendor"), b"ATA     \n");
+        put(&format!("{sata}/model"), b"Samsung SSD 870 \n");
+        put(&format!("{sata}/vpd_pg80"), b"\x00\x80\x00\x04S870");
+        disk(sata, &format!("{sata}/block/sda"), "sda", b"0\n");
+        // NVMe: the controller's model and serial, no vendor word.
+        let controller = "sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0";
+        link("sys/class/nvme", &format!("{controller}/subsystem"));
+        put(&format!("{controller}/transport"), b"pcie\n");
+        put(&format!("{controller}/model"), b"Samsung SSD 980 PRO 1TB\n");
+        put(&format!("{controller}/serial"), b"S5GXNF0R123456\n");
+        disk(
+            controller,
+            &format!("{controller}/nvme0n1"),
+            "nvme0n1",
+            b"0\n",
+        );
+        // A stick on USB: its bridge's vendor word, the USB device's serial.
+        let usb = "sys/devices/pci0000:00/0000:00:14.0/usb2/2-1";
+        link("sys/bus/usb", &format!("{usb}/subsystem"));
+        put(&format!("{usb}/idVendor"), b"0781\n");
+        put(&format!("{usb}/serial"), b"4C530001\n");
+        let stick = format!("{usb}/2-1:1.0/host6/target6:0:0/6:0:0:0");
+        link("sys/bus/scsi", &format!("{stick}/subsystem"));
+        put(&format!("{stick}/vendor"), b"SanDisk \n");
+        put(&format!("{stick}/model"), b"Cruzer Blade    \n");
+        disk(&stick, &format!("{stick}/block/sdb"), "sdb", b"1\n");
+        let record = atomos_hardware::disk::disks(at).expect("the record");
+        let sys = |name: &str| at.join("sys/block").join(name);
+        let described = |name: &str| {
+            super::said(
+                &atomos_hardware::disk::one(at, &sys(name)).expect("read"),
+                &sys(name),
+            )
+        };
+        for (name, expected) in [
+            ("vda", "1.0 GiB, serial vd-serial-1"),
+            ("sda", "Samsung SSD 870, 1.0 GiB, serial S870"),
+            (
+                "nvme0n1",
+                "Samsung SSD 980 PRO 1TB, 1.0 GiB, serial S5GXNF0R123456",
+            ),
+        ] {
+            assert_eq!(described(name), expected);
+            let recorded = record
+                .iter()
+                .find(|disk| disk.name == name)
+                .expect("in the record");
+            assert_eq!(super::said(recorded, &sys(name)), expected, "{name}");
+        }
+        assert!(record.iter().all(|disk| disk.name != "sdb"));
+        assert_eq!(
+            described("sdb"),
+            "SanDisk Cruzer Blade, 1.0 GiB, serial 4C530001"
+        );
+    }
+
+    #[test]
+    fn a_device_s_directory_says_it_in_use_by_its_own_or_its_partitions_numbers() {
         let directory = tempfile::tempdir().expect("a directory");
         let sys = directory.path().join("8:0");
         std::fs::create_dir_all(sys.join("device")).expect("made");
-        // Nothing the kernel says of it but its size.
-        assert_eq!(said(&sys, 30 << 30), "30.0 GiB, not removable");
-        std::fs::write(sys.join("device/vendor"), "SanDisk \n").expect("written");
-        std::fs::write(sys.join("device/model"), " Cruzer   Blade\n").expect("written");
-        std::fs::write(sys.join("removable"), "1\n").expect("written");
-        assert_eq!(
-            said(&sys, 30 << 30),
-            "SanDisk Cruzer Blade, 30.0 GiB, removable"
-        );
-        std::fs::write(sys.join("device/vendor"), "  \n").expect("written");
-        assert_eq!(said(&sys, 1 << 30), "Cruzer Blade, 1.0 GiB, removable");
-        // Its serial: the device's, or the nearest above it with one -- a
-        // USB stick's -- or its own, as a virtio disk shows it.
-        let usb = directory.path().join("usb1/1-2");
-        std::fs::create_dir_all(usb.join("host0/target0/0:0:0:0")).expect("made");
-        std::fs::write(usb.join("serial"), "4C530001\n").expect("written");
-        std::fs::write(usb.join("idVendor"), "0781\n").expect("written");
-        std::fs::remove_dir_all(sys.join("device")).expect("removed");
-        std::os::unix::fs::symlink(usb.join("host0/target0/0:0:0:0"), sys.join("device"))
-            .expect("a link");
-        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial 4C530001, removable");
-        // A disk that does not come out: the serial is its USB bridge's.
-        std::fs::write(sys.join("removable"), "0\n").expect("written");
-        assert_eq!(
-            said(&sys, 1 << 30),
-            "1.0 GiB, its USB bridge's serial 4C530001, not removable"
-        );
-        std::fs::write(sys.join("removable"), "1\n").expect("written");
-        std::fs::write(sys.join("serial"), "virtio-1\n").expect("written");
-        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial virtio-1, removable");
-        std::fs::remove_file(sys.join("serial")).expect("removed");
-        // A USB device without a serial ends the search: its hub's, above
-        // it, is no serial of the disk's.
-        std::fs::remove_file(usb.join("serial")).expect("removed");
-        std::fs::write(usb.join("idVendor"), "0781\n").expect("written");
-        std::fs::write(directory.path().join("usb1/serial"), "HUB00001\n").expect("written");
-        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, removable");
         // In use where it, or a partition of it, is mounted.
         std::fs::write(sys.join("dev"), "8:0\n").expect("written");
         for (name, partition) in [("sda1", true), ("queue", false)] {

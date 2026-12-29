@@ -68,8 +68,11 @@ const TARGET: Target<'static> = Target {
     because: "atomos Setup (roadmap M8.24)",
 };
 
-/// atomos Setup's install program's service, by its name.
-const SERVICE: &str = "atomos-setup";
+/// atomos Setup's install program's service, by its name: on a machine
+/// with a screen a session draws on, the desktop module lays the drop-in
+/// over its unit that puts the consoles on the screen before it (decision
+/// 0269 point 3 as amended 2026-12-28).
+pub(crate) const SERVICE: &str = "atomos-setup";
 
 /// What atomos Setup's install program links beside the C library, as
 /// Debian packages them: OpenSSL, whose generator its machine's ID is drawn
@@ -146,8 +149,13 @@ pub fn declared(config: &Config) -> Declared {
 /// atomos Setup's install program's service: wanted by [`SETUP_TARGET`]
 /// and ordered after the system's initialisation, with none of systemd's
 /// default dependencies, which would pull in `basic.target` (decision
-/// 0260). Root's ([`Root::Install`]), a oneshot run once to its
-/// end, for [`INSTALL_LIMIT`] at most; the disks to write, the verified
+/// 0260). Root's ([`Root::Install`]), run once, for [`INSTALL_LIMIT`] at
+/// most, and started as its program runs (`Type=exec`), so that systemd
+/// says nothing of it after the program's own last line -- the way out of
+/// a Setup that stopped short; a stop -- a halt, a restart, the limit --
+/// is `SIGTERM`, which the program answers by ending at once, as a power
+/// cut would, saying how far it came
+/// (`atomos_installer::installation::stop`). The disks to write, the verified
 /// system to read and the firmware's variables to write its boot entries
 /// into, and an empty directory of `/run` its own, where the writer lays
 /// each disk out before it writes it. The machine's own network namespace,
@@ -168,7 +176,7 @@ fn service() -> Service {
     )
     .running(&[atomos_programs::SETUP.path])
     .reaching(Network::Interfaces);
-    program.kind = Kind::Oneshot;
+    program.kind = Kind::Exec;
     program.restart = Restart::Never;
     program.user = User::Root(Root::Install);
     program.devices = vec![Device::Disks, Device::VerifiedSystem];

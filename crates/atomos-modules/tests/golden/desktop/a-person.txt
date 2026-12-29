@@ -754,6 +754,14 @@ X-AtomosExposure=0.8
 [Install]
 WantedBy=atomos-desktop.service
 X-AtomosStartedBecause=the session's apps ask for its name as they start up
+== /etc/systemd/system/atomos-setup.service.d/20-atomos-consoles.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of atomos-setup.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The consoles on the screen first (decision 0269): every word said
+# here -- what the mode says, atomos Setup's lines -- is read there.
+[Unit]
+Wants=atomos-consoles.service
+After=atomos-consoles.service
 == /etc/systemd/system/atomos-shell-close-dialog.service  file, 0644, 0:0
 # Written by atomos: the atomos-shell-close-dialog service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1079,8 +1087,8 @@ WantedBy=sockets.target
 == /etc/systemd/system/emergency.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of emergency.service.
 # Changes here are replaced on the next build; change the configuration instead.
-# The consoles on the screen first (decision 0269): what the mode says,
-# and every word before it, are read there.
+# The consoles on the screen first (decision 0269): every word said
+# here -- what the mode says, atomos Setup's lines -- is read there.
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service
@@ -1088,8 +1096,8 @@ After=atomos-consoles.service
 == /etc/systemd/system/rescue.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of rescue.service.
 # Changes here are replaced on the next build; change the configuration instead.
-# The consoles on the screen first (decision 0269): what the mode says,
-# and every word before it, are read there.
+# The consoles on the screen first (decision 0269): every word said
+# here -- what the mode says, atomos Setup's lines -- is read there.
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service

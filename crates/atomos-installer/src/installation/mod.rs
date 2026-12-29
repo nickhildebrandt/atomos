@@ -26,9 +26,11 @@
 //!    proof beside it: it is inside the signed image (decision 0078 as
 //!    amended).
 //! 4. Every disk laid out and held to what it must hold, then confirmed by
-//!    the front end -- `atomos install` asks the operator, Setup nobody --
-//!    then written, read back, and the boot entries written last
-//!    ([`crate::install`]).
+//!    the front end, as each says it ([`FrontEnd::confirmed`]) --
+//!    `atomos install` asks the operator, Setup names each disk it writes
+//!    over and what it holds, and refuses one of another machine's
+//!    installation -- then written, read back, and the boot entries
+//!    written last ([`crate::install`]).
 //!
 //! The first two are [`admitted`], every disk admitted to be written before
 //! anything is ([`crate::admission`]); the rest [`installed`], which writes
@@ -40,7 +42,11 @@
 //!
 //! What the front ends differ in is what they install from -- the build
 //! `atomos install` verified, or what atomos Setup started -- and what each
-//! hook of theirs does ([`FrontEnd`]).
+//! hook of theirs does ([`FrontEnd`]). Stopped by its service's stop, an
+//! installation ends at once, as a power cut would, and says how far it
+//! came ([`stop`]).
+
+pub mod stop;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -168,6 +174,54 @@ pub struct Disks<'a> {
 }
 
 /// What a front end does at each of its moments of an installation.
+///
+/// How it confirms is every front end's own to say: [`FrontEnd::confirmed`]
+/// has no default (roadmap M8.50), so that no front end installs without
+/// saying how -- `atomos install` by the machine's name typed, or
+/// `--yes`; atomos Setup by the machine chosen in the medium's menu, each
+/// disk it writes over named first and one that holds another machine's
+/// installation refused. A front end that says nothing of it is refused by
+/// the compiler:
+///
+/// ```compile_fail
+/// use std::path::PathBuf;
+///
+/// use atomos_installer::Error;
+/// use atomos_installer::installation::FrontEnd;
+///
+/// struct Silent;
+///
+/// impl FrontEnd for Silent {
+///     fn staging(&mut self) -> Result<(PathBuf, &'static str), Error> {
+///         Ok((PathBuf::from("/run/staged"), "a directory of its own"))
+///     }
+/// }
+/// ```
+///
+/// and the same front end saying it, here by nothing, compiles:
+///
+/// ```
+/// use std::path::PathBuf;
+///
+/// use atomos_installer::Error;
+/// use atomos_installer::installation::FrontEnd;
+///
+/// struct Silent;
+///
+/// impl FrontEnd for Silent {
+///     fn confirmed(
+///         &mut self,
+///         _: &str,
+///         _: &[atomos_installer::install::Target],
+///     ) -> Result<(), Error> {
+///         Ok(())
+///     }
+///
+///     fn staging(&mut self) -> Result<(PathBuf, &'static str), Error> {
+///         Ok((PathBuf::from("/run/staged"), "a directory of its own"))
+///     }
+/// }
+/// ```
 pub trait FrontEnd {
     /// What sees the kernel or udev report a block device under `root`,
     /// for a disk not attached yet ([`attached::Udev`]).
@@ -203,14 +257,14 @@ pub trait FrontEnd {
     }
 
     /// Once every disk is held and laid out, before any is written: the
-    /// machine `machine` installed onto `targets`.
+    /// machine `machine` installed onto `targets`, each with what it is and
+    /// what it holds -- confirmed as the front end confirms, which it has to
+    /// say.
     ///
     /// # Errors
     ///
     /// What stops it, nothing written.
-    fn confirmed(&mut self, _machine: &str, _targets: &[Target]) -> Result<(), Error> {
-        Ok(())
-    }
+    fn confirmed(&mut self, machine: &str, targets: &[Target]) -> Result<(), Error>;
 
     /// Where each disk is laid out before it is written.
     ///

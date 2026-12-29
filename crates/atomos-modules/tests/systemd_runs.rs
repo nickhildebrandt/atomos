@@ -350,8 +350,8 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
 /// whose PID namespace -- a user of the moment, a service account in the
 /// machine's and in its own, root's case among the machine's processes and
 /// in a namespace of its own, one whose program handles no `SIGTERM` and
-/// the one whose program does (the power service's) -- crossed with each
-/// way it is stopped. Oracle: `pid_namespaces(7)` -- from an ancestor's
+/// those whose programs do (the power service's, Setup's) -- crossed with
+/// each way it is stopped. Oracle: `pid_namespaces(7)` -- from an ancestor's
 /// namespace the first process of one is given no signal it has no
 /// handler for but `SIGKILL` and `SIGSTOP`, and one it has a handler for
 /// -- and systemd.kill(5)'s `KillSignal=`, `SIGTERM` where it is not
@@ -366,6 +366,7 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
         (User::Root(Root::Vault), Pids::Machine, false, false),
         (User::Root(Root::Update), Pids::Machine, true, false),
         (User::Root(Root::Power), Pids::Machine, true, true),
+        (User::Root(Root::Install), Pids::Machine, true, true),
     ] {
         let service = |stopped| {
             Service::declared(ProgramManifest {

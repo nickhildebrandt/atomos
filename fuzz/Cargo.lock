@@ -1502,6 +1502,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",

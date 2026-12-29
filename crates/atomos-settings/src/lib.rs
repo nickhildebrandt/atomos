@@ -390,6 +390,17 @@ impl Settings {
         check::sockets(self, &pppoe(declared))
     }
 
+    /// The machine a settings file names, read from its `hostname` alone:
+    /// every other key let be, whatever it holds, so that a file of an
+    /// earlier or a later form of the settings still tells whose it is --
+    /// what atomos Setup asks of a disk before it writes over it (roadmap
+    /// M8.50). None where the text is no YAML, names no machine, or names
+    /// one by a name no configuration gives.
+    #[must_use]
+    pub fn machine_named(written: &str) -> Option<String> {
+        text::named(written)
+    }
+
     /// The settings as they are written down.
     ///
     /// Deterministic: the same settings, in the same order, are the same bytes

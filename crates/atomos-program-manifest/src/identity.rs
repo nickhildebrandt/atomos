@@ -197,8 +197,9 @@ pub enum Root {
     /// atomos Setup's install program (roadmap M8.29): what writes the
     /// disks its settings name, which are root's, every one's ESP and the
     /// firmware's boot entries, from the system the machine started, read
-    /// through its verity. It runs once to its end in Setup, where nothing
-    /// else of the image's does, and opens no socket.
+    /// through its verity. It runs once in Setup, where nothing else of
+    /// the image's does, and opens no socket; a stop ends it at once, as a
+    /// power cut would ([`Self::answers_its_stop`]).
     Install,
     /// NetworkManager, a package's daemon (§12a), which brings up every
     /// network the machine is on until atomos's own network manager takes
@@ -352,11 +353,38 @@ impl Root {
     /// (`X-AtomosStopAnswered=`), where the build's audit reads it.
     #[must_use]
     pub fn answers_its_stop(self) -> Option<&'static str> {
-        (self == Self::Power).then_some(
-            "atomos-power blocks SIGTERM and reads it from a signal descriptor of its own \
-             (signalfd(2)), which the kernel lets reach the first process of a PID namespace, \
-             and ends at it with status 0",
-        )
+        match self {
+            Self::Power => Some(
+                "atomos-power blocks SIGTERM and reads it from a signal descriptor of its own \
+                 (signalfd(2)), which the kernel lets reach the first process of a PID \
+                 namespace, and ends at it with status 0",
+            ),
+            // A stop while it writes ends it as a power cut would: what was
+            // written stands and no mark of an installation is left, and
+            // its next start reads each disk again (roadmap M8.50).
+            Self::Install => Some(
+                "atomos-setup blocks SIGTERM and reads it from a signal descriptor of its own \
+                 (signalfd(2)), which the kernel lets reach the first process of a PID \
+                 namespace, and ends at it at once with status 1, saying how far it came",
+            ),
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Vault
+            | Self::VaultOpened
+            | Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Update
+            | Self::Consoles
+            | Self::ConsoleHolder
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost
+            | Self::NetworkManager
+            | Self::DiskHealth
+            | Self::PoolEvents
+            | Self::HostKeyMaking => None,
+        }
     }
 
     /// Why it reaches systemd's manager over the system bus, where systemd

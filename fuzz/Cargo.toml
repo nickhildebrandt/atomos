@@ -273,7 +273,8 @@ atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
-# install program reads (`read_installation`, roadmap M8.29).
+# install program reads (`read_installation`, roadmap M8.29), and what a
+# disk holds before it is written over (`read_disk_holding`, roadmap M8.50).
 atomos-installer = { path = "../crates/atomos-installer" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
@@ -1143,6 +1144,10 @@ path = "targets/read_boot_count.rs"
 [[bin]]
 name = "read_installation"
 path = "targets/read_installation.rs"
+
+[[bin]]
+name = "read_disk_holding"
+path = "targets/read_disk_holding.rs"
 
 [[bin]]
 name = "read_mountinfo"

@@ -221,10 +221,11 @@ nor a FIFO.
 ### Confirmed by its name
 
 Before a device is written over, the command shows what it is: its name as
-the kernel gives it, such as `sdb`, with its maker, model, size and serial
-and whether it is removable, as the kernel reports them under `/sys`. The
-serial is the disk's own, its controller's or that of the USB device that
-carries it, never that of a hub beyond that.
+the kernel gives it, such as `sdb`, with the one description of a disk --
+its maker and model, its size and its serial, as the machine's hardware
+record reads them under `/sys`, the same words atomos Setup uses. The maker
+is said only where the disk names it in words. Whether a disk can be taken
+out is not said yet: that waits for the word for how a disk is attached.
 
 `atomos installer write` asks you to type the disk's name in full.
 `atomos install` asks for the machine's name, and shows every disk by its
@@ -319,9 +320,15 @@ machine onto the disks its settings name, refuses the disk it started from
 as in use, writes a boot entry for those disks first in the firmware's boot
 order and starts the machine again from them. A machine chosen in another
 machine, whose disks its settings do not name, installs nothing. Setup
-waits a minute for them and stops, saying which disks it waited for. Setup
-does not yet say what each disk holds before it writes, nor refuse one
-that holds another machine's installation; that is planned.
+waits a minute for them and stops, saying which disks it waited for.
+Before it writes, Setup names each disk it writes over and what the disk
+holds, and refuses a disk that holds the atomos installation of another
+machine, writing nothing; the chosen machine's own disk is installed again.
+Whenever Setup stops short, its last line says what is left to do: hold
+the power button until the machine turns off. Stopped while it writes -- the machine
+restarted, or Setup's two hours over -- Setup ends at once, as a power cut
+would, and says how far it came. Either way the machine is not taken as
+installed, and chosen in the medium's menu again, Setup installs it anew.
 
 The summary names the project, each machine and its version, where the
 medium was written, the sectors it is laid out in, how it starts and how

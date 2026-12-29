@@ -99,3 +99,11 @@ pub mod throttling;
 pub mod transport;
 pub mod uevent;
 pub mod vulnerability;
+
+/// The finding a disk the settings name is refused by where it holds the
+/// atomos installation of another machine than the one installed (roadmap
+/// M8.50): the catalogue's entry of that identifier (decision 0154), which
+/// atomos Setup -- a program that reaches no catalogue -- says by this one
+/// string, as the installer says a hardware shortfall by its finding's
+/// ([`judged::Dimension::finding`]).
+pub const DISK_OF_ANOTHER_MACHINE: &str = "disk-of-another-machine";

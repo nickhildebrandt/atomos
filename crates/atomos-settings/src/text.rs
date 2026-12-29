@@ -104,6 +104,23 @@ struct Made {
     adopt: bool,
 }
 
+/// Of a file of any form, its name alone (`Settings::machine_named`): no
+/// key is refused, so that a field added, renamed or held to a newer rule
+/// never hides whose file it is.
+#[derive(Debug, Deserialize)]
+struct Name {
+    /// What the machine is called, where the file names it.
+    #[serde(default)]
+    hostname: Option<String>,
+}
+
+/// The machine `written` names, held to the rule of a machine's name.
+pub(crate) fn named(written: &str) -> Option<String> {
+    let name: Name = atomos_yaml::read(written).ok()?;
+    name.hostname
+        .filter(|hostname| crate::check::hostname(hostname).is_ok())
+}
+
 /// Read a settings file.
 ///
 /// # Errors

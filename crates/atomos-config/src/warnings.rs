@@ -754,6 +754,12 @@ entries! {
     /// given, and nothing holds the machine to atomos's signed images.
     SECURE_BOOT_NOT_ENFORCED = "secure-boot-not-enforced", Hardware, Refused, Hardware, None,
         "Secure Boot does not hold the machine to signed images";
+    /// A disk the settings name that holds the atomos installation of
+    /// another machine than the one atomos Setup installs (roadmap M8.50):
+    /// refused, nothing written. Said by atomos Setup, which reaches no
+    /// catalogue, by its identifier.
+    DISK_OF_ANOTHER_MACHINE = atomos_hardware::DISK_OF_ANOTHER_MACHINE, Hardware, Refused, Hardware, None,
+        "A disk the settings name holds another machine's atomos installation";
     /// A machine with less memory than its image recommends (the owner's
     /// decision of 2026-12-16).
     BELOW_RECOMMENDED_MEMORY = "below-recommended-memory", Hardware, Held(Medium), Hardware, None,

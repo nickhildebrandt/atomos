@@ -82,6 +82,9 @@ pub struct Target {
     /// What it is as it is confirmed: a device's name as the kernel gives
     /// it and what it is as a person recognises it, a file's size.
     pub said: String,
+    /// What it holds before it is written over, read as it was admitted
+    /// ([`crate::contents`]).
+    pub holds: crate::contents::Holds,
 }
 
 /// Each disk the settings put a pool on, where `located` puts its serial
@@ -90,8 +93,8 @@ pub struct Target {
 /// disk's serials, as the confirmation's `reader` needs
 /// ([`crate::serial::identified`]), and admitted to be written over whole
 /// ([`WholeDiskExclusive`]): every one before any is written, with what it
-/// is, read as it was admitted -- how large and of which sectors, a file's
-/// `files`, 512 where it is not given. What each was admitted as, opened as
+/// is and what it holds, read as it was admitted -- how large and of which
+/// sectors, a file's `files`, 512 where it is not given. What each was admitted as, opened as
 /// it is written: nothing can take a disk between its admission and its
 /// writing.
 ///
@@ -139,8 +142,14 @@ pub fn targets(
     let mut disks = Vec::new();
     for (pool, member, serial, disk, identification) in found {
         let path = disk.path().to_path_buf();
-        let admitted = disk
+        // What it holds, read through what was admitted before a byte is
+        // written.
+        let (admitted, holds) = disk
             .admitted(&WholeDiskExclusive, files)
+            .and_then(|admitted| {
+                let holds = admitted.holds()?;
+                Ok((admitted, holds))
+            })
             .said_with(|| format!("the disk {serial} of the pool {pool}"))?;
         let said = match &admitted.disk {
             Disk::Device(device) => device.to_string(),
@@ -158,6 +167,7 @@ pub fn targets(
             device: admitted.is_device(),
             numbers: admitted.numbers,
             said,
+            holds,
         });
         disks.push(admitted.disk);
     }

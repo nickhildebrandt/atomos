@@ -13,7 +13,9 @@ compositors made exact in
 [0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md) ·
 **Amended by:** the owner's decision D-20261226-1715 (2026-12-26 17:15: no
 text login on any console, so no getty after the greeter's failures
-either)
+either); the coordinator's ruling C27-b (1) of 2026-12-28 06:44, a
+coordinator's amendment reported to the owner (point 3: atomos Setup's
+start puts the consoles on the screen)
 
 ## Context
 
@@ -264,6 +266,16 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      (`OnFailure=`), and systemd's word of the failure is on the screen;
      a crash its restart answers starts nothing, as the session restarts
      without passing the failed state (`RestartMode=direct`);
+   - atomos Setup's start, which is no failure: the same drop-in over
+     `atomos-setup.service` starts `atomos-consoles.service` before
+     Setup's program, so that every disk it writes over, why it stops and
+     the way out are read on the screen. **Amended 2026-12-28** (a
+     coordinator's amendment, not the owner's: the coordinator's ruling
+     C27-b (1) on clarity round 27, roadmap M8.50; Setup's line is the
+     image's with its target after it (decision 0260), so a desktop
+     machine started into Setup kept the EFI stub's last lines on the
+     screen, not one pixel changed from 4.2 s to 900 s, and a refusal
+     showed the same picture): nothing else would be seen;
    - a kernel panic: its text is drawn on a mapped console, as on any
      machine, so after any of the above; while the compositor holds the
      screen, a panic is drawn on neither path -- the console is in
@@ -373,7 +385,8 @@ the session's compositor exists, and keeps the greeter alive 10 s after
 - **No text console on the screen** on a desktop machine, until a
   failure maps the consoles to the framebuffer again (decision point 3):
   a boot that ends in the initramfs, emergency and rescue mode, a session
-  that cannot start, and with them a kernel panic's text. In normal
+  that cannot start, and with them a kernel panic's text -- and atomos
+  Setup's start (point 3 as amended 2026-12-28). In normal
   operation no getty runs (DQ-18), so nothing is lost; ~~the getty after
   three greeter failures, when M22.16 builds it, starts
   `atomos-consoles.service` before it as emergency mode does -- and

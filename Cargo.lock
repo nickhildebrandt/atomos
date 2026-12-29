@@ -2277,6 +2277,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
@@ -2286,6 +2287,7 @@ dependencies = [
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-harness",
  "atomos-testkit",
  "hex",
  "proptest",

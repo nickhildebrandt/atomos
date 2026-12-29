@@ -673,7 +673,8 @@ mod tests {
             sector: atomos_image::sector::Size::Bytes512,
             device: true,
             numbers: (8, 0),
-            said: "a test's, 64.0 GiB, not removable".to_owned(),
+            said: "a test's, 64.0 GiB".to_owned(),
+            holds: atomos_installer::contents::Holds::Nothing,
         };
         let output = atomos_output::Output::new(false);
         for (typed, confirms) in [
@@ -694,7 +695,7 @@ mod tests {
             let said = super::confirmed("gw", std::slice::from_ref(&target), &output, &ask);
             assert_eq!(
                 asked.borrow().as_str(),
-                "Everything on /dev/sdx (a test's, 64.0 GiB, not removable), the disk \
+                "Everything on /dev/sdx (a test's, 64.0 GiB), the disk \
                  S3Z8NB0KA12345 of the pool data will be overwritten to install gw."
             );
             match said {
@@ -827,7 +828,8 @@ mod tests {
             sector: atomos_image::sector::Size::Bytes512,
             device: true,
             numbers: (254, 16 * member),
-            said: format!("vd{member}: 1.0 GiB, not removable"),
+            said: format!("vd{member}: 1.0 GiB"),
+            holds: atomos_installer::contents::Holds::Nothing,
         };
         let targets = [
             target(1, Identification::BySerial),
@@ -844,12 +846,12 @@ mod tests {
         ];
         assert_eq!(
             super::overwritten("box", &targets),
-            "Everything on /dev/vd1 (vd1: 1.0 GiB, not removable), the disk S1 of the pool data; \
-             /dev/vd2 (vd2: 1.0 GiB, not removable), the disk S2 of the pool data; /dev/vd3 (vd3: \
-             1.0 GiB, not removable), the disk S3 of the pool data will be overwritten to install \
-             box. No serial identifies /dev/vd2: it is the disk S2 only as --disk names it. No \
-             serial identifies /dev/vd3 as the disk S3: it is that disk only as --disk names it, \
-             and its USB bridge shows the serial B; udev names it ata-M_X in /dev/disk/by-id."
+            "Everything on /dev/vd1 (vd1: 1.0 GiB), the disk S1 of the pool data; /dev/vd2 (vd2: \
+             1.0 GiB), the disk S2 of the pool data; /dev/vd3 (vd3: 1.0 GiB), the disk S3 of the \
+             pool data will be overwritten to install box. No serial identifies /dev/vd2: it is \
+             the disk S2 only as --disk names it. No serial identifies /dev/vd3 as the disk S3: \
+             it is that disk only as --disk names it, and its USB bridge shows the serial B; udev \
+             names it ata-M_X in /dev/disk/by-id."
         );
     }
 

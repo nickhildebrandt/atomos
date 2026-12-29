@@ -628,16 +628,84 @@ fn an_image_is_installed_onto_the_disk_its_settings_name_once_every_hold_holds()
     );
 }
 
-/// A front end that says nothing at any moment: where it lays a disk out
-/// is all it has of its own.
+/// A front end that says nothing at any moment: where it lays a disk out,
+/// and that it confirms by nothing, are all it has of its own.
 struct Staged {
     at: PathBuf,
 }
 
 impl FrontEnd for Staged {
+    fn confirmed(&mut self, _: &str, _: &[Target]) -> Result<(), Error> {
+        Ok(())
+    }
+
     fn staging(&mut self) -> Result<(PathBuf, &'static str), Error> {
         Ok((self.at.clone(), "a test's directory"))
     }
+}
+
+/// The blocks of Rust in the documentation of `FrontEnd`, in their order,
+/// each by its fence's word -- `compile_fail`, or nothing -- and its lines
+/// without the comment's marks.
+fn front_end_s_examples() -> Vec<(String, Vec<String>)> {
+    let source = include_str!("mod.rs");
+    let documented = source
+        .split("pub trait FrontEnd {")
+        .next()
+        .and_then(|before| before.rsplit("\n\n").next())
+        .expect("the trait's documentation");
+    let mut blocks = Vec::new();
+    let mut open: Option<(String, Vec<String>)> = None;
+    for line in documented.lines() {
+        let text = line.strip_prefix("///").unwrap_or(line);
+        let text = text.strip_prefix(' ').unwrap_or(text);
+        match (text.strip_prefix("```"), open.take()) {
+            (Some(word), None) => open = Some((word.to_owned(), Vec::new())),
+            (Some(_), Some(block)) => blocks.push(block),
+            (None, Some((word, mut lines))) => {
+                lines.push(text.to_owned());
+                open = Some((word, lines));
+            }
+            (None, None) => {}
+        }
+    }
+    blocks
+}
+
+#[test]
+fn a_front_end_is_refused_by_the_compiler_only_for_saying_nothing_of_how_it_confirms() {
+    // Requirement: roadmap M8.50, `confirmed` has no default, so that no
+    // front end installs without saying how it confirms. Technique: the
+    // compiler as the test -- the documentation's `compile_fail` block --
+    // held to a twin that compiles. Oracle: the two blocks, the same text
+    // but for the method that says it: rustdoc passes a `compile_fail`
+    // block for any error, so the twin proves that the method is the one
+    // thing missing. And the twin's own front end confirms by nothing.
+    let blocks = front_end_s_examples();
+    let [(refused_word, refused), (twin_word, twin)] = blocks.as_slice() else {
+        panic!("two examples, the refused one first: {blocks:?}");
+    };
+    assert_eq!(
+        (refused_word.as_str(), twin_word.as_str()),
+        ("compile_fail", "")
+    );
+    let start = twin
+        .iter()
+        .position(|line| line == "    fn confirmed(")
+        .expect("the twin says how it confirms");
+    let end = start
+        + twin[start..]
+            .iter()
+            .position(|line| line == "    }")
+            .expect("its end");
+    let mut without = twin.clone();
+    // The method, and the blank line after it.
+    without.drain(start..=end + 1);
+    assert_eq!(&without, refused);
+    let mut staged = Staged {
+        at: PathBuf::from("/run/staged"),
+    };
+    assert!(staged.confirmed("box", &[]).is_ok());
 }
 
 #[test]
