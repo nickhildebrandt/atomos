@@ -3066,3 +3066,11 @@ path = "targets/read_meminfo.rs"
 [[bin]]
 name = "read_setting_lines"
 path = "targets/read_setting_lines.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"
