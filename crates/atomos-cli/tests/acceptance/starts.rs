@@ -478,7 +478,16 @@ fn compositor_held(port: u16, (key, root): (&Path, &Path), at: &Path) -> Held {
         port,
         root,
         "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && \
-         echo \"descriptors $(ls /proc/$pid/fd | wc -l)\" && grep '^Pss:' /proc/$pid/smaps_rollup",
+         echo \"descriptors $(ls /proc/$pid/fd | wc -l)\" && grep '^Pss:' /proc/$pid/smaps_rollup && \
+         for f in /proc/$pid/fd/*; do l=$(readlink $f); i=${l#socket:[}; i=${i%]}; \
+         echo \"fdlink ${f##*/} $l $(awk -v i=\"$i\" '$7==i{print $8}' /proc/net/unix)\"; done",
+    );
+    println!(
+        "{MEASURED}: fds {}",
+        said.lines()
+            .filter_map(|line| line.strip_prefix("fdlink "))
+            .collect::<Vec<_>>()
+            .join(" | ")
     );
     answered.hang_up();
     let descriptors = said
