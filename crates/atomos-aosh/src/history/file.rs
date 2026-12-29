@@ -1,180 +1,82 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Implementation of the YAML-like history file format.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the file is
+// read into memory, not mapped (GPLv2 2(a) notice).
+//! The history file loaded: its bytes, read whole under the lock
+//! `crate::fs` takes, the offsets of its items, and an item written in its
+//! format. A module of its own because it is the file as a whole, apart
+//! from the format of one item (`yaml_backend.rs`).
 
-use super::HistoryItem;
+use std::fs::File;
+use std::io::Write;
+use std::os::unix::fs::FileExt as _;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use atomos_aosh_widestring::wcs2bytes;
+
+use super::item::HistoryItem;
 use super::yaml_backend::{
     FIRST_ADDED_TIMESTAMP_KEY, LAST_ADDED_TIMESTAMP_KEY, decode_item_fish_2_0,
     escape_yaml_fish_2_0, offset_of_next_item_fish_2_0,
 };
-use crate::{
-    flog::flog,
-    path::{DirRemoteness, path_get_data_remoteness},
-    wutil::FileId,
-};
-use atomos_aosh_widestring::wcs2bytes;
-use nix::errno::Errno;
-use nix::sys::mman::{MapFlags, ProtFlags};
-use std::num::NonZeroUsize;
-use std::ptr::NonNull;
-use std::{
-    fs::File,
-    io::Read as _,
-    ops::{Deref, DerefMut},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use crate::flog::flog;
+use crate::wutil::FileId;
 
-/// History file types.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[allow(non_camel_case_types)]
-pub enum HistoryFileType {
-    Fish1_x, // old format with just timestamp and item
-    Fish2_0, // YAML-style format
+/// The bytes of a history file, read whole, before its items are decoded.
+pub(super) struct RawHistoryFile {
+    /// The file's bytes.
+    contents: Vec<u8>,
 }
 
-/// A type wrapping up the logic around mmap and munmap.
-struct MmapRegion {
-    ptr: NonNull<u8>,
-    len: NonZeroUsize,
-}
-
-impl MmapRegion {
-    /// Map a region `[0, len)` from a locked file.
-    pub fn map_file(file: &File, len: NonZeroUsize) -> nix::Result<Self> {
-        let ptr = unsafe {
-            nix::sys::mman::mmap(
-                None,
-                len,
-                ProtFlags::PROT_READ,
-                MapFlags::MAP_PRIVATE,
-                file,
-                0,
-            )
-        }?;
-
-        Ok(Self {
-            ptr: ptr.cast(),
-            len,
-        })
+impl std::fmt::Debug for RawHistoryFile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RawHistoryFile")
+            .field("length", &self.contents.len())
+            .finish()
     }
-
-    /// Map anonymous memory of a given length.
-    pub fn map_anon(len: NonZeroUsize) -> nix::Result<Self> {
-        let ptr = unsafe {
-            nix::sys::mman::mmap_anonymous(
-                None,
-                len,
-                ProtFlags::PROT_READ | ProtFlags::PROT_WRITE,
-                MapFlags::MAP_PRIVATE,
-            )
-        }?;
-
-        Ok(Self {
-            ptr: ptr.cast(),
-            len,
-        })
-    }
-}
-
-// SAFETY: MmapRegion has exclusive mutable access to the region
-unsafe impl Send for MmapRegion {}
-// SAFETY: MmapRegion does not offer interior mutability
-unsafe impl Sync for MmapRegion {}
-
-impl Deref for MmapRegion {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len.get()) }
-    }
-}
-
-impl DerefMut for MmapRegion {
-    fn deref_mut(&mut self) -> &mut [u8] {
-        unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len.get()) }
-    }
-}
-
-impl Drop for MmapRegion {
-    fn drop(&mut self) {
-        _ = unsafe { nix::sys::mman::munmap(self.ptr.cast(), self.len.get()) };
-    }
-}
-
-/// RawHistoryFile holds the read-only contents of a file, before decoding it.
-pub struct RawHistoryFile {
-    region: MmapRegion,
 }
 
 impl RawHistoryFile {
-    /// Construct a history file contents from a [`File`] reference and its file id.
-    pub fn create(history_file: &File, file_id: FileId) -> std::io::Result<Self> {
-        // Check the file size.
-        let len: usize = match file_id.size.try_into() {
-            Ok(len) => len,
-            Err(err) => {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::Unsupported,
-                    format!("Cannot convert u64 to usize: {err}"),
-                ));
-            }
-        };
-        let Ok(len) = NonZeroUsize::try_from(len) else {
-            return Err(std::io::Error::other(
-                "History file is empty. Cannot create memory mapping with length 0.",
-            ));
-        };
-        let map_anon = |mut file: &File, len: NonZeroUsize| -> std::io::Result<MmapRegion> {
-            let mut region = MmapRegion::map_anon(len)?;
-            // If we mapped anonymous memory, we have to read from the file.
-            file.read_exact(&mut region)?;
-            Ok(region)
-        };
-        let region = if should_mmap() {
-            match MmapRegion::map_file(history_file, len) {
-                Ok(region) => region,
-                Err(err) => {
-                    if err == Errno::ENODEV {
-                        // Our mmap failed with ENODEV, which means the underlying
-                        // filesystem does not support mapping.
-                        // Create an anonymous mapping and read() the file into it.
-                        map_anon(history_file, len)?
-                    } else {
-                        return Err(std::io::Error::from(err));
-                    }
-                }
-            }
-        } else {
-            map_anon(history_file, len)?
-        };
-
-        region.try_into()
-    }
-
-    /// Decode an item at a given offset.
-    pub fn decode_item(&self, offset: usize) -> Option<HistoryItem> {
-        let contents = &self.region[offset..];
-        decode_item_fish_2_0(contents)
-    }
-
-    /// Returns an iterator over item offsets with an optional cutoff time.
-    /// If cutoff is given, skip items whose timestamp is newer than cutoff.
-    pub fn offsets(&self, cutoff: Option<SystemTime>) -> impl Iterator<Item = usize> + '_ {
-        HistoryFileOffsetIter {
-            contents: self,
-            cursor: 0,
-            cutoff,
+    /// Reads the history file `history_file`, as long as `file_id` says it
+    /// is, from its start. An empty file, and a file in fish 1.x's format
+    /// (its first byte `#`), are refused.
+    ///
+    /// fish mapped the file into memory where its file system is local;
+    /// it is read instead, fish's own way for a remote file system: the
+    /// file is held as many bytes as it is long, and no `unsafe` is needed
+    /// to read it.
+    pub(super) fn create(history_file: &File, file_id: &FileId) -> Result<Self, std::io::Error> {
+        let length = usize::try_from(file_id.size).map_err(std::io::Error::other)?;
+        if length == 0 {
+            return Err(std::io::Error::other("the history file is empty"));
         }
+        let mut contents = vec![0; length];
+        history_file.read_exact_at(&mut contents, 0)?;
+        if contents.first() == Some(&b'#') {
+            let why = "unsupported history file format 1.x";
+            flog!(error, why);
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, why));
+        }
+        Ok(Self { contents })
     }
 
-    /// Returns a view of the file contents.
-    pub fn contents(&self) -> &[u8] {
-        &self.region
+    /// The item at `offset`, or none where none begins there.
+    pub(super) fn decode_item(&self, offset: usize) -> Option<HistoryItem> {
+        decode_item_fish_2_0(self.contents.get(offset..)?)
     }
 
-    /// Decode this history file.
-    /// If cutoff is given, skip items whose timestamp is newer than cutoff.
-    pub fn decode(self, cutoff: Option<SystemTime>) -> HistoryFile {
+    /// The offsets of the file's items; with `cutoff`, those first added
+    /// after it are left out.
+    pub(super) fn offsets(&self, cutoff: Option<SystemTime>) -> impl Iterator<Item = usize> + '_ {
+        let mut cursor = 0;
+        std::iter::from_fn(move || {
+            offset_of_next_item_fish_2_0(&self.contents, &mut cursor, cutoff)
+        })
+    }
+
+    /// The file with the offsets of its items; with `cutoff`, those first
+    /// added after it are left out.
+    pub(super) fn decode(self, cutoff: Option<SystemTime>) -> HistoryFile {
         let offsets = self.offsets(cutoff).collect();
         HistoryFile {
             contents: Some(self),
@@ -183,114 +85,71 @@ impl RawHistoryFile {
     }
 }
 
-/// A combination of a history file and its offsets.
-pub struct HistoryFile {
-    // Contents of the file. May be None if there was no file.
+/// A history file and the offsets of its items.
+#[derive(Debug)]
+pub(super) struct HistoryFile {
+    /// The file's bytes, or none where there was no file.
     contents: Option<RawHistoryFile>,
-    // Offsets of items within the file. Always empty if contents is None.
+    /// The offsets of its items; empty where there was no file.
     offsets: Vec<usize>,
 }
 
 impl HistoryFile {
-    /// Create an empty history file.
-    pub fn create_empty() -> Self {
+    /// The history file where there is none.
+    pub(super) fn create_empty() -> Self {
         Self {
             contents: None,
             offsets: Vec::new(),
         }
     }
 
-    /// Return whether this file is empty.
-    pub fn is_empty(&self) -> bool {
+    /// Whether the file holds no item.
+    pub(super) fn is_empty(&self) -> bool {
         self.offsets.is_empty()
     }
 
-    /// Return the offsets of items in this file.
-    pub fn offsets(&self) -> &[usize] {
+    /// The offsets of the file's items, oldest first.
+    pub(super) fn offsets(&self) -> &[usize] {
         &self.offsets
     }
 
-    /// Decode an item at a given offset.
-    pub fn decode_item(&self, offset: usize) -> Option<HistoryItem> {
+    /// The item at `offset`, or none.
+    pub(super) fn decode_item(&self, offset: usize) -> Option<HistoryItem> {
         self.contents.as_ref()?.decode_item(offset)
     }
 }
 
-/// Iterator over offsets within a history file.
-struct HistoryFileOffsetIter<'a> {
-    // The file contents.
-    contents: &'a RawHistoryFile,
-    // Current offset within the file.
-    cursor: usize,
-    // Optional cutoff time. If given, skip items newer than this.
-    cutoff: Option<SystemTime>,
-}
-
-impl<'a> Iterator for HistoryFileOffsetIter<'a> {
-    type Item = usize;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        let cursor: &mut usize = &mut self.cursor;
-        let cutoff = self.cutoff;
-        offset_of_next_item_fish_2_0(self.contents.contents(), cursor, cutoff)
-    }
-}
-
-/// Try to infer the history file type based on inspecting the data.
-fn infer_file_type(contents: &[u8]) -> HistoryFileType {
-    assert!(!contents.is_empty(), "File should never be empty");
-    if contents[0] == b'#' {
-        HistoryFileType::Fish1_x
-    } else {
-        // assume new fish
-        HistoryFileType::Fish2_0
-    }
-}
-
-impl TryFrom<MmapRegion> for RawHistoryFile {
-    type Error = std::io::Error;
-
-    fn try_from(region: MmapRegion) -> std::io::Result<Self> {
-        let type_ = infer_file_type(&region);
-        if type_ == HistoryFileType::Fish1_x {
-            let error_message = "unsupported history file format 1.x";
-            flog!(error, error_message);
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                error_message,
-            ));
-        }
-        Ok(Self { region })
-    }
-}
-
 impl HistoryItem {
-    /// Write this history item to some writer.
-    pub fn write_to(&self, writer: &mut impl std::io::Write) -> std::io::Result<()> {
-        assert!(self.should_write_to_disk(), "Item should not be persisted");
-
-        let mut cmd = wcs2bytes(self.str());
-        escape_yaml_fish_2_0(&mut cmd);
+    /// Writes this item to `writer` in the file's format: its command, when
+    /// it was last added, when first where that was earlier, and its paths.
+    /// An item not kept on disk writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// The writer's error, where it fails.
+    pub(super) fn write_to(&self, writer: &mut impl Write) -> Result<(), std::io::Error> {
+        if !self.should_write_to_disk() {
+            return Ok(());
+        }
+        let mut command = wcs2bytes(self.str());
+        escape_yaml_fish_2_0(&mut command);
         writer.write_all(b"- cmd: ")?;
-        writer.write_all(&cmd)?;
+        writer.write_all(&command)?;
         writer.write_all(b"\n")?;
         let last_added = self.last_added_timestamp();
         let first_added = self.first_added_timestamp();
         writeln!(
             writer,
-            "  {}: {}",
-            LAST_ADDED_TIMESTAMP_KEY,
+            "  {LAST_ADDED_TIMESTAMP_KEY}: {}",
             time_to_seconds(last_added)
         )?;
         if first_added != last_added {
             writeln!(
                 writer,
-                "  {}: {}",
-                FIRST_ADDED_TIMESTAMP_KEY,
+                "  {FIRST_ADDED_TIMESTAMP_KEY}: {}",
                 time_to_seconds(first_added)
             )?;
         }
-
         let paths = self.get_required_paths();
         if !paths.is_empty() {
             writeln!(writer, "  paths:")?;
@@ -306,22 +165,216 @@ impl HistoryItem {
     }
 }
 
-/// Check if we should mmap the file.
-/// Don't try mmap() on non-local filesystems.
-fn should_mmap() -> bool {
-    // mmap only if we are known not-remote.
-    path_get_data_remoteness() != DirRemoteness::Remote
+/// `moment` in whole seconds since the epoch, negative before it; a moment
+/// beyond what 64 bits hold is held at their bound.
+pub(super) fn time_to_seconds(moment: SystemTime) -> i64 {
+    match moment.duration_since(UNIX_EPOCH) {
+        Ok(after) => i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
+        Err(error) => {
+            i64::try_from(error.duration().as_secs()).map_or(i64::MIN, |seconds| -seconds)
+        }
+    }
 }
 
-pub fn time_to_seconds(ts: SystemTime) -> i64 {
-    match ts.duration_since(UNIX_EPOCH) {
-        Ok(d) => {
-            // after epoch
-            i64::try_from(d.as_secs()).unwrap()
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use super::RawHistoryFile;
+    use crate::history::item::{HistoryItem, PersistenceMode, Timestamps};
+    use crate::prelude::*;
+    use crate::wutil::file_id_for_file;
+
+    /// A file of `contents` in a directory of its own, read as the
+    /// history reads it.
+    fn loaded(contents: &[u8]) -> Result<RawHistoryFile, std::io::Error> {
+        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let path = directory.path().join("aosh_history");
+        std::fs::write(&path, contents).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let file_id = file_id_for_file(&file).unwrap();
+        RawHistoryFile::create(&file, &file_id)
+    }
+
+    /// Almost a second, in milliseconds: a moment written in whole seconds
+    /// drops it.
+    const MILLISECONDS_SHORT_OF_A_SECOND: u16 = 999;
+
+    /// `seconds` as a span of time.
+    fn span(seconds: u64) -> Duration {
+        Duration::from_secs(seconds)
+    }
+
+    /// An item of `text` added last at `last` and first at `first`.
+    fn item(text: &str, last: u64, first: u64, mode: PersistenceMode) -> HistoryItem {
+        HistoryItem::new(
+            WString::from(text),
+            Timestamps {
+                last_added: UNIX_EPOCH + Duration::from_secs(last),
+                first_added: UNIX_EPOCH + Duration::from_secs(first),
+            },
+            mode,
+        )
+    }
+
+    mod reading {
+        use std::time::UNIX_EPOCH;
+
+        use super::super::HistoryFile;
+        use super::{loaded, span};
+
+        /// Verifies: REQ-SHELL-302. Technique: partition. Oracle: the format fish's
+        /// `tests/history_sample_fish_2_0` shows (each item begins `- cmd:`) and an invariant: the
+        /// file's debug text shows its length, never its commands.
+        #[test]
+        fn a_file_is_read_with_the_offsets_of_its_items() {
+            let file = loaded(b"- cmd: one\n  when: 5\n- cmd: two\n  when: 9\n")
+                .unwrap()
+                .decode(None);
+            assert!(!file.is_empty());
+            assert_eq!(file.offsets(), [0, 21]);
+            assert_eq!(file.decode_item(21).unwrap().str(), "two");
+            assert!(file.decode_item(5).is_none());
+            assert!(file.decode_item(500).is_none());
+            // Its log shows the file's length, not its commands.
+            assert_eq!(
+                format!("{:?}", loaded(b"- cmd: secret\n").unwrap()),
+                "RawHistoryFile { length: 14 }"
+            );
         }
-        Err(e) => {
-            // before epoch
-            -i64::try_from(e.duration().as_secs()).unwrap()
+
+        /// Verifies: REQ-SHELL-303. Technique: boundary. Oracle: fish 4.10.0's
+        /// `doc_src/cmds/history.rst` (`merge`: another session's later items are read only after
+        /// it).
+        #[test]
+        fn a_cutoff_leaves_out_items_added_after_it() {
+            let file = loaded(b"- cmd: one\n  when: 5\n- cmd: two\n  when: 9\n").unwrap();
+            let before = file.decode(Some(UNIX_EPOCH + span(8)));
+            assert_eq!(before.offsets(), [0]);
+        }
+
+        /// Verifies: REQ-SHELL-302. Technique: partition. Oracle: fish's
+        /// `tests/history_sample_fish_1_x` (fish 1.x's file begins with `#`) and an invariant: an
+        /// empty file holds no item.
+        #[test]
+        fn an_empty_file_and_one_of_fish_1_x_are_refused() {
+            assert!(loaded(b"").is_err());
+            let sample = std::fs::read(
+                crate::env::config_paths::workspace_root().join("tests/history_sample_fish_1_x"),
+            )
+            .unwrap();
+            let error = loaded(&sample).err().unwrap();
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        }
+
+        /// Verifies: REQ-SHELL-302. Technique: partition. Oracle: an invariant: an empty history
+        /// has no offsets and no item.
+        #[test]
+        fn no_file_holds_no_item() {
+            let file = HistoryFile::create_empty();
+            assert!(file.is_empty());
+            assert_eq!(
+                format!("{file:?}"),
+                "HistoryFile { contents: None, offsets: [] }"
+            );
+            assert_eq!(file.offsets(), [0_usize; 0]);
+            assert!(file.decode_item(0).is_none());
+        }
+    }
+
+    mod writing {
+        use std::io::Write as _;
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+        use super::super::time_to_seconds;
+        use super::{MILLISECONDS_SHORT_OF_A_SECOND, item, span};
+        use crate::history::item::PersistenceMode;
+        use crate::prelude::*;
+
+        /// Verifies: REQ-SHELL-301. Technique: partition. Oracle: the format fish's
+        /// `tests/history_sample_fish_2_0` shows.
+        #[test]
+        fn an_item_is_written_in_fish_2_0_s_format() {
+            let mut written = Vec::new();
+            let mut first = item("echo a\\b\nc", 20, 10, PersistenceMode::Disk);
+            first.set_required_paths(vec![WString::from("x\\y"), WString::from("z")]);
+            first.write_to(&mut written).unwrap();
+            item("ls", 30, 30, PersistenceMode::Disk)
+                .write_to(&mut written)
+                .unwrap();
+            assert_eq!(
+                String::from_utf8(written).unwrap(),
+                "- cmd: echo a\\\\b\\nc\n  when: 20\n  added_when: 10\n  paths:\n    - x\\\\y\n    - z\n- cmd: ls\n  when: 30\n"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-309. Technique: partition. Oracle: fish 4.10.0's
+        /// `doc_src/cmds/fish_should_add_to_history.rst` and an invariant: an item not kept on disk
+        /// never reaches the file.
+        #[test]
+        fn an_item_not_kept_on_disk_writes_nothing() {
+            let mut written = Vec::new();
+            item("secret", 1, 1, PersistenceMode::Memory)
+                .write_to(&mut written)
+                .unwrap();
+            item(" spaced", 1, 1, PersistenceMode::Ephemeral)
+                .write_to(&mut written)
+                .unwrap();
+            assert_eq!(written, b"");
+        }
+
+        /// Verifies: REQ-SHELL-301. Technique: fault-injection. Oracle: an invariant: a write that
+        /// fails at any byte reports the failure.
+        #[test]
+        fn a_writer_failing_at_any_byte_fails_the_write() {
+            /// A writer that takes `room` bytes, then refuses.
+            struct Filling {
+                room: usize,
+            }
+            impl std::io::Write for Filling {
+                fn write(&mut self, bytes: &[u8]) -> Result<usize, std::io::Error> {
+                    if self.room == 0 {
+                        return Err(std::io::Error::other("no room"));
+                    }
+                    let taken = bytes.len().min(self.room);
+                    self.room -= taken;
+                    Ok(taken)
+                }
+                fn flush(&mut self) -> Result<(), std::io::Error> {
+                    Ok(())
+                }
+            }
+            let mut full = item("cp a b", 20, 10, PersistenceMode::Disk);
+            full.set_required_paths(vec![WString::from("a"), WString::from("b")]);
+            let mut whole = Vec::new();
+            full.write_to(&mut whole).unwrap();
+            for room in 0..whole.len() {
+                let mut writer = Filling { room };
+                assert!(full.write_to(&mut writer).is_err(), "room {room}");
+                assert!(writer.flush().is_ok());
+            }
+            assert!(full.write_to(&mut Filling { room: whole.len() }).is_ok());
+        }
+
+        /// Verifies: REQ-SHELL-301. Technique: boundary. Oracle: the format fish's
+        /// `tests/history_sample_fish_2_0` shows (`when:` in whole seconds since the epoch).
+        #[test]
+        fn a_moment_is_written_in_whole_seconds_on_both_sides_of_the_epoch() {
+            assert_eq!(time_to_seconds(UNIX_EPOCH), 0);
+            assert_eq!(
+                time_to_seconds(
+                    UNIX_EPOCH
+                        + span(1)
+                        + Duration::from_millis(u64::from(MILLISECONDS_SHORT_OF_A_SECOND))
+                ),
+                1
+            );
+            assert_eq!(time_to_seconds(UNIX_EPOCH - span(3)), -3);
+            // The earliest moment the system's clock holds is 2^63 seconds
+            // before the epoch, one more than a negative i64 says.
+            let earliest = UNIX_EPOCH.checked_sub(span(1 << 63)).unwrap();
+            assert_eq!(time_to_seconds(earliest), i64::MIN);
+            assert!(time_to_seconds(SystemTime::now()) > 1_700_000_000);
         }
     }
 }
