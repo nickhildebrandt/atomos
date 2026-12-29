@@ -684,7 +684,7 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
     // Without countries, the port is another thing's all the same.
     let taken = expect_contradiction_on(&project, &source.replace("    countries: [DE]\n", ""));
     assert!(
-        taken.problem.contains("answers on already"),
+        taken.problem.contains(" both claim listen:"),
         "{}",
         taken.problem
     );

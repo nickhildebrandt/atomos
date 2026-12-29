@@ -1469,9 +1469,9 @@ keys:
     form: verb
     shape: value
     source: atomos
-    reason: No general word says that an operator's file overrides one atomos owns, and the field stays until conflictdetect and decision 0275 make touching an object atomos owns a conflict finding.
+    reason: No general word says that an operator's file overrides one atomos owns; the field is the person's declared stand-down of atomos's file, which the build holds as the conflict finding conflict-displacement until acknowledged (decision 0276, CD-F1 (a)).
     not: [force, override]
-    departure: A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field waits for conflictdetect and decision 0275.
+    departure: A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field is decision 0276's declared stand-down of atomos's file, held until acknowledged.
 
   - word: resolves
     sense: In a test, a name the machine's resolver is asked to answer with an address, asked from the network `from` at the machine's address on `network`.

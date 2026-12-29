@@ -404,12 +404,24 @@ fn a_port_is_the_machine_s_for_one_service_alone() {
     assert_eq!(refused.primary.field, "services.speaks");
     assert_eq!(refused.related[0].field, "services.speaks");
     assert_eq!(refused.related[0].location.line, PORT_LINE);
+    // Said by the conflict of the two services' claims on the port, with
+    // its why-path and its ways out.
+    for said in [
+        "the service releases",
+        "the service mirror",
+        " both claim listen:",
+        " -- why: ",
+    ] {
+        assert!(
+            refused.problem.contains(said),
+            "{said}: {}",
+            refused.problem
+        );
+    }
     assert!(
-        refused
-            .problem
-            .contains("the service releases answers on already"),
+        refused.remedy.contains("ways out: give the addition up"),
         "{}",
-        refused.problem
+        refused.remedy
     );
     // The same protocol moved, and the same number over another
     // transport, are other ports.
@@ -511,7 +523,7 @@ fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
         .expect_err("refused")
         .to_string();
     assert!(
-        said.contains("which WireGuard link ber-ham to gw-hamburg answers on already"),
+        said.contains("the service beacon and WireGuard link ber-ham to gw-hamburg both claim"),
         "{said}"
     );
 }
@@ -866,7 +878,9 @@ fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its
         panic!("a service on the receiver's port taken");
     };
     assert!(
-        refused.problem.contains("answers on tcp/7443"),
+        refused
+            .problem
+            .contains(" both claim listen:inet:host:tcp/7443:[::]"),
         "{}",
         refused.problem
     );
