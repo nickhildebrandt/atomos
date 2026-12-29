@@ -95,7 +95,7 @@ impl Prober {
         // is one whose server was started first (stage 3 at 758cedc9).
         prober.paged(&beyond.pages, clock)?;
         prober.worldly(&beyond.resolvers, clock)?;
-        prober.clocked(&beyond.clocks, clock)?;
+        prober.clocked(&beyond.clocks, &beyond.unanswered, clock)?;
         prober.provide(provider, clock)?;
         transcript.say("TESTD probing: on every wire, waiting for the machine");
         // Then the networks it is a client on, which wait for the machine.
