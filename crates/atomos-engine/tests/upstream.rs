@@ -241,6 +241,8 @@ impl Module for &'static TestArchive {
         atomos_modulekit::module::ModuleId::new("archive")
     }
     fn upstream(&self) -> Option<Upstream> {
+        // Ordering: Relaxed -- a count whose own value is all that is read; no other data is
+        // published through it.
         self.asked.fetch_add(1, Ordering::Relaxed);
         Some(Upstream {
             source: "the test archive".to_owned(),
@@ -393,6 +395,8 @@ fn a_build_that_installs_nothing_asks_nothing() {
     )
     .asked;
     assert_eq!(asked, Asked::Nothing);
+    // Ordering: Relaxed -- the count is read once `ask` has returned; no other data is
+    // published through it.
     assert_eq!(
         answering.asked.load(Ordering::Relaxed),
         0,
