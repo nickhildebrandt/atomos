@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one engine that moves bytes for atomos's servers and proxies: the
-//! HTTP server, the edge and the pooler serve their protocols on it, and
-//! none has a loop of its own.
+//! The one engine that moves bytes for atomos's servers and proxies, the
+//! many-thread drive of the one serving core (D-20261226-2153): it accepts
+//! by atomos-serving's accepting, holds each source to its share by
+//! atomos-serving's census, and runs one form of handler whatever its
+//! listening socket -- TCP or Unix, bound by itself or given by systemd.
+//! The HTTP server, the edge and the pooler are to serve their protocols on
+//! it, none with a loop of its own (decision 0381); until their blocks land
+//! no program of atomos's runs it, and its own tests and measurements are
+//! its users.
 //!
 //! A [`Reactor`] runs a thread on each processor it is given -- by
 //! default those its starting thread may run on, as the unit's
 //! `CPUAffinity=` leaves them -- each pinned to its processor, with its own
-//! listener of one `SO_REUSEPORT` group, its own event loop
-//! (atomos-event-loop, decision 0149), its own pool of buffers and its own
-//! timing wheel: a connection lives on the thread that accepted it, and
-//! threads share nothing but the count of each source's connections. A
-//! connection is accepted without waiting, sent to at once
-//! (`TCP_NODELAY`), read into one block of its thread's pool and answered
-//! from blocks or from bodies shared among connections, handed to the
-//! kernel in one vectored send; its blocks go back to the pool as soon as
-//! they are empty. Its TLS, where the reactor is given an acceptor, is
+//! event loop (atomos-event-loop, decision 0149), its own pool of buffers
+//! and its own deadlines, in a store of the loop's one kind. Where it binds its listeners itself, each
+//! thread has its own of one `SO_REUSEPORT` group ([`Listening::Bound`]);
+//! a socket it is given -- systemd's, taken through
+//! `atomos_syscall::io::take_inherited`, or a Unix socket the program bound
+//! -- is waited on by every thread, one woken for each connection
+//! ([`Listening::Given`]). A connection lives on the thread that accepted
+//! it, and threads share nothing but the count of each source's
+//! connections. A connection is accepted without waiting, sent to at once
+//! (`TCP_NODELAY`, over TCP), read into one block of its thread's pool and
+//! answered from blocks or from bodies shared among connections, handed to
+//! the kernel in one vectored send; its blocks go back to the pool as soon
+//! as they are empty. Its TLS, where the reactor is given an acceptor, is
 //! atomos-cryptography's policy without blocking
 //! ([`atomos_cryptography::tls::nonblocking`]).
 //!
@@ -27,8 +37,10 @@
 //! connection spends in each phase of a request and in all.
 //!
 //! A protocol is a [`Service`], which gives each connection a
-//! [`Handler`]; the handler is handed the connection's [`Io`] each time
-//! something came, uses what it can and queues its answer. Datagrams are
+//! [`Handler`] -- told its [`Peer`]: a TCP peer's address, or the user the
+//! kernel named at a Unix socket's `connect` --; the handler is handed the
+//! connection's [`Io`] each time something came, uses what it can and
+//! queues its answer. A handler is written once, for TCP and Unix alike. Datagrams are
 //! the protocol's own to read and send, on the sockets [`sockets`] binds
 //! and [`steering`] steers to their connection's thread, with
 //! atomos-syscall's `recvmmsg`, `sendmmsg`, segmentation and ECN.
@@ -37,7 +49,7 @@
 //! use std::io::{Read as _, Write as _};
 //! use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 //!
-//! use atomos_reactor::{Config, Handler, Io, Reactor, Service, Verdict};
+//! use atomos_reactor::{Config, Handler, Io, Listening, Peer, Reactor, Service, Verdict};
 //!
 //! /// Each line sent back as it came.
 //! struct Echo;
@@ -45,7 +57,7 @@
 //! impl Service for Echo {
 //!     type Handler = Echo;
 //!
-//!     fn connected(&self, _thread: usize, _peer: SocketAddr) -> Echo {
+//!     fn connected(&self, _thread: usize, _peer: &Peer) -> Echo {
 //!         Echo
 //!     }
 //! }
@@ -61,10 +73,12 @@
 //!     }
 //! }
 //!
-//! let mut config = Config::new(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
+//! let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+//! let mut config = Config::new(Listening::Bound(loopback));
 //! config.processors = Some(vec![0]);
 //! let reactor = Reactor::start(config, Echo)?;
-//! let mut client = TcpStream::connect(reactor.address())?;
+//! let address = reactor.address().ok_or("a TCP address")?;
+//! let mut client = TcpStream::connect(address)?;
 //! client.write_all(b"hello\n")?;
 //! let mut answer = [0; 6];
 //! client.read_exact(&mut answer)?;
@@ -78,14 +92,15 @@
 mod buffers;
 mod connection;
 pub mod counts;
+mod severing;
 pub mod sockets;
-mod sources;
 pub mod steering;
-mod wheel;
 mod worker;
 
 use std::io;
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
+use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -93,12 +108,15 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::nonblocking::Acceptor;
 use atomos_event_loop::Ping;
+use atomos_monotonic::{Monotonic, Now};
+use atomos_peer::User;
+use atomos_serving::{Caps, Census, Prefix};
 use atomos_syscall_process::Errno;
 
 use crate::counts::Counts;
-use crate::sources::Sources;
 
 pub use connection::{Full, Io};
+pub use severing::Cause;
 
 /// A protocol served on a reactor: what gives each connection its handler.
 /// It is shared by every thread.
@@ -108,7 +126,45 @@ pub trait Service: Send + Sync + 'static {
 
     /// The handler of a connection of `peer`, accepted by thread
     /// `thread`.
-    fn connected(&self, thread: usize, peer: SocketAddr) -> Self::Handler;
+    fn connected(&self, thread: usize, peer: &Peer) -> Self::Handler;
+}
+
+/// Who is at the other end of a connection: what its handler is told, and
+/// what its source is counted by ([`Bounds::per_source`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Peer {
+    /// A TCP peer, by its address: counted by its address's
+    /// [`Prefix`].
+    Address(SocketAddr),
+    /// The peer of a Unix socket, by the user the kernel named at its
+    /// `connect` (`SO_PEERCRED`, decision 0216): counted by the user.
+    User(User),
+}
+
+impl std::fmt::Display for Peer {
+    /// A TCP peer's address, or `user <ID>`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Address(address) => address.fmt(formatter),
+            Self::User(user) => write!(formatter, "user {}", user.uid()),
+        }
+    }
+}
+
+/// Where a reactor's threads take their connections from.
+#[derive(Debug)]
+pub enum Listening {
+    /// A listening TCP socket a thread, bound at the address, all of one
+    /// `SO_REUSEPORT` group ([`sockets::listeners`]): the kernel shares
+    /// the connections out among the threads.
+    Bound(SocketAddr),
+    /// One listening stream socket, TCP or Unix, the program was given --
+    /// handed by systemd and taken through atomos-syscall's one activation
+    /// reader, `atomos_syscall::io::take_inherited`, or bound by the program
+    /// itself: every thread waits on it, and one of them is woken for each
+    /// connection (`EPOLLEXCLUSIVE`). A server on a privileged port holds no
+    /// right to bind it so.
+    Given(OwnedFd),
 }
 
 /// What serves one connection: handed its [`Io`] each time something
@@ -168,6 +224,9 @@ pub enum Ending {
     Stopped,
 }
 
+/// The connections one source holds by default: 256.
+const PER_SOURCE: NonZeroU32 = NonZeroU32::MIN.saturating_add(255);
+
 /// The bounds of a reactor's resources.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bounds {
@@ -186,8 +245,9 @@ pub struct Bounds {
     pub turn: usize,
     /// The connections a thread holds.
     pub connections: usize,
-    /// The connections one source holds across all threads (API-1118).
-    pub per_source: u32,
+    /// The connections one source -- a TCP peer's address [`Prefix`], a
+    /// Unix socket's user -- holds across all threads (API-1118).
+    pub per_source: NonZeroU32,
     /// The time a request's head may take to come.
     pub head: Duration,
     /// The time a request's body may take to come.
@@ -219,7 +279,7 @@ impl Default for Bounds {
             output: 256 << 10,
             turn: 64 << 10,
             connections: 16_384,
-            per_source: 256,
+            per_source: PER_SOURCE,
             head: Duration::from_secs(10),
             body: Duration::from_secs(60),
             idle: Duration::from_secs(60),
@@ -233,8 +293,8 @@ impl Default for Bounds {
 /// How a reactor is started.
 #[derive(Debug)]
 pub struct Config {
-    /// The address its listeners share.
-    pub address: SocketAddr,
+    /// Where its threads take their connections from.
+    pub listening: Listening,
     /// The processors it runs a thread on, one each; `None` for those the
     /// starting thread may run on.
     pub processors: Option<Vec<usize>>,
@@ -242,27 +302,34 @@ pub struct Config {
     pub bounds: Bounds,
     /// The TLS its connections speak, where they speak it.
     pub tls: Option<Acceptor>,
-    /// The congestion control its connections use (`TCP_CONGESTION`),
-    /// where not the system's default: one the kernel allows an
-    /// unprivileged process (`net.ipv4.tcp_allowed_congestion_control`).
+    /// The congestion control the connections of the listeners it binds
+    /// use (`TCP_CONGESTION`), where not the system's default: one the
+    /// kernel allows an unprivileged process
+    /// (`net.ipv4.tcp_allowed_congestion_control`).
     pub congestion: Option<String>,
-    /// The connections each listener queues before they are accepted.
+    /// The connections each listener it binds queues before they are
+    /// accepted.
     pub backlog: i32,
+    /// The clock its threads' loops and deadlines read now on: the
+    /// machine's, or a test's, which moves them with no time passing
+    /// (§5d rule 28).
+    pub clock: Arc<dyn Now + Send + Sync>,
 }
 
 impl Config {
-    /// A reactor on `address`, its threads on the starting thread's
-    /// processors, with the default bounds, plain TCP and the system's
-    /// congestion control.
+    /// A reactor taking its connections from `listening`, its threads on
+    /// the starting thread's processors, with the default bounds, plain
+    /// bytes and the system's congestion control.
     #[must_use]
-    pub fn new(address: SocketAddr) -> Self {
+    pub fn new(listening: Listening) -> Self {
         Self {
-            address,
+            listening,
             processors: None,
             bounds: Bounds::default(),
             tls: None,
             congestion: None,
             backlog: 4_096,
+            clock: Arc::new(Monotonic),
         }
     }
 }
@@ -273,7 +340,18 @@ pub(crate) struct Settings<S> {
     pub(crate) service: S,
     pub(crate) bounds: Bounds,
     pub(crate) tls: Option<Acceptor>,
-    pub(crate) sources: Arc<Sources>,
+    pub(crate) census: Sources,
+    pub(crate) clock: Arc<dyn Now + Send + Sync>,
+}
+
+/// The census of a reactor's sources, across its threads: of the kind its
+/// listening socket's peers are.
+#[derive(Debug, Clone)]
+pub(crate) enum Sources {
+    /// TCP peers, by their address's prefix.
+    Addresses(Census<Prefix>),
+    /// The peers of a Unix socket, by their user.
+    Users(Census<User>),
 }
 
 /// Why a reactor did not start or did not run.
@@ -309,6 +387,10 @@ pub enum Error {
     /// The reactor was given no processor to run on.
     #[error("the reactor was given no processor")]
     NoProcessor,
+    /// The socket the reactor was given is no listening stream socket of
+    /// TCP or a Unix socket.
+    #[error("the socket the reactor was given is no listening stream socket of TCP or Unix")]
+    NotListening,
 }
 
 impl Error {
@@ -321,7 +403,7 @@ impl Error {
 /// A running reactor: its threads serve until it is stopped or dropped.
 #[derive(Debug)]
 pub struct Reactor {
-    address: SocketAddr,
+    address: Option<SocketAddr>,
     threads: Vec<Thread>,
 }
 
@@ -335,16 +417,18 @@ struct Thread {
 
 impl Reactor {
     /// `service` served on a thread per processor of `config`, each
-    /// listening on `config.address`: returned once every thread waits
-    /// for its first connection.
+    /// taking its connections from `config.listening`: returned once every
+    /// thread waits for its first connection.
     ///
     /// # Errors
     ///
     /// [`Error::NoProcessor`] for an empty list of processors;
+    /// [`Error::NotListening`] for a socket given that does not listen;
     /// [`Error::Kernel`] of a listener's socket, option, bind or listen,
-    /// of the congestion control the kernel refused, or of a thread's
-    /// processor; [`Error::Spawned`]; [`Error::Loop`] where a thread's
-    /// loop could not be made. The threads started are stopped.
+    /// of the congestion control the kernel refused, of a thread's
+    /// processor, or of a socket given that could not be looked at or
+    /// shared; [`Error::Spawned`]; [`Error::Loop`] where a thread's loop
+    /// could not be made. The threads started are stopped.
     pub fn start<S: Service>(config: Config, service: S) -> Result<Self, Error> {
         let processors = if let Some(processors) = config.processors {
             processors
@@ -356,17 +440,33 @@ impl Reactor {
         if processors.is_empty() {
             return Err(Error::NoProcessor);
         }
-        let (listeners, address) = sockets::listeners(
-            config.address,
-            processors.len(),
-            config.backlog,
-            config.congestion.as_deref(),
-        )?;
+        // A socket given is one every thread waits on.
+        let (listeners, address, shared) = match config.listening {
+            Listening::Bound(address) => {
+                let (listeners, address) = sockets::listeners(
+                    address,
+                    processors.len(),
+                    config.backlog,
+                    config.congestion.as_deref(),
+                )?;
+                (listeners, Some(address), false)
+            }
+            Listening::Given(socket) => {
+                let (listeners, address) = sockets::given(socket, processors.len())?;
+                (listeners, address, true)
+            }
+        };
+        let caps = Caps::per_source(config.bounds.per_source);
+        let census = match address {
+            Some(_) => Sources::Addresses(Census::new(caps)),
+            None => Sources::Users(Census::new(caps)),
+        };
         let settings = Arc::new(Settings {
             service,
-            sources: Arc::new(Sources::new(config.bounds.per_source)),
+            census,
             bounds: config.bounds,
             tls: config.tls,
+            clock: config.clock,
         });
         let mut reactor = Self {
             address,
@@ -387,6 +487,7 @@ impl Reactor {
                                 .map_err(Error::kernel("sched_setaffinity"))
                         })
                         .and_then(|()| {
+                            let listener = (listener, shared);
                             worker::make(index, listener, thread_settings, thread_counts)
                         });
                     match made {
@@ -418,10 +519,11 @@ impl Reactor {
         Ok(reactor)
     }
 
-    /// The address its listeners share: its port the kernel's choice
-    /// where the configuration named port 0.
+    /// The TCP address its listeners share -- its port the kernel's choice
+    /// where the configuration named port 0 --; `None` where it listens on
+    /// a Unix socket.
     #[must_use]
-    pub const fn address(&self) -> SocketAddr {
+    pub const fn address(&self) -> Option<SocketAddr> {
         self.address
     }
 

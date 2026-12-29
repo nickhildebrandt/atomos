@@ -1114,3 +1114,29 @@ crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(8)	how long
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(400)	how long a client owed its answer before it went, as the entry the test expects says it (R16.4)
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(12)	how long a client owed its answer from its first ping, the person's Wait between, before it went, as the entry the test expects says it (R16.4)
 crates/atomos-desktop-kit/tests/kit.rs	Duration::from_secs(10)	the span the watchdog's thread is measured at rest over, by the main loop's own timer: what the measurement counts in, never a bound that fails it
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(1)	a while handed to a moved clock or after a deadline, the subject: the clock and the time left move by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(2)	the sum a moved clock or a deadline's time left is asserted at, the subject: what moved it, exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(3)	a while handed to a moved clock, or a deadline handed over, the subject: the clock and the time left move by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(4)	a suspend handed to a moved clock shared on one thread, the subject: its boot clock moves by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(5)	a while handed to a moved clock from another thread, the subject: every reading moves by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(6)	a suspend handed to a moved clock from another thread, the subject: its boot clock moves by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(10)	a deadline's time, the subject: what is left of it counted down to nought
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(11)	the sum a moved clock's boot reading is asserted at, the subject: its whiles and suspends, exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(602)	the sum a moved clock's boot reading is asserted at, the subject: its whiles and its suspend, exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_mins(10)	a suspend handed to a moved clock, the subject: its boot clock moves by it and its monotonic clock does not
+crates/atomos-monotonic/src/lib.rs	Duration::from_hours(1)	a deadline on the machine's clock, the subject: one that has not passed as the test asks
+crates/atomos-compositor/src/time.rs	Duration::from_nanos(1_999)	a while handed to a moved clock, the subject: its reading in microseconds drops what is below one
+crates/atomos-event-loop/src/deadlines.rs	Duration::from_secs(1)	how much later than now an entry's deadline lies, which the store hands out after the earlier ones
+crates/atomos-event-loop/src/deadlines.rs	Duration::from_nanos(1)	how far before a deadline the store is asked, which must hand nothing out: a deadline is exact to the nanosecond
+crates/atomos-event-loop/src/deadlines.rs	Duration::from_secs(3_600)	how far past the clock's start the model's now begins, so that a deadline before it is an instant
+crates/atomos-event-loop/src/timer.rs	Duration::from_secs(5)	the duration a timer is made with, which its deadline is reckoned from at its registration on the moved clock
+crates/atomos-event-loop/src/timer.rs	Duration::from_secs(7)	how far the moved clock is advanced past the timer's deadline before it fires
+crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(3_600)	a timer's duration on the moved clock, an hour no real time passes for, and how far the clock is moved past it
+crates/atomos-event-loop/tests/clock.rs	Duration::from_nanos(1)	how far short of the deadline the moved clock stands, and the step that reaches it: a timer fires exactly at its deadline
+crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(60)	the period a timer asks to fire again after, which its next deadline is held to
+crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(5)	how far the moved clock is advanced, past the four timers' deadlines at once
+crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(59)	how far the moved clock is advanced, to a second short of the repeated timer's deadline
+crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(1)	the moved clock's last step, which reaches the repeated timer's deadline
+crates/atomos-reactor/src/worker.rs	Duration::from_secs(10)	a connection's head bound, whose end on the moved clock ends it
+crates/atomos-reactor/src/worker.rs	Duration::from_nanos(1)	how far short of the head bound the moved clock stands, and the step that reaches it
+crates/atomos-reactor/tests/measure.rs	Duration::from_secs(3)	how long the measurement keeps one thread from its loop, past every answer the other threads give

@@ -25,11 +25,11 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
 
+use atomos_monotonic::Monotonic;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
-use atomos_wayland::clients::clock::Monotonic;
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{Clients, ThreadClocks};
 use atomos_wayland_server::Display;
