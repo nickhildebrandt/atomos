@@ -67,11 +67,12 @@ use atomos_ingress_definition::units::{CARD_REFUSED, CARDED, NO_CARD_YET, card_s
 use atomos_ingress_definition::{layout, leases, protected};
 use atomos_journal::Priority;
 use atomos_journal::message::ingress::{
-    CARD_ATTACHED, CARD_DETACHED, CARD_NOT_ATTACHED, CARD_NOT_DETACHED, INGRESS_ASKED_WRONGLY,
-    INGRESS_LOADED, INGRESS_NOT_LOADED, INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED,
-    NETWORK_DETACHED, NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
+    CARD_ATTACHED, CARD_DETACHED, CARD_NOT_ATTACHED, CARD_NOT_DETACHED, INGRESS_LOADED,
+    INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED, NETWORK_DETACHED,
+    NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
 };
 
+use crate::journal;
 use crate::statement;
 use crate::xdp::{Mode, ports};
 
@@ -257,7 +258,7 @@ pub fn run<K: Kernel>(
         _ => Err(Asked::Usage),
     };
     asked.unwrap_or_else(|wrongly| {
-        journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(&wrongly));
+        journal::asked_wrongly(journal, said(&wrongly));
         2
     })
 }
@@ -295,9 +296,8 @@ fn load<K: Kernel>(
     let object = match std::fs::read(&context.object) {
         Ok(object) => object,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &INGRESS_NOT_LOADED,
+            journal::not_loaded(
+                journal,
                 format_args!(
                     "the ingress program at {} cannot be read: {}",
                     context.object.display(),
@@ -308,9 +308,8 @@ fn load<K: Kernel>(
         }
     };
     if let Err(error) = kernel.unload() {
-        journal.say(
-            Priority::Error,
-            &INGRESS_NOT_LOADED,
+        journal::not_loaded(
+            journal,
             format_args!(
                 "what an earlier load left pinned at {} cannot be taken away, and the program is \
                  not loaded again over it: {}",
@@ -333,9 +332,8 @@ fn load<K: Kernel>(
             0
         }
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &INGRESS_NOT_LOADED,
+            journal::not_loaded(
+                journal,
                 format_args!("the ingress program is not loaded: {}", said(&error)),
             );
             1
@@ -882,7 +880,6 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
 
-    use atomos_journal::message::Message;
     use atomos_journal::message::ingress::{
         CARD_NOT_ATTACHED, INGRESS_ASKED_WRONGLY, INGRESS_LOADED, INGRESS_NOT_LOADED,
         INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED, NETWORK_DETACHED,
@@ -1045,7 +1042,7 @@ mod tests {
             .entries
             .iter()
             .fold(String::new(), |mut lines, entry| {
-                let name = entry.message.map_or("", |message| message.name);
+                let name = entry.message.map_or("", |message| message.id);
                 writeln!(lines, "[{name}] {}", entry.text).expect("a string takes every line");
                 lines
             })
@@ -1053,8 +1050,8 @@ mod tests {
 
     /// The text of the one entry `journal` holds, asserted an instance of
     /// `message` said at `priority`: every run says one.
-    fn only(journal: &Recording, message: &Message, priority: Priority) -> String {
-        assert_eq!(journal.said(), [message.name], "{journal:?}");
+    fn only(journal: &Recording, message: &atomos_catalogue::Entry, priority: Priority) -> String {
+        assert_eq!(journal.said(), [message.id], "{journal:?}");
         assert_eq!(journal.entries[0].priority, priority, "{journal:?}");
         journal.entries[0].text.clone()
     }
@@ -1793,7 +1790,7 @@ mod tests {
             assert_eq!(code, super::CARD_REFUSED, "{refusing}: {journal:?}");
             assert_eq!(journal.entries.len(), 1, "{journal:?}");
             assert!(
-                journal.said() == [CARD_NOT_ATTACHED.name]
+                journal.said() == [CARD_NOT_ATTACHED.id]
                     && journal.entries[0].priority == Priority::Error
                     && written(&journal).contains(&format!("{refusing} refused"))
                     && written(&journal)

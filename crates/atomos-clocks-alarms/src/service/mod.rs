@@ -40,7 +40,7 @@ use atomos_clocks_interface::interface::{self, Call};
 use atomos_error::said;
 use atomos_journal::message::clocks_alarms::{
     ALARMS_ACTION_NOT_CARRIED_OUT, ALARMS_BUS_NOT_TOLD, ALARMS_CLOCKS_NOT_OPENED,
-    ALARMS_CLOCKS_OPENED, ALARMS_SERVICE_NOT_STARTED,
+    ALARMS_CLOCKS_OPENED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_shell_interface::interface::Interface;
@@ -130,9 +130,8 @@ impl Service {
         ) {
             Ok(engine) => engine,
             Err(error) => {
-                atomos_journal::say(
-                    Priority::Error,
-                    &ALARMS_SERVICE_NOT_STARTED,
+                crate::journal::not_started(
+                    &mut atomos_journal::Process,
                     format_args!("the service could not start: {}", said(&error)),
                 );
                 imp.failed.set(true);
@@ -410,7 +409,7 @@ mod tests {
         assert_eq!(journal.said(), Vec::<&str>::new());
         let closed = glib::Error::new(gio::IOErrorEnum::Closed, "The connection is closed");
         told(&mut journal, Err::<(), _>(closed), "the live items");
-        assert_eq!(journal.said(), [ALARMS_BUS_NOT_TOLD.name]);
+        assert_eq!(journal.said(), [ALARMS_BUS_NOT_TOLD.id]);
         let text = &journal.entries[0].text;
         assert!(text.starts_with("the live items"), "{text}");
         assert!(text.ends_with("The connection is closed"), "{text}");
@@ -425,7 +424,7 @@ mod tests {
         assert_eq!(journal.said(), Vec::<&str>::new());
         let unknown = glib::Error::new(gio::DBusError::ServiceUnknown, "no Clocks");
         unopened(&mut journal, Err(unknown));
-        assert_eq!(journal.said(), [ALARMS_CLOCKS_NOT_OPENED.name]);
+        assert_eq!(journal.said(), [ALARMS_CLOCKS_NOT_OPENED.id]);
         let text = &journal.entries[0].text;
         assert!(text.ends_with("no Clocks"), "{text}");
     }

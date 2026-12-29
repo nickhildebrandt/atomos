@@ -59,6 +59,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one catalogue, whose entries are the messages the tests find the
+# program's journal entries by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The local network's blocks the service's unit is held to (decision 0364).
 atomos-ip-address = { workspace = true }
 # How long a test waits before it fails (§5d rule 35); the IPP Everywhere

@@ -183,8 +183,8 @@ mod tests {
     /// one of the keys counted for each of `counts`, its process, read and
     /// handed, beside another of its entries.
     fn written(counts: &[(&str, &str, &str)]) -> String {
-        let id = COMPOSITOR_KEYS_COUNTED.id();
-        let serving = COMPOSITOR_SERVING.id();
+        let id = atomos_journal::message::id(&COMPOSITOR_KEYS_COUNTED);
+        let serving = atomos_journal::message::id(&COMPOSITOR_SERVING);
         let mut written = format!(
             "{{\"__MONOTONIC_TIMESTAMP\":\"1\",\"MESSAGE_ID\":\"{serving}\",\
              \"MESSAGE\":\"serving wayland-1 on Virtual-1\",\"_PID\":\"600\"}}\n"

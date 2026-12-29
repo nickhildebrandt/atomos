@@ -45,6 +45,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one catalogue, whose entries are the messages the tests find the
+# program's journal entries by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The test's two buses, atomos's own broker, and every wait of a test
 # bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }

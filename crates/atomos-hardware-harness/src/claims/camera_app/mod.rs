@@ -51,13 +51,13 @@
 //! output is a frame shown -- the viewfinder is the only thing that changes
 //! while the Camera shows, the pointer still -- at its blank's time. The
 //! Camera says as it shows its first frame how its frames take
-//! ([`CAMERA_FRAME_PATH`]); the first flip from then is its first picture
+//! ([`Heard::FramePath`]); the first flip from then is its first picture
 //! on the screen. A frame dropped is a frame the camera sent that the
 //! screen did not show, or the video does not hold, read two ways. First
 //! by count: the Camera says how many frames the camera sent the
 //! viewfinder as the mode changes, and how many it sent a video and how
 //! many reached its encoder as the video ends
-//! ([`CAMERA_FRAMES_COUNTED`]); the frames sent are held against the
+//! ([`Heard::FramesCounted`]); the frames sent are held against the
 //! frames shown ([`ON_THEIR_WAY`] apart) and those that reached the
 //! encoder (`dropped-frames`), so that a viewfinder that steadily shows
 //! every other frame, or a video whose queue dropped half its frames, is
@@ -92,7 +92,7 @@
 //! **What makes each claim fail** (each shown by its tests): the camera
 //! held by another program -- the Camera's stream fails and its window
 //! says `failed`, or no first frame comes -- and no encoder of video on
-//! the machine -- the Camera says it could not record ([`CAMERA_CAPTURE_FAILED`])
+//! the machine -- the Camera says it could not record ([`Heard::CaptureFailed`])
 //! and the window stays on the viewfinder -- and a recording that ends
 //! before its shutter stops it.
 
@@ -102,11 +102,8 @@ use std::time::{Duration, Instant};
 use atomos_directories::user::{self, Directory};
 use atomos_frametrace::frames::{self, Output};
 use atomos_frametrace::trace;
-use atomos_journal::message::Message;
 use atomos_journal::message::camera::{
-    CAMERA_CAPTURE_FAILED, CAMERA_FAILED, CAMERA_FRAME_PATH, CAMERA_FRAMES_COUNTED,
-    CAMERA_PORTAL_ABSENT, CAMERA_VIDEO_ENCODER_CHOSEN, CAMERA_VIDEO_ENCODER_FAILED,
-    CAMERA_WINDOW_STATE, Counted, MESSAGES, heard_frames, heard_window_state, state,
+    Counted, Heard, MESSAGES, heard_frames, heard_window_state, state,
 };
 use atomos_node::journal::file::Entry;
 use atomos_statistics::{Level, Sample};
@@ -242,7 +239,7 @@ impl Use {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Said {
     /// The catalogue's message.
-    pub message: Message,
+    pub message: &'static atomos_catalogue::Entry,
     /// The text.
     pub text: String,
     /// When journald received it.
@@ -250,16 +247,16 @@ pub struct Said {
 }
 
 impl Said {
-    /// The window's state it says, where it is [`CAMERA_WINDOW_STATE`].
+    /// The window's state it says, where it is [`Heard::WindowState`].
     fn state(&self) -> Option<&'static str> {
-        (self.message == CAMERA_WINDOW_STATE)
+        (self.message == Heard::WindowState.message())
             .then(|| heard_window_state(&self.text))
             .flatten()
     }
 
     /// The entry as the record says it.
     fn said(&self) -> String {
-        format!("{}: {}", self.message.name, self.text)
+        format!("{}: {}", self.message.id, self.text)
     }
 }
 
@@ -421,9 +418,11 @@ impl<'a> Machined<'a> {
 fn of_the_camera(entry: &Entry, unit: &str) -> bool {
     let run_by = |field: &str| entry.field(field) == Some(unit.as_bytes());
     (run_by("_SYSTEMD_USER_UNIT") || run_by("_SYSTEMD_UNIT"))
-        && entry
-            .field("MESSAGE_ID")
-            .is_some_and(|id| MESSAGES.iter().any(|message| message.id().as_bytes() == id))
+        && entry.field("MESSAGE_ID").is_some_and(|id| {
+            MESSAGES
+                .iter()
+                .any(|message| atomos_journal::message::id(message).as_bytes() == id)
+        })
 }
 
 /// `entry`, one of the Camera's ([`of_the_camera`]), as it said it.
@@ -431,9 +430,9 @@ fn heard(entry: &Entry) -> Option<Said> {
     let id = entry.field("MESSAGE_ID")?;
     let message = MESSAGES
         .iter()
-        .find(|message| message.id().as_bytes() == id)?;
+        .find(|message| atomos_journal::message::id(message).as_bytes() == id)?;
     Some(Said {
-        message: **message,
+        message,
         text: String::from_utf8_lossy(entry.field("MESSAGE").unwrap_or_default()).into_owned(),
         at_us: entry.monotonic,
     })
@@ -676,7 +675,7 @@ impl Followed {
     }
 
     /// The first count of the frames the viewfinder was sent
-    /// ([`CAMERA_FRAMES_COUNTED`]) said at `after_us` or later, waited for
+    /// ([`Heard::FramesCounted`]) said at `after_us` or later, waited for
     /// at most `bound`: the frames sent and when it was said; none within
     /// the bound. Every entry heard meanwhile is kept.
     ///
@@ -709,7 +708,7 @@ impl Followed {
     fn viewed_since(&self, after_us: u64) -> Option<(u64, u64)> {
         self.log
             .iter()
-            .filter(|said| said.message == CAMERA_FRAMES_COUNTED && said.at_us >= after_us)
+            .filter(|said| said.message == Heard::FramesCounted.message() && said.at_us >= after_us)
             .find_map(|said| match heard_frames(&said.text) {
                 Some(Counted::Viewed { sent }) => Some((sent, said.at_us)),
                 _ => None,
@@ -722,7 +721,7 @@ impl Followed {
         self.log
             .iter()
             .rev()
-            .filter(|said| said.message == CAMERA_FRAMES_COUNTED)
+            .filter(|said| said.message == Heard::FramesCounted.message())
             .find_map(|said| match heard_frames(&said.text) {
                 Some(Counted::Recorded { sent, taken }) => Some((sent, taken)),
                 _ => None,
@@ -730,15 +729,15 @@ impl Followed {
     }
 
     /// The last entry of `message`, where one was heard.
-    fn last(&self, message: &Message) -> Option<&Said> {
-        self.log.iter().rev().find(|said| said.message == *message)
+    fn last(&self, message: &atomos_catalogue::Entry) -> Option<&Said> {
+        self.log.iter().rev().find(|said| said.message == message)
     }
 
     /// The text of every entry of `message`.
-    fn all(&self, message: &Message) -> Vec<String> {
+    fn all(&self, message: &atomos_catalogue::Entry) -> Vec<String> {
         self.log
             .iter()
-            .filter(|said| said.message == *message)
+            .filter(|said| said.message == message)
             .map(|said| said.text.clone())
             .collect()
     }
@@ -835,7 +834,7 @@ pub fn opened(
         }
     }
     let ended = |verdict, why: String| Ok(Opened::Ended(verdict, why));
-    let reason = |message: &Message| {
+    let reason = |message: &atomos_catalogue::Entry| {
         followed
             .last(message)
             .map_or_else(String::new, |said| format!(": {}", said.text))
@@ -844,14 +843,16 @@ pub fn opened(
         state::VIEWING => Ok(Opened::Viewing {
             asked,
             opening_us,
-            first_frame_us: followed.last(&CAMERA_FRAME_PATH).map(|said| said.at_us),
+            first_frame_us: followed
+                .last(Heard::FramePath.message())
+                .map(|said| said.at_us),
         }),
         state::UNSERVED => ended(
             Verdict::Unmet,
             format!(
                 "the session has no Camera portal{}: nothing serves the camera to the Camera, and \
                  no consent is asked (roadmap M22.44's Camera portal, M22.175)",
-                reason(&CAMERA_PORTAL_ABSENT)
+                reason(Heard::PortalAbsent.message())
             ),
         ),
         state::REFUSED => ended(
@@ -861,7 +862,7 @@ pub fn opened(
         state::ABSENT => ended(Verdict::Failed, "the Camera found no camera".to_owned()),
         _ => ended(
             Verdict::Failed,
-            format!("the camera failed{}", reason(&CAMERA_FAILED)),
+            format!("the camera failed{}", reason(Heard::Failed.message())),
         ),
     }
 }
@@ -1502,7 +1503,7 @@ fn judged_switches(shown: &Shown, keys: &[(&'static str, i64)], outcome: &mut Ou
 
 /// The frames the camera sent the viewfinder held against those `shown`:
 /// the count the Camera said as the video mode was chosen, at `key_ns`
-/// ([`CAMERA_FRAMES_COUNTED`]), against the frames shown from the first,
+/// ([`Heard::FramesCounted`]), against the frames shown from the first,
 /// at `first_ns`, to the count, those [`ON_THEIR_WAY`] apart. A frame sent
 /// and never shown was dropped -- a viewfinder that shows half of what the
 /// camera sends among them, whose gaps alone look steady.
@@ -1693,7 +1694,7 @@ fn stopped(
     let (word, _) = awaited(watched, followed, (&finished, FINISHED), outcome, &|_| {
         format!("the video's end was not written within {FINISHED:?}")
     })?;
-    if word != state::VIEWING || followed.last(&CAMERA_CAPTURE_FAILED).is_some() {
+    if word != state::VIEWING || followed.last(Heard::CaptureFailed.message()).is_some() {
         outcome.fail(
             Verdict::Failed,
             format!(
@@ -1772,7 +1773,7 @@ fn took(
 /// empty where it said nothing.
 fn followed_failure(followed: &Followed) -> String {
     followed
-        .last(&CAMERA_CAPTURE_FAILED)
+        .last(Heard::CaptureFailed.message())
         .map_or_else(String::new, |said| format!(": {}", said.text))
 }
 
@@ -1784,13 +1785,13 @@ fn judged_recording(
     followed: &Followed,
     outcome: &mut Outcome,
 ) {
-    for failed in followed.all(&CAMERA_VIDEO_ENCODER_FAILED) {
+    for failed in followed.all(Heard::VideoEncoderFailed.message()) {
         outcome
             .evidence
             .push(format!("an encoder gave way: {failed}"));
     }
     match followed
-        .last(&CAMERA_VIDEO_ENCODER_CHOSEN)
+        .last(Heard::VideoEncoderChosen.message())
         .and_then(|said| atomos_encoding::recording::heard(&said.text))
     {
         Some(chosen) => {
@@ -1834,7 +1835,7 @@ fn judged_recording(
 
 /// The frames the camera sent the video held against those handed on to
 /// its encoder, as the Camera counted them as the video ended
-/// ([`CAMERA_FRAMES_COUNTED`]): a frame sent and not handed on was dropped
+/// ([`Heard::FramesCounted`]): a frame sent and not handed on was dropped
 /// on its way, and is missing from the video.
 fn sent_and_taken(followed: &Followed, outcome: &mut Outcome) {
     let Some((sent, taken)) = followed.recorded() else {

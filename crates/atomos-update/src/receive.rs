@@ -149,11 +149,7 @@ pub fn served<S: Read + Write + Bounded>(
     match serving(machine, credentials, (stream, peer)) {
         Ok(()) => 0,
         Err(error) => {
-            say(
-                Priority::Error,
-                &update::RECEIVER_FAILED,
-                atomos_error::said(&error),
-            );
+            crate::journal::receiver_failed(atomos_error::said(&error));
             1
         }
     }
@@ -227,11 +223,7 @@ fn begun<S: Read>(mut stream: S, peer: &str) -> Option<Begun<S>> {
         Ok(_) => "it went without a word".to_owned(),
         Err(error) => format!("it said nothing: {}", atomos_error::said(&error)),
     };
-    say(
-        Priority::Warning,
-        &update::RECEIVER_REFUSED,
-        format_args!("refused {peer}: {silent}"),
-    );
+    crate::journal::receiver_refused(format_args!("refused {peer}: {silent}"));
     None
 }
 
@@ -269,11 +261,10 @@ fn serving<S: Read + Write + Bounded>(
     let (mut tls, admission) = match receiver.accept(stream) {
         Ok(accepted) => accepted,
         Err(refused) => {
-            say(
-                Priority::Warning,
-                &update::RECEIVER_REFUSED,
-                format_args!("refused {peer}: {}", atomos_error::said(&refused)),
-            );
+            crate::journal::receiver_refused(format_args!(
+                "refused {peer}: {}",
+                atomos_error::said(&refused)
+            ));
             return Ok(());
         }
     };
@@ -328,25 +319,17 @@ fn serving<S: Read + Write + Bounded>(
     // cut short (decision 0261, amended 2026-12-23).
     match push::relayed(writer, &mut tls) {
         Ok(verdict) => {
-            say(
-                Priority::Notice,
-                &update::PUSH_ENDED,
-                format_args!(
-                    "the push of {administrator} at {peer} ended: {}",
-                    verdict.line().trim_end()
-                ),
-            );
+            crate::journal::push_ended(format_args!(
+                "the push of {administrator} at {peer} ended: {}",
+                verdict.line().trim_end()
+            ));
             tls.close();
         }
-        Err(error) => say(
-            Priority::Notice,
-            &update::PUSH_ENDED,
-            format_args!(
-                "the push of {administrator} at {peer} ended before the writer said what it did: \
+        Err(error) => crate::journal::push_ended(format_args!(
+            "the push of {administrator} at {peer} ended before the writer said what it did: \
                  {}",
-                atomos_error::said(&error)
-            ),
-        ),
+            atomos_error::said(&error)
+        )),
     }
     Ok(())
 }

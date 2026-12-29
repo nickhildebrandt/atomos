@@ -231,16 +231,15 @@ fn as_a_program(
         },
         [word] if *word == boot::CONSOLES_ONTO_THE_SCREEN => {
             let failed = sys::consoles_onto(framebuffer);
-            if failed.is_empty() {
-                said(
+            let (status, text) = if failed.is_empty() {
+                (
                     0,
-                    Priority::Info,
-                    &INIT_CONSOLES_ON_THE_SCREEN,
                     "atomos-init: every console is on the screen\n".to_owned(),
                 )
             } else {
-                said(1, Priority::Info, &INIT_CONSOLES_ON_THE_SCREEN, failed)
-            }
+                (1, failed)
+            };
+            said(status, Priority::Info, &INIT_CONSOLES_ON_THE_SCREEN, text)
         }
         _ => said(
             2,
@@ -1498,8 +1497,7 @@ fn hand_over() -> Result<(), Failure> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
-    use atomos_journal::message::Message;
+    use atomos_journal::{Priority, Said};
 
     use super::{answered, identity, lay};
 
@@ -1515,11 +1513,9 @@ mod tests {
 
     /// `answer` as status, priority and text, and the name of its message:
     /// an entry that says nothing as `Debug` and no name.
-    fn spoken(
-        (status, said): (i32, Option<(Priority, &'static Message, String)>),
-    ) -> ((i32, Priority, String), &'static str) {
+    fn spoken((status, said): (i32, Option<Said>)) -> ((i32, Priority, String), &'static str) {
         match said {
-            Some((priority, message, text)) => ((status, priority, text), message.name),
+            Some((priority, message, text)) => ((status, priority, text), message.id),
             None => ((status, Priority::Debug, String::new()), ""),
         }
     }

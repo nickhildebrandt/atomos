@@ -59,6 +59,7 @@
 
 pub mod caller;
 pub mod inspect;
+pub mod journal;
 pub mod manager;
 pub mod service;
 pub mod shell;

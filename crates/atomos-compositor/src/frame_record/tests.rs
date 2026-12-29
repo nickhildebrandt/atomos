@@ -865,7 +865,10 @@ fn a_record_is_said_as_its_catalogue_s_entry_with_its_fields() {
     assert_eq!(kept.0.len(), 1);
     let entry = &kept.0[0];
     assert!(entry.starts_with("SYSLOG_IDENTIFIER=atomos-compositor\nPRIORITY=6\n"));
-    assert!(entry.contains(&format!("MESSAGE_ID={}\n", FRAMES_PRESENTED.id())));
+    assert!(entry.contains(&format!(
+        "MESSAGE_ID={}\n",
+        atomos_journal::message::id(&FRAMES_PRESENTED)
+    )));
     assert!(entry.contains("\nATOMOS_OUTPUT=eDP-1\nATOMOS_PERIOD_US=1000000\n"));
     assert!(entry.ends_with("no drop\n"), "{entry}");
 }

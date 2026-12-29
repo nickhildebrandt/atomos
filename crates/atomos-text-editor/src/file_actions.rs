@@ -13,8 +13,6 @@
 //! Upstream's Text Editor offered no app's action on its file.
 
 use adw::prelude::*;
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::{APP_FILE_ACTION_NOT_OFFERED, APP_FILE_ACTION_NOT_RUN};
 use atomos_shell_interface::file_actions;
 
 use crate::messages::{self, filled, translated};
@@ -53,9 +51,8 @@ pub fn offer(window: &Window) {
     let declared = catalogue.declared();
     let (offer, withheld) = catalogue.offered(&declared, &[content_type], &own);
     for declared in withheld {
-        atomos_journal::say(
-            Priority::Warning,
-            &APP_FILE_ACTION_NOT_OFFERED,
+        atomos_journal::desktop::file_action_not_offered(
+            &mut atomos_journal::Process,
             file_actions::withholding(declared),
         );
     }
@@ -92,9 +89,8 @@ pub fn run(window: &Window, app: &str) {
                 file_actions::launched(&chosen, &files, context.upcast_ref(), token.as_deref())
                     .await
             {
-                atomos_journal::say(
-                    Priority::Warning,
-                    &APP_FILE_ACTION_NOT_RUN,
+                atomos_journal::desktop::file_action_not_run(
+                    &mut atomos_journal::Process,
                     format_args!(
                         "the file action {:?} of {} did not run: {}",
                         chosen.action.name(),
