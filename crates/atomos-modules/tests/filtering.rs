@@ -178,8 +178,21 @@ fn a_bogon_is_refused_only_from_the_network_the_internet_reaches_into() {
         written.contains("192.0.0.128/25, 192.0.2.0/24, 192.88.99.2, 192.168.0.0/16"),
         "{written}"
     );
-    // IPv6 is off: no set of its own, nor a rule.
-    assert!(!written.contains("bogons.6"), "{written}");
+    // A router's networks are IPv4's alone (F06): IPv6 is dropped whole
+    // by the boundary's chain, before the reassembly, but the loopback's.
+    assert!(
+        written.contains(
+            "\t\ttype filter hook prerouting priority -500; policy accept;\n\t\tiif lo \
+             accept\n\t\tmeta nfproto ipv6 iifname != @ipv6.links counter drop\n"
+        ),
+        "{written}"
+    );
+    for line in [
+        "\t\tmeta nfproto ipv6 iifname != @ipv6.links counter drop\n",
+        "\tset ipv6.links {\n\t\ttype ifname\n\t\tflags constant\n\t}\n",
+    ] {
+        assert!(written.contains(line), "{line}\n{written}");
+    }
     // A machine the internet does not reach has no set of them.
     let behind = rules(&image_of(
         &PROJECT.replace(
@@ -188,7 +201,7 @@ fn a_bogon_is_refused_only_from_the_network_the_internet_reaches_into() {
         ),
         &PUBLIC.replace("address: 5.1.0.20/24", "address: 5.1.0.20"),
     ));
-    assert!(!behind.contains("set bogons"), "{behind}");
+    assert!(!behind.contains("set bogons {"), "{behind}");
 }
 
 #[test]
@@ -208,8 +221,13 @@ fn reverse_paths_are_strict_on_wires_and_loose_on_tunnels() {
     ] {
         assert!(written.contains(line), "{line}\n{written}");
     }
-    // IPv6 is off: no rule of its own.
-    assert!(!written.contains("ip6 saddr != ::"), "{written}");
+    // A router's networks are IPv4's alone (F06): IPv6 is dropped whole
+    // before the reverse path is asked.
+    let dropped = written
+        .find("meta nfproto ipv6 iifname != @ipv6.links counter drop")
+        .expect("IPv6 dropped");
+    let asked = written.find("fib saddr . mark").expect("the reverse path");
+    assert!(dropped < asked, "{written}");
     // Before the tracker, after the loopback and the martians.
     let early = written.find("priority raw;").expect("the early chain");
     let martians = written
@@ -559,10 +577,12 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "forwarding",
         "translation",
         "arrival",
+        "neighbours",
         "early",
         "early_output",
         "ways_out",
         "fragments",
+        "boundary",
         "screened",
         "objects",
         "reputation",
