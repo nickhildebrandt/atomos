@@ -25,7 +25,7 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
   11  deps/audit       1 core, 0.50 GiB; the commit tier runs it
                        cargo audit against the advisory snapshot, the driver's own program: cargo xtask job deps/audit
   12  deps/derived     1 core, 0.50 GiB; the commit tier runs it
-                       the files derived where a tree is put together held to their derivation, byte for byte, the driver's own program: cargo xtask job deps/derived
+                       the files derived where a tree is put together and the page of the dependency tables held to what writes them, byte for byte, the driver's own program: cargo xtask job deps/derived
   13  deps/binding     1 core, 0.50 GiB; the commit tier runs it
                        the C libraries' bindings generated again and compared byte for byte, the driver's own program: cargo xtask job deps/binding
   14  secrets/scan     1 core, 0.50 GiB; the commit tier runs it
