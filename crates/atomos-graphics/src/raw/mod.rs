@@ -59,7 +59,8 @@
 //! - **GR-7** An extension's entry point is turned into a function only from
 //!   the non-null address `eglGetProcAddress` gave for exactly its name, as
 //!   the signature its specification gives, and called only on a display
-//!   that advertises the extension.
+//!   that advertises the extension -- a client extension's, only where
+//!   EGL's client extensions advertise it (GR-21).
 //! - **GR-8** A GL object is deleted once, by the value that created it in its
 //!   context, while that context is current.
 //! - **GR-9** The vertex attribute array reads from the renderer's vertex
@@ -177,6 +178,21 @@
 //!   before it returns, so no pointer into the mapping outlives the
 //!   function; it maps only once its fence signalled (GR-19), waiting for
 //!   nothing.
+//! - **GR-21** An `EGLDeviceEXT` handed to `eglQueryDeviceStringEXT` is
+//!   the one `eglQueryDisplayAttribEXT` returned, not null, as the
+//!   `EGL_DEVICE_EXT` of the surfaceless display -- the one display it is
+//!   asked of, which GR-1 never terminates: a [`DeviceHandle`], which only
+//!   [`DeviceQueries::device`] makes. A device is the EGL implementation's
+//!   (`EGL_EXT_device_base`), which has no call that releases one: it
+//!   stays valid while the implementation does, beyond any display, and
+//!   the client never frees it -- that is why a device may be asked. The
+//!   handle's borrow of the display it was asked of only keeps the two
+//!   together in the code; it proves nothing, as a [`DisplayHandle`] is
+//!   copied and a GBM display is terminated by its device, not by its
+//!   handle. The client extensions both entry points are
+//!   advertised by are asked of `EGL_NO_DISPLAY` (EGL 1.5, section 3.3),
+//!   which is no display and is read through by nothing: EGL answers it
+//!   with a string of its own, read as GR-6 reads every string.
 //! - **GR-22** OpenGL ES 3.0's entry points (`gl3.h`), which libGLESv2
 //!   exports beside 2.0's, are called only in a context made for OpenGL ES
 //!   3.0 or newer: every context this crate makes is asked for 3.0
@@ -217,13 +233,14 @@ use std::rc::Rc;
 use crate::error::Error;
 use crate::format::Format;
 use crate::khronos::{
-    BYTES_PER_PIXEL, EGL_CONDITION_SATISFIED, EGL_LINUX_DMA_BUF_EXT, EGL_NONE, EGL_OPENGL_ES_API,
-    EGL_PLATFORM_GBM_KHR, EGL_SYNC_FENCE, GL_ARRAY_BUFFER, GL_COLOR_ATTACHMENT0,
-    GL_COLOR_BUFFER_BIT, GL_COMPILE_STATUS, GL_FALSE, GL_FLOAT, GL_FRAMEBUFFER, GL_INFO_LOG_LENGTH,
-    GL_LINK_STATUS, GL_MAP_READ_BIT, GL_MAX_TEXTURE_SIZE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA,
-    GL_PIXEL_PACK_BUFFER, GL_RENDERBUFFER, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_STREAM_DRAW,
-    GL_STREAM_READ, GL_TEXTURE_2D, GL_TEXTURE0, GL_TRIANGLE_STRIP, GL_TRUE, GL_UNPACK_ALIGNMENT,
-    GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, GL_UNSIGNED_BYTE,
+    BYTES_PER_PIXEL, EGL_CONDITION_SATISFIED, EGL_DEVICE_EXT, EGL_EXTENSIONS,
+    EGL_LINUX_DMA_BUF_EXT, EGL_NONE, EGL_OPENGL_ES_API, EGL_PLATFORM_GBM_KHR, EGL_SYNC_FENCE,
+    GL_ARRAY_BUFFER, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_COMPILE_STATUS, GL_FALSE,
+    GL_FLOAT, GL_FRAMEBUFFER, GL_INFO_LOG_LENGTH, GL_LINK_STATUS, GL_MAP_READ_BIT,
+    GL_MAX_TEXTURE_SIZE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_PIXEL_PACK_BUFFER, GL_RENDERBUFFER,
+    GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_STREAM_DRAW, GL_STREAM_READ, GL_TEXTURE_2D, GL_TEXTURE0,
+    GL_TRIANGLE_STRIP, GL_TRUE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS,
+    GL_UNPACK_SKIP_ROWS, GL_UNSIGNED_BYTE,
 };
 
 // ---------------------------------------------------------------------------
@@ -528,6 +545,13 @@ type Modifiers = unsafe extern "C" fn(
     *mut EglBoolean,
     *mut EglInt,
 ) -> EglBoolean;
+
+/// `eglQueryDisplayAttribEXT` (`EGL_EXT_device_query`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDISPLAYATTRIBEXTPROC`.
+type DisplayAttribute = unsafe extern "C" fn(EglPointer, EglInt, *mut EglAttribute) -> EglBoolean;
+/// `eglQueryDeviceStringEXT` (`EGL_EXT_device_query`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDEVICESTRINGEXTPROC`.
+type DeviceString = unsafe extern "C" fn(EglPointer, EglInt) -> *const c_char;
 
 /// `glEGLImageTargetTexture2DOES` (`GL_OES_EGL_image`).
 // SAFETY: GR-11, as gl2ext.h declares `PFNGLEGLIMAGETARGETTEXTURE2DOESPROC`.
@@ -883,6 +907,22 @@ pub(crate) struct DmabufQueries {
     modifiers: Modifiers,
 }
 
+/// `EGL_EXT_device_query`'s two entry points, found by their names (GR-7).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DeviceQueries {
+    attribute: DisplayAttribute,
+    string: DeviceString,
+}
+
+/// The EGL device a display is made on (`EGLDeviceEXT`), the EGL
+/// implementation's (GR-21): the borrow of the display it was asked of
+/// keeps the two together in the code, and proves nothing.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DeviceHandle<'a> {
+    device: EglPointer,
+    _display: PhantomData<&'a DisplayHandle>,
+}
+
 /// `GL_OES_EGL_image`'s one entry point, found by its name (GR-7).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ImageTargets {
@@ -1030,6 +1070,23 @@ pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Result<String,
     Ok(unsafe { CStr::from_ptr(text) }
         .to_string_lossy()
         .into_owned())
+}
+
+/// `eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS)`: EGL's client
+/// extensions, copied (GR-6, GR-21), which no display has to be made for;
+/// none where EGL has none to say (`EGL_EXT_client_extensions`).
+pub(crate) fn client_extensions() -> Option<String> {
+    // SAFETY: GR-21, EGL_NO_DISPLAY is no display, and EGL answers it with
+    // its client extensions; the string is checked for null and copied
+    // before anything else is called (GR-6).
+    let text = unsafe { eglQueryString(ptr::null_mut(), EGL_EXTENSIONS) };
+    (!text.is_null()).then(|| {
+        // SAFETY: GR-6, a non-null pointer EGL returned is a NUL-terminated
+        // string, EGL's own, which lives as long as the library.
+        unsafe { CStr::from_ptr(text) }
+            .to_string_lossy()
+            .into_owned()
+    })
 }
 
 /// `eglBindAPI(EGL_OPENGL_ES_API)`.
@@ -1285,6 +1342,72 @@ impl DmabufQueries {
             .take(length(written))
             .map(|(modifier, external)| (modifier, external != 0))
             .collect())
+    }
+}
+
+/// `EGL_EXT_device_query`'s entry points, where EGL's client extensions
+/// `client_extensions` advertise it -- by itself, or as part of
+/// `EGL_EXT_device_base`, which is it and the enumeration together -- and
+/// EGL has both (GR-7, GR-21).
+pub(crate) fn device_queries(client_extensions: &str) -> Option<DeviceQueries> {
+    if !client_extensions
+        .split_ascii_whitespace()
+        .any(|name| name == "EGL_EXT_device_query" || name == "EGL_EXT_device_base")
+    {
+        return None;
+    }
+    let (attribute, string) = (
+        proc_address("eglQueryDisplayAttribEXT")?,
+        proc_address("eglQueryDeviceStringEXT")?,
+    );
+    // SAFETY: GR-7, the address is non-null, given for exactly this name,
+    // where the client extensions advertise the extension; the type is its
+    // specification's signature.
+    let attribute = unsafe { std::mem::transmute::<*mut c_void, DisplayAttribute>(attribute) };
+    // SAFETY: GR-7, the address is non-null, given for exactly this name,
+    // where the client extensions advertise the extension; the type is its
+    // specification's signature.
+    let string = unsafe { std::mem::transmute::<*mut c_void, DeviceString>(string) };
+    Some(DeviceQueries { attribute, string })
+}
+
+impl DeviceQueries {
+    /// `eglQueryDisplayAttribEXT(EGL_DEVICE_EXT)`: the device `display` --
+    /// the surfaceless display, the one it is asked of -- is made on, or
+    /// the code of EGL's refusal: `EGL_SUCCESS` where it answered with no
+    /// device (GR-21).
+    pub(crate) fn device(self, display: &DisplayHandle) -> Result<DeviceHandle<'_>, i32> {
+        let mut value: EglAttribute = 0;
+        // SAFETY: GR-1, GR-7; the out-pointer is this frame's EGLAttrib.
+        // The boolean is read through the value: a refusal leaves it 0,
+        // which is no device (`EGL_NO_DEVICE_EXT`), as an answer of none is.
+        unsafe { (self.attribute)(display.0, EGL_DEVICE_EXT, &raw mut value) };
+        // An EGLAttrib is pointer-sized; EGL_DEVICE_EXT's is a handle.
+        let device = ptr::with_exposed_provenance_mut::<c_void>(value.cast_unsigned());
+        (!device.is_null())
+            .then_some(DeviceHandle {
+                device,
+                _display: PhantomData,
+            })
+            .ok_or_else(egl_error)
+    }
+
+    /// `eglQueryDeviceStringEXT`: the string `name` of `device`, its bytes
+    /// copied (GR-6), or the code of EGL's refusal -- `EGL_SUCCESS` where
+    /// it has no such string, as a DRM device without a render node has
+    /// none of `EGL_DRM_RENDER_NODE_FILE_EXT`.
+    pub(crate) fn string(self, device: DeviceHandle<'_>, name: i32) -> Result<Vec<u8>, i32> {
+        // SAFETY: GR-21, a device the implementation returned, valid
+        // beyond any display; GR-7.
+        let text = unsafe { (self.string)(device.device, name) };
+        // Null is the refusal, its code read back at once.
+        let copied = (!text.is_null()).then(|| {
+            // SAFETY: GR-6, a non-null pointer EGL returned is a
+            // NUL-terminated string, the device's, which is copied before
+            // anything else is called.
+            unsafe { CStr::from_ptr(text) }.to_bytes().to_vec()
+        });
+        copied.ok_or_else(egl_error)
     }
 }
 
@@ -2367,594 +2490,47 @@ pub(crate) fn is_shader(name: u32) -> bool {
     unsafe { glIsShader(name) != 0 }
 }
 
+/// The system's allocator, counting what each thread allocates (GR-12):
+/// a test counts its own thread's allocations while others run beside it.
 #[cfg(test)]
-mod tests {
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::cell::Cell;
-    use std::os::fd::{AsFd as _, AsRawFd as _};
+struct Counting;
 
-    use atomos_testkit::timeout::Timeout;
+#[cfg(test)]
+thread_local! {
+    /// The allocations this thread has made.
+    static ALLOCATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
-    use super::{
-        EGL_BAD_ATTRIBUTE, GbmImportFdModifierData, ImageAttributes, ImportPlane, NativeDisplay,
-        OBJECT_FORMAT, bind_pack_buffer, bytes_read, choose_configs, config_attribute,
-        config_count, covers, create_buffer, create_context, create_fence, delete_buffer, display,
-        dmabuf_queries, flush, image_targets, import_request, mapped_bytes, pack_buffer_storage,
-        pixel_store, proc_address, query_string, query_surface, read_pack_buffer,
-        read_pixels_packed, terminated, texture_image, texture_sub_image, wait_fence,
-        with_dmabuf_image,
-    };
-    use crate::khronos::{
-        EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE, EGL_PLATFORM_SURFACELESS_MESA,
-        EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH,
-        GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS,
-    };
-    use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
-
-    /// The system's allocator, counting what each thread allocates (GR-12):
-    /// a test counts its own thread's allocations while others run beside it.
-    struct Counting;
-
-    thread_local! {
-        /// The allocations this thread has made.
-        static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+// SAFETY: GR-12, every call is handed on to the system's allocator
+// unchanged.
+#[cfg(test)]
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    // SAFETY: GR-12, the trait's contract, met by the system's allocator.
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        // A cell of a const initialiser and no destructor is never torn
+        // down, so this neither fails nor allocates.
+        ALLOCATIONS.with(|count| count.set(count.get() + 1));
+        // SAFETY: GR-12, the caller's layout, handed on.
+        unsafe { std::alloc::GlobalAlloc::alloc(&std::alloc::System, layout) }
     }
 
-    // SAFETY: GR-12, every call is handed on to the system's allocator
-    // unchanged.
-    unsafe impl GlobalAlloc for Counting {
-        // SAFETY: GR-12, the trait's contract, met by the system's allocator.
-        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            // A cell of a const initialiser and no destructor is never torn
-            // down, so this neither fails nor allocates.
-            ALLOCATIONS.with(|count| count.set(count.get() + 1));
-            // SAFETY: GR-12, the caller's layout, handed on.
-            unsafe { System.alloc(layout) }
-        }
-
-        // SAFETY: GR-12, the trait's contract, met by the system's allocator.
-        unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-            // SAFETY: GR-12, a pointer the system's allocator gave, with its
-            // layout.
-            unsafe { System.dealloc(pointer, layout) }
-        }
-    }
-
-    #[global_allocator]
-    static ALLOCATOR: Counting = Counting;
-
-    /// The allocations this thread has made so far.
-    fn allocations() -> usize {
-        ALLOCATIONS.with(Cell::get)
-    }
-
-    /// The surfaceless platform's display, initialised.
-    fn surfaceless() -> super::DisplayHandle {
-        let native = NativeDisplay {
-            platform: EGL_PLATFORM_SURFACELESS_MESA,
-            pointer: std::ptr::null_mut(),
-        };
-        display(native).expect("the surfaceless display").0
-    }
-
-    /// No display handle is made unless EGL returned and initialised one.
-    ///
-    /// Verifies: GR-1
-    #[test]
-    fn a_platform_egl_does_not_know_gives_no_display_gr_1() {
-        // GR-1: no display is made for what is no native display of a
-        // platform EGL has; EGL says why, and no handle exists to misuse.
-        let native = NativeDisplay {
-            platform: 0x1234,
-            pointer: std::ptr::null_mut(),
-        };
-        // EGL_BAD_PARAMETER.
-        assert!(matches!(
-            display(native),
-            Err(Error::Display { code: 0x300C })
-        ));
-    }
-
-    /// Configs are read into an array of the size EGL is told, the count it
-    /// returns clamped, and an unterminated list never reaches EGL.
-    ///
-    /// Verifies: GR-2, GR-5
-    #[test]
-    fn a_surface_egl_does_not_know_is_refused_when_asked_gr_1() {
-        // GR-1: EGL is asked of its own display; `EGL_NO_SURFACE` is no
-        // surface, and EGL says so rather than reading one.
-        let handle = surfaceless();
-        // EGL_BAD_SURFACE.
-        assert!(matches!(
-            query_surface(&handle, None, EGL_BUFFER_AGE_EXT),
-            Err(Error::Query { code: 0x300D })
-        ));
-    }
-
-    #[test]
-    fn a_display_s_configs_and_their_attributes_are_asked_gr_5() {
-        // GR-5: the configs are read into a zero-filled array of the size
-        // EGL is told, and the count clamps it.
-        let handle = surfaceless();
-        // Of any surface type: the surfaceless platform has no window configs,
-        // and EGL asks for window ones unless told otherwise.
-        let attributes = [EGL_RENDERABLE_TYPE, 4, EGL_SURFACE_TYPE, -1, EGL_NONE];
-        let count = config_count(&handle, &attributes).expect("the count");
-        assert!(count > 0);
-        // Fewer than there are: the count EGL returns is clamped to the array.
-        let configs = choose_configs(&handle, &attributes, 1).expect("the configs");
-        assert_eq!(configs.len(), 1);
-        let renderable = config_attribute(&handle, configs[0], EGL_RENDERABLE_TYPE);
-        assert_eq!(renderable.expect("the renderable types") & 4, 4);
-        // An attribute EGL has no such name for is its failure, said.
-        assert!(matches!(
-            config_attribute(&handle, configs[0], 0x7FFF),
-            Err(Error::Config {
-                code: EGL_BAD_ATTRIBUTE
-            })
-        ));
-        assert!(matches!(
-            config_count(&handle, &[EGL_RENDERABLE_TYPE, 4]),
-            Err(Error::Config {
-                code: EGL_BAD_ATTRIBUTE
-            })
-        ));
-        assert!(matches!(
-            choose_configs(&handle, &[EGL_RENDERABLE_TYPE, 4], 1),
-            Err(Error::Config {
-                code: EGL_BAD_ATTRIBUTE
-            })
-        ));
-    }
-
-    /// An extension's entry points are looked up only where it is advertised.
-    ///
-    /// Verifies: GR-7
-    #[test]
-    fn the_dmabuf_queries_are_looked_for_only_where_the_display_names_them_gr_7() {
-        // GR-7: a display that does not advertise the extension gets no
-        // entry point, whatever EGL would hand out for the name.
-        assert!(dmabuf_queries("EGL_KHR_surfaceless_context").is_none());
-        assert!(dmabuf_queries("EGL_EXT_image_dma_buf_import_modifiers").is_some());
-    }
-
-    /// The entry points found by name are called as their specification's
-    /// signatures, and what they refuse comes back as EGL's failure.
-    ///
-    /// Verifies: GR-7
-    #[test]
-    fn a_string_egl_does_not_know_is_its_failure_with_the_code_read_back() {
-        // Requirement: a failed eglQueryString is said as the failure it is,
-        // never read as an empty string (an empty extension list would say
-        // "lacks EGL_..." for a query that failed). Technique: partition of
-        // the names into one EGL knows and one it does not. Oracle: the EGL
-        // 1.5 specification, 3.3: an unknown name is EGL_BAD_PARAMETER
-        // (0x300C), and EGL_EXTENSIONS of an initialised display is a list.
-        let handle = surfaceless();
-        assert!(matches!(
-            query_string(&handle, EGL_NONE),
-            Err(Error::StringQuery {
-                name: EGL_NONE,
-                code: 0x300C
-            })
-        ));
-        let extensions = query_string(&handle, EGL_EXTENSIONS).expect("the extensions");
-        assert!(
-            extensions
-                .split_ascii_whitespace()
-                .any(|extension| extension == "EGL_KHR_surfaceless_context"),
-            "{extensions}"
-        );
-    }
-
-    #[test]
-    fn a_format_the_display_does_not_import_has_its_modifiers_refused_gr_7() {
-        // GR-7: the entry point is called only on a display that advertises
-        // it, and what it refuses comes back as EGL's failure, said: fourcc 0
-        // is no format (EGL_BAD_PARAMETER).
-        let handle = surfaceless();
-        let extensions = query_string(&handle, EGL_EXTENSIONS).expect("the extensions");
-        let queries = dmabuf_queries(&extensions).expect("the dmabuf queries");
-        assert!(matches!(
-            queries.modifier_count(&handle, 0),
-            Err(Error::Dmabuf { code: 0x300C })
-        ));
-        assert!(matches!(
-            queries.modifiers(&handle, 0, 1),
-            Err(Error::Dmabuf { code: 0x300C })
-        ));
-    }
-
-    /// An image's attribute list without `EGL_NONE` is refused before EGL is
-    /// called, what EGL refuses comes back as its code, and nothing is bound
-    /// to an image that was not made.
-    ///
-    /// Verifies: GR-2, GR-15
-    #[test]
-    fn an_image_list_unterminated_or_refused_by_egl_makes_no_image_gr_2_gr_15() {
-        // GR-2: a list without EGL_NONE is refused before the call; GR-15:
-        // what EGL refuses -- an image of no size, of no format, of no plane
-        // (EGL_BAD_PARAMETER) -- comes back as its code, and nothing is
-        // bound to an image that was not made.
-        let handle = surfaceless();
-        let mut bound = false;
-        // A pair whose value is EGL_NONE's number ends no list.
-        for unterminated in [vec![0x3057, 1], vec![0x3057, EGL_NONE as isize]] {
-            let unterminated = ImageAttributes {
-                numbers: unterminated,
-                described: std::marker::PhantomData,
-            };
-            assert!(matches!(
-                with_dmabuf_image(&handle, &unterminated, |_| bound = true),
-                Err(Error::Import {
-                    code: EGL_BAD_ATTRIBUTE
-                })
-            ));
-        }
-        let empty = ImageAttributes {
-            numbers: vec![EGL_NONE as isize],
-            described: std::marker::PhantomData,
-        };
-        assert!(matches!(
-            with_dmabuf_image(&handle, &empty, |_| bound = true),
-            Err(Error::Import { code: 0x300C })
-        ));
-        assert!(!bound);
-        // GR-7: GL_OES_EGL_image's entry point only where it is named.
-        assert!(image_targets("GL_OES_EGL_image_external").is_none());
-        assert!(image_targets("GL_OES_EGL_image").is_some());
-    }
-
-    /// Technique: boundary values of the stride against a row of four
-    /// bytes a pixel, and of the counts' arithmetic. Oracle: GR-18 -- the
-    /// slice a mapping is handed on as ends at the last row's last byte,
-    /// at the stride GBM gave; none is handed on where the stride is
-    /// shorter than a row, the mapping has no row, or the count overflows.
-    ///
-    /// Verifies: GR-18
-    #[test]
-    fn an_object_is_made_in_the_one_format_its_mapping_counts_gr_18() {
-        // GR-18: ARGB8888 alone, four bytes a pixel -- a pixel of one row
-        // is a mapping of four bytes, at any stride that holds it.
-        assert_eq!(OBJECT_FORMAT, Format::Argb8888);
-        assert_eq!(OBJECT_FORMAT.fourcc(), u32::from_le_bytes(*b"AR24"));
-        assert_eq!(OBJECT_FORMAT.bytes_per_pixel(), 4);
-        assert_eq!(mapped_bytes(1, 1, 4).ok(), Some(4));
-        assert_eq!(mapped_bytes(1, 2, 4).ok(), Some(8));
-        assert!(mapped_bytes(1, 2, 3).is_err(), "a stride short of a pixel");
-    }
-
-    /// Technique: boundary values of the stride against a row of four
-    /// bytes a pixel, and of the counts' arithmetic. Oracle: GR-18 -- the
-    /// slice a mapping is handed on as ends at the last row's last byte,
-    /// at the stride GBM gave; none is handed on where the stride is
-    /// shorter than a row, the mapping has no row, or the count overflows.
-    ///
-    /// Verifies: GR-18
-    #[test]
-    fn a_mapping_is_handed_on_as_exactly_its_rows_at_their_stride_gr_18() {
-        let bytes = |width, height, stride| mapped_bytes(width, height, stride).ok();
-        // 64 by 64 at the plane's own stride, and at a wider one: the last
-        // row's padding is not the mapping's.
-        assert_eq!(bytes(64, 64, 256), Some(64 * 256));
-        assert_eq!(bytes(64, 64, 512), Some(63 * 512 + 256));
-        assert_eq!(bytes(64, 1, 4096), Some(256));
-        assert_eq!(bytes(0, 1, 0), Some(0), "an empty row is a row");
-        // A stride a byte short of a row hands on nothing, nor does a
-        // mapping of no row, nor a row of u32::MAX pixels, which no stride
-        // of u32 holds.
-        assert_eq!(bytes(64, 64, 255), None);
-        assert_eq!(bytes(64, 0, 256), None);
-        assert_eq!(bytes(u32::MAX, 2, u32::MAX), None);
-        let refused = mapped_bytes(64, 64, 255).expect_err("short of a row");
-        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
-        assert_eq!(
-            refused.to_string(),
-            "GBM mapped 64 rows of 64 pixels 255 bytes apart, which no slice of them covers"
-        );
-    }
-
-    /// Technique: equivalence partitions of a buffer's planes -- none,
-    /// one, four, five -- and boundary values of a stride and an offset
-    /// against C's `int`. Oracle: GR-21 -- the request names as many
-    /// descriptors as it carries, each plane's numbers in its place, the
-    /// slots past them nought, and none is made of a buffer GBM's
-    /// structure cannot describe.
-    ///
-    /// Verifies: GR-21
-    #[test]
-    fn an_import_request_names_each_plane_and_no_other_gr_21() {
-        let null = std::fs::File::open("/dev/null").expect("/dev/null");
-        let plane = |stride, offset| ImportPlane {
-            fd: null.as_fd(),
-            stride,
-            offset,
-        };
-        let described = (1920, 1080, u32::from_le_bytes(*b"NV12"), 7);
-        let request =
-            import_request(described, &[plane(2048, 0), plane(2048, 2048 * 1088)]).expect("two");
-        let fd = null.as_raw_fd();
-        assert_eq!(
-            request,
-            GbmImportFdModifierData {
-                width: 1920,
-                height: 1080,
-                format: u32::from_le_bytes(*b"NV12"),
-                num_fds: 2,
-                fds: [fd, fd, 0, 0],
-                strides: [2048, 2048, 0, 0],
-                offsets: [0, 2048 * 1088, 0, 0],
-                modifier: 7,
-            }
-        );
-        assert_eq!(
-            import_request(described, &[plane(1, 0); 4])
-                .expect("four")
-                .num_fds,
-            4
-        );
-        for refused in [
-            import_request(described, &[]),
-            import_request(described, &[plane(1, 0); 5]),
-            import_request(described, &[plane(u32::MAX, 0)]),
-            import_request(described, &[plane(4, 1 << 31)]),
-        ] {
-            let refused = refused.expect_err("no request");
-            assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
-        }
-        assert!(import_request(described, &[plane(i32::MAX.cast_unsigned(), 0)]).is_ok());
-    }
-
-    /// A slice shorter than what GL reads is refused before the call.
-    ///
-    /// Verifies: GR-4
-    #[test]
-    fn short_pixels_never_reach_gl_gr_4() {
-        // GR-4: refused before the call, so no context is even needed.
-        assert!(!texture_image(2, 2, 2, &[0; 15]));
-        assert!(!texture_sub_image(0, 0, 2, 2, 3, &[0; 19]));
-    }
-
-    /// A list that does not end with `EGL_NONE` is refused before EGL is
-    /// called.
-    ///
-    /// Verifies: GR-2
-    #[test]
-    fn an_attribute_list_without_its_end_is_refused_gr_2() {
-        // GR-2: the list that does not end with EGL_NONE never reaches EGL.
-        let failed = |code| Error::Context { code };
-        for unterminated in [&[][..], &[0x3040, 4]] {
-            assert!(matches!(
-                terminated(unterminated, failed),
-                Err(Error::Context {
-                    code: EGL_BAD_ATTRIBUTE
-                })
-            ));
-            assert!(matches!(
-                create_context(&surfaceless(), None, unterminated),
-                Err(Error::Context {
-                    code: EGL_BAD_ATTRIBUTE
-                })
-            ));
-        }
-        assert!(terminated(&[0x3040, 4, EGL_NONE], failed).is_ok());
-    }
-
-    /// The bytes GL reads are counted with checked arithmetic, and a slice
-    /// one byte short of them is refused.
-    ///
-    /// Verifies: GR-4
-    #[test]
-    fn pixels_short_of_what_gl_reads_are_refused_gr_4() {
-        // GR-4: two rows of two pixels, at a row length of three pixels: GL
-        // reads one whole row and the second's first two pixels.
-        assert_eq!(bytes_read(2, 2, 3), Some(12 + 8));
-        assert!(covers(&[0; 20], 2, 2, 3));
-        assert!(!covers(&[0; 19], 2, 2, 3));
-        // A row length shorter than the width would make rows overlap.
-        assert!(!covers(&[0; 64], 4, 1, 3));
-        // No rows, and a size that does not fit, are no reads at all.
-        assert_eq!(bytes_read(1, 0, 1), None);
-        assert_eq!(bytes_read(u32::MAX, u32::MAX, u32::MAX), None);
-    }
-
-    /// A null address is no function, and a name that is no C string never
-    /// reaches EGL.
-    ///
-    /// Verifies: GR-6, GR-7
-    #[test]
-    fn an_entry_point_egl_does_not_have_is_none_gr_7() {
-        // GR-7: no address, no function.
-        assert!(proc_address("eglAtomosHasNoSuchEntryPoint").is_none());
-        // GR-6: a name with a NUL inside it never reaches EGL.
-        assert!(proc_address("eglQueryString\0").is_none());
-        assert!(proc_address("eglQueryString").is_some());
-    }
-
-    /// EGL answers through the foreign declarations as egl.h gives them.
-    ///
-    /// Verifies: GR-11
-    #[test]
-    fn egl_s_strings_are_read_through_the_declared_signatures_gr_11() {
-        // GR-11: a declaration that differed from egl.h would hand EGL the
-        // wrong arguments, and no extension string would come back.
-        let extensions = query_string(&surfaceless(), EGL_EXTENSIONS).expect("the extensions");
-        assert!(
-            extensions.contains("EGL_KHR_surfaceless_context"),
-            "{extensions}"
-        );
-    }
-
-    /// An upload reads its slice by the unpack state it set itself, whatever
-    /// another left.
-    ///
-    /// Verifies: GR-4
-    #[test]
-    fn an_upload_sets_the_unpack_state_it_is_read_by_gr_4() {
-        // GR-4: whatever unpack state the context was left in -- a row
-        // length, skipped rows and pixels, an alignment of eight -- the
-        // upload sets its own, so GL reads the slice it was handed and no
-        // byte past it. Two rows of a stride of three pixels, the third of
-        // each never read.
-        let mut renderer =
-            Renderer::new(&Display::surfaceless().expect("the display")).expect("a renderer");
-        let size = Size {
-            width: 2,
-            height: 2,
-        };
-        let mut output = renderer.offscreen(size).expect("an output");
-        let red = [255, 0, 0, 255];
-        let pixels: Vec<u8> = [red, red, [9; 4], red, red, [9; 4]].concat();
-        renderer.context.current(None).expect("current");
-        let unpacked = || {
-            pixel_store(GL_UNPACK_ROW_LENGTH, 1000);
-            pixel_store(GL_UNPACK_SKIP_ROWS, 5);
-            pixel_store(GL_UNPACK_SKIP_PIXELS, 7);
-            pixel_store(GL_UNPACK_ALIGNMENT, 8);
-        };
-        unpacked();
-        let texture = renderer
-            .upload(Format::Abgr8888, size, 12, &pixels)
-            .expect("the texture");
-        unpacked();
-        renderer
-            .update(&texture, Rect::of(size), 12, &pixels)
-            .expect("the update");
-        let mut frame = renderer.frame(&mut output).expect("a frame");
-        frame.draw(
-            &texture,
-            Rect::of(size),
-            Rect::of(size),
-            1.0,
-            &[Rect::of(size)],
-        );
-        frame.finish().expect("the frame");
-        let drawn = renderer.read(&output, Rect::of(size)).expect("the pixels");
-        assert_eq!(drawn, red.repeat(4));
-    }
-
-    /// A fence of the renderer's context signals for a thread that has no
-    /// context, and goes there.
-    ///
-    /// Verifies: GR-19
-    #[test]
-    fn a_fence_made_on_the_renderer_s_thread_is_waited_for_on_another_gr_19() {
-        let display = Display::surfaceless().expect("the display");
-        let mut renderer = Renderer::new(&display).expect("a renderer");
-        let size = Size {
-            width: 8,
-            height: 8,
-        };
-        let mut output = renderer.offscreen(size).expect("an output");
-        let mut frame = renderer.frame(&mut output).expect("a frame");
-        frame.clear(Colour::BLACK, &[Rect::of(size)]);
-        frame.finish().expect("the frame");
-        // The renderer's context is current on this thread.
-        let fence = create_fence(&display.inner.handle).expect("a fence");
-        flush();
-        let waited = std::thread::spawn(move || {
-            let waited = wait_fence(&fence, Timeout::Answer.duration());
-            // Destroyed on this thread, its wait ended.
-            drop(fence);
-            waited
-        })
-        .join()
-        .expect("the waiting thread");
-        assert!(matches!(waited, Ok(true)), "{waited:?}");
-    }
-
-    /// Verifies: GR-20
-    #[test]
-    fn a_pack_buffer_is_read_whole_and_holds_what_the_frame_drew_gr_20() {
-        let display = Display::surfaceless().expect("the display");
-        let mut renderer = Renderer::new(&display).expect("a renderer");
-        let size = Size {
-            width: 3,
-            height: 2,
-        };
-        let mut output = renderer.offscreen(size).expect("an output");
-        let mut frame = renderer.frame(&mut output).expect("a frame");
-        frame.clear(Colour::BLACK, &[Rect::of(size)]);
-        let red = Colour {
-            red: 1.0,
-            green: 0.0,
-            blue: 0.0,
-            alpha: 1.0,
-        };
-        let corner = Rect {
-            x: 2,
-            y: 1,
-            width: 1,
-            height: 1,
-        };
-        frame.fill(corner, red, &[Rect::of(size)]);
-        frame.finish().expect("the frame");
-        let drawn = renderer.read(&output, Rect::of(size)).expect("the pixels");
-        let length = bytes_read(3, 2, 3).expect("a length");
-        let buffer = create_buffer();
-        bind_pack_buffer(buffer);
-        pack_buffer_storage(length);
-        read_pixels_packed(0, 0, 3, 2);
-        assert_eq!(read_pack_buffer(length).as_deref(), Some(drawn.as_slice()));
-        assert_eq!(&drawn[5 * 4..], [255, 0, 0, 255]);
-        // Read twice: each mapping is its own, and unmapped again.
-        assert_eq!(read_pack_buffer(length), Some(drawn));
-        bind_pack_buffer(0);
-        delete_buffer(buffer);
-        assert_eq!(super::gl_error(), crate::khronos::GL_NO_ERROR);
-    }
-
-    /// The counting allocator hands an allocation on and counts it once.
-    ///
-    /// Verifies: GR-12
-    #[test]
-    fn a_warm_frame_allocates_nothing_gr_12() {
-        // Desktop quality FL-11. GR-12: the counting allocator hands every
-        // call on, and counts: one box is one allocation.
-        let before = allocations();
-        drop(std::hint::black_box(Box::new(1_u8)));
-        assert_eq!(allocations() - before, 1);
-        let mut renderer =
-            Renderer::new(&Display::surfaceless().expect("the display")).expect("a renderer");
-        let size = Size {
-            width: 64,
-            height: 64,
-        };
-        let mut output = renderer.offscreen(size).expect("an output");
-        let texture = renderer
-            .upload(
-                Format::Argb8888,
-                Size {
-                    width: 16,
-                    height: 16,
-                },
-                64,
-                &[128; 1024],
-            )
-            .expect("a texture");
-        let damage = [Rect::of(size)];
-        let mut draw = |renderer: &mut Renderer| {
-            let mut frame = renderer.frame(&mut output).expect("a frame");
-            frame.clear(Colour::BLACK, &damage);
-            for corner in 0..4 {
-                let at = Rect {
-                    x: corner * 16,
-                    y: corner * 8,
-                    width: 16,
-                    height: 16,
-                };
-                frame.draw(&texture, Rect::of(texture.size()), at, 1.0, &damage);
-                frame.fill(at, Colour::TRANSPARENT, &damage);
-            }
-            frame.finish().expect("the frame");
-        };
-        for _ in 0..20 {
-            draw(&mut renderer);
-        }
-        let before = allocations();
-        for _ in 0..100 {
-            draw(&mut renderer);
-        }
-        assert_eq!(allocations() - before, 0, "allocations in 100 warm frames");
+    // SAFETY: GR-12, the trait's contract, met by the system's allocator.
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: std::alloc::Layout) {
+        // SAFETY: GR-12, a pointer the system's allocator gave, with its
+        // layout.
+        unsafe { std::alloc::GlobalAlloc::dealloc(&std::alloc::System, pointer, layout) }
     }
 }
+
+#[cfg(test)]
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// The allocations this thread has made so far.
+#[cfg(test)]
+fn allocations() -> usize {
+    ALLOCATIONS.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+mod tests;
