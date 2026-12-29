@@ -43,6 +43,7 @@ use atomos_confinement::layers::{
 };
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
+use atomos_metadata::{Orientation, Record};
 use atomos_picture::client::{Error, Loader};
 use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MemoryFormat, Message, Refusal, Request, Space,
@@ -598,9 +599,9 @@ fn written(directory: &Path, name: &str, bytes: &[u8]) -> (PathBuf, std::fs::Fil
 type Reference = (&'static str, Vec<u8>, Vec<Vec<u8>>);
 
 /// The pictures of the reference work and the requests asked of each: a
-/// JPEG with EXIF and a Display P3 profile, fitted and whole; a grey JPEG;
-/// a sixteen-bit PNG of another profile, converted; a GIF and a request
-/// that is none, refused.
+/// JPEG with EXIF and a Display P3 profile, fitted and whole; a JPEG turned
+/// by its XMP; a grey JPEG; a sixteen-bit PNG of another profile,
+/// converted; a GIF and a request that is none, refused.
 fn reference() -> Vec<Reference> {
     let profile = |profile: &ColorProfile| profile.encode().expect("a profile");
     let jpeg = images::with_profile(
@@ -636,6 +637,11 @@ fn reference() -> Vec<Reference> {
                 fitted(400, 400),
                 Request::whole(Colour::Into(Space::Srgb)).bytes().to_vec(),
             ],
+        ),
+        (
+            "a JPEG turned by its XMP",
+            images::with_xmp(&images::photo_jpeg(320, 240), &images::xmp(8)),
+            vec![fitted(100, 100)],
         ),
         (
             "a grey JPEG",
@@ -868,7 +874,9 @@ fn the_helpers_found_are_exactly_those_started() -> Result<(), Failed> {
 
 fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Result<(), Failed> {
     let directory = directory();
-    let jpeg = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(6, "Camera"));
+    // Its orientation in XMP alone, which the metadata engine reads under
+    // the helper's own list as it reads EXIF.
+    let jpeg = images::with_xmp(&images::photo_jpeg(1600, 1200), &images::xmp(6));
     let (path, _) = written(directory.path(), "photo.jpg", &jpeg);
     let mut loader =
         Loader::start(Path::new(HELPER), &path).map_err(|error| atomos_error::said(&error))?;
@@ -885,8 +893,8 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
     {
         return Err(format!("the first frame: {header:?}").into());
     }
-    if frame.record().orientation != Some(6) || frame.record().entries.is_empty() {
-        return Err(format!("the record: {:?}", frame.record()).into());
+    if Some(frame.orientation()) != Orientation::of_exif(6) {
+        return Err(format!("the orientation: {:?}", frame.orientation()).into());
     }
     let pixels = frame.pixels().map_err(|error| atomos_error::said(&error))?;
     if u64::try_from(pixels.len()).ok() != Some(header.length()) {
@@ -1704,7 +1712,7 @@ fn the_parts_measured() {
     let native = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
     let wide = Request::fitted(SCREEN.0, SCREEN.1, Colour::Into(Space::DisplayP3)).expect("a box");
     let read = median_of_fifteen(&nothing, &|()| {
-        assert!(atomos_metadata::read(photo()).is_ok());
+        assert!(Record::read(photo()).is_ok());
     });
     let answered = median_of_fifteen(&nothing, &|()| {
         assert_eq!(

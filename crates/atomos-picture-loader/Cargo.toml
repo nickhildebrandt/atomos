@@ -48,7 +48,7 @@ atomos-confinement = { workspace = true }
 # A JPEG decoded by the one JPEG decoder (ci/formats.tsv), at the scale
 # that holds the frame (decision 0247 §6, measurement 0173).
 atomos-jpeg = { workspace = true }
-# The one metadata reader (decision 0233), run beside the decoder.
+# The one metadata engine (decisions 0233 and 0315), run beside the decoder.
 atomos-metadata = { workspace = true }
 # The protocol the helper answers in.
 atomos-picture = { workspace = true }

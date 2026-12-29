@@ -24,7 +24,7 @@ use memchr::memmem;
 use crate::characters::{all_held, is_whitespace_byte, name_length};
 use crate::error::{Construct, Invalid, Malformed};
 use crate::read::abridged;
-use crate::read::declaration::document_type;
+use crate::read::declaration::{Types, document_type};
 use crate::read::references::reference;
 
 /// A start tag's attribute as its literal text: its name and its value
@@ -103,6 +103,9 @@ pub(crate) struct Tokens<'a> {
     open: Vec<&'a str>,
     /// The attributes of the last start tag.
     attributes: Vec<Literal<'a>>,
+    /// The types of the attributes the document type declares, until
+    /// [`Tokens::types`] takes them.
+    types: Types<'a>,
 }
 
 impl<'a> Tokens<'a> {
@@ -124,7 +127,14 @@ impl<'a> Tokens<'a> {
             most_attributes,
             open: Vec::new(),
             attributes: Vec::new(),
+            types: Types::new(),
         }
+    }
+
+    /// The types of the attributes the last document type declared,
+    /// taken: none where it declared none, or none was read.
+    pub(crate) fn types(&mut self) -> Types<'a> {
+        std::mem::take(&mut self.types)
     }
 
     /// The byte the document's first character is at: 0, or past its
@@ -357,6 +367,7 @@ impl<'a> Tokens<'a> {
             if !self.held && !all_held(&self.text[begin..self.at]) {
                 return Err(refused(Invalid::Character));
             }
+            self.types = declared.types;
             return Ok(Token::DocumentType(declared.name));
         }
         Err(Fault {

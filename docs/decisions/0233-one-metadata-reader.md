@@ -1,7 +1,10 @@
 # 0233 -- One metadata reader, run in the decode helper
 
-**Date:** 2026-12-21 · **Status:** accepted 2026-12-21 by the coordinator
-(review of the image editor's first slice, item 3, option (a)) ·
+**Date:** 2026-12-21 · **Status:** amended; accepted 2026-12-21 by the
+coordinator (review of the image editor's first slice, item 3, option
+(a)); amended 2026-12-23 by decision 0315: the allow-list withdrawn, the
+reader grown into the metadata engine · **Amended by:**
+[0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md) ·
 **Paragraphs:** §5, §7 · rules R22.6, R22.16 · roadmap M22.27, M22.112
 
 ## Context
@@ -87,3 +90,18 @@ type, either byte order, in a JPEG and a PNG, against this decision's rule).
 
 The decode helper links the leaf, not the model's metadata modules; nothing
 but `atomos-metadata` reads EXIF.
+
+### 2026-12-23: the reader becomes the metadata engine; the allow-list withdrawn (decision [0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md); the owner, 2026-12-23 07:42)
+
+The leaf `atomos-metadata` (above) reads **and writes** the metadata of
+every format atomos handles (0315 point 3). The orientation rule stands:
+the shown and the saved orientation are both the record's
+`file_orientation`.
+
+The allow-list "written fresh on every save" is withdrawn. A save keeps
+every metadata block of the file and corrects only what the change made
+untrue (0315 point 1); the location and the other personal data stay
+unless the person chooses to leave them out where the file leaves.
+"Nothing else in atomos reads EXIF" now reads: nothing but
+`atomos-metadata` reads or writes metadata; the decode helper, Files'
+helper and the other confined readers link it.

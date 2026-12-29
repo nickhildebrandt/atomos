@@ -367,8 +367,8 @@ fn answer_on(channel: &mut UnixStream) -> Vec<u8> {
 }
 
 /// The reference work: each image the thumbnailer is handed, and what it
-/// answers -- a thumbnail of each format, a photo turned by its metadata in
-/// each, one at the limit of pixels, and a refusal of each kind the work
+/// answers -- a thumbnail of each format, a photo turned by its EXIF in
+/// each and one by its XMP, one at the limit of pixels, and a refusal of each kind the work
 /// reaches, a palette not of whole entries among them.
 fn reference() -> Vec<(&'static str, Vec<u8>, Option<Refusal>)> {
     let png = images::png(1600, 1200);
@@ -384,6 +384,11 @@ fn reference() -> Vec<(&'static str, Vec<u8>, Option<Refusal>)> {
         (
             "a PNG turned by its eXIf chunk",
             images::with_exif_chunk(&png, &images::exif(true, 8)),
+            None,
+        ),
+        (
+            "a JPEG turned by its XMP",
+            images::with_xmp(&jpeg, &images::xmp(6)),
             None,
         ),
         (

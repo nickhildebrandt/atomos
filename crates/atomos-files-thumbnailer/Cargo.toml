@@ -56,7 +56,7 @@ zune-jpeg = { workspace = true }
 atomos-error = { workspace = true }
 # The decode helper and its protocol, which the Image Viewer is to show a
 # photo through (M22.27): a thumbnail is held to turn a photo as the
-# helper's record does (decision 0233).
+# helper's orientation does (decision 0233).
 atomos-picture = { workspace = true }
 atomos-picture-loader = { workspace = true }
 # The test pictures' PNG chunks, framed by the one writer of them

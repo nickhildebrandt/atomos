@@ -19,7 +19,7 @@ use crate::error::{Invalid, Malformed};
 use crate::read::abridged;
 
 /// The namespace the prefix `xml` is bound to, and no other prefix.
-const XML: &str = "http://www.w3.org/XML/1998/namespace";
+pub(crate) const XML: &str = "http://www.w3.org/XML/1998/namespace";
 
 /// The namespace of a namespace declaration, which no prefix is bound to.
 pub(crate) const XMLNS: &str = "http://www.w3.org/2000/xmlns/";
