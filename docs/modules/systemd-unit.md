@@ -198,7 +198,7 @@ the scan service, the device signer -- keeps its native lines and their fields
 for its whole life: only its last line is at risk, which a unit not run as
 root loses by the stream too, now and then (decision 0256 as amended
 2026-12-26; roadmap M0.206 makes it sure). The build's audit holds every unit of
-every image to it, whoever wrote it ([engine](../../crates/atomos-engine/src/audit.rs)).
+every image to it, whoever wrote it ([engine](../../crates/atomos-engine/src/audit/mod.rs)).
 
 Every value a caller gives is written so that systemd reads it back as it was
 given, by the one quoting of `atomos-unit-file` (`written::command_line`,
