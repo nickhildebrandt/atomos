@@ -1,0 +1,15 @@
+PUT /u HTTP/1.1
+Host: a.test
+Proxy-Authenticate: Basic
+
+r-Encoding: chunked
+Proxy-Authorization: Basic x
+
+0
+
+ÿHTTP/1.1 304 Not Modified
+TUansfer-Encoxy-Authentôicate: Basic
+
+r-Enoding: chunked
+Proxy-Authenticate: Basic
+

@@ -2,7 +2,7 @@
 
 | Upstream | Source | Version | Follows | Licence |
 | --- | --- | --- | --- | --- |
-| ureq-proto | crates.io | 0.7.2 | 0.7.2 | MIT OR Apache-2.0 |
+| ureq-proto | crates.io | 0.7.2 | 0.7.3 | MIT OR Apache-2.0 |
 
 This crate's messages -- a client's and a server's state machines, a
 content's framing and its chunked coding -- are adopted code:
@@ -10,8 +10,12 @@ content's framing and its chunked coding -- are adopted code:
 crates.io's `ureq-proto-0.7.2.crate`, SHA-256
 `cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57`), taken
 in, restructured and held to atomos's rules, as decision 0395 records on
-the owner's decision D-20261226-1648. Its heads are not: they are read and
-written by the crate's own reader (decision 0336), and ureq-proto's reader,
+the owner's decision D-20261226-1648; it follows **0.7.3** (crates.io's
+`ureq-proto-0.7.3.crate` of 2026-12-26, SHA-256
+`c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704`), whose
+every change is read below, and the one commit on upstream's main after
+it, 4c4ba58 (2026-12-27). The crate's heads are not adopted: they are
+read and written by the crate's own reader (decision 0336), and ureq-proto's reader,
 `httparse`, is the tests' reference only. ureq-proto is named here as the
 origin only; the code is atomos's own, held to atomos's whole standard, and
 compatible with nothing upstream. Upstream is watched: the CI driver
@@ -135,14 +139,84 @@ One line per module of this crate and the upstream files it follows.
   `SchemeExt`, `AuthorityExt`, `HeaderIterExt`): `Scheme` and `Authority`
   are the crate's own.
 
+## What 0.7.3 changed, and what atomos does with it
+
+Each change of 0.7.3 to the files followed (`ci/adopted/ureq-proto.sha256`
+keeps them at 0.7.3), by upstream's commit or issue, and the one after it:
+
+- **A chunk's size line read strictly** (074f1a9, issue #72): a line feed
+  alone, a carriage return without one, a `+` and white space around the
+  size refused -- on upstream's server; its client still reads white space
+  around the size, for servers that pad. The server's side held already;
+  **the client's padding departs, by decision 0395 point 4** (one decoder
+  for both machines, the grammar of RFC 9112 section 7.1 alone): a padded
+  size is refused (`Malformed::ChunkLine`), and upstream's padded case is
+  ported as its inverse in `tests/content.rs`; upstream's hidden request is
+  `a_chunk_s_line_ended_by_a_line_feed_alone_hides_no_request` in
+  `tests/advisories.rs`.
+- **A response framed by its last coding** (49f19fb, issue #76): `gzip,
+  chunked` in chunks, any other list to the close, a length beside it
+  passed over. **Departs, by decision 0395 point 3**: a
+  `Transfer-Encoding` other than one field of `chunked` alone is refused,
+  and so is one beside a length; the precedence table is ported as its
+  inverse.
+- **Interim answers** (83d6cdc, issue #77): every `1xx` but `101` passed
+  over, the client waiting on -- held -- and an interim answer's framing
+  fields passed over unread. **Departs, by decision 0395 point 3**: a
+  `1xx`'s framing fields frame nothing and must still read (RFC 9112
+  section 6.3 rule 1); upstream's case is ported as its inverse.
+- **A `101` while waiting for `100 Continue`** (`client/await100.rs`):
+  upstream hands it back as a switch. **atomos refuses it**
+  (`client::Failed::Uncontinued`): RFC 9110 section 7.8 has a server that
+  switches after `Expect: 100-continue` send the `100` first, whether the
+  client waited for it or not.
+- **A content its method passes over** (4757342, issue #71): upstream's
+  server reads no `Content-Length` of a `HEAD` or a `CONNECT` and since
+  0.7.3 closes the connection after them. Not taken, as at 0.7.2: a
+  `HEAD`'s content is framed like any (decision 0395 point 3) and a
+  `CONNECT` with content refused (point 5); upstream's three cases are
+  ported with atomos's reading.
+- **A token beside bytes past ASCII** (db3dae1, issue #78): an element of
+  `Connection` that was no UTF-8 hid `close`. Held by construction:
+  `Fields::lists` cuts bytes at their commas and compares bytes
+  (`src/lib.rs`'s test of a listed element holds upstream's value).
+- **`QUERY`** (f7c5bc7): a method that carries content. Nothing to take:
+  any token is a method, and every request's content is framed by its
+  fields alone.
+- **HTTP/1.0 with `Transfer-Encoding`** (`client/mod.rs`,
+  `check_http10_framing`): closes the connection. Not taken: HTTP/1.0 is
+  refused (decision 0395 point 2); upstream's two cases are ported as
+  refusals by the version.
+- **Redirects** (057355a, 5759e89, e938711, b71a791, ce6d99a: a
+  `Location` joined like curl's, the content's fields and `Host` dropped
+  as a method or a host changes, an empty `Location` no redirect) and
+  **credentials from a URI percent-decoded** (`client/sendreq.rs`): not
+  taken, as at 0.7.2 -- a redirect is the one client's policy above the
+  machine (`atomos-http-agent`, decision 0405), its `Location` resolved
+  by `atomos-uri` (RFC 3986 section 5), and a URI's user information is
+  refused. What of them the one client's policy holds is ported there
+  (below).
+- **A chunked content ended when the output was full** (4c4ba58, issue
+  #82, on main after 0.7.3): upstream's encoder, writing into a caller's
+  slice, wrote the last chunk while data still came. Excluded by
+  construction: `Encoder::write` appends to a growing `Vec` and writes
+  nothing for no data; its client's and server's tests are carried as one
+  property, `any_content_written_by_its_framing_reads_back_the_same_in_any_splits`
+  in `tests/content.rs`.
+
 ## Upstream's tests
 
-Every `#[test]` of ureq-proto 0.7.2 -- 298 in 27 files -- is ported to
-atomos's harness or named here with why it does not apply. Each atomos test
-that ports one says so on a line above it, `// Ports ureq-proto 0.7.2:
-<file> <test>`, so that the map is in the tests themselves: `tests/server.rs`
-for the server's, `tests/client.rs` and `tests/content.rs` for the client's
-and the content's. The reasons a test is not ported are few, and each is a
+Every `#[test]` of ureq-proto 0.7.2 -- 298 in 27 files -- and every one
+0.7.3 adds -- 27, and one it renames, 325 in 0.7.3 -- is ported to atomos's
+harness or named here with why it does not apply. Each atomos test that
+ports one says so on a line above it, `// Ports ureq-proto 0.7.2: <file>
+<test>` or `// Ports ureq-proto 0.7.3: ...`, so that the map is in the tests
+themselves: `tests/server.rs` for the server's, `tests/client.rs` and
+`tests/content.rs` for the client's and the content's, `tests/advisories.rs`
+for a smuggling case, and `atomos-http-agent`'s `src/client.rs` for the
+redirects the one client's policy holds. A test that asserts what decision
+0395 refuses is ported as its inverse: the same input, refused, the reason
+named. The reasons a test is not ported are few, and each is a
 part not taken above: HTTP/1.0; redirects, a URI's credentials and a `Host`
 made from a URI (the client's policy, 03-httpsclient); `force_send_body`,
 `force_recv_body`, `allow_non_standard_methods`; writing into a caller's
@@ -167,6 +241,12 @@ other way); and upstream's own internals.
 - `src/server/test/state_send_body.rs` -- 11: 7 ported; not: an output
   slice's arithmetic, `consume_direct_write` (3).
 - `src/server/test/state_cleanup.rs` -- 9: 6 ported; not: HTTP/1.0 (3).
+  0.7.3 adds 3, all ported with atomos's reading:
+  `reuse_connection_after_forced_head_body` and
+  `reuse_connection_after_method_without_body` (a `HEAD`'s content read
+  like any, the connection kept; a length written as a list refused) and
+  `close_due_to_body_ignored_by_method` (the content never read as a
+  request; on `CONNECT` refused).
 - `src/server/test/http10.rs` -- 15: 1 ported (its answer `505`); not:
   HTTP/1.0 (14).
 - `src/server/test/scenario.rs`, `src/server/test/mod.rs` -- no tests: the
@@ -178,24 +258,52 @@ other way); and upstream's own internals.
   `Host` and a target from a URI (2), `allow_non_standard_methods` (2), the
   sizes of upstream's types.
 - `src/client/amended.rs` -- 8: none ported: URI joining for redirects (7),
-  a `Transfer-Encoding` list taken as chunks (refused here).
+  a `Transfer-Encoding` list taken as chunks (refused here). 0.7.3 adds 6,
+  none ported: a `Location` joined like curl's -- raw bytes escaped, a
+  fragment alone resolved to the base's directory --, where `atomos-uri`
+  resolves a reference by RFC 3986 section 5.2 and refuses one outside its
+  grammar (`atomos-http-agent`'s
+  `a_location_is_read_against_the_address_it_came_from` holds RFC 3986
+  section 5.4's examples).
 - `src/client/rawheaders.rs` -- 8: 4 ported; not: the removal and
   re-adding of fields (2: a request is built by adding fields only), a
   redirect's, a `Host` from a URI.
 - `src/client/test/state_prepare.rs` -- 2: both ported.
 - `src/client/test/state_send_request.rs` -- 11: 6 ported; not: a write
   into a fixed slice, the absolute form and `Host` made from a URI (4).
+  0.7.3 adds 1, not ported: `userinfo_is_percent_decoded`, credentials
+  from a URI (refused here).
 - `src/client/test/state_send_body.rs` -- 4: 3 ported; not:
   `force_send_body`.
 - `src/client/test/state_await_100.rs` -- 10: all ported.
 - `src/client/test/state_recv_response.rs` -- 17: 14 ported; not: a
   partial head taken for a redirect (2), equal lengths merged (refused
-  here).
+  here). 0.7.3 adds 2, both ported: `empty_location_waits_for_complete_response`
+  (a head not ended is waited for) and `interim_response_ignores_body_framing`
+  (as its inverse: a `1xx` whose length is no number fails the exchange).
 - `src/client/test/state_recv_body.rs` -- 5: 4 ported; not:
   `stop_on_chunk_boundary` (every reading stops at a chunk's end anyway).
-- `src/client/test/state_redirect.rs` -- 18: none ported: redirects.
+- `src/client/test/state_redirect.rs` -- 18: none ported: redirects. 0.7.3
+  renames `change_redirect_methods` to `redirect_methods_and_body_headers`
+  and adds 8; of these 9, the one client's policy holds 8, ported in
+  `atomos-http-agent`'s `src/client.rs`:
+  `redirect_methods_and_body_headers`,
+  `dont_keep_body_headers_when_method_changes`,
+  `dont_keep_partial_upload_range_or_trailer_on_see_other`,
+  `dont_keep_upload_digests_or_last_modified_on_see_other` and
+  `keep_content_type_when_method_is_retained` as one test of the content's
+  fields; `empty_location_stops_redirect`; and
+  `keep_host_header_only_for_same_host` and
+  `returning_to_original_host_does_not_restore_host_override` as one test
+  of a caller's `Host`. Not ported: `relative_url_query_fragment_and_dot_segments`,
+  a `Location` joined like curl's (as `amended.rs`'s above).
 - `src/client/test/state_cleanup.rs` -- 17: 12 ported; not: redirects (2),
-  HTTP/1.0 (3).
+  HTTP/1.0 (3). 0.7.3 adds 3, all ported:
+  `forced_head_body_with_non_final_chunked_requires_close` (as its inverse:
+  a `HEAD`'s answer framed `chunked, gzip` refused) and
+  `http10_transfer_encoding_prevents_keep_alive_even_for_head` and
+  `http10_transfer_encoding_prevents_keep_alive_on_interim_responses` (as
+  refusals: an answer in HTTP/1.0 fails the exchange by its version).
 - `src/client/test/scenario.rs`, `src/client/test/mod.rs` -- no tests: the
   harness, whose place `tests/client.rs`'s helpers take.
 - `src/error.rs` -- 23: 14 ported; not: a version chosen and HTTP/1.0 (2),
@@ -203,13 +311,40 @@ other way); and upstream's own internals.
   after the end, redirects' `Location` (2), `consume_direct_write`, the
   conversion of `httparse`'s errors.
 - `src/body.rs` -- 7: 5 ported; not: an output slice's arithmetic, a
-  `Transfer-Encoding` list taken as chunks (refused here).
-- `src/chunk.rs` -- 5: all ported.
+  `Transfer-Encoding` list taken as chunks (refused here). 0.7.3 adds 1,
+  ported as its inverse: `response_transfer_encoding_overrides_content_length`
+  (every row of its table refused).
+- `src/chunk.rs` -- 5: all ported. 0.7.3 adds 3, all ported:
+  `test_dechunk_size_malformed`, `test_dechunk_size_padding` (its strict
+  rows as they are, its lenient rows as their inverse) and
+  `test_dechunk_size_hidden_request` (in `tests/advisories.rs`).
 - `src/parser.rs` -- 8: 5 ported, on the one head reader; not: a head read
   in part (3: a head is read only whole).
 - `src/ext.rs` -- 5: all ported.
 - `src/util.rs` -- 5: none ported: `ArrayVec`, not taken.
 - `src/close_reason.rs`, `src/lib.rs` -- no tests.
+- 4c4ba58 (main, after 0.7.3) -- its client's and its server's test of a
+  chunked body written while the output was full, carried as one property
+  (above).
+
+Of 0.7.3's 325 tests, then, each counted once however many atomos tests
+port it: 194 are ported here -- 0.7.2's 182 and 12 of the 27 0.7.3 adds,
+6 of these as their inverse or as a refusal by the version --, 8 in
+`atomos-http-agent` -- 7 that 0.7.3 adds and the one it renames, which
+0.7.2's count named as not applying --, and 123 are named above with why
+they do not apply.
+
+**Its documentation examples.** ureq-proto 0.7.2 carries three runnable
+examples (CONTRIBUTING §5d rule 47 counts them among its tests); 0.7.3
+changes none:
+
+- `src/server/mod.rs` (an exchange through every state) and
+  `src/server/recvbody.rs` (a content read in pieces): ported as one, the
+  example of `server`'s module documentation (`src/server.rs`).
+- `src/client/mod.rs` (an exchange through every state of the client):
+  not ported -- the client machine has one driver, `atomos-http-agent`
+  (decision 0405, `ci/owners.tsv`'s grant of `client::Idle::new`), whose
+  documentation shows a request made.
 
 ## Not taken
 

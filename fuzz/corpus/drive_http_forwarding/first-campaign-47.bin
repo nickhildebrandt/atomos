@@ -1,0 +1,14 @@
+PUT /u HTTP/1.1
+Host: b.kcwl
+Expect: 100-continue
+Transfer-Encodinz: ye
+
+0
+
+ÿHTTP/1.1 204 Not ModifieTransfer-Encodinz: fbc
+Proxy-Authorization: Cdgjf x
+
+
+ÿHTTP/1.Î 308 Hpm Mytmbd
+Pzec
+hjo

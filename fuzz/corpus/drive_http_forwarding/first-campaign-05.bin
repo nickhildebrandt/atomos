@@ -1,0 +1,8 @@
+PUT /u HTTP/1.1
+Host: a.test
+Expect: 100-continue
+Transfer-En: 100-conticoding: chunked
+Proxy-Authorization: Basicfer-En: 100-conticoding: cht Modified
+TVansfer-Encoding: chunked
+Proxy-Authenticate: Basic
+

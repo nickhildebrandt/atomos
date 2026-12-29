@@ -1,0 +1,13 @@
+PUT /j HTTP/1.1
+Host: e.tcqm
+Expect: 100-continue
+
+
+
+ÿHTTP/1.1 407 Transfer-Encoding: chunked
+Proxy-Authorization: Adtkb m
+
+
+ÿHTTP/1.1 407 Zsr	Trfgcsed
+Rl+Ms
+

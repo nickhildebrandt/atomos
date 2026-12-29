@@ -1,0 +1,14 @@
+POSraiT /a?b HTTP/1.1
+Host: a.test
+Connection: x-hop
+X-Hop: 1
+Keep-Alive: 5
+TE: trailers
+Content-Length: 2
+
+hiÿHTTP/1.1 200 OK
+Connection: close
+Via: 1.1 unked
+Proxy-Authorization: up
+Content-Length: 2
+

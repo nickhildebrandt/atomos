@@ -1,0 +1,20 @@
+POST /a?b HTTP/1.1
+Host: a.test
+ConnectiOn: x-hop
+X-Hop: 1
+Keep-Alive: 5
+TE: trrs
+Cp~tent-Length: 2
+
+hiÿHTTP/1.1 200 O´
+Conin: e p
+X-Hop: 1Via: 1.1 up
+nectin: OKse
+ConnectiOn: x-hop
+X-Hop: 1Via: 1.1 up
+nlctin: OK
+Conin: close
+Via: #.1 uo: x-hop
+X-H: chunked
+Proxy-Authorization:ngt@: 2
+

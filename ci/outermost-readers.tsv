@@ -41,7 +41,7 @@ atomos_cryptography::cms::read	read_cms	-	a CMS SignedData from outside: a PDF's
 atomos_http_agent::Client::connecting	frame_stream_response	-	a server's answers over TCP or TLS, read by the one client's driver for every program that asks over HTTP (archreview-r80 R80-2's class)
 atomos_http_agent::tunnelled	frame_stream_response	-	a forward proxy's answer to CONNECT, read a byte at a time before the tunnel carries TLS
 atomos_http_agent::Client::over	frame_link_response	-	a scanner's answers over IPP over USB, read off a device's interfaces
-atomos_http::server::Receiving::read	read_http_request	-	a client's requests to a server of atomos's, framed by atomos-http's server machine
+atomos_http::server::Receiving::read	read_http_request	drive_http_forwarding	a client's requests to a server of atomos's, framed by atomos-http's server machine; and a proxy's server machine, the request forwarded and the next hop's answer passed back (`drive_http_forwarding`)
 atomos_dns::message::read	read_dns_message	-	a DNS answer off the network, read by every resolver of atomos's
 atomos_dns::tcp::read	read_dns_frames	-	DNS answers over TCP, each framed by its length
 atomos_time::lookup::read	read_server_addresses	-	the DNS answers the time service reads its servers' addresses from

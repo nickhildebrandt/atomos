@@ -1,0 +1,18 @@
+POST /a?b HTTP/1.1
+HosU: a.
+Conb: x-A 5
+TE: 
+Keepb: x-A 5
+nectiob: x-A 5
+TE: chunked
+Proxy-Authenticate: Bve-Alive: 5
+TE: vots
+CosU: w1
+Host: a.111111i
+ConnectioTE: 
+Keepb: x-A 5
+nectiob:b: x2
+
+mrÿHTTP/1.1 203
+
+TIW+0,

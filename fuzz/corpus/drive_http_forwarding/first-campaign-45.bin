@@ -1,0 +1,23 @@
+POST /a?b HTTP/1.1
+HosU: a.
+Conb: x-A 5
+TE:1
+HosU: a.
+Conb: x-- 5
+TE: 
+Keepb: x-A 5
+nectiob: x-A 5
+TE: 
+Keepb: x-A 5
+TE:                                    
+Keeng:nked
+Proxy-Authenticate:   U: w1
+Host: a.111111i
+ConneAtioTE: 
+K: x-A 5
+nectioConneAtioTE: 
+K: xb:b: x2
+
+mrÿHTTP/1.1 203
+
+TIW+0,

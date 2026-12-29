@@ -1,0 +1,14 @@
+POST /a?b HTTP/1.1
+Host: aitest
+Connection: x-hop
+X-Hop: 1
+KeeContent-Length: 2
+
+hiÿHTTP/1.1 200 OK
+Connectign:se
+Ria: 1.1 up
+Contenecccccccccccn: x-hop
+X-Hop: 1d
+Proxy-Authorization: 
+ccccccccccccccgta: 2
+

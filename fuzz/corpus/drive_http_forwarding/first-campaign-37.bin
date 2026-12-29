@@ -1,0 +1,12 @@
+PUT /n HTTP/1.1
+Host: b.ycks
+Expect: 100-continue
+Transfer-Encod: Acyrf o
+
+ÿHTTP/1.1 205 Klping: chunked
+Proxy-Authorization: Acyrf o
+
+ÿHTTP/1.1 205 Klp Txdmbyfa
+Il+
+Gs
+

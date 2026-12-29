@@ -1,0 +1,13 @@
+PUT /u HTTP/1.1
+Host: a.tes
+
+0
+
+ÿHTTP/1.1 304  304 nsfer-Encoding: chunked
+Proxy-Authorization: Basic x
+
+0
+
+ÿHTTP/1.1 304  304 Not Modifieing: chunked
+Proxy-Authenticate: Basic
+

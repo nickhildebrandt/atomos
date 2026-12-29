@@ -1086,6 +1086,169 @@ mod tests {
         server.join().expect("the server");
     }
 
+    // Ports ureq-proto 0.7.3: client/test/state_redirect.rs redirect_methods_and_body_headers, dont_keep_body_headers_when_method_changes, dont_keep_partial_upload_range_or_trailer_on_see_other, dont_keep_upload_digests_or_last_modified_on_see_other, keep_content_type_when_method_is_retained
+    /// Verifies: REQ-HTTP-32. Technique: partition. Oracle: specification
+    /// (decision 0405 point 7 as amended, the request the second server
+    /// heard).
+    ///
+    /// Partition of the redirects by whether they make the request a
+    /// `GET`: after a `303` to the same host none of a content's fields
+    /// goes along -- those item 5 names, a range, the digests and the
+    /// disposition --, while
+    /// a field that says nothing of the content does; after a `307` every
+    /// one goes along with the content.
+    #[test]
+    fn a_redirect_that_makes_the_request_a_get_takes_none_of_the_content_s_fields() {
+        let moved = |status: &str, to: &str| answer(status, &format!("Location: {to}\r\n"), "");
+        let client = crate::tests::client(plain(policy::REGISTRY));
+        let described = [
+            ("Content-Encoding", "gzip"),
+            ("Content-Language", "de"),
+            ("Content-Location", "/upload"),
+            ("Content-Type", "text/plain"),
+            (
+                "Digest",
+                "sha-256=X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=",
+            ),
+            ("Last-Modified", "Tue, 29 Dec 2026 02:00:00 GMT"),
+            ("Content-Range", "bytes 0-4/5"),
+            (
+                "Content-Digest",
+                "sha-256=:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=:",
+            ),
+            (
+                "Repr-Digest",
+                "sha-256=:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=:",
+            ),
+            ("Content-MD5", "XUFAKrxLKna5cZ2REBfFkg=="),
+            ("Content-Disposition", "attachment; filename=hello.txt"),
+        ];
+        for (status, method, kept) in [
+            ("303 See Other", "GET ", false),
+            ("307 Temporary Redirect", "POST ", true),
+        ] {
+            let (target, followed) = answering(vec![answer("200 OK", "", "here")]);
+            let (url, server) = answering(vec![moved(status, &format!("{target}next"))]);
+            let mut request = client.post(&url).header("Accept", "text/plain");
+            for (name, value) in described {
+                request = request.header(name, value);
+            }
+            let read = request.send(b"hello", bound()).expect("followed").read();
+            assert_eq!(read.expect("its body"), b"here", "{status}");
+            let first = server.join().expect("the server");
+            let heard = followed.join().expect("the server it was redirected to");
+            assert!(heard[0].starts_with(method), "{status}: {heard:?}");
+            assert!(heard[0].contains("\r\nAccept: text/plain\r\n"), "{heard:?}");
+            for (name, value) in described {
+                let line = format!("\r\n{name}: {value}\r\n");
+                assert!(first[0].contains(&line), "{name}: {first:?}");
+                assert_eq!(heard[0].contains(&line), kept, "{status} {name}: {heard:?}");
+            }
+        }
+    }
+
+    // Ports ureq-proto 0.7.3: client/test/state_redirect.rs empty_location_stops_redirect
+    /// Verifies: REQ-HTTP-33. Technique: partition. Oracle: specification.
+    ///
+    /// Of the `Location`s a redirect may carry, the empty one names no
+    /// other place to ask: the answer is the answer, as without a
+    /// `Location`, and nothing is asked again.
+    #[test]
+    fn an_answer_whose_location_is_empty_is_taken_as_it_came() {
+        let client = crate::tests::client(plain(policy::REGISTRY));
+        for status in [
+            "301 Moved Permanently",
+            "302 Found",
+            "303 See Other",
+            "307 Temporary Redirect",
+        ] {
+            let (url, server) = answering(vec![answer(status, "Location: \r\n", "moved")]);
+            let answered = client.get(&url).call(bound()).expect("an answer");
+            assert_eq!(answered.status().to_string(), status[..3], "{status}");
+            assert_eq!(answered.read().expect("its body"), b"moved", "{status}");
+            assert_eq!(server.join().expect("the server").len(), 1, "{status}");
+        }
+    }
+
+    // Ports ureq-proto 0.7.3: client/test/state_redirect.rs keep_host_header_only_for_same_host, returning_to_original_host_does_not_restore_host_override
+    /// Verifies: REQ-HTTP-35. Technique: state-transition. Oracle:
+    /// specification (RFC 9110 section 7.2, the requests the servers
+    /// heard).
+    ///
+    /// A `Host` the caller named goes along to the same host and is gone
+    /// once a redirect left it, also when a later redirect comes back to
+    /// the first host.
+    #[test]
+    fn a_host_named_by_the_caller_follows_the_same_host_and_never_comes_back() {
+        let moved = |to: &str| answer("302 Found", &format!("Location: {to}\r\n"), "");
+        let client = crate::tests::client(plain(policy::REGISTRY));
+        let (last, back) = answering(vec![answer("200 OK", "", "here")]);
+        let (elsewhere, away_server) = answering(vec![moved(&format!("{last}back"))]);
+        let elsewhere = elsewhere.replace("127.0.0.1", "localhost");
+        let (same, same_server) = answering(vec![moved(&format!("{elsewhere}away"))]);
+        let (url, server) = answering(vec![moved(&format!("{same}again"))]);
+        let read = client
+            .get(&url)
+            .header("Host", "printer.test")
+            .call(bound())
+            .expect("followed")
+            .read();
+        assert_eq!(read.expect("its body"), b"here");
+        assert!(server.join().expect("the first")[0].contains("\r\nHost: printer.test\r\n"));
+        let heard = same_server.join().expect("the same host");
+        assert!(heard[0].contains("\r\nHost: printer.test\r\n"), "{heard:?}");
+        let heard = away_server.join().expect("another host");
+        assert!(!heard[0].contains("printer.test"), "{heard:?}");
+        let heard = back.join().expect("the first host again");
+        assert!(!heard[0].contains("printer.test"), "{heard:?}");
+    }
+
+    /// Verifies: REQ-HTTP-36. Technique: partition. Oracle: specification
+    /// (decision 0405 point 7, the requests the servers heard).
+    ///
+    /// Partition of the redirects by where they lead and whether they keep
+    /// the method: to the same host and to another, by a `302` and by a
+    /// `307`, neither `Authorization` nor `Cookie` goes along, and the
+    /// proxy's `Proxy-Authorization` only to the same host.
+    #[test]
+    fn credentials_follow_no_redirect_and_the_proxy_s_only_to_the_same_host() {
+        let moved = |status: &str, to: &str| answer(status, &format!("Location: {to}\r\n"), "");
+        let client = crate::tests::client(plain(policy::REGISTRY));
+        for status in ["302 Found", "307 Temporary Redirect"] {
+            for elsewhere in [false, true] {
+                let (target, followed) = answering(vec![answer("200 OK", "", "here")]);
+                let target = if elsewhere {
+                    target.replace("127.0.0.1", "localhost")
+                } else {
+                    target
+                };
+                let (url, server) = answering(vec![moved(status, &format!("{target}next"))]);
+                let read = client
+                    .post(&url)
+                    .header("Authorization", "Bearer s3cr3t")
+                    .header("Cookie", "session=c00k1e")
+                    .header("Proxy-Authorization", "Basic pr0xy")
+                    .send(b"bytes", bound())
+                    .expect("followed")
+                    .read();
+                assert_eq!(read.expect("its body"), b"here", "{status}");
+                let first = server.join().expect("the server");
+                for sent in ["s3cr3t", "c00k1e", "pr0xy"] {
+                    assert!(first[0].contains(sent), "{sent}: {first:?}");
+                }
+                let heard = followed.join().expect("the server it was redirected to");
+                for gone in ["s3cr3t", "c00k1e"] {
+                    assert!(!heard[0].contains(gone), "{status} {gone}: {heard:?}");
+                }
+                assert_eq!(
+                    heard[0].contains("\r\nProxy-Authorization: Basic pr0xy\r\n"),
+                    !elsewhere,
+                    "{status}: {heard:?}"
+                );
+            }
+        }
+    }
+
     /// A redirect to another host takes neither the `Host` the caller
     /// named nor the proxy's credentials along, whatever its status; a
     /// body's type follows its body alone. Technique: a `303` and a `307`

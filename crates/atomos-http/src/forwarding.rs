@@ -153,20 +153,16 @@ impl Forwarded {
             b"Host",
             inbound.authority().to_string().as_bytes(),
         ));
-        for field in end_to_end(head.fields(), &["Host", "Proxy-Authorization"]) {
+        for field in end_to_end(head.fields(), &["Host"]) {
             fields.push(field.clone());
         }
         fields.push(via.via());
-        let upgrade = inbound
-            .upgrade()
-            .then(|| head.fields().text("Upgrade").map(str::to_owned))
-            .flatten();
         Ok(Self {
             // The method and the target were read, so are of the grammar.
             head: Request::of(RequestLine::trusted(head.line(), target), fields),
             framing: inbound.framing(),
             expects: inbound.expects(),
-            upgrade,
+            upgrade: inbound.offer().map(str::to_owned),
         })
     }
 
@@ -278,9 +274,7 @@ pub fn response(response: Response, asked: &Inbound, via: &Pseudonym) -> Result<
         Method::of(asked.head().method()),
     )?;
     let (line, fields) = response.into_parts();
-    let mut kept: Vec<Field> = end_to_end(&fields, &["Proxy-Authenticate"])
-        .cloned()
-        .collect();
+    let mut kept: Vec<Field> = end_to_end(&fields, &[]).cloned().collect();
     kept.push(via.via());
     Ok(Passed {
         head: Response::of(line, Fields::of(kept)),
@@ -288,14 +282,21 @@ pub fn response(response: Response, asked: &Inbound, via: &Pseudonym) -> Result<
     })
 }
 
-/// The fields of `fields` that are not the connection's: neither one of
-/// the machine's own, nor one `Connection` names, nor one of `also`.
+/// The fields of the connection that are not the machines' own: each
+/// authenticates the client to the one proxy next to it (RFC 9110 sections
+/// 11.7.1 and 11.7.2), whichever way it travels, and is dropped both ways.
+const PROXY: [&str; 2] = ["Proxy-Authenticate", "Proxy-Authorization"];
+
+/// The fields of `fields` that are not the connection's -- neither one of
+/// the machine's own, nor one of [`PROXY`], nor one `Connection` names --
+/// nor one of `also`, which the forwarding machine writes itself.
 fn end_to_end<'fields>(
     fields: &'fields Fields,
     also: &'fields [&'fields str],
 ) -> impl Iterator<Item = &'fields Field> {
     fields.iter().filter(move |field| {
         !framing::OWN.iter().any(|name| field.named(name))
+            && !PROXY.iter().any(|name| field.named(name))
             && !also.iter().any(|name| field.named(name))
             && !fields.lists("Connection", field.name())
     })
@@ -353,6 +354,7 @@ mod tests {
         String::from_utf8(out).expect("text")
     }
 
+    /// Verifies: REQ-HTTP-25, REQ-HTTP-26. Technique: partition. Oracle: specification.
     #[test]
     fn a_request_is_forwarded_without_its_connection_s_fields_to_the_one_authority() {
         let post = forwarded(
@@ -387,6 +389,7 @@ mod tests {
         assert_eq!(rooted.head().target(), "/");
     }
 
+    /// Verifies: REQ-HTTP-25, REQ-HTTP-26. Technique: partition. Oracle: specification.
     #[test]
     fn the_proxy_is_said_in_via_after_those_the_request_came_through() {
         // RFC 9110 section 7.6.3: each proxy appends itself, by the
@@ -410,6 +413,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-10, REQ-HTTP-25, REQ-HTTP-26. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn a_field_the_proxy_adds_is_added_but_never_one_the_machine_writes() {
         let added = forwarded("GET / HTTP/1.1\r\nHost: a.test\r\n\r\n")
@@ -454,6 +459,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-25. Technique: partition. Oracle: specification.
     #[test]
     fn content_where_none_is_meant_and_a_tunnel_are_not_forwarded() {
         for method in ["GET", "HEAD", "OPTIONS"] {
@@ -473,6 +479,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-19, REQ-HTTP-25, REQ-HTTP-26. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn an_offer_to_switch_and_an_expectation_are_the_machine_s_to_write() {
         let chat = forwarded(
@@ -503,6 +511,83 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-19, REQ-HTTP-25, REQ-HTTP-26. Technique: partition.
+    /// Oracle: specification.
+    #[test]
+    fn an_offer_is_forwarded_only_as_a_list_of_protocols_and_is_always_sent() {
+        // Partition of `Upgrade` beside `Connection: upgrade`: empty, only
+        // empty elements, an element that is no protocol -- no offer, which
+        // a server may pass over (RFC 9110 section 7.8), so the request is
+        // forwarded and sent without one -- and protocols in two fields,
+        // with versions and empty elements between, forwarded as one list.
+        for upgrade in [
+            "",
+            " , ,",
+            "web socket",
+            "websocket/",
+            "/13",
+            "h2c, b\u{e4}d",
+        ] {
+            let head = format!(
+                "GET / HTTP/1.1\r\nHost: a.test\r\nUpgrade: {upgrade}\r\nConnection: upgrade\r\n\r\n"
+            );
+            assert!(!inbound(&head).upgrade(), "{upgrade:?}");
+            let plain = forwarded(&head).expect("forwarded");
+            assert_eq!(plain.upgrade(), None, "{upgrade:?}");
+            assert_eq!(
+                written(plain),
+                "GET / HTTP/1.1\r\nHost: a.test\r\nVia: 1.1 gateway\r\n\r\n",
+                "{upgrade:?}"
+            );
+        }
+        let listed = forwarded(
+            "GET / HTTP/1.1\r\nHost: a.test\r\nUpgrade: , websocket/13\r\nUpgrade: h2c ,\r\nConnection: Upgrade\r\n\r\n",
+        )
+        .expect("forwarded");
+        assert_eq!(listed.upgrade(), Some("websocket/13, h2c"));
+        assert!(written(listed).ends_with(
+            "Via: 1.1 gateway\r\nUpgrade: websocket/13, h2c\r\nConnection: upgrade\r\n\r\n"
+        ));
+    }
+
+    /// Verifies: REQ-HTTP-25, REQ-HTTP-26, REQ-HTTP-27. Technique: partition.
+    /// Oracle: specification.
+    #[test]
+    fn the_proxy_s_credentials_and_challenges_are_dropped_whichever_way_they_travel() {
+        // Each of RFC 9110 sections 11.7.1 and 11.7.2's fields is for the
+        // one proxy next to its sender: neither is forwarded, nor passed
+        // back, in the direction it belongs to or the other.
+        for field in [
+            "Proxy-Authorization: Basic c2VjcmV0",
+            "Proxy-Authenticate: Basic",
+        ] {
+            let request = forwarded(&format!(
+                "GET / HTTP/1.1\r\nHost: a.test\r\n{field}\r\nAccept: */*\r\n\r\n"
+            ))
+            .expect("forwarded");
+            assert_eq!(
+                written(request),
+                "GET / HTTP/1.1\r\nHost: a.test\r\nAccept: */*\r\nVia: 1.1 gateway\r\n\r\n",
+                "{field}"
+            );
+            let passed = response(
+                answer(
+                    format!("HTTP/1.1 200 OK\r\n{field}\r\nContent-Length: 0\r\n\r\n").as_bytes(),
+                ),
+                &inbound("GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"),
+                &via(),
+            )
+            .expect("passed");
+            assert_eq!(
+                passed.head().fields(),
+                &Fields::default()
+                    .with("Via", "1.1 gateway")
+                    .expect("a field"),
+                "{field}"
+            );
+        }
+    }
+
     /// The head `input` reads as.
     fn answer(input: &[u8]) -> Response {
         Response::read(input, &Limits::STANDARD)
@@ -511,6 +596,7 @@ mod tests {
             .head
     }
 
+    /// Verifies: REQ-HTTP-27. Technique: partition. Oracle: specification.
     #[test]
     fn an_answer_is_passed_back_without_its_connection_s_fields() {
         let passed = response(
@@ -535,6 +621,7 @@ mod tests {
         assert_eq!(passed.framing(), Framing::Chunked);
     }
 
+    /// Verifies: REQ-HTTP-27. Technique: partition. Oracle: specification.
     #[test]
     fn an_answer_is_passed_back_framed_as_the_next_hop_framed_it() {
         // Partition of RFC 9112 section 6.3 as a proxy passes an answer
@@ -611,6 +698,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-27. Technique: scenario. Oracle: specification.
     #[test]
     fn a_head_s_length_passed_back_is_written_by_the_proxy_s_server_without_content() {
         // The proxy's own server machine writes the length a HEAD's answer

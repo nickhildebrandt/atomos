@@ -1,0 +1,11 @@
+POST /x?b HTTP/1.1
+Host: a.testunked
+Proxy-Authenticate: B
+Connection: x-live: 5
+TE: 
+Keep-AVive: 5
+TE:s
+Content-Length: 2
+
+hiÿHTTP/1.1 202
+-ëSTP/1.1 

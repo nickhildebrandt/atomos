@@ -327,6 +327,7 @@ mod tests {
         Response::read(input, &Limits::STANDARD)
     }
 
+    /// Verifies: REQ-HTTP-1, REQ-HTTP-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_response_is_read_with_its_status_line_and_fields() {
         let input = b"HTTP/1.1 404 Not Found\r\nServer: x\r\n\r\nbody";
@@ -337,6 +338,7 @@ mod tests {
         assert_eq!(head.fields().text("server"), Some("x"));
     }
 
+    /// Verifies: REQ-HTTP-1, REQ-HTTP-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_status_line_with_no_reason_or_no_space_before_none_reads() {
         for (input, reason) in [
@@ -349,6 +351,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_response_is_waited_for_until_its_status_line_and_its_empty_line_come() {
         for input in [
@@ -362,6 +365,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-31. Technique: partition. Oracle: specification.
     #[test]
     fn a_status_line_is_said_with_its_reason_escaped_and_without_one_bare() {
         for (input, said) in [
@@ -380,6 +384,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-1, REQ-HTTP-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn every_malformed_status_line_is_refused() {
         // Partition of the status line's faults; the fields are the
@@ -412,6 +417,7 @@ mod tests {
         assert_eq!(read(b"HTTP/1.1 200 OK\r\nServer: x\r\n"), Ok(None));
     }
 
+    /// Verifies: REQ-HTTP-1, REQ-HTTP-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_status_line_is_read_alone_to_its_end() {
         assert_eq!(
@@ -430,6 +436,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-3. Technique: partition, boundary.
+    /// Oracle: relation (the written response reads back as itself).
     #[test]
     fn a_response_is_built_only_as_it_reads_and_written_as_it_reads_back() {
         assert_eq!(StatusLine::new(99), Err(Invalid::Status));
@@ -457,6 +465,7 @@ mod tests {
         assert!(response.with("Bad Name", "x").is_err());
     }
 
+    /// Verifies: REQ-HTTP-3. Technique: boundary. Oracle: specification.
     #[test]
     fn a_status_is_written_as_its_three_digits() {
         // Boundary: the first and last status, a zero inside.
@@ -465,6 +474,8 @@ mod tests {
         assert_eq!(digits(404), *b"404");
     }
 
+    /// Verifies: REQ-HTTP-3. Technique: exhaustive.
+    /// Oracle: specification (RFC 9110's and RFC 6585's phrases).
     #[test]
     fn every_status_rfc_9110_and_rfc_6585_name_has_its_phrase_and_others_none() {
         for status in 100..=599 {
