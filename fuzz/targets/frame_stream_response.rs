@@ -84,6 +84,9 @@ impl Write for Wired {
 impl Stream for Wired {
     fn until(&mut self, _: Instant) {}
 
+    // Each read is of the input, which ends: nothing waits for a stop.
+    fn heeding(&mut self, _: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {}
+
     // A server answers a request after it, so nothing waits on a kept
     // connection before the next is sent.
     fn reusable(&mut self) -> bool {

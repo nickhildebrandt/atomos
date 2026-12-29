@@ -8,11 +8,13 @@
 //! past its limit are refused wherever they stand; and any input is read,
 //! refused or waited for -- what is read writes a head that reads back the
 //! same (an oracle of the specification's: RFC 9112's grammar, which the
-//! strategies below write).
+//! strategies below write); and a range of bytes written reads back, its
+//! span the bytes it names that the representation holds (RFC 9110
+//! section 14.1).
 
 mod common;
 
-use atomos_http::{Error, Head, Limits, Request, RequestLine, Response, StatusLine};
+use atomos_http::{Error, Head, Limits, Request, RequestLine, Response, StatusLine, range};
 use proptest::prelude::*;
 
 use common::{token, value};
@@ -188,6 +190,56 @@ proptest! {
             prop_assert!(whole.length <= input.len());
             prop_assert!(input[..whole.length].ends_with(b"\r\n\r\n"));
             lawful(&whole.head, &[])?;
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    #[test]
+    fn a_range_written_reads_back_and_its_span_lies_within_the_representation(
+        first in 0_u64..300,
+        last in proptest::option::of(0_u64..300),
+        suffix in any::<bool>(),
+        complete in 0_u64..200,
+    ) {
+        // Round trip of a range as RFC 9110 section 14.1.1 writes it, and
+        // its resolution against a model of section 14.1.2: the bytes it
+        // names that the representation holds, as a set of positions.
+        let written = match (suffix, last) {
+            (true, _) => format!("bytes=-{first}"),
+            (false, Some(last)) => format!("bytes={first}-{last}"),
+            (false, None) => format!("bytes={first}-"),
+        };
+        let read = range::asked(written.as_bytes());
+        let wanted: Vec<u64> = match (suffix, last) {
+            (true, _) => (complete.saturating_sub(first)..complete).collect(),
+            (false, Some(last)) if last < first => {
+                prop_assert_eq!(read, None, "{}", written);
+                return Ok(());
+            }
+            (false, Some(last)) => (first..=last).filter(|byte| *byte < complete).collect(),
+            (false, None) => (first..complete).collect(),
+        };
+        let Some(asked) = read else {
+            return Err(TestCaseError::fail(format!("{written} does not read")));
+        };
+        match asked.of(complete) {
+            range::Held::Part(span) => {
+                prop_assert_eq!((span.first()..=span.last()).collect::<Vec<u64>>(), wanted);
+                let whole = format!("/{complete}");
+                prop_assert!(span.content_range(complete).ends_with(&whole));
+            }
+            // Some of the last bytes of a representation of none
+            // (section 14.1.2): satisfiable, and no span to say.
+            range::Held::Whole => prop_assert!(
+                suffix && first > 0 && complete == 0,
+                "{} of {}", written, complete
+            ),
+            range::Held::Unsatisfied => {
+                prop_assert!(wanted.is_empty(), "{} of {}", written, complete);
+            }
         }
     }
 }
