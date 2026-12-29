@@ -140,6 +140,11 @@ impl Planted {
             root.join(atomos_conformance::budgets::LIST),
         )
         .expect("the repository's table of budgets copied");
+        // The release tool whose engine the candidate's instructions are
+        // counted on too, where every scenario is asked: the stand-in
+        // Valgrind runs nothing, and says the same count for any number of
+        // renders, nought a render.
+        std::fs::write(root.join(super::engine::PROGRAM), "").expect("written");
         // The schema's reference project, which the candidate's
         // instructions are counted over where every scenario is asked.
         let reference = root.join(super::instructions::PROJECT);
@@ -1635,8 +1640,8 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
 fn the_synthetic_project_and_the_count_are_asked_by_their_directory_alone() {
     // Technique: boundary values of the scale, 0, 1 to 64 and 65, and
     // equivalence classes of the options beside it and beside the count
-    // of validate's instructions. Oracle: USAGE -- a scale from 1 to 64,
-    // --into alone beside it and beside --count-validate.
+    // of validate's instructions and of the engine's. Oracle: USAGE -- a
+    // scale from 1 to 64, --into alone beside it and beside each count.
     let words =
         |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
     assert_eq!(
@@ -1681,11 +1686,21 @@ fn the_synthetic_project_and_the_count_are_asked_by_their_directory_alone() {
             into: PathBuf::from("/i")
         })
     );
+    assert_eq!(
+        read(&words("--count-engine /c --into /i")),
+        Ok(Command::CountEngine {
+            checkout: PathBuf::from("/c"),
+            into: PathBuf::from("/i")
+        })
+    );
     for refused in [
         "--count-validate /c",
         "--count-validate /c --into /i --before /b",
         "--count-validate /c --into /i --synthetic 1",
         "--count-validate /c --into /i --measure-synthetic /a",
+        "--count-validate /c --into /i --count-engine /c",
+        "--count-engine /c",
+        "--count-engine /c --into /i --candidate /c",
     ] {
         assert_eq!(read(&words(refused)), Err(Misused::Counted), "{refused}");
     }

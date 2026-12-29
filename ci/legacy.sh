@@ -4487,8 +4487,10 @@ feature_gated_steps() {
 # verdicts go to target/bench/run. A scenario slower in processor time
 # beyond its least change and its accepted factor, measured again and
 # slower again, the candidate's `atomos validate` executing more
-# instructions than its row allows (validate-instructions-reference), or a
-# run of the candidate's that failed, fails the stage, and so does a base
+# instructions than its row allows (validate-instructions-reference), its
+# template engine executing more on a template its atomos-manual-build pins
+# than the template's row allows (engine-instructions-*, roadmap M0.166), or
+# a run of the candidate's that failed, fails the stage, and so does a base
 # it cannot build as it was released -- one from before the entry point,
 # or whose build failed: then nothing is compared, which the stage says as
 # a failure, never as a skip.
@@ -4555,7 +4557,7 @@ stage_bench() {
     # (decision 0424: a skip has its own code).
     case "$status" in
         0|4) note "bench: the candidate $candidate compared with the base $commit (status $status; $(rel "$run") holds every run)" ;;
-        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows or in its template engine than an engine-instructions-* row allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 

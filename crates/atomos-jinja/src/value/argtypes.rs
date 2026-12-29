@@ -19,7 +19,6 @@ use std::sync::Arc;
 
 use super::{Enumerator, Object};
 use crate::error::{Error, ErrorKind};
-use crate::macros::ok;
 use crate::numeric;
 use crate::value::{Packed, SmallStr, StringType, Value, ValueKind, ValueMap, ValueRepr};
 use crate::vm::State;
@@ -137,7 +136,7 @@ pub(crate) trait ArgType<'a> {
         _state: Option<&'a State>,
         value: Option<&'a Value>,
     ) -> Result<(Self::Output, usize), Error> {
-        Ok((ok!(Self::from_value(value)), 1))
+        Ok((Self::from_value(value)?, 1))
     }
 
     #[doc(hidden)]
@@ -174,14 +173,14 @@ macro_rules! tuple_impls {
                 // of the arguments.  This is needed to support from_args::<(&[Value], Kwargs)>
                 // or similar.
                 let first = if $rest_name::is_trailing() && !values.is_empty() {
-                    let (val, offset) = ok!($rest_name::from_state_and_values(state, values, values.len() - 1));
+                    let (val, offset) = $rest_name::from_state_and_values(state, values, values.len() - 1)?;
                     values = &values[..values.len() - offset];
                     Some(val)
                 } else {
                     None
                 };
                 $(
-                    let (val, offset) = ok!($name::from_state_and_values(state, values, index));
+                    let (val, offset) = $name::from_state_and_values(state, values, index)?;
                     $name = val;
                     index += offset;
                 )*
@@ -189,7 +188,7 @@ macro_rules! tuple_impls {
                 let $rest_name = match first {
                     Some(val) => val,
                     None => {
-                        let (val, offset) = ok!($rest_name::from_state_and_values(state, values, index));
+                        let (val, offset) = $rest_name::from_state_and_values(state, values, index)?;
                         index += offset;
                         val
                     }
@@ -432,7 +431,7 @@ impl<'a, T: ArgType<'a>> ArgType<'a> for Option<T> {
     fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error> {
         match value {
             Some(value) => {
-                ok!(crate::undefined::assert_defined(value));
+                crate::undefined::assert_defined(value)?;
                 if value.is_undefined() || value.is_none() {
                     Ok(None)
                 } else {
@@ -482,7 +481,7 @@ pub(crate) struct StringInput<'a> {
 impl<'a> StringInput<'a> {
     fn from_value(value: &'a Value) -> Result<Self, Error> {
         Ok(StringInput {
-            value: ok!(value_to_string_cow(value)),
+            value: value_to_string_cow(value)?,
             safe: value.is_safe(),
         })
     }
@@ -535,8 +534,8 @@ impl<'a> ArgType<'a> for StringInput<'_> {
         value: Option<&'a Value>,
     ) -> Result<(Self::Output, usize), Error> {
         let value = value.ok_or_else(|| Error::from(ErrorKind::MissingArgument))?;
-        ok!(crate::undefined::assert_defined(value));
-        Ok((ok!(StringInput::from_value(value)), 1))
+        crate::undefined::assert_defined(value)?;
+        Ok((StringInput::from_value(value)?, 1))
     }
 }
 
@@ -556,9 +555,9 @@ impl<'a> ArgType<'a> for Cow<'_, str> {
         value: Option<&'a Value>,
     ) -> Result<(Self::Output, usize), Error> {
         if let Some(value) = value {
-            ok!(crate::undefined::assert_defined(value));
+            crate::undefined::assert_defined(value)?;
         }
-        Ok((ok!(Self::from_value(value)), 1))
+        Ok((Self::from_value(value)?, 1))
     }
 }
 
@@ -617,10 +616,8 @@ impl<'a, T: ArgType<'a, Output = T>> ArgType<'a> for Rest<T> {
     type Output = Self;
 
     fn from_value(value: Option<&'a Value>) -> Result<Self, Error> {
-        Ok(Rest(ok!(value
-            .iter()
-            .map(|v| T::from_value(Some(v)))
-            .collect::<Result<_, _>>())))
+        let rest = value.iter().map(|v| T::from_value(Some(v)));
+        Ok(Rest(rest.collect::<Result<_, _>>()?))
     }
 
     fn from_state_and_values(
@@ -629,13 +626,10 @@ impl<'a, T: ArgType<'a, Output = T>> ArgType<'a> for Rest<T> {
         offset: usize,
     ) -> Result<(Self, usize), Error> {
         let args = values.get(offset..).unwrap_or_default();
-        Ok((
-            Rest(ok!(args
-                .iter()
-                .map(|v| T::from_state_and_value(state, Some(v)).map(|x| x.0))
-                .collect::<Result<_, _>>())),
-            args.len(),
-        ))
+        let rest = args
+            .iter()
+            .map(|v| T::from_state_and_value(state, Some(v)).map(|x| x.0));
+        Ok((Rest(rest.collect::<Result<_, _>>()?), args.len()))
     }
 }
 
@@ -801,7 +795,7 @@ impl Kwargs {
     where
         T: ArgType<'a, Output = T>,
     {
-        let rv = ok!(self.peek::<T>(key));
+        let rv = self.peek::<T>(key)?;
         self.used.borrow_mut().insert(key.to_string());
         Ok(rv)
     }
@@ -882,9 +876,9 @@ impl<'a> ArgType<'a> for String {
         value: Option<&'a Value>,
     ) -> Result<(Self::Output, usize), Error> {
         if let Some(value) = value {
-            ok!(crate::undefined::assert_defined(value));
+            crate::undefined::assert_defined(value)?;
         }
-        Ok((ok!(Self::from_value(value)), 1))
+        Ok((Self::from_value(value)?, 1))
     }
 }
 
@@ -1006,6 +1000,14 @@ mod tests {
         );
         assert!(Rest::<i64>::from_value(None).expect("none").is_empty());
         assert!(Rest::<i64>::from_value(Some(&Value::from("x"))).is_err());
+        // The rest of a call's arguments from an offset: each of them, and
+        // how many it took; one of another kind refuses the whole rest.
+        let given = [Value::from(1), Value::from(2), Value::from(3)];
+        let (rest, taken) = Rest::<i64>::from_state_and_values(None, &given, 1).expect("two");
+        assert_eq!((rest.0, taken), (vec![2, 3], 2));
+        let mixed = [Value::from(1), Value::from("x")];
+        let refused = Rest::<i64>::from_state_and_values(None, &mixed, 0).expect_err("text");
+        assert_eq!(refused.kind(), ErrorKind::InvalidOperation);
     }
 
     #[test]
