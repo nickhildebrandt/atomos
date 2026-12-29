@@ -99,6 +99,10 @@ pub(crate) mod tests {
 
     /// A memfd of `size` bytes, sealed against shrinking: what udmabuf
     /// takes.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
+    )]
     fn pages(size: u64) -> File {
         let memfd =
             File::from(fs::memfd_create("udmabuf", MemfdFlags::ALLOW_SEALING).expect("a memfd"));

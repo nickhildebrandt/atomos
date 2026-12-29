@@ -928,6 +928,14 @@ pub(crate) fn tlv(kind: u8, information: &[u8]) -> Vec<u8> {
     bytes
 }
 
+/// A sealed memfd of `bytes`, as the service's store makes one of the
+/// model it keeps.
+pub(crate) fn kept_memfd(bytes: &[u8]) -> std::os::fd::OwnedFd {
+    std::os::fd::OwnedFd::from(
+        atomos_syscall::fs::memfd_sealed("model", bytes).expect("a sealed memfd"),
+    )
+}
+
 /// A link's name.
 pub(crate) fn name(text: &str) -> InterfaceName {
     InterfaceName::try_from(text.to_owned()).expect("a link's name")
