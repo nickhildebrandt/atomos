@@ -543,6 +543,23 @@ pub(super) const BREAKERS: &[Case] = &[
         links: &[],
     },
     Case {
+        name: "a line naming a file beside src/ the crate does not have",
+        files: &[
+            FIRST,
+            (
+                "crates/atomos-a/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- `up:share/b.p` -> `share/gone.p`\n- own -> `src/lib.rs`\n",
+            ),
+            FIRST_SOURCES[0],
+            FIRST_SOURCES[1],
+            (
+                "ci/adopted/up.sha256",
+                "0000000000000000000000000000000000000000000000000000000000000000  share/b.p\n1111111111111111111111111111111111111111111111111111111111111111  src/a.rs\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
         name: "an upstream file kept and listed by no adopting crate",
         files: &[
             FIRST,
