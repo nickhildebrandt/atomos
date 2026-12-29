@@ -2,8 +2,8 @@
 
 //! The person's service manager, asked by the harness as root on its
 //! private socket (roadmap M0.142, measurement 0396): whether a unit is
-//! active, a unit started and its main process named once its job is done,
-//! a unit stopped once its job is done.
+//! active, the moment it spawned its main process, a unit stopped once its
+//! job is done.
 //!
 //! **The private socket, `/run/user/<uid>/systemd/private`**, which the
 //! person's manager listens on as the system's manager does on
@@ -13,12 +13,12 @@
 //! takes a connection there from its own user and from root
 //! (`bus_check_peercred`), and lets root manage its units
 //! (`sd_bus_query_sender_privilege`: "sender is root, we are not root"),
-//! so the harness, root, needs neither the person's session bus nor her
-//! identity. An app is started as its desktop entry starts it, through its
+//! so the harness, root, needs not her identity for it. An app runs in its
 //! own unit, `app-<id>.service` (`atomos_peer::unit::app_unit`, decision
-//! 0239): `Type=dbus`, so that its start job is done once the app owns its
-//! name.
-//!
+//! 0239), which her session bus starts when the app is activated
+//! ([`crate::launcher`]) -- never started here: its program serves
+//! `--gapplication-service`, and shows no window until it is activated.
+
 //! A job's end is the manager's `JobRemoved` signal, which it sends to a
 //! connection that asked `Subscribe`: waited for, never polled. Every wait
 //! is bounded ([`ANSWER`], [`JOB`]): a manager that does not answer ends
@@ -29,8 +29,9 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::Error as Bus;
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::signature::Type;
 use atomos_dbus::specified::PROPERTIES;
-use atomos_dbus::value::Value;
+use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::machine::Machine;
@@ -128,6 +129,10 @@ pub enum Error {
     /// grammar of a string, which no unit's name does.
     #[error(transparent)]
     Message(#[from] message::Error),
+    /// A list could not be made of an item of another type than its
+    /// element's, which a list of texts never holds.
+    #[error(transparent)]
+    Value(#[from] atomos_dbus::value::Error),
 }
 
 /// What a claim asks a service manager: the seam its tests replace.
@@ -140,19 +145,28 @@ pub trait Units {
     /// [`Error`] where the manager was not asked.
     fn running(&mut self, unit: &str) -> Result<bool, Error>;
 
-    /// `unit` started, its job done: its main process.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] where it did not start or names no main process.
-    fn start(&mut self, unit: &str) -> Result<u32, Error>;
-
     /// `unit` stopped, its job done.
     ///
     /// # Errors
     ///
     /// [`Error`] where it did not stop.
     fn stop(&mut self, unit: &str) -> Result<(), Error>;
+}
+
+/// What a claim that times an app's start asks its manager besides
+/// ([`Units`]): when the start began.
+pub trait Spawns: Units {
+    /// The moment `unit`'s main process was spawned, in microseconds of the
+    /// boot's monotonic clock: its service's
+    /// `ExecMainStartTimestampMonotonic`, which the manager takes as it
+    /// forks the process, before the unit's directives are laid and its
+    /// `execve` -- where the desktop's start suites begin an app's start
+    /// too.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the unit is not loaded or names no such moment.
+    fn spawned(&mut self, unit: &str) -> Result<u64, Error>;
 }
 
 /// A service manager on its private socket.
@@ -180,6 +194,48 @@ impl Manager {
         };
         manager.call("Subscribe", PATH, INTERFACE, Vec::new())?;
         Ok(manager)
+    }
+
+    /// The environment the manager starts every unit with, a `NAME=value`
+    /// each (its `Environment`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unanswered`], or [`Error::Shape`] for an answer that is no
+    /// list of texts.
+    pub fn environment(&mut self) -> Result<Vec<String>, Error> {
+        let listed = self.property(PATH, INTERFACE, "Environment")?;
+        listed
+            .array()
+            .map(|array| array.items().iter().map(Value::string).collect())
+            .and_then(|items: Option<Vec<&str>>| items)
+            .map(|items| items.into_iter().map(str::to_owned).collect())
+            .ok_or(Error::Shape {
+                method: "Get",
+                what: "environment",
+            })
+    }
+
+    /// `assignment`, a `NAME=value`, made in the environment the manager
+    /// starts every unit with from now on (`SetEnvironment`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unanswered`].
+    pub fn set_environment(&mut self, assignment: &str) -> Result<(), Error> {
+        self.call("SetEnvironment", PATH, INTERFACE, vec![texts(assignment)?])
+            .map(drop)
+    }
+
+    /// The variable `name` taken out of the environment the manager starts
+    /// every unit with (`UnsetEnvironment`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unanswered`].
+    pub fn unset_environment(&mut self, name: &str) -> Result<(), Error> {
+        self.call("UnsetEnvironment", PATH, INTERFACE, vec![texts(name)?])
+            .map(drop)
     }
 
     /// `method` of `interface` called on `path` with `body`: its answer.
@@ -236,8 +292,7 @@ impl Manager {
             })
     }
 
-    /// `method` -- `StartUnit` or `StopUnit` -- of `unit`, waited for to
-    /// its job's end.
+    /// `method` -- `StopUnit` -- of `unit`, waited for to its job's end.
     fn job(&mut self, method: &'static str, unit: &str) -> Result<(), Error> {
         let answer = self.call(
             method,
@@ -288,24 +343,34 @@ impl Units for Manager {
         ))
     }
 
-    fn start(&mut self, unit: &str) -> Result<u32, Error> {
-        self.job("StartUnit", unit)?;
+    fn stop(&mut self, unit: &str) -> Result<(), Error> {
+        self.job("StopUnit", unit)
+    }
+}
+
+impl Spawns for Manager {
+    fn spawned(&mut self, unit: &str) -> Result<u64, Error> {
         let path = self.unit(unit)?.ok_or(Error::Shape {
             method: "GetUnit",
             what: "unit after its start",
         })?;
-        match self.property(&path, SERVICE, "MainPID")? {
-            Value::Uint32(pid) if pid > 0 => Ok(pid),
+        match self.property(&path, SERVICE, "ExecMainStartTimestampMonotonic")? {
+            Value::Uint64(spawned) if spawned > 0 => Ok(spawned),
             _ => Err(Error::Shape {
                 method: "Get",
-                what: "main process",
+                what: "main process's spawn",
             }),
         }
     }
+}
 
-    fn stop(&mut self, unit: &str) -> Result<(), Error> {
-        self.job("StopUnit", unit)
-    }
+/// A list of one text, `text`: what `SetEnvironment` and
+/// `UnsetEnvironment` take (`as`).
+fn texts(text: &str) -> Result<Value, Error> {
+    Ok(Value::Array(Array::new(
+        Type::String,
+        vec![Value::from(text)],
+    )?))
 }
 
 /// The object path `answer` of `method` carries first.
@@ -344,9 +409,10 @@ pub(crate) mod tests {
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::peer_to_peer::PeerConnection;
-    use atomos_dbus::value::Value;
+    use atomos_dbus::signature::Type;
+    use atomos_dbus::value::{Array, Value};
 
-    use super::{ANSWER, Error, INTERFACE, Manager, NO_SUCH_UNIT, PATH, Units, private, removed};
+    use super::{ANSWER, INTERFACE, Manager, NO_SUCH_UNIT, PATH, Spawns, Units, private, removed};
     use crate::machine::Machine;
 
     /// How the played manager answers what it is asked of a unit.
@@ -370,6 +436,10 @@ pub(crate) mod tests {
         Silent,
         /// Its connection ends once a job is answered.
         Closing,
+        /// It runs, and its environment holds Mesa's shader cache off.
+        Uncached,
+        /// It runs, and refuses to take a variable out of its environment.
+        Keeping,
     }
 
     /// The job the played manager names.
@@ -382,7 +452,16 @@ pub(crate) mod tests {
     /// 1000: each call it was made kept, by its member, and answered as
     /// `played` says, until its connection ends.
     pub(crate) fn played(machine: &Machine, played: Played) -> JoinHandle<Vec<String>> {
-        let socket = machine.path(&private(1000));
+        played_for(machine, 1000, played)
+    }
+
+    /// [`played`], of the person `uid`.
+    pub(crate) fn played_for(
+        machine: &Machine,
+        uid: u32,
+        played: Played,
+    ) -> JoinHandle<Vec<String>> {
+        let socket = machine.path(&private(uid));
         std::fs::create_dir_all(socket.parent().expect("a parent")).expect("laid out");
         let listener = UnixListener::bind(&socket).expect("bound");
         std::thread::spawn(move || {
@@ -422,7 +501,13 @@ pub(crate) mod tests {
             ];
         }
         match member {
-            "Subscribe" => vec![reply(Vec::new())],
+            "UnsetEnvironment" if played == Played::Keeping => {
+                vec![
+                    Message::error(call, atomos_dbus::specified::ACCESS_DENIED, "kept")
+                        .expect("an error"),
+                ]
+            }
+            "Subscribe" | "SetEnvironment" | "UnsetEnvironment" => vec![reply(Vec::new())],
             "GetUnit" if played == Played::Unloaded => {
                 vec![Message::error(call, NO_SUCH_UNIT, "not loaded").expect("an error")]
             }
@@ -434,13 +519,27 @@ pub(crate) mod tests {
                     .to_owned();
                 let value = match (asked.as_str(), played) {
                     (_, Played::Garbled) => return vec![reply(vec![Value::from("bare")])],
-                    ("MainPID", Played::NoProcess) => Value::Uint32(0),
-                    ("MainPID", _) => Value::Uint32(4242),
+                    ("ExecMainStartTimestampMonotonic", Played::NoProcess) => Value::Uint64(0),
+                    ("ExecMainStartTimestampMonotonic", _) => Value::Uint64(1_234_500_000),
+                    ("Environment", Played::Uncached) => Value::Array(
+                        Array::new(
+                            Type::String,
+                            vec![
+                                Value::from("LANG=C"),
+                                Value::from("MESA_SHADER_CACHE_DISABLE=true"),
+                            ],
+                        )
+                        .expect("texts"),
+                    ),
+                    ("Environment", Played::NoProcess) => Value::from("LANG=C"),
+                    ("Environment", _) => Value::Array(
+                        Array::new(Type::String, vec![Value::from("LANG=C")]).expect("texts"),
+                    ),
                     _ => Value::from("active"),
                 };
                 vec![reply(vec![Value::Variant(Box::new(value))])]
             }
-            // StartUnit and StopUnit.
+            // StopUnit.
             _ => {
                 if played == Played::Garbled {
                     return vec![reply(vec![Value::from("no job")])];
@@ -501,20 +600,15 @@ pub(crate) mod tests {
         let served = played(&machine, Played::Running);
         let mut manager = Manager::of(&machine, 1000).expect("connected");
         assert!(manager.running("app-x.service").expect("asked"));
-        assert_eq!(manager.start("app-x.service").expect("started"), 4242);
+        assert_eq!(
+            manager.spawned("app-x.service").expect("spawned"),
+            1_234_500_000
+        );
         manager.stop("app-x.service").expect("stopped");
         drop(manager);
         assert_eq!(
             members(served),
-            [
-                "Subscribe",
-                "GetUnit",
-                "Get",
-                "StartUnit",
-                "GetUnit",
-                "Get",
-                "StopUnit"
-            ]
+            ["Subscribe", "GetUnit", "Get", "GetUnit", "Get", "StopUnit"]
         );
     }
 
@@ -528,13 +622,6 @@ pub(crate) mod tests {
         let served = played(&machine, Played::Unloaded);
         let mut manager = Manager::of(&machine, 1000).expect("connected");
         assert!(!manager.running("app-x.service").expect("asked"));
-        assert!(matches!(
-            manager.start("app-x.service"),
-            Err(Error::Shape {
-                what: "unit after its start",
-                ..
-            })
-        ));
         drop(manager);
         members(served);
 
@@ -547,27 +634,14 @@ pub(crate) mod tests {
         members(served);
 
         let (_directory, machine) = shallow();
-        let served = played(&machine, Played::NoProcess);
-        let mut manager = Manager::of(&machine, 1000).expect("connected");
-        assert!(matches!(
-            manager.start("app-x.service"),
-            Err(Error::Shape {
-                what: "main process",
-                ..
-            })
-        ));
-        drop(manager);
-        members(served);
-
-        let (_directory, machine) = shallow();
         let served = played(&machine, Played::Garbled);
         let mut manager = Manager::of(&machine, 1000).expect("connected");
         assert_eq!(
             manager
-                .start("app-x.service")
+                .stop("app-x.service")
                 .expect_err("garbled")
                 .to_string(),
-            "the person's manager answered StartUnit with no object path"
+            "the person's manager answered StopUnit with no object path"
         );
         drop(manager);
         members(served);
@@ -613,6 +687,42 @@ pub(crate) mod tests {
         members(served);
     }
 
+    /// Verifies: a spawn the manager does not say is said, never taken for
+    /// a moment. Technique: partition (a unit not loaded, no main process,
+    /// an answer of another shape). Oracle: org.freedesktop.systemd1(5)'s
+    /// `ExecMainStartTimestampMonotonic`.
+    #[test]
+    fn a_spawn_the_manager_does_not_say_is_said() {
+        for (played, said) in [
+            (
+                Played::Unloaded,
+                "the person's manager answered GetUnit with no unit after its start",
+            ),
+            (
+                Played::NoProcess,
+                "the person's manager answered Get with no main process's spawn",
+            ),
+            (
+                Played::Garbled,
+                "the person's manager answered Get with no variant",
+            ),
+        ] {
+            let (_directory, machine) = shallow();
+            let served = super::tests::played(&machine, played);
+            let mut manager = Manager::of(&machine, 1000).expect("connected");
+            assert_eq!(
+                manager
+                    .spawned("app-x.service")
+                    .expect_err("not said")
+                    .to_string(),
+                said,
+                "{played:?}"
+            );
+            drop(manager);
+            members(served);
+        }
+    }
+
     /// Verifies: a manager that refuses a call, its subscription, or is
     /// not there is said. Technique: partition (a call refused, the
     /// subscription refused, no socket). Oracle: org.freedesktop.systemd1(5)
@@ -650,6 +760,51 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(&error)
         );
+    }
+
+    /// Verifies: the environment the manager starts its units with is
+    /// read, a variable set in it and taken out again; a garbled or
+    /// refused answer is said. Technique: state transition (read, set,
+    /// unset); partition (an answer of another shape, a refusal). Oracle:
+    /// org.freedesktop.systemd1(5)'s `Environment`, `SetEnvironment` and
+    /// `UnsetEnvironment`.
+    #[test]
+    fn the_manager_s_environment_is_read_set_and_unset() {
+        let (_directory, machine) = shallow();
+        let served = played(&machine, Played::Uncached);
+        let mut manager = Manager::of(&machine, 1000).expect("connected");
+        assert_eq!(
+            manager.environment().expect("read"),
+            ["LANG=C", "MESA_SHADER_CACHE_DISABLE=true"]
+        );
+        manager.set_environment("A=1").expect("set");
+        manager.unset_environment("A").expect("unset");
+        drop(manager);
+        assert_eq!(
+            members(served),
+            ["Subscribe", "Get", "SetEnvironment", "UnsetEnvironment"]
+        );
+        let (_directory, machine) = shallow();
+        let served = played(&machine, Played::Keeping);
+        let mut manager = Manager::of(&machine, 1000).expect("connected");
+        assert_eq!(
+            manager
+                .unset_environment("A")
+                .expect_err("kept")
+                .to_string(),
+            "the person's manager did not answer UnsetEnvironment"
+        );
+        drop(manager);
+        members(served);
+        let (_directory, machine) = shallow();
+        let served = played(&machine, Played::NoProcess);
+        let mut manager = Manager::of(&machine, 1000).expect("connected");
+        assert_eq!(
+            manager.environment().expect_err("no list").to_string(),
+            "the person's manager answered Get with no environment"
+        );
+        drop(manager);
+        members(served);
     }
 
     /// Verifies: only the manager's `JobRemoved` of the job waited for

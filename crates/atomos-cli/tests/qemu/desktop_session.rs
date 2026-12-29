@@ -24,7 +24,10 @@
 //! cursor plane, moved without a frame (decision 0289); a Vulkan client
 //! in FIFO mode paced by fifo-v1's barriers and never held on a workspace
 //! not shown (rules R22.62); a touchpad's gestures through libinput to the
-//! program under the pointer (roadmap M22.425); the scan service finding
+//! program under the pointer (roadmap M22.425); a run of the hardware
+//! harness's app-starts killed in the middle of its measurement leaving
+//! nothing in tracefs that keeps the next claim from measuring (decision
+//! 0263); the scan service finding
 //! ten scanners behind the machine, scanning, cancelling and outliving a
 //! lost network (decision 0224, roadmap M22.96); an app's unsaved work
 //! holding the session's end (decision 0209); an app on a monitor whose
@@ -1551,6 +1554,34 @@ fn a_clickpad_s_right_clicks_open_the_context_menus_of_files_and_the_text_editor
     } = a_desktop_machine(&at).session();
     let _ = served_as_watched(machine.watched());
     acceptance::clicks::a_clickpad_s_clicks_reach_files_and_the_text_editor(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn a_killed_app_starts_run_s_tracing_is_taken_away_and_the_next_claims_measure() {
+    // Decision 0263's amendment: the hardware harness's app-starts, killed
+    // by SIGKILL once an app it opened through the person's dock showed its
+    // window, in a unit as the laptop's controller starts it and with none;
+    // its instance and probes in tracefs taken away by the unit's stop and
+    // by the next claim, whose recording is then set up; app-starts after
+    // it opening every app by the dock and counting its starts; and
+    // app-searches opening an app by its name through the search
+    // (acceptance::app_starts_killed says how it is read).
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine(&at).session();
+    let _ = served_as_watched(machine.watched());
+    acceptance::app_starts_killed::a_killed_run_s_tracing_is_taken_away_and_the_next_claims_measure(
         &machine,
         port,
         (&key, &at.join("keys/ssh-root")),
