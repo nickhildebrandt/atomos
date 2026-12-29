@@ -50,6 +50,7 @@ use std::collections::BTreeSet;
 use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
 
+use crate::imports::leaves;
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_punct, is_rust, is_test, lexed, place, within_crate};
 use crate::unsafety::{links, streams, unread};
@@ -276,12 +277,15 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
             )],
             links: &[],
         },
+        // The re-export under another name is a guard of the one reader
+        // of imports, no hole it closed: the rule's own walk read it too.
         Case {
-            name: "an exported macro, and one its file re-exports",
+            name: "an exported macro, and two its file re-exports, one under another name",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[macro_export]\nmacro_rules! said { () => {} }\n\
-                 macro_rules! named { () => {} }\npub(crate) use named;\n",
+                 macro_rules! named { () => {} }\npub(crate) use named;\n\
+                 macro_rules! kept { () => {} }\npub(crate) use self::{kept as held};\n",
             )],
             links: &[],
         },
@@ -492,28 +496,18 @@ struct Exported {
     names: BTreeSet<String>,
 }
 
-impl Exported {
-    /// The last names of `tree`, a `use`'s: each name, the name a rename
-    /// gives a new one for, and each of a group's.
-    fn named(&mut self, tree: &syn::UseTree) {
-        match tree {
-            syn::UseTree::Path(path) => self.named(&path.tree),
-            syn::UseTree::Name(name) => {
-                self.names.insert(name.ident.to_string());
-            }
-            syn::UseTree::Rename(rename) => {
-                self.names.insert(rename.ident.to_string());
-            }
-            syn::UseTree::Group(group) => group.items.iter().for_each(|tree| self.named(tree)),
-            syn::UseTree::Glob(_) => {}
-        }
-    }
-}
-
 impl<'ast> Visit<'ast> for Exported {
+    // Each leaf of the `use` that names an item ([`leaves`]): the item's
+    // own name, the last of its path, whatever name a rename gives it.
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
         if is_beyond(&item.vis) {
-            self.named(&item.tree);
+            for leaf in leaves(&item.tree) {
+                if leaf.name().is_some()
+                    && let Some(last) = leaf.path.last()
+                {
+                    self.names.insert(last.to_string());
+                }
+            }
         }
     }
 }
@@ -730,7 +724,7 @@ mod tests {
             "has no /// on ",
         ),
         (
-            "an exported macro, and one its file re-exports",
+            "an exported macro, and two its file re-exports, one under another name",
             "has no /// on macro ",
         ),
         (
@@ -856,7 +850,9 @@ mod tests {
             ]
         );
         assert_eq!(kinds(3), ["fn new", "const N", "fn getpid", "static errno"]);
-        assert_eq!(kinds(4), ["macro said", "macro named"]);
+        // A macro re-exported under another name, in a group, is found
+        // by its own.
+        assert_eq!(kinds(4), ["macro said", "macro named", "macro kept"]);
         assert_eq!(kinds(5), ["fn plan", "fn run"]);
         assert_eq!(kinds(6), ["struct Inner", "fn g"]);
         // An extern block's type, and an inherent impl's.

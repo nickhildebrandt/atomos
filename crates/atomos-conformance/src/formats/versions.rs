@@ -92,12 +92,14 @@
 //! is no member. Review holds them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use proc_macro2::{TokenStream, TokenTree};
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 
 use super::TABLE;
+use crate::imports::{Imports, Resolved};
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_production, is_test, place, unraw};
 use crate::unsafety::streams;
@@ -482,16 +484,18 @@ struct Fixed {
 /// members of its serde types that name a version, the fields it builds
 /// with a fixed value, the members its `json!` documents are given so, and
 /// the members naming a version it compares with a fixed value.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Reader {
+    /// The file's imports, which every path is resolved by.
+    imports: Rc<Imports>,
     constants: Vec<Constant>,
     /// The names written at a text's start.
     written: BTreeSet<String>,
     /// The names compared with an input's start.
     compared: BTreeSet<String>,
     /// The names the program's own version stands under in the file: its
-    /// constants of that value, and the names it imports from
-    /// `atomos_version`.
+    /// constants of that value. A name it imports from `atomos_version` is
+    /// the program's version where it is resolved ([`is_through_version`]).
     programs: BTreeSet<String>,
     members: Vec<Member>,
     fixed: Vec<Fixed>,
@@ -505,6 +509,22 @@ struct Reader {
 }
 
 impl Reader {
+    /// Nothing read yet of a file whose imports are `imports`.
+    fn new(imports: Rc<Imports>) -> Self {
+        Self {
+            imports,
+            constants: Vec::new(),
+            written: BTreeSet::new(),
+            compared: BTreeSet::new(),
+            programs: BTreeSet::new(),
+            members: Vec::new(),
+            fixed: Vec::new(),
+            stamped: Vec::new(),
+            decides: Vec::new(),
+            selves: Vec::new(),
+        }
+    }
+
     /// The member naming a version that `read` reads, where it is held to
     /// `value` -- by `==`, `!=` or a pattern -- and `value` is the
     /// program's own version or one the program fixes: whether it is.
@@ -536,7 +556,7 @@ impl Reader {
         }
         let mut values = Vec::new();
         for pattern in patterns {
-            compared_in(pattern, &mut values);
+            compared_in(pattern, &self.imports, &mut values);
         }
         for value in values {
             if self.decided(read, value) {
@@ -548,7 +568,7 @@ impl Reader {
     /// The constant `name` of `value`, where it holds text or bytes, or the
     /// program's own version.
     fn constant(&mut self, name: &syn::Ident, value: &syn::Expr) {
-        if is_program_version(value) {
+        if is_program_version(value, &self.imports) {
             self.programs.insert(unraw(name));
         } else if let Some(value) = value_of(value) {
             self.constants.push(Constant {
@@ -603,7 +623,7 @@ impl Reader {
                     .cloned()
                     .collect();
                 if let Ok(value) = syn::parse2::<syn::Expr>(value)
-                    && is_fixed(&value)
+                    && is_fixed(&value, &self.imports)
                 {
                     self.stamped.push(Fixed {
                         owners: Vec::new(),
@@ -681,11 +701,6 @@ impl<'ast> Visit<'ast> for Reader {
         visit::visit_item_enum(self, item);
     }
 
-    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
-        imported(&item.tree, false, &mut self.programs);
-        visit::visit_item_use(self, item);
-    }
-
     fn visit_expr_struct(&mut self, built: &'ast syn::ExprStruct) {
         // `Type`, `Enum::Variant`, `Self`, `Self::Variant`: the last two
         // segments, each `Self` the type of the impl around it.
@@ -705,7 +720,7 @@ impl<'ast> Visit<'ast> for Reader {
             .collect();
         for field in &built.fields {
             if let syn::Member::Named(name) = &field.member
-                && is_fixed(&field.expr)
+                && is_fixed(&field.expr, &self.imports)
             {
                 self.fixed.push(Fixed {
                     owners: owners.clone(),
@@ -749,7 +764,7 @@ impl<'ast> Visit<'ast> for Reader {
             self.compared.extend(named(&binary.left));
             self.compared.extend(named(&binary.right));
             for (one, other) in [(&binary.left, &binary.right), (&binary.right, &binary.left)] {
-                self.decided(one, Judged::of(other));
+                self.decided(one, Judged::of(other, &self.imports));
             }
         }
         visit::visit_expr_binary(self, binary);
@@ -982,43 +997,47 @@ fn matched_by(input: syn::parse::ParseStream<'_>) -> Result<(syn::Expr, syn::Pat
 /// literal, a path or a constant's name, a range's ends -- through
 /// alternatives, parentheses, a reference, a binding's subpattern and a
 /// holder of one (`Some(1)`).
-fn compared_in(pattern: &syn::Pat, values: &mut Vec<Judged>) {
+fn compared_in(pattern: &syn::Pat, imports: &Imports, values: &mut Vec<Judged>) {
     match pattern {
         syn::Pat::Lit(_) => values.push(Judged {
             program: false,
             fixed: true,
             constant: None,
         }),
-        syn::Pat::Path(path) => values.push(Judged::of_path(path)),
+        syn::Pat::Path(path) => values.push(Judged::of_path(path, imports)),
         syn::Pat::Range(range) => values.extend(
             [&range.start, &range.end]
                 .into_iter()
                 .flatten()
-                .map(|end| Judged::of(end)),
+                .map(|end| Judged::of(end, imports)),
         ),
         syn::Pat::Or(alternatives) => {
             for case in &alternatives.cases {
-                compared_in(case, values);
+                compared_in(case, imports, values);
             }
         }
-        syn::Pat::Paren(inner) => compared_in(&inner.pat, values),
-        syn::Pat::Reference(reference) => compared_in(&reference.pat, values),
+        syn::Pat::Paren(inner) => compared_in(&inner.pat, imports, values),
+        syn::Pat::Reference(reference) => compared_in(&reference.pat, imports, values),
         // A name alone in capitals is a constant, as Rust reads it; any
         // other binds what it matches.
         syn::Pat::Ident(binding) => {
             if let Some((_, inner)) = &binding.subpat {
-                compared_in(inner, values);
+                compared_in(inner, imports, values);
             } else if is_constant_name(&unraw(&binding.ident)) {
+                let name = unraw(&binding.ident);
+                let resolved =
+                    imports.resolve_words(binding.ident.span(), std::slice::from_ref(&name));
+                let program = names_the_version(&resolved);
                 values.push(Judged {
-                    program: false,
-                    fixed: true,
-                    constant: Some(unraw(&binding.ident)),
+                    program,
+                    fixed: !program,
+                    constant: Some(name),
                 });
             }
         }
         syn::Pat::TupleStruct(held) if HOLDERS.contains(&last_name(&held.path).as_str()) => {
             for element in &held.elems {
-                compared_in(element, values);
+                compared_in(element, imports, values);
             }
         }
         _ => {}
@@ -1052,7 +1071,7 @@ fn version_read(expression: &syn::Expr) -> Option<&syn::Ident> {
 /// of one of Cargo's `CARGO_PKG_VERSION` variables, or a path through
 /// `atomos_version` -- through a reference, parentheses, a view, an owned
 /// copy and a holder of one argument.
-fn is_program_version(value: &syn::Expr) -> bool {
+fn is_program_version(value: &syn::Expr, imports: &Imports) -> bool {
     match value {
         syn::Expr::Macro(called) => {
             matches!(last_name(&called.mac.path).as_str(), "env" | "option_env")
@@ -1065,22 +1084,22 @@ fn is_program_version(value: &syn::Expr) -> bool {
                         })
                     })
         }
-        syn::Expr::Path(path) => is_through_version(path),
-        syn::Expr::Reference(reference) => is_program_version(&reference.expr),
+        syn::Expr::Path(path) => is_through_version(path, imports),
+        syn::Expr::Reference(reference) => is_program_version(&reference.expr, imports),
         syn::Expr::Unary(unary) if matches!(unary.op, syn::UnOp::Deref(_)) => {
-            is_program_version(&unary.expr)
+            is_program_version(&unary.expr, imports)
         }
-        syn::Expr::Paren(inner) => is_program_version(&inner.expr),
+        syn::Expr::Paren(inner) => is_program_version(&inner.expr, imports),
         syn::Expr::MethodCall(call) => {
             let method = call.method.to_string();
             call.args.is_empty()
                 && (VIEWS.contains(&method.as_str()) || COPIES.contains(&method.as_str()))
-                && is_program_version(&call.receiver)
+                && is_program_version(&call.receiver, imports)
         }
         syn::Expr::Call(call) => match (&*call.func, call.args.first()) {
             (syn::Expr::Path(function), Some(argument)) if call.args.len() == 1 => {
                 HOLDERS.contains(&last_name(&function.path).as_str())
-                    && is_program_version(argument)
+                    && is_program_version(argument, imports)
             }
             _ => false,
         },
@@ -1089,12 +1108,20 @@ fn is_program_version(value: &syn::Expr) -> bool {
 }
 
 /// Whether `path` goes through `atomos_version`, the program's own
-/// version's crate.
-fn is_through_version(path: &syn::ExprPath) -> bool {
-    path.path
-        .segments
+/// version's crate, as `imports` resolve it where it is written: written
+/// out, or through a name a `use` in scope imports from it, renamed or not,
+/// or `atomos_version` imported under another name.
+fn is_through_version(path: &syn::ExprPath, imports: &Imports) -> bool {
+    names_the_version(&imports.resolve(&path.path))
+}
+
+/// Whether one of the paths `resolved` may be goes through
+/// `atomos_version`.
+fn names_the_version(resolved: &Resolved) -> bool {
+    resolved
+        .readings()
         .iter()
-        .any(|segment| segment.ident == "atomos_version")
+        .any(|reading| reading.iter().any(|word| word == "atomos_version"))
 }
 
 /// The constant `path` names, where its last segment is in capitals.
@@ -1120,17 +1147,17 @@ struct Judged {
 
 impl Judged {
     /// The value `value` is.
-    fn of(value: &syn::Expr) -> Self {
+    fn of(value: &syn::Expr, imports: &Imports) -> Self {
         Self {
-            program: is_program_version(value),
-            fixed: is_fixed(value),
+            program: is_program_version(value, imports),
+            fixed: is_fixed(value, imports),
             constant: constant_of(value),
         }
     }
 
     /// The value a pattern's path `path` is, as the expression of it is.
-    fn of_path(path: &syn::ExprPath) -> Self {
-        let program = is_through_version(path);
+    fn of_path(path: &syn::ExprPath, imports: &Imports) -> Self {
+        let program = is_through_version(path, imports);
         let constant = path_constant(path);
         Self {
             program,
@@ -1146,24 +1173,24 @@ impl Judged {
 /// reference, parentheses, an owned copy and a holder of one argument
 /// (`Some`, `String::from`) -- but the program's own version, which says
 /// what program wrote a document, as a datum ([`is_program_version`]).
-fn is_fixed(value: &syn::Expr) -> bool {
-    if is_program_version(value) {
+fn is_fixed(value: &syn::Expr, imports: &Imports) -> bool {
+    if is_program_version(value, imports) {
         return false;
     }
     match value {
         syn::Expr::Lit(_) => true,
         syn::Expr::Path(path) => path_constant(path).is_some(),
         syn::Expr::Macro(called) => FIXERS.contains(&last_name(&called.mac.path).as_str()),
-        syn::Expr::Reference(reference) => is_fixed(&reference.expr),
-        syn::Expr::Paren(inner) => is_fixed(&inner.expr),
+        syn::Expr::Reference(reference) => is_fixed(&reference.expr, imports),
+        syn::Expr::Paren(inner) => is_fixed(&inner.expr, imports),
         syn::Expr::MethodCall(call) => {
             call.args.is_empty()
                 && COPIES.contains(&call.method.to_string().as_str())
-                && is_fixed(&call.receiver)
+                && is_fixed(&call.receiver, imports)
         }
         syn::Expr::Call(call) => match (&*call.func, call.args.first()) {
             (syn::Expr::Path(function), Some(argument)) if call.args.len() == 1 => {
-                HOLDERS.contains(&last_name(&function.path).as_str()) && is_fixed(argument)
+                HOLDERS.contains(&last_name(&function.path).as_str()) && is_fixed(argument, imports)
             }
             _ => false,
         },
@@ -1238,28 +1265,6 @@ fn constant_of(value: &syn::Expr) -> Option<String> {
             _ => None,
         },
         _ => None,
-    }
-}
-
-/// Every name `tree`, a `use`'s, binds from `atomos_version` -- `under`
-/// it already, or below a segment of that name -- into `names`.
-fn imported(tree: &syn::UseTree, under: bool, names: &mut BTreeSet<String>) {
-    match tree {
-        syn::UseTree::Path(path) => {
-            imported(&path.tree, under || path.ident == "atomos_version", names);
-        }
-        syn::UseTree::Name(name) if under => {
-            names.insert(unraw(&name.ident));
-        }
-        syn::UseTree::Rename(rename) if under => {
-            names.insert(unraw(&rename.rename));
-        }
-        syn::UseTree::Group(group) => {
-            for each in &group.items {
-                imported(each, under, names);
-            }
-        }
-        _ => {}
     }
 }
 
@@ -1408,7 +1413,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     // ships.
     .filter(|(_, file)| !is_test(&file.attrs))
     .map(|(path, file)| {
-        let mut reader = Reader::default();
+        let mut reader = Reader::new(Imports::at(tree, path, &file));
         reader.visit_file(&file);
         Read { path, reader }
     })
@@ -2123,6 +2128,15 @@ mod tests {
                  e_version: RELEASE.into() } }\n\
                  fn j() -> Value { json!({ \"version\": OWN }) }",
                 &[],
+            ),
+            (
+                "the program's own version through its crate imported under another name, in \
+                 a function's body; the same name another crate's is fixed",
+                "#[derive(Serialize)]\nstruct A { version: String }\n\
+                 fn a() -> A { use atomos_version as release; A { version: \
+                 release::STATED.to_string() } }\n\
+                 fn c() -> A { use other as release; A { version: release::STATED.to_string() } }",
+                &[4],
             ),
             (
                 "a version read compared with the program's own version and with a fixed \
