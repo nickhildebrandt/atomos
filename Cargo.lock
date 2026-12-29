@@ -120,7 +120,7 @@ name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-read",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-error",
  "atomos-testkit",
  "flate2",
@@ -203,7 +203,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-error",
  "atomos-testkit",
  "jiff",
@@ -220,8 +220,8 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-manager-model",
  "atomos-archive-read",
+ "atomos-checksum",
  "atomos-confinement",
- "atomos-crc",
  "atomos-error",
  "atomos-statistics",
  "atomos-syscall",
@@ -409,7 +409,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-cryptography",
  "atomos-error",
  "atomos-syscall",
@@ -532,7 +532,7 @@ dependencies = [
 name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
- "atomos-crc",
+ "atomos-checksum",
  "atomos-error",
  "atomos-hardware",
  "atomos-json",
@@ -591,6 +591,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-checksum"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
@@ -598,8 +606,9 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-cargo",
  "atomos-cargo-workspace",
+ "atomos-checksum",
  "atomos-conformance",
- "atomos-crc",
+ "atomos-cryptography",
  "atomos-debian",
  "atomos-diff",
  "atomos-directories",
@@ -624,6 +633,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-toolchain-file",
  "atomos-tsv",
+ "hex",
  "jiff",
  "jobserver",
  "proptest",
@@ -1159,14 +1169,6 @@ dependencies = [
  "atomos-uri",
  "proptest",
  "thiserror",
-]
-
-[[package]]
-name = "atomos-crc"
-version = "0.1.0"
-dependencies = [
- "atomos-testkit",
- "proptest",
 ]
 
 [[package]]
@@ -1966,7 +1968,7 @@ dependencies = [
 name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
- "atomos-crc",
+ "atomos-checksum",
  "atomos-cryptography",
  "atomos-error",
  "atomos-statistics",
@@ -2107,7 +2109,7 @@ dependencies = [
 name = "atomos-hotplug"
 version = "0.1.0"
 dependencies = [
- "atomos-crc",
+ "atomos-checksum",
  "atomos-dbus",
  "atomos-error",
  "atomos-init",
@@ -2189,7 +2191,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-cryptography",
  "atomos-error",
  "atomos-init",
@@ -3532,7 +3534,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -4575,6 +4577,7 @@ dependencies = [
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
+ "atomos-checksum",
  "atomos-testkit",
  "proptest",
 ]
@@ -4852,10 +4855,10 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-checksum",
  "atomos-code-coverage",
  "atomos-config",
  "atomos-confinement",
- "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-desktop-entry",
@@ -4922,8 +4925,8 @@ dependencies = [
  "atomos-attestation",
  "atomos-bus",
  "atomos-bus-policy",
+ "atomos-checksum",
  "atomos-config",
- "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",

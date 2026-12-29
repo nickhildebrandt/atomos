@@ -63,9 +63,10 @@
 //! whole, its findings shown identical to the script's, and leaves the
 //! script in the same commit (decision 0200's slices). The library is
 //! linked by `atomos-xtask` alone, the workspace's tasks' one program, and
-//! links no crate of the product: a commit may hold code that does not
-//! build (decision 0059), and the commit-msg hook builds the driver to
-//! commit it.
+//! links no crate of the product but `atomos-cryptography`, the one SHA-256
+//! of atomos's own code ([`digest`]; decision 0200, amended 2026-12-29): a
+//! commit may hold code that does not build (decision 0059), and the
+//! commit-msg hook builds the driver to commit it.
 //!
 //! Beside the pipeline, the release's own steps of decision 0115: a
 //! release built once, the release key's signer, which signs only that
@@ -135,6 +136,7 @@ pub mod cryptography;
 pub mod deadline;
 pub mod deps;
 pub mod derive;
+pub mod digest;
 pub mod evidence;
 pub mod features;
 pub mod first_answer;

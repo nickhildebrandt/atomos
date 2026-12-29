@@ -68,7 +68,7 @@ png = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A test's PNG chunks framed by the one writer of a PNG's framing, its
-# CRC-32 atomos-crc's (decisions 0251 and 0234).
+# CRC-32 atomos-checksum's (decisions 0251 and 0234).
 atomos-png = { workspace = true }
 # The one definition of a median the budget's overhead and the measured
 # parts are said in (decision 0343).
