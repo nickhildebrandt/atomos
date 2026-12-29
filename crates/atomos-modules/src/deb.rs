@@ -310,10 +310,20 @@ impl Tar {
         self.archive
             .put(&header, &mut contents)
             .map_err(|error| match error {
-                tar::Error::Unholdable { name, what: "name" } => Error::LongPath { path: name },
+                // Past ustar's fields, or past the bound of every reader
+                // (`atomos_archive::NAME_BYTES`): a path or a link too long.
+                tar::Error::Unholdable { name, what: "name" }
+                | tar::Error::Long {
+                    name, what: "name", ..
+                } => Error::LongPath { path: name },
                 tar::Error::Unholdable {
                     name,
                     what: "link's target",
+                }
+                | tar::Error::Long {
+                    name,
+                    what: "link's target",
+                    ..
                 } => Error::LongTarget {
                     path: name,
                     target: String::from_utf8_lossy(header.link).into_owned(),
@@ -596,6 +606,17 @@ mod tests {
         assert!(matches!(
             written(&control(), &Scripts::default(), &deep, 0),
             Err(Error::LongPath { .. })
+        ));
+        // Past the bound of every reader, a link's target is too long all
+        // the same. (A path that long never reaches the writer: a directory
+        // above it is past ustar's fields first.)
+        let mut beyond_link = Rootfs::new();
+        beyond_link
+            .link("/l", &"t".repeat(atomos_archive::NAME_BYTES + 1))
+            .expect("a link");
+        assert!(matches!(
+            written(&control(), &Scripts::default(), &beyond_link, 0),
+            Err(Error::LongTarget { .. })
         ));
         // A date past ustar's twelve octal digits (the year 2242) is refused.
         let mut one = Rootfs::new();

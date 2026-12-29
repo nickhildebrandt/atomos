@@ -318,6 +318,12 @@ impl<'a> Walk<'a> {
         let opened = beneath.as_ref().unwrap_or(&self.opened);
         let status = atomos_syscall::fs::fstat(opened).map_err(refused(&source))?;
         let kind = FileType::from_raw_mode(status.st_mode);
+        // A folder is written with the slash both writers end it with, and
+        // the bound holds the name as written (`atomos_archive::NAME_BYTES`):
+        // a folder whose name is the bound itself is too long.
+        if kind == FileType::Directory && pending.path.as_bytes().len() >= self.limits.name_bytes {
+            return Err(fits(Refusal::TooLong));
+        }
         if let Some(special) = Special::of(kind) {
             return Ok(Found::Skipped(Skipped {
                 source,
@@ -760,6 +766,54 @@ mod tests {
             Ok(("a/b/c".to_owned(), Refusal::TooLong))
         );
         assert_eq!(refused(Limits { entries: 2, ..at }), Err(2));
+    }
+
+    /// Verifies: REQ-FORMAT-284, REQ-FORMAT-283. Technique: boundary.
+    /// Oracle: `atomos_archive::NAME_BYTES` and the slash both writers end
+    /// a folder with.
+    ///
+    /// A folder whose name in the archive, with the slash it is written
+    /// with, is the bound is gathered; one a byte longer is refused as too
+    /// long, that entry by itself -- never left for the writer to refuse
+    /// the whole archive at -- while a file of that length is gathered.
+    #[test]
+    fn a_folder_s_name_is_held_to_the_bound_with_its_slash() {
+        let root = scratch();
+        lay_out(root.path(), &["d/", "f"]);
+        let limits = Limits::default();
+        let under = |length: usize| {
+            // A folder of the archive the chosen thing goes under, so that
+            // its name there is `length` bytes: the prefix and `/d` or `/f`.
+            let prefix = EntryPath::read("p".repeat(length - 2).as_bytes(), &limits);
+            assert!(prefix.is_ok(), "a folder of the archive: {prefix:?}");
+            prefix.unwrap_or_default()
+        };
+        let with = |name: &str, length: usize| {
+            gathered(
+                &[root.path().join(name)],
+                &under(length),
+                &limits,
+                &Control::new(),
+            )
+        };
+        let bound = atomos_archive::NAME_BYTES;
+        let gathered_folder = held(with("d", bound - 1));
+        assert_eq!(gathered_folder.additions.len(), 1);
+        assert!(matches!(
+            with("d", bound),
+            Err(Error::InvalidName {
+                refusal: Refusal::TooLong,
+                ..
+            })
+        ));
+        assert_eq!(held(with("f", bound)).additions.len(), 1);
+        assert!(matches!(
+            with("f", bound + 1),
+            Err(Error::InvalidName {
+                refusal: Refusal::TooLong,
+                ..
+            })
+        ));
     }
 
     /// Requirement: what is left out counts against the limit of entries as

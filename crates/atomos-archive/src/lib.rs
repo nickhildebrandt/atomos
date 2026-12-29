@@ -24,3 +24,12 @@
 
 pub mod tar;
 pub mod zip;
+
+/// The most bytes a name or a link's target may have: Linux's `PATH_MAX`,
+/// which no path the kernel takes exceeds. It is the one bound of both
+/// sides -- every writer here refuses a name, or a link's target it
+/// writes, longer than it, by its format's own error and before a byte of
+/// the member or entry is written, and it is the bound
+/// `atomos-archive-read`'s readers take by default -- so that what atomos
+/// writes, atomos reads.
+pub const NAME_BYTES: usize = 4096;
