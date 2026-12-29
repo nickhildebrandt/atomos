@@ -3243,9 +3243,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-netlink` depends on nothing of this project but
   `atomos-ip-address`, whose prefixes and families the route family's
   objects are said in (decision 0364), and `atomos-network-plan`, whose
-  bond and macvlan modes they name; of the libraries, on `netlink-packet-core`,
-  `netlink-packet-route` and `netlink-packet-sock-diag`, netlink's messages,
-  the route family's and the sockets' diagnostics' (decisions 0121, 0312).
+  bond and macvlan modes they name; of the libraries, on `netlink-packet-core`
+  and `netlink-packet-route`, netlink's messages and the route family's
+  (decisions 0121, 0312); the sockets' diagnostics' messages are its own.
   It frames requests and reads the kernel's answers and does nothing else
   -- no socket, no clock; the socket and its waiting are each caller's, over
   `atomos-syscall` (decision 0125) -- so that the Network Manager,

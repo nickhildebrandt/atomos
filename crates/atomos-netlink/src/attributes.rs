@@ -3,7 +3,8 @@
 //! Netlink's attributes (`struct nlattr`, netlink(7)), read and written for
 //! the families whose messages are atomos's own -- the generic controller,
 //! ethtool, nl80211 and `nf_tables` (decision 0312, point 5; the record of
-//! this block): a type, a length that counts the header's four bytes, the
+//! this block), and read for the sockets' diagnostics (point 4, amended
+//! 2026-12-29), whose messages write theirs in place: a type, a length that counts the header's four bytes, the
 //! value, and padding to the next multiple of four.
 //!
 //! **Read whole or refused.** An attribute whose length is less than its
