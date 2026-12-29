@@ -93,7 +93,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
-| `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
+| `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run, by its feature `scan`; and whether a text holds a private key, the one judgement of it (roadmap M0.604) | `memchr`, `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | `atomos-checksum` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28) | `bitflags`, `libc`, `thiserror` |
@@ -158,6 +158,15 @@ carry another's text in (§6b); `atomos-image-names`, whose one reading of
 and `atomos-lexical-path`, by which the driver and the rules make a
 joined path lexically normal.
 
+*Amended 2026-12-29 (M0.604, block privatekeytext):* a leaf more the
+product depends on, `atomos-secret-patterns`: the image's audit
+(`atomos-engine`), the test daemon (`atomos-testd`) and the configuration
+(`atomos-config`) ask its one judgement of a private key, without its
+feature `scan`, which the driver's secrets stage turns on. As with
+`atomos-dns`, a work-in-progress edit of it can keep the driver from
+building; it is a leaf all the same -- `memchr` alone, `regex` by its
+feature, nothing of this project -- and the driver builds whenever
+`atomos-secret-patterns` itself does.
 *Amended 2026-12-30 (M0.658, block originreader):* the one reader of the
 origin a member's manifest declares moved from `atomos-conformance` into
 `atomos-cargo-workspace`, beside its reader of a manifest; no link of

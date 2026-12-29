@@ -1098,6 +1098,7 @@ dependencies = [
  "atomos-recovery",
  "atomos-replication",
  "atomos-ruleset",
+ "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-settings",
  "atomos-syscall-process",
@@ -1719,6 +1720,7 @@ dependencies = [
  "atomos-recipe",
  "atomos-recipe-runner",
  "atomos-secret",
+ "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4596,6 +4598,7 @@ name = "atomos-secret-patterns"
 version = "0.1.0"
 dependencies = [
  "atomos-testkit",
+ "memchr",
  "proptest",
  "regex",
 ]
@@ -5273,6 +5276,7 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-reflect",
  "atomos-secret",
+ "atomos-secret-patterns",
  "atomos-serving",
  "atomos-signer",
  "atomos-statistics",
