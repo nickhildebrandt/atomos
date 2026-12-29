@@ -95,6 +95,10 @@ fn waiting(work: &std::path::Path, before: &str, step: &str, outer: u32) -> Stri
          counted() {{ awk -v key=\"$2\" '$1 == key {{ print $2 }}' \"$1\"; }}; \
          fail() {{ echo \"$*\"; exit 1; }}; noted() {{ echo \"noted: $*\"; }}; \
          spawns() {{ :; }}; ended_at_bound() {{ false; }}; since=$(date +%s); tick=0; \
+         run_time() {{ run_at=\"$((SECONDS * 1000)) ${{STOOD:-0}}\"; }}; \
+         ran_since() {{ local was; read -r -a was <<< \"$1\"; stood_ms=$(( ${{STOOD:-0}} - \
+         was[1] )); taken_ms=$stood_ms; waited_ms=$(( SECONDS * 1000 - was[0] )); \
+         ran_ms=$(( waited_ms - taken_ms )); }}; \
          put() {{ echo \"$2\" > \"$work/$1\"; }}; \
          grow() {{ put \"$1\" $(( $(cat \"$work/$1\") + $2 )); }}; \
          sleep() {{ tick=$((tick + 1)); SECONDS=$((SECONDS + 1)); {step}; }}; \
@@ -157,7 +161,8 @@ fn an_attacker_is_waited_for_while_it_advances_and_fails_where_it_stands_still_o
             false,
             "the workload's memory never stood at its bound: it never met its memory.max, never \
              filled its swap, and none of its processes was killed for memory: the attacker stood \
-             still 20 seconds; the workload held 2000 bytes and 10 tasks at its most",
+             still 20 seconds of the time the machine ran; the workload held 2000 bytes and 10 \
+             tasks at its most",
         ),
         (
             "falls back and grows again below its most",
@@ -166,7 +171,21 @@ fn an_attacker_is_waited_for_while_it_advances_and_fails_where_it_stands_still_o
                 .to_owned(),
             148,
             false,
-            "the attacker stood still 20 seconds; the workload held 5000 bytes",
+            "the attacker stood still 20 seconds of the time the machine ran; the workload held \
+             5000 bytes",
+        ),
+        (
+            // REQ-BOOT-244: from the tenth second on, its host did not run
+            // the machine, every second of it -- no stillness of the
+            // attacker's own.
+            "stands still while its machine is not run",
+            format!(
+                "[ $tick -gt 10 ] || grow memory.current 100; [ $tick -le 10 ] || STOOD=$(( (tick \
+                 - 10) * 1000 )); [ $tick -lt 40 ] || {high}"
+            ),
+            148,
+            true,
+            "met",
         ),
         (
             "advances past its outer bound",
@@ -180,6 +199,32 @@ fn an_attacker_is_waited_for_while_it_advances_and_fails_where_it_stands_still_o
         let (ended, printed) = waited_for(&step, outer);
         assert_eq!(ended, held, "{partition}: {printed}");
         assert!(printed.contains(said), "{partition}: {printed}");
+        // REQ-BOOT-244: a stillness the clock alone would have failed, and
+        // the time its host did not run the machine kept within twenty
+        // seconds, is said once, with both lengths; no other is.
+        let notes = printed.matches("noted: the attacker stood still ").count();
+        if partition == "stands still while its machine is not run" {
+            assert_eq!(notes, 1, "{partition}: {printed}");
+            // The stand-in's clock is the shell's own, which a slow run
+            // moves on: the note's lengths are judged by what they mean --
+            // twenty seconds or more on the clock, fewer than twenty of
+            // them run -- not by the second they fell on.
+            let (clock, taken) = printed
+                .split_once("noted: the attacker stood still ")
+                .and_then(|(_, rest)| rest.split_once(" ms on the clock, "))
+                .and_then(|(clock, rest)| {
+                    let (taken, end) = rest.split_once(" ms of them its machine not run")?;
+                    end.starts_with(" by its host, which its 20 seconds do not count")
+                        .then_some((clock.parse::<u64>().ok()?, taken.parse::<u64>().ok()?))
+                })
+                .unwrap_or_else(|| panic!("{partition}: one note of both lengths: {printed}"));
+            assert!(
+                clock >= 20_000 && taken <= clock && clock - taken < 20_000,
+                "{partition}: {printed}"
+            );
+        } else {
+            assert_eq!(notes, 0, "{partition}: {printed}");
+        }
     }
 }
 
@@ -369,7 +414,7 @@ fn an_attack_says_how_its_claim_was_run_however_it_ends() {
     for unit in [
         " ms of it, some of its group's tasks ",
         " ms, and the host took ",
-        " ms of the machine's processors",
+        " ms of the machine's processors as steal; every one of them stood still 0 ms",
     ] {
         assert!(figures.contains(unit), "{unit}: {figures}");
     }
@@ -444,6 +489,8 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
     let harness = format!(
         "set -u; work='{at}'; PATH='{at}':\"$PATH\"; \
          fail() {{ echo \"$*\"; exit 1; }}; spawns() {{ :; }}; sized() {{ echo sized; }}; \
+         run_time() {{ run_at=$((SECONDS * 1000)); }}; ran_since() {{ stood_ms=0; taken_ms=0; \
+         waited_ms=$(( SECONDS * 1000 - $1 )); ran_ms=$waited_ms; }}; \
          ended_at_bound() {{ false; }}; \
          said() {{ :; }}; since=$(date +%s); most=524288; outer=52; \
          kills() {{ :; }}; kills_were=; memory_met() {{ false; }}; {grown}\

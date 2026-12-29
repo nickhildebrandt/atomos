@@ -985,7 +985,8 @@ fn every_claim_cleans_up_however_it_ends() {
     // its own file in a subshell run in the background, which sets no
     // `TERM` trap and so runs it on the `TERM` itself.
     assert!(
-        prelude.contains("trap 'trap \"\" TERM; cleanup' EXIT; trap 'exit 124' TERM; "),
+        prelude
+            .contains("trap 'trap \"\" TERM; cleanup' EXIT; trap 'start_unended; exit 124' TERM; "),
         "{prelude}"
     );
     for claim in &claims {
@@ -2654,13 +2655,17 @@ fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounde
     assert_eq!(noted.len(), 8192, "{noted}");
 }
 
-/// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.
+/// Verifies: REQ-BOOT-211, REQ-BOOT-224. Technique: partition. Oracle:
+/// specification.
 #[test]
 fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
     // An attack's group the kernel still has once the manager let its unit
     // go -- at a slice's child and at its child's, the depths the prelude
     // kills at -- is no attack gone: the claim fails, naming each group and
-    // the processes still in it, as cgroup v2's `cgroup.procs` lists them.
+    // the processes still in it, as cgroup v2's `cgroup.procs` lists them,
+    // and what each of them was: its name, state and kernel stack
+    // (measurement 0520: an attack unit's last process outlived its stop,
+    // and nothing read what it was).
     let claims = layered(POOLED);
     let floor = script_in(&claims, "layers:floor");
     let prelude = floor
@@ -2683,7 +2688,37 @@ fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
         std::fs::create_dir_all(&path).expect("a stand-in group");
         std::fs::write(path.join("cgroup.procs"), processes).expect("its processes");
     }
-    let prelude = prelude.replace("/sys/fs/cgroup/", &format!("{}/", groups.display()));
+    // What is left read as the kernel says it (proc(5)): a process asleep
+    // in a terminal's last close, one runnable, and one gone between the
+    // group's list and its reading.
+    let proc = at.join("proc");
+    for (pid, comm, state, stack) in [
+        (
+            "731",
+            "bash\n",
+            "S (sleeping)",
+            "[<0>] tty_release+0x104/0x530\n[<0>] __fput+0xe6/0x2b0\n",
+        ),
+        (
+            "812",
+            "16\n",
+            "R (running)",
+            "[<0>] tty_buffer_flush+0x2b/0xa0\n",
+        ),
+    ] {
+        let task = proc.join(pid);
+        std::fs::create_dir_all(&task).expect("a stand-in process");
+        std::fs::write(task.join("comm"), comm).expect("its name");
+        std::fs::write(
+            task.join("status"),
+            format!("Name:\t{comm}State:\t{state}\nTgid:\t{pid}\n"),
+        )
+        .expect("its status");
+        std::fs::write(task.join("stack"), stack).expect("its stack");
+    }
+    let prelude = prelude
+        .replace("/sys/fs/cgroup/", &format!("{}/", groups.display()))
+        .replace("/proc/", &format!("{}/", proc.display()));
     let ran = atomos_testkit::run::command("bash")
         .args(["-c", &format!("{prelude}cleanup; echo over")])
         .env("PATH", managed(at))
@@ -2700,7 +2735,9 @@ fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
             && printed.contains(
                 "the attack's units and the claim's own were left after their stop, given 60 \
                  seconds: atomos-attack-1.service's group (1 processes), \
-                 atomos-attack-4.service's group (2 processes)"
+                 atomos-attack-4.service's group (2 processes); what was left: 731 bash [S \
+                 (sleeping)]: [<0>] tty_release+0x104/0x530; [<0>] __fput+0xe6/0x2b0 | 812 16 [R \
+                 (running)]: [<0>] tty_buffer_flush+0x2b/0xa0 | 813 [gone]: no stack"
             )
             && !printed.contains("over"),
         "{printed}"
@@ -2767,3 +2804,7 @@ fn the_service_manager_s_share_is_claimed_as_the_base_s_and_broken_by_the_defaul
         }
     }
 }
+
+/// The base's start judged by the time its machine ran (REQ-BOOT-244).
+#[path = "layers_started.rs"]
+mod started;
