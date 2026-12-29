@@ -651,39 +651,7 @@ fn run(
             )
             .map_err(Error::from),
         },
-        WorkspaceTask::Site { what } => {
-            let workspace = plain(&source.join(".."));
-            match what {
-                SiteTask::Build {
-                    into,
-                    manual,
-                    release,
-                    url,
-                    date,
-                    impressum,
-                    draft,
-                } => site::build(
-                    &workspace,
-                    (
-                        &into.clone().unwrap_or_else(|| target.join("site")),
-                        &manual.clone().unwrap_or_else(|| target.join(MANUAL)),
-                    ),
-                    (
-                        release.as_deref(),
-                        &site::Settings {
-                            url: url.clone(),
-                            date: date.clone(),
-                            impressum: impressum.clone(),
-                            draft: *draft,
-                        },
-                    ),
-                    target,
-                    output,
-                ),
-                SiteTask::Pin => site::pin(&workspace, output),
-            }
-            .map_err(Error::from)
-        }
+        WorkspaceTask::Site { what } => site_task(what, source, target, output),
         WorkspaceTask::Oracles { what } => oracles_task(
             what,
             (&plain(&source.join("..")), target),
@@ -723,6 +691,42 @@ fn run(
             driver,
         } => generate_task((*check, names, driver), &plain(&source.join("..")), output),
     }
+}
+
+/// `what` done with the website: built from the workspace `source` lies
+/// in, under `target` where it is not told where, or its pins written.
+fn site_task(what: &SiteTask, source: &Path, target: &Path, output: &Output) -> Result<(), Error> {
+    let workspace = plain(&source.join(".."));
+    match what {
+        SiteTask::Build {
+            into,
+            manual,
+            release,
+            url,
+            date,
+            impressum,
+            draft,
+        } => site::build(
+            &workspace,
+            (
+                &into.clone().unwrap_or_else(|| target.join("site")),
+                &manual.clone().unwrap_or_else(|| target.join(MANUAL)),
+            ),
+            (
+                release.as_deref(),
+                &site::Settings {
+                    url: url.clone(),
+                    date: date.clone(),
+                    impressum: impressum.clone(),
+                    draft: *draft,
+                },
+            ),
+            target,
+            output,
+        ),
+        SiteTask::Pin => site::pin(&workspace, output),
+    }
+    .map_err(Error::from)
 }
 
 /// `what` done with the Emerging Threats rules' pin in the workspace at
