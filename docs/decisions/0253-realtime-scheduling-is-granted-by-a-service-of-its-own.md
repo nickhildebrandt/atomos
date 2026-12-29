@@ -1,7 +1,9 @@
 # 0253 — Realtime scheduling is granted by a service of its own
 
 **Date:** 2026-12-22 · **Status:** accepted (coordinator, 2026-12-22; amends
-the place R22.47 names, not its contract) · **Amends:**
+the place R22.47 names, not its contract); amended 2026-12-25 (§7, the
+canary on duty) and 2026-12-26 (§6, the unit's layer, and "Only realtime
+threads starve it") · **Amends:**
 [0220](0220-the-media-stack-is-a-module-of-its-own.md) (point 3: the grant
 is this program's, not the login daemon's; the rest of the point stands) · **Paragraphs:** §5, §12, §12b,
 §15 · rulebook R22.35, R22.47 · roadmap M22.150, M22.100, M22.16, M22.9 · decisions
@@ -133,6 +135,27 @@ needs what that design rules out:
    XML from its first line: the system bus skips a file of `system.d` it
    cannot parse -- a `#` header line makes one -- and goes on refusing
    every call to the name. Three threads, and one task spare.
+   **Amended 2026-12-26** (block realtimeplace, the coordinator's brief from
+   breakwaits' reading of train T, [measurement
+   0424](../measurements/0424-the-realtime-grant-s-canary-beside-a-fork-bomb.md)):
+   **the unit stands in the base, in the agent's layer**
+   (`base-agent.slice`, [decision 0152](0152-layer-isolation.md) §1-2: what
+   looks after the machine). It had no layer said, and a unit nobody placed
+   stands in the workload, where it shared the workload's processors, tasks
+   and memory with whatever floods them: beside the exhaustion claims' fork
+   bomb its canary went unheard past 750 ms in 10 of 20 storms (750 to
+   941 ms) and it left 265 of 400 calls unanswered within that bound, where in the base
+   it answered every call within 67 ms and its canary waited 4.2 ms at most
+   -- so that the sound server's threads were demoted and refused for 300 s
+   with no realtime thread at fault (a sound test of train T waited 438.7 s
+   for it, against its 190). The canary is the machine's guard against
+   realtime threads, and has to see those alone. The claim
+   `exhaustion:realtime_grant_beside_fork_bomb` holds it, while the catalogue's
+   fork bomb is at its bound, below `base.slice`, answering within the
+   canary's 750 ms, the same run, its canary never said starved; broken by
+   the unit placed in the workload again. Nothing below it waits for it:
+   its callers, the compositor and the sound server, ask it over the system
+   bus, which starts it. The canary's 750 ms and 300 s stay.
 7. **The starvation canary**, on RealtimeKit's model, built with the grant
    (`atomos_realtime::canary`): a thread of the service's own at the top of
    ordinary scheduling, nice -20, cheeps every 250 ms, and a watchdog
@@ -239,14 +262,21 @@ needs what that design rules out:
   logind's records alone until M22.9 asks.
 - The login daemon's row (M22.16) no longer carries the realtime grant;
   `oom_score_adj` stays `OOMScoreAdjust=` of the system units (DQ-3).
-- **Only realtime threads starve it.** Ordinary threads, however many and
-  however busy, never keep the canary from running: the kernel's fair
-  scheduler (EEVDF) places a thread that slept first as it wakes. Measured
-  on the build VM: a canary under `SCHED_IDLE`, on the one processor 25
-  busy threads of nice 0 shared, waited 2.5 ms a wake on average. So no
-  ordinary load demotes a grant -- and no test without `CAP_SYS_NICE` can
-  starve it: the service's tests stand its silence in at the clock it reads
-  (`Settings::clock`).
+- **Only realtime threads starve it** -- within its own group of the
+  processors. Ordinary threads, however many and however busy, never keep
+  the canary from running among the threads it shares a group with: the
+  kernel's fair scheduler (EEVDF) places a thread that slept first as it
+  wakes. Measured on the build VM: a canary under `SCHED_IDLE`, on the one
+  processor 25 busy threads of nice 0 shared, waited 2.5 ms a wake on
+  average. So no ordinary load demotes a grant -- and no test without
+  `CAP_SYS_NICE` can starve it: the service's tests stand its silence in at
+  the clock it reads (`Settings::clock`). *(Amended 2026-12-26: that holds
+  where the grant's slice is not the one flooded. Each slice is given its
+  share of the processors as a whole, and the canary's nice value counts
+  only inside its own unit's group: in `workload.slice`, beside a fork bomb
+  there, it went unheard past its 750 ms in 10 of 20 storms ([measurement
+  0424](../measurements/0424-the-realtime-grant-s-canary-beside-a-fork-bomb.md));
+  hence the unit's place in the base, §6.)*
 - **What the canary does not see.** It sees processors taken from ordinary
   threads; it does not see a share cut short. A granted thread that leaves
   its processor at times, or more processors than such threads, lets the
