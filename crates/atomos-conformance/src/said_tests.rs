@@ -452,10 +452,23 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "a window test named for what is said, told or warned of waits for the journal's \
             entry, or ci/said-tests.tsv names it with why, and the list names no other",
-    // Positive (decision 0279): every test the harness runs is read
-    // against its name, and the list of exceptions is matched to the tests
-    // that wait for no entry, both ways.
-    class: Class::Positive,
+    // A debt of class H (decision 0412 point 10): it holds one incident's
+    // symptom; its row of ci/rule-debts.tsv names what ends it.
+    class: Class::Historical,
+    spellings: &[
+        crate::Spelling {
+            text: "harness",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "new",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "said",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     // A test is judged by its target, whose root names the harness, and by
     // the list: a finding rests on other files.

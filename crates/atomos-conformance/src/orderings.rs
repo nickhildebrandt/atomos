@@ -61,6 +61,24 @@ pub(crate) const RULE: Rule = Rule {
             <ordering> -- <why>` directly above its line or the innermost statement, arm or item \
             that holds it",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "Ordering",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "Relaxed",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "Release",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "atomic",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

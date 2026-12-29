@@ -107,6 +107,20 @@ pub(crate) const RULE: Rule = Rule {
     // two forms and the oracle groups, the list of the exceptions both
     // ways, and a feature's gate against the rule's written form.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "cfg_attr",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "ignored",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "with",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
