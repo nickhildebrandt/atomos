@@ -15,8 +15,8 @@
 use std::fmt;
 use std::str::FromStr;
 
-use atomos_brake::kept::{NAME, is_name};
 use atomos_config::schema::units::{ACCOUNT_NAME, is_mail, name_expected};
+use atomos_dns::name::{LONGEST_LABEL, is_name};
 
 /// The longest display name, in characters: enough for any person's full
 /// name, and a bound for every screen and record that shows one.
@@ -115,10 +115,14 @@ impl FromStr for RoleName {
     type Err = Malformed;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        if is_name(text, NAME) {
+        if is_name(text, LONGEST_LABEL) {
             Ok(Self(text.to_owned()))
         } else {
-            Err(Malformed::of("role name", text, name_expected(NAME)))
+            Err(Malformed::of(
+                "role name",
+                text,
+                name_expected(LONGEST_LABEL),
+            ))
         }
     }
 }
@@ -146,10 +150,14 @@ impl FromStr for DeviceName {
     type Err = Malformed;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        if is_name(text, NAME) {
+        if is_name(text, LONGEST_LABEL) {
             Ok(Self(text.to_owned()))
         } else {
-            Err(Malformed::of("device name", text, name_expected(NAME)))
+            Err(Malformed::of(
+                "device name",
+                text,
+                name_expected(LONGEST_LABEL),
+            ))
         }
     }
 }

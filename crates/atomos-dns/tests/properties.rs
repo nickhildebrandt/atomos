@@ -16,25 +16,14 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_dns::Fault;
 use atomos_dns::message::{
-    self, CLASS_ANY, CLASS_NONE, Data, Flags, Message, Question, Record, TYPE_MX, TYPE_TSIG,
+    self, CLASS_ANY, CLASS_NONE, Data, Flag, Flags, Message, Question, Record, TYPE_MX, TYPE_TSIG,
 };
 use atomos_dns::name::{self, Name};
 use atomos_dns::tsig::{self, Signature, Signed};
 use proptest::collection::vec;
 use proptest::prelude::*;
 
-use common::hashed;
-
-/// A label of any bytes: 1 to 63 of them, but few so that names stay
-/// within 255 bytes.
-fn label() -> impl Strategy<Value = Vec<u8>> {
-    vec(any::<u8>(), 1..=20)
-}
-
-/// A name of up to 8 such labels: at most 169 bytes on the wire.
-fn a_name() -> impl Strategy<Value = Name> {
-    vec(label(), 0..=8).prop_map(|labels| Name::from_labels(labels).expect("within 255 bytes"))
-}
+use common::{a_name, hashed, label};
 
 /// Data of every kind the crate reads, as written uncompressed; an
 /// unknown type's bytes of a type the crate reads none of.
@@ -113,7 +102,7 @@ fn any_record() -> impl Strategy<Value = Record> {
 }
 
 /// A signature of any fields.
-fn any_signature() -> impl Strategy<Value = Signature> {
+fn any_transaction_signature() -> impl Strategy<Value = Signature> {
     (
         a_name(),
         0..(1_u64 << 48),
@@ -166,7 +155,7 @@ fn a_plain_message() -> impl Strategy<Value = Message> {
 fn a_message() -> impl Strategy<Value = Message> {
     (
         a_plain_message(),
-        proptest::option::of((a_name(), any_signature())),
+        proptest::option::of((a_name(), any_transaction_signature())),
     )
         .prop_map(|(mut message, signed)| {
             if let Some((key, signature)) = signed {
@@ -316,11 +305,32 @@ proptest! {
         prop_assert_eq!(read.and_then(|read| read.bytes()), Ok(bytes), "byte for byte");
     }
 
+    /// Every reply [`Message::reply_to`] builds for any query reads back,
+    /// through its bytes and the reader, with the query's id and questions,
+    /// the response bit set and every section but the questions empty.
+    /// Technique: property-based over any query -- any flags, questions and
+    /// records. Oracle: RFC 1035 section 4.1.1 (the id is copied into the
+    /// reply) and section 7.3 (a reply matched to its query by the id and
+    /// the question section), and the reader as the writer's inverse.
+    #[test]
+    fn every_reply_to_any_query_reads_back_with_its_id_and_questions(
+        query in a_plain_message(),
+    ) {
+        let reply = Message::reply_to(&query);
+        let read = message::read(&reply.bytes().expect("written")).expect("a reply reads");
+        prop_assert_eq!(read.id, query.id);
+        prop_assert_eq!(&read.questions, &query.questions);
+        prop_assert!(read.flags.has(Flag::Response));
+        prop_assert!(read.answers.is_empty() && read.authorities.is_empty());
+        prop_assert!(read.additionals.is_empty());
+        prop_assert_eq!(read, reply);
+    }
+
     #[test]
     fn a_signed_message_reads_back_as_it_was_signed(
         message in a_plain_message(),
         key in a_name(),
-        signature in any_signature(),
+        signature in any_transaction_signature(),
         id in any::<u16>(),
     ) {
         let mut unsigned = message.bytes().expect("written");
@@ -411,12 +421,24 @@ proptest! {
     }
 
     /// A host name's text names what its labels are, and the master file's
-    /// reader names the same: RFC 1123's grammar generated, the round trip
-    /// through the text the oracle.
+    /// reader names the same: RFC 1123's grammar generated, its last label
+    /// no number -- a letter in it, and no `0x` before hexadecimal digits
+    /// (RFC 3696 section 2) --, the round trip through the text the oracle.
     #[test]
     fn a_host_name_reads_as_its_labels_and_its_text_again(
-        labels in vec("[a-zA-Z0-9]([a-zA-Z0-9-]{0,12}[a-zA-Z0-9])?", 1..=8),
+        above in vec("[a-zA-Z0-9]([a-zA-Z0-9-]{0,12}[a-zA-Z0-9])?", 0..=7),
+        last in "[a-zA-Z0-9]{0,6}[a-zA-Z]([a-zA-Z0-9-]{0,6}[a-zA-Z0-9])?".prop_filter(
+            "no hexadecimal number",
+            |last| {
+                !last
+                    .strip_prefix("0x")
+                    .or_else(|| last.strip_prefix("0X"))
+                    .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            },
+        ),
     ) {
+        let mut labels = above;
+        labels.push(last);
         let text = labels.join(".");
         let read = name::host(&text).expect("a host name");
         prop_assert_eq!(read.to_string(), text.clone());
@@ -439,8 +461,10 @@ proptest! {
     }
 
     /// A label read off the wire is a host name's label exactly where its
-    /// text, a label alone, is a host name: the wire's rule and the text's
-    /// are one (metamorphic: the same bytes through both readers).
+    /// text, a label alone, is an LDH name: the wire's rule and the text's
+    /// are one (metamorphic: the same bytes through both readers). A label
+    /// alone may be a number, which a host's whole name may not end in
+    /// ([`name::is_host_name`]).
     #[test]
     fn a_host_label_is_what_a_host_name_of_one_label_is(
         label in prop_oneof![
@@ -449,7 +473,7 @@ proptest! {
         ],
     ) {
         let as_text = std::str::from_utf8(&label)
-            .is_ok_and(|text| !text.contains('.') && name::host(text).is_ok());
+            .is_ok_and(|text| !text.contains('.') && name::is_ldh_name(text));
         prop_assert_eq!(name::is_host_label(&label), as_text);
     }
 }
