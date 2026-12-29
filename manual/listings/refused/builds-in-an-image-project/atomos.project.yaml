@@ -21,12 +21,6 @@ sites:
     timezone: UTC
     people: 1
 
-# Whether the images take what is proprietary: processor microcode, the
-# firmware most wireless, graphics and audio hardware needs, and codecs
-# under patent pools (H.264, HEVC, AAC). false keeps them out, but for
-# the decoders Mesa carries: a weakening, proprietary-left-out.
-proprietary: true
-
 # How long each class of data is kept (decision 0160): the journal,
 # incidents and the audit are security evidence. Yours to set: a works
 # council may agree another period. The sources are in the manual.

@@ -153,12 +153,6 @@ pub struct Project {
     /// upstream or forwards (Q-496, Q-518, decision 0100).
     #[serde(default)]
     pub threats: Option<Spanned<Vec<crate::schema::threats::Threat>>>,
-    /// Whether the project's images take what is proprietary -- codecs
-    /// under patent pools, non-free firmware, processor microcode -- or
-    /// none of it: the project's one consent, a choice written in every
-    /// project (the owner, 2026-12-18; Q-521, [`crate::proprietary`]).
-    #[serde(default)]
-    pub proprietary: Option<Spanned<bool>>,
     /// Whom the project's desktops ask where they are: a choice written
     /// where a machine of it has a desktop session (decision 0201).
     #[serde(default)]
@@ -182,6 +176,10 @@ pub struct Project {
     /// where written ([`crate::schema::removed::ProjectFirewall`]).
     #[serde(default)]
     pub firewall: crate::schema::removed::Removed<crate::schema::removed::ProjectFirewall>,
+    /// The one consent for everything proprietary: removed, and refused
+    /// where written ([`crate::schema::removed::Proprietary`]).
+    #[serde(default)]
+    pub proprietary: crate::schema::removed::Removed<crate::schema::removed::Proprietary>,
     /// What the project runs in its cluster (roadmap M5.87): each workload,
     /// referring by name to the entries that keep its data.
     #[serde(default)]
@@ -672,20 +670,14 @@ impl Described for Project {
                 Field::of(
                     proprietary,
                     "proprietary",
-                    Kind::Choice,
-                    Absence::Unwritten(
-                        "choice-not-written: in every project, whether its images take processor \
-                            microcode, non-free firmware and codecs under patent pools; `true` is \
-                            recommended, and `false` is `proprietary-left-out` wherever a machine \
-                            would take any of it, which names what stays: Mesa's Vulkan Video \
-                            decoders",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: every image carries the \
+                            proprietary parts its hardware needs (decision 0118 as amended)",
                     ),
-                    "Whether the project's images take what is proprietary -- codecs under patent \
-                        pools, non-free firmware, processor microcode -- or none of it: the \
-                        project's one consent, a choice written in every project (the owner, \
-                        2026-12-18; Q-521, `crate::proprietary`).",
-                )
-                .recommending(crate::choices::recommended_proprietary),
+                    "The one consent for everything proprietary: removed, and refused where \
+                        written (`crate::schema::removed::Proprietary`).",
+                ),
                 Field::of(
                     location,
                     "location",

@@ -40,7 +40,7 @@ The tutorial takes about half an hour, most of it the build.
 Make the project's directory, go into it, and let `atomos init` write the
 first files, as in Your first image:
 
-<!-- stage 3: atomos init asks whether the project takes what is proprietary and for a passphrase at the terminal, and shows a recovery key of its own whose words are typed back; stage 3 follows the page and types them -->
+<!-- stage 3: atomos init asks for a passphrase at the terminal, and shows a recovery key of its own whose words are typed back; stage 3 follows the page and types them -->
 ```console,ignore
 $ mkdir lab
 $ cd lab

@@ -22,6 +22,7 @@ first image* in the machine file, `sleep: alowed`:
 ```console
 $ atomos build
 ? failed
+note: an atomos image carries the proprietary parts its hardware needs -- processor microcode, firmware, codecs under patent pools -- and building one agrees to their terms: manual/src/concepts/what-is-not-free.md
  ✓ [1] Read configuration and resolve variables [..] s
    [2] Check schema and coherence                                                 failed after [..] s
 error[schema-mismatch]: sleep: expected one of allowed, never here, and found another word
@@ -49,6 +50,7 @@ does not hold them:
 ```console
 $ atomos build --programs elsewhere
 ? failed
+note: an atomos image carries the proprietary parts its hardware needs -- processor microcode, firmware, codecs under patent pools -- and building one agrees to their terms: manual/src/concepts/what-is-not-free.md
  ✓ [1] Read configuration and resolve variables [..] s
  ✓ [2] Check schema and coherence [..] s
  ✓ [3] Check build inputs on this machine [..] s

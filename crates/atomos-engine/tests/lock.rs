@@ -1013,7 +1013,7 @@ fn catalogue() -> Catalogue {
         })
         .collect::<Vec<_>>()
         .concat();
-    Catalogue::of(&lines, DEBIAN, Some(atomos_engine::index::Component::Main)).expect("a catalogue")
+    Catalogue::of(&lines, DEBIAN).expect("a catalogue")
 }
 
 #[test]

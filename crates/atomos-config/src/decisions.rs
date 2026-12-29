@@ -650,71 +650,59 @@ fn replaced_by_a_copy(config: &Config) -> impl Iterator<Item = Decision> + '_ {
         })
 }
 
-/// What the project's consent for everything proprietary takes on this
-/// machine (Q-521): its microcode and firmware on real hardware, each
-/// category's firmware and the video decoding of its graphics, and a
-/// desktop session's GStreamer sets with codecs under patent pools -- or
-/// nothing, but what Mesa carries where a graphics category is written.
+/// What is proprietary in this machine's image (D-20261229-1147-10,
+/// [`crate::proprietary`]): its microcode and firmware on real hardware,
+/// each category's firmware and the video decoding of its graphics, a
+/// desktop session's GStreamer sets with codecs under patent pools, and
+/// the browser a desktop session or a kiosk's page carries, with its own --
+/// or nothing, on a virtual machine that decodes nothing.
 fn proprietary(config: &Config) -> Decision {
-    let line = config.proprietary.defined.line();
     let categories = crate::schema::hardware::chosen(&config.hardware);
-    let graphics = categories.iter().any(|category| category.is_graphics());
-    if !crate::proprietary::taken(config) {
-        let because = format!("the project's `proprietary: false`, line {line} of its file");
-        return if graphics {
-            Decision {
-                about: "proprietary",
-                decided: "nothing proprietary but what Mesa carries: H.264 and H.265 decoded \
-                          through Vulkan Video"
-                    .to_owned(),
-                because: format!(
-                    "{because}; Debian builds no Mesa without those decoders, and a graphics \
-                     card has no other drivers"
-                ),
-            }
-        } else {
-            Decision {
-                about: "proprietary",
-                decided: "nothing proprietary".to_owned(),
-                because,
-            }
-        };
-    }
-    let parts = crate::proprietary::parts(config);
     let mut taken = Vec::new();
-    if parts.microcode_and_firmware {
+    if crate::proprietary::microcode_and_firmware(config) {
         taken.push("both vendors' processor microcode, loaded early".to_owned());
         taken.push("the general firmware".to_owned());
     }
-    if parts.firmware && !categories.is_empty() {
+    if !categories.is_empty() {
         let words: Vec<&str> = categories.iter().map(|category| category.word()).collect();
         taken.push(format!("the firmware of {}", words.join(", ")));
     }
-    if parts.codecs && graphics {
+    if categories.iter().any(|category| category.is_graphics()) {
         taken.push("hardware video decoding through VA-API, H.264 and HEVC among it".to_owned());
     }
-    if crate::media::consented_codecs(config) {
+    if crate::media::framework(config) {
         taken.push(
             "GStreamer's bad, ugly and libav sets for the desktop session's apps, H.264, HEVC and \
              AAC among them"
                 .to_owned(),
         );
     }
-    let consent = format!("the project's `proprietary: true`, line {line} of its file");
+    let page = config
+        .kiosk
+        .as_ref()
+        .is_some_and(|kiosk| kiosk.value.url.is_some());
+    if crate::media::framework(config) || page {
+        taken.push("Chromium, built with H.264 and AAC".to_owned());
+    }
+    let because = format!(
+        "every image carries the proprietary parts its hardware needs, and building it agrees \
+         to their terms ({})",
+        crate::proprietary::PAGE
+    );
     if taken.is_empty() {
         return Decision {
             about: "proprietary",
             decided: "nothing proprietary".to_owned(),
             because: format!(
-                "a virtual machine's processor runs the microcode its host loads and its \
-                 hardware needs no firmware, so {consent}, takes nothing here"
+                "a virtual machine's processor runs the microcode its host loads, its hardware \
+                 needs no firmware and nothing on it decodes media; {because}"
             ),
         };
     }
     Decision {
         about: "proprietary",
         decided: taken.join("; "),
-        because: consent,
+        because,
     }
 }
 

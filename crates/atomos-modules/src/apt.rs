@@ -105,12 +105,8 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: ModuleId = ModuleId::new("apt");
 
 /// Every component Debian has: the indexes of all four are read, so a
-/// package of any of them can be installed where the project consents to
-/// what is proprietary (Q-521). Whether it does is the project's
-/// `proprietary`, held where it can be seen whole: the build refuses an
-/// image of a project that takes nothing proprietary holding a package of
-/// `non-free` or `non-free-firmware`, by each package's path in the archive
-/// -- one index for both answers, and a refusal that names the package.
+/// package of any of them can be installed -- every image carries the
+/// proprietary parts its hardware needs (D-20261229-1147-10).
 const COMPONENTS: &str = "main contrib non-free non-free-firmware";
 
 /// Where the packages come from: Debian's archive, by its name below the
