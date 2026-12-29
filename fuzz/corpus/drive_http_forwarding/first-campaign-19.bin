@@ -1,0 +1,12 @@
+PUT /u HTTP/1.1
+Host: a.test
+Expebt: 1ontinue
+Transfer-Encoding: chunked
+Proxy-Authorization: Bax
+
+0
+
+ÿHTTP/1.1 304 Ned
+Proxy-Authorization:&&&&&&&&dHost: ing: chu
+Proxy-Authenticate: Basic
+

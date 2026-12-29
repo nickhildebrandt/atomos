@@ -17,6 +17,9 @@
 //! field. A list's empty elements are passed over, as section 5.6.1 asks a
 //! recipient to.
 
+use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
+
 use crate::grammar;
 
 /// Why a field's value holds no parameters or challenges that read, named
@@ -160,6 +163,7 @@ pub fn parameters(text: &str) -> Result<Vec<Parameter>, Unreadable> {
 pub(crate) fn parameters_from(text: &str, from: usize) -> Result<Vec<Parameter>, Unreadable> {
     let bytes = text.as_bytes();
     let mut parameters: Vec<Parameter> = Vec::new();
+    let mut names = Names::default();
     let mut at = white_end(bytes, from);
     while at < bytes.len() {
         if bytes[at] != b';' {
@@ -170,8 +174,8 @@ pub(crate) fn parameters_from(text: &str, from: usize) -> Result<Vec<Parameter>,
         if at == bytes.len() || bytes[at] == b';' {
             continue;
         }
-        let (parameter, end) = parameter(text, at, false)?.ok_or(Unreadable::Token { at })?;
-        once(&parameters, &parameter)?;
+        let (parameter, name, end) = parameter(text, at, false)?.ok_or(Unreadable::Token { at })?;
+        names.once(name)?;
         parameters.push(parameter);
         at = white_end(bytes, end);
     }
@@ -300,9 +304,11 @@ pub fn challenges(text: &str) -> Result<Vec<Challenge>, Unreadable> {
             } else {
                 None
             };
-            if let Some((parameter, end)) = first {
+            if let Some((parameter, name, end)) = first {
+                let mut names = Names::default();
+                names.once(name)?;
                 challenge.parameters.push(parameter);
-                at = auth_parameters(text, end, &mut challenge)?;
+                at = auth_parameters(text, end, &mut challenge, &mut names)?;
             } else {
                 let end = token68_end(bytes, carried);
                 if end == carried {
@@ -334,11 +340,13 @@ pub fn challenge_list(challenges: &[Challenge]) -> Option<String> {
 
 /// The parameters after the first of `challenge`'s, which ended at `at`:
 /// each after a comma, until the element that begins the next challenge --
-/// a token that no `=` follows -- or the end. Where they end.
-fn auth_parameters(
-    text: &str,
+/// a token that no `=` follows -- or the end, each name among the
+/// challenge's `names`. Where they end.
+fn auth_parameters<'text>(
+    text: &'text str,
     mut at: usize,
     challenge: &mut Challenge,
+    names: &mut Names<'text>,
 ) -> Result<usize, Unreadable> {
     let bytes = text.as_bytes();
     loop {
@@ -347,18 +355,19 @@ fn auth_parameters(
         if next == bytes.len() {
             return Ok(next);
         }
-        let Some((parameter, end)) = parameter(text, next, true)? else {
+        let Some((parameter, name, end)) = parameter(text, next, true)? else {
             // The next challenge's scheme.
             return Ok(at);
         };
-        once(&challenge.parameters, &parameter)?;
+        names.once(name)?;
         challenge.parameters.push(parameter);
         at = end;
     }
 }
 
 /// The parameter that begins at `at` -- a token, `=` and a value, a token
-/// or a quoted string -- and where it ends; none where no `=` follows the
+/// or a quoted string --, its name as `text` spells it, and where it ends;
+/// none where no `=` follows the
 /// token, or, in a challenge, where no value follows the `=` (a
 /// `token68` may end in `=`). White space stands
 /// around the `=` where `spaced` says so (`BWS`, section 11.2); a list of
@@ -367,7 +376,7 @@ fn parameter(
     text: &str,
     at: usize,
     spaced: bool,
-) -> Result<Option<(Parameter, usize)>, Unreadable> {
+) -> Result<Option<(Parameter, &str, usize)>, Unreadable> {
     let bytes = text.as_bytes();
     let name_end = token_end(bytes, at);
     if name_end == at {
@@ -379,11 +388,12 @@ fn parameter(
         return Ok(None);
     }
     let value_at = skip(equals + 1);
-    let name = text[at..name_end].to_owned();
+    let spelt = &text[at..name_end];
+    let name = spelt.to_owned();
     match bytes.get(value_at) {
         Some(b'"') => {
             let (value, end) = unquoted(text, value_at)?;
-            Ok(Some((Parameter { name, value }, end)))
+            Ok(Some((Parameter { name, value }, spelt, end)))
         }
         Some(&byte) if grammar::tchar(byte) => {
             let end = token_end(bytes, value_at);
@@ -392,6 +402,7 @@ fn parameter(
                     name,
                     value: text[value_at..end].to_owned(),
                 },
+                spelt,
                 end,
             )))
         }
@@ -401,17 +412,78 @@ fn parameter(
     }
 }
 
-/// Refused where `parameter`'s name is among `given`'s, case aside.
-fn once(given: &[Parameter], parameter: &Parameter) -> Result<(), Unreadable> {
-    if given
-        .iter()
-        .any(|before| before.name.eq_ignore_ascii_case(&parameter.name))
-    {
-        return Err(Unreadable::Twice {
-            name: parameter.name.clone(),
-        });
+/// How many names a list's first are judged by a scan of those before
+/// them, before every name is kept in a set: the fields a list is read
+/// from carry one to three parameters as a rule (a media type's `charset`,
+/// a registry's `realm`, `service` and `scope`), and a scan of so few
+/// allocates nothing and costs a constant per name.
+const SCANNED: usize = 8;
+
+/// The names of a list's parameters read so far, as `text` spells them:
+/// the first [`SCANNED`] in order, each looked for by a scan of those
+/// before it; from the next on, every one in a set, looked up once -- so
+/// that a list of n parameters is judged in time linear in n, never by a
+/// scan of every name before it, and the common short list without an
+/// allocation.
+#[derive(Default)]
+struct Names<'text> {
+    /// The first names, `count` of them.
+    first: [&'text str; SCANNED],
+    /// How many of `first` are names.
+    count: usize,
+    /// Every name once there were more than [`SCANNED`], case aside.
+    set: HashSet<Folded<'text>>,
+}
+
+impl<'text> Names<'text> {
+    /// `name` taken among them; refused where it was, case aside.
+    fn once(&mut self, name: &'text str) -> Result<(), Unreadable> {
+        let repeated = if self.count < SCANNED {
+            let repeated = self.first[..self.count]
+                .iter()
+                .any(|before| before.eq_ignore_ascii_case(name));
+            self.first[self.count] = name;
+            self.count += 1;
+            repeated
+        } else {
+            if self.set.is_empty() {
+                self.set.extend(self.first.map(Folded));
+            }
+            !self.set.insert(Folded(name))
+        };
+        if repeated {
+            Err(Unreadable::Twice {
+                name: name.to_owned(),
+            })
+        } else {
+            Ok(())
+        }
     }
-    Ok(())
+}
+
+/// A parameter's name as its list spells it, equal to another and hashed
+/// the same, case aside: a name is a token, so ASCII, and its ASCII lower
+/// case is its case folded.
+#[derive(Clone, Copy)]
+struct Folded<'text>(&'text str);
+
+impl PartialEq for Folded<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(other.0)
+    }
+}
+
+impl Eq for Folded<'_> {}
+
+impl Hash for Folded<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for byte in self.0.bytes() {
+            state.write_u8(byte.to_ascii_lowercase());
+        }
+        // An end no token holds, so that no name's bytes are another's
+        // first ones (as `str`'s own hash does).
+        state.write_u8(0xff);
+    }
 }
 
 /// `parameter` written onto `written` as `name=value`.
@@ -547,8 +619,8 @@ fn element_end(bytes: &[u8], at: usize) -> Result<usize, Unreadable> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Challenge, Parameter, Unreadable, challenge_list, challenges, parameter_list, parameters,
-        quote,
+        Challenge, Names, Parameter, SCANNED, Unreadable, challenge_list, challenges,
+        parameter_list, parameters, quote,
     };
 
     fn parameter(name: &str, value: &str) -> Parameter {
@@ -558,10 +630,10 @@ mod tests {
         }
     }
 
-    // Requirement: RFC 9110 section 11.6.1's own example -- two challenges
-    // in one field, the second with three parameters, one a token and one
-    // a quoted string with escaped quotes. Technique: the specification's
-    // example. Oracle: the specification's reading of it.
+    // RFC 9110 section 11.6.1's own example -- two challenges in one field,
+    // the second with three parameters, one a token and one a quoted string
+    // with escaped quotes.
+    /// Verifies: REQ-HTTP-28. Technique: syntax. Oracle: specification.
     #[test]
     fn the_specification_s_two_challenges_are_read_as_it_reads_them() {
         let read = challenges(
@@ -592,11 +664,10 @@ mod tests {
         assert_eq!(read[1].parameter("charset"), None);
     }
 
-    // Requirement: a challenge carries a `token68`, or parameters, or
-    // nothing; white space stands around a parameter's `=` and a list's
-    // commas, and empty elements are passed over (sections 5.6.1, 11.2).
-    // Technique: partition of what follows a scheme. Oracle: the
-    // specification's grammar.
+    // A challenge carries a `token68`, or parameters, or nothing; white
+    // space stands around a parameter's `=` and a list's commas, and empty
+    // elements are passed over (sections 5.6.1, 11.2).
+    /// Verifies: REQ-HTTP-28. Technique: partition. Oracle: specification.
     #[test]
     fn a_scheme_carries_a_token68_parameters_or_nothing() {
         let read =
@@ -614,9 +685,9 @@ mod tests {
         assert_eq!(padded[0].token68.as_deref(), Some("abc="));
     }
 
-    // Requirement: a challenge's parameter given twice, case aside, is
-    // refused (section 11.2); one name in two challenges is no repeat.
-    // Technique: boundary of what a repeat is. Oracle: the specification.
+    // A challenge's parameter given twice, case aside, is refused (section
+    // 11.2); one name in two challenges is no repeat.
+    /// Verifies: REQ-HTTP-28. Technique: boundary. Oracle: specification.
     #[test]
     fn a_parameter_given_twice_in_a_challenge_is_refused() {
         assert_eq!(
@@ -639,9 +710,9 @@ mod tests {
         );
     }
 
-    // Requirement: what is no list of challenges is refused, by the byte it
-    // fails at and why. Technique: partition of the ways a value fails.
-    // Oracle: the specification's grammar.
+    // What is no list of challenges is refused, by the byte it fails at and
+    // why.
+    /// Verifies: REQ-HTTP-28. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn what_reads_as_no_challenge_is_refused_where_it_fails() {
         for (text, refused) in [
@@ -660,9 +731,9 @@ mod tests {
         }
     }
 
-    // Requirement: section 5.6.6's parameters -- `;` before each, white
-    // space around the `;` alone, empty parameters passed over. Technique:
-    // partition of a list's forms. Oracle: the specification's grammar.
+    // Section 5.6.6's parameters -- `;` before each, white space around the
+    // `;` alone, empty parameters passed over.
+    /// Verifies: REQ-HTTP-28. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_list_of_parameters_is_read_as_its_grammar_says() {
         assert_eq!(
@@ -690,10 +761,10 @@ mod tests {
         assert_eq!(parameters(";q=;"), Err(Unreadable::Token { at: 3 }));
     }
 
-    // Requirement: what is written reads back as itself -- a value a token
-    // bare, any other quoted with its quotes and backslashes escaped -- and
-    // what cannot be written is not. Technique: partition of values.
-    // Oracle: the reader.
+    // What is written reads back as itself -- a value a token bare, any
+    // other quoted with its quotes and backslashes escaped -- and what
+    // cannot be written is not.
+    /// Verifies: REQ-HTTP-28. Technique: partition. Oracle: relation (a round trip).
     #[test]
     fn what_is_written_reads_back_and_what_cannot_be_is_not_written() {
         assert_eq!(quote(r#"a "b" \c"#).as_deref(), Some(r#""a \"b\" \\c""#));
@@ -741,5 +812,52 @@ mod tests {
         assert_eq!(both.written(), None);
         assert_eq!(parameter_list(&[parameter("a", "\u{7f}")]), None);
         assert_eq!(parameter_list(&[parameter("a b", "c")]), None);
+    }
+
+    /// Verifies: REQ-HTTP-29. Technique: boundary. Oracle: invariant (the
+    /// set is empty up to its bound and holds every name past it).
+    ///
+    /// Boundary of the names judged by a scan: up to [`SCANNED`] names no
+    /// set is built, so the short list allocates nothing for its names;
+    /// the next name moves them all into the set; a repeat, case aside, is
+    /// refused on either side of the bound.
+    #[test]
+    fn a_short_list_s_names_are_judged_without_a_set_and_a_long_one_s_in_one() {
+        let spelt: Vec<String> = (0..=SCANNED).map(|at| format!("Name{at}")).collect();
+        let mut names = Names::default();
+        for name in &spelt[..3] {
+            assert_eq!(names.once(name), Ok(()));
+        }
+        assert_eq!(
+            names.once("nAmE1"),
+            Err(Unreadable::Twice {
+                name: "nAmE1".to_owned()
+            })
+        );
+        assert_eq!(names.set.capacity(), 0);
+        let mut names = Names::default();
+        for name in &spelt[..SCANNED] {
+            assert_eq!(names.once(name), Ok(()));
+        }
+        assert_eq!(names.set.capacity(), 0);
+        assert_eq!(
+            names.once("NAME0"),
+            Err(Unreadable::Twice {
+                name: "NAME0".to_owned()
+            })
+        );
+        let mut names = Names::default();
+        for name in &spelt {
+            assert_eq!(names.once(name), Ok(()));
+        }
+        assert_eq!(names.set.len(), SCANNED + 1);
+        for repeat in ["name0", "NAME8"] {
+            assert_eq!(
+                names.once(repeat),
+                Err(Unreadable::Twice {
+                    name: repeat.to_owned()
+                })
+            );
+        }
     }
 }

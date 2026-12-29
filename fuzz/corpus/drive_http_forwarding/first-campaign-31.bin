@@ -1,0 +1,8 @@
+PUT /u HTTP/1.1
+Host: at
+Et: 100-continue
+Transfer-Encoding: chunked
+Proxy-A: Basi1 304 ]ot Modifie
+Proxy-Authenticate: Basiced
+Proxy-cate: Basic
+

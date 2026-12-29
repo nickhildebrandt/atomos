@@ -581,8 +581,9 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # messages its state machines read (decision 0395): a request as a server
 # reads it (`read_http_request`), a response as a client reads it
 # (`read_http_response`), a chunked content (`read_http_chunks`) and its
-# trailers (`read_http_trailers`); and a registry's challenges, read and
-# written back (`read_names`).
+# trailers (`read_http_trailers`), a request forwarded and an answer passed
+# back by an intermediary (`drive_http_forwarding`); and a registry's
+# challenges, read and written back (`read_names`).
 atomos-http = { path = "../crates/atomos-http" }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
@@ -1242,6 +1243,10 @@ path = "targets/read_http_chunks.rs"
 [[bin]]
 name = "read_http_trailers"
 path = "targets/read_http_trailers.rs"
+
+[[bin]]
+name = "drive_http_forwarding"
+path = "targets/drive_http_forwarding.rs"
 
 [[bin]]
 name = "read_multipart_form_data"
