@@ -44,6 +44,7 @@ $B poweroff -f
 /// console's and its level in a workspace of its own below `at`, holds the
 /// claim: its hierarchy seen at its place has the option among its own.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
