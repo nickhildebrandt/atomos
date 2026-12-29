@@ -50,6 +50,9 @@ atomos-resample = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one store of the pinned corpora as the stage laid it, which the
+# interpretation gate reads offline (decision 0442).
+atomos-corpora = { workspace = true }
 # A refused read in a test's message with every cause under it (CONTRIBUTING
 # section 5d rule 39).
 atomos-error = { workspace = true }

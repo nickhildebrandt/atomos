@@ -2,12 +2,12 @@
 
 //! The commands of `cargo xtask` that link the product -- the manual, the
 //! desktop's tree, the website, the oracles' packages, the Wayland
-//! protocols' code, the PDF engine's corpus and its fuzz target's seeds,
-//! the Grundschutz++ catalogue's pin, a release of Rust's verified, and the
-//! generated files only the product's generators write -- declared here,
-//! in the one tree of `cargo xtask` ([`super::grammar::PROGRAM`]), and run
-//! by `atomos-manual-build`, which links the product the driver does not
-//! (decisions 0070, 0200).
+//! protocols' code, the pinned corpora the tests read, the PDF engine's
+//! corpus and its fuzz target's seeds, the Grundschutz++ catalogue's pin, a
+//! release of Rust's verified, and the generated files only the product's
+//! generators write -- declared here, in the one tree of `cargo xtask`
+//! ([`super::grammar::PROGRAM`]), and run by `atomos-manual-build`, which
+//! links the product the driver does not (decisions 0070, 0200).
 //!
 //! The driver reads the command line by the tree, then hands the same words
 //! to `atomos-manual-build` ([`handed`]), which reads them by the same tree
@@ -264,8 +264,9 @@ pub static CORPUS_UPDATE: Command = Command {
 /// `build corpus`: the corpus's files fetched into a store.
 pub static BUILD_CORPUS: Command = Command {
     description: "Fetches every file the corpus table pins into a store, each kept only where it \
-                  is that file: pdf-corpus beneath the target directory, where --into names no \
-                  other directory.",
+                  is that file: the one store of the pinned corpora a host keeps, corpora in \
+                  atomos's own directory of the user's cache, where --into names no other \
+                  directory.",
     flags: &[&INTO],
     exits: TASK_EXITS,
     ..Command::named(
@@ -274,25 +275,36 @@ pub static BUILD_CORPUS: Command = Command {
     )
 };
 
-/// `setup corpus`: the files the parse-level gate reads laid before it.
-pub static SETUP_CORPUS: Command = Command {
-    description: "Lays the files the PDF engine's parse-level gate reads in a tier into a store \
-                  before the gate runs, which reads them offline: every file of the gate in the \
-                  release tier, the sample stage 2 reads in every other. Each is kept only where \
-                  it is that file, and a lay that stopped is resumed. It is bounded by the bytes \
-                  it fetches, or by --within where that is shorter, and says where it stands \
-                  each minute it runs on. The store -- pdf-corpus beneath the target directory, \
-                  where --into names no other directory -- is answered on standard output; the \
-                  gate is told it in ATOMOS_PDF_CORPUS.",
-    flags: &[&INTO, &TIER, &WITHIN],
+/// `--taken`: a file of the corpora fetched already.
+pub static TAKEN: Flag = Flag::long(
+    "taken",
+    "keep FILE, one the tables pin and fetched already, in its place in the store first",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `setup corpora`: the pinned corpora the tests read laid before them.
+pub static SETUP_CORPORA: Command = Command {
+    description: "Lays every file of the pinned corpora the tests read into one store before \
+                  they run, which read them offline: every public test collection \
+                  crates/atomos-suites/data/suites.tsv pins (decision 0442), and the files the \
+                  PDF engine's parse-level gate reads in a tier -- every file of the gate in the \
+                  release tier, the sample stage 2 reads in every other. Each is fetched by its \
+                  SHA-256 where the store lacks it, and a file --taken names, fetched already, \
+                  is kept in its place first. It is bounded by the bytes it fetches, or by \
+                  --within where that is shorter, an hour where it is not said, and says where \
+                  it stands each minute it runs on. The store -- corpora in atomos's own \
+                  directory of the user's cache, one a host keeps across checkouts, where --into \
+                  names no other directory -- is answered on standard output; the tests are told \
+                  it in ATOMOS_CORPORA.",
+    flags: &[&INTO, &TIER, &WITHIN, &TAKEN],
     examples: &[Example {
-        line: "cargo xtask setup corpus --tier release",
-        says: "every file of the gate, in target/pdf-corpus",
+        line: "cargo xtask setup corpora --tier release",
+        says: "every file of every corpus, in the user's cache",
     }],
     exits: TASK_EXITS,
     ..Command::named(
-        "corpus",
-        "Lay the files the PDF parse-level gate reads in a tier",
+        "corpora",
+        "Lay the pinned corpora the tests read, before they run",
     )
 };
 
@@ -310,8 +322,8 @@ pub static STORE: Flag = Flag::long("store", "fetch the files into the store in 
 pub static BUILD_SEEDS: Command = Command {
     description: "Writes the files of the corpus table that make seeds into the corpus of the \
                   fuzz target that reads a whole file, read_pdf_cross_reference, fetched first \
-                  into the store: pdf-corpus beneath the target directory, where --store names \
-                  no other directory.",
+                  into the store: the one store of the pinned corpora a host keeps, where \
+                  --store names no other directory.",
     flags: &[&STORE],
     exits: TASK_EXITS,
     ..Command::named(
@@ -585,7 +597,9 @@ mod tests {
             &["protocol", "update"],
             &["corpus", "update"],
             &["build", "corpus"],
-            &["setup", "corpus", "--tier", "release", "--within", "6300"],
+            &[
+                "setup", "corpora", "--tier", "release", "--within", "6300", "--taken", "f",
+            ],
             &["build", "seeds"],
             &["compliance", "update", "--commit", "0"],
             &["validate", "compliance"],
@@ -649,11 +663,11 @@ mod tests {
             Refusal::InvalidArgument { of, .. } if of == "--store"
         ));
         assert!(matches!(
-            refused(&["setup", "corpus", "--tier", "sample"]),
+            refused(&["setup", "corpora", "--tier", "sample"]),
             Refusal::InvalidArgument { of, .. } if of == "--tier"
         ));
         assert!(matches!(
-            refused(&["setup", "corpus", "--within", "0"]),
+            refused(&["setup", "corpora", "--within", "0"]),
             Refusal::InvalidArgument { of, .. } if of == "--within"
         ));
         assert!(matches!(

@@ -47,6 +47,7 @@ pub mod archive;
 pub mod dependencies;
 pub mod feeds;
 pub mod items;
+pub mod suites;
 pub mod survey;
 pub mod upstreams;
 
@@ -58,9 +59,11 @@ use std::process::ExitCode;
 use atomos_cargo_workspace::origin::{self, Kind, Source};
 use atomos_conformance::origin::{KEPT, Mapped, sums, units};
 use atomos_output::Output;
+use atomos_suites::Suites;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::civil::Date;
 
+use dependencies::Pinned;
 use items::{Found, Key, Reading, Said};
 use survey::Watched;
 use upstreams::Upstreams;
@@ -339,20 +342,26 @@ fn records(root: &Path, name: &str) -> Result<(BTreeMap<String, String>, Vec<Str
 pub fn watch(
     root: &Path,
     state: &Path,
-    upstreams: &dyn Upstreams,
+    (upstreams, trials): (&dyn Upstreams, &dyn suites::Trials),
     today: Date,
 ) -> Result<Report, Error> {
     let watched = watched(root)?;
+    let collections = Suites::read(&read(root, suites::TABLE)?).map_err(|error| Error::Record {
+        file: suites::TABLE.to_owned(),
+        why: atomos_error::said(&error),
+    })?;
     let mut locks = Vec::new();
     for lock in dependencies::LOCKS {
         locks.push((lock, read(root, lock)?));
     }
     let pinned =
         dependencies::pinned(&locks).map_err(|(lock, error)| Error::Lock { lock, error })?;
-    let mut current = Vec::new();
-    let mut unread_crates = BTreeSet::new();
-    let mut read_sources = BTreeSet::new();
-    let mut unread_sources: BTreeMap<String, String> = BTreeMap::new();
+    let suites::Read {
+        mut current,
+        mut read_sources,
+        mut unread_crates,
+        mut unread_sources,
+    } = suites::read(&collections, (upstreams, trials), today);
     for one in &watched {
         let surveyed = survey::survey(one, upstreams, today);
         current.extend(surveyed.found);
@@ -392,27 +401,7 @@ pub fn watch(
         })?,
         None => BTreeMap::new(),
     };
-    // Reached where each lock or crate the item names has: a lock by its
-    // pins, a crate by what it follows now, by its kind's rule -- however
-    // the crates that follow the upstream are grouped now; a crate that
-    // follows it no longer has.
-    let reached = |key: &Key| {
-        key.directory.split(" and ").all(|part| {
-            if dependencies::LOCKS.contains(&part) {
-                return dependencies::reached(&pinned, &key.upstream, &key.release);
-            }
-            watched
-                .iter()
-                .find(|one| {
-                    one.name == key.upstream
-                        && one
-                            .directory
-                            .split(" and ")
-                            .any(|directory| directory == part)
-                })
-                .is_none_or(|one| survey::reached(one, &key.release))
-        })
-    };
+    let reached = |key: &Key| reached(key, &collections, &pinned, &watched);
     let unread_previous: BTreeSet<(String, String)> = previous
         .keys()
         .map(Key::crate_of)
@@ -439,6 +428,32 @@ pub fn watch(
         said,
         readings,
         open: kept.len(),
+    })
+}
+
+/// Whether the item `key` names is reached: a collection's by the version
+/// `collections` pins; else where each lock or crate it names has, a lock
+/// by its `pinned` versions, a crate by what it follows now among
+/// `watched`, by its kind's rule -- however the crates that follow the
+/// upstream are grouped now; a crate that follows it no longer has.
+fn reached(key: &Key, collections: &Suites, pinned: &Pinned, watched: &[Watched]) -> bool {
+    if let Some(reached) = suites::reached(collections, key) {
+        return reached;
+    }
+    key.directory.split(" and ").all(|part| {
+        if dependencies::LOCKS.contains(&part) {
+            return dependencies::reached(pinned, &key.upstream, &key.release);
+        }
+        watched
+            .iter()
+            .find(|one| {
+                one.name == key.upstream
+                    && one
+                        .directory
+                        .split(" and ")
+                        .any(|directory| directory == part)
+            })
+            .is_none_or(|one| survey::reached(one, &key.release))
     })
 }
 
@@ -470,7 +485,14 @@ pub fn run(root: &Path, home: &Path, today: Date) -> Result<Report, Error> {
         upstreams::CRATES_DOWNLOADS,
         &state.join(REPOSITORIES),
     )?;
-    watch(root, &state, &network, today)
+    let trials = suites::Tried {
+        root: root.to_owned(),
+        place: state.join(suites::TRIALS),
+        upstreams: &network,
+        cargo: atomos_ci::process::Program::cargo(),
+        until: std::time::Instant::now() + suites::WITHIN,
+    };
+    watch(root, &state, (&network, &trials), today)
 }
 
 /// The usage `main` says of a command line it cannot read.
@@ -629,6 +651,47 @@ mod tests {
         fn answers_at(&self, url: &str) -> Result<String, Unread> {
             Ok(url.to_owned())
         }
+
+        fn page(&self, url: &str) -> Result<String, Unread> {
+            match url {
+                "https://e.org/x/" => {
+                    Ok("<a href=\"t1.tar.gz\"> <a href=\"t3.tar.gz\"> t2.tar.gz".to_owned())
+                }
+                _ => Err(unread(url)),
+            }
+        }
+
+        fn file(&self, url: &str) -> Result<super::upstreams::File, Unread> {
+            Err(unread(url))
+        }
+    }
+
+    /// Trials that pass a collection's version 2, fail its version 3, and
+    /// cannot be made of any other.
+    struct Tried;
+
+    impl super::suites::Trials for Tried {
+        fn trial(
+            &self,
+            _suite: &atomos_suites::Suite,
+            version: &str,
+            origin: &str,
+        ) -> Result<super::suites::Trial, Unread> {
+            match version {
+                "2" | "3" => Ok(super::suites::Trial {
+                    sha256: "c".repeat(64),
+                    size: 5,
+                    proposed: std::path::PathBuf::from(format!("/state/suites/xml-{version}.tsv")),
+                    passed: version == "2",
+                    said: if version == "2" {
+                        String::new()
+                    } else {
+                        "3 cases miss".to_owned()
+                    },
+                }),
+                _ => Err(unread(origin)),
+            }
+        }
     }
 
     fn written(root: &Path, files: &[(&str, &str)]) {
@@ -704,8 +767,90 @@ mod tests {
                 ),
                 ("Cargo.lock", &lock(&[("dep", "0.1.0")])),
                 ("fuzz/Cargo.lock", &lock(&[])),
+                (super::suites::TABLE, &collections(&[])),
             ],
         );
+    }
+
+    /// atomos-suites' table of the collections `rows` name, each `(name,
+    /// version, page)`, judged by atomos-xml's test.
+    fn collections(rows: &[(&str, &str, &str)]) -> String {
+        let mut table = format!(
+            "# kind: data\n# columns:\t{}\n",
+            atomos_suites::FORM.names().join("\t")
+        );
+        for (name, version, page) in rows {
+            let _ = writeln!(
+                table,
+                "{name}\tp\tfree\tno\t{version}\thttps://e.org/x/t{{version}}.tar.gz\t{}\t7\tlisted {page}\tatomos-xml/w3c_suite\tx",
+                "a".repeat(64)
+            );
+        }
+        table
+    }
+
+    /// Verifies: REQ-CI-6181.
+    /// Technique: scenario -- a collection whose page lists a newer
+    /// version opens an item of the crate its test judges, its work the
+    /// trial's verdict -- here a failure, a finding with its deadline --;
+    /// a collection whose page cannot be read is said unread; once the
+    /// table pins the newer version, the item closes.
+    #[test]
+    fn a_newer_collection_is_tried_and_its_item_closes_once_it_is_pinned() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        checkout(&root);
+        written(
+            &root,
+            &[(
+                super::suites::TABLE,
+                &collections(&[
+                    ("xml", "1", "https://e.org/x/"),
+                    ("gone", "1", "https://e.org/gone/"),
+                ]),
+            )],
+        );
+        let first = watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
+        let item = first
+            .said
+            .iter()
+            .find(|said| said.item.key.upstream == "xml")
+            .expect("an item of the newer version");
+        assert_eq!(
+            (
+                item.change.word(),
+                item.item.key.directory.as_str(),
+                item.item.key.release.as_str(),
+                item.item.due,
+                item.item.deadline
+            ),
+            ("OPENED", "crates/atomos-xml", "3", TODAY, date(2099, 2, 15))
+        );
+        assert!(
+            item.item.what.ends_with("fail against it, a finding to mend or to set aside by the clause that lets a processor differ: 3 cases miss"),
+            "{}",
+            item.item.what
+        );
+        assert!(first.lines().iter().any(|line| line.starts_with(
+            "UNREAD\tthe public test collection gone: never read; \"https://e.org/gone/ could not be read"
+        )));
+        written(
+            &root,
+            &[(
+                super::suites::TABLE,
+                &collections(&[("xml", "3", "https://e.org/x/")]),
+            )],
+        );
+        let pinned = watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
+        let closed: Vec<(&str, &str)> = pinned
+            .said
+            .iter()
+            .filter(|said| said.item.key.upstream == "xml")
+            .map(|said| (said.change.word(), said.item.key.release.as_str()))
+            .collect();
+        assert_eq!(closed, [("CLOSED", "3")]);
     }
 
     /// Verifies: REQ-DEP-269.
@@ -784,7 +929,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        let first = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let first = watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
         let opened: Vec<String> = first
             .said
             .iter()
@@ -818,12 +963,12 @@ mod tests {
             kept.contains(&format!("{TODAY}\t\"crates.io dep\"\n")),
             "{kept}"
         );
-        let second = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let second = watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
         assert_eq!(second.said, []);
         // One of the two crates follows 1.1.0: the other's lag is carried
         // into its own item, the day first found and the deadline kept.
         follow(&root, "crates/atomos-a");
-        let regrouped = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let regrouped = watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
         let said: Vec<(&str, &str)> = regrouped
             .said
             .iter()
@@ -839,7 +984,7 @@ mod tests {
         );
         follow(&root, "crates/atomos-b");
         written(&root, &[("Cargo.lock", &lock(&[("dep", "0.2.0")]))]);
-        let third = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let third = watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
         let closed: Vec<&str> = third.said.iter().map(|said| said.change.word()).collect();
         assert_eq!(closed, ["CLOSED", "CLOSED"]);
         assert_eq!(third.open, 0);
@@ -856,7 +1001,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        watch(&root, &state, &Stand, TODAY).expect("ran");
+        watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
         written(
             &root,
             &[
@@ -867,7 +1012,7 @@ mod tests {
                 ("fuzz/Cargo.lock", &lock(&[("unasked", "1.0.0")])),
             ],
         );
-        let report = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let report = watch(&root, &state, (&Stand, &Tried), TODAY).expect("ran");
         let said: Vec<(&str, &str, Urgency, Date)> = report
             .said
             .iter()
@@ -893,7 +1038,8 @@ mod tests {
     /// Verifies: REQ-DEP-274.
     /// Technique: partition -- each record a run cannot read is an error,
     /// never a verdict: a lock gone, a lock that is none, a manifest whose
-    /// origin is none, a `.sha256` or `.units` out of form, the items or
+    /// origin is none, a `.sha256` or `.units` out of form, the public test
+    /// collections' table out of form, the items or
     /// days kept out of form, a state that cannot be written, members that
     /// cannot be listed.
     #[test]
@@ -907,7 +1053,7 @@ mod tests {
             std::fs::create_dir_all(&state).expect("made");
             checkout(&root);
             change(&root, &state);
-            watch(&root, &state, &Stand, TODAY).expect_err("no verdict")
+            watch(&root, &state, (&Stand, &Tried), TODAY).expect_err("no verdict")
         };
         assert!(matches!(
             failed(&|root, _| std::fs::remove_file(root.join("fuzz/Cargo.lock")).expect("removed")),
@@ -931,6 +1077,10 @@ mod tests {
         assert!(matches!(
             failed(&|root, _| written(root, &[("ci/adopted/lib.units", "a b\n")])),
             Error::Record { .. }
+        ));
+        assert!(matches!(
+            failed(&|root, _| written(root, &[(super::suites::TABLE, "no table\n")])),
+            Error::Record { file, .. } if file == super::suites::TABLE
         ));
         assert!(matches!(
             failed(
@@ -988,6 +1138,7 @@ mod tests {
                 ("ci/generated.tsv", ""),
                 ("Cargo.lock", "version = 4\n"),
                 ("fuzz/Cargo.lock", "version = 4\n"),
+                (super::suites::TABLE, &collections(&[])),
             ],
         );
         let home = directory.path().join("home");
@@ -1021,6 +1172,7 @@ mod tests {
                 ("ci/generated.tsv", ""),
                 ("Cargo.lock", "version = 4\n"),
                 ("fuzz/Cargo.lock", "version = 4\n"),
+                (super::suites::TABLE, &collections(&[])),
             ],
         );
         let home = directory.path().join("home");

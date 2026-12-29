@@ -1543,7 +1543,7 @@ fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(
         root.join("ci/tools.tsv"),
-        "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+        "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n\
          toolchain\trust\t-\tall\tci/host-setup.sh\tthe pin\n",
     )
     .expect("written");

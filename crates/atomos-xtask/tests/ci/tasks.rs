@@ -83,6 +83,7 @@ fn the_manual_s_tasks_are_handed_to_their_own_program() {
         &["build", "oracles"][..],
         &["protocol", "update"],
         &["corpus", "update"],
+        &["setup", "corpora"],
         &["rust-release", "verify", "--signature", "s", "m"],
         &["intrusion-rules", "update"],
     ] {

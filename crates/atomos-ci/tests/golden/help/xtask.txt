@@ -300,13 +300,8 @@ the driver's own pages, the product's generators by atomos-manual-build, and
 every test that writes its golden files, each once. A file written from outside
 the tree is named with its command and not run. Every file the run changed is
 listed in target/bless/written.tsv, as build golden lists a test's. A file
-derived where a tree is put together is named, and left to build derived. With
---settled every generator runs again once the first run held, and a file the
-second run writes fails: its generator draws it anew and its test does not
-judge it alike its golden, so two trees that each generate would not agree.
+derived where a tree is put together is named, and left to build derived.
 
-      --settled               run every generator again, and fail where the
-                              second run writes a file
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -805,6 +800,8 @@ command beneath lays what a run on this host needs besides.
       --help                  display this help and exit
 
 Commands:
+  control-groups              Lay the control groups of a run of acceptance
+                              tests
   corpus                      Lay the files the PDF parse-level gate reads in a
                               tier
 
@@ -816,6 +813,37 @@ Exit status:
 Examples:
   $ cargo xtask setup --for fuzz,mutation
       the tools of the fuzzing and mutation stages
+
+==> cargo xtask setup control-groups <==
+Usage: cargo xtask setup control-groups [OPTION]...
+Lay the control groups of a run of acceptance tests
+
+Lays the control groups of a run of acceptance tests in the scope of the user's
+service manager the driver runs in, which must be a run's, delegated, and hold
+the stage's shell --shell: both moved into its runner/ group, the tests' and
+the builds' groups made, weighed, and the builds held below the ceiling of a
+machine of --processors. The scope's path is answered. With -n every check is
+made, and the move and each setting said, not done.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --shell=ID              the process ID of the stage's shell that asks,
+                              which the run's scope must hold
+      --processors=COUNT      the processors the run is given, at least one,
+                              which the builds' ceiling is drawn from
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask setup control-groups --shell 4100 --processors 64
+      the tree of a run on 64 processors, laid in the scope the driver and the
+      shell 4100 run in
 
 ==> cargo xtask setup corpus <==
 Usage: cargo xtask setup corpus [OPTION]...
@@ -1139,18 +1167,15 @@ With a JOB: whether the snapshot it keeps is current and in the form this
 program reads, and its timer runs a program built from this one's schedule
 code, by the record the install laid beside it; with --checkout too, whether
 the advisory snapshot keeps the index entry of every release that checkout's
-adopted code follows, each named. With steps-compared: whether the guard of
-repeatable image steps kept its last run in this machine's history less than 48
-hours ago, and found every repeated step alike in it. With toolchain-snapshot
-and --release, as the installed copy, ~/.local/libexec/atomos/atomos-xtask,
-runs it -- never in a checkout that pins the release: whether the toolchain
-rustup installed here for the release is, artefact by artefact, the one its
-signed manifest names, by the record the snapshot keeps or the manifest
-believed now; it is not where it is not installed, or holds a target or
-component the record does not speak for (reinstall it with the pin's alone).
-With --checkout alone: whether this program is built from the schedule's code
-the checkout holds, each file that differs named. Exit 1 where any of it does
-not hold.
+adopted code follows, each named. With toolchain-snapshot and --release, as the
+installed copy, ~/.local/libexec/atomos/atomos-xtask, runs it -- never in a
+checkout that pins the release: whether the toolchain rustup installed here for
+the release is, artefact by artefact, the one its signed manifest names, by the
+record the snapshot keeps or the manifest believed now; it is not where it is
+not installed, or holds a target or component the record does not speak for
+(reinstall it with the pin's alone). With --checkout alone: whether this
+program is built from the schedule's code the checkout holds, each file that
+differs named. Exit 1 where any of it does not hold.
 
       --checkout=DIRECTORY    the checkout whose adopted code the advisory
                               snapshot keeps, or whose schedule code this
@@ -1166,10 +1191,10 @@ not hold.
 Operands:
   JOB                         the job whose snapshot and timer are held; JOB is
                               'fuzzing', 'mutation', 'coverage', 'sanitizers',
-                              'budgets-judged', 'steps-compared',
-                              'advisory-snapshot', 'toolchain-snapshot',
-                              'technology-choices', 'upstream-watch',
-                              'release-build', or 'release-signature'
+                              'budgets-judged', 'advisory-snapshot',
+                              'toolchain-snapshot', 'technology-choices',
+                              'upstream-watch', 'release-build', or
+                              'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -2046,21 +2071,17 @@ runs, given 70 seconds each and fifteen minutes besides unless --within says.
 typed-at-once and clicked-at-once press Super, then type the app's name and
 Return at a fast typist's pace, or click its dock item, with no pause: ask them
 once after each start; --app names the app, files or weather, files where none
-is. app-motion and click-after-drag measure the apps' own motions. camera-path
-opens the Camera in the person's session, takes its first picture and frames
-and switches its modes, watched for --seconds, 10 unless said; camera-record
-records a video of --seconds, 20 unless said, and removes it, its playing
-waiting for a player. A claim that starts the person's apps anew -- app-motion,
-click-after-drag -- is refused (2) on a machine without the mark
-/var/lib/atomos-hardware-harness/test-machine, and one that acts in the session
-first waits for 30 minutes without a person's input, on top of its time.
-seal-opening says how this start opened what the TPM seals: ask it once after
-each start. restore-rate writes a scratch file of /srv/work for --seconds, at
-most --samples MiB, and reads it back past the cache. undriven-graphics holds
-an NVIDIA card no driver takes asleep and cut from its power. boot-authority,
-unlock-policy and tpm-parameters are the firmware's and the TPM's. The claim
-rollback judges a trial machine restart --rollback left on the machine and
-takes it away.
+is. app-motion and click-after-drag measure the apps' own motions. A claim that
+starts the person's apps anew -- app-motion, click-after-drag -- is refused (2)
+on a machine without the mark /var/lib/atomos-hardware-harness/test-machine,
+and one that acts in the session first waits for 30 minutes without a person's
+input, on top of its time. seal-opening says how this start opened what the TPM
+seals: ask it once after each start. restore-rate writes a scratch file of
+/srv/work for --seconds, at most --samples MiB, and reads it back past the
+cache. undriven-graphics holds an NVIDIA card no driver takes asleep and cut
+from its power. boot-authority, unlock-policy and tpm-parameters are the
+firmware's and the TPM's. The claim rollback judges a trial machine restart
+--rollback left on the machine and takes it away.
 
       --host=DESTINATION      the machine under test, as SSH names it:
                               USER@HOST
@@ -2093,12 +2114,12 @@ Operands:
                               'window-switcher', 'files-resize',
                               'files-resize-reference', 'typed-at-once',
                               'clicked-at-once', 'app-motion',
-                              'click-after-drag', 'lid', 'camera',
-                              'camera-path', 'camera-record', 'sound', 'wifi',
-                              'idle-memory', 'rollback', 'boot-authority',
-                              'unlock-policy', 'tpm-parameters', 'idle-lit',
-                              'idle-blanked', 'attack-surface', 'app-memory',
-                              'storm', 'seal-opening', 'restore-rate', or
+                              'click-after-drag', 'lid', 'camera', 'sound',
+                              'wifi', 'idle-memory', 'rollback',
+                              'boot-authority', 'unlock-policy',
+                              'tpm-parameters', 'idle-lit', 'idle-blanked',
+                              'attack-surface', 'app-memory', 'storm',
+                              'seal-opening', 'restore-rate', or
                               'undriven-graphics'
 
 Exit status:
@@ -2571,10 +2592,10 @@ be read fails it. With -n what the job would do is said, and nothing is run.
 Operands:
   JOB                         the job, by its name; JOB is 'fuzzing',
                               'mutation', 'coverage', 'sanitizers',
-                              'budgets-judged', 'steps-compared',
-                              'advisory-snapshot', 'toolchain-snapshot',
-                              'technology-choices', 'upstream-watch',
-                              'release-build', or 'release-signature'
+                              'budgets-judged', 'advisory-snapshot',
+                              'toolchain-snapshot', 'technology-choices',
+                              'upstream-watch', 'release-build', or
+                              'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -3057,79 +3078,14 @@ Exit status:
 
 ==> cargo xtask __control-groups <==
 Usage: cargo xtask __control-groups [OPTION]... COMMAND [ARGUMENT]...
-Run acceptance tests in control groups of their own
+Bear a test's program in the control groups of its run
 
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
 
 Commands:
-  scope                       Run acceptance tests in a delegated scope of
-                              their own
-  laid                        Lay a run's control groups and run its tests in
-                              them
   enter                       Bear a test's program in its control groups
-
-==> cargo xtask __control-groups scope <==
-Usage: cargo xtask __control-groups scope [OPTION]... UNIT PROCESSORS MEMORY TIER JOBS DIRECTORY BINARY RESULTS
-Run acceptance tests in a delegated scope of their own
-
-Asks the user's service manager for the scope UNIT, delegated, in the slice the
-driver runs in and weighed by JOBS, and becomes it there as __control-groups
-laid, handed the same words: the run of acceptance tests in a scope of its own.
-Its status is the run's.
-
-      --ignored               the tests the program ignores, alone
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Operands:
-  UNIT                        the scope's unit, without .scope, a run's:
-                              atomos-acceptance-<shell>-<n>
-  PROCESSORS                  the processors the run is given, at least one,
-                              which the builds' ceiling is drawn from
-  MEMORY                      the history of what each test held
-  TIER                        the tier the history keeps the runs under
-  JOBS                        how many tests may run at once
-  DIRECTORY                   the run's directory
-  BINARY                      the test program
-  RESULTS                     where each test's result is written
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
-
-==> cargo xtask __control-groups laid <==
-Usage: cargo xtask __control-groups laid [OPTION]... PROCESSORS MEMORY TIER JOBS DIRECTORY BINARY RESULTS
-Lay a run's control groups and run its tests in them
-
-Lays the control groups of a run of acceptance tests in the scope of the user's
-service manager the driver runs in, which must be a run's and delegated: the
-driver moved into its runner/ group, the tests' and the builds' groups made,
-weighed, and the builds held below the ceiling of a machine of PROCESSORS; then
-runs the tests as __acceptance, handed the scope. Its status is the run's.
-
-      --ignored               the tests the program ignores, alone
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Operands:
-  PROCESSORS                  the processors the run is given, at least one,
-                              which the builds' ceiling is drawn from
-  MEMORY                      the history of what each test held
-  TIER                        the tier the history keeps the runs under
-  JOBS                        how many tests may run at once
-  DIRECTORY                   the run's directory
-  BINARY                      the test program
-  RESULTS                     where each test's result is written
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
 
 ==> cargo xtask __control-groups enter <==
 Usage: cargo xtask __control-groups enter [OPTION]... SCOPE TEST PROGRAM [ARGUMENT]...
@@ -3146,7 +3102,8 @@ driver's own only where it could not.
       --help                  display this help and exit
 
 Operands:
-  SCOPE                       the run's scope, as __control-groups laid laid it
+  SCOPE                       the run's scope, as setup control-groups answered
+                              it
   TEST                        the test, by its name, which names its groups
   PROGRAM                     the test's program, which the driver becomes
   ARGUMENT                    what the program is given, word for word

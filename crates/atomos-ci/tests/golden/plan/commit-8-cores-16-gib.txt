@@ -23,17 +23,17 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
   10  deps/deny-fuzz   1 core, 0.50 GiB; the commit tier runs it
                        cargo deny over the fuzz targets' graph, the driver's own program: cargo xtask __job deps/deny-fuzz
   11  deps/audit       1 core, 0.50 GiB; the commit tier runs it
-                       cargo audit against the advisory snapshot, the driver's own program: cargo xtask __job deps/audit
+                       cargo audit against the advisory snapshot, the driver's own program: cargo xtask job deps/audit
   12  deps/derived     1 core, 0.50 GiB; the commit tier runs it
-                       the files derived where a tree is put together held to their derivation, byte for byte, the driver's own program: cargo xtask __job deps/derived
+                       the files derived where a tree is put together held to their derivation, byte for byte, the driver's own program: cargo xtask job deps/derived
   13  deps/binding     1 core, 0.50 GiB; the commit tier runs it
-                       the C libraries' bindings generated again and compared byte for byte, the driver's own program: cargo xtask __job deps/binding
+                       the C libraries' bindings generated again and compared byte for byte, the driver's own program: cargo xtask job deps/binding
   14  secrets/scan     1 core, 0.50 GiB; the commit tier runs it
-                       the scope's files and every version its commits wrote, read with git, the driver's own program: cargo xtask __job secrets/scan
+                       the scope's files and every version its commits wrote, read with git, the driver's own program: cargo xtask job secrets/scan
   15  docs/rules       1 core, 2 GiB; the commit tier runs it
-                       the repository's rules over the index, the driver's own program: cargo xtask __job docs/rules
+                       the repository's rules over the index, the driver's own program: cargo xtask job docs/rules
   16  docs/style       1 core, 0.50 GiB; the commit tier runs it
-                       vale over manual/src, in manual/, the driver's own program: cargo xtask __job docs/style
+                       vale over manual/src, in manual/, the driver's own program: cargo xtask job docs/style
 
 left out, not in the commit tier:
   contract         run in: feature, release

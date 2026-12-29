@@ -2,14 +2,14 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask build manual`, `validate manual`, `manual update`, `build
-//! desktop`, `build site`, `site update`, `oracle update`, `build
-//! oracles`, `protocol update`, `corpus update`, `build corpus`, `build
-//! seeds`, `compliance update`, `validate compliance`, `intrusion-rules
-//! update`, `build sysroot`, `sysroot update`, `rust-release verify` and
-//! the hidden `__generate` and `__sandbox`, which `cargo xtask` hands to
-//! this program, built in the product's own debug profile beside the
-//! crates it links, so that the CI's driver links none of them. It reads
-//! its words by the one tree of `cargo xtask`
+//! desktop`, `build site`, `site update`, `oracle update`, `build oracles`,
+//! `protocol update`, `setup corpora`, `corpus update`, `build corpus`,
+//! `build seeds`, `compliance update`, `validate compliance`,
+//! `intrusion-rules update`, `build sysroot`, `sysroot update`,
+//! `rust-release verify` and the hidden `__generate` and `__sandbox`, which
+//! `cargo xtask` hands to this program, built in the product's own debug
+//! profile beside the crates it links, so that the CI's driver links none
+//! of them. It reads its words by the one tree of `cargo xtask`
 //! (`atomos_ci::task::grammar::PROGRAM`, its commands declared in
 //! `atomos_ci::task::manual`), so that both programs take the same words
 //! and refuse the same (roadmap M3.221).
@@ -46,6 +46,7 @@
 #![forbid(unsafe_code)]
 
 mod compliance;
+mod corpora;
 mod desktop;
 mod generated;
 mod intrusion_rules;
@@ -99,6 +100,14 @@ enum WorkspaceTask {
     Wayland {
         /// What to do with it.
         what: WaylandTask,
+    },
+    /// The pinned corpora the tests read, laid before them: every public
+    /// test collection `crates/atomos-suites/data/suites.tsv` pins
+    /// (decision 0442), and the PDF engine's corpus files the parse-level
+    /// gate reads (decision 0254 section 8).
+    Corpora {
+        /// What to do with them.
+        what: CorporaTask,
     },
     /// The PDF engine's corpus, `crates/atomos-pdf-lab/data/corpus.tsv`
     /// (decision 0254 section 8).
@@ -174,6 +183,32 @@ enum WaylandTask {
     Update,
 }
 
+/// What can be done with the pinned corpora.
+#[derive(Debug, PartialEq, Eq)]
+enum CorporaTask {
+    /// Lay every file the tables pin in the store, each fetched by its
+    /// SHA-256 where the store lacks it, and say the store's place.
+    Lay {
+        /// The store's directory. Defaults to `corpora` in atomos's own
+        /// directory of this user's cache: one store a host keeps across
+        /// checkouts.
+        into: Option<PathBuf>,
+        /// The tier the PDF corpus gates run in, as the CI's driver names
+        /// it in `ATOMOS_CI_TIER`, which the gates read: every file of the
+        /// parse-level gate in the release tier, the sample stage 2 reads
+        /// in every other -- none, a run by hand, lays the sample.
+        tier: Option<atomos_ci::model::Tier>,
+        /// The longest the lay may take, in seconds: the deadline of the
+        /// job that lays it, which the lay ends before, saying where it
+        /// stood. Defaults to an hour.
+        within: Option<u64>,
+        /// A file fetched already -- the upstream watch's archive of a
+        /// newer version -- kept in its place before the lay, so that it
+        /// is not fetched again; it must be one the table pins.
+        taken: Option<PathBuf>,
+    },
+}
+
 /// What can be done with the PDF engine's corpus.
 #[derive(Debug, PartialEq, Eq)]
 enum PdfLabTask {
@@ -184,37 +219,19 @@ enum PdfLabTask {
         /// `crates/atomos-pdf-lab/data/corpus.tsv`.
         into: Option<PathBuf>,
     },
-    /// Lay the files the parse-level gate reads in a tier into a store
-    /// before the gate runs, each kept only where it is that file: every
-    /// file of the gate in the release tier, the sample stage 2 reads in
-    /// every other. Bounded by the bytes it fetches, or by `--within`
-    /// where that is the shorter, and saying where it stands each minute
-    /// it runs on; the store's place said on standard output, which the
-    /// gate is named in `ATOMOS_PDF_CORPUS`.
-    Lay {
-        /// The store's directory. Defaults to `target/pdf-corpus`.
-        into: Option<PathBuf>,
-        /// The tier the gate runs in, as the CI's driver names it in
-        /// `ATOMOS_CI_TIER`, which the gate reads: none, a run by hand,
-        /// lays the sample.
-        tier: Option<atomos_ci::model::Tier>,
-        /// The most seconds the lay may take: the deadline of the job that
-        /// lays it (`cargo xtask __corpus lay`), so that the lay says
-        /// where it stood before its job is ended. None: the bound of the
-        /// bytes it fetches alone.
-        within: Option<u64>,
-    },
     /// Fetch every file the corpus table pins into a store, each kept only
     /// where it is that file.
     Fill {
-        /// The store's directory. Defaults to `target/pdf-corpus`.
+        /// The store's directory. Defaults to the one store of the pinned
+        /// corpora this host keeps, `corpora` in atomos's own directory of
+        /// this user's cache, which `cargo xtask setup corpora` lays.
         into: Option<PathBuf>,
     },
     /// Write the files the corpus table makes seeds into the corpus of the
     /// fuzz target that reads a whole file, `read_pdf_cross_reference`.
     Seeds {
-        /// The store they are fetched into first. Defaults to
-        /// `target/pdf-corpus`.
+        /// The store they are fetched into first. Defaults to the one store
+        /// of the pinned corpora this host keeps, as `fill`'s.
         store: Option<PathBuf>,
     },
 }
@@ -346,6 +363,9 @@ enum Error {
     /// The generated files'.
     #[error(transparent)]
     Generated(#[from] generated::Error),
+    /// The pinned corpora's.
+    #[error(transparent)]
+    Corpora(#[from] corpora::Error),
     /// The PDF corpus's.
     #[error(transparent)]
     PdfLab(#[from] pdf_lab::Error),
@@ -607,14 +627,15 @@ fn pinned_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
             },
         });
     }
-    if is(&declared::SETUP_CORPUS) {
-        return workspace(WorkspaceTask::PdfLab {
-            what: PdfLabTask::Lay {
+    if is(&declared::SETUP_CORPORA) {
+        return workspace(WorkspaceTask::Corpora {
+            what: CorporaTask::Lay {
                 into: optional(invocation, &INTO)?,
                 tier: optional::<atomos_ci::model::Kept>(invocation, &grammar::TIER)?
                     .and_then(|kept| kept.0),
                 within: optional::<std::num::NonZeroU32>(invocation, &grammar::WITHIN)?
                     .map(|seconds| u64::from(seconds.get())),
+                taken: optional(invocation, &declared::TAKEN)?,
             },
         });
     }
@@ -838,10 +859,20 @@ fn run(
             output,
             download,
         ),
-        WorkspaceTask::PdfLab { what } => {
-            pdf_lab::task(what, lab, (&plain(&source.join("..")), target), output)
-                .map_err(Error::from)
-        }
+        WorkspaceTask::Corpora { what } => corpora::task(
+            what,
+            &corpora::Corpora::pinned()?,
+            cache().as_deref(),
+            output,
+        )
+        .map_err(Error::from),
+        WorkspaceTask::PdfLab { what } => pdf_lab::task(
+            what,
+            lab,
+            (&plain(&source.join("..")), cache().as_deref()),
+            output,
+        )
+        .map_err(Error::from),
         WorkspaceTask::Compliance { what } => {
             let workspace = plain(&source.join(".."));
             compliance_task(what, &workspace, grundschutz::ROWS, output, download)
@@ -1092,6 +1123,15 @@ fn wayland_task(
     Ok(())
 }
 
+/// atomos's own directory in this user's cache, where something says
+/// where it is: where a host keeps the one store of the pinned corpora
+/// across checkouts (decision 0442).
+fn cache() -> Option<PathBuf> {
+    atomos_directories::Directories::of_this_process()
+        .atomos(atomos_directories::Base::Cache)
+        .ok()
+}
+
 /// A path with its `..` folded away, as a person reads it:
 /// `crates/atomos-manual-build/../../manual` is `manual`.
 fn plain(path: &Path) -> PathBuf {
@@ -1240,6 +1280,20 @@ mod tests {
             workspace(WorkspaceTask::PdfLab {
                 what: super::PdfLabTask::Survey {
                     into: path("c.tsv")
+                },
+            })
+        );
+        assert_eq!(
+            task_named(&[
+                "setup", "corpora", "--into", "s", "--tier", "release", "--within", "60",
+                "--taken", "a.zip",
+            ]),
+            workspace(WorkspaceTask::Corpora {
+                what: super::CorporaTask::Lay {
+                    into: path("s"),
+                    tier: Some(atomos_ci::model::Tier::Release),
+                    within: Some(60),
+                    taken: path("a.zip"),
                 },
             })
         );

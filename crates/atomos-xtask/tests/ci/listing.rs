@@ -105,7 +105,13 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
     assert_eq!(said.output, "real_world::asks_the_real_quad9\n", "{said:?}");
     let said = tests_to_run(
         &program,
-        &["--measurements", "--package", "atomos-cli", "--test", "qemu"],
+        &[
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "qemu",
+        ],
     );
     assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
 

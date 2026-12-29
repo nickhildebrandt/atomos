@@ -242,23 +242,23 @@ pub static RECORDS: Flag = Flag::long(
 .takes(Argument::new("PATH", Kind::Path));
 
 /// `--tier`: the tier meant -- the one a history's runs are kept under, or
-/// the one whose gate's files `setup corpus` lays: one name, one
+/// the one whose gate's files `setup corpora` lays: one name, one
 /// definition (CLI-035).
 pub static TIER: Flag = Flag::long(
     "tier",
     "the tier meant: commit, feature, release, or none for a stage no tier runs -- the one the \
-     history kept the runs under; setup corpus's, the one whose gate's files are laid, every \
+     history kept the runs under; setup corpora's, the one whose gate's files are laid, every \
      file in release and the sample in the others",
 )
 .takes(Argument::choice::<Kept>("TIER"));
 
 /// `--within`: how long a command is given to end -- a run or a restart of
-/// a machine under test, or the lay of the corpus: one name, one
+/// a machine under test, or the lay of the corpora: one name, one
 /// definition (CLI-035).
 pub static WITHIN: Flag = Flag::long(
     "within",
     "how long it is given to end, in whole seconds: at most a week where a machine is asked; \
-     setup corpus's, where that is shorter than the bound of the bytes it fetches",
+     setup corpora's, where that is shorter than the bound of the bytes it fetches",
 )
 .takes(Argument::new("SECONDS", Kind::Number).read_as::<std::num::NonZeroU32>());
 
@@ -577,7 +577,7 @@ pub static SETUP: Command = Command {
                   lists for the stages named, or for every stage: sudo only for what needs \
                   root. The command beneath lays what a run on this host needs besides.",
     flags: &[&DRY_RUN, &FOR],
-    commands: &[&crate::task::manual::SETUP_CORPUS],
+    commands: &[&crate::task::manual::SETUP_CORPORA],
     alone: true,
     examples: &[atomos_arguments::Example {
         line: "cargo xtask setup --for fuzz,mutation",
@@ -855,7 +855,6 @@ pub static ROOT: Command = Command {
         &CONSERVATION,
         &crate::continuous::CONTINUOUS,
         &crate::control_groups::CONTROL_GROUPS,
-        &crate::pdf_corpus::PDF_CORPUS,
         &crate::coverage::COVERAGE,
         &crate::judging::DEADLINES,
         &crate::flakes::FLAKES,

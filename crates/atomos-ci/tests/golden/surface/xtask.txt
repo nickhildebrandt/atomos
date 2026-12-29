@@ -31,7 +31,6 @@ cargo xtask build features  exits 0 1 3
 
 cargo xtask build generated  exits 0 1 3
     [GENERATOR]... (generator)
-    --settled
 
 cargo xtask build golden  exits 0 1 3
     --ignored
@@ -127,6 +126,13 @@ cargo xtask setup  alone  beyond  exits 0 1 3
     -n, --dry-run
     --for=STAGE[,STAGE]...
 
+cargo xtask setup control-groups  beyond  exits 0 1 3
+    -n, --dry-run
+    --shell=ID (number)
+    --processors=COUNT (number)
+    one of --shell
+    one of --processors
+
 cargo xtask setup corpus  exits 0 1 3
     --into=DIRECTORY (path)
     --tier=TIER (commit|feature|release|none)
@@ -199,7 +205,7 @@ cargo xtask validate layout  exits 0 1 3
     one of --after
 
 cargo xtask validate schedule  exits 0 1 3
-    [JOB] (fuzzing|mutation|coverage|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|technology-choices|upstream-watch|release-build|release-signature)
+    [JOB] (fuzzing|mutation|coverage|sanitizers|budgets-judged|advisory-snapshot|toolchain-snapshot|technology-choices|upstream-watch|release-build|release-signature)
     --checkout=DIRECTORY (path)
     --release=RELEASE
 
@@ -366,7 +372,7 @@ cargo xtask layout why  beyond  exits 0 1 3
 cargo xtask machine
 
 cargo xtask machine verify  exits 0 1 2 3 75
-    CLAIM (suspend|power|thermal|gpu|renderer|cursor-plane|pointer-latency|touchpad-latency|gestures|clicks|overview|window-switcher|files-resize|files-resize-reference|typed-at-once|clicked-at-once|app-motion|click-after-drag|lid|camera|camera-path|camera-record|sound|wifi|idle-memory|rollback|boot-authority|unlock-policy|tpm-parameters|idle-lit|idle-blanked|attack-surface|app-memory|storm|seal-opening|restore-rate|undriven-graphics)
+    CLAIM (suspend|power|thermal|gpu|renderer|cursor-plane|pointer-latency|touchpad-latency|gestures|clicks|overview|window-switcher|files-resize|files-resize-reference|typed-at-once|clicked-at-once|app-motion|click-after-drag|lid|camera|sound|wifi|idle-memory|rollback|boot-authority|unlock-policy|tpm-parameters|idle-lit|idle-blanked|attack-surface|app-memory|storm|seal-opening|restore-rate|undriven-graphics)
     --host=DESTINATION
     --harness=FILE (path)
     --known-hosts=FILE (path)
@@ -463,7 +469,7 @@ cargo xtask schedule list  exits 0 1 3
 cargo xtask schedule show  exits 0 1 3
 
 cargo xtask schedule run  beyond  exits 0 1 3
-    JOB (fuzzing|mutation|coverage|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|technology-choices|upstream-watch|release-build|release-signature)
+    JOB (fuzzing|mutation|coverage|sanitizers|budgets-judged|advisory-snapshot|toolchain-snapshot|technology-choices|upstream-watch|release-build|release-signature)
     -n, --dry-run
     --checkout=DIRECTORY (path)
 
@@ -563,27 +569,6 @@ cargo xtask __continuous record  exits 0 1 3
     OUTCOME (completed|failed)
 
 cargo xtask __control-groups  hidden
-
-cargo xtask __control-groups scope  exits 0 1 3
-    UNIT
-    PROCESSORS (number)
-    MEMORY (path)
-    TIER
-    JOBS (number)
-    DIRECTORY (path)
-    BINARY (path)
-    RESULTS (path)
-    --ignored
-
-cargo xtask __control-groups laid  exits 0 1 3
-    PROCESSORS (number)
-    MEMORY (path)
-    TIER
-    JOBS (number)
-    DIRECTORY (path)
-    BINARY (path)
-    RESULTS (path)
-    --ignored
 
 cargo xtask __control-groups enter  posix-order  exits 0 1 3 126 127
     SCOPE (path)

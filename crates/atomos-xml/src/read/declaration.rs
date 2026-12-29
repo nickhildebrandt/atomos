@@ -20,8 +20,10 @@ use crate::error::{Construct, Invalid, Malformed};
 use crate::read::abridged;
 use crate::read::attributes::normalised;
 
-/// The one version of XML a document may declare.
-const VERSION: &str = "1.0";
+/// What every version an XML 1.0 document may declare begins with:
+/// production 26, `VersionNum ::= '1.' [0-9]+`, of XML 1.0's fifth edition,
+/// which reads a document of any such version as one of 1.0 (section 2.8).
+const VERSION: &str = "1.";
 
 /// The attribute types written as one word (productions 55 and 56), the
 /// longer of two that begin alike first.
@@ -120,11 +122,12 @@ impl<'a> Rest<'a> {
 }
 
 /// Nothing, where `text` -- what stands between `<?xml` and `?>` -- is an
-/// XML declaration of version 1.0, of no encoding but UTF-8.
+/// XML declaration of a version 1.x, read as 1.0, of no encoding but
+/// UTF-8.
 ///
 /// # Errors
 ///
-/// [`Invalid::Version`] for another version, [`Invalid::Encoding`] for
+/// [`Invalid::Version`] for a version that is no 1.x, [`Invalid::Encoding`] for
 /// another encoding, [`Invalid::Syntax`] for a declaration not written as
 /// its production says.
 pub(crate) fn declaration(text: &str) -> Result<(), Invalid> {
@@ -135,7 +138,10 @@ pub(crate) fn declaration(text: &str) -> Result<(), Invalid> {
         Some(version) if spaced => version,
         _ => return Err(malformed(())),
     };
-    if version != VERSION {
+    let numbered = version
+        .strip_prefix(VERSION)
+        .is_some_and(|minor| !minor.is_empty() && minor.bytes().all(|byte| byte.is_ascii_digit()));
+    if !numbered {
         return Err(Invalid::Version(abridged(version)));
     }
     spaced = rest.spaced();
@@ -577,9 +583,18 @@ mod tests {
                 "{malformed:?}"
             );
         }
-        assert!(
-            matches!(declaration(" version=\"1.1\""), Err(Invalid::Version(found)) if found == "1.1")
-        );
+        for read in [" version=\"1.1\"", " version=\"1.7\"", " version=\"1.10\""] {
+            assert!(declaration(read).is_ok(), "{read}");
+        }
+        for refused in ["2.0", "1.", "1.x", "1.0 ", "11.0"] {
+            assert!(
+                matches!(
+                    declaration(&format!(" version=\"{refused}\"")),
+                    Err(Invalid::Version(found)) if found == refused
+                ),
+                "{refused}"
+            );
+        }
         assert!(matches!(
             declaration(" version=\"1.0\" encoding=\"ISO-8859-1\""),
             Err(Invalid::Encoding(found)) if found == "ISO-8859-1"
