@@ -73,6 +73,9 @@ pub(crate) struct Block {
     pub(crate) fenced: bool,
     /// What it holds, as mdBook reads it: a list item's indentation gone.
     pub(crate) text: String,
+    /// Where what it holds is in the page's text, in bytes: what a test
+    /// that writes a transcript into its page writes over.
+    pub(crate) held_at: std::ops::Range<usize>,
     /// What the comment just above it says, where there is one.
     pub(crate) said_above: Option<String>,
     /// The listing it runs in: the comment's, or the page's front matter's.
@@ -137,7 +140,8 @@ pub(crate) fn blocks_of(page: &Path, text: &str) -> Vec<Block> {
         .display()
         .to_string();
     let (listing, body) = front_matter(text);
-    let skipped = text[..text.len() - body.len()].matches('\n').count();
+    let skipped_bytes = text.len() - body.len();
+    let skipped = text[..skipped_bytes].matches('\n').count();
     let mut found: Vec<Block> = Vec::new();
     let mut comment: Option<String> = None;
     let mut html: Option<String> = None;
@@ -184,13 +188,18 @@ pub(crate) fn blocks_of(page: &Path, text: &str) -> Vec<Block> {
                     info,
                     fenced,
                     text: String::new(),
+                    held_at: skipped_bytes + range.start..skipped_bytes + range.start,
                     said_above,
                     listing: own.or_else(|| listing.clone()),
                 });
             }
             Event::Text(text) if inside => {
                 if let Some(block) = found.last_mut() {
+                    if block.text.is_empty() {
+                        block.held_at.start = skipped_bytes + range.start;
+                    }
                     block.text.push_str(&text);
+                    block.held_at.end = skipped_bytes + range.end;
                 }
             }
             Event::End(TagEnd::CodeBlock) => inside = false,
