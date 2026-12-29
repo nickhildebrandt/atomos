@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The drawing model: what a layout produces and the check and the writer
 //! read -- nodes, clusters, lines and buses on the plane, each with the
 //! stable id its caller's model gives it, the meanings the house style
