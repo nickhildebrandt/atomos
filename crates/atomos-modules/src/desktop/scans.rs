@@ -94,7 +94,7 @@ pub fn scan_service() -> Service {
     program.start_patience = Some(Patience::Tried(TRIED));
     program.stopped = STOPPED;
     program.user = User::Fixed(SCAN_SERVICE.to_owned());
-    program.netlink = true;
+    program.families = vec![atomos_program_manifest::AddressFamily::Netlink];
     // No device of the machine's: a /dev of its own, with the pseudo
     // devices in it alone.
     program.private_devices = true;

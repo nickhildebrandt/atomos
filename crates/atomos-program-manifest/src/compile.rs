@@ -121,13 +121,15 @@ impl Walls<'_> {
     /// local socket for one that says its act done ([`Kind::Act`]), which
     /// reaches no network and tells systemd over the one socket its `/run`
     /// shows it. Any other program that tells systemd says what it reaches by
-    /// its network, the socket among it.
+    /// its network, the socket among it. And the families it is granted
+    /// beside them ([`ProgramManifest::families`]).
     fn also(self) -> Vec<AddressFamily> {
-        let mut also = match (self.program.session.is_some(), self.program.netlink) {
-            (true, _) => vec![AddressFamily::Unix, AddressFamily::Netlink],
-            (false, true) => vec![AddressFamily::Netlink],
-            (false, false) => Vec::new(),
+        let mut also = if self.program.session.is_some() {
+            vec![AddressFamily::Unix, AddressFamily::Netlink]
+        } else {
+            Vec::new()
         };
+        also.extend(self.program.families.iter().copied());
         // One that holds, or says its act done, tells systemd so over a
         // local socket, and a program of a person's session talks on the
         // person's bus, one.
@@ -253,6 +255,7 @@ impl Walls<'_> {
         if self.program.enforced() {
             lines.push(Line::directive("AppArmorProfile", &self.program.name));
         }
+        lines.extend(self.program.executes.directives());
         lines
     }
 

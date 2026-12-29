@@ -76,7 +76,7 @@ fn main() -> ExitCode {
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("guest: {}", io_said(&error));
+            eprintln!("guest: {}", io_said::said(&error));
             ExitCode::FAILURE
         }
     }
