@@ -2229,7 +2229,7 @@ can test.
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
 | `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332) |
 | `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks; the TPM's own structures -- a public area and its Name, an attestation and its signature -- read by one reader, the endorsement key's templates, and a credential made without a TPM |
-| `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine |
+| `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls and a system service's AppArmor profile -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike -- and the one reader of Google's listing of Chromium's releases |
 | `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile for a measurement (Hyndman and Fan's eighth) and the lower and upper quantile for a reading that leans one way or equals another's, the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
@@ -13611,6 +13611,46 @@ it accepts them and enforces nothing. **Enforcement:** review: until
 01-programmanifest, whose compiler holds each directive to the list of
 features the component's build records, and refuses one the build lacks
 (decision 0279's class P).
+
+### AppArmor holds what a unit cannot say finer, one owner per class
+
+Every process belongs to one class of the confinement architecture
+([Q-576](docs/QUESTIONS.md), roadmap M4.9), and each class has **one owner of
+its policy**, written from one description -- never a second policy by hand:
+
+| Class | What it is | Its walls |
+| --- | --- | --- |
+| S | a system service | its unit, and an AppArmor profile compiled from the same manifest |
+| T | a trusted service of a person's session, the login stack's holder of its console among them | its unit, and a profile from the same compiler with what its session holds |
+| A | an app or a helper | the atomos sandbox (M22.3); AppArmor adds one coarse backstop at exec and no file list |
+| U | the person | nobody's walls but the person's own account |
+
+A profile of class S or T is compiled from the program's manifest
+(`atomos_program_manifest::Profile`, [decision
+0323](docs/decisions/0323-one-description-per-program-on-systemd.md)) and from
+the reads, executions and connections a trace of the program recorded; it **decides only
+what no other wall decides finer** -- the files it may read, map and execute
+beyond what `ProtectSystem=strict` leaves readable, the capabilities, the
+address families and socket types, mounting, reading another process, and
+signals -- and leaves the rest to the layer that owns it, saying so in a
+rule: the operations on a local socket and its peer to the file system's
+modes and the unit's groups (`unix,`) -- a socket's path it connects to is
+named, as AppArmor asks that as a write --; an abstract socket, which has no
+file, no layer decides where the unit shares the machine's network
+namespace, since kernel 6.12's AppArmor mediates no local socket; a message on the bus to the
+bus's policy (`dbus,`), whether another process may read it to the reader's
+own profile (`ptrace (readby)`). Its writes are its unit's writes exactly,
+held a second time across every exec. A profile
+is **named after its unit and attached by it** (`AppArmorProfile=`, without
+`-`, so that no service of class S runs unconfined -- the coordinator's ruling
+of 2026-12-29), never by a program's path: one program is run by several
+units with different manifests, and a shared one such as `/usr/bin/sh` would
+carry one unit's profile into every other. Its trace is taken in a test
+guest by the pinned parser there, never by a parser on a host, and checked
+in as data. Debian's profiles are not shipped: the package manager leaves
+every file a package lays under `/etc/apparmor.d` out of the image. The container host's unit (§15.17)
+has none: every wall of its baseline is lifted by the owner's grant, and its
+containers carry their own.
 
 ### Two directives, decided
 

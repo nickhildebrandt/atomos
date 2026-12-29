@@ -5,7 +5,8 @@
 //! what it may write and read, which devices, network, capabilities and
 //! system calls it is granted, how much of the machine it may use and the
 //! credentials it is handed -- written once, at build, and compiled into
-//! what holds the program to it: its unit's walls ([`Walls`]).
+//! what holds the program to it: its unit's walls ([`Walls`]) and, for a
+//! system service, its `AppArmor` profile ([`Profile`]).
 //!
 //! Nothing of it runs on the machine. systemd stays the manager that
 //! applies it (Nick, 2026-12-23 07:20): the build writes the unit from the
@@ -27,12 +28,13 @@
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`], [`OPENS_BENEATH`] |
-//! | The compiler | [`Walls`] |
+//! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`] |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
 
 #![forbid(unsafe_code)]
 
 mod addresses;
+mod apparmor;
 mod baseline;
 mod compile;
 pub mod facts;
@@ -49,6 +51,9 @@ use std::num::NonZeroU8;
 use atomos_programs::Program;
 
 pub use addresses::Group;
+pub use apparmor::{
+    ABI, Access, Class, Grant, Handed, Observed, Profile, Rule, SocketType, Unsayable,
+};
 pub use baseline::{BASELINE, OPENS_BENEATH};
 pub use compile::Walls;
 pub use identity::{Pids, Root, Slice, User};

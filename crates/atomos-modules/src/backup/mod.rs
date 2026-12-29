@@ -943,7 +943,8 @@ fn checking(name: &str, description: String, argv: &[&str]) -> ProgramManifest {
     // permissions say: a service's own directory is its account's alone.
     program.capabilities = vec![Capability::Administer, Capability::ReadEverything];
     program.devices = vec![Device::Zfs];
-    program.mounting = Mounting::OwnNamespace;
+    // The snapshot at a directory `mktemp -d` makes in its own /tmp.
+    program.mounting = Mounting::OwnNamespace { beneath: "/tmp" };
     program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
     program
 }

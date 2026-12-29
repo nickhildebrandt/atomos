@@ -55,6 +55,25 @@ pub const PRIVILEGED: u16 = 1024;
 /// atomos's own.
 pub const ATOMOS_OWN: &str = "atomos-";
 
+/// The names a service may not have, as its `AppArmor` profile is laid
+/// under `/etc/apparmor.d` by its name (roadmap M4.9): each directory the
+/// parser reads there beside the profiles -- the ABI every profile names,
+/// the abstractions, the tunables, the local additions, the profiles
+/// disabled or in complain mode, the cache -- which a file of that name
+/// would take, so that no profile's `abi <abi/4.0>` resolved and the
+/// machine's whole policy failed to compile; and `unconfined`, the kernel's
+/// own name for what no profile confines.
+pub const APPARMOR_RESERVED: &[&str] = &[
+    "abi",
+    "abstractions",
+    "cache",
+    "disable",
+    "force-complain",
+    "local",
+    "tunables",
+    "unconfined",
+];
+
 /// The trees every service reads already, read-only, and those that are no
 /// place of the machine's at all: a path the field names there does nothing,
 /// or nothing that lasts. Each with why, for the refusal.
@@ -266,6 +285,18 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
                 "a name that does not begin with atomos-",
                 "every unit atomos writes for itself begins with atomos-; name the service for \
                  what it is, and it can never be one of them",
+            ));
+        }
+        if APPARMOR_RESERVED.contains(&service.name.value.as_str()) {
+            return Err(invalid(
+                path,
+                &service.name,
+                "services.name",
+                "a name AppArmor keeps for itself",
+                "a name AppArmor does not keep",
+                "the service's AppArmor profile is laid under /etc/apparmor.d by its name, where \
+                 the parser keeps a directory of this name, or the kernel a profile; name the \
+                 service for what it is",
             ));
         }
         if services[..index]

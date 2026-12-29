@@ -481,6 +481,7 @@ mod tests {
                     Place::path("/etc/systemd/system/thing@.service"),
                     Place::path("/etc/systemd/system/thing.socket"),
                     Place::path("/etc/systemd/system/sockets.target.wants/thing.socket"),
+                    Place::path("/etc/apparmor.d/thing"),
                     Place::path(crate::systemd::presets::PRESET),
                 ]
             );
@@ -491,7 +492,10 @@ mod tests {
         );
         assert_eq!(
             written_by(&plain),
-            [Place::path("/etc/systemd/system/thing.service")]
+            [
+                Place::path("/etc/systemd/system/thing.service"),
+                Place::path("/etc/apparmor.d/thing"),
+            ]
         );
     }
 
