@@ -481,6 +481,21 @@ pub const JOURNAL_ON_THE_CONSOLE: (&str, &str) = (
      ForwardToConsole=yes\n",
 );
 
+/// The unit by which a test image hands its journal to the harness on the
+/// port the harness gives it (docs/boot/testd.md, "Its journal, as it is
+/// written"): the socket journald forwards every entry to, started as the
+/// port appears. A stop of the machine is judged from the journal only
+/// where its start, or its copier's ([`JOURNAL_COPIED`]), came before it
+/// (`atomos_testkit::stops`). Laid in the test's layer
+/// alone.
+pub const JOURNAL_HANDED: &str = "atomos-test-journal.socket";
+
+/// The beginning of the name of each instance of the copier
+/// [`JOURNAL_HANDED`] starts for journald's connection, which writes what
+/// journald forwards onto the port: its start, too, says the hand-over
+/// took. Laid in the test's layer alone.
+pub const JOURNAL_COPIED: &str = "atomos-test-journal@";
+
 /// The drop-in by which the test daemon takes the journal off the console
 /// for the attack round, read after [`JOURNAL_ON_THE_CONSOLE`] and before
 /// a breaker's (`zz-atomos-broken.conf`), in `/run`, which a start empties:
