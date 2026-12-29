@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The manual's and the oracles' program as `cargo xtask` runs it: the program, its exit status and what
-//! it says.
+//! The manual's, the oracles' and the engine's program as `cargo xtask`
+//! and the bench run it: the program, its exit status and what it says.
 
 use std::path::Path;
 
@@ -445,4 +445,36 @@ fn the_inside_of_a_sandbox_takes_nothing_but_its_marks() {
         said.contains("inside the build sandbox") && said.contains("nothing but its marks"),
         "{said}"
     );
+}
+
+/// Technique: the program run as the bench runs it, each template once and
+/// twice. Oracle: the task's own contract -- the same bytes every
+/// rendering, said on one line, exit status 0; a template it has not, a
+/// usage error.
+#[test]
+fn the_engine_s_pinned_templates_are_rendered_as_often_as_asked() {
+    let render = |template: &str, times: &str| {
+        Run::new(PROGRAM)
+            .args(["engine", "render", "--template", template, "--times", times])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    for template in ["firewall", "networkmanager", "site-page"] {
+        let once = render(template, "1");
+        let twice = render(template, "2");
+        assert!(
+            once.status.success() && twice.status.success(),
+            "{}",
+            String::from_utf8_lossy(&once.stderr)
+        );
+        let once = String::from_utf8_lossy(&once.stdout);
+        let twice = String::from_utf8_lossy(&twice.stdout);
+        assert!(once.starts_with("1 rendering(s), "), "{once}");
+        assert_eq!(
+            once.replacen("1 rendering(s)", "2 rendering(s)", 1),
+            twice,
+            "{template}"
+        );
+    }
+    assert_eq!(render("validate", "1").status.code(), Some(2));
 }

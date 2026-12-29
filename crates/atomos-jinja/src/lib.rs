@@ -56,7 +56,6 @@ mod filters;
 mod functions;
 mod html;
 mod json;
-mod macros;
 mod numeric;
 mod output;
 mod predicates;
