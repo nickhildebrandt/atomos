@@ -128,8 +128,9 @@ fn write(
             if let Some(given) = settings.first() {
                 anyhow::bail!(
                     "--settings {given} names a machine a medium installs, and {} is a virtual \
-                     machine, whose disk carries no settings: its build binds them -- `atomos \
-                     build {} --settings <file>` -- and nothing has been written",
+                     machine, whose disk carries no settings: its build binds them, derived of \
+                     the project or given -- `atomos build {} --settings <file>` -- and nothing \
+                     has been written",
                     machine.name,
                     machine.name
                 );
