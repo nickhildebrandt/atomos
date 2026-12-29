@@ -69,7 +69,7 @@ use std::net::IpAddr;
 
 use atomos_budget::{Budget, Limits, Reservation, Resource};
 
-use crate::decode::{Family, Fragment, Ip, internet_checksum, transport_at};
+use crate::decode::{Family, Fragment, Ip, transport_at};
 use crate::event::{DecodeEvent, Events};
 use crate::network::NetworkId;
 use crate::policy::Policy;
@@ -1061,7 +1061,7 @@ fn joined(datagram: &Datagram, family: Family) -> Option<Vec<u8>> {
             let kept = u16::from_be_bytes([fixed[6], fixed[7]]) & 0xc000;
             fixed[6..8].copy_from_slice(&kept.to_be_bytes());
             fixed[10..12].copy_from_slice(&[0, 0]);
-            let checksum = internet_checksum(&bytes);
+            let checksum = atomos_packet::checksum::checksum(&bytes);
             bytes
                 .get_mut(10..12)?
                 .copy_from_slice(&checksum.to_be_bytes());

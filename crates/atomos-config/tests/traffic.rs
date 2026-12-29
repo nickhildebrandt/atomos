@@ -20,6 +20,7 @@ use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wi
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_dns::message::{Data, Flag, Flags, Message, Question, Record};
 use atomos_dns::name::Name;
+use atomos_packet::capture;
 use proptest::collection::vec;
 use proptest::prelude::*;
 
@@ -441,8 +442,14 @@ fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
     // Class: P.
     // Technique: partition of malformed inputs (oracle: pcap's header,
     // the magic number and link type 1).
-    assert!(matches!(read(b"short"), Err(Error::Short)));
-    assert!(matches!(read(&[0u8; 24]), Err(Error::NotPcap)));
+    assert!(matches!(
+        read(b"short"),
+        Err(Error::Capture(capture::Error::Short))
+    ));
+    assert!(matches!(
+        read(&[0u8; 24]),
+        Err(Error::Capture(capture::Error::NotPcap))
+    ));
     let mut other = capture(&[]);
     other[20] = 113;
     assert!(matches!(read(&other), Err(Error::NotEthernet)));
@@ -1190,9 +1197,19 @@ fn the_link_s_own_protocols_are_rows_and_any_other_frame_is_a_finding() {
         [unread(0x8864)],
         "a session's header cut short"
     );
-    // A packet of IPv6's EtherType that is not version 6's.
+    // A packet of IPv6's EtherType that is not version 6's, and one whose
+    // UDP header is cut short.
     assert_eq!(
         found(&[ethernet(MACHINE, 0x86dd, &ip(17, UPLINK, WORLD, &[]))]),
+        ["a frame of EtherType 0x86dd that holds no packet the classification reads"]
+    );
+    assert_eq!(
+        found(&[ipv6(
+            MACHINE,
+            17,
+            ("2001:db8::1", "2001:db8::2"),
+            &[0xa0, 0x28, 0, 53]
+        )]),
         ["a frame of EtherType 0x86dd that holds no packet the classification reads"]
     );
     // Somebody else's frames are theirs.
@@ -2163,9 +2180,7 @@ fn a_frame_is_read_tagged_untagged_or_in_a_session() {
     let mut tagged = plain[..12].to_vec();
     tagged.extend([0x81, 0x00, 0x00, 0x0a]);
     tagged.extend(&plain[12..]);
-    let mut session = plain[..12].to_vec();
-    session.extend([0x88, 0x64, 0x11, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x21]);
-    session.extend(&plain[14..]);
+    let session = in_a_session(&plain);
     for one in [plain, tagged, session] {
         assert_eq!(found(&[one]), [PLAIN_NTP]);
     }
@@ -2788,6 +2803,20 @@ fn ntp_to(destination: [u8; 4]) -> Vec<u8> {
     )
 }
 
+/// The IPv4 packet of the Ethernet frame `plain` in PPPoE session 1 (RFC
+/// 2516 section 5.4: the session header, its length the PPP protocol's two
+/// bytes and the packet's), the same addresses around it.
+fn in_a_session(plain: &[u8]) -> Vec<u8> {
+    let packet = &plain[14..];
+    let length = u16::try_from(packet.len() + 2).expect("a packet of a session");
+    let mut session = plain[..12].to_vec();
+    session.extend([0x88, 0x64, 0x11, 0x00, 0x00, 0x01]);
+    session.extend(length.to_be_bytes());
+    session.extend([0x00, 0x21]);
+    session.extend(packet);
+    session
+}
+
 /// A TCP header of the machine's to [`UNREAD_TO`], cut short of its flags:
 /// its addresses read, its ports not.
 fn cut_short() -> Vec<u8> {
@@ -2809,9 +2838,7 @@ fn what_a_card_sent_is_each_kind_of_packet_once_in_the_order_it_first_sent_it() 
     let mut tagged = ntp_to(TAGGED_TO)[..12].to_vec();
     tagged.extend([0x81, 0x00, 0x00, 0x0a]);
     tagged.extend(&ntp_to(TAGGED_TO)[12..]);
-    let mut session = ntp_to(IN_SESSION_TO)[..12].to_vec();
-    session.extend([0x88, 0x64, 0x11, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x21]);
-    session.extend(&ntp_to(IN_SESSION_TO)[14..]);
+    let session = in_a_session(&ntp_to(IN_SESSION_TO));
     let opened = ((OFFICE, 40000), (LAPTOP, 22));
     let captured = read(&capture(&[
         arp(MACHINE, OFFICE),
@@ -2913,9 +2940,7 @@ fn a_packet_whose_transport_cannot_be_read_is_counted_by_its_header() {
     assert_eq!(sent(&captured, Card(CLIENT)), Vec::<Sent>::new());
     // In a session too, and read card by card and joined, as a run reads a
     // machine's cards.
-    let mut in_session = cut_short()[..12].to_vec();
-    in_session.extend([0x88, 0x64, 0x11, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x21]);
-    in_session.extend(&cut_short()[14..]);
+    let in_session = in_a_session(&cut_short());
     let mut joined = read(&capture(&[arp(MACHINE, OFFICE)])).expect("read");
     joined.extend(read(&capture(&[in_session])).expect("read"));
     assert_eq!(sent(&joined, Card(MACHINE)), [unread]);

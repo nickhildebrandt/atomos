@@ -25,6 +25,9 @@ atomos-ip-address = { workspace = true }
 # (A-7, Q-547's answer): the network plan's one definition, which the
 # configuration reads and the profile writer writes too -- a leaf.
 atomos-network-plan = { workspace = true }
+# The Ethernet frame both of PPPoE's stages travel in, by the one reader
+# and writer of a packet's headers (decision 0440).
+atomos-packet = { workspace = true }
 # The protocol: its codec and RFC 1661's automaton.
 atomos-pppoe = { workspace = true }
 # The account's password is held as a secret: wiped when it goes and never

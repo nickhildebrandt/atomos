@@ -25,7 +25,6 @@
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_intrusion_detection::Moment;
-use atomos_intrusion_detection::decode::internet_checksum;
 use atomos_intrusion_detection::engine::{Engine, Limits};
 use atomos_intrusion_detection::network::{Network, NetworkId, Networks};
 use atomos_intrusion_detection::policy::Policy;
@@ -58,7 +57,7 @@ fn prepare() -> (Networks, Limits) {
 /// `header`'s IPv4 checksum set to the one that adds up over it.
 fn checksummed(header: &mut [u8]) {
     header[10..12].copy_from_slice(&[0, 0]);
-    let checksum = internet_checksum(header);
+    let checksum = atomos_packet::checksum::checksum(header);
     header[10..12].copy_from_slice(&checksum.to_be_bytes());
 }
 

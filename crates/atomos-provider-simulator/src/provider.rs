@@ -24,12 +24,13 @@ use std::sync::PoisonError;
 use std::time::Instant;
 
 use atomos_cryptography::chap as md5;
+use atomos_packet::ethernet;
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
 use atomos_pppoe::negotiation::concentrator::{AddressOptions, Addressing, Link, LinkOptions};
 use atomos_pppoe::negotiation::{Event, GivenUp, Negotiator, Output, State};
 use atomos_pppoe::ppp::control::{self, code};
 use atomos_pppoe::ppp::{self, Method, chap, lcp, options, pap, protocol};
-use atomos_pppoe::{ethernet, session};
+use atomos_pppoe::session;
 use atomos_secret::SecretBox;
 
 use crate::{BEYOND, MACHINE, PROVIDER, Proof, Refusal, Seen};
@@ -193,8 +194,8 @@ impl Provider {
             return Vec::new();
         };
         match read.ethertype {
-            ethernet::DISCOVERY => self.discovery(read.source, read.payload, now),
-            ethernet::SESSION => self.session(read.source, read.payload, now),
+            ethernet::PPPOE_DISCOVERY => self.discovery(read.source, read.payload, now),
+            ethernet::PPPOE_SESSION => self.session(read.source, read.payload, now),
             _ => Vec::new(),
         }
     }
@@ -207,11 +208,13 @@ impl Provider {
             return;
         };
         let what = match read.ethertype {
-            ethernet::DISCOVERY => match discovery::read(read.payload).map(|packet| packet.code) {
+            ethernet::PPPOE_DISCOVERY => match discovery::read(read.payload)
+                .map(|packet| packet.code)
+            {
                 Ok(code @ (Code::Initiation | Code::Request | Code::Termination)) => code.word(),
                 _ => return,
             },
-            ethernet::SESSION => match lcp_code(read.payload) {
+            ethernet::PPPOE_SESSION => match lcp_code(read.payload) {
                 Some(code::ECHO_REQUEST) => "LCP echo",
                 Some(code::TERMINATE_REQUEST) => "LCP terminate",
                 _ => return,
@@ -829,14 +832,19 @@ fn discovery_frame(to: [u8; 6], code: Code, session: u16, answer: &[Tag<'_>]) ->
     ethernet::write(
         to,
         OURS,
-        ethernet::DISCOVERY,
+        ethernet::PPPOE_DISCOVERY,
         &discovery::write(code, session, answer),
     )
 }
 
 /// A PPP packet in `session`.
 fn session_frame(to: [u8; 6], session: u16, ppp: &[u8]) -> Vec<u8> {
-    ethernet::write(to, OURS, ethernet::SESSION, &session::write(session, ppp))
+    ethernet::write(
+        to,
+        OURS,
+        ethernet::PPPOE_SESSION,
+        &session::write(session, ppp),
+    )
 }
 
 /// Whether a Configure-Reject's `refused` options name the method.
@@ -854,6 +862,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_cryptography::chap as md5;
+    use atomos_packet::ethernet;
     use atomos_pppoe::discovery::{self, Code, Tag, tag};
     use atomos_pppoe::negotiation::{MAX_CONFIGURE, MOST_EXCHANGES, RESTART};
     use atomos_pppoe::ppp::control::code::{
@@ -863,7 +872,7 @@ mod tests {
     };
     use atomos_pppoe::ppp::protocol::{CHAP, IPCP, IPV4, IPV6CP, LCP, PAP};
     use atomos_pppoe::ppp::{Method, chap, control, pap};
-    use atomos_pppoe::{ethernet, ppp, session};
+    use atomos_pppoe::{ppp, session};
     use atomos_secret::SecretBox;
 
     use super::{MAGIC, NAME, Named, OURS, Out, Provider, SESSION};
@@ -938,7 +947,7 @@ mod tests {
         /// that answer it: code, session and tags.
         fn discovery(&mut self, code: Code, session: u16, tags: &[Tag<'_>]) -> Vec<Discovered> {
             let payload = discovery::write(code, session, tags);
-            let frame = ethernet::write(OURS, CARD, ethernet::DISCOVERY, &payload);
+            let frame = ethernet::write(OURS, CARD, ethernet::PPPOE_DISCOVERY, &payload);
             to_machine(self.frame(&frame))
                 .iter()
                 .filter_map(|frame| {
@@ -970,7 +979,7 @@ mod tests {
             let frame = ethernet::write(
                 OURS,
                 CARD,
-                ethernet::SESSION,
+                ethernet::PPPOE_SESSION,
                 &session::write(self.session, ppp),
             );
             self.frame(&frame)
@@ -1056,7 +1065,7 @@ mod tests {
             .filter_map(|frame| {
                 let read = ethernet::read(frame).ok()?;
                 assert_eq!((read.destination, read.source), (CARD, OURS));
-                (read.ethertype == ethernet::SESSION).then_some(())?;
+                (read.ethertype == ethernet::PPPOE_SESSION).then_some(())?;
                 let packet = session::read(read.payload).ok()?;
                 assert_eq!(packet.session, session);
                 let ppp = ppp::read(packet.ppp).ok()?;
@@ -1871,7 +1880,7 @@ mod tests {
         let stranger = ethernet::write(
             OURS,
             [0x52, 0x54, 0, 0, 9, 9],
-            ethernet::SESSION,
+            ethernet::PPPOE_SESSION,
             &session::write(line.session, &ppp::write(IPV4, packet)),
         );
         assert_eq!(line.frame(&stranger), []);
@@ -1879,7 +1888,7 @@ mod tests {
         let read = ethernet::read(&back).expect("a frame");
         assert_eq!(
             (read.destination, read.ethertype),
-            (CARD, ethernet::SESSION)
+            (CARD, ethernet::PPPOE_SESSION)
         );
         let carried = session::read(read.payload).expect("a session packet");
         assert_eq!(carried.session, line.session);
@@ -2130,12 +2139,15 @@ mod tests {
             |ethertype: u16, payload: &[u8]| ethernet::write(OURS, CARD, ethertype, payload);
         let lcp = |code: u8| {
             frame(
-                ethernet::SESSION,
+                ethernet::PPPOE_SESSION,
                 &session::write(SESSION, &ppp::write(LCP, &control::write(code, 1, b"mmmm"))),
             )
         };
         let discovered = |code: Code, session: u16| {
-            frame(ethernet::DISCOVERY, &discovery::write(code, session, &[]))
+            frame(
+                ethernet::PPPOE_DISCOVERY,
+                &discovery::write(code, session, &[]),
+            )
         };
         for heard in [
             lcp(ECHO_REQUEST),
@@ -2146,12 +2158,12 @@ mod tests {
             discovered(Code::Offer, 0),
             lcp(TERMINATE_REQUEST),
             frame(
-                ethernet::SESSION,
+                ethernet::PPPOE_SESSION,
                 &session::write(SESSION, &ppp::write(IPCP, &control::write(1, 1, b""))),
             ),
             vec![0; 10],
             frame(0x0800, b""),
-            frame(ethernet::DISCOVERY, b"\x11"),
+            frame(ethernet::PPPOE_DISCOVERY, b"\x11"),
         ] {
             line.provider.unheard(&heard);
         }
@@ -2182,18 +2194,21 @@ mod tests {
         for unread in [
             vec![0; 10],
             frame(0x0800, b""),
-            frame(ethernet::DISCOVERY, b"\x11"),
-            frame(ethernet::DISCOVERY, &discovery::write(Code::Offer, 0, &[])),
+            frame(ethernet::PPPOE_DISCOVERY, b"\x11"),
             frame(
-                ethernet::DISCOVERY,
+                ethernet::PPPOE_DISCOVERY,
+                &discovery::write(Code::Offer, 0, &[]),
+            ),
+            frame(
+                ethernet::PPPOE_DISCOVERY,
                 &discovery::write(Code::Termination, 9, &[]),
             ),
-            frame(ethernet::SESSION, b"\x11"),
+            frame(ethernet::PPPOE_SESSION, b"\x11"),
             frame(
-                ethernet::SESSION,
+                ethernet::PPPOE_SESSION,
                 &session::write(9, &ppp::write(LCP, &control::write(9, 1, b""))),
             ),
-            frame(ethernet::SESSION, &session::write(SESSION, b"\x00")),
+            frame(ethernet::PPPOE_SESSION, &session::write(SESSION, b"\x00")),
         ] {
             assert_eq!(line.frame(&unread), [], "{unread:02x?}");
         }

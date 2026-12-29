@@ -42,6 +42,9 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_dns::name::Name;
 use atomos_mdns::link::{Datagram, Link, Way};
+use atomos_packet::frame::{self, Network};
+use atomos_packet::{capture, ethernet, ipv4, ipv6, tcp, udp};
+use atomos_pppoe::{ppp, session};
 
 use crate::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
 use crate::schema::firewall::{Port, Protocol, parse_port};
@@ -694,12 +697,9 @@ impl std::str::FromStr for Card {
 /// What reading a capture, or the claim's line, can fail with.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// Shorter than pcap's header.
-    #[error("a capture shorter than its header")]
-    Short,
-    /// Not pcap's magic number.
-    #[error("not a pcap capture")]
-    NotPcap,
+    /// No capture in pcap's format, as its one reader says.
+    #[error(transparent)]
+    Capture(#[from] capture::Error),
     /// A link type other than Ethernet's.
     #[error("a capture of something other than Ethernet")]
     NotEthernet,
@@ -975,55 +975,29 @@ impl Capture {
     }
 }
 
-/// The frames of a capture in pcap's format.
+/// The frames of a capture in pcap's format, each walked by the one reader
+/// of a packet's headers (decision 0440).
 ///
 /// # Errors
 ///
-/// A capture that is not pcap's: its first four bytes, or its link type.
-pub fn read(capture: &[u8]) -> Result<Capture, Error> {
-    let mut into = Capture::default();
-    let header = capture.get(..24).ok_or(Error::Short)?;
-    let little = match header[..4] {
-        [0xd4, 0xc3, 0xb2, 0xa1] => true,
-        [0xa1, 0xb2, 0xc3, 0xd4] => false,
-        _ => return Err(Error::NotPcap),
-    };
-    let word = |bytes: &[u8]| {
-        let bytes: [u8; 4] = bytes.try_into().unwrap_or_default();
-        if little {
-            u32::from_le_bytes(bytes)
-        } else {
-            u32::from_be_bytes(bytes)
-        }
-    };
-    if word(&header[20..24]) != 1 {
+/// A capture that is not pcap's ([`Error::Capture`]), or not of Ethernet
+/// ([`Error::NotEthernet`]).
+pub fn read(bytes: &[u8]) -> Result<Capture, Error> {
+    let read = capture::read(bytes)?;
+    if read.link_type() != capture::ETHERNET {
         return Err(Error::NotEthernet);
     }
-    let mut at_byte = 24;
-    while let Some(record) = capture.get(at_byte..at_byte + 16) {
-        let (seconds, micros, kept, crossed) = (
-            f64::from(word(&record[..4])),
-            f64::from(word(&record[4..8])),
-            word(&record[8..12]) as usize,
-            word(&record[12..16]) as usize,
-        );
-        let Some(bytes) = capture.get(at_byte + 16..at_byte + 16 + kept) else {
-            break;
-        };
+    let per_second = f64::from(read.fractions_per_second());
+    let mut into = Capture::default();
+    for record in read.records() {
+        let at = f64::from(record.seconds) + f64::from(record.fraction) / per_second;
         // A record's kept bytes and the frame's own length (pcap's
         // `incl_len` and `orig_len`): fewer kept, the capture cut it.
-        let cut = kept < crossed;
-        if let Some(frame) = frame((seconds + micros / 1e6, at_byte), (bytes, cut), &mut into) {
+        if let Some(frame) = frame((at, record.at_byte), (record.kept, record.cut()), &mut into) {
             into.frames.push(frame);
         }
-        at_byte += 16 + kept;
     }
     Ok(into)
-}
-
-/// A big-endian word of `bytes` at `at`.
-fn word16(bytes: &[u8], at: usize) -> Option<u16> {
-    Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
 }
 
 /// One Ethernet frame, crossed `at`, its record at `at_byte` of its file,
@@ -1036,86 +1010,76 @@ fn frame(
     (bytes, cut): (&[u8], bool),
     into: &mut Capture,
 ) -> Option<Frame> {
-    let to_card: [u8; 6] = bytes.get(..6)?.try_into().ok()?;
-    let from_card: [u8; 6] = bytes.get(6..12)?.try_into().ok()?;
-    let kind = word16(bytes, 12)?;
-    // A VLAN's tag: the frame is read behind it ([`carried`]).
-    let vlan = if kind == 0x8100 {
-        word16(bytes, 14).map(|tag| tag & 0x0fff)
-    } else {
-        None
-    };
-    let carries = carried(kind, (bytes, cut), from_card, into)
-        .unwrap_or_else(|unread| Carries::Below(Below::Unread(unread)));
+    let walked = frame::walk(bytes)?;
+    let carries =
+        carried(&walked, cut, into).unwrap_or(Carries::Below(Below::Unread(walked.ethertype)));
     Some(Frame {
         at,
-        from_card,
-        to_card,
-        vlan,
+        from_card: walked.source,
+        to_card: walked.destination,
+        vlan: walked.tag.map(|tag| tag.vlan),
         at_byte,
         carries,
     })
 }
 
-/// What a frame of `kind` from `from_card` carries, its `bytes` -- `cut`
-/// where the capture kept less of it than crossed -- read behind a VLAN's
-/// tag where it has one; `Err` naming the `EtherType` of a frame that holds
-/// no packet of it the classification reads.
-fn carried(
-    kind: u16,
-    (bytes, cut): (&[u8], bool),
-    from_card: [u8; 6],
-    into: &mut Capture,
-) -> Result<Carries, u16> {
-    let (kind, at_payload) = if kind == 0x8100 {
-        (word16(bytes, 16).ok_or(kind)?, 18)
-    } else {
-        (kind, 14)
-    };
-    let payload = bytes.get(at_payload..).unwrap_or_default();
-    Ok(match kind {
-        0x0806 => {
-            let card = payload
-                .get(8..14)
-                .and_then(|card| <[u8; 6]>::try_from(card).ok());
-            let address = payload
-                .get(14..18)
-                .and_then(|address| <[u8; 4]>::try_from(address).ok());
-            let (card, address) = card.zip(address).ok_or(kind)?;
-            into.claimed.push((card, address.into()));
+/// What a frame `walked` carries -- `cut` where the capture kept less of it
+/// than crossed; none where it is of a kind the classification reads -- a
+/// VLAN's tag, ARP, IPv4, IPv6, a PPPoE session -- and holds no packet of
+/// it the classification reads.
+fn carried(walked: &frame::Frame<'_>, cut: bool, into: &mut Capture) -> Option<Carries> {
+    let from_card = walked.source;
+    Some(match walked.network {
+        Network::Arp(packet) => {
+            into.claimed
+                .push((packet.sender_hardware, packet.sender_address));
             Carries::Below(Below::Arp)
         }
-        0x8863 => Carries::Below(Below::PppoeDiscovery),
-        0x8864 => {
-            let inside = payload.get(8..).unwrap_or_default();
-            match word16(payload, 6).ok_or(kind)? {
-                0x0021 => {
-                    Carries::Ip(read_or_noted(inside, (true, cut, from_card), into).ok_or(kind)?)
-                }
-                ppp => {
-                    if ppp == 0x8021 {
-                        let named = handed_by_ipcp(inside);
-                        into.named.extend(named.map(|address| (from_card, address)));
-                    }
-                    Carries::Below(Below::Ppp(ppp))
-                }
-            }
-        }
-        0x0800 => {
-            let packet = read_or_noted(payload, (false, cut, from_card), into).ok_or(kind)?;
+        Network::Ipv4(ip, transport) => {
+            let packet = read_or_noted(&ip, transport, (false, cut, from_card), into)?;
             let named = handed_by_dhcp(&packet);
             into.named.extend(named.map(|address| (from_card, address)));
             Carries::Ip(packet)
         }
-        0x86dd => Carries::Ip6(packet6(payload, cut).ok_or(kind)?),
-        LAYER2_UPDATE_LENGTH
-            if bytes.get(..6) == Some(&[0xff; 6][..])
-                && payload.get(..6) == Some(&LAYER2_UPDATE[..]) =>
-        {
-            Carries::Below(Below::Layer2Update)
-        }
-        other => Carries::Below(Below::Other(other)),
+        Network::Ipv6(ip, transport) => Carries::Ip6(packet6(&ip, transport, cut)?),
+        Network::Unread => return None,
+        Network::Other(payload) => match walked.ethertype {
+            ethernet::PPPOE_DISCOVERY => Carries::Below(Below::PppoeDiscovery),
+            ethernet::PPPOE_SESSION => in_session(payload, cut, from_card, into)?,
+            LAYER2_UPDATE_LENGTH
+                if walked.destination == ethernet::BROADCAST
+                    && payload.get(..6) == Some(&LAYER2_UPDATE[..]) =>
+            {
+                Carries::Below(Below::Layer2Update)
+            }
+            other => Carries::Below(Below::Other(other)),
+        },
     })
+}
+
+/// What a PPPoE session's frame carries, its `payload` read as far as the
+/// capture kept it by the one codec of PPPoE and PPP (decision 0145): an
+/// IPv4 packet, or another PPP protocol by its number -- the resolvers an
+/// IPCP agreement names noted in `into`.
+fn in_session(
+    payload: &[u8],
+    cut: bool,
+    from_card: [u8; 6],
+    into: &mut Capture,
+) -> Option<Carries> {
+    let session = session::read_kept(payload).ok()?;
+    let packet = ppp::read(session.ppp).ok()?;
+    if packet.protocol == ppp::protocol::IPV4 {
+        let Network::Ipv4(ip, transport) = frame::ipv4(packet.information) else {
+            return None;
+        };
+        return read_or_noted(&ip, transport, (true, cut, from_card), into).map(Carries::Ip);
+    }
+    if packet.protocol == ppp::protocol::IPCP {
+        let named = handed_by_ipcp(packet.information);
+        into.named.extend(named.map(|address| (from_card, address)));
+    }
+    Some(Carries::Below(Below::Ppp(packet.protocol)))
 }
 
 /// The length an IEEE 802.3 frame of the layer 2 update says in place of
@@ -1129,81 +1093,81 @@ const LAYER2_UPDATE_LENGTH: u16 = 6;
 /// none.
 const LAYER2_UPDATE: [u8; 6] = [0x00, 0x01, 0xaf, 0x81, 0x01, 0x00];
 
-/// The IPv4 packet `ip` ([`packet`]), of a frame the capture `cut` or kept
-/// whole, crossed in a PPPoE session or not, sent by the card `from_card`:
-/// where its header alone can be read, where it went is noted in `into` as
-/// that card's.
+/// The IPv4 packet `ip` and what it carries ([`packet`]), of a frame the
+/// capture `cut` or kept whole, crossed in a PPPoE session or not, sent by
+/// the card `from_card`: where its header alone can be read, where it went
+/// is noted in `into` as that card's.
 fn read_or_noted(
-    ip: &[u8],
+    ip: &ipv4::Packet<'_>,
+    transport: frame::Transport<'_>,
     (in_session, cut, from_card): (bool, bool, [u8; 6]),
     into: &mut Capture,
 ) -> Option<Packet> {
-    let read = packet(ip, in_session, cut);
-    if read.is_none()
-        && ip.first().is_some_and(|first| first >> 4 == 4)
-        && let Some(to) = ip.get(16..20).and_then(|to| <[u8; 4]>::try_from(to).ok())
-    {
-        into.unread.push((from_card, Ipv4Addr::from(to)));
+    let read = packet(ip, transport, in_session, cut);
+    if read.is_none() {
+        into.unread.push((from_card, ip.header.destination));
     }
     read
 }
 
 /// One IPv4 packet, of a frame the capture `cut` or kept whole: its
-/// header's length, total length, identification, flags and fragment
-/// offset, protocol and addresses (RFC 791, section 3.1), and what it
-/// carries.
-fn packet(ip: &[u8], in_session: bool, cut: bool) -> Option<Packet> {
-    if ip.first()? >> 4 != 4 {
-        return None;
-    }
-    let header = usize::from(ip.first()? & 0x0f) * 4;
-    let total = usize::from(word16(ip, 2)?);
-    let (identification, fragment) = (word16(ip, 4)?, word16(ip, 6)?);
-    // More fragments: the flags' third bit; the offset, thirteen bits.
-    let (more, offset) = (fragment & 0x2000 != 0, fragment & 0x1fff);
-    let addresses: [u8; 8] = ip.get(12..20)?.try_into().ok()?;
-    let segment = ip.get(header..)?;
-    let transport = match ip.get(9)? {
-        _ if offset != 0 => Transport::Fragment,
-        1 => Transport::Icmp {
-            kind: *segment.first()?,
-            id: word16(segment, 4).unwrap_or_default(),
+/// identification, whether more fragments follow it, its addresses (RFC
+/// 791, section 3.1), and what it carries -- none where that cannot be
+/// read.
+fn packet(
+    ip: &ipv4::Packet<'_>,
+    transport: frame::Transport<'_>,
+    in_session: bool,
+    cut: bool,
+) -> Option<Packet> {
+    let header = ip.header;
+    let total = usize::from(header.total_length);
+    // What a transport's header says it carries: the packet's total less
+    // both headers.
+    let said = |data: &[u8], after: usize| {
+        let length = total.checked_sub(header.length() + after)?;
+        let bytes = &data[..data.len().min(length)];
+        Some(Said {
+            bytes: bytes.to_vec(),
+            length,
+            complete: !cut && !header.more_fragments() && bytes.len() == length,
+        })
+    };
+    let transport = match transport {
+        frame::Transport::Fragment => Transport::Fragment,
+        frame::Transport::Icmp(message) => Transport::Icmp {
+            kind: message.header.kind,
+            id: message.header.identifier(),
         },
-        protocol @ (6 | 17) => {
-            let ports = (word16(segment, 0)?, word16(segment, 2)?);
-            let (protocol, (opens, accepts), after) = if *protocol == 6 {
-                let flags = segment.get(13)?;
-                let (syn, ack) = (flags & 0x02 != 0, flags & 0x10 != 0);
-                (
-                    Protocol::Tcp,
-                    (syn && !ack, syn && ack),
-                    usize::from(segment.get(12)? >> 4) * 4,
-                )
-            } else {
-                (Protocol::Udp, (false, false), 8)
-            };
-            let length = total.checked_sub(header + after)?;
-            let bytes = segment.get(after..).unwrap_or_default();
-            let bytes = &bytes[..bytes.len().min(length)];
+        frame::Transport::Tcp(segment) => {
+            let tcp = segment.header;
+            let (syn, ack) = (tcp.has(tcp::SYN), tcp.has(tcp::ACK));
             Transport::Ports(Segment {
-                protocol,
-                ports,
-                opens,
-                accepts,
-                said: Said {
-                    bytes: bytes.to_vec(),
-                    length,
-                    complete: !cut && !more && bytes.len() == length,
-                },
+                protocol: Protocol::Tcp,
+                ports: (tcp.source_port, tcp.destination_port),
+                opens: syn && !ack,
+                accepts: syn && ack,
+                said: said(segment.data, tcp.length())?,
             })
         }
-        other => Transport::Other(*other),
+        frame::Transport::Udp(datagram) => Transport::Ports(Segment {
+            protocol: Protocol::Udp,
+            ports: (
+                datagram.header.source_port,
+                datagram.header.destination_port,
+            ),
+            opens: false,
+            accepts: false,
+            said: said(datagram.data, udp::HEADER)?,
+        }),
+        frame::Transport::Other(protocol) => Transport::Other(protocol),
+        frame::Transport::Unread(_) => return None,
     };
     Some(Packet {
-        source: Ipv4Addr::new(addresses[0], addresses[1], addresses[2], addresses[3]),
-        destination: Ipv4Addr::new(addresses[4], addresses[5], addresses[6], addresses[7]),
+        source: header.source,
+        destination: header.destination,
         in_session,
-        fragmented: (identification, more),
+        fragmented: (header.identification, header.more_fragments()),
         transport,
     })
 }
@@ -1285,22 +1249,17 @@ pub fn taken(capture: &Capture, Card(card): Card, Card(prober): Card) -> Vec<Tak
 /// One IPv6 packet (RFC 8200, section 3), of a frame the capture `cut` or
 /// kept whole: its fixed header of 40 bytes -- the payload's length, the
 /// next header, the destination -- and a UDP datagram directly behind it
-/// (RFC 768).
-fn packet6(ip: &[u8], cut: bool) -> Option<Packet6> {
-    if ip.first()? >> 4 != 6 {
-        return None;
-    }
-    let payload = usize::from(word16(ip, 4)?);
-    let destination: [u8; 16] = ip.get(24..40)?.try_into().ok()?;
-    let next = match *ip.get(6)? {
-        17 => {
-            let datagram = ip.get(40..)?;
-            let ports = (word16(datagram, 0)?, word16(datagram, 2)?);
-            let length = payload.checked_sub(8)?;
-            let bytes = datagram.get(8..).unwrap_or_default();
-            let bytes = &bytes[..bytes.len().min(length)];
+/// (RFC 768); none where that datagram's header cannot be read.
+fn packet6(ip: &ipv6::Packet<'_>, transport: frame::Transport<'_>, cut: bool) -> Option<Packet6> {
+    let next = match transport {
+        frame::Transport::Udp(datagram) => {
+            let length = usize::from(ip.header.payload_length).checked_sub(udp::HEADER)?;
+            let bytes = &datagram.data[..datagram.data.len().min(length)];
             Next::Udp {
-                ports,
+                ports: (
+                    datagram.header.source_port,
+                    datagram.header.destination_port,
+                ),
                 said: Said {
                     bytes: bytes.to_vec(),
                     length,
@@ -1308,10 +1267,11 @@ fn packet6(ip: &[u8], cut: bool) -> Option<Packet6> {
                 },
             }
         }
-        other => Next::Other(other),
+        frame::Transport::Unread(atomos_packet::protocol::UDP) => return None,
+        _ => Next::Other(ip.header.next_header),
     };
     Some(Packet6 {
-        destination: Ipv6Addr::from(destination),
+        destination: ip.header.destination,
         next,
     })
 }
@@ -1408,6 +1368,11 @@ fn handed_by_dhcp(packet: &Packet) -> impl Iterator<Item = Ipv4Addr> {
         rest = &rest[2 + value.len()..];
     }
     out.into_iter()
+}
+
+/// A big-endian word of `bytes` at `at`.
+fn word16(bytes: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
 }
 
 /// DHCP's magic cookie, which BOOTP's options begin with (RFC 2131, section

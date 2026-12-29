@@ -371,7 +371,7 @@ fn long_frame(flow: u16, number: u64, more: usize) -> Vec<u8> {
     let mut ip = vec![0x45, 0, 0, 0, 0, 1, 0, 0, 64, 17, 0, 0];
     ip[2..4].copy_from_slice(&total.to_be_bytes());
     ip.extend_from_slice(&[192, 168, 1, 10, 198, 51, 100, 7]);
-    let checksum = atomos_intrusion_detection::decode::internet_checksum(&ip);
+    let checksum = atomos_packet::checksum::checksum(&ip);
     ip[10..12].copy_from_slice(&checksum.to_be_bytes());
     frame.extend_from_slice(&ip);
     frame.extend_from_slice(&(1000 + flow).to_be_bytes());

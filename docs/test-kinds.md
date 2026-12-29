@@ -199,7 +199,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pools-model | yes | yes | yes | yes |
 | atomos-zfs | yes | yes | no -- what crosses is the model's to read and write, held by its property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-zfs-model |
 | atomos-zfs-model | yes | no -- pure over the bytes and lists it is handed, held through atomos-zfs against libnvpair itself | yes | yes |
-| atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codec it reads with is atomos-pppoe's, held by its property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's fuzzed readers |
+| atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codecs it reads with are atomos-pppoe's for PPPoE and PPP and atomos-packet's for Ethernet, ARP and IPv4, held by their property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's and atomos-packet's fuzzed readers |
 | atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |
 | atomos-realtime | yes | yes | yes | yes |
 | atomos-removal | yes | no -- four functions over the file system, held by their unit tests and by their callers' tests of what they take away | yes | no -- reads nothing a person or a file hands it |
@@ -230,6 +230,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ip-address | yes | yes | yes | yes |
 | atomos-intrusion-rules | yes | yes | yes | yes |
 | atomos-intrusion-detection | yes | yes | yes | yes |
+| atomos-packet | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
 | atomos-netlink | yes | yes | yes | yes |

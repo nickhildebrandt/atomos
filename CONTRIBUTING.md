@@ -1939,8 +1939,9 @@ can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer, and the one form of a socket's name, its hardware address or its PCI slot, which the configuration and the settings both hold |
 | `atomos-ip-address` | An IP address's prefix and scope, said one way (decision 0364): the prefix with every computation on its bits, and the scopes of IANA's special-purpose and address space registries held as data, held to dated copies of them -- whence every set of addresses a program admits or refuses, the local network, the firewall's bogons, a resolver's refusals, is drawn |
 | `atomos-intrusion-rules` | Suricata 8's rule language read into one typed, normal form (decision 0402): every keyword of the carried set its own type, every content bound to its buffer, the fast pattern chosen as Suricata chooses it, and a rule outside the set refused whole with its keyword named, never read in part |
+| `atomos-packet` | A packet's headers, read and written once (decision 0440): Ethernet and its IEEE 802.1Q and 802.1ad tags, ARP, IPv4 and its options, IPv6 and its extension headers, ICMP, UDP and TCP, RFC 1071's Internet checksum with IPv4's and IPv6's pseudo-headers, a frame walked through them as far as its bytes go, and pcap's captures -- readers that refuse what is not there and writers that take raw fields, so a forged frame can still be malformed |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
-| `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
+| `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages and the IPv4 and UDP around them, on `atomos-packet`'s headers, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
 | `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
@@ -2015,7 +2016,7 @@ can test.
 | `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
 | `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); and a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it |
 | `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly; and the form encoding (application/x-www-form-urlencoded) read on that one decoder, a `+` a space there alone, strictly and bounded |
-| `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
+| `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer above Ethernet's, `atomos-packet`'s, and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
@@ -3122,6 +3123,20 @@ inherited from the workspace, each by the crate it is:
   traffic generator read a rule one way, and a rule outside the carried
   set is refused whole with its keyword named. Its tests read the pinned
   ET Open set, vendored with its licence as test data.
+- `atomos-packet` depends on nothing of this project; of the libraries
+  it has the error derive every library has until atomos's own error
+  library replaces it (D-20261227-1953-2). It is the one reader and
+  writer of a packet's headers (decision 0440) -- Ethernet, IEEE 802.1Q's
+  and 802.1ad's tags, ARP, IPv4 and its options, IPv6 and its extension
+  headers, ICMP, UDP, TCP, the Internet checksum and its pseudo-headers --
+  and of pcap's captures, with no input or output, so that the DHCP
+  client, the PPPoE client, the provider's simulator, the test daemon's
+  prober, the configuration's classification of a capture and the
+  intrusion detection engine's decoder say a header one way. Its writers
+  take raw fields, so the prober's forged frames can still be malformed;
+  what a protocol above them decides -- DHCP's message, PPPoE's header --
+  stays with that protocol's crate, and what an odd header means to the
+  intrusion detection engine stays the engine's.
 - `atomos-ruleset` depends on nothing of this project, and of the
   libraries on `thiserror` alone. It reads the text the kernel loads and
   proves it against an intent its caller says (decision 0309): what
@@ -3167,7 +3182,10 @@ inherited from the workspace, each by the crate it is:
   memory its flow table and its defragmenter reserve (decision 0254); on
   `atomos-ip-address`, whose prefixes a network's `HOME_NET` and its
   targets' policies are written in (decision 0364); on
-  `atomos-namespace`, its interface's name (decision 0319); and on
+  `atomos-namespace`, its interface's name (decision 0319); on
+  `atomos-packet`, the one reader of every header it decodes and of the
+  Internet checksum (decision 0440), what an oddity of them means staying
+  its own; and on
   `atomos-journal` and `atomos-error`, as every program of atomos does. It runs on the target, a part of the
   engine with no capability; nothing from the build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
@@ -3346,9 +3364,10 @@ inherited from the workspace, each by the crate it is:
   reads and writes option 119's names, `atomos-publicsuffix`, whose
   suffixes a lease refuses as search domains, `atomos-cryptography`,
   whose seeded stream link-local's candidates and a foreign network's
-  order of options are drawn from (rule 28 of §5d), and `atomos-ip-address`,
+  order of options are drawn from (rule 28 of §5d), `atomos-ip-address`,
   by whose prefixes and scopes a lease's addresses and routes are judged
-  (decision 0364). It decides and does
+  (decision 0364), and `atomos-packet`, whose IPv4, UDP and ARP headers and
+  checksum a message and a probe travel in (decision 0440). It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
@@ -3593,16 +3612,18 @@ inherited from the workspace, each by the crate it is:
   client's are the client's own.
 - `atomos-network-pppoe` depends on `atomos-pppoe`, on
   `atomos-network-plan`'s methods a session admits, on
-  `atomos-cryptography`'s secret box and CHAP's MD5, and on
+  `atomos-cryptography`'s secret box and CHAP's MD5, on
   `atomos-ip-address`, which tells whether an address the concentrator
-  names can be one host's (decision 0364). It is a pure
+  names can be one host's (decision 0364), and on `atomos-packet`, the
+  Ethernet frame a PPPoE packet travels in (decision 0440). It is a pure
   automaton -- events in, actions out, no socket, no clock, randomness
   handed to each step -- that the Network Manager's engine drives over
   the descriptors the reconciler hands it.
 - `atomos-provider-simulator` depends on `atomos-pppoe`, on
-  `atomos-cryptography`'s randomness and MD5, and on `atomos-qemu`'s
+  `atomos-cryptography`'s randomness and MD5, on `atomos-qemu`'s
   description of a machine, by which it says what a card is plugged into
-  to reach it. It is the world outside an image, simulated (§7): a test
+  to reach it, and on `atomos-packet`, the Ethernet, ARP and IPv4 headers
+  of the frames it answers beyond the line (decision 0440). It is the world outside an image, simulated (§7): a test
   stands it in front of a network the image dials, and nothing it does
   reaches into what it tests; no crate of the product depends on it.
 - `atomos-qemu` depends on nothing of this project. It is the machine

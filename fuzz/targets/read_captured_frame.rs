@@ -8,6 +8,10 @@
 //! `atomos_intrusion_detection::decode::read` from Ethernet to its
 //! transport, with the 802.1Q tag the kernel took off it made from the
 //! input's first three bytes: anyone on a served network writes the rest.
+//! Every header is read by `atomos-packet` (decision 0440) -- its Ethernet,
+//! tags, IPv4 and its options, IPv6 and its extension headers and their
+//! options, TCP and its options, UDP and ICMP --, so this target is theirs
+//! too as the engine reaches them.
 //!
 //! What reads holds to the frame: every slice it hands out lies within
 //! the frame's bytes and within its layer's length, at most three tags, an
@@ -23,7 +27,7 @@
 //! the one that does not. No transport checksum is checked: a copy of the
 //! traffic is read as it is.
 
-use atomos_intrusion_detection::decode::{Family, MOST_TAGS, Transport, internet_checksum, read};
+use atomos_intrusion_detection::decode::{Family, MOST_TAGS, Transport, read};
 use atomos_syscall::net::packet::Tag;
 
 /// Whether `inner` lies within `outer`.
@@ -49,7 +53,7 @@ fn checksummed(frame: &mut [u8]) {
         return;
     }
     header[10..12].copy_from_slice(&[0, 0]);
-    let checksum = internet_checksum(header);
+    let checksum = atomos_packet::checksum::checksum(header);
     header[10..12].copy_from_slice(&checksum.to_be_bytes());
 }
 

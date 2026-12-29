@@ -6,6 +6,13 @@
 //! RFC 7323, RFC 2018), UDP (RFC 768), ICMP (RFC 792) and ICMP for IPv6
 //! (RFC 4443) -- every field borrowed from the frame, nothing copied.
 //!
+//! Every header is read by `atomos-packet`, the one reader of a packet's
+//! headers (decision 0440); what is the engine's own is what a header
+//! means here: which of what the reader read or refused is an anomaly and
+//! which event says it (Suricata's), how many tags and extension headers
+//! are read through, where the network layer ends for the defragmenter,
+//! and which fields the flows and the rules are handed.
+//!
 //! **Every length is checked, and nothing panics.** A reader of a copy of
 //! hostile traffic is handed frames no endpoint would send; it reads each
 //! as far as it can be read and says the rest by [`DecodeEvent`]s: a layer
@@ -27,6 +34,7 @@ mod transport;
 
 use std::net::IpAddr;
 
+use atomos_packet::ethernet;
 use atomos_syscall::net::packet::Tag;
 
 use crate::event::{DecodeEvent, Events};
@@ -35,13 +43,9 @@ pub(crate) use ipv6::transport_at;
 pub use transport::{Icmp, SelectiveAcknowledgments, Tcp, TcpFlags, TcpOptions, Timestamp, Udp};
 
 /// The Ethernet type of IPv4.
-pub const ETHERTYPE_IPV4: u16 = 0x0800;
+pub const ETHERTYPE_IPV4: u16 = ethernet::IPV4;
 /// The Ethernet type of IPv6.
-pub const ETHERTYPE_IPV6: u16 = 0x86dd;
-/// The Ethernet type of an 802.1Q tag.
-const ETHERTYPE_VLAN: u16 = 0x8100;
-/// The Ethernet type of an 802.1ad (`QinQ`) outer tag.
-const ETHERTYPE_QINQ: u16 = 0x88a8;
+pub const ETHERTYPE_IPV6: u16 = ethernet::IPV6;
 /// The most tags a frame is read through, Suricata 8's three
 /// (`VLAN_MAX_LAYERS`), so that its `vlan.too_many_layers` is said of the
 /// frames Suricata says it of: an outer, an inner, and one more.
@@ -165,22 +169,6 @@ pub struct Packet<'a> {
     pub events: Events,
 }
 
-/// Reads a big-endian `u16` at `at`, where the bytes hold one.
-fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
-    bytes
-        .get(at..)
-        .and_then(<[u8]>::first_chunk::<2>)
-        .map(|pair| u16::from_be_bytes(*pair))
-}
-
-/// Reads a big-endian `u32` at `at`, where the bytes hold one.
-fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    bytes
-        .get(at..)
-        .and_then(<[u8]>::first_chunk::<4>)
-        .map(|word| u32::from_be_bytes(*word))
-}
-
 /// The frame `frame`, received with the tag `tag` the kernel took off it,
 /// read as far as it reads.
 #[must_use]
@@ -195,33 +183,35 @@ pub fn read(frame: &[u8], tag: Option<Tag>) -> Packet<'_> {
     if let Some(tag) = tag {
         packet.tags.push(tag.network());
     }
-    let Some(mut ethertype) = u16_at(frame, 12) else {
+    let Ok(mut layer) = ethernet::read(frame) else {
         packet.events.insert(DecodeEvent::EthernetTooSmall);
         return packet;
     };
-    let mut at = 14;
-    while ethertype == ETHERTYPE_VLAN || ethertype == ETHERTYPE_QINQ {
-        let (Some(control), Some(inner)) = (u16_at(frame, at), u16_at(frame, at + 2)) else {
-            packet.events.insert(DecodeEvent::VlanHeaderTooSmall);
-            packet.ethertype = ethertype;
-            return packet;
-        };
-        if !packet.tags.push(control) {
-            packet.events.insert(DecodeEvent::VlanTooManyLayers);
-            packet.ethertype = ethertype;
-            return packet;
+    loop {
+        match ethernet::untag_any(layer) {
+            Ok((None, _)) => break,
+            Ok((Some(tagged), inner)) => {
+                if !packet.tags.push(tagged.vlan) {
+                    packet.events.insert(DecodeEvent::VlanTooManyLayers);
+                    packet.ethertype = layer.ethertype;
+                    return packet;
+                }
+                layer = inner;
+            }
+            Err(_) => {
+                packet.events.insert(DecodeEvent::VlanHeaderTooSmall);
+                packet.ethertype = layer.ethertype;
+                return packet;
+            }
         }
-        ethertype = inner;
-        at += 4;
     }
-    packet.ethertype = ethertype;
-    let rest = frame.get(at..).unwrap_or_default();
-    let family = match ethertype {
+    packet.ethertype = layer.ethertype;
+    let family = match layer.ethertype {
         ETHERTYPE_IPV4 => Family::V4,
         ETHERTYPE_IPV6 => Family::V6,
         _ => return packet,
     };
-    let (ip, transport) = datagram(rest, family, &mut packet.events);
+    let (ip, transport) = datagram(layer.payload, family, &mut packet.events);
     packet.ip = ip;
     packet.transport = transport;
     packet
@@ -244,25 +234,6 @@ pub fn datagram<'a>(
         _ => Transport::None,
     };
     (ip, transport)
-}
-
-/// The Internet checksum (RFC 1071) of `bytes`: the ones' complement of
-/// the ones' complement sum of its 16-bit words, an odd last byte padded
-/// with nought.
-#[must_use]
-pub fn internet_checksum(bytes: &[u8]) -> u16 {
-    let (words, last) = bytes.as_chunks::<2>();
-    let mut sum: u64 = words
-        .iter()
-        .map(|word| u64::from(u16::from_be_bytes(*word)))
-        .sum();
-    if let Some(byte) = last.first() {
-        sum += u64::from(*byte) << 8;
-    }
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !u16::try_from(sum).unwrap_or(u16::MAX)
 }
 
 #[cfg(test)]

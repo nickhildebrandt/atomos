@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use atomos_network_pppoe::{Action, Client, Established, Event, Fact, Randomness, Timer};
-use atomos_pppoe::ethernet::{self, Address};
+use atomos_packet::ethernet::{self, Address};
 use atomos_pppoe::session;
 
 /// A wire frames are sent and received on.
@@ -72,7 +72,7 @@ impl<W: Wire, R: Randomness> Driver<W, R> {
                         let frame = ethernet::write(
                             established.concentrator,
                             self.hardware,
-                            ethernet::SESSION,
+                            ethernet::PPPOE_SESSION,
                             &session::write(established.session, packet.bytes()),
                         );
                         self.wire.send(&frame);
@@ -143,8 +143,8 @@ impl<W: Wire, R: Randomness> Driver<W, R> {
             return;
         }
         match read.ethertype {
-            ethernet::DISCOVERY => self.handle(Event::Discovery(frame)),
-            ethernet::SESSION => {
+            ethernet::PPPOE_DISCOVERY => self.handle(Event::Discovery(frame)),
+            ethernet::PPPOE_SESSION => {
                 let Some(established) = &self.established else {
                     return;
                 };

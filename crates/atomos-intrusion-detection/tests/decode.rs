@@ -7,7 +7,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use atomos_intrusion_detection::decode::{Family, Transport, internet_checksum, read};
+use atomos_intrusion_detection::decode::{Family, Transport, read};
 use atomos_intrusion_detection::event::Events;
 use atomos_syscall::net::packet::Tag;
 use proptest::prelude::*;
@@ -108,7 +108,7 @@ fn written(fields: &Fields) -> Vec<u8> {
             header.extend_from_slice(&[0, 0, 0x40, 0, 64, protocol, 0, 0]);
             header.extend_from_slice(&source.octets());
             header.extend_from_slice(&destination.octets());
-            let checksum = internet_checksum(&header);
+            let checksum = atomos_packet::checksum::checksum(&header);
             header[10..12].copy_from_slice(&checksum.to_be_bytes());
             frame.extend_from_slice(&header);
         }

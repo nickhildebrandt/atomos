@@ -20,8 +20,8 @@ use atomos_network_plan::{Authentication, PAP_ACKNOWLEDGEMENT};
 use atomos_network_pppoe::{
     Client, Error, Event, Fact, Failure, Ipv4, Notice, Protocol, STABLE, Timer, Watch,
 };
+use atomos_packet::ethernet;
 use atomos_pppoe::discovery::{Code, Tag, tag};
-use atomos_pppoe::ethernet;
 use atomos_pppoe::ppp::control::code;
 use atomos_pppoe::ppp::protocol::{CCP, CHAP, EAP, IPCP, IPV6CP, LCP, PAP};
 use atomos_pppoe::ppp::{Method, chap, options, pap};
@@ -247,8 +247,8 @@ mod discovery {
             named(b"BNG-2", b"internet"),
             named(b"BNG-1", b"iptv"),
             confirmation(AC, SESSION, &uniq, &[]),
-            ethernet::write(HOST, AC, ethernet::SESSION, b""),
-            ethernet::write(HOST, AC, ethernet::DISCOVERY, b"\x11"),
+            ethernet::write(HOST, AC, ethernet::PPPOE_SESSION, b""),
+            ethernet::write(HOST, AC, ethernet::PPPOE_DISCOVERY, b"\x11"),
             vec![0; 5],
         ] {
             harness.discovered(&frame);

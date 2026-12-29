@@ -60,7 +60,7 @@ fn ipv4(
     header.extend_from_slice(&fragment.to_be_bytes());
     header.extend_from_slice(&[64, 17, 0, 0, 192, 168, 1, 10]);
     header.extend_from_slice(&destination);
-    let checksum = atomos_intrusion_detection::decode::internet_checksum(&header);
+    let checksum = atomos_packet::checksum::checksum(&header);
     header[10..12].copy_from_slice(&checksum.to_be_bytes());
     frame.extend_from_slice(&header);
     frame.extend_from_slice(payload);
@@ -193,7 +193,7 @@ fn of_protocol(protocol: u8, payload: &[u8]) -> Vec<u8> {
     let mut frame = ipv4(DEFAULT, 1, 0, false, payload);
     frame[23] = protocol;
     frame[24..26].fill(0);
-    let checksum = atomos_intrusion_detection::decode::internet_checksum(&frame[14..34]);
+    let checksum = atomos_packet::checksum::checksum(&frame[14..34]);
     frame[24..26].copy_from_slice(&checksum.to_be_bytes());
     frame
 }

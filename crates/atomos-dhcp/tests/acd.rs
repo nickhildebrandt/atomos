@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use atomos_dhcp::Randomness;
 use atomos_dhcp::acd::{self, Authority, Detector, Input, Output};
-use atomos_dhcp::arp::{Operation, Packet};
 use atomos_dhcp::message::HardwareAddress;
+use atomos_packet::arp::{Operation, Packet};
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 use common::{CARD, Constant, OFFERED, milliseconds, seconds};
@@ -26,17 +26,17 @@ fn detector_of(authority: Authority) -> Detector {
 
 /// This card's probe.
 fn probe() -> Output {
-    Output::Send(Packet::probe(CARD, OFFERED))
+    Output::Send(Packet::probe(CARD.0, OFFERED))
 }
 
 /// This card's announcement.
 fn announcement() -> Output {
-    Output::Send(Packet::announcement(CARD, OFFERED))
+    Output::Send(Packet::announcement(CARD.0, OFFERED))
 }
 
 /// The other card claiming the address.
 fn claim() -> Input {
-    Input::Heard(Packet::announcement(CLAIMANT, OFFERED))
+    Input::Heard(Packet::announcement(CLAIMANT.0, OFFERED))
 }
 
 /// Randomness replayed from bytes a property draws.
@@ -213,13 +213,13 @@ fn a_wake_asked_for_later_does_nothing_before_its_time() {
 fn a_claim_or_a_simultaneous_probe_during_the_probe_ends_it() {
     for heard in [
         claim(),
-        Input::Heard(Packet::probe(CLAIMANT, OFFERED)),
+        Input::Heard(Packet::probe(CLAIMANT.0, OFFERED)),
         // A reply from the address is a claim as well.
         Input::Heard(Packet {
             operation: Operation::Reply,
-            sender_hardware: CLAIMANT,
+            sender_hardware: CLAIMANT.0,
             sender_address: OFFERED,
-            target_hardware: CARD,
+            target_hardware: CARD.0,
             target_address: Ipv4Addr::new(192, 0, 2, 1),
         }),
     ] {
@@ -261,25 +261,25 @@ fn packets_that_claim_nothing_of_the_address_are_no_conflict() {
     );
     for heard in [
         // This card's own packets, echoed back.
-        Packet::announcement(CARD, OFFERED),
-        Packet::probe(CARD, OFFERED),
+        Packet::announcement(CARD.0, OFFERED),
+        Packet::probe(CARD.0, OFFERED),
         // Another card's, for another address.
-        Packet::announcement(CLAIMANT, Ipv4Addr::new(192, 0, 2, 7)),
-        Packet::probe(CLAIMANT, Ipv4Addr::new(192, 0, 2, 7)),
+        Packet::announcement(CLAIMANT.0, Ipv4Addr::new(192, 0, 2, 7)),
+        Packet::probe(CLAIMANT.0, Ipv4Addr::new(192, 0, 2, 7)),
         // A question for the address: someone wants to reach it.
         Packet {
             operation: Operation::Request,
-            sender_hardware: CLAIMANT,
+            sender_hardware: CLAIMANT.0,
             sender_address: Ipv4Addr::new(192, 0, 2, 7),
-            target_hardware: HardwareAddress::default(),
+            target_hardware: [0; 6],
             target_address: OFFERED,
         },
         // A reply to a probe -- not one, the operation tells.
         Packet {
             operation: Operation::Reply,
-            sender_hardware: CLAIMANT,
+            sender_hardware: CLAIMANT.0,
             sender_address: Ipv4Addr::UNSPECIFIED,
-            target_hardware: CARD,
+            target_hardware: CARD.0,
             target_address: OFFERED,
         },
     ] {
@@ -297,7 +297,7 @@ fn packets_that_claim_nothing_of_the_address_are_no_conflict() {
     assert_eq!(
         detector.step(
             now,
-            Input::Heard(Packet::probe(CLAIMANT, OFFERED)),
+            Input::Heard(Packet::probe(CLAIMANT.0, OFFERED)),
             &mut Constant(0)
         ),
         []

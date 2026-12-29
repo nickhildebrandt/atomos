@@ -131,6 +131,7 @@ members = [
     "crates/atomos-textdomain",
     "crates/atomos-ip-address",
     "crates/atomos-intrusion-rules",
+    "crates/atomos-packet",
     "crates/atomos-network-plan",
     "crates/atomos-ruleset",
     "crates/atomos-network-manager",
@@ -724,6 +725,7 @@ atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0"
 atomos-register = { path = "crates/atomos-register", version = "0.1.0" }
 atomos-network-manager = { path = "crates/atomos-network-manager", version = "0.1.0" }
 atomos-ip-address = { path = "crates/atomos-ip-address", version = "0.1.0" }
+atomos-packet = { path = "crates/atomos-packet", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-network-pppoe = { path = "crates/atomos-network-pppoe", version = "0.1.0" }
 atomos-netlink = { path = "crates/atomos-netlink", version = "0.1.0" }
@@ -970,6 +972,12 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.atomos-budget]
+opt-level = 3
+
+# And the one reader of a packet's headers, which that path reads every
+# frame's headers through (decision 0440): optimised in the tests as the
+# engine is, so that the budget measures the path as a release builds it.
+[profile.dev.package.atomos-packet]
 opt-level = 3
 
 [profile.dev.package.fdeflate]

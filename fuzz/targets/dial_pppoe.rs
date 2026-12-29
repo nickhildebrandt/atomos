@@ -17,8 +17,8 @@ use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{
     Action, Client, Event, Fact, Protocol, Randomness, Settings, Timer, Watch,
 };
+use atomos_packet::ethernet;
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
-use atomos_pppoe::ethernet;
 
 /// The client's card and the concentrator's.
 const HOST: ethernet::Address = [0x52, 0x54, 0, 0, 3, 1];
@@ -161,7 +161,7 @@ fn exercise(data: &[u8]) {
                     value: chunk,
                 }));
                 let packet = discovery::write(code, u16::from(argument), &tags);
-                let frame = ethernet::write(HOST, AC, ethernet::DISCOVERY, &packet);
+                let frame = ethernet::write(HOST, AC, ethernet::PPPOE_DISCOVERY, &packet);
                 step(Event::Discovery(&frame))
             }
             5 => step(Event::Discovery(body)),

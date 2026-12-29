@@ -51,13 +51,13 @@ use std::time::Duration;
 
 use atomos_dhcp::Randomness;
 use atomos_dhcp::acd::{self, Authority, Detector};
-use atomos_dhcp::arp;
 use atomos_dhcp::client::{Client, Configuration, Input, Output, Probe};
 use atomos_dhcp::lease::Link;
 use atomos_dhcp::link_local::{self, LinkLocal};
 use atomos_dhcp::message::{self, HardwareAddress, Kind, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
+use atomos_packet::arp;
 
 /// The card the client speaks through.
 const CARD: HardwareAddress = HardwareAddress([0x02, 0x00, 0x5e, 0x10, 0x20, 0x30]);
@@ -179,7 +179,7 @@ impl Machines {
             match output {
                 acd::Output::Send(packet) => {
                     assert_eq!(
-                        packet.sender_hardware, CARD,
+                        packet.sender_hardware, CARD.0,
                         "the detector speaks for its card"
                     );
                 }
@@ -198,7 +198,7 @@ impl Machines {
             match output {
                 link_local::Output::Send(packet) => {
                     assert_eq!(
-                        packet.sender_hardware, CARD,
+                        packet.sender_hardware, CARD.0,
                         "link-local speaks for its card"
                     );
                 }

@@ -159,9 +159,18 @@ atomos-oci = { workspace = true }
 # a block that is never wrapped or re-indented (the clarity review's round
 # 6, item 1; coretech-r7): their layout is that crate's alone.
 atomos-output = { workspace = true }
+# A run's captures in pcap's format and each frame walked through its
+# headers, by the one reader of a packet's headers (decision 0440), which
+# the classification of what crossed the wires reads (`traffic:encrypted`):
+# a leaf.
+atomos-packet = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# A PPPoE session's frame and the PPP packet in it, read as far as a
+# capture kept them by the one codec of PPPoE and PPP (decision 0145): a
+# leaf.
+atomos-pppoe = { workspace = true }
 # One manifest per program (decision 0323): the facts a unit and its
 # claims share.
 atomos-program-manifest = { workspace = true }

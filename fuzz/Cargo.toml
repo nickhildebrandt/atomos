@@ -179,8 +179,7 @@ atomos-cyclonedx-form = { path = "../crates/atomos-cyclonedx-form" }
 atomos-doc-model = { path = "../crates/atomos-doc-model" }
 # A DHCPv4 server's message, the IPv4 and UDP around it and the search list
 # in it (`read_dhcp4_message`, `read_dhcp4_datagram`, `read_domain_search`),
-# ARP's packets (`read_arp_packet`), and a client driven over its life
-# (`drive_dhcp4_client`).
+# and a client driven over its life (`drive_dhcp4_client`).
 atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # D-Bus as atomos speaks it (decision 0150): a message, the values of a
 # body, names and signatures, a match rule, a bus's address and the
@@ -443,6 +442,11 @@ atomos-db = { path = "../crates/atomos-db" }
 # its options that name a request or a session (`read_portal_input`,
 # decision 0227).
 atomos-portal = { path = "../crates/atomos-portal" }
+# A packet on the wire, read once (decision 0440): ARP's packets
+# (`read_arp_packet`), a TCP segment in its IPv4 packet (`read_tcp_segment`),
+# the Ethernet frame PPPoE travels in (`read_pppoe_frame`) and a capture in
+# pcap's format, each frame walked (`read_capture`).
+atomos-packet = { path = "../crates/atomos-packet" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
 # The time service's steering messages (`read_steer_message`), a

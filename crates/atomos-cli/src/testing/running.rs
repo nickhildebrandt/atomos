@@ -541,6 +541,7 @@ mod tests {
     use atomos_config::schema::firewall::Port;
     use atomos_config::schema::vault::Unlock;
     use atomos_output::Output;
+    use atomos_packet::capture;
 
     use super::super::connections::Windows;
     use super::super::connections::tests::{begun, handshake};
@@ -555,21 +556,15 @@ mod tests {
             .collect()
     }
 
-    /// `frames` in a capture of pcap's format, little-endian: version 2.4,
-    /// Ethernet.
+    /// `frames` in a capture of pcap's format, as the leaf writes one:
+    /// Ethernet, each frame whole.
     fn capture_of(frames: &[Vec<u8>]) -> Vec<u8> {
-        let mut capture = vec![0xd4, 0xc3, 0xb2, 0xa1, 2, 0, 4, 0];
-        capture.extend([0; 8]);
-        capture.extend(65_535_u32.to_le_bytes());
-        capture.extend(1_u32.to_le_bytes());
+        let mut written = capture::header(capture::ETHERNET, 65_535).to_vec();
         for frame in frames {
-            capture.extend([0; 8]);
             let length = u32::try_from(frame.len()).expect("small");
-            capture.extend(length.to_le_bytes());
-            capture.extend(length.to_le_bytes());
-            capture.extend(frame);
+            written.extend(capture::record((0, 0), frame, length).expect("a record holds it"));
         }
-        capture
+        written
     }
 
     /// An ARP announcement from `card` of 192.168.10.5 (RFC 5227).

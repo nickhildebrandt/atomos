@@ -29,7 +29,7 @@
 //! ```
 //! use atomos_budget::{Budget, Limits as BudgetLimits};
 //! use atomos_intrusion_detection::Moment;
-//! use atomos_intrusion_detection::decode::{Transport, internet_checksum};
+//! use atomos_intrusion_detection::decode::Transport;
 //! use atomos_intrusion_detection::engine::{Engine, Limits};
 //! use atomos_intrusion_detection::network::{Network, Networks};
 //!
@@ -43,7 +43,7 @@
 //! let mut frame = vec![2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 0x08, 0x00];
 //! let mut header = vec![0x45, 0, 0, 32, 0, 1, 0, 0, 64, 17, 0, 0];
 //! header.extend_from_slice(&[192, 168, 1, 10, 198, 51, 100, 7]);
-//! let checksum = internet_checksum(&header);
+//! let checksum = atomos_packet::checksum::checksum(&header);
 //! header[10..12].copy_from_slice(&checksum.to_be_bytes());
 //! frame.extend_from_slice(&header);
 //! frame.extend_from_slice(&[0x14, 0xe9, 0, 53, 0, 12, 0, 0, b'p', b'i', b'n', b'g']);

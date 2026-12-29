@@ -10,7 +10,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_budget::{Budget, Limits};
 
 use super::{DefragmentCounters, DefragmentLimits, Defragmenter};
-use crate::decode::{Family, Fragment, Ip, Transport, datagram, internet_checksum};
+use crate::decode::{Family, Fragment, Ip, Transport, datagram};
 use crate::event::{DecodeEvent, Events};
 use crate::network::NetworkId;
 use crate::policy::Policy;
@@ -74,7 +74,7 @@ impl Piece {
                 header[4..6].copy_from_slice(&id.to_be_bytes());
                 let flags = (self.offset / 8) | if self.more { 0x2000 } else { 0 } | 0x4000;
                 header[6..8].copy_from_slice(&flags.to_be_bytes());
-                let checksum = internet_checksum(&header);
+                let checksum = atomos_packet::checksum::checksum(&header);
                 header[10..12].copy_from_slice(&checksum.to_be_bytes());
                 header
             }
@@ -225,7 +225,7 @@ fn a_joined_ipv4_datagram_keeps_its_first_fragment_s_flags_and_sums_right() {
         .lay(&mut defragmenter, Policy::Bsd, Moment(0))
         .0
         .expect("joined");
-    assert_eq!(internet_checksum(&joined[..20]), 0);
+    assert_eq!(atomos_packet::checksum::checksum(&joined[..20]), 0);
     assert_eq!(
         u16::from_be_bytes([joined[6], joined[7]]),
         0x4000,

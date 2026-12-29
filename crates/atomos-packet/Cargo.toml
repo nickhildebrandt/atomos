@@ -1,0 +1,29 @@
+[package]
+name = "atomos-packet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A packet's headers, read and written once (decision 0440): Ethernet and its IEEE 802.1Q and 802.1ad tags, ARP, IPv4 and its options, IPv6 and its extension headers, ICMP, UDP and TCP, RFC 1071's Internet checksum with IPv4's and IPv6's pseudo-headers, a frame walked through them as far as its bytes go, and pcap's captures -- readers that refuse what is not there and writers that take raw fields, so a forged frame can still be malformed"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Round trips of every header over any fields, and the checksum's
+# properties over any bytes (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

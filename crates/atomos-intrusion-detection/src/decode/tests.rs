@@ -9,10 +9,7 @@ use std::net::IpAddr;
 
 use atomos_syscall::net::packet::Tag;
 
-use super::{
-    ETHERTYPE_IPV4, ETHERTYPE_IPV6, Family, Fragment, Tags, Transport, datagram, internet_checksum,
-    read,
-};
+use super::{ETHERTYPE_IPV4, ETHERTYPE_IPV6, Family, Fragment, Tags, Transport, datagram, read};
 use crate::event::{DecodeEvent, Events};
 
 /// An Ethernet frame of `ethertype` carrying `payload`, with the 802.1Q
@@ -40,7 +37,7 @@ fn ipv4(protocol: u8, options: &[u8], fragment: u16, payload: &[u8]) -> Vec<u8> 
     packet[6..8].copy_from_slice(&fragment.to_be_bytes());
     packet.extend_from_slice(&[192, 0, 2, 1, 198, 51, 100, 2]);
     packet.extend_from_slice(options);
-    let checksum = internet_checksum(&packet);
+    let checksum = atomos_packet::checksum::checksum(&packet);
     packet[10..12].copy_from_slice(&checksum.to_be_bytes());
     packet.extend_from_slice(payload);
     packet
@@ -224,6 +221,18 @@ fn an_ipv4_header_that_does_not_read_is_said_by_what_is_wrong() {
     let packet = read(&frame, None);
     assert!(packet.ip.is_some() && matches!(packet.transport, Transport::Tcp(_)));
     assert_eq!(packet.events, events(&[DecodeEvent::Ipv4ChecksumInvalid]));
+}
+
+/// Verifies: REQ-IDS-14. Technique: boundary. Oracle: specification.
+#[test]
+fn an_ipv4_header_cut_in_its_options_is_said_truncated() {
+    // A header of 24 bytes, its total holding it, the frame cut after 22:
+    // the options the header says are not all there.
+    let whole = ipv4(17, &[1, 1, 1, 0], 0, &udp(None, b"x"));
+    let frame = ethernet(&[], ETHERTYPE_IPV4, &whole[..22]);
+    let packet = read(&frame, None);
+    assert_eq!(packet.ip, None);
+    assert_eq!(packet.events, events(&[DecodeEvent::Ipv4Truncated]));
 }
 
 /// Verifies: REQ-IDS-14. Technique: decision-table. Oracle: specification.
@@ -691,9 +700,9 @@ fn a_joined_datagram_is_read_by_its_version_and_the_checksum_is_rfc_1071_s() {
     // RFC 1071 section 3's example: the sum of 0001 f203 f4f5 f6f7 is
     // ddf2, its complement 220d; an odd byte is padded.
     assert_eq!(
-        internet_checksum(&[0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7]),
+        atomos_packet::checksum::checksum(&[0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7]),
         0x220d
     );
-    assert_eq!(internet_checksum(&[0xff]), 0x00ff);
-    assert_eq!(internet_checksum(&[]), 0xffff);
+    assert_eq!(atomos_packet::checksum::checksum(&[0xff]), 0x00ff);
+    assert_eq!(atomos_packet::checksum::checksum(&[]), 0xffff);
 }

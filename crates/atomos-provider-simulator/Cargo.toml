@@ -18,6 +18,10 @@ kind = "own"
 # Randomness, the box a password is held in, and CHAP's MD5 (RFC 1994),
 # which the provider dictates (A-7, EX-5): the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# The frames on both wires, ARP's packets on the world's and the IPv4
+# packets a session carries, by the one reader and writer of a packet's
+# headers (decision 0440).
+atomos-packet = { workspace = true }
 # The protocol its concentrator speaks: the one codec the client reads too.
 atomos-pppoe = { workspace = true }
 # What a card is plugged into to reach it, as the machine's description

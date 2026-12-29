@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The transports: TCP with its options -- the maximum segment size, the
-//! window scale and timestamps (RFC 7323), selective acknowledgements
-//! (RFC 2018) --, UDP, ICMP and ICMP for IPv6, each held to its lengths.
+//! The transports, read by `atomos-packet`: TCP with its options -- the
+//! maximum segment size, the window scale and timestamps (RFC 7323),
+//! selective acknowledgements (RFC 2018) --, UDP, ICMP and ICMP for IPv6,
+//! each held to its lengths.
+
+use atomos_packet::protocol::{ICMP, ICMPV6, TCP, UDP};
+use atomos_packet::{icmp, tcp, udp};
 
 use super::Transport;
-use super::{Ip, ipv4::TUNNELS, ipv6::NO_NEXT_HEADER, u16_at, u32_at};
+use super::{Ip, ipv4::TUNNELS, ipv6::NO_NEXT_HEADER};
 use crate::event::{DecodeEvent, Events};
-
-/// IP's protocol numbers.
-const ICMP: u8 = 1;
-const TCP: u8 = 6;
-const UDP: u8 = 17;
-const ICMPV6: u8 = 58;
 
 /// A TCP header's flags: the low twelve bits of its thirteenth and
 /// fourteenth bytes -- `NS`, `CWR`, `ECE`, `URG`, `ACK`, `PSH`, `RST`,
@@ -152,140 +150,153 @@ pub(super) fn read<'a>(ip: &Ip<'a>, events: &mut Events) -> Transport<'a> {
     }
 }
 
-/// The TCP segment `bytes`; `None` where its header cannot be read.
+/// The TCP segment `bytes`; `None` where its header cannot be read -- the
+/// reader's refusal said as Suricata says it, a segment shorter than the
+/// fixed header first whatever its data offset says.
 fn tcp<'a>(bytes: &'a [u8], events: &mut Events) -> Option<Tcp<'a>> {
-    let Some(fixed) = bytes.first_chunk::<20>() else {
-        events.insert(DecodeEvent::TcpTooSmall);
-        return None;
+    let segment = match tcp::read(bytes) {
+        Ok(segment) => segment,
+        Err(_) if bytes.len() < tcp::LEAST_HEADER => {
+            events.insert(DecodeEvent::TcpTooSmall);
+            return None;
+        }
+        Err(tcp::Error::HeaderLength(_)) => {
+            events.insert(DecodeEvent::TcpHeaderTooSmall);
+            return None;
+        }
+        Err(tcp::Error::Short(_)) => {
+            events.insert(DecodeEvent::TcpHeaderTooLarge);
+            return None;
+        }
     };
-    let length = usize::from(fixed[12] >> 4) * 4;
-    if length < 20 {
-        events.insert(DecodeEvent::TcpHeaderTooSmall);
-        return None;
-    }
-    let Some(header) = bytes.get(..length) else {
-        events.insert(DecodeEvent::TcpHeaderTooLarge);
-        return None;
-    };
+    let header = segment.header;
     Some(Tcp {
-        source_port: u16::from_be_bytes([fixed[0], fixed[1]]),
-        destination_port: u16::from_be_bytes([fixed[2], fixed[3]]),
-        sequence: u32::from_be_bytes([fixed[4], fixed[5], fixed[6], fixed[7]]),
-        acknowledgment: u32::from_be_bytes([fixed[8], fixed[9], fixed[10], fixed[11]]),
-        flags: TcpFlags(u16::from_be_bytes([fixed[12], fixed[13]]) & 0x0fff),
-        window: u16::from_be_bytes([fixed[14], fixed[15]]),
-        urgent: u16::from_be_bytes([fixed[18], fixed[19]]),
-        options: tcp_options(&header[20..], events),
-        payload: &bytes[length..],
+        source_port: header.source_port,
+        destination_port: header.destination_port,
+        sequence: header.sequence,
+        acknowledgment: header.acknowledgement,
+        // The twelve bits past the data offset: the reserved bits, `NS`
+        // among them, and the eight flags.
+        flags: TcpFlags(u16::from_be_bytes([header.reserved, header.flags])),
+        window: header.window,
+        urgent: header.urgent,
+        options: tcp_options(segment.options, events),
+        payload: segment.data,
     })
 }
 
-/// Option kinds of TCP (IANA's "TCP Option Kind Numbers").
-const END: u8 = 0;
-const NO_OPERATION: u8 = 1;
-const MAXIMUM_SEGMENT_SIZE: u8 = 2;
-const WINDOW_SCALE: u8 = 3;
-const SACK_PERMITTED: u8 = 4;
+/// Option kinds of TCP (IANA's "TCP Option Kind Numbers") the stream and
+/// the rules read, beside `atomos-packet`'s.
 const SACK: u8 = 5;
-const TIMESTAMPS: u8 = 8;
 /// The largest window scale (RFC 7323 section 2.3).
 const LARGEST_SCALE: u8 = 14;
 
-/// The options `options` read: a length below two or past the list ends
-/// the reading; a known kind of the wrong length is not taken; a kind
-/// given twice keeps its first.
+/// The options `options` read by `atomos-packet`: a list that stops at a
+/// length below two or past it is said; a known kind of the wrong length
+/// is not taken; a kind given twice keeps its first.
 fn tcp_options(options: &[u8], events: &mut Events) -> TcpOptions {
     let mut read = TcpOptions::default();
     let mut seen = [false; 256];
-    let mut at = 0;
-    while let Some(&kind) = options.get(at) {
-        match kind {
-            END => break,
-            NO_OPERATION => {
-                at += 1;
-                continue;
-            }
-            _ => {}
+    let mut list = tcp::options(options);
+    for (kind, data) in list.by_ref() {
+        if kind == tcp::NO_OPERATION {
+            continue;
         }
-        let length = options.get(at + 1).map_or(0, |length| usize::from(*length));
-        let Some(option) = options.get(at..at + length).filter(|_| length >= 2) else {
-            events.insert(DecodeEvent::TcpOptionInvalidLength);
-            break;
-        };
-        at += length;
-        let data = &option[2..];
         let first = !seen[usize::from(kind)];
         seen[usize::from(kind)] = true;
         if !first && kind != SACK {
             events.insert(DecodeEvent::TcpOptionDuplicate);
             continue;
         }
-        let fits = match kind {
-            MAXIMUM_SEGMENT_SIZE => u16_at(option, 2)
-                .filter(|_| length == 4)
-                .map(|size| read.maximum_segment_size = Some(size)),
-            WINDOW_SCALE => data.first().filter(|_| length == 3).map(|&shift| {
+        let fits = match (kind, data) {
+            (tcp::MAXIMUM_SEGMENT_SIZE, &[high, low]) => {
+                read.maximum_segment_size = Some(u16::from_be_bytes([high, low]));
+                true
+            }
+            (tcp::WINDOW_SCALE, &[shift]) => {
                 if shift > LARGEST_SCALE {
                     events.insert(DecodeEvent::TcpWindowScaleTooLarge);
                 }
                 read.window_scale = Some(shift);
-            }),
-            SACK_PERMITTED => (length == 2).then(|| read.selective_acknowledgment_permitted = true),
-            SACK => sack(data, &mut read.selective_acknowledgments, events),
-            TIMESTAMPS => u32_at(option, 2)
-                .zip(u32_at(option, 6))
-                .filter(|_| length == 10)
-                .map(|(value, echo)| read.timestamp = Some(Timestamp { value, echo })),
-            _ => Some(()),
+                true
+            }
+            (tcp::SELECTIVE_ACKNOWLEDGEMENTS, &[]) => {
+                read.selective_acknowledgment_permitted = true;
+                true
+            }
+            (SACK, _) => sack(data, &mut read.selective_acknowledgments, events),
+            (tcp::TIMESTAMPS, &[v0, v1, v2, v3, e0, e1, e2, e3]) => {
+                read.timestamp = Some(Timestamp {
+                    value: u32::from_be_bytes([v0, v1, v2, v3]),
+                    echo: u32::from_be_bytes([e0, e1, e2, e3]),
+                });
+                true
+            }
+            (
+                tcp::MAXIMUM_SEGMENT_SIZE
+                | tcp::WINDOW_SCALE
+                | tcp::SELECTIVE_ACKNOWLEDGEMENTS
+                | tcp::TIMESTAMPS,
+                _,
+            ) => false,
+            _ => true,
         };
-        if fits.is_none() {
+        if !fits {
             events.insert(DecodeEvent::TcpOptionInvalidLength);
         }
+    }
+    if list.malformed() {
+        events.insert(DecodeEvent::TcpOptionInvalidLength);
     }
     read
 }
 
 /// A SACK option's blocks `data` added to `blocks`: eight bytes each, at
-/// most four in all; `None` where the option is of another length.
-fn sack(data: &[u8], blocks: &mut SelectiveAcknowledgments, events: &mut Events) -> Option<()> {
-    if data.is_empty() || data.len() % 8 != 0 {
-        return None;
+/// most four in all; `false` where the option is of another length.
+fn sack(data: &[u8], blocks: &mut SelectiveAcknowledgments, events: &mut Events) -> bool {
+    let (edges, rest) = data.as_chunks::<8>();
+    if edges.is_empty() || !rest.is_empty() {
+        return false;
     }
     if blocks.count > 0 {
         events.insert(DecodeEvent::TcpOptionDuplicate);
-        return Some(());
+        return true;
     }
     // An option holds 38 bytes past its kind and length at the most: four
     // blocks, as many as there are slots.
-    for (slot, block) in blocks.blocks.iter_mut().zip(data.as_chunks::<8>().0) {
+    for (slot, &[l0, l1, l2, l3, r0, r1, r2, r3]) in blocks.blocks.iter_mut().zip(edges) {
         *slot = (
-            u32_at(block, 0).unwrap_or_default(),
-            u32_at(block, 4).unwrap_or_default(),
+            u32::from_be_bytes([l0, l1, l2, l3]),
+            u32::from_be_bytes([r0, r1, r2, r3]),
         );
         blocks.count += 1;
     }
-    Some(())
+    true
 }
 
-/// The UDP datagram `bytes`; `None` where its header cannot be read.
+/// The UDP datagram `bytes`; `None` where its header cannot be read. A
+/// length below the header's, or past the packet, is said as Suricata says
+/// it, and the datagram read to the packet's end: the reader hands the
+/// header of the first with its refusal.
 fn udp<'a>(bytes: &'a [u8], events: &mut Events) -> Option<Udp<'a>> {
-    let Some(fixed) = bytes.first_chunk::<8>() else {
-        events.insert(DecodeEvent::UdpTooSmall);
-        return None;
-    };
-    let length = usize::from(u16::from_be_bytes([fixed[4], fixed[5]]));
-    let payload = if length < 8 {
-        events.insert(DecodeEvent::UdpLengthInvalid);
-        &bytes[8..]
-    } else if let Some(payload) = bytes.get(8..length) {
-        payload
-    } else {
-        events.insert(DecodeEvent::UdpTruncated);
-        &bytes[8..]
+    let (header, payload) = match udp::read(bytes) {
+        Ok(datagram) if datagram.whole() => (datagram.header, datagram.data),
+        Ok(datagram) => {
+            events.insert(DecodeEvent::UdpTruncated);
+            (datagram.header, datagram.data)
+        }
+        Err(udp::Error::Length(header)) => {
+            events.insert(DecodeEvent::UdpLengthInvalid);
+            (header, &bytes[udp::HEADER..])
+        }
+        Err(udp::Error::Short(_)) => {
+            events.insert(DecodeEvent::UdpTooSmall);
+            return None;
+        }
     };
     Some(Udp {
-        source_port: u16::from_be_bytes([fixed[0], fixed[1]]),
-        destination_port: u16::from_be_bytes([fixed[2], fixed[3]]),
+        source_port: header.source_port,
+        destination_port: header.destination_port,
         payload,
     })
 }
@@ -293,14 +304,14 @@ fn udp<'a>(bytes: &'a [u8], events: &mut Events) -> Option<Udp<'a>> {
 /// The ICMP or ICMP for IPv6 message `bytes`; `None` where its header cannot be
 /// read, said as `too_small`.
 fn icmp<'a>(bytes: &'a [u8], too_small: DecodeEvent, events: &mut Events) -> Option<Icmp<'a>> {
-    let Some(fixed) = bytes.first_chunk::<8>() else {
+    let Ok(message) = icmp::read(bytes) else {
         events.insert(too_small);
         return None;
     };
     Some(Icmp {
-        kind: fixed[0],
-        code: fixed[1],
-        rest: [fixed[4], fixed[5], fixed[6], fixed[7]],
-        payload: &bytes[8..],
+        kind: message.header.kind,
+        code: message.header.code,
+        rest: message.header.rest,
+        payload: message.body,
     })
 }

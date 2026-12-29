@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	c5b06d7b96c6112f
+inputs	8ed94e899721c729
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -195,6 +195,7 @@ workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
 workspace	atomos-oscal 0.1.0	-
 workspace	atomos-output 0.1.0	-
+workspace	atomos-packet 0.1.0	-
 workspace	atomos-paint 0.1.0	-
 workspace	atomos-palette 0.1.0	-
 workspace	atomos-pam 0.1.0	-
@@ -827,6 +828,7 @@ workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-oscal 0.1.0	-
 workspace-tests	atomos-output 0.1.0	-
+workspace-tests	atomos-packet 0.1.0	-
 workspace-tests	atomos-paint 0.1.0	-
 workspace-tests	atomos-palette 0.1.0	-
 workspace-tests	atomos-pam 0.1.0	-
@@ -1412,6 +1414,7 @@ release	atomos-oci 0.1.0	-
 release	atomos-openssl 0.1.0	-
 release	atomos-oscal 0.1.0	-
 release	atomos-output 0.1.0	-
+release	atomos-packet 0.1.0	-
 release	atomos-palette 0.1.0	-
 release	atomos-pam 0.1.0	-
 release	atomos-password-policy 0.1.0	-
@@ -1869,6 +1872,7 @@ atomos-cli	atomos-objects 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
 atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
+atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
@@ -2124,6 +2128,7 @@ atomos-manual-build	atomos-oci 0.1.0	-
 atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-oscal 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-
+atomos-manual-build	atomos-packet 0.1.0	-
 atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
