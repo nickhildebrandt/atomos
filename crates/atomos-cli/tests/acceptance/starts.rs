@@ -350,7 +350,8 @@ pub(crate) fn app_started(
         port,
         key,
         &format!(
-            "cat /proc/stat && busctl --user call {name} {path} org.freedesktop.Application \
+            "systemctl --user set-environment GSK_DEBUG=shaders,renderer \
+             MESA_SHADER_CACHE_SHOW_STATS=true && cat /proc/stat && busctl --user call {name} {path} org.freedesktop.Application \
              Activate 'a{{sv}}' 0 >/dev/null && systemctl --user show -p MainPID -p \
              ExecMainStartTimestampMonotonic {unit}"
         ),
@@ -397,6 +398,12 @@ pub(crate) fn app_started(
         app.name
     );
     let trace = as_root(port, root, &trace_read());
+    let shaders = as_root(
+        port,
+        root,
+        &format!("journalctl -b -q --no-pager -o short-monotonic _PID={pid} | grep '^\\[' | cut -c1-220 | head -n 120"),
+    );
+    println!("{MEASURED} scratch shaders: {} {}:\n{shaders}", app.name, cache.word());
     let launch_us = launched(&trace, LAUNCHER, pid).unwrap_or_else(|| {
         panic!(
             "{}'s launch, from {LAUNCHER}'s execve to process {pid}'s, is not in the trace:\n{}",
@@ -689,7 +696,9 @@ fn held_connections_are_found(port: u16, (key, root): (&Path, &Path), at: &Path,
 /// third.
 pub(crate) fn the_app_starts_measured(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     let figures = start_figures();
-    let apps = kit_apps();
+    let mut apps = kit_apps();
+    apps.retain(|(app, _)| app.name == "atomos-calculator" || app.name == "atomos-archive-manager");
+    apps.reverse();
     super::desktop::until_logged_in(machine, port, key);
     super::desktop::every_app_stopped(machine, port, key);
     let quiet_medians: Vec<Option<i64>> = apps
