@@ -705,6 +705,8 @@ impl Downloads for Watched<'_> {
 
 impl Sandbox for Watched<'_> {
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        // Ordering: Relaxed -- a mark that publishes no data; it is read once the step's
+        // `run`, which borrows this sandbox, has returned (`ran`).
         self.used.store(true, Ordering::Relaxed);
         self.supplied.run(image, grant)
     }
@@ -1081,6 +1083,8 @@ fn ran(
             declared: step.declared.clone().map(Box::new),
             source,
         })?;
+    // Ordering: Relaxed -- a mark that publishes no data; every store is on this thread, or on one
+    // that borrowed `watched` and so ended before this read.
     held_to_the_rules(
         step,
         module,

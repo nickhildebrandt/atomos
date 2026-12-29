@@ -216,6 +216,8 @@ impl<S: Source, H: BuildHasher> Census<S, H> {
         // Every count is its own: each counter's additions are ordered
         // among themselves, and nothing else is read beside them.
         let total = self.caps.total.map(|cap| {
+            // Ordering: Relaxed -- a count; its read-modify-writes are
+            // ordered among themselves, and nothing else is read beside it.
             let held = counters.total.fetch_add(1, Ordering::Relaxed);
             (cap, held)
         });
@@ -232,6 +234,8 @@ impl<S: Source, H: BuildHasher> Census<S, H> {
             return Err(Full::Total(cap));
         }
         let at = self.counters_of(source);
+        // Ordering: Relaxed -- counts; each counter's read-modify-writes are
+        // ordered among themselves, and nothing else is read beside them.
         let counted = [0, 1].map(|row| counters.rows[row][at[row]].fetch_add(1, Ordering::Relaxed));
         place.counters_held = Some(at);
         let cap = self.caps.source_cap();
@@ -260,10 +264,13 @@ pub struct Place {
 impl Drop for Place {
     fn drop(&mut self) {
         if self.total {
+            // Ordering: Relaxed -- a count given back; its read-modify-writes
+            // are ordered among themselves, and nothing else is read beside it.
             self.counters.total.fetch_sub(1, Ordering::Relaxed);
         }
         if let Some(at) = self.counters_held {
             for (row, index) in at.into_iter().enumerate() {
+                // Ordering: Relaxed -- a count given back, as the total.
                 self.counters.rows[row][index].fetch_sub(1, Ordering::Relaxed);
             }
         }
@@ -315,6 +322,8 @@ mod tests {
 
     /// The census's count of everything held.
     fn total<S: Source, H>(census: &Census<S, H>) -> u32 {
+        // Ordering: Relaxed -- read on the test's one thread, after every
+        // admission it made.
         census.counters.total.load(Ordering::Relaxed)
     }
 
@@ -322,6 +331,8 @@ mod tests {
     fn count<S: Source, H: std::hash::BuildHasher>(census: &Census<S, H>, source: &S) -> u32 {
         let at = census.counters_of(source);
         [0, 1]
+            // Ordering: Relaxed -- read on the test's one thread, after every
+            // admission it made.
             .map(|row| census.counters.rows[row][at[row]].load(Ordering::Relaxed))
             .into_iter()
             .min()

@@ -255,6 +255,9 @@ pub fn here() -> Option<Arc<dyn Listener>> {
 #[must_use]
 #[inline]
 pub fn heard(priority: Priority) -> bool {
+    // Ordering: Relaxed -- a hint read on every line: the listeners are published by their OnceLock
+    // and the thread's own state, and a word read late only hears or misses a line said as one is
+    // set.
     let listening = LISTENING.load(Ordering::Relaxed);
     // Nobody listens at it: neither the process, nor any thread.
     if usize::from(priority.level()) >= listening {
@@ -347,6 +350,8 @@ pub fn listen(listener: Arc<dyn Listener>) -> bool {
     let hears = hearing(listener.as_ref());
     let set = PROCESS.set(listener).is_ok();
     if set {
+        // Ordering: Relaxed -- the listener is published by its OnceLock; the word only tells a
+        // line whether to look.
         LISTENING.fetch_or(usize::from(hears), Ordering::Relaxed);
     }
     set
@@ -362,6 +367,8 @@ pub fn listen_here(listener: Arc<dyn Listener>) -> Here {
         here.borrow_mut().0.push((Arc::clone(&listener), hears));
         HERE_HEARS.set(Some(hears));
     });
+    // Ordering: Relaxed -- a count read as a hint; the guard's listener is its thread's own, read
+    // on that thread.
     LISTENING.fetch_add(THREAD, Ordering::Relaxed);
     Here {
         listener,
@@ -396,6 +403,8 @@ impl Drop for Here {
             taken
         });
         drop(taken);
+        // Ordering: Relaxed -- a count read as a hint; the guard's listener is its thread's own,
+        // read on that thread.
         LISTENING.fetch_sub(THREAD, Ordering::Relaxed);
     }
 }
@@ -602,6 +611,8 @@ mod tests {
 
     impl std::fmt::Display for Counted<'_> {
         fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            // Ordering: Relaxed -- a count the test reads on its own thread once the writes are
+            // done.
             self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             formatter.write_str("counted")
         }
@@ -632,6 +643,7 @@ mod tests {
             ]
         );
         assert_eq!(
+            // Ordering: Relaxed -- a count written on this thread alone.
             written.load(std::sync::atomic::Ordering::Relaxed),
             1,
             "the line nobody hears is never written"

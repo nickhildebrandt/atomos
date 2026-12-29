@@ -600,6 +600,9 @@ fn differences<T>(
         for _ in 0..threads {
             scope.spawn(|| {
                 let mut own = start();
+                // Ordering: Relaxed -- a counter that hands out distinct case indices; the
+                // read-modify-write alone makes them unique, the differences go through
+                // their mutex, and the scope's join orders them before they are read.
                 while let Some(index) = indices(next.fetch_add(1, Ordering::Relaxed)) {
                     let case = case(index);
                     if let Some(difference) = differs(&mut own, index, &case) {

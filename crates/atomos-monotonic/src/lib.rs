@@ -240,6 +240,8 @@ impl Moved {
     /// How far its monotonic clock has moved since it started.
     #[must_use]
     pub fn passed(&self) -> Duration {
+        // Ordering: Relaxed -- a test clock's count, read alone; no other
+        // memory is published through it.
         Duration::from_nanos(self.awake.load(Ordering::Relaxed))
     }
 }
@@ -248,6 +250,8 @@ impl Moved {
 /// it would count further.
 fn moved_on(counter: &AtomicU64, by: Duration) {
     let by = u64::try_from(by.as_nanos()).unwrap_or(u64::MAX);
+    // Ordering: Relaxed -- a test clock's count; the read-modify-write
+    // alone keeps every move, and no other memory is published through it.
     counter.update(Ordering::Relaxed, Ordering::Relaxed, |was| {
         was.saturating_add(by)
     });
@@ -273,6 +277,8 @@ impl Now for Moved {
     }
 
     fn boot(&self) -> Result<Duration, Errno> {
+        // Ordering: Relaxed -- a test clock's count, read alone; no other
+        // memory is published through it.
         let asleep = Duration::from_nanos(self.asleep.load(Ordering::Relaxed));
         // Twice that at most: within it too.
         Ok(Self::ORIGIN + self.passed() + asleep)

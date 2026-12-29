@@ -471,6 +471,8 @@ mod tests {
     /// reference the caller's.
     fn made() -> *mut Counted {
         Box::into_raw(Box::new(Counted {
+            // Ordering: Relaxed -- a count that only numbers the objects apart; the
+            // read-modify-write alone yields distinct values, and nothing is published through it.
             number: NUMBERS.fetch_add(1, Ordering::Relaxed),
         }))
     }
