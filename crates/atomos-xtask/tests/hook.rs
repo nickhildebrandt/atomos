@@ -130,7 +130,7 @@ fn the_hook_commits_a_tree_whose_product_crates_do_not_build() {
             "commit",
             "--quiet",
             "--message",
-            "fix(ci): commit a tree whose product does not build",
+            "test(ci): commit a tree whose product does not build",
         ],
         &tree,
         &target,
@@ -138,7 +138,7 @@ fn the_hook_commits_a_tree_whose_product_crates_do_not_build() {
     let head = ran("git", &["log", "-1", "--format=%s"], &tree, &target);
     assert_eq!(
         head.trim(),
-        "fix(ci): commit a tree whose product does not build",
+        "test(ci): commit a tree whose product does not build",
         "{said}"
     );
 }
