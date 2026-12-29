@@ -355,7 +355,9 @@ fn copy_failed(control: &Control, source: &Path, target: &Path, error: ZipError)
     reading::settled(
         control,
         match error {
-            ZipError::Write(_) | ZipError::Unwritable { .. } => sink::zip_error(target, error),
+            ZipError::Write(_) | ZipError::Long { .. } | ZipError::Unwritable { .. } => {
+                sink::zip_error(target, error)
+            }
             other => damaged(
                 source,
                 std::io::Error::new(std::io::ErrorKind::InvalidData, other),
@@ -791,6 +793,14 @@ mod tests {
                 zip::Error::Unwritable {
                     name: "a".to_owned(),
                     why: "has a name ZIP cannot hold",
+                },
+                true,
+            ),
+            (
+                zip::Error::Long {
+                    name: "a".repeat(atomos_archive::name::NAME_BYTES + 1),
+                    what: "name",
+                    limit: atomos_archive::name::NAME_BYTES,
                 },
                 true,
             ),
