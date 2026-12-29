@@ -189,9 +189,7 @@ fn tunnelled(
     let namespace = format!("device{index}");
     let interface = format!("join{index}");
     let key = Path::new(RUN).join(format!("{namespace}.key"));
-    std::fs::write(&key, format!("{}\n", device.private))
-        .map_err(|error| format!("{}: {}", key.display(), atomos_error::said(&error)))?;
-    run(&["chmod", "0600", &key.to_string_lossy()])?;
+    crate::restricted::file(&key, format!("{}\n", device.private).as_bytes())?;
     run(&["ip", "netns", "add", &namespace])?;
     run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
     run(&[

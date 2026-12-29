@@ -94,6 +94,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod restricted;
 mod scanners;
 mod service_manager;
 mod settling;
