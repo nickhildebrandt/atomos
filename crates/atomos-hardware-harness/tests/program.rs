@@ -39,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\nclicks\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\nlid\ncamera\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\nidle-lit\nidle-blanked\nattack-surface\napp-memory\nstorm\nseal-opening\nrestore-rate\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\nclicks\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\nlid\ncamera\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\nidle-lit\nidle-blanked\nattack-surface\napp-memory\napp-starts\napp-starts-uncached\napp-searches\nstorm\nseal-opening\nrestore-rate\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
@@ -141,6 +141,24 @@ fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_w
         String::from_utf8_lossy(&out.stderr)
             .starts_with("atomos-hardware-harness: the record was not said to the journal: "),
         "{out:?}"
+    );
+}
+
+#[test]
+fn a_sweep_of_a_laid_out_machine_says_what_it_took_away_and_ends_nought() {
+    // A machine whose tracefs no run of app-starts left anything in: the
+    // sweep takes nothing away, says so on standard error, writes no record.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let out = Run::new(PROGRAM)
+        .args(["sweep", "--root"])
+        .args([directory.path()])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "atomos-hardware-harness: what app-starts' gone runs [] left in tracefs is taken away\n"
     );
 }
 
