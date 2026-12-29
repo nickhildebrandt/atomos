@@ -484,6 +484,20 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
             mutants carried by such an open row, named once in ci/mutants-carriers.tsv, and \
             none entered on a day still to come",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "debt",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "M0",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "Open",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     places: &["ci/", ROADMAP, QUESTIONS, crate::specification::README],
     compared: None,
     held: Some(held_rows),
@@ -505,6 +519,39 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             only as a find, seen no earlier than its newest day; and a module the table of levels \
             levels major keeps its mutation score's row, never lower",
     class: Class::Budget,
+    spellings: &[
+        // A decision record's status, by which a record in force pays a
+        // debt (`PAID`).
+        crate::Spelling {
+            text: "accepted",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "Open",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "workspace",
+            unreached: Some(crate::classes::CARGO),
+        },
+        // A word of the name of a brief that carries an unprofiled unit
+        // (`UNPROFILED_CARRIERS`), and of the technology whose five cells
+        // the grant of the doubles was read onto (`GLIB_UNIX_DEPENDENTS`).
+        crate::Spelling {
+            text: "selinuxenforce",
+            unreached: Some(crate::classes::PAGE),
+        },
+        // A level of the table of levels, whose major modules keep their
+        // mutation score's row.
+        crate::Spelling {
+            text: "major",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "unix",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
     // as in the tree before it. And the files a list's proof of a debt paid

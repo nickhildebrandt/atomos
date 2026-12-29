@@ -743,6 +743,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): each row names what is there -- a record
     // with a model, a boundary, an asset, an answer or a carrying row.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "withdrawn",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

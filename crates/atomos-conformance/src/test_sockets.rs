@@ -532,7 +532,39 @@ pub(crate) const RULE: Rule = Rule {
     // A construction (decision 0279): the kit's directory is reached by its
     // link in /tmp, 18 bytes, wherever it lies, and no socket of a test is
     // reached by a path past it.
-    class: Class::Construction,
+    class: Class::Construction(&[crate::Construction::Item(
+        "atomos_testkit::shallow::directory",
+    )]),
+    spellings: &[
+        crate::Spelling {
+            text: "new",
+            unreached: Some(
+                "a function of tempfile, a crate the tests depend on, read in the syntax tree before any type resolves: a test may make its own directory, so no owners row refuses it",
+            ),
+        },
+        crate::Spelling {
+            text: "place",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "temp_dir",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "tempdir",
+            unreached: Some(
+                "a function of tempfile, a crate the tests depend on, read in the syntax tree before any type resolves: a test may make its own directory, so no owners row refuses it",
+            ),
+        },
+        crate::Spelling {
+            text: "test",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "var_os",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

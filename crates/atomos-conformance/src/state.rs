@@ -1641,6 +1641,10 @@ pub(crate) const RULE: Rule = Rule {
     // against the book, the declarations against the grants, the list of
     // repairs against the debts, each both ways.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "worth",
+        unreached: Some(crate::classes::PAGE),
+    }],
     reach: Reach::Tree,
     places: &[BOOK, owners::TABLE, LIST, "crates/", "fuzz/"],
     set: Set::Lint,

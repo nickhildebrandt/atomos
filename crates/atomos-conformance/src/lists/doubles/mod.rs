@@ -70,6 +70,10 @@ pub(crate) const HELD: ChangeRule = ChangeRule {
             and a row of the owner table grants no owner beyond its key's; and every key of \
             ci/doubles.tsv has its row that cites Q-715",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "rs",
+        unreached: Some(crate::classes::CARGO),
+    }],
     places: &[LIST, dependencies::LIST, owners::TABLE],
     compared: None,
     held: Some(held),

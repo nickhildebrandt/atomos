@@ -271,6 +271,16 @@ pub(crate) const RULE: Rule = Rule {
     // A positive set (decision 0279): the files that name the variant are
     // among those the list names, which hold the system bus.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "Instance",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "System",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+    ],
     set: Set::Lint,
     // What a file is found for is the file alone.
     reach: Reach::File {
