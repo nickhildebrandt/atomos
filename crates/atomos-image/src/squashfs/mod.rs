@@ -15,6 +15,16 @@
 //! them), written once and never modified. A general-purpose library carries
 //! the cases we will never hit, and the defects that live in them.
 //!
+//! ## Packs
+//!
+//! What the release publishes of each component it builds is a [`pack`]:
+//! the component's files as the compressed blocks this writer lays in an
+//! image, made by its one way of compressing a block, each file's blocks
+//! its own run with no fragment shared, under a table of contents
+//! ([decision 0306]). A pack's reader reads that table and verifies its
+//! runs, since a pack comes from whoever serves the release; it is no
+//! reader of images either.
+//!
 //! ## What is deliberately not implemented
 //!
 //! Writing only — [`metadata::read`] reads one metadata block back, for
@@ -31,13 +41,16 @@
 //! exists at all.
 //!
 //! [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
+//! [decision 0306]: ../../../../docs/decisions/0306-image-native-packs.md
 //! [measurement 0001]: ../../../../docs/measurements/0001-squashfs-backhand-vs-mksquashfs.md
 
 mod directory;
 mod inode;
 pub mod metadata;
+pub mod pack;
 
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_encoder::{zstd_frame, zstd_version};
 
 pub use directory::Unnameable;
 pub use tables::{Attribute, Undescribable};
@@ -146,6 +159,15 @@ impl Default for Zstd {
     }
 }
 
+impl Zstd {
+    /// zstd at `level`: the image's 15 by [`Default`], a pack's runs at
+    /// the release's own ([`pack::LEVEL`]).
+    #[must_use]
+    pub const fn at(level: i32) -> Self {
+        Self { level }
+    }
+}
+
 /// What this compressor is, precisely enough that two compressors with the
 /// same description turn the same bytes into the same bytes: the library's
 /// own version, and the level. A cache of compressed blocks keys on it, so
@@ -153,18 +175,13 @@ impl Default for Zstd {
 /// this one would have written differently (§13).
 impl std::fmt::Display for Zstd {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "zstd {} at level {}",
-            zstd::zstd_safe::version_string(),
-            self.level
-        )
+        write!(formatter, "zstd {} at level {}", zstd_version(), self.level)
     }
 }
 
 impl Compressor for Zstd {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
-        zstd::bulk::compress(data, self.level).map_err(|why| Uncompressed { why })
+        zstd_frame(self.level, data).map_err(|why| Uncompressed { why })
     }
 
     fn id(&self) -> u16 {
@@ -177,7 +194,7 @@ impl Decompressor for Zstd {
         // Refused at the byte past the limit by the one bounded decoder, so
         // that reaching it is told apart from a block exactly that long.
         let bounds = Bounds {
-            expanded_bytes: u64::try_from(limit).unwrap_or(u64::MAX),
+            expanded_bytes: limit as u64,
             memory_bytes: PRESET_MEMORY,
         };
         decode(atomos_archive_decoder::Zstd, data, bounds).map_err(|why| match why {
@@ -199,5 +216,9 @@ mod tests {
             "the library's own version: {said}"
         );
         assert!(said.ends_with("at level 15"), "{said}");
+        assert_eq!(
+            Zstd::at(19).to_string(),
+            said.replace("at level 15", "at level 19")
+        );
     }
 }
