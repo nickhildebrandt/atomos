@@ -626,14 +626,16 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
         decided((true, true), (false, false), true),
         (true, String::new())
     );
-    // A sealed key there that did not open: another key, sealed in its
-    // place -- the machine's identity changed, and the claim says so.
-    let (holds, said) = decided((true, true), (true, false), true);
+    // A sealed key there that did not open: kept, no key made in its place
+    // and none sealed over it -- the start offers no SSH, and the claim says
+    // so (roadmap M4.278).
+    let (holds, said) = decided((true, true), (true, false), false);
     assert!(!holds);
     assert_eq!(
         said.trim(),
         "the host key is not the one the TPM keeps: the key sealed before did not open \
-         (failed-atomos-ssh-host-key-open.service), so this boot answers with another;"
+         (failed-atomos-ssh-host-key-open.service), and is kept: no key is made in its place, \
+         and this start offers no SSH;"
     );
     // The first boot's key not sealed: a TPM that refused it, or none.
     let (holds, said) = decided((true, false), (false, false), false);
@@ -655,6 +657,98 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
             at.join("esp").display()
         )
     );
+}
+
+#[test]
+fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed() {
+    // systemd 257 may count a command of a unit with `PrivatePIDs=yes` done
+    // while it still runs (roadmap M24.79): the sealing counted done before
+    // it wrote. What puts its credential on the ESP is asked as it would
+    // then be asked, in a unit whose `/run` holds nothing, and refuses with
+    // why; the ESP and /etc/ssh are read-only to it, so the claim changes
+    // nothing even where it would act. Where the program is no longer the
+    // one that proves its precondition, the claim fails.
+    let claims = derive(&letting_ada_in(""));
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "ssh:host_key_sealing_proven")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Three);
+    assert_eq!(
+        claim.check,
+        Check::CommandRefused {
+            argv: [
+                "systemd-run",
+                "--quiet",
+                "--wait",
+                "--pipe",
+                "--collect",
+                "--property=TemporaryFileSystem=/run",
+                "--property=ReadOnlyPaths=-/efi -/etc/ssh",
+                "/usr/lib/atomos/atomos-init",
+                "keep-the-sealed-host-key",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "the sealing left no credential at /run/atomos-ssh-host-key-seal/host.tpm"
+                .to_owned(),
+        }
+    );
+    assert_eq!(
+        atomos_config::expectations::SSH_HOST_KEY_SEALED_NOW,
+        "/run/atomos-ssh-host-key-seal/host.tpm"
+    );
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "mount --bind /usr/bin/true /usr/lib/atomos/atomos-init",
+            "umount /usr/lib/atomos/atomos-init"
+        )
+    );
+    // And as a start leaves it where PID 1 handed the sealed key on: what
+    // was there stands in /run alone, and the program refuses before it
+    // looks for anything sealed (roadmap M4.278).
+    let handed = claims
+        .iter()
+        .find(|claim| claim.id == "ssh:host_key_handed_kept")
+        .expect("claimed");
+    assert_eq!(handed.level, Level::Three);
+    assert_eq!(handed.breaker, claim.breaker);
+    assert_eq!(
+        handed.check,
+        Check::CommandRefused {
+            argv: [
+                "systemd-run",
+                "--quiet",
+                "--wait",
+                "--pipe",
+                "--collect",
+                "--property=TemporaryFileSystem=/run",
+                "--property=ReadOnlyPaths=-/efi -/etc/ssh",
+                "--property=BindReadOnlyPaths=/dev/null:/run/atomos-init/ssh-host-key.tpm",
+                "/usr/lib/atomos/atomos-init",
+                "keep-the-sealed-host-key",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "PID 1 handed the sealed key on at this start \
+                     (/run/atomos-init/ssh-host-key.tpm)"
+                .to_owned(),
+        }
+    );
+    // Only where the key is sealed to the TPM: where the vault keeps it,
+    // nothing is sealed, and nothing to claim.
+    for id in ["ssh:host_key_sealing_proven", "ssh:host_key_handed_kept"] {
+        assert!(
+            !derive(&letting_ada_in(KEEPING))
+                .iter()
+                .any(|claim| claim.id == id),
+            "{id}"
+        );
+    }
 }
 
 #[test]

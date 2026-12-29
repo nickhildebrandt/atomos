@@ -21,7 +21,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::schema::desktop::{CONSOLES_PROGRAM, MANUAL};
+use atomos_config::schema::desktop::MANUAL;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use crate::desktop::Desktop;
@@ -90,11 +90,12 @@ pub(crate) fn laid(
         sha256: digest(init),
         path,
     };
-    // A machine with a screen carries the same program in the system's root
-    // too, for the unit that puts its consoles back on the screen (decision
-    // 0269): a further file of it, beside its first in the initramfs.
+    // A machine with a screen, or one that seals its SSH host key to its
+    // TPM, carries the same program in the system's root too, for the units
+    // of the started system that run it (decisions 0269 and 0065): a
+    // further file of it, beside its first in the initramfs.
     let mut files = vec![init];
-    files.extend(held(rootfs, CONSOLES_PROGRAM.to_owned()));
+    files.extend(held(rootfs, atomos_programs::INIT.path.to_owned()));
     let mut laid = vec![program(
         atomos_programs::INIT.name,
         Some("initramfs"),
@@ -178,8 +179,9 @@ fn unnamed_programs(rootfs: &Rootfs, laid: &[Laid]) -> Vec<(String, LaidFile)> {
 mod tests {
     //! What atomos laid, named from the tree a build fitted out.
 
-    use atomos_config::schema::desktop::{CONSOLES_PROGRAM, MANUAL};
+    use atomos_config::schema::desktop::MANUAL;
     use atomos_modulekit::rootfs::Rootfs;
+    use atomos_programs::INIT as INIT_PROGRAM;
 
     use super::laid;
     use crate::desktop::Desktop;
@@ -259,7 +261,7 @@ mod tests {
                 atomos_config::schema::vault::PROGRAM,
                 &b"\x7fELF keyring"[..],
             ),
-            (CONSOLES_PROGRAM, &b"init"[..]),
+            (INIT_PROGRAM.path, &b"init"[..]),
             (
                 atomos_ingress_definition::layout::OBJECT,
                 &b"\x7fELF object"[..],
@@ -300,7 +302,7 @@ mod tests {
             .map(|file| (file.path.as_str(), file.sha256.as_str()))
             .collect();
         // Its first in the initramfs, and its copy in a desktop's root.
-        assert_eq!(files, [("/init", INIT), (CONSOLES_PROGRAM, INIT)]);
+        assert_eq!(files, [("/init", INIT), (INIT_PROGRAM.path, INIT)]);
         for (name, place, sha256) in [
             ("atomos-time", "/usr/lib/atomos/atomos-time", TIME),
             ("atomos-pools", "/usr/lib/atomos/atomos-pools", POOLS),

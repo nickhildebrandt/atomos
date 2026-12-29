@@ -80,15 +80,11 @@ pub const ALARMS_BUS_NAME: atomos_namespace::ReverseDomainName =
 /// alarm service's test, as [`ALARMS_BUS_NAME`] is.
 pub const CLOCKS: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Clocks");
 
-/// `atomos-init`, as a machine with a desktop session carries it in its
-/// root: run by [`CONSOLES_UNIT`] with [`CONSOLES_WORD`], it puts every
-/// console back on the screen that the kernel's line keeps them off
-/// (decision 0269), so that a failure never leaves the firmware's logo
-/// standing. Its place in the one table of programs, which
-/// `atomos_init::boot::IN_THE_ROOT` is held equal to by the build's test.
-pub const CONSOLES_PROGRAM: &str = atomos_programs::INIT.path;
-
-/// The word [`CONSOLES_PROGRAM`] is run with:
+/// The word `atomos-init` -- laid in the root at
+/// `atomos_programs::INIT`'s place, where its units name it -- is run with
+/// by [`CONSOLES_UNIT`] to put every console back on the screen that the
+/// kernel's line keeps them off (decision 0269), so that a failure never
+/// leaves the firmware's logo standing:
 /// `atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`, held equal to it alike.
 pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
 
