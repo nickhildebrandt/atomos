@@ -290,7 +290,7 @@ fn trace_started(cache: Cache) -> String {
     format!(
         "{dropped}cd /sys/kernel/tracing && echo 0 > tracing_on && echo > trace && echo mono > \
          trace_clock && {{ {} true; }} && echo > kprobe_events && {probes} && {enabled} && echo \
-         1 > events/sched/sched_process_exec/enable && echo 1 > tracing_on",
+         1 > events/sched/sched_switch/enable && echo 1 > events/sched/sched_process_exec/enable && echo 1 > tracing_on",
         disabled()
     )
 }
@@ -308,7 +308,8 @@ fn disabled() -> String {
 fn trace_read() -> String {
     format!(
         "cd /sys/kernel/tracing && echo 0 > tracing_on && cat trace && echo 0 > \
-         events/sched/sched_process_exec/enable && {{ {} true; }} && echo > kprobe_events",
+         events/sched/sched_process_exec/enable && echo 0 > events/sched/sched_switch/enable && \
+         {{ {} true; }} && echo > kprobe_events",
         disabled()
     )
 }
@@ -406,6 +407,12 @@ pub(crate) fn app_started(
     });
     if let Some(phases) = phases(&trace, pid, at) {
         println!("{MEASURED} phases: {} {}: {phases}", app.name, cache.word());
+        println!(
+            "{MEASURED} scratch running: {} {}: {}",
+            app.name,
+            cache.word(),
+            scratch_running(&trace, pid, &phases)
+        );
     }
     let host = Contention::now().processors.map(|pressure| pressure.ten);
     let steal = stolen(&after)
@@ -831,3 +838,52 @@ fn workers_started(start: &str) -> String {
 /// The script that stops every worker, wherever it runs.
 const WORKERS_STOPPED: &str = "systemctl stop 'spinning-*' ; systemctl --user --machine=ada@ \
      stop 'spinning-*' 'app-spinning-*' ; true";
+
+/// Scratch: who ran on the guest's processors from the app's last message
+/// to the compositor to the atomic commit of its first frame, by command,
+/// in ms, from the trace's `sched_switch` events.
+fn scratch_running(trace: &str, pid: i64, phases: &atomos_frametrace::suites::Phases) -> String {
+    let time = |line: &str| -> Option<i64> {
+        let head = line.split(": sched_").next()?;
+        let (seconds, micros) = head.split_whitespace().last()?.trim_end_matches(':').split_once('.')?;
+        Some(seconds.parse::<i64>().ok()? * 1_000_000 + micros.parse::<i64>().ok()?)
+    };
+    let exec = trace
+        .lines()
+        .filter(|line| line.contains("sched_process_exec:") && line.contains(&format!(" pid={pid} ")))
+        .filter_map(time)
+        .last();
+    let (Some(exec), Some(last), Some((atomic, _))) = (exec, phases.sends.last(), phases.atomic) else {
+        return "no window".to_owned();
+    };
+    let (from, to) = (exec + last, exec + atomic);
+    let mut running: std::collections::BTreeMap<String, (String, i64)> = std::collections::BTreeMap::new();
+    let mut spent: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+    for line in trace.lines().filter(|line| line.contains(": sched_switch: ")) {
+        let Some(at) = time(line) else { continue };
+        let Some(cpu) = line.split_once(" [").and_then(|(_, rest)| rest.split_once(']')).map(|(cpu, _)| cpu.to_owned()) else {
+            continue;
+        };
+        let fields = line.split_once(": sched_switch: ").map_or("", |(_, fields)| fields);
+        let next = fields
+            .split_once("next_comm=")
+            .map_or("", |(_, rest)| rest.split(" next_pid=").next().unwrap_or(""));
+        if let Some((comm, since)) = running.insert(cpu, (next.to_owned(), at)) {
+            let overlap = at.min(to) - since.max(from);
+            if overlap > 0 {
+                *spent.entry(comm).or_default() += overlap;
+            }
+        }
+    }
+    let mut each: Vec<(i64, String)> = spent.into_iter().map(|(comm, us)| (us, comm)).collect();
+    each.sort_unstable_by(|a, b| b.cmp(a));
+    format!(
+        "window {:.1} ms; {}",
+        (to - from) as f64 / 1000.0,
+        each.iter()
+            .take(12)
+            .map(|(us, comm)| format!("{comm} {:.1}", *us as f64 / 1000.0))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
