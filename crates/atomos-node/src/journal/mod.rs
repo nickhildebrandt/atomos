@@ -27,7 +27,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use cursor::Cursor;
-use file::Entry;
+use file::{Entry, FileId, Received};
 
 /// How many entries a batch may read for each it ships: the bound of a
 /// batch that passes most of what it reads over.
@@ -42,28 +42,142 @@ struct Open {
     file: file::File<std::fs::File>,
 }
 
+/// What the reader knows of one file, by its identity: each file the
+/// journal knows of stands in exactly one of these, so that what a look
+/// and a batch make of it follows from where it stands alone.
+#[derive(Debug)]
+enum Fate {
+    /// In the directory -- or out of its listing, or not opened this time,
+    /// yet still named: a listing made as journald renamed it may miss it
+    /// (`readdir(3)`) -- open, and read. Boxed: an open file is large,
+    /// every other fate a few words.
+    Open(Box<Open>),
+    /// Removed by journald, seen by a look, since a batch was last read:
+    /// the name it had and how many entries its header counted when it
+    /// was last looked at, what of which the cursor does not count shipped
+    /// the next batch says lost.
+    Removed {
+        /// Its last name.
+        name: String,
+        /// The entries its header counted.
+        entries: u64,
+    },
+    /// Named by the cursor, not found by the last whole look: it may be a
+    /// file journald renamed as the directory was listed, which the next
+    /// look finds under its new name. A second whole look that misses it
+    /// says it vanished -- removed while nothing looked, the shipper not
+    /// running.
+    MissedOnce,
+    /// Its loss said, lost or vanished, while a cursor not yet kept still
+    /// names it: said once, however often a batch the receiver did not
+    /// take is read again.
+    SaidGone,
+}
+
+/// What a batch says of one file's loss.
+#[derive(Debug, PartialEq, Eq)]
+enum Loss {
+    /// Removed by journald with entries the cursor does not count shipped:
+    /// the name it had and how many.
+    Counted(String, u64),
+    /// Removed while nothing looked: how many of its entries were shipped
+    /// is known, how many it held is not.
+    Vanished,
+}
+
+impl Fate {
+    /// The fate of a file a look opened as `found`, whose fate was
+    /// `before` -- none where the journal knew nothing of it: open, read on
+    /// from where the file opened before last found an entry.
+    fn found(before: Option<Self>, mut found: Open) -> Self {
+        if let Some(Self::Open(earlier)) = before {
+            found.file.resume(earlier.file);
+        }
+        Self::Open(Box::new(found))
+    }
+
+    /// The fate of a file a look did not open: one open before is kept as
+    /// it was while `named` says a name is left it, and removed once none
+    /// is; any other fate a look does not change.
+    fn unfound(self, named: impl FnOnce(&Open) -> bool) -> Self {
+        match self {
+            Self::Open(open) if !named(&open) => Self::Removed {
+                entries: open.file.entries(),
+                name: open.name,
+            },
+            unchanged => unchanged,
+        }
+    }
+
+    /// What a batch makes of the fate `before` of a file -- none where the
+    /// journal knew nothing of it --, `named` whether the batch's cursor
+    /// names it, `look` what the look before left to judge, and `shipped`
+    /// how many of its entries the cursor counts shipped: its fate after,
+    /// none where nothing is left to know of it, and the loss said.
+    fn judged(
+        before: Option<Self>,
+        (named, look): (bool, Look),
+        shipped: u64,
+    ) -> (Option<Self>, Option<Loss>) {
+        match (before, look, named) {
+            (Some(Self::Open(open)), _, _) => (Some(Self::Open(open)), None),
+            // What it held past the cursor is gone, as many entries as its
+            // header counted when it was last looked at -- all of them
+            // where none was shipped, and the cursor names it not.
+            (Some(Self::Removed { name, entries }), _, _) => (
+                Some(Self::SaidGone),
+                (entries > shipped).then(|| Loss::Counted(name, entries - shipped)),
+            ),
+            (Some(Self::SaidGone), _, true) => (Some(Self::SaidGone), None),
+            // Missed: by a whole look the first time, and kept missed until
+            // the next whole look judges it.
+            (None, Look::Whole, true) | (Some(Self::MissedOnce), Look::Nothing, _) => {
+                (Some(Self::MissedOnce), None)
+            }
+            (Some(Self::MissedOnce), Look::Whole, true) => {
+                (Some(Self::SaidGone), Some(Loss::Vanished))
+            }
+            // Nothing left to know: a loss said that no cursor names, a
+            // miss whose file the cursor names no more, and a file the
+            // journal never knew that is not missed.
+            (Some(Self::SaidGone), _, false)
+            | (Some(Self::MissedOnce), Look::Whole, false)
+            | (None, _, _) => (None, None),
+        }
+    }
+}
+
+/// What the last look at the directory leaves the next batch to judge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// The look saw every file -- the directory listed, every file in it
+    /// opened -- and no batch has judged it yet: only then is a file the
+    /// cursor names and the directory does not hold missed.
+    Whole,
+    /// Nothing to judge: no look yet, a look that saw the directory in
+    /// part, or a whole one a batch judged already.
+    Nothing,
+}
+
 /// The journal's files in one directory, as they were last looked at.
 #[derive(Debug)]
 pub struct Journal {
     /// The directory.
     directory: PathBuf,
-    /// Each file, by its identity.
-    files: BTreeMap<[u8; 16], Open>,
-    /// The files journald removed since a batch was last read: the name
-    /// each had and how many entries its header counted when it was last
-    /// looked at.
-    removed: BTreeMap<[u8; 16], (String, u64)>,
-    /// Whether the last look saw every file: the directory listed, and
-    /// every file in it opened. Only then is a file the cursor names and
-    /// the directory does not hold one journald removed.
-    complete: bool,
-    /// The files whose loss was said, lost or vanished, that a cursor not
-    /// yet kept still names: said once, however often a batch the
-    /// receiver did not take is read again.
-    said_gone: BTreeSet<[u8; 16]>,
-    /// The files the cursor named that the last whole look did not find:
-    /// forgotten only where the next whole look misses them too.
-    missed: BTreeSet<[u8; 16]>,
+    /// Each file the journal knows of, by its identity, and its fate.
+    fates: BTreeMap<FileId, Fate>,
+    /// What the last look leaves the next batch to judge.
+    look: Look,
+}
+
+/// How much one batch may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bound {
+    /// The most entries it ships.
+    pub entries: usize,
+    /// The most bytes it reads and unpacks, for every entry read, those
+    /// passed over too, the first always taken, however large.
+    pub bytes: u64,
 }
 
 /// Entries to ship, oldest first, and the cursor that says they are.
@@ -104,11 +218,8 @@ impl Journal {
     pub fn of(directory: &Path) -> Self {
         Self {
             directory: directory.to_path_buf(),
-            files: BTreeMap::new(),
-            removed: BTreeMap::new(),
-            complete: false,
-            said_gone: BTreeSet::new(),
-            missed: BTreeSet::new(),
+            fates: BTreeMap::new(),
+            look: Look::Nothing,
         }
     }
 
@@ -123,7 +234,7 @@ impl Journal {
     /// entries are neither counted lost nor shipped again.
     pub fn looked_at(&mut self) -> Vec<String> {
         let mut said = Vec::new();
-        self.complete = true;
+        let mut look = Look::Whole;
         let mut names: Vec<String> = match std::fs::read_dir(&self.directory) {
             Ok(listing) => listing
                 .filter_map(Result::ok)
@@ -131,7 +242,7 @@ impl Journal {
                 .filter(|name| journal_file(name))
                 .collect(),
             Err(error) => {
-                self.complete = false;
+                look = Look::Nothing;
                 said.push(format!(
                     "the journal's directory {} cannot be read: {}",
                     self.directory.display(),
@@ -160,31 +271,31 @@ impl Journal {
                     present.insert(opened.id(), Open { name, file: opened });
                 }
                 Err(error) => {
-                    self.complete = false;
+                    look = Look::Nothing;
                     said.push(format!("{name}: {}", atomos_error::said(&error)));
                 }
             }
         }
-        for (id, open) in std::mem::take(&mut self.files) {
-            if let Some(again) = present.get_mut(&id) {
-                again.file.resume(open.file);
-                continue;
-            }
-            let linked = open
-                .file
-                .source()
-                .metadata()
-                .is_ok_and(|metadata| metadata.nlink() > 0);
-            if linked {
-                present.insert(id, open);
-            } else {
-                self.removed.insert(id, (open.name, open.file.entries()));
-            }
+        let mut fates = BTreeMap::new();
+        for (id, fate) in std::mem::take(&mut self.fates) {
+            let after = match present.remove(&id) {
+                // A file of the same identity there again -- copied back --
+                // is not removed.
+                Some(found) => Fate::found(Some(fate), found),
+                None => fate.unfound(|open| {
+                    open.file
+                        .source()
+                        .metadata()
+                        .is_ok_and(|metadata| metadata.nlink() > 0)
+                }),
+            };
+            fates.insert(id, after);
         }
-        // A file of the same identity there again -- copied back -- is not
-        // removed.
-        self.removed.retain(|id, _| !present.contains_key(id));
-        self.files = present;
+        for (id, found) in present {
+            fates.insert(id, Fate::found(None, found));
+        }
+        self.fates = fates;
+        self.look = look;
         said
     }
 
@@ -196,10 +307,18 @@ impl Journal {
     #[must_use]
     pub fn end(&self) -> Cursor {
         let mut cursor = Cursor::default();
-        for (id, open) in &self.files {
+        for (id, open) in self.open() {
             cursor.set(*id, open.file.entries());
         }
         cursor
+    }
+
+    /// The files open, by their identities.
+    fn open(&self) -> impl Iterator<Item = (&FileId, &Open)> {
+        self.fates.iter().filter_map(|(id, fate)| match fate {
+            Fate::Open(open) => Some((id, &**open)),
+            Fate::Removed { .. } | Fate::MissedOnce | Fate::SaidGone => None,
+        })
     }
 
     /// Up to `most` entries after `cursor`, oldest first, and the cursor
@@ -214,10 +333,14 @@ impl Journal {
         most: usize,
         shipped: &dyn Fn(&Entry) -> bool,
     ) -> Batch {
-        self.after_within(cursor, (most, u64::MAX), shipped, &mut || {})
+        let bound = Bound {
+            entries: most,
+            bytes: u64::MAX,
+        };
+        self.after_within(cursor, bound, shipped, &mut || {})
     }
 
-    /// [`Journal::after`], the batch also bound to `bytes` read and
+    /// [`Journal::after`], the batch also bound to `bound`'s bytes read and
     /// unpacked -- for every entry read, those `shipped` passes over too,
     /// the first always taken, however large -- so that one batch costs no
     /// more than one request carries, whoever wrote what it reads; `alive`
@@ -226,7 +349,7 @@ impl Journal {
     pub fn after_within(
         &mut self,
         cursor: &Cursor,
-        (most, bytes): (usize, u64),
+        bound: Bound,
         shipped: &dyn Fn(&Entry) -> bool,
         alive: &mut dyn FnMut(),
     ) -> Batch {
@@ -234,55 +357,21 @@ impl Journal {
             cursor: cursor.clone(),
             ..Batch::default()
         };
-        // A file journald removed: what it held past the cursor is gone, as
-        // many entries as its header counted when it was last looked at --
-        // all of them where none was shipped, and the cursor names it not.
-        self.said_gone
-            .retain(|id| cursor.ids().any(|named| named == id));
-        for (id, (name, entries)) in std::mem::take(&mut self.removed) {
-            let shipped = batch.cursor.shipped(&id);
-            if entries > shipped {
-                batch.lost.push((name, entries - shipped));
-            }
-            self.said_gone.insert(id);
-        }
-        // A file the cursor names that the directory, seen whole twice in
-        // a row, does not hold: removed while nothing looked -- the shipper
-        // not running. Missed once, it may be a file journald renamed as
-        // the directory was listed, which a listing may miss (`readdir(3)`)
-        // and the next finds under its new name; seen in part, one that did
-        // not open this time. Its line is kept until then.
-        if self.complete {
-            let missing: BTreeSet<[u8; 16]> = batch
-                .cursor
-                .ids()
-                .filter(|id| !self.files.contains_key(*id))
-                .copied()
-                .collect();
-            let vanished: Vec<[u8; 16]> = missing
-                .intersection(&self.missed)
-                .filter(|id| !self.said_gone.contains(*id))
-                .copied()
-                .collect();
-            batch.vanished = vanished.len();
-            self.said_gone.extend(vanished);
-            let missed = std::mem::replace(&mut self.missed, missing);
-            // Forgotten: what was missed twice, and what journald was seen
-            // to remove, whose loss is said already.
-            batch.cursor.forget_all_but(&|id| {
-                self.files.contains_key(id) || !(missed.contains(id) || self.said_gone.contains(id))
-            });
-        }
+        self.judged(&mut batch);
         let mut reading = Reading {
             read: 0,
-            bound: most.saturating_mul(PASSED_OVER),
+            bound: bound.entries.saturating_mul(PASSED_OVER),
         };
         // When each file's first unshipped entry was received, and the
         // file: only that, not the entry's fields, so that what is held
         // for the files waiting their turn is a few bytes each, however
         // large their next entries are.
-        let mut heads: Vec<((u64, u64), [u8; 16], &mut Open)> = Vec::new();
-        for (id, open) in &mut self.files {
+        let mut heads: Vec<(Received, FileId, &mut Open)> = Vec::new();
+        for (id, fate) in &mut self.fates {
+            let Fate::Open(open) = fate else {
+                continue;
+            };
+            let open: &mut Open = open;
             if batch.cursor.shipped(id) > open.file.entries() {
                 // journald began the file anew under the same identity, or
                 // the cursor is of another machine: nothing of it is known
@@ -294,7 +383,10 @@ impl Journal {
             }
         }
         let mut spent = 0u64;
-        while batch.entries.len() < most && reading.read < reading.bound && spent < bytes {
+        while batch.entries.len() < bound.entries
+            && reading.read < reading.bound
+            && spent < bound.bytes
+        {
             // The oldest: by when journald received it, then by its number
             // and its file's, so that the order is one.
             let Some(at) = (0..heads.len()).min_by_key(|at| {
@@ -344,15 +436,53 @@ impl Journal {
         batch
     }
 
+    /// Every file's fate judged for `batch`, before it reads ([`Fate::judged`]):
+    /// the losses said, and a file whose loss is said forgotten by the
+    /// batch's cursor where the look before was whole. Seen whole twice in
+    /// a row, the directory not holding a file the cursor names is a file
+    /// removed while nothing looked; missed once, it may be one journald
+    /// renamed as the directory was listed; seen in part, one that did not
+    /// open this time -- its line kept until then.
+    fn judged(&mut self, batch: &mut Batch) {
+        let look = std::mem::replace(&mut self.look, Look::Nothing);
+        let ids: BTreeSet<FileId> = self
+            .fates
+            .keys()
+            .chain(batch.cursor.ids())
+            .copied()
+            .collect();
+        for id in ids {
+            let named = batch.cursor.names(&id);
+            let (after, loss) = Fate::judged(
+                self.fates.remove(&id),
+                (named, look),
+                batch.cursor.shipped(&id),
+            );
+            match loss {
+                Some(Loss::Counted(name, entries)) => batch.lost.push((name, entries)),
+                Some(Loss::Vanished) => batch.vanished += 1,
+                None => {}
+            }
+            if let Some(after) = after {
+                // Forgotten: what was missed twice, and what journald was
+                // seen to remove, whose loss is said already.
+                if look == Look::Whole && matches!(after, Fate::SaidGone) {
+                    batch.cursor.forget(&id);
+                }
+                self.fates.insert(id, after);
+            }
+        }
+    }
+
     /// When the first entry of the file `id` after the cursor was received,
     /// and its number, where its header counts one and `reading` may read
     /// more. An entry that cannot be had is [`Journal::unreadable`].
     fn head(
         open: &mut Open,
-        id: [u8; 16],
+        id: FileId,
         batch: &mut Batch,
         reading: &mut Reading,
-    ) -> Option<(u64, u64)> {
+    ) -> Option<Received> {
         loop {
             let index = batch.cursor.shipped(&id);
             if index >= open.file.entries() || reading.read >= reading.bound {
@@ -376,7 +506,7 @@ impl Journal {
     /// could not be read at all, it is waited for. Whether it is.
     fn unreadable(
         open: &Open,
-        id: [u8; 16],
+        id: FileId,
         (index, error): (u64, &atomos_journal::reader::Error),
         batch: &mut Batch,
         reading: &mut Reading,
@@ -419,13 +549,15 @@ pub(crate) mod tests {
     use self::forging::{
         ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, entries, id, items, put, received_at,
     };
-    use super::{Batch, Cursor, Entry, Journal, PASSED_OVER, journal_file};
+    use super::{Batch, Bound, Cursor, Entry, Journal, PASSED_OVER, journal_file};
 
     /// journald's files changed where a test needs them changed, as nobody
     /// but a test -- or whoever was root -- would: the journal's tests' own
     /// reading of the format, apart from the reader's, so that a mistake in
     /// one is not the other's too.
     pub(crate) mod forging {
+        use crate::journal::file::FileId;
+
         pub(in crate::journal) use atomos_testkit::journal_files::{
             ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE,
         };
@@ -459,8 +591,8 @@ pub(crate) mod tests {
         }
 
         /// The file's identity.
-        pub(crate) fn id(bytes: &[u8]) -> [u8; 16] {
-            bytes[24..40].try_into().expect("sixteen bytes")
+        pub(crate) fn id(bytes: &[u8]) -> FileId {
+            FileId(bytes[24..40].try_into().expect("sixteen bytes"))
         }
 
         /// The offsets of the file's entries, in the order it holds them:
@@ -601,6 +733,11 @@ pub(crate) mod tests {
     /// Every entry it ships.
     fn every(_: &Entry) -> bool {
         true
+    }
+
+    /// A batch bound to `entries` shipped and `bytes` read.
+    fn bound(entries: usize, bytes: u64) -> Bound {
+        Bound { entries, bytes }
     }
 
     /// The entries of `batch`: the first byte of the sequence each is in,
@@ -1086,10 +1223,14 @@ pub(crate) mod tests {
         let directory = directory(&[("system@a.journal", &flooded())]);
         let mut journal = looked_at(directory.path());
         let mut alive = 0;
-        let batch =
-            journal.after_within(&Cursor::default(), (100, u64::MAX), &|_| false, &mut || {
+        let batch = journal.after_within(
+            &Cursor::default(),
+            bound(100, u64::MAX),
+            &|_| false,
+            &mut || {
                 alive += 1;
-            });
+            },
+        );
         assert_eq!(batch.entries, Vec::<Entry>::new());
         assert_eq!(batch.cursor.shipped(&id(ARCHIVED)), 8);
         assert_eq!(alive, 8);
@@ -1100,7 +1241,7 @@ pub(crate) mod tests {
         let mut journal = looked_at(directory.path());
         let batch = journal.after_within(
             &Cursor::default(),
-            (100, atomos_journal::reader::LARGEST),
+            bound(100, atomos_journal::reader::LARGEST),
             &|_| true,
             &mut || {},
         );
@@ -1120,7 +1261,7 @@ pub(crate) mod tests {
         // is more.
         let directory = directory(&[("system@a.journal", ARCHIVED)]);
         let mut journal = looked_at(directory.path());
-        let batch = journal.after_within(&Cursor::default(), (100, 1), &|_| false, &mut || {});
+        let batch = journal.after_within(&Cursor::default(), bound(100, 1), &|_| false, &mut || {});
         assert_eq!(batch.entries, Vec::<Entry>::new());
         assert_eq!(batch.cursor.shipped(&id(ARCHIVED)), 1);
         assert!(batch.more);
@@ -1179,5 +1320,209 @@ pub(crate) mod tests {
         let next = journal.after(&first.cursor, 100, &every);
         assert_eq!(numbered(&next), [(0x77, 10), (0x77, 11)]);
         assert_eq!(next.cursor.shipped(&id(ACTIVE)), 3);
+    }
+
+    /// What a look and a batch make of each file's fate, every fate by
+    /// every event the type admits, held to the module's documented
+    /// behaviour: a file found is open; one not found is kept open while it
+    /// has a name and removed once it has none; a removed file's entries
+    /// the cursor does not count shipped are said lost, once; a file the
+    /// cursor names that a whole look misses is missed once, and said
+    /// vanished when the next whole look misses it too; a loss said is
+    /// remembered while the cursor names the file.
+    mod fates {
+        use std::path::Path;
+
+        use super::super::{Fate, Journal, Look, Loss, Open, file};
+        use super::forging::{ACTIVE, ARCHIVED, id};
+        use super::{Cursor, directory, every, looked_at};
+
+        /// The archived file, opened from `directory` under `name`.
+        fn open(directory: &Path, name: &str) -> Open {
+            let path = directory.join(name);
+            std::fs::write(&path, ARCHIVED).expect("written");
+            let file = std::fs::File::open(&path)
+                .map_err(atomos_journal::reader::Error::Unread)
+                .and_then(file::File::open)
+                .expect("opened");
+            Open {
+                name: name.to_owned(),
+                file,
+            }
+        }
+
+        /// A fate as the table states it: its cell.
+        fn cell(fate: Option<&Fate>) -> String {
+            match fate {
+                None => "unknown".to_owned(),
+                Some(Fate::Open(open)) => format!("open {}", open.name),
+                Some(Fate::Removed { name, entries }) => format!("removed {name} {entries}"),
+                Some(Fate::MissedOnce) => "missed once".to_owned(),
+                Some(Fate::SaidGone) => "said gone".to_owned(),
+            }
+        }
+
+        /// Each fate the table starts from, by its description.
+        fn fate(directory: &Path, described: &str) -> Option<Fate> {
+            let starts: [(&str, &dyn Fn() -> Option<Fate>); 5] = [
+                ("unknown", &|| None),
+                ("open", &|| {
+                    Some(Fate::Open(Box::new(open(directory, "system.journal"))))
+                }),
+                ("removed", &|| {
+                    Some(Fate::Removed {
+                        name: "system@a.journal".to_owned(),
+                        entries: 8,
+                    })
+                }),
+                ("missed once", &|| Some(Fate::MissedOnce)),
+                ("said gone", &|| Some(Fate::SaidGone)),
+            ];
+            starts
+                .into_iter()
+                .find(|(name, _)| *name == described)
+                .map(|(_, made)| made())
+                .expect("a fate the table names")
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-OBSERVE-347. Technique:
+        /// state-transition. Oracle: specification.
+        #[test]
+        fn a_look_opens_what_it_finds_and_removes_an_open_file_once_it_has_no_name() {
+            let directory = tempfile::tempdir().expect("a directory");
+            let at = directory.path();
+            // Found: whatever it was, open under the name the look found.
+            for before in ["unknown", "open", "removed", "missed once", "said gone"] {
+                let found = Fate::found(fate(at, before), open(at, "system@a.journal"));
+                assert_eq!(cell(Some(&found)), "open system@a.journal", "{before}");
+            }
+            // Not found: an open file kept while named, removed with the
+            // entries its header counted once not; every other as it was.
+            for (before, named, after) in [
+                ("open", true, "open system.journal"),
+                ("open", false, "removed system.journal 8"),
+                ("removed", true, "removed system@a.journal 8"),
+                ("removed", false, "removed system@a.journal 8"),
+                ("missed once", true, "missed once"),
+                ("missed once", false, "missed once"),
+                ("said gone", true, "said gone"),
+                ("said gone", false, "said gone"),
+            ] {
+                let fate = fate(at, before).expect("a fate");
+                assert_eq!(
+                    cell(Some(&fate.unfound(|_| named))),
+                    after,
+                    "{before}, named {named}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-OBSERVE-347. Technique:
+        /// state-transition. Oracle: specification.
+        #[test]
+        fn a_batch_says_each_loss_once_and_judges_a_miss_only_after_a_whole_look() {
+            let directory = tempfile::tempdir().expect("a directory");
+            let at = directory.path();
+            let lost = |count| Some(Loss::Counted("system@a.journal".to_owned(), count));
+            // (before, cursor names it, look, shipped) -> (after, loss)
+            let table = [
+                ("open", true, Look::Whole, 3, "open system.journal", None),
+                ("open", false, Look::Whole, 0, "open system.journal", None),
+                ("open", true, Look::Nothing, 3, "open system.journal", None),
+                ("open", false, Look::Nothing, 0, "open system.journal", None),
+                ("removed", true, Look::Whole, 3, "said gone", lost(5)),
+                ("removed", false, Look::Whole, 0, "said gone", lost(8)),
+                ("removed", true, Look::Nothing, 3, "said gone", lost(5)),
+                ("removed", false, Look::Nothing, 0, "said gone", lost(8)),
+                // Its every entry shipped, or one short: the boundary.
+                ("removed", true, Look::Whole, 8, "said gone", None),
+                ("removed", true, Look::Whole, 7, "said gone", lost(1)),
+                ("removed", true, Look::Whole, 9, "said gone", None),
+                (
+                    "missed once",
+                    true,
+                    Look::Whole,
+                    3,
+                    "said gone",
+                    Some(Loss::Vanished),
+                ),
+                ("missed once", false, Look::Whole, 0, "unknown", None),
+                ("missed once", true, Look::Nothing, 3, "missed once", None),
+                ("missed once", false, Look::Nothing, 0, "missed once", None),
+                ("said gone", true, Look::Whole, 3, "said gone", None),
+                ("said gone", false, Look::Whole, 0, "unknown", None),
+                ("said gone", true, Look::Nothing, 3, "said gone", None),
+                ("said gone", false, Look::Nothing, 0, "unknown", None),
+                ("unknown", true, Look::Whole, 3, "missed once", None),
+                ("unknown", false, Look::Whole, 0, "unknown", None),
+                ("unknown", true, Look::Nothing, 3, "unknown", None),
+                ("unknown", false, Look::Nothing, 0, "unknown", None),
+            ];
+            for (before, named, look, shipped, after, loss) in table {
+                let (fate, said) = Fate::judged(fate(at, before), (named, look), shipped);
+                assert_eq!(
+                    (cell(fate.as_ref()), said),
+                    (after.to_owned(), loss),
+                    "{before}, named {named}, {look:?}, {shipped} shipped"
+                );
+            }
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-OBSERVE-347. Technique:
+        /// state-transition. Oracle: specification.
+        #[test]
+        fn a_file_the_cursor_names_is_said_vanished_once_two_whole_looks_miss_it() {
+            let directory = directory(&[("system.journal", ACTIVE)]);
+            let mut journal = looked_at(directory.path());
+            let mut cursor = Cursor::default();
+            cursor.set(id(ARCHIVED), 3);
+            // The first whole look misses it: nothing said, its line kept.
+            let first = journal.after(&cursor, 100, &every);
+            assert_eq!(first.vanished, 0);
+            assert!(first.cursor.names(&id(ARCHIVED)));
+            // A file missed is no file a reader from the end starts past.
+            let mut end = Cursor::default();
+            end.set(id(ACTIVE), 3);
+            assert_eq!(journal.end(), end);
+            // A batch without a look between judges no look twice.
+            let again = journal.after(&cursor, 100, &every);
+            assert_eq!(again.vanished, 0);
+            assert!(again.cursor.names(&id(ARCHIVED)));
+            // A look in part between keeps it missed once, no more.
+            std::fs::write(directory.path().join("bad.journal"), b"no").expect("written");
+            assert_eq!(journal.looked_at().len(), 1);
+            assert_eq!(journal.after(&cursor, 100, &every).vanished, 0);
+            std::fs::remove_file(directory.path().join("bad.journal")).expect("removed");
+            // The second whole look misses it too: said, and forgotten.
+            assert_eq!(journal.looked_at(), Vec::<String>::new());
+            let second = journal.after(&cursor, 100, &every);
+            assert_eq!(second.vanished, 1);
+            assert!(!second.cursor.names(&id(ARCHIVED)));
+            assert!(second.cursor.names(&id(ACTIVE)));
+            // Said once, however often a cursor that still names it is read.
+            assert_eq!(journal.looked_at(), Vec::<String>::new());
+            let third = journal.after(&cursor, 100, &every);
+            assert_eq!((third.vanished, third.lost.len()), (0, 0));
+            assert!(!third.cursor.names(&id(ARCHIVED)));
+            // A cursor that names it no more ends what is known of it.
+            assert_eq!(journal.looked_at(), Vec::<String>::new());
+            let _ = journal.after(&second.cursor, 100, &every);
+            assert!(!journal.fates.contains_key(&id(ARCHIVED)));
+            assert!(journal.fates.contains_key(&id(ACTIVE)));
+        }
+
+        /// Verifies: REQ-CI-6162. Technique: state-transition. Oracle:
+        /// specification.
+        #[test]
+        fn a_journal_nothing_looked_at_knows_no_file_and_judges_no_miss() {
+            let directory = directory(&[("system.journal", ACTIVE)]);
+            let mut journal = Journal::of(directory.path());
+            let mut cursor = Cursor::default();
+            cursor.set(id(ARCHIVED), 3);
+            let batch = journal.after(&cursor, 100, &every);
+            assert_eq!(batch.entries, Vec::new());
+            assert_eq!(batch.cursor, cursor);
+            assert!(journal.fates.is_empty());
+        }
     }
 }

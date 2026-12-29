@@ -109,6 +109,23 @@ pub enum Unread {
     NameNotText,
 }
 
+/// The identity journald gives a file when it makes it (`file_id`),
+/// which stays with it under every name it is put away under: what the
+/// cursor counts a file's entries shipped by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FileId(pub [u8; 16]);
+
+/// When journald received an entry, in microseconds since 1970, and its
+/// number (`seqnum`): what orders it among the entries of other files,
+/// the instant first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Received {
+    /// The instant.
+    pub realtime: u64,
+    /// The number, which orders entries received at one instant.
+    pub seqnum: u64,
+}
+
 /// One entry, its fields as journald stored them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -271,8 +288,8 @@ impl<S: Source> File<S> {
     /// The identity journald gave it when it made it (`file_id`), which
     /// stays with it when it is put away under another name.
     #[must_use]
-    pub fn id(&self) -> [u8; 16] {
-        self.reader.id()
+    pub fn id(&self) -> FileId {
+        FileId(self.reader.id())
     }
 
     /// Whether journald may still write it: a file put away is not --
@@ -459,10 +476,13 @@ impl<S: Source> File<S> {
     /// # Errors
     ///
     /// As [`File::entry`], but for its fields.
-    pub fn received(&mut self, index: u64) -> Result<(u64, u64), Error> {
+    pub fn received(&mut self, index: u64) -> Result<Received, Error> {
         let offset = self.reader.entry_offset(index)?;
         let stamp = self.reader.stamp(offset)?;
-        Ok((stamp.realtime, stamp.seqnum))
+        Ok(Received {
+            realtime: stamp.realtime,
+            seqnum: stamp.seqnum,
+        })
     }
 
     /// The offset and the bytes of entry `index`'s object, of those the
@@ -985,7 +1005,7 @@ mod tests {
         online[16] = 1;
         assert!(opened(&online).written());
         assert_eq!(
-            hex::encode(opened(ACTIVE).id()),
+            hex::encode(opened(ACTIVE).id().0),
             "3ce75642ab594a20adde176d606950a7"
         );
     }

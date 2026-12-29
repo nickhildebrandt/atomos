@@ -166,8 +166,8 @@ enum Unit {
     Idle,
     /// Its peek took away what an earlier run left: to read the counter.
     Peeking,
-    /// The peek read the counter: to read the record.
-    PeekingRecord,
+    /// The peek read the counter, counted to `count`: to read the record.
+    PeekingRecord { count: u64 },
     /// It read, and is to ask the program.
     Peeked,
     /// The read that begins or raises, `raise` the count asked for:
@@ -175,12 +175,23 @@ enum Unit {
     /// state calls for; `reset` how far the record's reset went in this
     /// try.
     Looping { raise: Option<u64>, reset: Reset },
-    /// The counter read: to read the record.
-    ReadingRecord { raise: Option<u64> },
-    /// The record read unwritten: to write it with the count.
-    Filling { raise: Option<u64> },
+    /// The counter read, counted to `count`: to read the record.
+    ReadingRecord { raise: Option<u64>, count: u64 },
+    /// The record read unwritten beside `count`: to write it with the count.
+    Filling { raise: Option<u64>, count: u64 },
     /// To raise the counter to this, once the record was read written.
     Raising(u64),
+}
+
+impl Unit {
+    /// Where a step of the read that begins or raises leaves the unit: the
+    /// loop round again at `reset`, or the run ended where the TPM refused.
+    const fn looped(answer: Answer, raise: Option<u64>, reset: Reset) -> Self {
+        match answer {
+            Answer::Refused => Self::Idle,
+            Answer::Done | Answer::Lost => Self::Looping { raise, reset },
+        }
+    }
 }
 
 /// How far a begin's reset of the record went.
@@ -201,18 +212,23 @@ struct Version {
     acts: u8,
 }
 
+/// What a pass judged, under the ledger's lock: what it read and whether
+/// it adds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Judged {
+    read: Version,
+    anchor: Option<Reading>,
+    epoch: bool,
+    adds: bool,
+}
+
 /// A writer's pass in flight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Pass {
     /// Started: to end, or judge.
     Started,
-    /// Judging, under the ledger's lock: what it read and whether it adds.
-    Judging {
-        read: Version,
-        anchor: Option<Reading>,
-        epoch: bool,
-        adds: bool,
-    },
+    /// Judging: to keep what it judged.
+    Judging(Judged),
 }
 
 /// The attacks a bound offers.
@@ -291,25 +307,59 @@ enum Broken {
     ActLost,
 }
 
+/// A step of the unit's run with what it works on: each offered by
+/// [`State::unit_steps`] from where the run is -- the [`Unit`]'s variant
+/// and what it carries --, so that a step is never taken where the run is
+/// not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// The run begins: its peek takes away what an earlier run left.
+    Start,
+    /// The peek reads the counter.
+    Peek(Answer),
+    /// The peek reads the record, beside the count it read.
+    PeekRecord { count: u64, answer: Answer },
+    /// The program is asked.
+    Ask,
+    /// The read that begins or raises defines the counter.
+    Define { raise: Option<u64>, answer: Answer },
+    /// It takes the record away, to define it again.
+    ResetUndefine { raise: Option<u64>, answer: Answer },
+    /// It defines the record unwritten.
+    ResetDefine { raise: Option<u64>, answer: Answer },
+    /// It counts the counter.
+    Count { raise: Option<u64>, answer: Answer },
+    /// It reads the counter, counted to `count`.
+    Read {
+        raise: Option<u64>,
+        count: u64,
+        answer: Answer,
+    },
+    /// It reads the record, beside the count it read.
+    ReadRecord {
+        raise: Option<u64>,
+        count: u64,
+        answer: Answer,
+    },
+    /// It writes the record, read unwritten, with the count.
+    Fill {
+        raise: Option<u64>,
+        count: u64,
+        answer: Answer,
+    },
+    /// It raises the counter toward `target`.
+    Raise { target: u64, answer: Answer },
+}
+
 /// An event, as the schedule names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Event {
-    UnitStart,
-    UnitPeek(Answer),
-    UnitPeekRecord(Answer),
-    UnitAsk,
-    UnitDefine(Answer),
-    UnitResetUndefine(Answer),
-    UnitResetDefine(Answer),
-    UnitCount(Answer),
-    UnitRead(Answer),
-    UnitReadRecord(Answer),
-    UnitFill(Answer),
-    UnitRaise(Answer),
+    Unit(Step),
     PassStart(usize),
     PassEnd(usize),
     PassJudge(usize, bool),
-    PassKeep(usize),
+    /// A pass keeps what it judged.
+    PassKeep(usize, Judged),
     /// A writer's append through the engine, which judges no epoch: an
     /// act added and anchored as [`anchor::kept`] says, or refused.
     EngineAppend,
@@ -334,6 +384,14 @@ enum Forged {
 
 /// What the TPM answers to a step that cannot lose its answer apart.
 const ANSWERED: [Answer; 2] = [Answer::Done, Answer::Refused];
+
+/// What the TPM answers to a step whose answer may be lost apart.
+const EVERY_ANSWER: [Answer; 3] = [Answer::Done, Answer::Lost, Answer::Refused];
+
+/// `step` under each of `answers`, in their order.
+fn each<const N: usize>(answers: [Answer; N], step: impl Fn(Answer) -> Step) -> Vec<Step> {
+    answers.into_iter().map(step).collect()
+}
 
 impl State {
     fn new() -> Self {
@@ -385,45 +443,62 @@ impl State {
         }
     }
 
-    /// The step the read that begins or raises takes, as the TPM's state
-    /// calls for.
-    fn looping(&self, reset: Reset, mutant: Mutant) -> Vec<Event> {
-        match self.counter {
-            Counter::Undefined => ANSWERED.map(Event::UnitDefine).to_vec(),
-            Counter::Unwritten if mutant == Mutant::NoReset => {
-                ANSWERED.map(Event::UnitCount).to_vec()
+    /// The steps the unit's run may take now: each where the run is, under
+    /// each answer the TPM may give -- in the read that begins or raises,
+    /// the step the TPM's state calls for.
+    fn unit_steps(&self, mutant: Mutant) -> Vec<Step> {
+        match self.unit {
+            Unit::Idle => vec![Step::Start],
+            Unit::Peeking => each(ANSWERED, Step::Peek),
+            Unit::PeekingRecord { count } => {
+                each(ANSWERED, |answer| Step::PeekRecord { count, answer })
             }
-            Counter::Unwritten => match (reset, self.record) {
-                (Reset::No, First::Absent) | (Reset::Undefined, _) => {
-                    ANSWERED.map(Event::UnitResetDefine).to_vec()
+            Unit::Peeked => vec![Step::Ask],
+            Unit::Looping { raise, reset } => match self.counter {
+                Counter::Undefined => each(ANSWERED, |answer| Step::Define { raise, answer }),
+                Counter::Unwritten if mutant == Mutant::NoReset => {
+                    each(ANSWERED, |answer| Step::Count { raise, answer })
                 }
-                (Reset::No, _) => ANSWERED.map(Event::UnitResetUndefine).to_vec(),
-                (Reset::Done, _) => ANSWERED.map(Event::UnitCount).to_vec(),
+                Counter::Unwritten => match (reset, self.record) {
+                    (Reset::No, First::Absent) | (Reset::Undefined, _) => {
+                        each(ANSWERED, |answer| Step::ResetDefine { raise, answer })
+                    }
+                    (Reset::No, _) => {
+                        each(ANSWERED, |answer| Step::ResetUndefine { raise, answer })
+                    }
+                    (Reset::Done, _) => each(ANSWERED, |answer| Step::Count { raise, answer }),
+                },
+                Counter::Counted(count) => each(ANSWERED, |answer| Step::Read {
+                    raise,
+                    count,
+                    answer,
+                }),
             },
-            Counter::Counted(_) => ANSWERED.map(Event::UnitRead).to_vec(),
+            Unit::ReadingRecord { raise, count } => each(ANSWERED, |answer| Step::ReadRecord {
+                raise,
+                count,
+                answer,
+            }),
+            Unit::Filling { raise, count } => each(EVERY_ANSWER, |answer| Step::Fill {
+                raise,
+                count,
+                answer,
+            }),
+            Unit::Raising(target) => each(EVERY_ANSWER, |answer| Step::Raise { target, answer }),
         }
     }
 
     /// The events possible now, under `mutant`, within `bound`.
     fn events(&self, mutant: Mutant, bound: Bound) -> Vec<Event> {
-        let mut events = match self.unit {
-            Unit::Idle => vec![Event::UnitStart],
-            Unit::Peeking => ANSWERED.map(Event::UnitPeek).to_vec(),
-            Unit::PeekingRecord => ANSWERED.map(Event::UnitPeekRecord).to_vec(),
-            Unit::Peeked => vec![Event::UnitAsk],
-            Unit::Looping { reset, .. } => self.looping(reset, mutant),
-            Unit::ReadingRecord { .. } => ANSWERED.map(Event::UnitReadRecord).to_vec(),
-            Unit::Filling { .. } => [Answer::Done, Answer::Lost, Answer::Refused]
-                .map(Event::UnitFill)
-                .to_vec(),
-            Unit::Raising(_) => [Answer::Done, Answer::Lost, Answer::Refused]
-                .map(Event::UnitRaise)
-                .to_vec(),
-        };
+        let mut events: Vec<Event> = self
+            .unit_steps(mutant)
+            .into_iter()
+            .map(Event::Unit)
+            .collect();
         let judging = self
             .passes
             .iter()
-            .any(|pass| matches!(pass, Some(Pass::Judging { .. })));
+            .any(|pass| matches!(pass, Some(Pass::Judging(_))));
         let locked = judging && mutant != Mutant::NoLock;
         for (index, pass) in self.passes.iter().enumerate() {
             match pass {
@@ -438,7 +513,7 @@ impl State {
                         events.push(Event::PassJudge(index, false));
                     }
                 }
-                Some(Pass::Judging { .. }) => events.push(Event::PassKeep(index)),
+                Some(Pass::Judging(judged)) => events.push(Event::PassKeep(index, *judged)),
             }
         }
         if self.started < bound.passes && !locked {
@@ -485,19 +560,15 @@ impl State {
         };
     }
 
-    /// `event` applied: a property it breaks, where it breaks one.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm an event, read together as the model's rules"
-    )]
-    fn apply(&mut self, event: Event, mutant: Mutant) -> Result<(), Broken> {
-        match event {
-            Event::UnitStart => {
+    /// `step` of the unit's run taken.
+    fn step(&mut self, step: Step, mutant: Mutant) {
+        match step {
+            Step::Start => {
                 // The peek takes away what an earlier run left.
                 self.read = Read::Unknown;
                 self.unit = Unit::Peeking;
             }
-            Event::UnitPeek(answer) => match (answer, self.counter) {
+            Step::Peek(answer) => match (answer, self.counter) {
                 (Answer::Refused, _) => {
                     self.read = Read::Unknown;
                     self.unit = Unit::Peeked;
@@ -508,206 +579,227 @@ impl State {
                 }
                 (_, Counter::Counted(count)) => {
                     self.read = Read::Count(count, None);
-                    self.unit = Unit::PeekingRecord;
+                    self.unit = Unit::PeekingRecord { count };
                 }
             },
-            Event::UnitPeekRecord(answer) => {
-                self.read = match (answer, self.read) {
-                    (Answer::Done | Answer::Lost, Read::Count(count, None)) => {
-                        Read::Count(count, Some(self.record))
-                    }
-                    _ => Read::Unknown,
+            Step::PeekRecord { count, answer } => {
+                self.read = if answer == Answer::Refused {
+                    Read::Unknown
+                } else {
+                    Read::Count(count, Some(self.record))
                 };
                 self.unit = Unit::Peeked;
             }
-            Event::UnitAsk => {
-                self.unit = match anchor::asked(self.ledger().anchored, self.anchor(mutant)) {
-                    Asked::Nothing => Unit::Idle,
-                    // The read that begins or raises: what was left taken
-                    // away first.
-                    Asked::Begin => {
-                        self.read = Read::Unknown;
-                        Unit::Looping {
-                            raise: None,
-                            reset: Reset::No,
-                        }
-                    }
-                    Asked::Raise(target) => {
-                        self.read = Read::Unknown;
-                        Unit::Looping {
-                            raise: Some(target),
-                            reset: Reset::No,
-                        }
-                    }
-                };
-            }
-            Event::UnitDefine(answer) => {
-                let Unit::Looping { raise, .. } = self.unit else {
-                    unreachable!("a define is offered only in a read that begins")
-                };
-                if answer == Answer::Refused {
-                    self.unit = Unit::Idle;
-                } else {
-                    // The loop goes round: the next try resets the record.
+            Step::Ask => self.ask(mutant),
+            Step::Define { raise, answer } => {
+                // The loop goes round: the next try resets the record.
+                self.unit = Unit::looped(answer, raise, Reset::No);
+                if answer != Answer::Refused {
                     self.counter = Counter::Unwritten;
-                    self.unit = Unit::Looping {
-                        raise,
-                        reset: Reset::No,
-                    };
                 }
             }
-            Event::UnitResetUndefine(answer) | Event::UnitResetDefine(answer) => {
-                let Unit::Looping { raise, .. } = self.unit else {
-                    unreachable!("a reset is offered only in a read that begins")
-                };
-                self.unit = match (answer, event) {
-                    (Answer::Refused, _) => Unit::Idle,
-                    (_, Event::UnitResetUndefine(_)) => {
-                        self.record = First::Absent;
-                        Unit::Looping {
-                            raise,
-                            reset: Reset::Undefined,
-                        }
-                    }
-                    _ => {
-                        self.record = First::Unwritten;
-                        Unit::Looping {
-                            raise,
-                            reset: Reset::Done,
-                        }
-                    }
-                };
+            Step::ResetUndefine { raise, answer } => {
+                self.unit = Unit::looped(answer, raise, Reset::Undefined);
+                if answer != Answer::Refused {
+                    self.record = First::Absent;
+                }
             }
-            Event::UnitCount(answer) => {
-                let Unit::Looping { raise, .. } = self.unit else {
-                    unreachable!("a count is offered only in a read that begins")
-                };
-                if answer == Answer::Refused {
-                    self.unit = Unit::Idle;
-                } else {
+            Step::ResetDefine { raise, answer } => {
+                self.unit = Unit::looped(answer, raise, Reset::Done);
+                if answer != Answer::Refused {
+                    self.record = First::Unwritten;
+                }
+            }
+            Step::Count { raise, answer } => {
+                // The loop goes round: the next try reads the counter.
+                self.unit = Unit::looped(answer, raise, Reset::No);
+                if answer != Answer::Refused {
                     self.highest += 1;
                     self.counter = Counter::Counted(self.highest);
-                    // The loop goes round: the next try reads the counter.
-                    self.unit = Unit::Looping {
-                        raise,
-                        reset: Reset::No,
-                    };
                 }
             }
-            Event::UnitRead(answer) => {
-                let (Unit::Looping { raise, .. }, Counter::Counted(count)) =
-                    (self.unit, self.counter)
-                else {
-                    unreachable!("a read is offered only of a counter counted")
-                };
+            Step::Read {
+                raise,
+                count,
+                answer,
+            } => {
                 if answer == Answer::Refused {
                     self.read = Read::Unknown;
                     self.after_the_record(raise, mutant);
                 } else {
                     self.read = Read::Count(count, None);
-                    self.unit = Unit::ReadingRecord { raise };
+                    self.unit = Unit::ReadingRecord { raise, count };
                 }
             }
-            Event::UnitReadRecord(answer) => {
-                let (Unit::ReadingRecord { raise }, Read::Count(count, None)) =
-                    (self.unit, self.read)
-                else {
-                    unreachable!("the record is read only after the counter")
-                };
+            Step::ReadRecord {
+                raise,
+                count,
+                answer,
+            } => {
                 if answer == Answer::Refused {
                     self.read = Read::Unknown;
                     self.after_the_record(raise, mutant);
                 } else {
                     self.read = Read::Count(count, Some(self.record));
                     if self.record == First::Unwritten && mutant != Mutant::NoFill {
-                        self.unit = Unit::Filling { raise };
+                        self.unit = Unit::Filling { raise, count };
                     } else {
                         self.after_the_record(raise, mutant);
                     }
                 }
             }
-            Event::UnitFill(answer) => {
-                let (Unit::Filling { raise }, Read::Count(count, _)) = (self.unit, self.read)
-                else {
-                    unreachable!("a fill is offered only after the record read unwritten")
-                };
-                // Written with the count read -- over whatever the TPM holds
-                // there now -- and read again; or written, and every try
-                // after the lost answer refused; or refused.
-                if answer != Answer::Refused {
-                    self.record = First::Holds(count);
-                }
-                self.read = if answer == Answer::Done {
-                    Read::Count(count, Some(self.record))
+            Step::Fill {
+                raise,
+                count,
+                answer,
+            } => self.filled(raise, count, answer, mutant),
+            Step::Raise { target, answer } => self.raised(target, answer),
+        }
+    }
+
+    /// The raise toward `target` answered `answer`: what it leaves -- the
+    /// count it read last, the one before where the answer was lost and
+    /// the TPM answered no more, or where it refused to count -- beside
+    /// what the read left of the record: nothing whole where it left
+    /// nothing.
+    fn raised(&mut self, target: u64, answer: Answer) {
+        let left = match (self.counter, answer) {
+            (Counter::Counted(count), Answer::Done | Answer::Lost) if count < target => {
+                self.highest = self.highest.max(count + 1);
+                self.counter = Counter::Counted(count + 1);
+                Some(if answer == Answer::Done {
+                    count + 1
                 } else {
-                    Read::Unknown
-                };
-                self.after_the_record(raise, mutant);
+                    count
+                })
             }
-            Event::UnitRaise(answer) => {
-                let Unit::Raising(target) = self.unit else {
-                    unreachable!("a raise is offered only while the unit raises")
-                };
-                // What the raise leaves: the count it read last -- the one
-                // before where the answer was lost and the TPM answered no
-                // more, or where it refused to count -- beside what the read
-                // left of the record: nothing whole where it left nothing.
-                let left = match (self.counter, answer) {
-                    (Counter::Counted(count), Answer::Done | Answer::Lost) if count < target => {
-                        self.highest = self.highest.max(count + 1);
-                        self.counter = Counter::Counted(count + 1);
-                        Some(if answer == Answer::Done {
-                            count + 1
-                        } else {
-                            count
-                        })
-                    }
-                    (Counter::Counted(count), _) => Some(count),
-                    _ => None,
-                };
-                self.read = match (left, self.read) {
-                    (Some(count), Read::Count(_, record)) => Read::Count(count, record),
-                    _ => Read::Unknown,
-                };
-                self.unit = Unit::Idle;
+            (Counter::Counted(count), _) => Some(count),
+            _ => None,
+        };
+        self.read = match (left, self.read) {
+            (Some(count), Read::Count(_, record)) => Read::Count(count, record),
+            _ => Read::Unknown,
+        };
+        self.unit = Unit::Idle;
+    }
+
+    /// Pass `index` judging, adding an act or not: what it judged, and a
+    /// property its judgement breaks, where it breaks one.
+    fn judge(&mut self, index: usize, adds: bool, mutant: Mutant) -> (Judged, Result<(), Broken>) {
+        let read = self.ledger();
+        let anchor = self.anchor(mutant);
+        let epoch = anchor.is_some_and(|anchor| {
+            anchor::behind(read.anchored, anchor)
+                && !(mutant == Mutant::BeginUnheld
+                    && read.anchored == Some(BEGUN)
+                    && matches!(anchor, Reading::Counted(_)))
+        });
+        let judged = Judged {
+            read,
+            anchor,
+            epoch,
+            adds,
+        };
+        self.passes[index] = Some(Pass::Judging(judged));
+        let broken = if self.owed(anchor) && !epoch {
+            Err(self.unseen(read))
+        } else if epoch && self.attacks == 0 {
+            Err(Broken::EpochWithoutCause)
+        } else {
+            Ok(())
+        };
+        (judged, broken)
+    }
+
+    /// The program asked what the run does: nothing, or the read that
+    /// begins or raises, what was left taken away first.
+    fn ask(&mut self, mutant: Mutant) {
+        self.unit = match anchor::asked(self.ledger().anchored, self.anchor(mutant)) {
+            Asked::Nothing => Unit::Idle,
+            // The read that begins or raises: what was left taken
+            // away first.
+            Asked::Begin => {
+                self.read = Read::Unknown;
+                Unit::Looping {
+                    raise: None,
+                    reset: Reset::No,
+                }
             }
+            Asked::Raise(target) => {
+                self.read = Read::Unknown;
+                Unit::Looping {
+                    raise: Some(target),
+                    reset: Reset::No,
+                }
+            }
+        };
+    }
+
+    /// The record, read unwritten beside `count`, written with it.
+    fn filled(&mut self, raise: Option<u64>, count: u64, answer: Answer, mutant: Mutant) {
+        // Written with the count read -- over whatever the TPM holds
+        // there now -- and read again; or written, and every try
+        // after the lost answer refused; or refused.
+        if answer != Answer::Refused {
+            self.record = First::Holds(count);
+        }
+        self.read = if answer == Answer::Done {
+            Read::Count(count, Some(self.record))
+        } else {
+            Read::Unknown
+        };
+        self.after_the_record(raise, mutant);
+    }
+
+    /// A writer's append through the engine, which judges no epoch: an act
+    /// added and anchored as [`anchor::kept`] says, or refused -- a property
+    /// it breaks, where it breaks one.
+    fn engine_append(&mut self, mutant: Mutant) -> Result<(), Broken> {
+        self.started += 1;
+        let read = self.ledger();
+        let anchor = self.anchor(mutant);
+        let kept = if mutant == Mutant::EngineUnguarded {
+            Ok(anchor::recorded(anchor).or(read.anchored))
+        } else {
+            anchor::kept(read.anchored, anchor, false)
+        };
+        // Refused, the log is behind: its writer begins it anew, as
+        // a pass's epoch does.
+        if let Ok(anchored) = kept {
+            if self.owed(anchor) {
+                return Err(self.unseen(read));
+            }
+            self.added += 1;
+            self.keep(Version {
+                anchored,
+                acts: read.acts + 1,
+            });
+            if self.attacks == 0 && self.ledger().acts != self.added {
+                return Err(Broken::ActLost);
+            }
+        }
+        Ok(())
+    }
+
+    /// `event` applied: a property it breaks, where it breaks one.
+    fn apply(&mut self, event: Event, mutant: Mutant) -> Result<(), Broken> {
+        match event {
+            Event::Unit(step) => self.step(step, mutant),
             Event::PassStart(index) => {
                 self.started += 1;
                 self.passes[index] = Some(Pass::Started);
             }
             Event::PassEnd(index) => self.passes[index] = None,
-            Event::PassJudge(index, adds) => {
-                let read = self.ledger();
-                let anchor = self.anchor(mutant);
-                let epoch = anchor.is_some_and(|anchor| {
-                    anchor::behind(read.anchored, anchor)
-                        && !(mutant == Mutant::BeginUnheld
-                            && read.anchored == Some(BEGUN)
-                            && matches!(anchor, Reading::Counted(_)))
-                });
-                self.passes[index] = Some(Pass::Judging {
+            Event::PassJudge(index, adds) => return self.judge(index, adds, mutant).1,
+            Event::PassKeep(
+                index,
+                Judged {
                     read,
                     anchor,
                     epoch,
                     adds,
-                });
-                if self.owed(anchor) && !epoch {
-                    return Err(self.unseen(read));
-                }
-                if epoch && self.attacks == 0 {
-                    return Err(Broken::EpochWithoutCause);
-                }
-            }
-            Event::PassKeep(index) => {
-                let Some(Pass::Judging {
-                    read,
-                    anchor,
-                    epoch,
-                    adds,
-                }) = self.passes[index]
-                else {
-                    unreachable!("a keep is offered only to a pass that judged")
-                };
+                },
+            ) => {
                 // The rule the mutant takes away is [`anchor::behind`]'s,
                 // which the keep asks too: there it keeps over it.
                 let kept = if mutant == Mutant::BeginUnheld {
@@ -735,31 +827,7 @@ impl State {
                     return Err(Broken::ActLost);
                 }
             }
-            Event::EngineAppend => {
-                self.started += 1;
-                let read = self.ledger();
-                let anchor = self.anchor(mutant);
-                let kept = if mutant == Mutant::EngineUnguarded {
-                    Ok(anchor::recorded(anchor).or(read.anchored))
-                } else {
-                    anchor::kept(read.anchored, anchor, false)
-                };
-                // Refused, the log is behind: its writer begins it anew, as
-                // a pass's epoch does.
-                if let Ok(anchored) = kept {
-                    if self.owed(anchor) {
-                        return Err(self.unseen(read));
-                    }
-                    self.added += 1;
-                    self.keep(Version {
-                        anchored,
-                        acts: read.acts + 1,
-                    });
-                    if self.attacks == 0 && self.ledger().acts != self.added {
-                        return Err(Broken::ActLost);
-                    }
-                }
-            }
+            Event::EngineAppend => return self.engine_append(mutant),
             Event::Restart => {
                 self.restarts += 1;
                 self.read = Read::Unknown;
@@ -844,21 +912,14 @@ impl State {
     /// The unit's run, begun where none is under way, to its end, every
     /// TPM command answered.
     fn unit_run(&mut self, mutant: Mutant) {
+        // Each step's first answer is the TPM's done.
         if self.unit == Unit::Idle {
-            let _ = self.apply(Event::UnitStart, mutant);
+            self.step(Step::Start, mutant);
         }
-        while self.unit != Unit::Idle {
-            let next = match self.unit {
-                Unit::Idle => unreachable!("the loop ends where the run is idle"),
-                Unit::Peeking => Event::UnitPeek(Answer::Done),
-                Unit::PeekingRecord => Event::UnitPeekRecord(Answer::Done),
-                Unit::Peeked => Event::UnitAsk,
-                Unit::Looping { reset, .. } => self.looping(reset, mutant)[0],
-                Unit::ReadingRecord { .. } => Event::UnitReadRecord(Answer::Done),
-                Unit::Filling { .. } => Event::UnitFill(Answer::Done),
-                Unit::Raising(_) => Event::UnitRaise(Answer::Done),
-            };
-            let _ = self.apply(next, mutant);
+        while self.unit != Unit::Idle
+            && let Some(&next) = self.unit_steps(mutant).first()
+        {
+            self.step(next, mutant);
         }
     }
 
@@ -867,13 +928,9 @@ impl State {
     fn round(&mut self, mutant: Mutant) {
         self.unit_run(mutant);
         self.started = 0;
-        for event in [
-            Event::PassStart(0),
-            Event::PassJudge(0, true),
-            Event::PassKeep(0),
-        ] {
-            let _ = self.apply(event, mutant);
-        }
+        let _ = self.apply(Event::PassStart(0), mutant);
+        let (judged, _) = self.judge(0, true, mutant);
+        let _ = self.apply(Event::PassKeep(0, judged), mutant);
     }
 
     /// Property 2: this state, the passes in flight kept or ended and the
@@ -886,8 +943,8 @@ impl State {
         let mut state = self.clone();
         for index in 0..2 {
             match state.passes[index] {
-                Some(Pass::Judging { .. }) => {
-                    let _ = state.apply(Event::PassKeep(index), mutant);
+                Some(Pass::Judging(judged)) => {
+                    let _ = state.apply(Event::PassKeep(index, judged), mutant);
                 }
                 Some(Pass::Started) => state.passes[index] = None,
                 None => {}
@@ -900,11 +957,11 @@ impl State {
         state.unit_run(mutant);
         state.started = 0;
         let _ = state.apply(Event::PassStart(0), mutant);
-        let _ = state.apply(Event::PassJudge(0, true), mutant);
-        if matches!(state.passes[0], Some(Pass::Judging { epoch: true, .. })) {
+        let (judged, _) = state.judge(0, true, mutant);
+        if judged.epoch {
             return Some(Broken::HeldForEver);
         }
-        let _ = state.apply(Event::PassKeep(0), mutant);
+        let _ = state.apply(Event::PassKeep(0, judged), mutant);
         state.unit_run(mutant);
         match (state.counter, state.ledger().anchored) {
             (Counter::Counted(count), Some(anchored)) if count == anchored => None,
@@ -945,6 +1002,347 @@ fn explore(
         }
     }
     Ok(seen.len())
+}
+
+/// Where the unit's run is -- with what the TPM holds and what the run
+/// left in `/run` --, the steps it offers there and where each leaves it.
+struct Cell {
+    unit: Unit,
+    counter: Counter,
+    record: First,
+    anchored: Option<u64>,
+    read: Read,
+    steps: Vec<Step>,
+    after: Vec<Unit>,
+}
+
+/// Every place the unit's run can be, under every step it offers there and
+/// each answer the TPM may give it, by the model's account of the clock
+/// unit (the module's documentation and `atomos_image::floor`'s commands):
+/// the steps offered -- the TPM commands the run sends -- and the place each
+/// leaves the run at. A step refused ends the run; a lost answer is tried
+/// again as a refusal but where the write took effect.
+///
+/// Verifies: REQ-CI-6162, REQ-UPDATE-107, REQ-UPDATE-108. Technique:
+/// state-transition. Oracle: specification.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table, a cell a place of the unit's run, read whole"
+)]
+fn every_step_of_the_unit_s_run_leads_where_the_clock_unit_goes() {
+    use Answer::{Done, Lost, Refused};
+    let looping = |raise: Option<u64>, reset: Reset| Unit::Looping { raise, reset };
+    let cells = [
+        // Idle: a run begins with its peek.
+        Cell {
+            unit: Unit::Idle,
+            counter: Counter::Undefined,
+            record: First::Absent,
+            anchored: None,
+            read: Read::Unknown,
+            steps: vec![Step::Start],
+            after: vec![Unit::Peeking],
+        },
+        // The peek: no counter -- or one refused -- asks the program at
+        // once; a counter counted reads its record first.
+        Cell {
+            unit: Unit::Peeking,
+            counter: Counter::Undefined,
+            record: First::Absent,
+            anchored: None,
+            read: Read::Unknown,
+            steps: vec![Step::Peek(Done), Step::Peek(Refused)],
+            after: vec![Unit::Peeked, Unit::Peeked],
+        },
+        Cell {
+            unit: Unit::Peeking,
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            anchored: None,
+            read: Read::Unknown,
+            steps: vec![Step::Peek(Done), Step::Peek(Refused)],
+            after: vec![Unit::PeekingRecord { count: 3 }, Unit::Peeked],
+        },
+        Cell {
+            unit: Unit::PeekingRecord { count: 3 },
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            anchored: None,
+            read: Read::Count(3, None),
+            steps: vec![
+                Step::PeekRecord {
+                    count: 3,
+                    answer: Done,
+                },
+                Step::PeekRecord {
+                    count: 3,
+                    answer: Refused,
+                },
+            ],
+            after: vec![Unit::Peeked, Unit::Peeked],
+        },
+        // The program asked: nothing for a ledger never anchored, the
+        // begin for one anchored at it under no counter, the raise for
+        // one anchored one above the counter.
+        Cell {
+            unit: Unit::Peeked,
+            counter: Counter::Undefined,
+            record: First::Absent,
+            anchored: None,
+            read: Read::Undefined,
+            steps: vec![Step::Ask],
+            after: vec![Unit::Idle],
+        },
+        Cell {
+            unit: Unit::Peeked,
+            counter: Counter::Undefined,
+            record: First::Absent,
+            anchored: Some(BEGUN),
+            read: Read::Undefined,
+            steps: vec![Step::Ask],
+            after: vec![looping(None, Reset::No)],
+        },
+        Cell {
+            unit: Unit::Peeked,
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            anchored: Some(4),
+            read: Read::Count(3, Some(First::Holds(1))),
+            steps: vec![Step::Ask],
+            after: vec![looping(Some(4), Reset::No)],
+        },
+        // The read that begins or raises: the step the TPM's state calls
+        // for, round again until the counter reads.
+        Cell {
+            unit: looping(None, Reset::No),
+            counter: Counter::Undefined,
+            record: First::Absent,
+            anchored: Some(BEGUN),
+            read: Read::Unknown,
+            steps: vec![
+                Step::Define {
+                    raise: None,
+                    answer: Done,
+                },
+                Step::Define {
+                    raise: None,
+                    answer: Refused,
+                },
+            ],
+            after: vec![looping(None, Reset::No), Unit::Idle],
+        },
+        Cell {
+            unit: looping(None, Reset::No),
+            counter: Counter::Unwritten,
+            record: First::Holds(1),
+            anchored: Some(BEGUN),
+            read: Read::Unknown,
+            steps: vec![
+                Step::ResetUndefine {
+                    raise: None,
+                    answer: Done,
+                },
+                Step::ResetUndefine {
+                    raise: None,
+                    answer: Refused,
+                },
+            ],
+            after: vec![looping(None, Reset::Undefined), Unit::Idle],
+        },
+        Cell {
+            unit: looping(None, Reset::No),
+            counter: Counter::Unwritten,
+            record: First::Absent,
+            anchored: Some(BEGUN),
+            read: Read::Unknown,
+            steps: vec![
+                Step::ResetDefine {
+                    raise: None,
+                    answer: Done,
+                },
+                Step::ResetDefine {
+                    raise: None,
+                    answer: Refused,
+                },
+            ],
+            after: vec![looping(None, Reset::Done), Unit::Idle],
+        },
+        Cell {
+            unit: looping(None, Reset::Undefined),
+            counter: Counter::Unwritten,
+            record: First::Absent,
+            anchored: Some(BEGUN),
+            read: Read::Unknown,
+            steps: vec![
+                Step::ResetDefine {
+                    raise: None,
+                    answer: Done,
+                },
+                Step::ResetDefine {
+                    raise: None,
+                    answer: Refused,
+                },
+            ],
+            after: vec![looping(None, Reset::Done), Unit::Idle],
+        },
+        Cell {
+            unit: looping(None, Reset::Done),
+            counter: Counter::Unwritten,
+            record: First::Unwritten,
+            anchored: Some(BEGUN),
+            read: Read::Unknown,
+            steps: vec![
+                Step::Count {
+                    raise: None,
+                    answer: Done,
+                },
+                Step::Count {
+                    raise: None,
+                    answer: Refused,
+                },
+            ],
+            after: vec![looping(None, Reset::No), Unit::Idle],
+        },
+        Cell {
+            unit: looping(Some(4), Reset::No),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            anchored: Some(4),
+            read: Read::Unknown,
+            steps: vec![
+                Step::Read {
+                    raise: Some(4),
+                    count: 3,
+                    answer: Done,
+                },
+                Step::Read {
+                    raise: Some(4),
+                    count: 3,
+                    answer: Refused,
+                },
+            ],
+            after: vec![
+                Unit::ReadingRecord {
+                    raise: Some(4),
+                    count: 3,
+                },
+                Unit::Idle,
+            ],
+        },
+        // The record read: written, the raise follows; unwritten, it is
+        // written first.
+        Cell {
+            unit: Unit::ReadingRecord {
+                raise: Some(4),
+                count: 3,
+            },
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            anchored: Some(4),
+            read: Read::Count(3, None),
+            steps: vec![
+                Step::ReadRecord {
+                    raise: Some(4),
+                    count: 3,
+                    answer: Done,
+                },
+                Step::ReadRecord {
+                    raise: Some(4),
+                    count: 3,
+                    answer: Refused,
+                },
+            ],
+            after: vec![Unit::Raising(4), Unit::Idle],
+        },
+        Cell {
+            unit: Unit::ReadingRecord {
+                raise: Some(4),
+                count: 3,
+            },
+            counter: Counter::Counted(3),
+            record: First::Unwritten,
+            anchored: Some(4),
+            read: Read::Count(3, None),
+            steps: vec![
+                Step::ReadRecord {
+                    raise: Some(4),
+                    count: 3,
+                    answer: Done,
+                },
+                Step::ReadRecord {
+                    raise: Some(4),
+                    count: 3,
+                    answer: Refused,
+                },
+            ],
+            after: vec![
+                Unit::Filling {
+                    raise: Some(4),
+                    count: 3,
+                },
+                Unit::Idle,
+            ],
+        },
+        // The record written: read again, the raise follows; its answer
+        // lost or refused, the run ends without the raise.
+        Cell {
+            unit: Unit::Filling {
+                raise: Some(4),
+                count: 3,
+            },
+            counter: Counter::Counted(3),
+            record: First::Unwritten,
+            anchored: Some(4),
+            read: Read::Count(3, Some(First::Unwritten)),
+            steps: [Done, Lost, Refused]
+                .map(|answer| Step::Fill {
+                    raise: Some(4),
+                    count: 3,
+                    answer,
+                })
+                .to_vec(),
+            after: vec![Unit::Raising(4), Unit::Idle, Unit::Idle],
+        },
+        // The raise: the run ends whatever the TPM answers.
+        Cell {
+            unit: Unit::Raising(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(3),
+            anchored: Some(4),
+            read: Read::Count(3, Some(First::Holds(3))),
+            steps: [Done, Lost, Refused]
+                .map(|answer| Step::Raise { target: 4, answer })
+                .to_vec(),
+            after: vec![Unit::Idle, Unit::Idle, Unit::Idle],
+        },
+    ];
+    for cell in cells {
+        let mut state = State::new();
+        state.unit = cell.unit;
+        state.counter = cell.counter;
+        state.record = cell.record;
+        state.read = cell.read;
+        state.history = vec![Version {
+            anchored: cell.anchored,
+            acts: 0,
+        }];
+        let steps = state.unit_steps(Mutant::Shipped);
+        let after: Vec<Unit> = steps
+            .iter()
+            .map(|step| {
+                let mut next = state.clone();
+                next.step(*step, Mutant::Shipped);
+                next.unit
+            })
+            .collect();
+        assert_eq!(
+            (&steps, &after),
+            (&cell.steps, &cell.after),
+            "{:?}",
+            cell.unit
+        );
+    }
 }
 
 #[test]

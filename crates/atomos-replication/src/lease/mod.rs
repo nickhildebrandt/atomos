@@ -114,6 +114,8 @@
 //! it as a starting agent does. A drain that does not reach the handover
 //! within its bound starts the workload again where it was.
 
+mod phases;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -121,6 +123,9 @@ use crate::clock::Moment;
 use crate::copies::Snapshot;
 use crate::generation::{Generation, MOST_IN_SITE};
 use crate::timing::Timing;
+use phases::{confirmed, handed_or_pulled};
+
+pub use phases::{Acquisition, Course, Drain, Held, Outstanding, Phase, Pull, Seen, State};
 
 /// The Lease, as the agent read it or would write it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -475,123 +480,6 @@ pub enum Undrainable {
     ToItself,
 }
 
-/// Where an agent is.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum State {
-    /// Started, nothing mounted: the volume not quiesced yet.
-    Starting,
-    /// The volume being quiesced, after a start or a fence.
-    Quiescing,
-    /// A copy holder, watching the Lease.
-    Copy {
-        /// The record it last saw, and since when by its clock.
-        seen: Option<Seen>,
-    },
-    /// A copy holder that may take over but for the copies: the machines
-    /// asked for theirs, their answers awaited.
-    Surveying {
-        /// The record it last saw, and since when by its clock.
-        seen: Seen,
-        /// The holder it would take the volume over from, if one is named.
-        from: Option<String>,
-        /// The record it would write.
-        takeover: Record,
-        /// When the machines were asked.
-        asked: Moment,
-    },
-    /// A Lease that names this machine, the machines asked for their
-    /// copies before it is confirmed.
-    Confirming {
-        /// The record that names it.
-        record: Record,
-        /// When the machines were asked.
-        asked: Moment,
-    },
-    /// A takeover, a confirmation or a release written, its answer
-    /// awaited.
-    Acquiring {
-        /// When it was sent.
-        sent: Moment,
-        /// The record's version it was written over.
-        expected: String,
-        /// When the takeover's question was asked; none for a confirmation
-        /// and a release.
-        asked: Option<Moment>,
-    },
-    /// The holder.
-    Holding(Held),
-    /// Fencing itself: the workload being stopped.
-    Fencing {
-        /// The generation it held in.
-        generation: Generation,
-    },
-}
-
-/// A record seen unchanged since a moment.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Seen {
-    /// The record's version.
-    pub version: String,
-    /// When this agent first saw it.
-    pub since: Moment,
-}
-
-/// What a holder knows.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Held {
-    /// The generation it holds in.
-    pub generation: Generation,
-    /// The version of the record it last knew as its own; none where a
-    /// write's answer left it unsure, until it reads the record again.
-    pub version: Option<String>,
-    /// Until when it believes it holds.
-    pub belief_end: Moment,
-    /// When it last sent a renewal.
-    pub last_sent: Moment,
-    /// A write of its own awaiting its answer, if one is.
-    pub waiting: Option<Outstanding>,
-    /// When it asked the machines for their copies, if their answers are
-    /// awaited.
-    pub asked: Option<Moment>,
-    /// The drain under way, if one is.
-    pub drain: Option<Drain>,
-}
-
-/// A holder's write awaiting its answer.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Outstanding {
-    /// When it was asked for.
-    pub sent: Moment,
-    /// The record's version it was written over.
-    pub expected: String,
-}
-
-/// A drain under way.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Drain {
-    /// The machine that is to hold the volume.
-    pub target: String,
-    /// How far it got.
-    pub phase: Phase,
-    /// When it began.
-    pub since: Moment,
-    /// How long it may take to reach its handover.
-    pub within: Duration,
-}
-
-/// How far a drain got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Phase {
-    /// The workload asked to stop.
-    Stopping,
-    /// The final snapshot asked for.
-    Snapshotting,
-    /// The target asked to pull the final snapshot.
-    Pulling(Snapshot),
-    /// The Lease's handover written.
-    Handing(Snapshot),
-}
-
 /// The agent of one volume on one machine.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Agent {
@@ -604,8 +492,6 @@ pub struct Agent {
     /// The holders its answers named, each with the moment of its last
     /// answer naming it.
     promised: BTreeMap<String, Moment>,
-    /// Why it last did not take the volume over, or confirm it.
-    refused: Option<Refusal>,
 }
 
 impl Agent {
@@ -620,16 +506,21 @@ impl Agent {
             state: State::Starting,
             started: None,
             promised: BTreeMap::new(),
-            refused: None,
         }
     }
 
     /// Why it last did not take the volume over, or confirm a Lease that
-    /// names it; none once it holds the volume, and before it was refused
-    /// anything.
+    /// names it: kept by the phases of a copy and an acquisition; none
+    /// once it holds the volume, and before it was refused anything.
     #[must_use]
     pub fn refusal(&self) -> Option<&Refusal> {
-        self.refused.as_ref()
+        match &self.state {
+            State::Copy { refused, .. }
+            | State::Surveying { refused, .. }
+            | State::Confirming { refused, .. }
+            | State::Acquiring { refused, .. } => refused.as_ref(),
+            State::Starting | State::Quiescing | State::Holding(_) | State::Fencing { .. } => None,
+        }
     }
 
     /// The node agent answers a question about the volume's copies at
@@ -694,89 +585,96 @@ impl Agent {
         now.since(asked) < self.timing.watchdog()
     }
 
+    /// One turn of the machine: `step` consumes the phase and gives the
+    /// next with what the turn answers, so that no phase is cloned and
+    /// written back.
+    fn turn<T>(&mut self, step: impl FnOnce(&Agent, State) -> (State, T)) -> T {
+        let state = std::mem::replace(&mut self.state, State::Starting);
+        let (next, answer) = step(self, state);
+        self.state = next;
+        answer
+    }
+
     /// The node agent's watches held `view` at `now`.
     ///
     /// The node agent hands its view in at every tick, whether the watches
     /// delivered anything new or not: the takeover's wait, and a question
     /// asked again whose answers did not come in time, run on it.
     pub fn observed(&mut self, view: &View, now: Moment) -> Vec<Action> {
-        let record = &view.record;
         if self.state == State::Starting {
             self.started = Some(now);
-            self.state = State::Quiescing;
-            return vec![Action::Quiesce];
         }
-        if record.names(&self.machine) {
-            let awaited = match &self.state {
+        self.turn(|agent, state| agent.observe(state, view, now))
+    }
+
+    /// The phase after `state` read `view` at `now`, and what it asks.
+    fn observe(&self, state: State, view: &View, now: Moment) -> (State, Vec<Action>) {
+        let record = &view.record;
+        let mine = record.names(&self.machine);
+        match state {
+            State::Starting => (State::Quiescing, vec![Action::Quiesce]),
+            // Its question about the Lease that names it still out.
+            State::Confirming {
+                record: asked_about,
+                asked,
+                refused,
+            } if mine && asked_about == *record && self.in_time(asked, now) => (
                 State::Confirming {
                     record: asked_about,
                     asked,
-                } => asked_about == record && self.in_time(*asked, now),
-                State::Copy { .. } | State::Surveying { .. } => false,
-                _ => true,
-            };
-            if !awaited {
-                // A restart, a takeover answered late or not at all, or a
-                // handover to this machine: the machines asked before the
-                // Lease is confirmed, and anything promoted.
-                self.state = State::Confirming {
-                    record: record.clone(),
-                    asked: now,
-                };
-                return vec![Action::Survey { from: None }];
+                    refused,
+                },
+                Vec::new(),
+            ),
+            // A restart, a takeover answered late or not at all, or a
+            // handover to this machine: the machines asked before the Lease
+            // is confirmed, and anything promoted.
+            State::Copy { refused, .. }
+            | State::Surveying { refused, .. }
+            | State::Confirming { refused, .. }
+                if mine =>
+            {
+                (
+                    State::Confirming {
+                        record: record.clone(),
+                        asked: now,
+                        refused,
+                    },
+                    vec![Action::Survey { from: None }],
+                )
             }
-        }
-        let watchdog = self.timing.watchdog();
-        match &mut self.state {
-            // Its question about the Lease that names it still out.
-            State::Confirming { .. } if record.names(&self.machine) => Vec::new(),
-            State::Copy { .. } | State::Surveying { .. } | State::Confirming { .. } => {
-                self.watched(view, now)
-            }
-            State::Starting
-            | State::Quiescing
-            | State::Acquiring { .. }
-            | State::Fencing { .. } => Vec::new(),
-            State::Holding(held) => {
-                if record.transitions < held.generation.in_site {
-                    // A stale read: the admission policy only ever raises
-                    // the generation.
-                    return Vec::new();
-                }
-                let mine =
-                    record.names(&self.machine) && record.transitions == held.generation.in_site;
-                if mine {
-                    held.version = Some(record.version.clone());
-                    return asked_for_the_handover(held, watchdog, now);
-                }
-                let generation = held.generation;
-                if handed(held, record) {
-                    self.state = State::Copy { seen: None };
-                    return vec![Action::Demote { generation }];
-                }
-                // Another holds the volume, or the record moved on: stop.
-                self.state = State::Fencing { generation };
-                vec![Action::Fence { generation }]
-            }
-        }
-    }
-
-    /// A copy read a record that names another or nobody: the record's age
-    /// by this agent's clock, and where the Lease lets it take over, the
-    /// machines asked for their copies -- once for a record, while their
-    /// answers can still come in time.
-    fn watched(&mut self, view: &View, now: Moment) -> Vec<Action> {
-        let record = &view.record;
-        let (seen, out) = match &self.state {
-            State::Copy { seen: Some(seen) } => (Some(seen), None),
+            State::Copy { seen, refused } => self.watched(seen, None, refused, view, now),
             State::Surveying {
                 seen,
                 takeover,
                 asked,
+                refused,
                 ..
-            } => (Some(seen), Some((takeover, *asked))),
-            _ => (None, None),
-        };
+            } => self.watched(Some(seen), Some((takeover, asked)), refused, view, now),
+            State::Confirming { refused, .. } => self.watched(None, None, refused, view, now),
+            State::Holding(held) => {
+                held.observed(&self.machine, record, self.timing.watchdog(), now)
+            }
+            state @ (State::Quiescing | State::Acquiring { .. } | State::Fencing { .. }) => {
+                (state, Vec::new())
+            }
+        }
+    }
+
+    /// A copy that last saw `seen`, with the takeover `out` it asked the
+    /// machines about and when, read a record that names another or
+    /// nobody: the record's age by this agent's clock, and where the Lease
+    /// lets it take over, the machines asked for their copies -- once for a
+    /// record, while their answers can still come in time.
+    fn watched(
+        &self,
+        seen: Option<Seen>,
+        out: Option<(Record, Moment)>,
+        refused: Option<Refusal>,
+        view: &View,
+        now: Moment,
+    ) -> (State, Vec<Action>) {
+        let record = &view.record;
         let since = seen
             .filter(|seen| seen.version == record.version)
             .map_or(now, |seen| seen.since);
@@ -787,29 +685,34 @@ impl Agent {
         let takeover = match waited_out(&self.timing, &self.machine, view, now.since(since)) {
             Ok(takeover) => takeover,
             Err(refusal) => {
-                self.refused = Some(refusal);
-                self.state = State::Copy { seen: Some(seen) };
-                return Vec::new();
+                return (
+                    State::Copy {
+                        seen: Some(seen),
+                        refused: Some(refusal),
+                    },
+                    Vec::new(),
+                );
             }
         };
         // The question already out about this takeover, while its answers
         // can still come in time.
         let awaited = out
-            .filter(|&(out, asked)| *out == takeover && self.in_time(asked, now))
+            .filter(|(out, asked)| *out == takeover && self.in_time(*asked, now))
             .map(|(_, asked)| asked);
-        self.state = State::Surveying {
+        let actions = match awaited {
+            Some(_) => Vec::new(),
+            None => vec![Action::Survey {
+                from: record.holder.clone(),
+            }],
+        };
+        let surveying = State::Surveying {
             seen,
             from: record.holder.clone(),
             takeover,
             asked: awaited.unwrap_or(now),
+            refused,
         };
-        if awaited.is_some() {
-            Vec::new()
-        } else {
-            vec![Action::Survey {
-                from: record.holder.clone(),
-            }]
-        }
+        (surveying, actions)
     }
 
     /// The machines answered `survey` to the question asked at `asked`,
@@ -824,86 +727,52 @@ impl Agent {
     /// target answers that it holds the final snapshot.
     pub fn surveyed(&mut self, asked: Moment, survey: &Survey, now: Moment) -> Vec<Action> {
         let in_time = self.in_time(asked, now);
-        match &mut self.state {
+        let weighed = |agent: &Agent, from: Option<&str>| {
+            if in_time {
+                newest_copy(&agent.machine, from, survey)
+            } else {
+                Err(Refusal::Unanswered)
+            }
+        };
+        self.turn(|agent, state| match state {
             State::Surveying {
                 seen,
                 from,
                 takeover,
                 asked: awaited,
-            } if *awaited == asked => {
-                let seen = seen.clone();
-                let takeover = takeover.clone();
-                let weighed = if in_time {
-                    newest_copy(&self.machine, from.as_deref(), survey)
-                } else {
-                    Err(Refusal::Unanswered)
-                };
-                if let Err(refusal) = weighed {
-                    self.refused = Some(refusal);
-                    self.state = State::Copy { seen: Some(seen) };
-                    return Vec::new();
-                }
-                self.state = State::Acquiring {
-                    sent: now,
-                    expected: takeover.version.clone(),
-                    asked: Some(asked),
-                };
-                vec![Action::Write {
-                    expected: takeover.version.clone(),
-                    record: takeover,
-                }]
-            }
+                refused,
+            } if awaited == asked => match weighed(agent, from.as_deref()) {
+                Ok(()) => (
+                    State::Acquiring {
+                        sent: now,
+                        expected: takeover.version.clone(),
+                        kind: Acquisition::Takeover { asked },
+                        refused,
+                    },
+                    vec![Action::Write {
+                        expected: takeover.version.clone(),
+                        record: takeover,
+                    }],
+                ),
+                Err(refusal) => (
+                    State::Copy {
+                        seen: Some(seen),
+                        refused: Some(refusal),
+                    },
+                    Vec::new(),
+                ),
+            },
             State::Confirming {
                 record,
                 asked: awaited,
-            } if *awaited == asked => {
-                let record = record.clone();
-                let weighed = if in_time {
-                    newest_copy(&self.machine, None, survey)
-                } else {
-                    Err(Refusal::Unanswered)
-                };
-                let written = match weighed {
-                    Ok(()) => record.clone(),
-                    // A takeover applied after its answers' promises
-                    // lapsed, behind a copy that received meanwhile -- or
-                    // behind the former holder's own final snapshot, which
-                    // a takeover passes over and a confirmation does not:
-                    // the Lease is left to nobody, for the newest to take.
-                    Err(Refusal::NewerCopy { .. }) if record.transitions < MOST_IN_SITE => Record {
-                        holder: None,
-                        transitions: record.transitions + 1,
-                        version: record.version.clone(),
-                    },
-                    Err(_) => {
-                        self.refused = weighed.err();
-                        self.state = State::Copy { seen: None };
-                        return Vec::new();
-                    }
-                };
-                if let Err(refusal) = weighed {
-                    self.refused = Some(refusal);
-                }
-                self.state = State::Acquiring {
-                    sent: now,
-                    expected: record.version.clone(),
-                    asked: None,
-                };
-                vec![Action::Write {
-                    expected: record.version,
-                    record: written,
-                }]
+                refused,
+            } if awaited == asked => confirmed(record, weighed(agent, None), refused, now),
+            State::Holding(mut held) => {
+                let actions = handed_or_pulled(&mut held, asked, in_time, survey, now);
+                (State::Holding(held), actions)
             }
-            State::Holding(held) if held.asked == Some(asked) => {
-                held.asked = None;
-                if in_time {
-                    handed_or_pulled(held, survey, now)
-                } else {
-                    Vec::new()
-                }
-            }
-            _ => Vec::new(),
-        }
+            state => (state, Vec::new()),
+        })
     }
 
     /// The write sent at `sent` was answered with `answer`, heard at `now`.
@@ -917,94 +786,59 @@ impl Agent {
     /// when less than a watchdog's interval of the belief it bought is left
     /// -- the machine frozen or its agent hung between the write and its
     /// answer -- promotes nothing: the agent watches again, and confirms
-    /// anew where the Lease still names it.
+    /// anew where the Lease still names it. A takeover is promoted on its
+    /// own answer only where it is heard within a watchdog's interval of
+    /// its question: applied, then, while every answer weighed still binds
+    /// its machine; one heard later is confirmed as a restart is, the
+    /// machines asked anew. A release promotes nothing.
     pub fn answered(&mut self, sent: Moment, answer: &Answer, now: Moment) -> Vec<Action> {
         let names_me = matches!(answer, Answer::Written(record) if record.names(&self.machine));
         let believed = self.timing.holds(self.timing.belief_end(sent), now);
-        // A takeover is promoted on its own answer only where it is heard
-        // within a watchdog's interval of its question: applied, then,
-        // while every answer weighed still binds its machine. One heard
-        // later is confirmed as a restart is, the machines asked anew.
-        let bound = match &self.state {
-            State::Acquiring {
-                asked: Some(asked), ..
-            } => self.in_time(*asked, now),
-            _ => true,
-        };
-        match &mut self.state {
+        self.turn(|agent, state| match state {
             State::Acquiring {
                 sent: acquiring,
                 expected,
-                ..
-            } if *acquiring == sent => match answer {
-                Answer::Written(record)
-                    if names_me && believed && bound && record.version != *expected =>
-                {
-                    let generation = record.generation(self.site);
-                    self.refused = None;
-                    self.state = State::Holding(Held {
-                        generation,
-                        version: Some(record.version.clone()),
-                        belief_end: self.timing.belief_end(sent),
-                        last_sent: sent,
-                        waiting: None,
-                        asked: None,
-                        drain: None,
-                    });
-                    vec![Action::Promote { generation }]
-                }
-                Answer::Written(_) | Answer::Conflict | Answer::Lost => {
-                    self.state = State::Copy { seen: None };
-                    Vec::new()
-                }
-            },
-            State::Holding(held)
-                if held
-                    .waiting
-                    .as_ref()
-                    .is_some_and(|outstanding| outstanding.sent == sent) =>
-            {
-                let expected = held.waiting.take().map(|outstanding| outstanding.expected);
+                kind,
+                refused,
+            } if acquiring == sent => {
+                let promotes = match kind {
+                    Acquisition::Takeover { asked } => agent.in_time(asked, now),
+                    Acquisition::Confirmation => true,
+                    Acquisition::Release => false,
+                };
                 match answer {
-                    Answer::Written(record) if Some(&record.version) == expected.as_ref() => {
-                        held.version = None;
-                        Vec::new()
-                    }
                     Answer::Written(record)
-                        if names_me && record.transitions == held.generation.in_site =>
+                        if promotes && names_me && believed && record.version != expected =>
                     {
-                        held.version = Some(record.version.clone());
-                        held.belief_end = held.belief_end.max(self.timing.belief_end(sent));
-                        // A renewal written after a handover whose answer
-                        // was lost: the handover was not applied, and never
-                        // will be, as the version moved on. The drain pulls
-                        // again, within its bound.
-                        if let Some(drain) = &mut held.drain
-                            && let Phase::Handing(last) = drain.phase
-                        {
-                            drain.phase = Phase::Pulling(last);
-                        }
-                        Vec::new()
+                        let generation = record.generation(agent.site);
+                        let held = Held {
+                            generation,
+                            version: Some(record.version.clone()),
+                            belief_end: agent.timing.belief_end(sent),
+                            last_sent: sent,
+                            course: Course::Serving { renewal: None },
+                        };
+                        (State::Holding(held), vec![Action::Promote { generation }])
                     }
-                    Answer::Written(record) => {
-                        // The handover written: the target holds it now.
-                        let generation = held.generation;
-                        if handed(held, record) {
-                            self.state = State::Copy { seen: None };
-                            vec![Action::Demote { generation }]
-                        } else {
-                            self.state = State::Fencing { generation };
-                            vec![Action::Fence { generation }]
-                        }
-                    }
-                    Answer::Conflict | Answer::Lost => {
-                        held.version = None;
-                        Vec::new()
-                    }
+                    Answer::Written(_) | Answer::Conflict | Answer::Lost => (
+                        State::Copy {
+                            seen: None,
+                            refused,
+                        },
+                        Vec::new(),
+                    ),
                 }
             }
-            _ => Vec::new(),
-        }
+            State::Holding(held)
+                if held
+                    .course
+                    .write()
+                    .is_some_and(|outstanding| outstanding.sent == sent) =>
+            {
+                held.answered(agent.timing.belief_end(sent), answer, names_me)
+            }
+            state => (state, Vec::new()),
+        })
     }
 
     /// Time passed: it is `now`.
@@ -1015,62 +849,34 @@ impl Agent {
     /// `sd_watchdog_enabled(3)` asks: the holder's margin covers the
     /// workload's stop, not a tick that came late.
     pub fn tick(&mut self, now: Moment) -> Vec<Action> {
-        let State::Holding(held) = &mut self.state else {
-            return match self.state {
-                State::Starting => {
-                    self.started = Some(now);
-                    self.state = State::Quiescing;
-                    vec![Action::Quiesce, Action::Ping]
-                }
-                // The workload being killed: the watchdog's deadline, a
-                // watchdog's time after a ping that left a watchdog's time
-                // of belief, is the backstop of a fence that hangs.
-                State::Fencing { .. } => Vec::new(),
-                _ => vec![Action::Ping],
-            };
-        };
-        if !self.timing.holds(held.belief_end, now) {
-            let generation = held.generation;
-            self.state = State::Fencing { generation };
-            return vec![Action::Fence { generation }];
+        if self.state == State::Starting {
+            self.started = Some(now);
         }
-        let mut actions = Vec::new();
-        if let Some(drain) = &held.drain
-            && !matches!(drain.phase, Phase::Handing(_))
-            && now.since(drain.since) > drain.within
-        {
-            held.drain = None;
-            actions.push(Action::Restart);
-        }
-        if held.waiting.is_none()
-            && now.since(held.last_sent) >= self.timing.renewal()
-            && let Some(version) = &held.version
-        {
-            actions.push(Action::Write {
-                expected: version.clone(),
-                record: Record {
-                    holder: Some(self.machine.clone()),
-                    transitions: held.generation.in_site,
-                    version: version.clone(),
-                },
-            });
-            held.last_sent = now;
-            held.waiting = Some(Outstanding {
-                sent: now,
-                expected: version.clone(),
-            });
-        }
-        actions.push(Action::Ping);
-        actions
+        self.turn(|agent, state| match state {
+            State::Starting => (State::Quiescing, vec![Action::Quiesce, Action::Ping]),
+            // The workload being killed: the watchdog's deadline, a
+            // watchdog's time after a ping that left a watchdog's time of
+            // belief, is the backstop of a fence that hangs.
+            State::Fencing { generation } => (State::Fencing { generation }, Vec::new()),
+            State::Holding(held) => held.tick(&agent.machine, &agent.timing, now),
+            state => (state, vec![Action::Ping]),
+        })
     }
 
     /// The quiescing asked for is done: the datasets read-only, the final
     /// snapshot taken where anything was written. The agent is a copy from
     /// now.
     pub fn quiesced(&mut self) {
-        if self.state == State::Quiescing {
-            self.state = State::Copy { seen: None };
-        }
+        self.turn(|_, state| match state {
+            State::Quiescing => (
+                State::Copy {
+                    seen: None,
+                    refused: None,
+                },
+                (),
+            ),
+            state => (state, ()),
+        });
     }
 
     /// Begins a drain of the volume to `target` at `now`, to reach its
@@ -1089,123 +895,83 @@ impl Agent {
         if target == self.machine {
             return Err(Undrainable::ToItself);
         }
-        let State::Holding(held) = &mut self.state else {
-            return Err(Undrainable::NotHolding);
-        };
-        if let Some(drain) = &held.drain {
-            return Err(Undrainable::Draining {
-                target: drain.target.clone(),
-            });
-        }
-        held.drain = Some(Drain {
-            target: target.to_owned(),
-            phase: Phase::Stopping,
-            since: now,
-            within,
-        });
-        Ok(vec![Action::Stop])
+        self.turn(|_, state| match state {
+            State::Holding(held) => match held.course {
+                Course::Serving { renewal } => {
+                    let drain = Drain {
+                        target: target.to_owned(),
+                        phase: Phase::Stopping { renewal },
+                        since: now,
+                        within,
+                    };
+                    let course = Course::Draining(drain);
+                    (
+                        State::Holding(Held { course, ..held }),
+                        Ok(vec![Action::Stop]),
+                    )
+                }
+                Course::Draining(drain) => {
+                    let refused = Undrainable::Draining {
+                        target: drain.target.clone(),
+                    };
+                    let course = Course::Draining(drain);
+                    (State::Holding(Held { course, ..held }), Err(refused))
+                }
+            },
+            state => (state, Err(Undrainable::NotHolding)),
+        })
     }
 
     /// The workload stopped: a drain's, or a fence's -- which quiesces the
     /// volume next.
     pub fn stopped(&mut self) -> Vec<Action> {
-        if let State::Fencing { .. } = self.state {
-            self.state = State::Quiescing;
-            return vec![Action::Quiesce];
-        }
-        match self.drain_in(Phase::Stopping) {
-            Some(drain) => {
-                drain.phase = Phase::Snapshotting;
-                vec![Action::Snapshot]
+        self.turn(|_, state| match state {
+            State::Fencing { .. } => (State::Quiescing, vec![Action::Quiesce]),
+            State::Holding(mut held) => {
+                let actions = match &mut held.course {
+                    Course::Draining(drain) => match &mut drain.phase {
+                        Phase::Stopping { renewal } => {
+                            let renewal = renewal.take();
+                            drain.phase = Phase::Snapshotting { renewal };
+                            vec![Action::Snapshot]
+                        }
+                        _ => Vec::new(),
+                    },
+                    Course::Serving { .. } => Vec::new(),
+                };
+                (State::Holding(held), actions)
             }
-            None => Vec::new(),
-        }
+            state => (state, Vec::new()),
+        })
     }
 
     /// The drain's final snapshot is `snapshot`.
     pub fn snapshotted(&mut self, snapshot: Snapshot) -> Vec<Action> {
-        match self.drain_in(Phase::Snapshotting) {
-            Some(drain) => {
-                drain.phase = Phase::Pulling(snapshot);
-                vec![Action::Pull {
-                    target: drain.target.clone(),
-                    snapshot,
-                }]
+        self.turn(|_, state| match state {
+            State::Holding(mut held) => {
+                let actions = match &mut held.course {
+                    Course::Draining(drain) => match &mut drain.phase {
+                        Phase::Snapshotting { renewal } => {
+                            let renewal = renewal.take();
+                            drain.phase = Phase::Pulling(Pull {
+                                last: snapshot,
+                                renewal,
+                                asked: None,
+                            });
+                            vec![Action::Pull {
+                                target: drain.target.clone(),
+                                snapshot,
+                            }]
+                        }
+                        _ => Vec::new(),
+                    },
+                    Course::Serving { .. } => Vec::new(),
+                };
+                (State::Holding(held), actions)
             }
-            None => Vec::new(),
-        }
+            state => (state, Vec::new()),
+        })
     }
-
-    /// The drain under way, where it is in `phase`.
-    fn drain_in(&mut self, phase: Phase) -> Option<&mut Drain> {
-        match &mut self.state {
-            State::Holding(Held {
-                drain: Some(drain), ..
-            }) if drain.phase == phase => Some(drain),
-            _ => None,
-        }
-    }
-}
-
-/// Whether `record` is the handover `held`'s drain wrote: the drain's
-/// target, one generation on.
-fn handed(held: &Held, record: &Record) -> bool {
-    held.drain.as_ref().is_some_and(|drain| {
-        matches!(drain.phase, Phase::Handing(_))
-            && record.names(&drain.target)
-            && Some(record.transitions) == held.generation.taken_over().map(|next| next.in_site)
-    })
-}
-
-/// A holder that read its own record while its drain waits for the target
-/// to hold the final snapshot: the machines asked for their copies, where
-/// no write of its own is out and no question whose answers can still come
-/// in time.
-fn asked_for_the_handover(held: &mut Held, watchdog: Duration, now: Moment) -> Vec<Action> {
-    let waits = held
-        .drain
-        .as_ref()
-        .is_some_and(|drain| matches!(drain.phase, Phase::Pulling(_) | Phase::Handing(_)));
-    let out = held.asked.is_some_and(|asked| now.since(asked) < watchdog);
-    if !waits || out || held.waiting.is_some() {
-        return Vec::new();
-    }
-    held.asked = Some(now);
-    vec![Action::Survey { from: None }]
-}
-
-/// A holder whose drain's target answered `survey`: where it holds the
-/// final snapshot, the Lease handed to it -- or written again, where an
-/// earlier handover's answer was lost and the record is still its own.
-fn handed_or_pulled(held: &mut Held, survey: &Survey, now: Moment) -> Vec<Action> {
-    let Some(drain) = &mut held.drain else {
-        return Vec::new();
-    };
-    let (Phase::Pulling(last) | Phase::Handing(last)) = drain.phase else {
-        return Vec::new();
-    };
-    let pulled = survey.newest(&drain.target) == Some(last);
-    let (Some(version), Some(next), None, true) = (
-        &held.version,
-        held.generation.taken_over(),
-        &held.waiting,
-        pulled,
-    ) else {
-        return Vec::new();
-    };
-    drain.phase = Phase::Handing(last);
-    held.waiting = Some(Outstanding {
-        sent: now,
-        expected: version.clone(),
-    });
-    vec![Action::Write {
-        expected: version.clone(),
-        record: Record {
-            holder: Some(drain.target.clone()),
-            transitions: next.in_site,
-            version: version.clone(),
-        },
-    }]
 }
 
 #[cfg(test)]
@@ -1213,8 +979,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Action, Agent, Answer, Held, Phase, Record, Refusal, State, Survey, Undrainable,
-        Unreadable, View, newest_copy, waited_out,
+        Acquisition, Action, Agent, Answer, Course, Drain, Held, Outstanding, Phase, Pull, Record,
+        Refusal, State, Survey, Undrainable, Unreadable, View, newest_copy, waited_out,
     };
     use crate::clock::Moment;
     use crate::copies::Snapshot;
@@ -1264,7 +1030,13 @@ mod tests {
         let mut agent = Agent::new(machine, 0, Timing::STANDARD);
         assert_eq!(agent.tick(at(1)), vec![Action::Quiesce, Action::Ping]);
         agent.quiesced();
-        assert_eq!(agent.state(), &State::Copy { seen: None });
+        assert_eq!(
+            agent.state(),
+            &State::Copy {
+                seen: None,
+                refused: None
+            }
+        );
         agent
     }
 
@@ -1553,14 +1325,15 @@ mod tests {
                 record: record(Some("b"), 2, "11")
             }]
         );
-        assert_eq!(
+        assert!(matches!(
             b.state(),
-            &State::Acquiring {
-                sent: at(135),
-                expected: "11".to_owned(),
-                asked: Some(at(134))
-            }
-        );
+            State::Acquiring {
+                sent,
+                expected,
+                kind: Acquisition::Takeover { asked },
+                ..
+            } if *sent == at(135) && expected == "11" && *asked == at(134)
+        ));
         // Nothing read while the answer is awaited changes anything.
         assert_eq!(b.observed(&renewed, at(135)), Vec::new());
         assert_eq!(
@@ -1595,7 +1368,7 @@ mod tests {
         assert_eq!(b.surveyed(met, &newer, met), Vec::new());
         assert!(matches!(
             b.state(),
-            State::Copy { seen: Some(seen) } if seen.since == at(100)
+            State::Copy { seen: Some(seen), .. } if seen.since == at(100)
         ));
         // Its next look asks again.
         let next = met.later_by(Duration::from_secs(1));
@@ -1610,7 +1383,7 @@ mod tests {
         let late = met.later_by(Timing::STANDARD.watchdog());
         let mut b = waited();
         assert_eq!(b.surveyed(met, &older, late), Vec::new());
-        assert!(matches!(b.state(), State::Copy { seen: Some(_) }));
+        assert!(matches!(b.state(), State::Copy { seen: Some(_), .. }));
         let mut b = waited();
         let last = Moment::since_boot(
             late.uptime()
@@ -1629,7 +1402,7 @@ mod tests {
         let renewed = View::watched(record(Some("a"), 1, "11"), true);
         assert_eq!(b.observed(&renewed, met), Vec::new());
         assert_eq!(b.surveyed(met, &older, met), Vec::new());
-        assert!(matches!(b.state(), State::Copy { seen: Some(seen) } if seen.version == "11"));
+        assert!(matches!(b.state(), State::Copy { seen: Some(seen), .. } if seen.version == "11"));
     }
 
     /// Verifies: REQ-REPLICATION-1. Technique: state-transition. Oracle: specification.
@@ -1651,7 +1424,7 @@ mod tests {
             // An answer to another write is not this one's.
             assert_eq!(b.answered(at(9), &answer, at(9)), Vec::new());
             assert_eq!(b.answered(at(10), &answer, at(10)), Vec::new());
-            assert_eq!(b.state(), &State::Copy { seen: None });
+            assert!(matches!(b.state(), State::Copy { seen: None, .. }));
         }
     }
 
@@ -1695,13 +1468,16 @@ mod tests {
         let own = survey(&[("b", Some(snapshot(1, 5)))]);
         assert_eq!(b.surveyed(at(6), &own, late), Vec::new());
         assert_eq!(b.refusal(), Some(&Refusal::Unanswered));
-        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert!(matches!(b.state(), State::Copy { seen: None, .. }));
         assert_eq!(b.observed(&named, late), asks(None));
+        // Confirming anew, the copy's last refusal stands.
+        assert!(matches!(b.state(), State::Confirming { .. }));
+        assert_eq!(b.refusal(), Some(&Refusal::Unanswered));
         let later = late.later_by(Timing::STANDARD.watchdog());
         assert_eq!(b.observed(&named, later), asks(None));
         // A record that names another while the question is out is watched.
         assert_eq!(b.observed(&held_by_a(false), later), Vec::new());
-        assert!(matches!(b.state(), State::Copy { seen: Some(_) }));
+        assert!(matches!(b.state(), State::Copy { seen: Some(_), .. }));
     }
 
     /// Verifies: REQ-REPLICATION-1. Technique: boundary, fault-injection. Oracle: specification.
@@ -1715,7 +1491,7 @@ mod tests {
             a.answered(at(5), &Answer::Written(record(Some("a"), 1, "11")), late),
             Vec::new()
         );
-        assert_eq!(a.state(), &State::Copy { seen: None });
+        assert!(matches!(a.state(), State::Copy { seen: None, .. }));
         assert_eq!(a.holds(), None);
         // Less than a watchdog's interval of belief left: nothing promoted;
         // exactly that much: promoted.
@@ -1748,9 +1524,9 @@ mod tests {
         assert_eq!(b.stopped(), Vec::new());
         assert_eq!(b.surveyed(at(6), &Survey::default(), at(6)), Vec::new());
         b.quiesced();
-        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert!(matches!(b.state(), State::Copy { seen: None, .. }));
         b.quiesced();
-        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert!(matches!(b.state(), State::Copy { seen: None, .. }));
     }
 
     /// Verifies: REQ-REPLICATION-2. Technique: state-transition. Oracle: specification.
@@ -1758,7 +1534,7 @@ mod tests {
     fn a_quiesced_agent_named_by_nobody_becomes_a_copy_and_waits() {
         let mut b = agent("b");
         assert_eq!(b.observed(&held_by_a(true), at(5)), Vec::new());
-        assert!(matches!(b.state(), State::Copy { seen: Some(seen) } if seen.since == at(5)));
+        assert!(matches!(b.state(), State::Copy { seen: Some(seen), .. } if seen.since == at(5)));
         assert_eq!(b.tick(at(6)), vec![Action::Ping]);
         assert_eq!(b.answered(at(6), &Answer::Lost, at(6)), Vec::new());
         assert_eq!(b.surveyed(at(6), &Survey::default(), at(6)), Vec::new());
@@ -1791,9 +1567,7 @@ mod tests {
                 version: Some("v3".to_owned()),
                 belief_end: Timing::STANDARD.belief_end(at(105)),
                 last_sent: at(105),
-                waiting: None,
-                asked: None,
-                drain: None,
+                course: Course::Serving { renewal: None },
             })
         );
         // A renewal out, unanswered: it holds, and pings, while a
@@ -1819,7 +1593,13 @@ mod tests {
         assert_eq!(a.stopped(), vec![Action::Quiesce]);
         assert_eq!(a.tick(at(118)), vec![Action::Ping]);
         a.quiesced();
-        assert_eq!(a.state(), &State::Copy { seen: None });
+        assert_eq!(
+            a.state(),
+            &State::Copy {
+                seen: None,
+                refused: None
+            }
+        );
     }
 
     /// Verifies: REQ-REPLICATION-5. Technique: partition. Oracle: specification.
@@ -1846,13 +1626,13 @@ mod tests {
         assert!(matches!(
             a.state(),
             State::Holding(held)
-                if held.waiting.is_some() && held.belief_end == Timing::STANDARD.belief_end(at(100))
+                if held.course == Course::Serving { renewal: Some(Outstanding { sent: at(105), expected: "v2".to_owned() }) } && held.belief_end == Timing::STANDARD.belief_end(at(100))
         ));
         assert_eq!(a.answered(at(105), &written, at(105)), Vec::new());
         assert!(matches!(
             a.state(),
             State::Holding(held)
-                if held.waiting.is_none() && held.belief_end == Timing::STANDARD.belief_end(at(105))
+                if held.course == Course::Serving { renewal: None } && held.belief_end == Timing::STANDARD.belief_end(at(105))
         ));
     }
 
@@ -1951,7 +1731,13 @@ mod tests {
             ),
             vec![Action::Demote { generation }]
         );
-        assert_eq!(a.state(), &State::Copy { seen: None });
+        assert_eq!(
+            a.state(),
+            &State::Copy {
+                seen: None,
+                refused: None
+            }
+        );
         // The target confirms what names it, as a starting agent does.
         let mut b = agent("b");
         let handed = View::watched(record(Some("b"), 3, "v3"), false);
@@ -1966,7 +1752,16 @@ mod tests {
         assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
         let late = at(102).later_by(Timing::STANDARD.watchdog());
         assert_eq!(a.surveyed(at(102), &pulled, late), Vec::new());
-        assert!(matches!(a.state(), State::Holding(held) if held.asked.is_none()));
+        assert!(matches!(
+            a.state(),
+            State::Holding(Held {
+                course: Course::Draining(Drain {
+                    phase: Phase::Pulling(Pull { asked: None, .. }),
+                    ..
+                }),
+                ..
+            })
+        ));
         // Asked again once the answer could no longer come in time.
         let mut a = draining_a(Duration::from_secs(60));
         assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
@@ -2003,7 +1798,7 @@ mod tests {
         // written again.
         let mut a = draining();
         assert!(
-            matches!(a.state(), State::Holding(held) if held.drain.as_ref().is_some_and(|drain| drain.phase == Phase::Handing(snapshot(2, 6))))
+            matches!(a.state(), State::Holding(Held { course: Course::Draining(Drain { phase: Phase::Unsettled(Pull { last, renewal: None, asked: None }), .. }), .. }) if *last == snapshot(2, 6))
         );
         assert_eq!(a.observed(&own("v2"), at(103)), asks(None));
         assert_eq!(a.surveyed(at(103), &pulled, at(103)).len(), 1);
@@ -2058,7 +1853,7 @@ mod tests {
             Vec::new()
         );
         assert!(
-            matches!(a.state(), State::Holding(held) if held.drain.as_ref().is_some_and(|drain| drain.phase == Phase::Pulling(snapshot(2, 6))))
+            matches!(a.state(), State::Holding(Held { course: Course::Draining(Drain { phase: Phase::Pulling(Pull { last, renewal: None, .. }), .. }), .. }) if *last == snapshot(2, 6))
         );
         assert_eq!(a.tick(at(106)).first(), Some(&Action::Restart));
     }
@@ -2072,7 +1867,7 @@ mod tests {
             a.answered(at(5), &Answer::Written(record(Some("a"), 1, "10")), at(5)),
             Vec::new()
         );
-        assert_eq!(a.state(), &State::Copy { seen: None });
+        assert!(matches!(a.state(), State::Copy { seen: None, .. }));
         // A renewal likewise: no belief, and the record read again.
         let mut a = holding_a();
         assert_eq!(a.tick(at(105)).len(), 2);
@@ -2102,7 +1897,13 @@ mod tests {
         );
         assert_eq!(a.tick(at(104)), vec![Action::Ping]);
         assert_eq!(a.tick(at(105)).first(), Some(&Action::Restart));
-        assert!(matches!(a.state(), State::Holding(held) if held.drain.is_none()));
+        assert!(matches!(
+            a.state(),
+            State::Holding(Held {
+                course: Course::Serving { .. },
+                ..
+            })
+        ));
         let mut b = agent("b");
         assert_eq!(
             b.drain("c", Duration::from_secs(3), at(1)),
@@ -2225,7 +2026,7 @@ mod tests {
         );
         let mut b = wrote();
         assert_eq!(b.answered(met, &taken, window), Vec::new());
-        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert!(matches!(b.state(), State::Copy { seen: None, .. }));
         assert_eq!(b.holds(), None);
         // Its next look asks the machines before it confirms.
         let named = View::watched(record(Some("b"), 2, "11"), false);
@@ -2275,7 +2076,14 @@ mod tests {
             b.answered(at(10), &Answer::Written(record(None, 3, "12")), at(10)),
             Vec::new()
         );
-        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert!(matches!(b.state(), State::Copy { seen: None, .. }));
+        // The release answered, the refusal that made it stands.
+        assert_eq!(
+            b.refusal(),
+            Some(&Refusal::NewerCopy {
+                machine: "c".to_owned()
+            })
+        );
         assert_eq!(b.holds(), None);
         // The newest takes the Lease nobody holds at once.
         let mut c = agent("c");
@@ -2312,7 +2120,7 @@ mod tests {
         let spent = View::watched(record(Some("b"), i32::MAX, "11"), false);
         assert_eq!(b.observed(&spent, at(10)), asks(None));
         assert_eq!(b.surveyed(at(10), &newer, at(10)), Vec::new());
-        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert!(matches!(b.state(), State::Copy { seen: None, .. }));
         let mut b = agent("b");
         assert_eq!(b.observed(&named, at(10)), asks(None));
         let others = survey(&[("c", Some(snapshot(1, 6)))]);
@@ -2369,6 +2177,16 @@ mod tests {
         // Answers heard too late: said so.
         let then = next.later_by(Duration::from_secs(1));
         assert_eq!(b.observed(&view, then), asks(Some("a")));
+        // The Lease turning out to name it while its question is out: it
+        // confirms, the last refusal standing until it holds the volume.
+        let mut named_meanwhile = b.clone();
+        let named = View::watched(record(Some("b"), 2, "11"), false);
+        assert_eq!(named_meanwhile.observed(&named, then), asks(None));
+        assert!(matches!(named_meanwhile.state(), State::Confirming { .. }));
+        assert_eq!(
+            named_meanwhile.refusal().map(ToString::to_string),
+            Some("c reports a newer copy".to_owned())
+        );
         let late = then.later_by(Timing::STANDARD.watchdog());
         assert_eq!(b.surveyed(then, &newer, late), Vec::new());
         assert_eq!(
@@ -2410,11 +2228,678 @@ mod tests {
         assert!(matches!(
             a.state(),
             State::Holding(Held {
-                drain: Some(drain),
-                asked: None,
-                waiting: None,
+                course: Course::Draining(drain),
                 ..
-            }) if drain.phase == Phase::Stopping
+            }) if drain.phase == Phase::Stopping { renewal: None }
         ));
+    }
+
+    /// The agent's phases, each met through the agent's own inputs, against
+    /// every input the type admits: the state-transition table of the
+    /// module's documented protocol.
+    mod transitions {
+        use std::collections::BTreeSet;
+        use std::time::Duration;
+
+        use super::{
+            agent, asks, at, draining_a, held_by_a, holding_a, own, record, snapshot, survey,
+        };
+        use crate::clock::Moment;
+        use crate::lease::{
+            Acquisition, Action, Agent, Answer, Course, Drain, Held, Phase, Pull, Record, State,
+            View,
+        };
+        use crate::timing::Timing;
+
+        /// A phase's name, its holder's course and drain included, and
+        /// `+renewal` where a renewal of its own is out.
+        fn phase(agent: &Agent) -> String {
+            let renewing = |renewal: &Option<_>| if renewal.is_some() { "+renewal" } else { "" };
+            match agent.state() {
+                State::Starting => "Starting".to_owned(),
+                State::Quiescing => "Quiescing".to_owned(),
+                State::Copy { .. } => "Copy".to_owned(),
+                State::Surveying { .. } => "Surveying".to_owned(),
+                State::Confirming { .. } => "Confirming".to_owned(),
+                State::Acquiring { kind, .. } => match kind {
+                    Acquisition::Takeover { .. } => "Acquiring/Takeover".to_owned(),
+                    Acquisition::Confirmation => "Acquiring/Confirmation".to_owned(),
+                    Acquisition::Release => "Acquiring/Release".to_owned(),
+                },
+                State::Holding(Held { course, .. }) => match course {
+                    Course::Serving { renewal } => format!("Holding/Serving{}", renewing(renewal)),
+                    Course::Draining(Drain { phase, .. }) => match phase {
+                        Phase::Stopping { renewal } => {
+                            format!("Holding/Stopping{}", renewing(renewal))
+                        }
+                        Phase::Snapshotting { renewal } => {
+                            format!("Holding/Snapshotting{}", renewing(renewal))
+                        }
+                        Phase::Pulling(Pull { renewal, .. }) => {
+                            format!("Holding/Pulling{}", renewing(renewal))
+                        }
+                        Phase::Handing { .. } => "Holding/Handing".to_owned(),
+                        Phase::Unsettled(Pull { renewal, .. }) => {
+                            format!("Holding/Unsettled{}", renewing(renewal))
+                        }
+                    },
+                },
+                State::Fencing { .. } => "Fencing".to_owned(),
+            }
+        }
+
+        /// The actions, each by its name, a write by the holder it names
+        /// (`-` for nobody), a question by the holder it would take over.
+        fn said(actions: &[Action]) -> String {
+            let names: Vec<String> = actions
+                .iter()
+                .map(|action| match action {
+                    Action::Write { record, .. } => {
+                        format!("Write({})", record.holder().unwrap_or("-"))
+                    }
+                    Action::Survey { from } => match from {
+                        Some(from) => format!("Survey({from})"),
+                        None => "Survey".to_owned(),
+                    },
+                    Action::Promote { .. } => "Promote".to_owned(),
+                    Action::Fence { .. } => "Fence".to_owned(),
+                    Action::Quiesce => "Quiesce".to_owned(),
+                    Action::Ping => "Ping".to_owned(),
+                    Action::Stop => "Stop".to_owned(),
+                    Action::Snapshot => "Snapshot".to_owned(),
+                    Action::Pull { .. } => "Pull".to_owned(),
+                    Action::Restart => "Restart".to_owned(),
+                    Action::Demote { .. } => "Demote".to_owned(),
+                })
+                .collect();
+            names.join(",")
+        }
+
+        /// The Lease naming `c` at generation 3, its node lost.
+        fn other() -> View {
+            View::watched(record(Some("c"), 3, "v9"), true)
+        }
+
+        /// The moment a takeover of [`other`] seen at 10 s may be asked at.
+        fn waited() -> Moment {
+            at(10).later_by(Timing::STANDARD.takeover_wait())
+        }
+
+        /// The moment a takeover of `held_by_a(true)` seen at 100 s may be
+        /// asked about.
+        fn met() -> Moment {
+            at(100).later_by(Timing::STANDARD.takeover_wait())
+        }
+
+        /// `b`, a copy that may take `a`'s volume over and asked the
+        /// machines at [`met`].
+        fn surveying() -> Agent {
+            let mut b = agent("b");
+            assert_eq!(b.observed(&held_by_a(true), at(100)), Vec::new());
+            assert_eq!(b.observed(&held_by_a(true), met()), asks(Some("a")));
+            b
+        }
+
+        /// `b`, named by the Lease at generation 2, asking at 10 s.
+        fn confirming() -> Agent {
+            let mut b = agent("b");
+            assert_eq!(b.observed(&named_b(), at(10)), asks(None));
+            b
+        }
+
+        /// The Lease naming `b` at generation 2.
+        fn named_b() -> View {
+            View::watched(record(Some("b"), 2, "11"), false)
+        }
+
+        /// `a`, its drain asking at 102 s whether `b` holds the snapshot.
+        fn pulling() -> Agent {
+            let mut a = draining_a(Duration::from_secs(60));
+            assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
+            a
+        }
+
+        /// `a`, its handover to `b` written at 102 s.
+        fn handing() -> Agent {
+            let mut a = pulling();
+            assert_eq!(
+                a.surveyed(at(102), &survey(&[("b", Some(snapshot(2, 6)))]), at(102))
+                    .len(),
+                1
+            );
+            a
+        }
+
+        /// `a`, its handover's answer lost.
+        fn unsettled() -> Agent {
+            let mut a = handing();
+            assert_eq!(a.answered(at(102), &Answer::Lost, at(102)), Vec::new());
+            a
+        }
+
+        /// `a` holding, its renewal written at 105 s, draining to `b` from
+        /// then and as far as `steps` of the drain's inputs take it.
+        fn renewing_drain(steps: usize) -> Agent {
+            let mut a = holding_a();
+            assert_eq!(a.tick(at(105)).len(), 2);
+            assert_eq!(
+                a.drain("b", Duration::from_secs(60), at(105)),
+                Ok(vec![Action::Stop])
+            );
+            if steps > 0 {
+                assert_eq!(a.stopped(), vec![Action::Snapshot]);
+            }
+            if steps > 1 {
+                assert_eq!(a.snapshotted(snapshot(2, 6)).len(), 1);
+            }
+            a
+        }
+
+        /// One phase of the table: how it is reached; the moments its
+        /// inputs come at -- a look, a tick, the question answered and the
+        /// write answered --; the Lease naming its own machine; the record
+        /// a write of its own is answered with; and the expected outcome of
+        /// each input in the order of [`inputs`], one a line.
+        struct Row {
+            build: fn() -> Agent,
+            moments: [Moment; 4],
+            own: View,
+            written: Record,
+            cells: &'static str,
+        }
+
+        /// The inputs the agent admits, each applied to `agent` as `row`
+        /// sets its moments, and the phase and actions it ends in.
+        fn inputs(row: &Row) -> Vec<String> {
+            let other = other();
+            let pulled = survey(&[("b", Some(snapshot(2, 6)))]);
+            let [now, tick, asked, sent] = row.moments;
+            let written = Answer::Written(row.written.clone());
+            let apply: [&dyn Fn(&mut Agent) -> String; 11] = [
+                &|agent| said(&agent.observed(&other, now)),
+                &|agent| said(&agent.observed(&row.own, now)),
+                &|agent| said(&agent.surveyed(asked, &pulled, asked)),
+                &|agent| said(&agent.answered(sent, &written, sent)),
+                &|agent| said(&agent.answered(sent, &Answer::Lost, sent)),
+                &|agent| said(&agent.answered(sent, &Answer::Conflict, sent)),
+                &|agent| said(&agent.tick(tick)),
+                &|agent| {
+                    agent.quiesced();
+                    String::new()
+                },
+                &|agent| match agent.drain("c", Duration::from_secs(60), now) {
+                    Ok(actions) => said(&actions),
+                    Err(refused) => format!("refused: {}", atomos_error::said(&refused)),
+                },
+                &|agent| said(&agent.stopped()),
+                &|agent| said(&agent.snapshotted(snapshot(2, 7))),
+            ];
+            apply
+                .iter()
+                .map(|input| {
+                    let mut agent = (row.build)();
+                    let actions = input(&mut agent);
+                    format!("{}: {actions}", phase(&agent))
+                        .trim_end()
+                        .to_owned()
+                })
+                .collect()
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-9. Technique: state-transition. Oracle: specification.
+        ///
+        /// Every phase against every input: observed another's Lease (`c`,
+        /// its node lost), observed its own, the machines' answer to the
+        /// question it awaits, its write answered as written, lost and in
+        /// conflict -- which the module takes as it takes a lost one -- a
+        /// tick, the quiescing done, a drain to `c` begun, the workload
+        /// stopped and a snapshot taken. Each cell is the phase it ends in
+        /// and what it asks, as the module's documentation states them.
+        #[test]
+        #[expect(
+            clippy::too_many_lines,
+            reason = "one table, a row a phase, read whole"
+        )]
+        fn every_phase_answers_every_input_as_the_protocol_states() {
+            let b_takes = record(Some("b"), 2, "12");
+            let a_renews = record(Some("a"), 2, "v3");
+            let rows = [
+                Row {
+                    build: || Agent::new("b", 0, Timing::STANDARD),
+                    moments: [at(1), at(1), at(1), at(1)],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Quiescing: Quiesce
+                        Quiescing: Quiesce
+                        Starting:
+                        Starting:
+                        Starting:
+                        Starting:
+                        Quiescing: Quiesce,Ping
+                        Starting:
+                        Starting: refused: this machine does not hold the volume
+                        Starting:
+                        Starting:",
+                },
+                Row {
+                    build: || {
+                        let mut b = Agent::new("b", 0, Timing::STANDARD);
+                        assert_eq!(b.tick(at(1)).len(), 2);
+                        b
+                    },
+                    moments: [at(2), at(2), at(2), at(2)],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Quiescing:
+                        Quiescing:
+                        Quiescing:
+                        Quiescing:
+                        Quiescing:
+                        Quiescing:
+                        Quiescing: Ping
+                        Copy:
+                        Quiescing: refused: this machine does not hold the volume
+                        Quiescing:
+                        Quiescing:",
+                },
+                Row {
+                    build: || {
+                        let mut b = agent("b");
+                        assert_eq!(b.observed(&other(), at(10)), Vec::new());
+                        b
+                    },
+                    moments: [waited(), waited(), waited(), waited()],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Surveying: Survey(c)
+                        Confirming: Survey
+                        Copy:
+                        Copy:
+                        Copy:
+                        Copy:
+                        Copy: Ping
+                        Copy:
+                        Copy: refused: this machine does not hold the volume
+                        Copy:
+                        Copy:",
+                },
+                Row {
+                    build: surveying,
+                    moments: [met(), met(), met(), met()],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Copy:
+                        Confirming: Survey
+                        Acquiring/Takeover: Write(b)
+                        Surveying:
+                        Surveying:
+                        Surveying:
+                        Surveying: Ping
+                        Surveying:
+                        Surveying: refused: this machine does not hold the volume
+                        Surveying:
+                        Surveying:",
+                },
+                Row {
+                    build: confirming,
+                    moments: [at(10), at(10), at(10), at(10)],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Copy:
+                        Confirming:
+                        Acquiring/Confirmation: Write(b)
+                        Confirming:
+                        Confirming:
+                        Confirming:
+                        Confirming: Ping
+                        Confirming:
+                        Confirming: refused: this machine does not hold the volume
+                        Confirming:
+                        Confirming:",
+                },
+                Row {
+                    build: || {
+                        let mut b = surveying();
+                        let pulled = survey(&[("b", Some(snapshot(2, 6)))]);
+                        assert_eq!(b.surveyed(met(), &pulled, met()).len(), 1);
+                        b
+                    },
+                    moments: [met(), met(), met(), met()],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Acquiring/Takeover:
+                        Acquiring/Takeover:
+                        Acquiring/Takeover:
+                        Holding/Serving: Promote
+                        Copy:
+                        Copy:
+                        Acquiring/Takeover: Ping
+                        Acquiring/Takeover:
+                        Acquiring/Takeover: refused: this machine does not hold the volume
+                        Acquiring/Takeover:
+                        Acquiring/Takeover:",
+                },
+                Row {
+                    build: || {
+                        let mut b = confirming();
+                        let own = survey(&[("b", Some(snapshot(2, 6)))]);
+                        assert_eq!(b.surveyed(at(10), &own, at(10)).len(), 1);
+                        b
+                    },
+                    moments: [at(10), at(10), at(10), at(10)],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Acquiring/Confirmation:
+                        Acquiring/Confirmation:
+                        Acquiring/Confirmation:
+                        Holding/Serving: Promote
+                        Copy:
+                        Copy:
+                        Acquiring/Confirmation: Ping
+                        Acquiring/Confirmation:
+                        Acquiring/Confirmation: refused: this machine does not hold the volume
+                        Acquiring/Confirmation:
+                        Acquiring/Confirmation:",
+                },
+                Row {
+                    build: || {
+                        let mut b = confirming();
+                        let newer =
+                            survey(&[("b", Some(snapshot(2, 6))), ("c", Some(snapshot(2, 7)))]);
+                        assert_eq!(b.surveyed(at(10), &newer, at(10)).len(), 1);
+                        b
+                    },
+                    moments: [at(10), at(10), at(10), at(10)],
+                    own: named_b(),
+                    written: b_takes.clone(),
+                    cells: "
+                        Acquiring/Release:
+                        Acquiring/Release:
+                        Acquiring/Release:
+                        Copy:
+                        Copy:
+                        Copy:
+                        Acquiring/Release: Ping
+                        Acquiring/Release:
+                        Acquiring/Release: refused: this machine does not hold the volume
+                        Acquiring/Release:
+                        Acquiring/Release:",
+                },
+                Row {
+                    build: holding_a,
+                    moments: [at(102), at(105), at(102), at(100)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Serving:
+                        Holding/Serving:
+                        Holding/Serving:
+                        Holding/Serving:
+                        Holding/Serving:
+                        Holding/Serving+renewal: Write(a),Ping
+                        Holding/Serving:
+                        Holding/Stopping: Stop
+                        Holding/Serving:
+                        Holding/Serving:",
+                },
+                Row {
+                    build: || {
+                        let mut a = holding_a();
+                        assert_eq!(a.tick(at(105)).len(), 2);
+                        a
+                    },
+                    moments: [at(105), at(106), at(105), at(105)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Serving+renewal:
+                        Holding/Serving+renewal:
+                        Holding/Serving:
+                        Holding/Serving:
+                        Holding/Serving:
+                        Holding/Serving+renewal: Ping
+                        Holding/Serving+renewal:
+                        Holding/Stopping+renewal: Stop
+                        Holding/Serving+renewal:
+                        Holding/Serving+renewal:",
+                },
+                Row {
+                    build: || {
+                        let mut a = holding_a();
+                        assert_eq!(
+                            a.drain("b", Duration::from_secs(3), at(101))
+                                .map(|actions| actions.len()),
+                            Ok(1)
+                        );
+                        a
+                    },
+                    moments: [at(101), at(105), at(101), at(100)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Stopping:
+                        Holding/Stopping:
+                        Holding/Stopping:
+                        Holding/Stopping:
+                        Holding/Stopping:
+                        Holding/Serving+renewal: Restart,Write(a),Ping
+                        Holding/Stopping:
+                        Holding/Stopping: refused: a drain to b is under way
+                        Holding/Snapshotting: Snapshot
+                        Holding/Stopping:",
+                },
+                Row {
+                    build: || {
+                        let mut a = holding_a();
+                        assert_eq!(
+                            a.drain("b", Duration::from_secs(60), at(101))
+                                .map(|actions| actions.len()),
+                            Ok(1)
+                        );
+                        assert_eq!(a.stopped(), vec![Action::Snapshot]);
+                        a
+                    },
+                    moments: [at(101), at(105), at(101), at(100)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Snapshotting:
+                        Holding/Snapshotting:
+                        Holding/Snapshotting:
+                        Holding/Snapshotting:
+                        Holding/Snapshotting:
+                        Holding/Snapshotting+renewal: Write(a),Ping
+                        Holding/Snapshotting:
+                        Holding/Snapshotting: refused: a drain to b is under way
+                        Holding/Snapshotting:
+                        Holding/Pulling: Pull",
+                },
+                Row {
+                    build: pulling,
+                    moments: [at(102), at(105), at(102), at(100)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Pulling:
+                        Holding/Handing: Write(b)
+                        Holding/Pulling:
+                        Holding/Pulling:
+                        Holding/Pulling:
+                        Holding/Pulling+renewal: Write(a),Ping
+                        Holding/Pulling:
+                        Holding/Pulling: refused: a drain to b is under way
+                        Holding/Pulling:
+                        Holding/Pulling:",
+                },
+                Row {
+                    build: handing,
+                    moments: [at(102), at(105), at(102), at(102)],
+                    own: own("v2"),
+                    written: record(Some("b"), 3, "v3"),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Handing:
+                        Holding/Handing:
+                        Copy: Demote
+                        Holding/Unsettled:
+                        Holding/Unsettled:
+                        Holding/Handing: Ping
+                        Holding/Handing:
+                        Holding/Handing: refused: a drain to b is under way
+                        Holding/Handing:
+                        Holding/Handing:",
+                },
+                Row {
+                    build: unsettled,
+                    moments: [at(102), at(105), at(102), at(102)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Unsettled: Survey
+                        Holding/Unsettled:
+                        Holding/Unsettled:
+                        Holding/Unsettled:
+                        Holding/Unsettled:
+                        Holding/Unsettled: Ping
+                        Holding/Unsettled:
+                        Holding/Unsettled: refused: a drain to b is under way
+                        Holding/Unsettled:
+                        Holding/Unsettled:",
+                },
+                Row {
+                    build: || renewing_drain(0),
+                    moments: [at(105), at(106), at(105), at(105)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Stopping+renewal:
+                        Holding/Stopping+renewal:
+                        Holding/Stopping:
+                        Holding/Stopping:
+                        Holding/Stopping:
+                        Holding/Stopping+renewal: Ping
+                        Holding/Stopping+renewal:
+                        Holding/Stopping+renewal: refused: a drain to b is under way
+                        Holding/Snapshotting+renewal: Snapshot
+                        Holding/Stopping+renewal:",
+                },
+                Row {
+                    build: || renewing_drain(1),
+                    moments: [at(105), at(106), at(105), at(105)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Snapshotting+renewal:
+                        Holding/Snapshotting+renewal:
+                        Holding/Snapshotting:
+                        Holding/Snapshotting:
+                        Holding/Snapshotting:
+                        Holding/Snapshotting+renewal: Ping
+                        Holding/Snapshotting+renewal:
+                        Holding/Snapshotting+renewal: refused: a drain to b is under way
+                        Holding/Snapshotting+renewal:
+                        Holding/Pulling+renewal: Pull",
+                },
+                Row {
+                    build: || renewing_drain(2),
+                    moments: [at(105), at(106), at(105), at(105)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Pulling+renewal:
+                        Holding/Pulling+renewal:
+                        Holding/Pulling:
+                        Holding/Pulling:
+                        Holding/Pulling:
+                        Holding/Pulling+renewal: Ping
+                        Holding/Pulling+renewal:
+                        Holding/Pulling+renewal: refused: a drain to b is under way
+                        Holding/Pulling+renewal:
+                        Holding/Pulling+renewal:",
+                },
+                Row {
+                    build: || {
+                        let mut a = unsettled();
+                        assert_eq!(a.observed(&own("v2"), at(103)), asks(None));
+                        assert_eq!(a.tick(at(105)).len(), 2);
+                        a
+                    },
+                    moments: [at(105), at(106), at(103), at(105)],
+                    own: own("v2"),
+                    written: a_renews.clone(),
+                    cells: "
+                        Fencing: Fence
+                        Holding/Unsettled+renewal:
+                        Holding/Unsettled+renewal:
+                        Holding/Pulling:
+                        Holding/Unsettled:
+                        Holding/Unsettled:
+                        Holding/Unsettled+renewal: Ping
+                        Holding/Unsettled+renewal:
+                        Holding/Unsettled+renewal: refused: a drain to b is under way
+                        Holding/Unsettled+renewal:
+                        Holding/Unsettled+renewal:",
+                },
+                Row {
+                    build: || {
+                        let mut a = holding_a();
+                        let taken = View::watched(record(Some("c"), 3, "v9"), false);
+                        assert_eq!(a.observed(&taken, at(101)).len(), 1);
+                        a
+                    },
+                    moments: [at(101), at(101), at(101), at(101)],
+                    own: own("v2"),
+                    written: a_renews,
+                    cells: "
+                        Fencing:
+                        Fencing:
+                        Fencing:
+                        Fencing:
+                        Fencing:
+                        Fencing:
+                        Fencing:
+                        Fencing:
+                        Fencing: refused: this machine does not hold the volume
+                        Quiescing: Quiesce
+                        Fencing:",
+                },
+            ];
+            let (mut got, mut wanted) = (Vec::new(), Vec::new());
+            for row in &rows {
+                let phase = phase(&(row.build)());
+                let cells: Vec<&str> = row
+                    .cells
+                    .lines()
+                    .map(str::trim)
+                    .filter(|cell| !cell.is_empty())
+                    .collect();
+                assert_eq!(cells.len(), 11, "{phase}: a cell for every input");
+                for (input, (outcome, cell)) in inputs(row).iter().zip(cells).enumerate() {
+                    got.push(format!("{phase} x input {input}: {outcome}"));
+                    wanted.push(format!("{phase} x input {input}: {cell}"));
+                }
+            }
+            assert_eq!(got, wanted);
+            // Every phase the type can hold is a row's: `phase` names each
+            // of its twenty by one name.
+            let phases: BTreeSet<String> = rows.iter().map(|row| phase(&(row.build)())).collect();
+            assert_eq!(phases.len(), 20);
+        }
     }
 }

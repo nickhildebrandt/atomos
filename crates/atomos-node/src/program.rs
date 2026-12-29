@@ -39,9 +39,9 @@ use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::reader::LARGEST;
 
-use crate::journal::Journal;
 use crate::journal::cursor::Cursor;
 use crate::journal::file::ENTRY_LARGEST;
+use crate::journal::{Bound, Journal};
 use crate::records::{self, Machine};
 use crate::selection;
 use crate::settings::{self, RENEWED_WITHIN, Settings};
@@ -399,7 +399,10 @@ impl<R: Receiver> Shipper<R> {
         self.unreadable = unreadable;
         let batch = self.journal.after_within(
             &self.cursor,
-            (self.most, self.budget),
+            Bound {
+                entries: self.most,
+                bytes: self.budget,
+            },
             &selection::shipped,
             alive,
         );

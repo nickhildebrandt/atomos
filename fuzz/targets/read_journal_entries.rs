@@ -19,7 +19,7 @@
 
 use atomos_journal::file::Header;
 use atomos_journal::reader::{LARGEST, Reader};
-use atomos_node::journal::file::{ENTRY_LARGEST, Entry, File};
+use atomos_node::journal::file::{ENTRY_LARGEST, Entry, File, Received};
 
 /// The most entries of one input read: a file may count any number.
 const ENTRIES: u64 = 256;
@@ -97,7 +97,10 @@ fn exercise(data: &[u8]) {
                     Ok(entry) => {
                         assert_eq!(
                             received.ok(),
-                            Some((entry.realtime, entry.seqnum)),
+                            Some(Received {
+                                realtime: entry.realtime,
+                                seqnum: entry.seqnum,
+                            }),
                             "an entry read whole whose order was not had"
                         );
                         let _ = (entry.field("MESSAGE"), entry.unread.len());
