@@ -186,6 +186,14 @@ pub struct Card {
     pub index: u32,
     /// Its name (`device.name`).
     pub name: String,
+    /// What a person is shown (`device.description`, else `device.nick`,
+    /// else its name), which names its devices' entries.
+    pub description: String,
+    /// What it is built as (`device.form-factor`): `internal` for the
+    /// machine's own.
+    pub form_factor: Option<String>,
+    /// Where it is plugged in (`device.bus-path`), which tells twins apart.
+    pub bus_path: Option<String>,
     /// Its profiles.
     pub profiles: Vec<Profile>,
     /// The name of its active profile.
@@ -1046,9 +1054,16 @@ fn card_of(index: u32, card: &Object) -> Card {
             })
         })
         .collect();
+    let name = card.text("device.name").unwrap_or_default();
     Card {
         index,
-        name: card.text("device.name").unwrap_or_default(),
+        description: card
+            .text("device.description")
+            .or_else(|| card.text("device.nick"))
+            .unwrap_or_else(|| name.clone()),
+        form_factor: card.text("device.form-factor"),
+        bus_path: card.text("device.bus-path"),
+        name,
         profiles: profiles.into_iter().map(|(_, profile)| profile).collect(),
         active,
         ports,

@@ -22,6 +22,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::launcher;
+use atomos_device_presentation::sound::Press;
 use atomos_journal::Priority;
 use atomos_journal::message::system_settings::SYSTEM_SETTINGS_PICTURE_NOT_READ;
 use atomos_system_settings_model::panel::Panel;
@@ -549,9 +550,9 @@ pub const MOVED: Duration = Duration::from_millis(500);
 /// A volume, upstream's `CcVolumeSlider` in its row: the row's title, a
 /// button that mutes and a scale to 100 percent. Moving the scale
 /// activates the item's action with `(target, percent)`; the button, its
-/// icon the item's, asks what [`sound::pressed`] says -- its mute action
-/// with `(target, muted)`, or the volume raised; the item's level and
-/// muting, as the service then says them, are what is shown.
+/// icon the item's, asks what [`Press`] says -- its mute action with
+/// `(target, muted)`; the item's level and muting, as the service then
+/// says them, are what is shown.
 fn volume(item: &glib::Object) -> gtk::Widget {
     let target = item.property::<String>("target");
     let label = gtk::Label::builder()
@@ -738,10 +739,10 @@ fn slider(item: &glib::Object) -> gtk::Widget {
     row.upcast()
 }
 
-/// A volume's button, upstream's `mute_button`: its icon the item's, its
-/// tooltip and name [`sound::tooltip`]'s of the item's level, and pressed,
-/// what [`sound::pressed`] says -- the item's mute action with `(target,
-/// muted)`, or its action with `(target, percent)` raising the volume.
+/// A volume's button, upstream's `mute_button`: its icon the item's, and
+/// what pressing it does and its tooltip and name the desktop's one
+/// decision of a volume's button ([`Press`]) by the item's muting --
+/// the item's mute action with `(target, muted)`.
 fn mute_button(item: &glib::Object) -> gtk::Button {
     let mute = gtk::Button::builder()
         .valign(gtk::Align::Center)
@@ -754,31 +755,23 @@ fn mute_button(item: &glib::Object) -> gtk::Button {
         #[weak]
         mute,
         move |item: &glib::Object| {
-            let level = launcher::percent(item.property::<f64>("level"));
-            let said = messages::translated(sound::tooltip(level));
+            let press = Press::of(item.property::<bool>("muted"));
+            let said = messages::translated(press.label());
             mute.set_tooltip_text(Some(&said));
             mute.update_property(&[gtk::accessible::Property::Label(&said)]);
         }
     );
     said(item);
-    item.connect_notify_local(Some("level"), move |item, _| said(item));
+    item.connect_notify_local(Some("muted"), move |item, _| said(item));
     let target = item.property::<String>("target");
-    let action = item.property::<String>("action");
     let muting = item.property::<String>("mute-action");
     mute.connect_clicked(glib::clone!(
         #[weak]
         item,
         move |mute| {
-            let level = launcher::percent(item.property::<f64>("level"));
-            let _ = match sound::pressed(level, item.property::<bool>("muted")) {
-                sound::Press::Muted(muted) => {
-                    mute.activate_action(&muting, Some(&(target.clone(), muted).to_variant()))
-                }
-                sound::Press::Raised(raised) => mute.activate_action(
-                    &action,
-                    Some(&(target.clone(), u32::from(raised)).to_variant()),
-                ),
-            };
+            let press = Press::of(item.property::<bool>("muted"));
+            let _ =
+                mute.activate_action(&muting, Some(&(target.clone(), press.muted()).to_variant()));
         }
     ));
     mute

@@ -4,15 +4,20 @@
 //! and chosen, one unplugged kept as the choice, the level measured only
 //! while the dialog shows, and the folder of recordings chosen, refused
 //! and reset, the list following it; the quality FLAC needs not and the
-//! folder as a person sees them.
+//! folder as a person sees them; the microphones in German too.
+
+use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::translations;
 use atomos_desktop_testkit::wait::ran_for;
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_microphones::Microphones;
 use atomos_microphones::choice::Unavailable;
+use atomos_sound_recorder::application;
 use atomos_sound_recorder::devices::Devices;
 use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::preferences::Preferences;
@@ -34,6 +39,10 @@ pub(crate) fn preferences_tests() -> Vec<Test> {
             microphones_offered,
         ),
         Test::new(
+            "the_microphones_are_offered_in_german_by_the_desktop_s_nouns",
+            german_microphones,
+        ),
+        Test::new(
             "without_a_sound_server_the_default_alone_is_offered",
             unanswered,
         ),
@@ -53,11 +62,11 @@ pub(crate) fn preferences_tests() -> Vec<Test> {
 /// The built-in microphone: one channel, the default.
 const BUILT_IN: Plugged = Plugged {
     default: true,
-    ..Plugged::microphone("alsa_input.pci.analog-mono", "Built-in Audio", "1")
+    ..Plugged::microphone("alsa_input.pci.analog-mono", "Built-in Audio", 1)
 };
 
 /// A headset of two channels.
-const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
+const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", 2);
 
 /// The monitor of the speakers, which is no microphone.
 const MONITOR: Plugged = Plugged {
@@ -65,7 +74,7 @@ const MONITOR: Plugged = Plugged {
     ..Plugged::microphone(
         "alsa_output.pci.analog-stereo.monitor",
         "Monitor of Speakers",
-        "2",
+        2,
     )
 };
 
@@ -104,9 +113,10 @@ fn microphones_offered() {
     });
     let preferences = preferences_shown(&window);
     let row = preferences.microphone_row();
+    assert_eq!(row.title(), "Input Device");
     assert_eq!(
         microphone_labels(&preferences),
-        ["System Default", "Built-in Audio", "Headset"]
+        ["Default Microphone", "Built-in Audio", "Headset"]
     );
     assert_eq!(row.selected(), 0);
     assert_eq!(
@@ -127,7 +137,7 @@ fn microphones_offered() {
     assert_eq!(
         microphone_labels(&preferences),
         [
-            "System Default",
+            "Default Microphone",
             "Built-in Audio",
             "Headset (not connected)"
         ]
@@ -141,7 +151,7 @@ fn microphones_offered() {
     );
     assert_eq!(
         microphone_labels(&preferences),
-        ["System Default", "Built-in Audio"]
+        ["Default Microphone", "Built-in Audio"]
     );
     row.set_selected(1);
     drained();
@@ -165,27 +175,74 @@ fn microphones_offered() {
     window.destroy();
 }
 
+/// In German the row is the desktop's input device, the default its
+/// default microphone, and an unplugged choice said not connected: the
+/// words Settings and the Camera show.
+fn german_microphones() {
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        atomos_sound_recorder::messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::PROGRAM.translate_from(compiled.path());
+    let settings = fresh_settings();
+    let root = scratch("german-microphones-");
+    let window = window_with(&places(root.path()), &[HEADSET, BUILT_IN]);
+    until("the microphones are found", || {
+        window.microphones().found().len() == 2
+    });
+    let preferences = preferences_shown(&window);
+    let row = preferences.microphone_row();
+    let title = row.title();
+    let offered = microphone_labels(&preferences);
+    row.set_selected(2);
+    drained();
+    provider::plug(&[BUILT_IN]);
+    until("the headset is unplugged", || {
+        window.microphones().found().len() == 1
+    });
+    drained();
+    let unplugged = microphone_labels(&preferences);
+    preferences.close();
+    drained();
+    window.destroy();
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+    settings
+        .set(keys::MICROPHONE, ("", ""))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    fresh_settings();
+    assert_eq!(title, "Eingabeger\u{e4}t");
+    assert_eq!(offered, ["Standardmikrofon", "Built-in Audio", "Headset"]);
+    assert_eq!(
+        unplugged,
+        [
+            "Standardmikrofon",
+            "Built-in Audio",
+            "Headset (nicht verbunden)"
+        ]
+    );
+}
+
 /// A sound server that does not answer lists nothing: the default alone
 /// is offered.
 fn unanswered() {
-    // A started provider is not started again, and so never refuses.
-    until("the provider let go", || !provider::started());
     provider::refuse(true);
     fresh_settings();
     let root = scratch("unanswered-");
     let asked = provider::starts();
     let window = window_with(&places(root.path()), &[BUILT_IN]);
-    // The provider is started on a thread of its own: a pause of 250 ms
-    // was outrun by a loaded machine, which started it after the test
-    // looked (the flake hunt, 2026-12-21).
-    until("the provider's refusal", || {
+    // The refusal comes over the window's own connection, after the window
+    // shows: awaited, never a pause (the flake hunt, 2026-12-21).
+    until("the server's refusal", || {
         window.unavailable() == Some(Unavailable::NoSoundServer)
     });
     assert_eq!(window.microphones().found(), Vec::new());
     assert_eq!(provider::starts(), asked + 1, "the window's one start");
     let preferences = preferences_shown(&window);
-    assert_eq!(microphone_labels(&preferences), ["System Default"]);
-    // The tests' provider starts again, for the tests after this one.
+    assert_eq!(microphone_labels(&preferences), ["Default Microphone"]);
+    // The tests' server takes its clients again, for the tests after this
+    // one.
     provider::refuse(false);
     preferences.close();
     drained();
@@ -203,14 +260,14 @@ fn metered() {
     // Microphones of the dialog's own, which the window follows too:
     // whatever handlers are left on them are the dialog's.
     let microphones = Microphones::new();
-    microphones.start(provider::NAME);
+    microphones.start(provider::socket());
     until("the microphones are found", || {
         microphones.found().len() == 1
     });
     let devices = Devices {
         source: kept_tone,
         sink: silence,
-        provider: provider::NAME,
+        server: provider::socket,
     };
     let preferences = Preferences::new(&window.settings(), &microphones, devices);
     assert!(!preferences.measuring(), "nothing before it shows");
@@ -267,7 +324,7 @@ fn metered() {
         let broken = Devices {
             source,
             sink: silence,
-            provider: provider::NAME,
+            server: provider::socket,
         };
         let refused = Preferences::new(&window.settings(), &microphones, broken);
         refused.present(Some(&window));

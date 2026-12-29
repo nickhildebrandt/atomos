@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default"
+description = "The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources over the PulseAudio protocol, and one choice of what a recording captures from -- the chosen source where it is connected, else the default"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -15,20 +15,31 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
-# GStreamer's start, read where a provider starts (measurement 0345,
-# roadmap M22.386).
-atomos-gstreamer = { workspace = true }
-# The journal a provider that cannot start is said in, as a message of the
-# journal's catalogue (decision 0256).
+# The desktop's one presentation of a sound device: the default's one name
+# and the form of one not connected, the same in both apps (clarity round
+# 4, K6).
+atomos-device-presentation = { workspace = true }
+# The desktop's message type, which those words are named by.
+atomos-gettext = { workspace = true }
+# The journal a sound server that cannot be followed is said in, as a
+# message of the journal's catalogue (decision 0256), each cause with its
+# text of GIO's withheld.
 atomos-journal = { workspace = true }
 # The sources offered in the desktop's one order of names (decision 0205).
 atomos-matching = { workspace = true }
+# The PulseAudio protocol's packets and the desktop's one list of devices,
+# by which a source is read and shown by its active port's name, as
+# Settings and the quick settings show it (decision 0266, amended
+# 2026-12-28).
+atomos-pulseaudio = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
-gstreamer = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The desktop's one fake sound server and its fixture, which the follower
+# is held to (the soundnames review, finding 6).
+atomos-desktop-testkit = { workspace = true }
 # What a test says of a failure, with every cause under it (§5d rule
 # 39).
 atomos-error = { workspace = true }
@@ -36,6 +47,8 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+# The fake sound server's socket's directory, removed with the test.
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

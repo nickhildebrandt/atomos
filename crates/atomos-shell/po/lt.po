@@ -96,14 +96,8 @@ msgstr "Garsumas"
 msgid "Open menu"
 msgstr "Atverti meniu"
 
-msgid "Sound Output"
-msgstr "Garso išvestis"
-
 msgid "Microphone"
 msgstr "Mikrofonas"
-
-msgid "Sound Input"
-msgstr "Garso įvestis"
 
 msgid "Brightness"
 msgstr "Ryškumas"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "„%s“ neatsiliepia"
 
-msgid "Mute"
-msgstr "Nutildyti"
-
-msgid "Unmute"
-msgstr "Įjungti garsą"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "„Neužmigdyti“ įjungta sparčiuosiuose nustatymuose"
@@ -330,3 +318,17 @@ msgstr "Šiame kompiuteryje neleidžiama"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Kompiuteris neatsakė"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Išvesties įrenginys"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Įvesties įrenginys"
+
+msgid "Mute"
+msgstr "Nutildyti"
+
+msgid "Unmute"
+msgstr "Įjungti garsą"

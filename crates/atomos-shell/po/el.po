@@ -96,14 +96,8 @@ msgstr "Ένταση"
 msgid "Open menu"
 msgstr "Άνοιγμα μενού"
 
-msgid "Sound Output"
-msgstr "Έξοδος ήχου"
-
 msgid "Microphone"
 msgstr "Μικρόφωνο"
-
-msgid "Sound Input"
-msgstr "Είσοδος ήχου"
 
 msgid "Brightness"
 msgstr "Φωτεινότητα"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "Το «%s» δεν ανταποκρίνεται"
 
-msgid "Mute"
-msgstr "Σίγαση"
-
-msgid "Unmute"
-msgstr "Άρση σίγασης"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Η παραμονή σε εγρήγορση ενεργοποιήθηκε στις γρήγορες ρυθμίσεις"
@@ -330,3 +318,17 @@ msgstr "Δεν επιτρέπεται σε αυτόν τον υπολογιστ�
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Ο υπολογιστής δεν απάντησε"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Συσκευή εξόδου"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Συσκευή εισόδου"
+
+msgid "Mute"
+msgstr "Σίγαση"
+
+msgid "Unmute"
+msgstr "Άρση σίγασης"

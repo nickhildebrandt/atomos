@@ -14,6 +14,7 @@
 use atomos_camera_model::text;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_device_presentation::sound::messages as sound;
 use atomos_gettext::Message;
 
 /// The program's translation domain.
@@ -73,20 +74,21 @@ pub const RATE_AUTOMATIC: Message =
 pub const RATE_FASTEST: Message = Message::new("The smoothest movement; the largest files.");
 /// What a rate below the fastest does (new in the port).
 pub const RATE_SLOWER: Message = Message::new("Less smooth movement; smaller files.");
-/// The preferences' choice of the session's default microphone (new in the
-/// port).
-pub const DEFAULT_MICROPHONE: Message = Message::new("Default Microphone");
+/// The preferences' choice of the session's default microphone: the
+/// desktop's one name of it (`atomos_device_presentation`).
+pub const DEFAULT_MICROPHONE: Message = sound::DEFAULT_MICROPHONE;
+/// The preferences' row of the microphone: the desktop's noun of the device
+/// sound comes from, with its access key (`atomos_device_presentation`).
+pub const INPUT_DEVICE: Message = sound::INPUT_DEVICE_KEYED;
 /// A frame rate in the preferences, `%s` the frames a second (new in the
 /// port).
 pub const FRAMES_PER_SECOND: Message = Message::new("%s fps");
-/// A microphone chosen and not connected, `%s` its description, in the
-/// preferences (new in the port; the Sound Recorder's words).
-pub const NOT_CONNECTED: Message = Message::new("%s (not connected)");
+/// A microphone chosen and not connected, `%s` its name, in the
+/// preferences: the desktop's form (`atomos_device_presentation`).
+pub const NOT_CONNECTED: Message = sound::NOT_CONNECTED;
 /// The toast where the microphone the preferences choose is not connected
-/// as a video starts, `%s` its description (new in the port; the Sound
-/// Recorder's words).
-pub const MICROPHONE_MISSING: Message =
-    Message::new("\"%s\" is not connected: recording from the default microphone");
+/// as a video starts, `%s` its name: the desktop's form.
+pub const MICROPHONE_MISSING: Message = sound::MICROPHONE_MISSING;
 
 /// The toast where a picture could not be taken.
 pub const PICTURE_FAILED: Message = Message::new("Could not take picture");
@@ -150,6 +152,7 @@ pub fn all() -> Vec<Message> {
         RATE_FASTEST,
         RATE_SLOWER,
         DEFAULT_MICROPHONE,
+        INPUT_DEVICE,
         FRAMES_PER_SECOND,
         NOT_CONNECTED,
         MICROPHONE_MISSING,
@@ -182,9 +185,7 @@ pub fn note(message: Message) -> Option<&'static str> {
         PART => Some(
             "Translators: a QR code that is one of several parts of a message, such as \"Part 2 of 3\": %1$s is its number, %2$s how many there are.",
         ),
-        MICROPHONE_MISSING | NOT_CONNECTED => {
-            Some("Translators: %s is the name of a microphone, such as \"Built-in Audio\".")
-        }
+        MICROPHONE_MISSING | NOT_CONNECTED => sound::note(message),
         _ => None,
     }
 }

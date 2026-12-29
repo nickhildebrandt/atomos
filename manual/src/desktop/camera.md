@@ -187,8 +187,11 @@ Open the preferences from the main menu, or with Ctrl+,.
 - **Video Quality** and **Sound Quality**: five steps each, from Smallest
   to Best. **Standard**, which Automatic records, suits most videos; a
   higher step keeps finer detail and makes larger files.
-- **Record Audio** and **Microphone**: as described in the preceding
-  sections.
+- **Record Audio** and **Input Device**: as described in the preceding
+  sections. **Input Device** lists **Default Microphone** first, then each
+  microphone by the name the sound settings and the quick settings show it
+  by: one with more than one input is named by the input it uses now, which
+  is chosen there, and two of the same kind are told apart by a number.
 
 Every choice starts with **Automatic (recommended)**, which leaves it to
 Camera. Under each setting, and beside each choice in its list, one

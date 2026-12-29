@@ -150,7 +150,7 @@ pub(crate) fn places(root: &Path) -> Places {
 pub(crate) const TESTED: Devices = Devices {
     provider: provider::NAME,
     microphone: tone,
-    microphones: provider::MICROPHONES,
+    microphones: provider::microphones,
     speaker: provider::speaker,
     jpeg_decoders: &JPEG_DECODERS,
     converters: &[],

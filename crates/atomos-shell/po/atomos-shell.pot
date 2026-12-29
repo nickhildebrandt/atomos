@@ -88,13 +88,7 @@ msgstr ""
 msgid "Open menu"
 msgstr ""
 
-msgid "Sound Output"
-msgstr ""
-
 msgid "Microphone"
-msgstr ""
-
-msgid "Sound Input"
 msgstr ""
 
 msgid "Brightness"
@@ -301,12 +295,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr ""
 
-msgid "Mute"
-msgstr ""
-
-msgid "Unmute"
-msgstr ""
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -316,4 +304,16 @@ msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
+msgstr ""
+
+msgid "Output Device"
+msgstr ""
+
+msgid "Input Device"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
 msgstr ""

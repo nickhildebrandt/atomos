@@ -583,21 +583,40 @@ comments were not reachable without an account. Line numbers are
 - **F23** Upstream's volume button chose its icon as muted at nothing,
   low under 30 percent, medium "over 30 and under 70" and high otherwise
   (`cc-volume-slider.c:66-84`, the conditions at 70 and 81), so a level
-  of exactly 30 percent showed high. Here 30 percent is medium. The rest is upstream's: a muted
-  device's scale stands at nothing and its button says "Unmute"; pressing
-  it unmutes, raises a silent device to a quarter, or mutes; moving the
-  scale of a muted device unmutes it. *Done* (`sound::icon`,
-  `sound::pressed`, `sound::volume`; the window test
-  `the_mute_button_unmutes_raises_a_silent_device_or_mutes`).
+  of exactly 30 percent showed high, and a silent device looked muted.
+  Here the icon is the desktop's one icon of a volume, the quick settings'
+  too (`atomos-device-presentation`, clarity round 3, root D1): the third
+  of the range the level is in, rounded up, as gnome-shell's
+  `StreamSlider.getIcon` -- low to 33 percent, medium to 66, high above
+  --, muted its own icon at any level and a silent device the lowest
+  level's. A muted device's scale stands at nothing and its button says
+  "Unmute", and moving the scale of a muted device unmutes it, as
+  upstream. Pressing the button unmutes a muted device -- raised to a
+  quarter where it is silent, so that unmuting is heard -- and mutes any
+  other, a silent one too, and says "Mute" then, as the quick settings'
+  button does: upstream raised a silent device to a quarter and called
+  that "Unmute", while the shell muted it, one icon with two acts. The
+  coordinator ruled for one act (the soundnames review, finding 4),
+  decided by one function together with its word
+  (`atomos_device_presentation::sound::Press`, its `raised` the
+  settings daemon's too). *Done* (`sound::icon`, `Press`, `sound::muted`,
+  `sound::volume`; the window test
+  `the_mute_button_mutes_a_device_not_muted_and_unmutes_a_muted_one`).
 - **D11** A sink's monitor is not offered as an input, as upstream's
   device row leaves it out. *Done* (`sound::view`).
 - **F25** (M22.137) Upstream's device row lists each device once and a
   separate port row is gone; a device with two ports a person switches
   between -- a laptop's speakers and headphones on one sink -- showed one
   entry. Here each usable port of a device with more than one is an entry
-  of its own, "Headphones - Built-in Audio", as upstream's `libgvc`
-  makes its "UI devices", and choosing one sets the port, then the
-  default. *Done* (`sound::choices`, `sound::chosen`).
+  of its own, as upstream's `libgvc` makes its "UI devices", and choosing
+  one sets the port, then the default. Each entry is named as the quick
+  settings name it, by one rule (`atomos_pulseaudio::choices`, and the
+  settings daemon's `atomos_settingsd::sound::choices` on PipeWire's own
+  model, clarity round 3, root D1): the port alone on the machine's own card
+  where no other entry shows it ("Headphones"), else the port and the
+  card with gnome-shell's en dash ("Microphone – C-Media USB Headphone
+  Set"), where upstream wrote "Headphones - Built-in Audio" with a hyphen
+  always. *Done* (`sound::choices`, `sound::chosen`).
 - **F26** (M22.137) Upstream's level bars opened a record stream per bar
   through libpulse at every rebuild of the row. Here one record stream per
   direction is open for the device shown, closed as another is shown or

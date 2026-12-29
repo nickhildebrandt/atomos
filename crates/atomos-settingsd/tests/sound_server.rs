@@ -77,6 +77,7 @@ context.objects = [
     { factory = adapter
         args = { factory.name = support.null-audio-sink node.name = "atomos_test_speakers"
             node.description = "Test Speakers" media.class = Audio/Sink audio.position = [ FL FR ]
+            device.form-factor = internal
             adapter.auto-port-config = { mode = dsp monitor = true position = preserve } } }
     { factory = adapter
         args = { factory.name = support.null-audio-sink node.name = "atomos_test_headphones"
@@ -229,6 +230,21 @@ fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
         "the sinks' monitors are ports, no inputs"
     );
     assert!(!published.recording);
+    // PipeWire's own key of what a device is built as, `device.form-factor`,
+    // which the sink is given, is read from the node's properties, as
+    // `atomos-pipewire` reads a device's and a card's (review of
+    // soundnames, finding 2). A card's own properties need a machine with
+    // a card, which the null sinks here have not.
+    let speakers = connection
+        .snapshot()
+        .and_then(|snapshot| {
+            snapshot
+                .outputs
+                .iter()
+                .find(|device| device.name == SPEAKERS)
+        })
+        .map(|device| device.form_factor.clone());
+    assert_eq!(speakers, Some(Some("internal".to_owned())), "{}", log());
     // The slider, the icon and the submenu: every request a change made
     // answered by the server, none refused.
     let changes = [
@@ -298,8 +314,17 @@ fn a_device_the_server_does_not_have_is_refused_before_it_is_asked() {
         &mut journal,
     );
     assert!(refused.is_err(), "{refused:?}");
-    let chosen = connection.ask(
+    // The default chosen again asks nothing, as GNOME's
+    // `gvc_mixer_control_change_output` asks nothing of the stream that is
+    // the default already; another device is asked.
+    let again = connection.ask(
         &Change::Device(Direction::Output, SPEAKERS.to_owned()),
+        Instant::now(),
+        &mut journal,
+    );
+    assert_eq!(again, Ok(false));
+    let chosen = connection.ask(
+        &Change::Device(Direction::Output, "atomos_test_headphones".to_owned()),
         Instant::now(),
         &mut journal,
     );

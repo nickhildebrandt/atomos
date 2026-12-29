@@ -602,6 +602,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-device-presentation",
  "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
@@ -1624,7 +1625,9 @@ dependencies = [
  "atomos-palette",
  "atomos-png",
  "atomos-portal-interface",
+ "atomos-pulseaudio",
  "atomos-quantity-notation",
+ "atomos-serving",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1653,6 +1656,15 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-device-presentation"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -3680,15 +3692,18 @@ dependencies = [
 name = "atomos-microphones"
 version = "0.1.0"
 dependencies = [
+ "atomos-desktop-testkit",
+ "atomos-device-presentation",
  "atomos-error",
- "atomos-gstreamer",
+ "atomos-gettext",
  "atomos-journal",
  "atomos-matching",
+ "atomos-pulseaudio",
  "atomos-testkit",
  "gio",
  "glib",
- "gstreamer",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -5009,6 +5024,7 @@ dependencies = [
 name = "atomos-pulseaudio"
 version = "0.1.0"
 dependencies = [
+ "atomos-device-presentation",
  "atomos-error",
  "atomos-testkit",
  "proptest",
@@ -5855,6 +5871,8 @@ dependencies = [
  "atomos-bluetooth",
  "atomos-catalogue",
  "atomos-dbus",
+ "atomos-desktop-testkit",
+ "atomos-device-presentation",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",
@@ -5917,6 +5935,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-device-presentation",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -5975,6 +5994,7 @@ name = "atomos-shell-model"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-device-presentation",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -6007,6 +6027,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-device-presentation",
  "atomos-error",
  "atomos-gettext",
  "atomos-gstreamer",
@@ -6227,6 +6248,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-device-presentation",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -6260,6 +6282,7 @@ name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-device-presentation",
  "atomos-error",
  "atomos-gettext",
  "atomos-json",
