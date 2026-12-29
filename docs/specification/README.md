@@ -2453,6 +2453,7 @@ at the rates that measurement assumes.
 | crates/atomos-setting-lines/src/lib.rs | critical | [0367](../decisions/0367-the-settings-a-program-is-handed.md); REQ-SETTINGLINES-1; REQ-SETTINGLINES-2; REQ-SETTINGLINES-3; REQ-SETTINGLINES-5; REQ-SETTINGLINES-6 | reads the velocity brake's limits among every service's settings, so a line misread raises the brake's threshold unseen |
 | crates/atomos-settings/ | major | Q-052; Q-054 | the machine's bindings, read by the installer, the build and the target |
 | crates/atomos-settings/src/check.rs | critical | Q-054 | refuses a settings file that describes a machine that cannot come up, so an error installs a machine that needs someone in front of it |
+| crates/atomos-settings/src/derived.rs | critical | REQ-CONFIG-504; Q-404; Q-424 | derives a virtual machine's settings and each card's hardware address from names, so an error is two cards on one address or a guest bound to cards it does not have |
 | crates/atomos-settings/src/lib.rs | critical | Q-052; REQ-CONFIG-692 | the settings' types; a refused file is said at install time; it implements critical requirements |
 | crates/atomos-settings/src/plan.rs | major | M21.1; Q-052 | the network plan derived from the bindings; the plan's reader refuses one that does not hold together |
 | crates/atomos-settings/src/profiles.rs | critical | Q-052; Q-060; REQ-NET-15; REQ-NET-16; REQ-NET-17; REQ-NET-466; REQ-NET-539; REQ-NET-540 | the networks the bindings become; an error is a network down, said; it implements critical requirements |
