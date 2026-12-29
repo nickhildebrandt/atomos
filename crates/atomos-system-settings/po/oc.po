@@ -129,6 +129,15 @@ msgstr "Detalhs de material e versions de logicial"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "periferic;sistèma;informacions;hostname;òste;memòria;processor;version;per defaut;aplicacion;preferida;cd;dvd;usb;àudio;vidèo;disc;amovible;mèdia;autorun;execucion auto;winver;"
 
+msgid "Appearance"
+msgstr "Aparéncia"
+
+msgid "Change your background image or the UI colors"
+msgstr "Cambiar vòstre imatge de rèireplan o la color de l’interfàcia"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Papièr pintrat;rèireplan;Fons;Ecran;Burèu;Estil;Clar;Escur;Fosc;Aparéncia;"
+
 msgid "Battery Level"
 msgstr "Nivèl de batariá"
 
@@ -453,6 +462,39 @@ msgstr "Desconnectat"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Pas configurat"
+
+msgid "Style"
+msgstr "Estil"
+
+msgid "_Default"
+msgstr "Per _defaut"
+
+msgid "Da_rk"
+msgstr "Escu_r"
+
+msgid "Background"
+msgstr "Rèireplan"
+
+msgid "_Add Picture…"
+msgstr "_Apondre un imatge…"
+
+msgid "Select Picture"
+msgstr "Seleccionar un imatge"
+
+msgid "Remove Background"
+msgstr "Levar lo rèireplan"
+
+msgid "Background removed"
+msgstr "Rèireplan suprimit"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d rèireplan suprimit"
+msgstr[1] "%d rèireplans suprimits"
+
+msgid "_Undo"
+msgstr "_Desfar"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

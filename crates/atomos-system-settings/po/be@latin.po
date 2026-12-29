@@ -127,6 +127,15 @@ msgstr "Zviestki pra abstalavannie i viersii prahramnaha zabiespiačennia"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;pryłada;sistema;infarmacyja;chost;imia chosta;nazva vuzła;pamiać;pracesar;viersija;pa zmaŭčanni;pradvyznačany;prykładannie;prahrama;pieravažny;aŭdyja; videa;dysk;zdymny;nośbit;aŭtazapusk;"
 
+msgid "Appearance"
+msgstr "Vyhlad"
+
+msgid "Change your background image or the UI colors"
+msgstr "Zmianić fonavuju vyjavu abo kolery interfiejsu karystalnika"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Fon;špalery;ekran;styl;svietły;ciomny;vyhlad;tema;pracoŭny stoł;"
+
 msgid "Battery Level"
 msgstr "Uzrovień zaradu batarei"
 
@@ -451,6 +460,40 @@ msgstr "Adłučana"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Nie naładžana"
+
+msgid "Style"
+msgstr "Styl"
+
+msgid "_Default"
+msgstr "_Standartny"
+
+msgid "Da_rk"
+msgstr "_Ciomny"
+
+msgid "Background"
+msgstr "Fon"
+
+msgid "_Add Picture…"
+msgstr "_Dadać vyjavu…"
+
+msgid "Select Picture"
+msgstr "Vybierycie vyjavu"
+
+msgid "Remove Background"
+msgstr "Vydalić fon"
+
+msgid "Background removed"
+msgstr "Fon vydaleny"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d fon vydaleny"
+msgstr[1] "%d fony vydaleny"
+msgstr[2] "%d fonaŭ vydalena"
+
+msgid "_Undo"
+msgstr "_Adrabić"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

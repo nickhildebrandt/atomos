@@ -126,6 +126,15 @@ msgstr ""
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "tól;tóleind;skipan;upplýsingar;info;vertnavn;minni;ram;geril;útgáva;forsett;forrit;fyritrukkin;fløga;cd;dvd;usb;ljóð;myndband;sjónband;disk;miðil;sjálvkoyrandi;"
 
+msgid "Appearance"
+msgstr "Útsjónd"
+
+msgid "Change your background image or the UI colors"
+msgstr "Broyt tína bakmynd ella litirnir á nýtslumótinum"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Baksýni;Bakmynd;Bakgrund;Skíggja;Skíggi;Skriviborð;Stílur;Ljóst;Myrkt;Útsjónd;"
+
 msgid "Battery Level"
 msgstr "Orkustig á battaríi"
 
@@ -440,6 +449,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Stílur"
+
+msgid "_Default"
+msgstr "_Forsett"
+
+msgid "Da_rk"
+msgstr "_Myrkt"
+
+msgid "Background"
+msgstr "Baksýni"
+
+msgid "_Add Picture…"
+msgstr "Legg eina mynd _afturat…"
+
+msgid "Select Picture"
+msgstr "Vel mynd"
+
+msgid "Remove Background"
+msgstr "Tak baksýni burtur"
+
+msgid "Background removed"
+msgstr "Baksýni strikað"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d baksýni strikað"
+msgstr[1] "%d baksýni strikaði"
+
+msgid "_Undo"
+msgstr "_Angra"
 
 msgid "This setting is not available yet."
 msgstr ""

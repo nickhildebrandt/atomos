@@ -127,6 +127,15 @@ msgstr "აპარატურის დეტალები და პრო
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;მოწყობილობა;სისტემა;ნაგულისხმევი;აუდიო;მედია;"
 
+msgid "Appearance"
+msgstr "გარემოს იერსახე"
+
+msgid "Change your background image or the UI colors"
+msgstr "შეცვალეთ ფონის სურათი ან ინტერფეისის ფერები"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;"
+
 msgid "Battery Level"
 msgstr "ელემენტის მუხტის დონე"
 
@@ -451,6 +460,39 @@ msgstr "გათიშულია"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "მორგებული არაა"
+
+msgid "Style"
+msgstr "სტილი"
+
+msgid "_Default"
+msgstr "_ნაგულისხმევი"
+
+msgid "Da_rk"
+msgstr "_ბნელი"
+
+msgid "Background"
+msgstr "ფონი"
+
+msgid "_Add Picture…"
+msgstr "სურათის დ_ამატება…"
+
+msgid "Select Picture"
+msgstr "აირჩიეთ სურათი"
+
+msgid "Remove Background"
+msgstr "ფონის წაშლა"
+
+msgid "Background removed"
+msgstr "ფონი წაიშალა"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "წაიშალა %d ფონი"
+msgstr[1] "წაიშალა %d ფონი"
+
+msgid "_Undo"
+msgstr "_დაბრუნება"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
