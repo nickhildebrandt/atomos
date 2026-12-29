@@ -19,15 +19,15 @@
 //!
 //! **The person** is the one whose session the compositor runs in: the
 //! user of its control group's `user-<uid>.slice`, read as the claim
-//! `app-memory` reads it ([`crate::claims::app_memory::person`]).
+//! the app claims read it ([`crate::starts::person`]).
 
 use atomos_dbus::connection::Error as Bus;
 
-use crate::claims::app_memory;
 use crate::machine::Machine;
 use crate::manager::{self, Manager};
 use crate::memory;
 use crate::session;
+use crate::starts;
 
 /// Why an app was not started anew.
 #[derive(Debug, thiserror::Error)]
@@ -66,7 +66,7 @@ pub fn person(machine: &Machine) -> Option<u32> {
     session::compositors(machine)
         .into_iter()
         .filter_map(|pid| memory::group_of(machine, pid))
-        .find_map(|group| app_memory::person(&group))
+        .find_map(|group| starts::person(&group))
 }
 
 /// The app `identifier` of the person at `machine`'s screen started anew
