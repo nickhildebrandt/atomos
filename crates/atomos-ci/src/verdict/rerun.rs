@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`: a
+//! `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]
+//! [--archive <archive>]`: a
 //! test of a run's record run again as its stage ran it -- its program
 //! whole, as cargo started it in that run, its arguments, its directory,
 //! its whole environment and so its thread count, zone and seed
@@ -20,6 +21,15 @@
 //! (`test/window`, `lib/atomos_files`; its file where the run kept no
 //! target of it). Its program's start is the one the run kept
 //! (`programs/`).
+//!
+//! A run of a part of the tier's whole run took its programs from the
+//! archive its first part wrote (decision 0424 point 2,
+//! [`crate::programs::archive`]); `--archive <archive>` lays the program
+//! out from it first, with every file its batch reads, at the very paths
+//! the run started it from -- so that a red repeats on any machine that
+//! holds the tree at the same place and builds with the same toolchain,
+//! not only where it ran. An archive of another tree, toolchain or
+//! workspace is refused, and nothing laid out.
 //!
 //! The word `replay` is the fuzz corpora's stage's (`cargo xtask ci
 //! replay`, [`crate::replay`]): one word, one sense.
@@ -59,6 +69,8 @@ pub struct Asked {
     pub program: Option<String>,
     /// How many times it is run.
     pub times: u32,
+    /// The archive its program is laid out from first, where named.
+    pub archive: Option<PathBuf>,
 }
 
 /// A command line of `rerun` that does not read.
@@ -66,11 +78,15 @@ pub struct Asked {
 pub enum Misused {
     /// No run, or no test, named.
     #[error(
-        "name the run and the test: cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]"
+        "name the run and the test: cargo xtask rerun <run> <test> [--program <kind>/<name>] \
+         [--times <n>] [--archive <archive>]"
     )]
     Unnamed,
     /// An option without its value, or with one that does not read.
-    #[error("{0} wants a value: --program <kind>/<name>, --times <a whole number of at least 1>")]
+    #[error(
+        "{0} wants a value: --program <kind>/<name>, --times <a whole number of at least 1>, \
+         --archive <archive>"
+    )]
     Value(String),
     /// A word the command does not take.
     #[error("rerun does not take {0}")]
@@ -85,6 +101,7 @@ pub enum Misused {
 pub fn read(arguments: &[String]) -> Result<Asked, Misused> {
     let mut named = Vec::new();
     let mut program = None;
+    let mut archive = None;
     let mut times = 1;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
@@ -96,6 +113,11 @@ pub fn read(arguments: &[String]) -> Result<Asked, Misused> {
                         .ok_or_else(|| Misused::Value(word.clone()))?
                         .clone(),
                 );
+            }
+            "--archive" => {
+                archive = Some(PathBuf::from(
+                    words.next().ok_or_else(|| Misused::Value(word.clone()))?,
+                ));
             }
             "--times" => {
                 times = words
@@ -114,6 +136,7 @@ pub fn read(arguments: &[String]) -> Result<Asked, Misused> {
             test: test.clone(),
             program,
             times,
+            archive,
         }),
         [] | [_] => Err(Misused::Unnamed),
         [_, _, more, ..] => Err(Misused::Unknown(more.clone())),
@@ -284,6 +307,50 @@ pub fn logs(run: &Path, root: &Path) -> Result<Vec<String>, Unfound> {
         .collect())
 }
 
+/// The program `start` starts laid out from the archive at `archive` for a
+/// repetition in the work tree at `root` -- its tree as Git names the
+/// working tree, the toolchain `rustc -vV` says there
+/// ([`crate::programs::archive::program_laid`]) -- and what was laid out,
+/// said.
+///
+/// # Errors
+///
+/// The working tree or the toolchain could not be named, or the archive
+/// refused or could not be laid out.
+pub fn taken(archive: &Path, start: &Recorded, root: &Path) -> Result<String, Untaken> {
+    let tree =
+        crate::repository::working_tree(root, &atomos_directories::Directories::of_this_process())
+            .map_err(Untaken::Tree)?;
+    let toolchain = crate::programs::toolchain_here(root).map_err(Untaken::Toolchain)?;
+    let program = Path::new(&start.directory).join(&start.program);
+    let key = crate::programs::archive::Key {
+        tree,
+        toolchain,
+        root: root.display().to_string(),
+        target: String::new(),
+    };
+    let laid = crate::programs::archive::program_laid(archive, &program, &key)?;
+    Ok(format!(
+        "{} laid out from the archive {}, with every file of its {laid} batch(es)",
+        program.display(),
+        archive.display()
+    ))
+}
+
+/// Why a program could not be taken from an archive ([`taken`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Untaken {
+    /// The working tree could not be named.
+    #[error("the working tree could not be named")]
+    Tree(#[source] crate::repository::Error),
+    /// The toolchain could not be named.
+    #[error("the toolchain could not be named")]
+    Toolchain(#[source] crate::programs::Error),
+    /// The archive refused, or could not be laid out.
+    #[error(transparent)]
+    Archive(#[from] crate::programs::archive::Error),
+}
+
 /// ` in <program>`, where one is chosen.
 fn chosen(program: Option<&str>) -> String {
     program.map_or_else(String::new, |program| format!(" in {program}"))
@@ -343,6 +410,18 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let laid = asked
+        .archive
+        .as_deref()
+        .map(|archive| taken(archive, &start, &root))
+        .transpose();
+    match laid {
+        Ok(said) => said.iter().for_each(|said| output.note(said)),
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            return ExitCode::FAILURE;
+        }
+    }
     let profiles = run.join("repeated");
     let _ = std::fs::create_dir_all(&profiles);
     let stop = Arc::new(AtomicBool::new(false));
@@ -382,7 +461,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 mod tests {
     use std::path::Path;
 
-    use super::{Asked, Misused, clean_in_a_row, directory, read, start_of, summary};
+    use super::{Asked, Misused, clean_in_a_row, directory, read, start_of, summary, taken};
 
     fn words(said: &[&str]) -> Vec<String> {
         said.iter().map(|word| (*word).to_owned()).collect()
@@ -400,7 +479,8 @@ mod tests {
                 run: "r1".to_owned(),
                 test: "a::b".to_owned(),
                 program: None,
-                times: 1
+                times: 1,
+                archive: None,
             })
         );
         assert_eq!(
@@ -416,7 +496,8 @@ mod tests {
                 run: "r1".to_owned(),
                 test: "a::b".to_owned(),
                 program: Some("test/window".to_owned()),
-                times: 300
+                times: 300,
+                archive: None,
             })
         );
         assert_eq!(read(&words(&["r1"])), Err(Misused::Unnamed));
@@ -435,6 +516,120 @@ mod tests {
         assert_eq!(
             read(&words(&["r1", "a", "--seed"])),
             Err(Misused::Unknown("--seed".to_owned()))
+        );
+        assert_eq!(
+            read(&words(&["r1", "a", "--archive", "/r/archive/affected"]))
+                .map(|asked| asked.archive),
+            Ok(Some(std::path::PathBuf::from("/r/archive/affected")))
+        );
+        assert_eq!(
+            read(&words(&["r1", "a", "--archive"])),
+            Err(Misused::Value("--archive".to_owned()))
+        );
+    }
+
+    // Requirement: REQ-CI-6168, a red of a part repeats on another machine
+    // than the one it ran on: its program laid out from the archive the
+    // run took it from, at the very path it ran from, and started as its
+    // stage started it, failing as it failed; an archive of another tree
+    // than the working tree's is refused, and one that starts no such
+    // program too. Technique: scenario, the machine that ran it and
+    // another without its build, and a breaker each. Oracle: the test's own
+    // result line, and the refusals' words.
+    #[test]
+    fn a_red_repeats_on_another_machine_from_the_archive_of_its_run() {
+        use std::collections::BTreeMap;
+
+        use crate::programs::archive::{Key, archived};
+        use crate::programs::recorded::{self, Recorded};
+        use crate::programs::schedule::StepLine;
+
+        let place = tempfile::tempdir().expect("a directory of the test's own");
+        let root = place.path().join("w");
+        std::fs::create_dir_all(&root).expect("made");
+        let git = |arguments: &[&str]| {
+            crate::repository::asked(&root, arguments, None)
+                .unwrap_or_else(|error| panic!("git {arguments:?}: {}", atomos_error::said(&error)))
+        };
+        git(&["init", "-q", "-b", "develop"]);
+        std::fs::write(root.join("a.rs"), "the tree's source").expect("written");
+        // The build is no part of the tree, as the repository's own.
+        std::fs::write(root.join(".gitignore"), "/built/\n").expect("written");
+        git(&["add", "."]);
+        // The red's program, as the part's run built and started it.
+        let program = root.join("built/deps/a-1");
+        std::fs::create_dir_all(program.parent().expect("its directory")).expect("made");
+        atomos_testkit::executable::write(
+            &program,
+            "#!/bin/sh\nprintf 'running 1 test\\ntest a::b ... FAILED\\n'\nexit 101\n",
+            0o755,
+        );
+        let start = Recorded::new(
+            program.display().to_string(),
+            Vec::new(),
+            root.display().to_string(),
+            BTreeMap::from([("PATH".to_owned(), "/usr/bin:/bin".to_owned())]),
+        );
+        let recording = place.path().join("0.recorded");
+        recorded::write(&recording, std::slice::from_ref(&start)).expect("recorded");
+        let tree = crate::repository::working_tree(
+            &root,
+            &atomos_directories::Directories::of_this_process(),
+        )
+        .expect("the working tree");
+        let key = Key {
+            tree,
+            toolchain: crate::programs::toolchain_here(&root).expect("the toolchain"),
+            root: root.display().to_string(),
+            target: root.join("built").display().to_string(),
+        };
+        let archive = place.path().join("archive").join("affected");
+        let line = StepLine {
+            number: "0".to_owned(),
+            deadline: atomos_testkit::timeout::Timeout::Start.duration(),
+            recorded: recording,
+            network: crate::programs::bound::Network::Machine,
+        };
+        archived(
+            &archive,
+            "affected/1-1",
+            &[line],
+            &key,
+            &[],
+            &BTreeMap::new(),
+        )
+        .expect("archived");
+        // The other machine: the tree at the same place, no build.
+        std::fs::remove_dir_all(root.join("built")).expect("removed");
+        let said = taken(&archive, &start, &root).expect("laid out");
+        assert!(
+            said.contains("with every file of its 1 batch(es)"),
+            "{said}"
+        );
+        let profiles = place.path().join("repeated");
+        let ran = super::super::whole(&start, &profiles)
+            .output(atomos_testkit::timeout::Timeout::Start.duration())
+            .expect("repeated");
+        assert!(!ran.exit.success());
+        assert!(
+            String::from_utf8_lossy(&ran.output).contains("test a::b ... FAILED"),
+            "{ran:?}"
+        );
+        // An archive that starts no such program, and another tree.
+        let other = Recorded::new(
+            root.join("built/deps/b-2").display().to_string(),
+            Vec::new(),
+            root.display().to_string(),
+            BTreeMap::new(),
+        );
+        let refused = atomos_error::said(&taken(&archive, &other, &root).expect_err("refused"));
+        assert!(refused.contains("holds no batch"), "{refused}");
+        std::fs::write(root.join("a.rs"), "another tree's source").expect("written");
+        git(&["add", "."]);
+        let refused = atomos_error::said(&taken(&archive, &start, &root).expect_err("refused"));
+        assert!(
+            refused.contains("built for another run than this: the tree is"),
+            "{refused}"
         );
     }
 
@@ -488,7 +683,8 @@ mod tests {
                     run: "1-2".to_owned(),
                     test: "a::b".to_owned(),
                     program,
-                    times: 1
+                    times: 1,
+                    archive: None,
                 })
             );
         }
@@ -656,6 +852,9 @@ mod tests {
         // A program that cannot be started fails each run.
         assert_eq!(code(&[&path, "lost"]), exit(1));
         assert_eq!(code(&[&path, "nothing"]), exit(1));
+        // An archive that is not there lays nothing out, and runs nothing.
+        let archive = run.path().join("archive").display().to_string();
+        assert_eq!(code(&[&path, "opens", "--archive", &archive]), exit(1));
         assert_eq!(code(&[&path]), exit(3));
         // The runs of the repository the test is asked in, from its
         // crate's directory as from its root.

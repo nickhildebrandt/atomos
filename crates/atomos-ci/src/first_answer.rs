@@ -919,6 +919,7 @@ fn setting(
         bound: MachineBound::read(&root.join(crate::flakes::bound::LIST))?,
         order: Order::Nearest(distances),
         ends_at_red: true,
+        share: None,
     })
 }
 

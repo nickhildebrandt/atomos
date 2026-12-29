@@ -10678,6 +10678,7 @@ them side by side as the machine has room, and says one outcome:
 | --- | --- |
 | `cargo xtask ci` | stage 1, the commit tier; compiles nothing of the product, only the CI's own driver |
 | `cargo xtask ci --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
+| `cargo xtask ci --tier feature --part <i>/<n> [--archive <directory>]` | part `i` of `n` of stage 2 on its own machine (decision 0424 point 2): the first runs every job and archives the tier's test programs, the others take that archive and run their share of the tests, building nothing; `cargo xtask ci land-verdict` proves the parts together ([docs/ci.md](docs/ci.md#the-feature-tier-in-parts)) |
 | `cargo xtask ci --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package, and the release built on the release VM (`atomos-build4`) and signed on the test laptop |
 | `cargo xtask ci --strict` | as above, but a skipped stage is a failure |
 | `cargo xtask ci lint docs` | those stages alone |
@@ -11216,7 +11217,7 @@ run ran beside it.
 The stage runs whole on one machine, or as `n` parts on `n` machines at
 once (`cargo xtask ci --part <index>/<count> effect`, roadmap M0.306): each
 target's tests divided by the longest-processing-time rule over the tree's
-measured times, `ci/effect-times.tsv` -- which `cargo xtask parts times`
+measured times, `ci/test-times.tsv` -- which `cargo xtask parts times`
 writes from a machine's history, never read from the machine a part runs
 on -- so that two machines reach the same division without asking each
 other, each test in exactly one part, checked before a part runs any. A

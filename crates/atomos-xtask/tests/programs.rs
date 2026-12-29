@@ -139,6 +139,10 @@ fn run_words(
         bound,
         "--jobserver",
         "none",
+        "--division",
+        "affected/1",
+        "--divided-by",
+        "ci/test-times.tsv",
     ]
     .iter()
     .map(|word| (*word).to_owned())
@@ -1728,8 +1732,11 @@ fn programs_start_as_the_run_s_jobserver_hands_out_their_cores() {
 /// `words`, the words of `programs run`, with `jobserver` for its
 /// jobserver.
 fn drawing_on(mut words: Vec<String>, jobserver: &str) -> Vec<String> {
-    let last = words.len() - 1;
-    jobserver.clone_into(&mut words[last]);
+    let named = words
+        .iter()
+        .position(|word| word == "--jobserver")
+        .expect("the runner's words name its jobserver");
+    jobserver.clone_into(&mut words[named + 1]);
     words
 }
 
@@ -2531,5 +2538,163 @@ fn the_bond_s_stage_turns_into_its_program_only_bound_to_its_parent() {
             .contains("it could not be bound to its stage"),
         "{}",
         refused_bond.all()
+    );
+}
+
+/// The first part's work in [`a_part_runs_its_share_of_a_batch_the_first_part_archived`]:
+/// a program planted under `root`'s `built/`, its batch archived for tree
+/// `t1`, and the archive's set listed. Returns the program, the archive and
+/// the target directory.
+fn planted_and_archived(root: &Path) -> (PathBuf, PathBuf, String) {
+    let program = root.join("built").join("planted-1");
+    std::fs::create_dir_all(program.parent().expect("its directory")).expect("made");
+    atomos_testkit::executable::write(
+        &program,
+        "#!/bin/sh\nprintf 'running 1 test\\ntest planted ... ok\\n'\n",
+        0o755,
+    );
+    let recording = root.join("planted.recorded");
+    recorded::write(
+        &recording,
+        &[Recorded::new(
+            program.display().to_string(),
+            Vec::new(),
+            root.display().to_string(),
+            environment("planted"),
+        )],
+    )
+    .expect("recorded");
+    let archive = root.join("archive").join("affected");
+    let target = root.join("built").display().to_string();
+    let asked = |words: &[&str], input: String| -> Said {
+        Run::new(PROGRAM)
+            .args(words)
+            .env("ATOMOS_CI_TREE", "t1")
+            .env("CARGO_TARGET_DIR", &target)
+            .stdin(input)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the driver")
+            .into()
+    };
+    let archived = asked(
+        &[
+            "programs",
+            "archived",
+            &archive.display().to_string(),
+            "affected/1-1",
+        ],
+        lines(&[step(&recording)]),
+    );
+    assert_eq!(archived.code, Some(0), "{}", archived.all());
+    let listed = asked(
+        &[
+            "programs",
+            "batches",
+            &archive.display().to_string(),
+            "affected",
+            "1",
+        ],
+        String::new(),
+    );
+    assert_eq!(
+        (listed.code, listed.output.as_str()),
+        (Some(0), "affected/1-1\n"),
+        "{}",
+        listed.all()
+    );
+    // An archive that cannot be made where a file stands is refused.
+    let under_a_file = recording.join("archive").display().to_string();
+    let refused = asked(
+        &["programs", "archived", &under_a_file, "affected/1-1"],
+        lines(&[step(&recording)]),
+    );
+    assert_eq!(refused.code, Some(1), "{}", refused.all());
+    (program, archive, target)
+}
+
+/// Verifies: REQ-CI-6166 and REQ-CI-6164. Technique: scenario -- the first
+/// part archives a batch, the program is gone as on another machine, a
+/// part takes the batch from the archive and runs its share; then a breaker:
+/// a run of another tree. Oracle: specification -- the program laid out
+/// again and run, the batch listed by its set, the part's division and
+/// share written, and the archive of another tree refused, each difference
+/// named, nothing run.
+#[test]
+fn a_part_runs_its_share_of_a_batch_the_first_part_archived() {
+    let root = directory();
+    let (program, archive, target) = planted_and_archived(root.path());
+    // The other machine: no program where the first part built it.
+    std::fs::remove_file(&program).expect("removed");
+    let results = tempfile::tempdir_in(root.path()).expect("a directory of the run's");
+    let list = results.path().join("machine-bound.tsv");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
+    let times = results.path().join("test-times.tsv");
+    std::fs::write(&times, "# kind: data\n# columns:\ttarget\ttest\tseconds\n").expect("times");
+    let divisions = results.path().join("divisions");
+    let [history, kept, written, list] = [
+        root.path().join("history"),
+        results.path().join("times"),
+        results.path().to_owned(),
+        list,
+    ]
+    .map(|path| path.display().to_string());
+    let mut words = run_words("2", "1", "1800", [&history, &kept, &written, &list]);
+    let at = words.len() - 1;
+    words[at] = times.display().to_string();
+    let at = words
+        .iter()
+        .position(|word| word == "affected/1")
+        .expect("the division");
+    "affected/1-1".clone_into(&mut words[at]);
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let part = |tree: &str, input: String| -> Said {
+        Run::new(PROGRAM)
+            .args(&words)
+            .env("ATOMOS_CI_TREE", tree)
+            .env("CARGO_TARGET_DIR", &target)
+            .env("ATOMOS_CI_ARCHIVE", &archive)
+            .env("ATOMOS_CI_PART", "1/1")
+            .env("ATOMOS_CI_DIVISION", &divisions)
+            .stdin(input)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the part")
+            .into()
+    };
+    let handed = lines(&[step(root.path().join("unrecorded").as_path())]);
+    let foreign = part("t2", handed.clone());
+    assert_eq!(foreign.code, Some(1), "{}", foreign.all());
+    assert!(
+        foreign.all().contains(
+            "was built for another run than this: the tree is t1, where this run's is t2"
+        ),
+        "{}",
+        foreign.all()
+    );
+    assert!(!program.exists(), "laid out from a foreign archive");
+    // A stage that handed other steps than the archive's batch runs.
+    let other = part("t1", handed.replacen('0', "7", 1));
+    assert_eq!(other.code, Some(1), "{}", other.all());
+    assert!(
+        other.all().contains(
+            "the archive's batch affected/1-1 runs step 0, which this part's stage did not record"
+        ),
+        "{}",
+        other.all()
+    );
+    let taken = part("t1", handed);
+    assert_eq!(taken.code, Some(0), "{}", taken.all());
+    assert!(program.exists(), "laid out again");
+    let done = std::fs::read_to_string(results.path().join("0.done")).expect("done");
+    assert!(done.starts_with("ok "), "{done}: {}", taken.all());
+    assert_eq!(
+        std::fs::read_to_string(results.path().join("0.parted")).expect("parted"),
+        "1 1\n"
+    );
+    let divided = std::fs::read_to_string(&divisions).expect("the divisions");
+    assert!(
+        divided.contains(r#""event":"divided""#) && divided.contains(r#""event":"ran""#),
+        "{divided}"
     );
 }

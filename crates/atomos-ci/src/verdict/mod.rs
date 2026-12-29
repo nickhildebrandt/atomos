@@ -120,9 +120,12 @@ pub fn listing(start: &Recorded, profiles: &Path) -> Program {
 /// cargo gave them, an instrumented program's profiles written into
 /// `profiles`.
 fn started(start: &Recorded, arguments: Vec<String>, profiles: &Path) -> Program {
+    // A run of parts' variables are no test program's: the runner withholds
+    // them, and so does a repetition (crate::partition::OF_A_PART).
     let program = start
         .environment
         .iter()
+        .filter(|(key, _)| !crate::partition::OF_A_PART.contains(&key.as_str()))
         .fold(Program::new(&start.program), |program, (key, value)| {
             program.env(key, value)
         })

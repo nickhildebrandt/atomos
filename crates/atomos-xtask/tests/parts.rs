@@ -47,7 +47,6 @@ fn a_misused_parts_ends_in_three_and_says_what_it_takes() {
         &["verdict"],
         &["ran"],
         &["ran", "t/q", "more"],
-        &["times", "history", "release"],
         &["what"],
     ] {
         let said = parts(arguments, b"", None);
@@ -55,12 +54,42 @@ fn a_misused_parts_ends_in_three_and_says_what_it_takes() {
         assert!(
             said.errors.contains(
                 "parts takes: select <index>/<count> <crate>/<target> <times>, ran \
-                 <crate>/<target>, verdict <run>..., or times <history> <tier> \
-                 <crate>/<target>..."
+                 <crate>/<target>, counted <tests> <step>, verdict <run>..., or times \
+                 <history> <tier> <programs' history> <programs' tier> [<crate>/<target>...]"
             ),
             "{said:?}"
         );
     }
+}
+
+// Requirement: REQ-CI-6165, a part says how many tests its share of a
+// step that must find tests found, beside its division; a count that is
+// no number, or a part outside a run, is refused. Technique: partition,
+// the passing case first. Oracle: the line written, and the refusals'
+// words.
+#[test]
+fn a_part_counts_the_tests_its_share_of_a_step_found() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let division = directory.path().join("affected-legacy.division");
+    let said = parts(
+        &["counted", "0", "L1-L2 tests of \"a\""],
+        b"",
+        Some(&division),
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(
+        std::fs::read_to_string(&division).expect("the division"),
+        "{\"event\":\"counted\",\"step\":\"L1-L2 tests of \\\"a\\\"\",\"found\":0}\n"
+    );
+    let said = parts(&["counted", "some", "s"], b"", Some(&division));
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors.contains("not a count of tests: \"some\""),
+        "{said:?}"
+    );
+    let said = parts(&["counted", "1", "s"], b"", None);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("(ATOMOS_CI_DIVISION)"), "{said:?}");
 }
 
 // Requirement: M0.306, a part answers its tests and writes the whole
@@ -363,9 +392,9 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
     );
 }
 
-// Requirement: M0.306, the times' file is written from a machine's
-// history of the targets named, the median of each test's last passed
-// runs in the tier. Technique: state, a history of two targets, one
+// Requirement: M0.306 and REQ-CI-6164, the times' file is written from a
+// machine's history of the targets named and of the test programs, the
+// median of each test's and program's last passed runs in the tier. Technique: state, a history of two targets, one
 // missing; misuse. Oracle: the file's form and the median by hand.
 #[test]
 fn the_times_are_written_from_a_machine_s_history() {
@@ -391,6 +420,8 @@ fn the_times_are_written_from_a_machine_s_history() {
             "times",
             &place,
             "release",
+            &place,
+            "feature",
             "atomos-cli/qemu",
             "atomos-testkit/qemu",
         ],
@@ -407,7 +438,50 @@ fn the_times_are_written_from_a_machine_s_history() {
             .ends_with("# kind: data\n# columns:\ttarget\ttest\tseconds\natomos-cli/qemu\tquick\t2.5\natomos-cli/qemu\tslow\t20.0\n"),
         "{said:?}"
     );
-    let said = parts(&["times", &place, "release", "atomos-cli"], b"", None);
+    // The test programs' times, from the runner's history of them: the
+    // median of the feature tier's passed runs of each, by its key, and no
+    // row of a program that never passed there.
+    std::fs::write(
+        history.join("programs.tsv"),
+        "1\tfeature\tc1\t10.0\tok\t1.0\ta target b e3b0c44298fc\n\
+         2\tfeature\tc1\t30.0\tok\t1.0\ta target b e3b0c44298fc\n\
+         3\tfeature\tc1\t20.0\tok\t1.0\ta target b e3b0c44298fc\n\
+         4\trelease\tc1\t90.0\tok\t1.0\ta target b e3b0c44298fc\n\
+         5\tfeature\tc1\t5.0\tfailed\t1.0\ta target c e3b0c44298fc\n",
+    )
+    .expect("written");
+    // Both halves from one call, each from its own history and tier: the
+    // programs' from the directory and tier named for them, none of the
+    // release tier's runs of the programs taken.
+    let elsewhere = directory.path().join("programs-machine");
+    std::fs::create_dir(&elsewhere).expect("made");
+    let kept = std::fs::read(history.join("programs.tsv")).expect("the programs' history");
+    std::fs::write(elsewhere.join("programs.tsv"), kept).expect("written");
+    std::fs::remove_file(history.join("programs.tsv")).expect("removed");
+    let programs_place = elsewhere.display().to_string();
+    let said = parts(
+        &[
+            "times",
+            &place,
+            "release",
+            &programs_place,
+            "feature",
+            "atomos-cli/qemu",
+        ],
+        b"",
+        None,
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.output
+            .ends_with("atomos-cli/qemu\tslow\t20.0\nprograms\ta target b e3b0c44298fc\t20.0\n"),
+        "{said:?}"
+    );
+    let said = parts(
+        &["times", &place, "release", &place, "feature", "atomos-cli"],
+        b"",
+        None,
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -415,6 +489,20 @@ fn the_times_are_written_from_a_machine_s_history() {
         "{said:?}"
     );
     std::fs::create_dir(history.join("acceptance-a-b.tsv")).expect("made");
-    let said = parts(&["times", &place, "release", "a/b"], b"", None);
+    let said = parts(
+        &["times", &place, "release", &place, "feature", "a/b"],
+        b"",
+        None,
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
+    // A history of the programs that cannot be read is said.
+    std::fs::remove_file(elsewhere.join("programs.tsv")).expect("removed");
+    std::fs::create_dir(elsewhere.join("programs.tsv")).expect("made");
+    let said = parts(
+        &["times", &place, "release", &programs_place, "feature"],
+        b"",
+        None,
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("programs.tsv"), "{said:?}");
 }

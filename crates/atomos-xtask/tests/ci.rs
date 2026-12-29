@@ -1483,6 +1483,9 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
     assert_eq!(
         own,
         [
+            "ATOMOS_CI_ARCHIVE",
+            "ATOMOS_CI_ARCHIVED",
+            "ATOMOS_CI_ARCHIVES",
             "ATOMOS_CI_DIVISION",
             "ATOMOS_CI_DRIVER",
             "ATOMOS_CI_HISTORY",
