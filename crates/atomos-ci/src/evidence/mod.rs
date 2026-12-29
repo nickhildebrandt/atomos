@@ -297,18 +297,46 @@ pub fn exited_line(status: u8) -> Result<String, atomos_json::Error> {
 ///
 /// The events that could not be opened or written to, or the line that
 /// could not be made ([`exited_line`]).
+pub fn exited(directory: &Path, status: u8) -> Result<(), std::io::Error> {
+    let line = exited_line(status).map_err(std::io::Error::other)?;
+    appended(
+        &directory.join(EVENTS),
+        Absent::Refused,
+        &format!("{line}\n"),
+    )
+}
+
+/// What [`appended`] does where no file is at its path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Absent {
+    /// The record begins with this text: a history, a job's times.
+    Made,
+    /// The record is gone, and what is added to it has nowhere to stand:
+    /// a run's events, which its opening made.
+    Refused,
+}
+
+/// `text` added at the end of the file at `path`: the CI's one way to add
+/// to a record of its own -- a run's events, a history of runs, a job's
+/// times -- a line or lines at a time on the build host, read whole by the
+/// CI alone, no state of a machine and in no image. A program's state is
+/// appended in rule 52's append form, `atomos-append`'s, never here.
+///
+/// # Errors
+///
+/// What the file system said where the file could not be opened, or made
+/// where `absent` is [`Absent::Made`], or `text` not written whole.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the CI run's events, the CI's own record: a line appended at its end, no state a \
-              program's next start needs (§5d rule 52)"
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
 )]
-pub fn exited(directory: &Path, status: u8) -> Result<(), std::io::Error> {
+pub fn appended(path: &Path, absent: Absent, text: &str) -> Result<(), std::io::Error> {
     use std::io::Write as _;
-    let line = exited_line(status).map_err(std::io::Error::other)?;
-    let mut events = std::fs::OpenOptions::new()
+    std::fs::OpenOptions::new()
+        .create(absent == Absent::Made)
         .append(true)
-        .open(directory.join(EVENTS))?;
-    writeln!(events, "{line}")
+        .open(path)?
+        .write_all(text.as_bytes())
 }
 
 /// A line of a run's events, as a verdict reads it: every field it may

@@ -26,6 +26,8 @@ mod landing;
 mod listing;
 #[path = "ci/mutation.rs"]
 mod mutation;
+#[path = "ci/own_jobs.rs"]
+mod own_jobs;
 #[path = "ci/reach.rs"]
 mod reach;
 #[path = "ci/replay.rs"]

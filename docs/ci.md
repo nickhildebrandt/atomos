@@ -85,18 +85,13 @@ list or table, and lands nothing (decision 0059's three stages stand as
 they are).
 
 1. The crates the change affects, by the affected stage's selection
-   (`ci/affected.py`, asked by `atomos_ci::affected` until the stage's
-   port to Rust, 01-cirust6b, replaces its body) against the base stage 2
-   compares with -- `ATOMOS_AFFECTED_BASE`, or the driver's own -- each
-   said with its distance from the change: 0 for a crate a changed path
-   lies in, one more for each crate that uses one at a distance. Until
-   that port, which asks both the same way, it reads a change otherwise
-   than stage 2 in two places: a renamed file counts at its old path as at
-   its new (`git diff --no-renames`, where stage 2's `affected_crates`
-   lists the new path alone), so a test moved out of a crate selects that
-   crate and every crate that uses it too; and a selected crate's library
-   is the one cargo's metadata names, where stage 2 asks for `--lib` only
-   where a selected crate has a `src/lib.rs`.
+   (`atomos_ci::affected`, which stage 2's tests job asks too) against the
+   base stage 2 compares with -- `ATOMOS_AFFECTED_BASE`, or the driver's
+   own -- each said with its distance from the change: 0 for a crate a
+   changed path lies in, one more for each crate that uses one at a
+   distance. Both read a change the same way: a renamed file counts at its
+   old path as at its new (`git diff --no-renames`), so a test moved out of
+   a crate selects that crate and every crate that uses it too.
 2. `cargo check --locked` over them, their libraries, programs and tests,
    in stage 2's words; a crate that does not compile is the answer, its
    errors relayed, before any test runs.
@@ -520,6 +515,41 @@ way to a whole verdict, so that a run of the feature tier, stage 2, a
 lane's as a landing's, keeps going whether asked or not (archreview-r48
 R48-5, the coordinator, 2026-12-24 07:05); the plan's jobs depend on none
 of each other, so no job is left unrun by another's failure.
+
+**A lane's repeat takes over what passed on the very same tree**
+(`--take-over`, `atomos_ci::takeover`; decision 0275 F4 (a), the
+coordinator's ruling of 2026-12-24 on archreview-r58 R58-3). Every run
+writes its fingerprint beside its events, `fingerprint.txt`: the name of
+the tree the working directory holds, the commit checked out and the tree
+of the index, which the rules read beside it, the day, by which a debt
+falls due, the change's base, the tier and how
+its times are kept, whether a skip fails, the part, the machine and the
+caller's variables of the project's own -- plain lines, so that a person
+reads what two runs shared. A run given `--take-over` takes from the
+newest kept run of the same fingerprint that closed on the tree it opened
+with each job that ended `passed` there, or was taken over there itself,
+says each with the run it is taken from
+(`{"event":"taken over","job":...,"from":...}` in its events, a note on
+its output), and runs the others alone: a red job runs again, and a
+changed byte changes the fingerprint, so that every job runs. A job whose
+verdict depends on the time, the network or chance is never taken over:
+the tests (their steps reach the network, their properties draw cases),
+the fuzz targets, the advisories, the toolchain's currency, what is on its
+way out, the password lists, the flakes, the budgets and the script's
+stages but clippy's. A run that took any over is no whole run of its tier:
+its times are kept as a run of named stages. A landing's gate takes
+nothing over: the driver refuses `--take-over` with the release tier and
+with the effect stage as a usage error, and QA's tier and effect run
+whole.
+
+**Each test program is an event of the run** (archreview-r76 R76-10): the
+tests job writes, for every program of every step, green or red, a line
+`{"event":"program","job":...,"program":...,"crate":...,"target":...,
+"tests":...,"outcome":...,"seconds":...,"processor":...}` into the run's
+`events.jsonl` -- its file, its crate, its target, the tests its harness's
+summaries counted, `ok`, `failed`, `hung`, `ended` or `unstarted`, the
+seconds it ran and the seconds of the processor its processes spent -- so
+that the slowest programs of a green run are read from its evidence.
 
 **A test program that leaves a process running fails its step**
 (CONTRIBUTING §5d rule 50, REQ-CI-672; decision 0144, amended

@@ -66,9 +66,13 @@ use crate::snapshot::{Current, NotCurrent};
 use crate::touched;
 
 /// The cargo the jobs ask, found along `PATH` as every program of a job
-/// is; the driver hands it its job's end ([`Program::until`]), a test its
-/// own.
-pub const CARGO: &str = "cargo";
+/// is, held to the committed lock by cargo's global `--locked` as
+/// [`Program::cargo`] holds the driver's own; the driver hands it its
+/// job's end ([`Program::until`]), a test its own.
+#[must_use]
+pub fn cargo() -> Program {
+    Program::cargo_at("cargo")
+}
 
 /// cargo-deny's configuration for each shipped program's graph.
 pub const DENY_SHIPPED: &str = "ci/deny-shipped.toml";

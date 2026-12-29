@@ -133,6 +133,21 @@ impl Package {
             .any(|target| target.kind.iter().any(|kind| kind == "bin"))
     }
 
+    /// Whether it has a library, which `cargo test --lib` builds: a target
+    /// of a library's kind (`lib`, `rlib`, `dylib`, `cdylib`, `staticlib`)
+    /// or a procedural macro, wherever its manifest puts its source -- the
+    /// one answer the tests job and the first answer ask
+    /// ([`crate::steps::selection`], [`crate::first_answer::members`]).
+    #[must_use]
+    pub fn is_library(&self) -> bool {
+        self.targets.iter().any(|target| {
+            target
+                .kind
+                .iter()
+                .any(|kind| kind.ends_with("lib") || kind == "proc-macro")
+        })
+    }
+
     /// Whether it is a procedural macro: compiled for the compiler, its
     /// code in no program it is used for.
     #[must_use]
@@ -378,14 +393,7 @@ fn answer<T: serde::de::DeserializeOwned>(
 ) -> Result<T, Error> {
     let said = cargo
         .clone()
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            asked,
-            "--locked",
-            "--offline",
-        ])
+        .args(["metadata", "--format-version", "1", asked, "--offline"])
         .args(
             platform
                 .into_iter()

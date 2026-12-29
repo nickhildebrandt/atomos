@@ -36,7 +36,7 @@ use atomos_testkit::timeout::Timeout;
 /// ends first is never a race of the machine's load -- or, told to wait,
 /// says its process's ID through the named pipe its environment names,
 /// with `.started`, and waits for the file its environment names;
-/// `affected`, told a test program, says that program's test `closes`
+/// `coverage`, told a test program, says that program's test `closes`
 /// failed, as cargo and libtest write it, and fails -- lines the run
 /// relays through its display, which every test here keeps ([`held`]), so
 /// that they never stand in this test program's own job's log as its red;
@@ -62,14 +62,14 @@ if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     exit 0
 fi
 case "$stage" in
-    affected)
+    coverage)
         if [ -n "$ATOMOS_FIXTURE_TESTS" ]; then
             printf '%s\n' "     Running $ATOMOS_FIXTURE_TESTS" \
                 "test opens ... ok" "test closes ... FAILED" "---- closes stdout ----" \
                 "thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:" \
                 "assertion failed: 3 windows" \
                 "error: test failed: $ATOMOS_FIXTURE_TESTS of atomos-files ended with status 101"
-            printf '  FAIL  affected failed\n  1 finding(s) in stage affected\n' >&2
+            printf '  FAIL  coverage failed\n  1 finding(s) in stage coverage\n' >&2
             exit 1
         fi ;;
     contract)
@@ -572,11 +572,12 @@ case "$ATOMOS_FIXTURE_VERDICT" in
 esac
 "#;
 
-/// The run of the `affected` stage, its test `closes` failing as the
+/// The run of the `coverage` stage -- of the shell script's stages, the
+/// one that runs the workspace's tests and is judged -- its test `closes` failing as the
 /// fixture's log says where it is `failing`, its judging told `verdict`,
 /// each job held to `within` -- and the run asked to end, by SIGTERM, once
 /// a judging that hangs has started, where it is to be `interrupted`.
-fn affected_judged(
+fn coverage_judged(
     verdict: &str,
     failing: bool,
     within: Duration,
@@ -607,7 +608,7 @@ fn affected_judged(
     let done = held(
         &root,
         &run,
-        &[Stage::Affected],
+        &[Stage::Coverage],
         &told,
         false,
         &deadline,
@@ -641,7 +642,7 @@ fn a_test_job_comes_out_as_its_judging_says() {
         not_started: Vec::new(),
     };
     let within = Timeout::Start.duration();
-    let (_directory, run, done) = affected_judged(
+    let (_directory, run, done) = coverage_judged(
         &atomos_json::to_string(&judgement).expect("said"),
         true,
         within,
@@ -664,11 +665,11 @@ fn a_test_job_comes_out_as_its_judging_says() {
         })
         .collect();
     assert_eq!(kinds, ["opened", "started", "ended", "closed"], "{events}");
-    let log = std::fs::read_to_string(run.join("affected-legacy.log")).expect("read");
+    let log = std::fs::read_to_string(run.join("coverage-legacy.log")).expect("read");
     let share = format!("{:.3}", (within / 4).as_secs_f64());
     assert!(
         log.contains(&format!(
-            "judged by the fixture: affected/legacy of {} in {share} s",
+            "judged by the fixture: coverage/legacy of {} in {share} s",
             run.display()
         )),
         "{log}"
@@ -694,7 +695,7 @@ fn a_red_of_the_base_is_carried_beside_its_failed_job() {
         foreign: vec![said.clone()],
         not_started: Vec::new(),
     };
-    let (_directory, _run, done) = affected_judged(
+    let (_directory, _run, done) = coverage_judged(
         &atomos_json::to_string(&judgement).expect("said"),
         true,
         Timeout::Start.duration(),
@@ -734,7 +735,7 @@ fn a_program_the_run_never_started_is_carried_beside_its_failed_job() {
             },
         ],
     };
-    let (_directory, _run, done) = affected_judged(
+    let (_directory, _run, done) = coverage_judged(
         &atomos_json::to_string(&judgement).expect("said"),
         true,
         Timeout::Start.duration(),
@@ -768,24 +769,24 @@ fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
             "it ended with status 1; its tests' judging failed: {why}"
         ))
     };
-    let (_directory, run, done) = affected_judged("none", true, within, false);
+    let (_directory, run, done) = coverage_judged("none", true, within, false);
     assert_eq!(
         done[0].outcome,
         failed(&format!(
             "its judgement, {}, does not read: No such file or directory (os error 2)",
-            run.join("affected-legacy.verdict.json").display()
+            run.join("coverage-legacy.verdict.json").display()
         ))
     );
     // A judgement written that is no JSON: refused as its reader says.
-    let (_directory, run, done) = affected_judged("[", true, within, false);
+    let (_directory, run, done) = coverage_judged("[", true, within, false);
     assert_eq!(
         done[0].outcome,
         failed(&format!(
             "its judgement, {}, does not read: EOF while parsing a list at line 1 column 1",
-            run.join("affected-legacy.verdict.json").display()
+            run.join("coverage-legacy.verdict.json").display()
         ))
     );
-    let (_directory, run, done) = affected_judged(
+    let (_directory, run, done) = coverage_judged(
         r#"{"found":false,"quarantined":null,"failed":[]}"#,
         true,
         within,
@@ -795,32 +796,32 @@ fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
         done[0].outcome,
         failed(&format!(
             "its judgement, {}, does not read: missing field `foreign` at line 1 column 46",
-            run.join("affected-legacy.verdict.json").display()
+            run.join("coverage-legacy.verdict.json").display()
         ))
     );
-    let (_directory, _run, done) = affected_judged("fail", true, within, false);
+    let (_directory, _run, done) = coverage_judged("fail", true, within, false);
     assert_eq!(done[0].outcome, failed("it ended with status 1"));
     // A job that passed, its judging failing: failed all the same.
-    let (_directory, _run, done) = affected_judged("fail", false, within, false);
+    let (_directory, _run, done) = coverage_judged("fail", false, within, false);
     assert_eq!(
         done[0].outcome,
         Outcome::Failed("its tests' judging failed: it ended with status 1".to_owned())
     );
     // A judging past what is left of the job's deadline: the job overran,
     // ended as it judged.
-    let (_directory, run, done) = affected_judged("hang", true, Timeout::Answer.duration(), false);
+    let (_directory, run, done) = coverage_judged("hang", true, Timeout::Answer.duration(), false);
     assert_eq!(done[0].outcome.word(), "overran", "{:?}", done[0].outcome);
-    let log = std::fs::read_to_string(run.join("affected-legacy.log")).expect("read");
+    let log = std::fs::read_to_string(run.join("coverage-legacy.log")).expect("read");
     assert!(log.contains("judged by the fixture"), "{log}");
     // A judging a signal the driver did not send ended fails its job.
-    let (_directory, _run, done) = affected_judged("killed", true, within, false);
+    let (_directory, _run, done) = coverage_judged("killed", true, within, false);
     assert_eq!(
         done[0].outcome,
         failed("it was ended by signal 9, which the driver did not send")
     );
     // A run asked to end as it judges: the judging ended, the job as its
     // program came out, its tests unjudged.
-    let (_directory, run, done) = affected_judged("hang", true, within, true);
+    let (_directory, run, done) = coverage_judged("hang", true, within, true);
     assert_eq!(
         done[0].outcome,
         Outcome::Failed("it ended with status 1".to_owned())
@@ -849,7 +850,7 @@ fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Contract, Stage::Outstanding, Stage::Affected],
+        &[Stage::Contract, Stage::Outstanding, Stage::Coverage],
         &told,
         true,
     )
@@ -876,7 +877,7 @@ const KEEPING: &str = "ATOMOS_CI_TEST_KEEPING";
 /// of a quarantine, no base, nothing recorded to run again.
 fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let path = directory.path().join("affected-legacy.log");
+    let path = directory.path().join("coverage-legacy.log");
     std::fs::write(&path, log).expect("written");
     atomos_ci::verdict::judged(&atomos_ci::verdict::Judging {
         log: &path,
@@ -886,13 +887,13 @@ fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
         stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         until: Instant::now(),
         entries: Vec::new(),
-        job: "affected/legacy",
+        job: "coverage/legacy",
         base: None,
     })
 }
 
 /// Verifies: REQ-CI-6115, REQ-CI-653. Technique: scenario -- the fixture's
-/// `affected` stage failing its test `closes`, run in a child of the test's
+/// `coverage` stage failing its test `closes`, run in a child of the test's
 /// own as a job's test program runs, its standard streams read as the
 /// job's log holds them. Oracle: archreview-r69 R69-7, by the verdict's own
 /// reading of a log (`verdict::judged`): the fixture's red stands in what
@@ -913,7 +914,7 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
         let done = held(
             &root,
             &run,
-            &[Stage::Affected],
+            &[Stage::Coverage],
             &told,
             false,
             &|_: &Job| Deadline {
