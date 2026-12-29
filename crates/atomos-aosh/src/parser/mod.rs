@@ -1118,8 +1118,11 @@ impl Parser {
     /// Set the terminal's colour theme variable to `dark`, `light` or `unknown` by the
     /// perceived lightness of the terminal's background colour, if it changed, firing its
     /// event handlers.
-    pub fn set_color_theme(&mut self, background_colour: Option<&xterm_color::Color>) {
-        let colour_theme = match background_colour.map(xterm_color::Color::perceived_lightness) {
+    pub(crate) fn set_color_theme(
+        &mut self,
+        background_colour: Option<&crate::input::BackgroundColour>,
+    ) {
+        let colour_theme = match background_colour.map(|colour| colour.perceived_lightness()) {
             Some(x) if x < 0.5 => L!("dark"),
             Some(_) => L!("light"),
             None => L!("unknown"),
@@ -2730,8 +2733,8 @@ mod tests {
                         set -ga aosh_b_theme_events $fish_terminal_color_theme\nend\n"
                 ),
             );
-            let white = xterm_color::Color::parse(b"rgb:ffff/ffff/ffff").expect("a colour");
-            let black = xterm_color::Color::parse(b"rgb:0000/0000/0000").expect("a colour");
+            let white = crate::input::BackgroundColour::new(0xffff, 0xffff, 0xffff);
+            let black = crate::input::BackgroundColour::new(0, 0, 0);
             // The reader's log is on while the theme is set, so that its message is written.
             let reader_log = &crate::flog::categories::reader.enabled;
             let logged = reader_log.swap(true, Ordering::Relaxed);

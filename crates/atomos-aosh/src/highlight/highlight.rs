@@ -2470,7 +2470,7 @@ mod tests {
             .resolve_spec(&HighlightSpec::with_bg(HighlightRole::SearchMatch), vars);
         assert_eq!(face.bg, search_match.bg);
         assert_eq!(face.style.reverse, ResettableStyle::On(()));
-        assert!(!face.style.is_bold());
+        assert!(!face.style.bold);
 
         // A foreground face that is reversed itself keeps its reverse mode.
         vars.set(
