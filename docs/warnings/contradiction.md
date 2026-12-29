@@ -32,6 +32,23 @@ It is one of the kinds of refusal every configuration error is ([decision
 0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md),
 E1: "contradiction, naming every line").
 
+A conflict between what the configuration adds and what atomos holds where
+only one of the two can work is this contradiction too ([decision
+0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md),
+CD-F1 (a)): said with its why-path -- each holder with the field and line
+that make it, and the object it claims -- and its ways out, in one text
+whichever check says it: a service on a port atomos's resolver answers on
+reads
+
+```text
+the service names and the resolver this machine runs both claim listen:inet:host:udp/53:[::], and only one of the two can hold it: the order they start in would pick which -- why: the service names (services.name, line 7) claims listen:inet:host:udp/53:[::], and the resolver this machine runs (networks.role, line 5) claims listen:inet:host:udp/53:[::]
+```
+
+with the check's remedy and the ways out as its help. The build
+raises it from its tree where a copy takes over a file of the locked core
+(`replaces_atomos` over the time service's configuration, say), which
+nothing displaces.
+
 ## Why it is refused
 
 What contradicts itself has no machine to build: whichever half atomos

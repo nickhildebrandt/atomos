@@ -489,8 +489,11 @@ fn two_dhcp_servers_on_one_network_are_refused_naming_both() {
     ));
     assert_eq!(
         refused.problem,
-        "the service own answers on udp/67, which the addresses this machine hands out \
-         answers on already"
+        "the service own and the addresses this machine hands out both claim \
+         listen:inet:host:udp/67:[::], and only one of the two can hold it: the order they \
+         start in would pick which -- why: the service own (services.name, line 11) claims \
+         listen:inet:host:udp/67:[::], and the addresses this machine hands out \
+         (networks.role, line 3) claims listen:inet:host:udp/67:[::]"
     );
 }
 
