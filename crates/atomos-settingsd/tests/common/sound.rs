@@ -310,14 +310,6 @@ fn serve(
                 None => {}
             }
         }
-        if accepting && let Ok((stream, _)) = listener.accept() {
-            // A client that comes takes the place of the last. A flood is
-            // written as the socket takes it, never waiting.
-            *clients.lock().expect("the clients") += 1;
-            stream.set_nonblocking(flooding).expect("the client's mode");
-            client = Some((stream, Vec::new()));
-            read_once = false;
-        }
         if deaf && hung {
             client = None;
         }
@@ -353,6 +345,19 @@ fn serve(
                     let _ = stream.write_all(&answers);
                 }
             }
+        }
+        // A client that comes takes the place of the last, once what was
+        // polled of the last is done: the readiness read above is the last
+        // client's, and a read it let onto the new one, whose daemon had
+        // sent nothing yet, waited for ever -- the stand-in never took
+        // another order, and its client never saw it hang up (31 of 1,600
+        // runs, 2026-12-28, each with that one read). A flood is written as
+        // the socket takes it, never waiting.
+        if accepting && let Ok((stream, _)) = listener.accept() {
+            *clients.lock().expect("the clients") += 1;
+            stream.set_nonblocking(flooding).expect("the client's mode");
+            client = Some((stream, Vec::new()));
+            read_once = false;
         }
     }
 }

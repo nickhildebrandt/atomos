@@ -520,7 +520,7 @@ mod tests {
     fn repository() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q", "-b", "develop"], None);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(
             root,
             "crates/a/src/lib.rs",
@@ -621,7 +621,7 @@ mod tests {
             "a row of any form names its second column"
         );
         let elsewhere = tempfile::tempdir().expect("a directory");
-        git(elsewhere.path(), &["init", "-q"], None);
+        atomos_testkit::repository::made(elsewhere.path(), &[]);
         assert_eq!(
             entered(elsewhere.path()).expect("no history"),
             BTreeMap::<String, Day>::new()
@@ -781,7 +781,7 @@ mod tests {
     fn at_the_history_s_start_a_row_is_judged_against_nothing_before() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q", "-b", "develop"], None);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(
             root,
             "crates/a/src/lib.rs",

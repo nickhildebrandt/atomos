@@ -23,7 +23,8 @@ use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED,
     LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED,
-    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
+    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING, LOGIN_TRANSACTIONS_FULL,
+    STATUS, WAIT,
 };
 use atomos_journal::{Priority, Recorded};
 use atomos_json::{Value, json};
@@ -543,8 +544,8 @@ fn what_the_modules_say_reaches_the_greeter() {
 #[test]
 fn a_module_that_takes_too_long_fails_closed() {
     let bed = Bed::new(&Made {
-        stack: "auth required pam_exec.so quiet SLEEPER\n",
-        step_within: Duration::from_millis(500),
+        stack: "auth required pam_exec.so quiet HOLDER\n",
+        step_within: common::STEP_OUTLASTED,
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
@@ -552,6 +553,38 @@ fn a_module_that_takes_too_long_fails_closed() {
         greeter.refused("Begin", &json!({"account": "alice"})),
         "de.ts13.atomos.Login.Unavailable"
     );
+    bed.let_go();
+}
+
+/// Verifies: REQ-LOGIN-44. Technique: fault-injection. Oracle: specification.
+///
+/// A module that outlasts the daemon's bound for a step: the `Begin` is
+/// refused as unavailable, and the daemon says one entry of the
+/// catalogue's `login-step-missing`, at warning, with the account and the
+/// caller as its fields and the bound in its words.
+#[test]
+fn a_begin_given_up_for_a_step_pam_did_not_take_is_said_in_the_catalogue_s_words() {
+    let bed = Bed::new(&Made {
+        stack: "auth required pam_exec.so quiet HOLDER\n",
+        step_within: common::STEP_OUTLASTED,
+        ..Made::default()
+    });
+    let mut greeter = bed.connect(Caller::Greeter);
+    assert_eq!(
+        greeter.refused("Begin", &json!({"account": "alice"})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    // Said before the refusal was written: here by the time it is read.
+    assert_eq!(
+        said_of(&bed, &LOGIN_STEP_MISSING, Priority::Warning),
+        [about("alice", "greeter", 0, &[])]
+    );
+    let said = bed.said();
+    assert_eq!(
+        said.of(&LOGIN_STEP_MISSING)[0].text,
+        "the greeter asked to authenticate alice: failed closed (no step of PAM's within 0.5 s)"
+    );
+    bed.let_go();
 }
 
 #[test]
@@ -631,34 +664,34 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
 
 #[test]
 fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
+    // The connection's silence bound is short; PAM's steps and the
+    // person's answers keep the liveness bounds, so that the step the test
+    // begins with comes however loaded the machine is (a tenth of a second
+    // given to PAM's first prompt ran out under load, 2026-12-27).
     let bed = Bed::new(&Made {
-        answer_within: Duration::from_millis(100),
-        step_within: Duration::from_millis(100),
+        silent_within: Duration::from_millis(100),
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
-    // Idle -- the greeter on its list -- for several times an answer's and
-    // a step's time, the connection is still served: the compositor
-    // handed the greeter the one it has.
+    // Idle -- the greeter on its list -- for several times the silence
+    // bound, the connection is still served: the compositor handed the
+    // greeter the one it has.
     #[expect(
         clippy::disallowed_methods,
-        reason = "idle for several times an answer's and a step's time: the idle connection kept is the test's subject"
+        reason = "idle for several times the silence bound: the idle connection kept is the test's subject"
     )]
     std::thread::sleep(Duration::from_millis(600));
     assert!(greeter.call("ListPeople", &json!({})).is_ok());
-    // Silent past an answer's and a step's time with an authentication
-    // under way, the daemon ends it, and its place is free again.
+    // Silent past the bound with an authentication under way, the daemon
+    // ends it.
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(greeter.reply(), None);
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    while bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-        assert!(std::time::Instant::now() < deadline, "still served");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's count of connections served, read every 50 ms until it is nought; the event would be the daemon's word as it gives a connection's place back, which its count does not say"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    // Its place is given back before its end is heard: a greeter that
+    // sees its connection end can take the place again at once.
+    assert_eq!(
+        bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
 }
 
 #[test]
@@ -745,10 +778,12 @@ fn no_more_transactions_run_than_the_most() {
     }
     // The last was not begun: as many run as the most, no more.
     assert_eq!(running(), atomos_login::authentication::MOST_RUNNING);
-    assert_eq!(
-        bed.said().said(),
-        [LOGIN_CONNECTION_ANSWERED.name, LOGIN_TRANSACTIONS_FULL.name]
-    );
+    // Each begun is given up for its step, and said so; the last is
+    // refused for the place, and said so.
+    let mut expected = vec![LOGIN_CONNECTION_ANSWERED.name];
+    expected.extend([LOGIN_STEP_MISSING.name; atomos_login::authentication::MOST_RUNNING]);
+    expected.push(LOGIN_TRANSACTIONS_FULL.name);
+    assert_eq!(bed.said().said(), expected);
     assert_eq!(
         said_of(&bed, &LOGIN_TRANSACTIONS_FULL, Priority::Warning),
         [about("alice", "greeter", 0, &[])]
@@ -768,14 +803,15 @@ fn no_more_transactions_run_than_the_most() {
 #[test]
 fn a_reply_to_a_client_gone_ends_the_connection() {
     let bed = Bed::new(&Made {
-        stack: "auth required pam_exec.so quiet SLEEPER\n",
+        stack: "auth required pam_exec.so quiet HOLDER\n",
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
     greeter.send(&common::frame("Begin", &json!({"account": "alice"})));
     drop(greeter);
-    // The daemon's reply finds nobody, and its place is given back: as
-    // many connections as it serves are served again.
+    bed.let_go();
+    // The module returned, the daemon's reply finds nobody, and its place
+    // is given back: as many connections as it serves are served again.
     let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
     while bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst) > 0 {
         assert!(std::time::Instant::now() < deadline, "still served");
@@ -846,9 +882,9 @@ fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     let bed = Bed::new(&Made {
         stack: "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet CHECKER\n\
                 auth requisite pam_deny.so\n\
-                auth required pam_exec.so quiet SLEEPER\n\
+                auth required pam_exec.so quiet HOLDER\n\
                 account required pam_permit.so\n",
-        step_within: Duration::from_millis(500),
+        step_within: common::STEP_OUTLASTED,
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
@@ -858,6 +894,7 @@ fn a_verdict_that_never_comes_keeps_the_guess_counted() {
         "de.ts13.atomos.Login.Unavailable"
     );
     assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
+    bed.let_go();
 }
 
 #[test]

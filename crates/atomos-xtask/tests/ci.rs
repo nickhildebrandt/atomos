@@ -350,7 +350,7 @@ impl Fixture {
         // A repository first, on develop, which the change's base is read
         // against: the deps fixture writes its resolved features with the
         // driver, which asks Git for the repository's root.
-        fixture.git(&["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(&fixture.root(), &["-b", "develop"]);
         deps_fixture::workspace(&fixture.root());
         // The release set's decision's row after the deps fixture's 0159:
         // the index's rows go in the order of their numbers.

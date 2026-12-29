@@ -80,6 +80,12 @@ use crate::file::{At, fstatfs, linkat, mkdirat, openat, renameat2, syncfs, unlin
 /// its target's, where it is written under one and its caller names none.
 pub const STAGING_PREFIX: &str = ".replacing-";
 
+/// The prefix of the name a file holds in its target's directory while it
+/// is moved there from another ([`moved_across`]): this module's own, which
+/// the next move to the same target takes away where an earlier one
+/// stopped between its calls.
+pub const MOVING_PREFIX: &str = ".moving-";
+
 /// The magic number of a FUSE file system (`statfs(2)`), whose `syncfs(2)`
 /// may put nothing on the disk.
 const FUSE_SUPER_MAGIC: i64 = 0x6573_5546;
@@ -717,6 +723,53 @@ pub fn exchanged(one: Name<'_>, other: Name<'_>) -> Result<(), io::Error> {
         .map_err(io::Error::from)
 }
 
+/// What exists at `from` -- a file or a link, never a directory -- moved to
+/// `to` in another directory of the same file system, over what is there,
+/// by no rename from one directory into another: linked into `to`'s
+/// directory under [`MOVING_PREFIX`] and `to`'s name, renamed within that
+/// directory over `to`, and its name at `from` taken away. A rename across
+/// directories takes its file system's one lock for such renames (Linux's
+/// `s_vfs_rename_mutex`, `lock_rename`), so that every process moving files
+/// across directories of one file system moves them one at a time; a link
+/// and a rename within one directory lock only the directory each changes
+/// (measurement 0476). For a mover that moves many files where others move
+/// theirs on the same file system -- the build sandbox's kept tree. A name
+/// of [`MOVING_PREFIX`] an earlier move left is taken away first; one this
+/// move made is taken away again where the rename fails. Not synced, as
+/// [`moved`]; a crash between the rename and the unlink leaves both names
+/// of the one file.
+///
+/// # Errors
+///
+/// What the kernel answered: `from` not there, `to` a directory, a name of
+/// [`MOVING_PREFIX`] that cannot be taken away (a directory); `from` and
+/// `to` as they were in each case.
+pub fn moved_across(from: &Path, to: &Path) -> Result<(), io::Error> {
+    moved_across_with(KERNEL, from, to)
+}
+
+/// [`moved_across`], the kernel asked as `kernel` does.
+fn moved_across_with(kernel: Kernel, from: &Path, to: &Path) -> Result<(), io::Error> {
+    let mut moving = OsString::from(MOVING_PREFIX);
+    moving.push(to.file_name().unwrap_or_default());
+    let here = At::WorkingDirectory;
+    let (source, staged, target) = (
+        c(from.as_os_str())?,
+        c(to.with_file_name(moving).as_os_str())?,
+        c(to.as_os_str())?,
+    );
+    match unlinkat(here, &staged, 0) {
+        Err(errno) if errno != Errno::NOENT => return Err(errno.into()),
+        _ => {}
+    }
+    linkat(here, &source, here, &staged, 0)?;
+    (kernel.renamed)(here, &staged, here, &target, 0).map_err(|errno| {
+        let _ = unlinkat(here, &staged, 0);
+        io::Error::from(errno)
+    })?;
+    Ok(unlinkat(here, &source, 0)?)
+}
+
 /// [`moved`], the kernel asked as `kernel` does.
 fn moved_with(
     kernel: Kernel,
@@ -1198,10 +1251,10 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MSDOS_SUPER_MAGIC, Name,
-        Observer, Owner, Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted,
-        Unflushed, Unowned, directory_of, exchanged, moved, moved_with, replace, staged_in,
-        without_unnamed_files,
+        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MOVING_PREFIX,
+        MSDOS_SUPER_MAGIC, Name, Observer, Owner, Permissions, Replacement, STAGING_PREFIX,
+        Staging, Step, Uncommitted, Unflushed, Unowned, directory_of, exchanged, moved,
+        moved_across, moved_across_with, moved_with, replace, staged_in, without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -2670,6 +2723,68 @@ mod tests {
             assert!(!at.join("folder again").exists());
             assert_eq!(held(at, "folder"), "a directory of [\"inside\"]");
         }
+    }
+
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- a file
+    /// and a link; over a file and onto a free name; a name of the moving
+    /// prefix an earlier move left, a file and a directory; a rename that
+    /// fails after the link. Oracle: specification -- what was at `from` is
+    /// at `to`, the same inode, `from` gone and no moving name left; a
+    /// failure leaves `from` and `to` as they were and nothing a later move
+    /// trips on.
+    #[test]
+    fn a_move_across_directories_links_renames_within_and_leaves_no_moving_name() {
+        let place = scratch();
+        let (staged, tree) = (place.path().join("staged"), place.path().join("tree"));
+        fs::create_dir(&staged).expect("made");
+        fs::create_dir(&tree).expect("made");
+        // A file over a file there, keeping its inode.
+        fs::write(staged.join("file"), b"new").expect("made");
+        fs::write(tree.join("file"), b"old").expect("made");
+        let inode = fs::metadata(staged.join("file")).expect("there").ino();
+        moved_across(&staged.join("file"), &tree.join("file")).expect("moved");
+        assert_eq!(fs::read(tree.join("file")).expect("read"), b"new");
+        assert_eq!(fs::metadata(tree.join("file")).expect("there").ino(), inode);
+        // A link onto a free name.
+        std::os::unix::fs::symlink("elsewhere", staged.join("link")).expect("made");
+        moved_across(&staged.join("link"), &tree.join("link")).expect("moved");
+        assert_eq!(held(&tree, "link"), "a link to elsewhere");
+        assert!(names(&staged).is_empty(), "{:?}", names(&staged));
+        assert_eq!(names(&tree), ["file", "link"]);
+        // A moving name an earlier move left is taken away first.
+        fs::write(staged.join("file"), b"newer").expect("made");
+        fs::write(tree.join(format!("{MOVING_PREFIX}file")), b"left").expect("left");
+        moved_across(&staged.join("file"), &tree.join("file")).expect("moved");
+        assert_eq!(fs::read(tree.join("file")).expect("read"), b"newer");
+        assert_eq!(names(&tree), ["file", "link"]);
+        // A rename that fails after the link: both as they were, and no
+        // moving name left for the next move to meet.
+        fs::write(staged.join("file"), b"newest").expect("made");
+        let refusing = Kernel {
+            renamed: |_, _, _, _, _| Err(Errno::ACCESS),
+            ..KERNEL
+        };
+        let error = moved_across_with(refusing, &staged.join("file"), &tree.join("file"))
+            .expect_err("refused");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(staged.join("file")).expect("read"), b"newest");
+        assert_eq!(fs::read(tree.join("file")).expect("read"), b"newer");
+        assert_eq!(names(&tree), ["file", "link"]);
+        moved_across(&staged.join("file"), &tree.join("file")).expect("moved");
+        assert_eq!(fs::read(tree.join("file")).expect("read"), b"newest");
+        // A moving name that is a directory cannot be taken away: refused,
+        // both as they were.
+        fs::write(staged.join("file"), b"last").expect("made");
+        fs::create_dir(tree.join(format!("{MOVING_PREFIX}file"))).expect("in the way");
+        let error = moved_across(&staged.join("file"), &tree.join("file")).expect_err("refused");
+        assert_eq!(error.raw_os_error(), Some(libc::EISDIR));
+        assert_eq!(fs::read(staged.join("file")).expect("read"), b"last");
+        assert_eq!(fs::read(tree.join("file")).expect("read"), b"newest");
+        // Nothing at `from`: refused, `to` as it was.
+        fs::remove_dir(tree.join(format!("{MOVING_PREFIX}file"))).expect("taken away");
+        let error = moved_across(&staged.join("gone"), &tree.join("file")).expect_err("refused");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(names(&tree), ["file", "link"]);
     }
 
     proptest! {

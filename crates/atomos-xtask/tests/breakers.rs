@@ -44,7 +44,7 @@ fn git(directory: &Path, arguments: &[&str]) -> String {
 /// A real commit, as a gate's base is, of a repository in `directory`,
 /// which no breaker's repository holds.
 fn a_commit_elsewhere(directory: &Path) -> String {
-    git(directory, &["init", "-q", "."]);
+    atomos_testkit::repository::made(directory, &[]);
     git(
         directory,
         &[
@@ -202,7 +202,7 @@ fn the_affected_stage_has_its_base_from_the_driver_and_is_red_without_one() {
     .expect("copied");
     std::fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = []\n").expect("written");
     std::fs::write(root.join(".gitignore"), "/times\n/skips\n/Cargo.lock\n").expect("written");
-    git(root, &["init", "-q", "-b", "develop"]);
+    atomos_testkit::repository::made(root, &["-b", "develop"]);
     git(root, &["add", "-A"]);
     git(
         root,

@@ -10,7 +10,8 @@
     reason = "the template's stack, held by its widget's struct and given its kind by atomos_desktop_kit::motion as the widget is constructed (rulebook R20.8); the module's, since gtk4-macros' CompositeTemplate names each child's type again in an impl of its own"
 )]
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::path::PathBuf;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -77,6 +78,13 @@ pub struct Slot {
     pub(super) thumbnails: RefCell<Queue>,
     /// The views' selection.
     pub(super) selection: Rows,
+    /// What the selection holds by its paths, and the place it was chosen
+    /// in: chosen again as that place is read again, whose read replaces
+    /// every item and with them the selection.
+    pub(super) chosen: RefCell<(Option<Location>, Vec<PathBuf>)>,
+    /// Whether the tab is choosing what `chosen` holds again: a change of
+    /// the selection that is no new choice.
+    pub(super) choosing: Cell<bool>,
     /// The loading page's showing, a second after a read began.
     pub(super) loading: RefCell<Option<glib::SourceId>>,
     /// The place the view was last given the keyboard for: a place read
