@@ -15,7 +15,6 @@ use std::fmt::{self, Write};
 
 use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
-use crate::macros::ok;
 use crate::numeric;
 use crate::value::{Value, ValueKind, ValueRepr};
 
@@ -54,10 +53,7 @@ pub(crate) fn format(
 ) -> Result<String, Error> {
     // Every byte looked at for a `%`, and each `%%` written as one: a walk
     // a character at a time, whatever its fields pay besides.
-    ok!(crate::vm::fuel::walk(
-        crate::vm::fuel::Walk::Read,
-        format.len()
-    ));
+    crate::vm::fuel::walk(crate::vm::fuel::Walk::Read, format.len())?;
     let mut out = String::with_capacity(format.len());
     let mut taken = Taken { args, next: 0 };
     let mut rest = format;
@@ -70,22 +66,23 @@ pub(crate) fn format(
             rest = after;
             continue;
         }
-        let (field, after) = ok!(Field::read(rest, format, &mut taken));
+        let (field, after) = Field::read(rest, format, &mut taken)?;
         rest = after;
         // A field converts its value as a call would -- Python's `%` calls
         // `str()`, `repr()` or `int()` for it -- and pays as a call does.
-        ok!(crate::vm::fuel::consume(1));
-        let value = ok!(match field.key {
+        crate::vm::fuel::consume(1)?;
+        let value = match field.key {
             Some(key) => taken.by_key(key),
             None => taken.next_value(),
-        });
+        };
+        let value = value?;
         let conversion = if field.kind == 'c' {
             Conversion::Character
         } else {
             Conversion::Other
         };
-        let transformed = ok!(transform(&value, conversion));
-        ok!(field.write(transformed.as_ref().unwrap_or(&value), &mut out));
+        let transformed = transform(&value, conversion)?;
+        field.write(transformed.as_ref().unwrap_or(&value), &mut out)?;
         // A field is at most some tens of kilobytes and a value's text, and
         // what they add up to is bounded as any text the engine makes.
         if out.len() > MAX_TEXT {
@@ -118,7 +115,7 @@ impl Taken<'_> {
             Args::Mapping(mapping) => (self.next == 0).then(|| mapping.clone()),
         };
         self.next += 1;
-        let value = ok!(value.ok_or_else(|| refused("not enough arguments for format string")));
+        let value = value.ok_or_else(|| refused("not enough arguments for format string"))?;
         crate::undefined::assert_defined(&value).map(|()| value)
     }
 
@@ -129,12 +126,12 @@ impl Taken<'_> {
             return Err(refused("format requires a mapping"));
         };
         self.next = self.next.max(1);
-        let value = ok!(mapping.get_item_opt(&Value::from(key)).ok_or_else(|| {
+        let value = mapping.get_item_opt(&Value::from(key)).ok_or_else(|| {
             Error::new(
                 ErrorKind::InvalidOperation,
                 format!("no keyword argument `{key}` for the format string"),
             )
-        }));
+        })?;
         crate::undefined::assert_defined(&value).map(|()| value)
     }
 }
@@ -194,14 +191,14 @@ impl<'s> Field<'s> {
         };
 
         if let Some(after) = rest.strip_prefix('(') {
-            let (key, after) = ok!(read_key(after));
+            let (key, after) = read_key(after)?;
             field.key = Some(key);
             rest = after;
         }
         rest = field.read_flags(rest);
-        rest = ok!(field.read_width(rest, taken));
+        rest = field.read_width(rest, taken)?;
         if let Some(after) = rest.strip_prefix('.') {
-            rest = ok!(field.read_precision(after, taken));
+            rest = field.read_precision(after, taken)?;
         }
 
         // C's length modifiers mean nothing to Python, which skips one.
@@ -254,15 +251,15 @@ impl<'s> Field<'s> {
     /// the right where it is negative.
     fn read_width(&mut self, rest: &'s str, taken: &mut Taken<'_>) -> Result<&'s str, Error> {
         if let Some(after) = rest.strip_prefix('*') {
-            let width = ok!(star(&ok!(taken.next_value())));
+            let width = star(&taken.next_value()?)?;
             if width < 0 {
                 self.padding = Padding::After;
             }
-            self.width = ok!(size(width.unsigned_abs(), "width"));
+            self.width = size(width.unsigned_abs(), "width")?;
             return Ok(after);
         }
         let (digits, after) = split_digits(rest);
-        self.width = ok!(parse_size(digits, "width"));
+        self.width = parse_size(digits, "width")?;
         Ok(after)
     }
 
@@ -270,15 +267,12 @@ impl<'s> Field<'s> {
     /// for the next argument, which is nought where it is negative.
     fn read_precision(&mut self, rest: &'s str, taken: &mut Taken<'_>) -> Result<&'s str, Error> {
         if let Some(after) = rest.strip_prefix('*') {
-            let precision = ok!(star(&ok!(taken.next_value())));
-            self.precision = Some(ok!(size(
-                u128::try_from(precision).unwrap_or(0),
-                "precision"
-            )));
+            let precision = star(&taken.next_value()?)?;
+            self.precision = Some(size(u128::try_from(precision).unwrap_or(0), "precision")?);
             return Ok(after);
         }
         let (digits, after) = split_digits(rest);
-        self.precision = Some(ok!(parse_size(digits, "precision")));
+        self.precision = Some(parse_size(digits, "precision")?);
         Ok(after)
     }
 
@@ -286,29 +280,29 @@ impl<'s> Field<'s> {
     fn write(&self, value: &Value, out: &mut String) -> Result<(), Error> {
         match self.kind {
             's' => {
-                self.write_text(&ok!(crate::bounds::text_of(value)), out);
+                self.write_text(&crate::bounds::text_of(value)?, out);
                 Ok(())
             }
             'r' => {
-                self.write_text(&ok!(repr(value, false)), out);
+                self.write_text(&repr(value, false)?, out);
                 Ok(())
             }
             'a' => {
-                self.write_text(&ok!(repr(value, true)), out);
+                self.write_text(&repr(value, true)?, out);
                 Ok(())
             }
             'c' => {
-                let c = ok!(character(value));
+                let c = character(value)?;
                 self.pad(None, "", c.encode_utf8(&mut [0; 4]), false, out);
                 Ok(())
             }
             'd' | 'i' | 'u' | 'o' | 'x' | 'X' => {
-                let (negative, digits) = ok!(self.integer(value));
+                let (negative, digits) = self.integer(value)?;
                 self.write_integer(negative, digits, out);
                 Ok(())
             }
             _ => {
-                let x = ok!(self.float(value));
+                let x = self.float(value)?;
                 self.write_float(x, out);
                 Ok(())
             }
@@ -739,7 +733,7 @@ fn repr(value: &Value, ascii: bool) -> Result<String, Error> {
             let _ = crate::repr::text(text, value.is_safe(), &mut out);
             out
         }
-        None => ok!(crate::bounds::text_of(value)).into_owned(),
+        None => crate::bounds::text_of(value)?.into_owned(),
     };
     Ok(if ascii {
         crate::repr::ascii(&repr)

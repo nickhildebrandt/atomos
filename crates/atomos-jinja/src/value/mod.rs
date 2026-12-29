@@ -27,7 +27,6 @@ use std::sync::Arc;
 
 use crate::error::{Error, ErrorKind};
 use crate::functions;
-use crate::macros::{ok, some};
 use crate::numeric;
 use crate::vm::State;
 use crate::vm::fuel::{self, Metered, Payer};
@@ -277,8 +276,8 @@ impl PartialEq for Value {
 /// error, not false. Where Python answers before it compares an item --
 /// lists of two lengths, tables of other keys -- that item is not looked at.
 pub(crate) fn equal(a: &Value, b: &Value) -> Result<bool, Error> {
-    ok!(crate::undefined::assert_defined(a));
-    ok!(crate::undefined::assert_defined(b));
+    crate::undefined::assert_defined(a)?;
+    crate::undefined::assert_defined(b)?;
     match (a.as_object(), b.as_object()) {
         (Some(x), Some(y)) => objects_equal(x, y, &mut equal),
         _ => Ok(a == b),
@@ -311,7 +310,7 @@ fn objects_equal<E>(
                 let Some(other) = b.get_value(&key) else {
                     return Ok(false);
                 };
-                if !ok!(items_equal(&value, &other)) {
+                if !items_equal(&value, &other)? {
                     return Ok(false);
                 }
             }
@@ -330,7 +329,7 @@ fn objects_equal<E>(
                 match (a.next(), b.next()) {
                     (None, None) => return Ok(true),
                     (Some(x), Some(y)) => {
-                        if !ok!(items_equal(&x, &y)) {
+                        if !items_equal(&x, &y)? {
                             return Ok(false);
                         }
                     }
@@ -441,7 +440,7 @@ fn cmp_numbers(left: Number, right: Number) -> Ordering {
 /// text by its characters, lists element by element. Any other pair is
 /// refused, as Python refuses it.
 pub(crate) fn python_order(op: &str, left: &Value, right: &Value) -> Result<bool, Error> {
-    let ordering = ok!(python_cmp(op, left, right));
+    let ordering = python_cmp(op, left, right)?;
     Ok(ordering.is_some_and(|ordering| match op {
         "<" => ordering == Ordering::Less,
         "<=" => ordering != Ordering::Greater,
@@ -476,7 +475,7 @@ pub(crate) fn python_cmp(op: &str, left: &Value, right: &Value) -> Result<Option
         // first, all its items equal, is the lesser.
         loop {
             match (a.next(), b.next()) {
-                (Some(x), Some(y)) if ok!(equal(&x, &y)) => {}
+                (Some(x), Some(y)) if equal(&x, &y)? => {}
                 (Some(x), Some(y)) => return python_cmp(op, &x, &y),
                 (None, Some(_)) => return Ok(Some(Ordering::Less)),
                 (Some(_), None) => return Ok(Some(Ordering::Greater)),
@@ -499,7 +498,7 @@ pub(crate) fn python_cmp(op: &str, left: &Value, right: &Value) -> Result<Option
 /// table: an undefined name, and a table. Not a list: the engine's lists are
 /// Python's tuples too, which hash.
 pub(crate) fn assert_hashable(value: &Value) -> Result<(), Error> {
-    ok!(crate::undefined::assert_defined(value));
+    crate::undefined::assert_defined(value)?;
     if value.kind() == ValueKind::Map {
         return Err(Error::new(
             ErrorKind::InvalidOperation,
@@ -514,7 +513,7 @@ pub(crate) fn assert_hashable(value: &Value) -> Result<(), Error> {
 /// its keys in their order, and those are in none: two of them, each equal
 /// only to itself, would lie in the order they happened to be made at.
 pub(crate) fn assert_key(value: &Value) -> Result<(), Error> {
-    ok!(assert_hashable(value));
+    assert_hashable(value)?;
     if value.kind() == ValueKind::Plain {
         return Err(Error::new(
             ErrorKind::InvalidOperation,
@@ -533,7 +532,7 @@ pub(crate) fn assert_sortable<'a>(items: impl IntoIterator<Item = &'a Value>) ->
         return Ok(());
     };
     for item in items {
-        ok!(python_cmp("<", first, item));
+        python_cmp("<", first, item)?;
     }
     Ok(())
 }
@@ -625,8 +624,8 @@ fn height(
     // through, a step an item paid for, as often as it is met.
     if let Some(items) = object.downcast_ref::<Vec<Value>>() {
         for child in items.iter().filter(|child| child.as_object().is_some()) {
-            ok!(stepped());
-            deepest = deepest.max(ok!(height(child, holder, heights, depth + 1)));
+            stepped()?;
+            deepest = deepest.max(height(child, holder, heights, depth + 1)?);
         }
     } else if let Some(table) = object.downcast_ref::<ValueMap>() {
         for child in table
@@ -634,8 +633,8 @@ fn height(
             .flat_map(|(key, value)| [key, value])
             .filter(|child| child.as_object().is_some())
         {
-            ok!(stepped());
-            deepest = deepest.max(ok!(height(child, holder, heights, depth + 1)));
+            stepped()?;
+            deepest = deepest.max(height(child, holder, heights, depth + 1)?);
         }
     } else if object.downcast_ref::<functions::Range>().is_none() {
         // Gone through as they come, not gathered first: what makes its
@@ -660,8 +659,8 @@ fn height(
             };
         for child in children {
             // A namespace's values come copied out, unpaid: each is paid here.
-            ok!(stepped());
-            deepest = deepest.max(ok!(height(&child, holder, heights, depth + 1)));
+            stepped()?;
+            deepest = deepest.max(height(&child, holder, heights, depth + 1)?);
         }
     }
     let height = deepest + 1;
@@ -694,7 +693,7 @@ pub(crate) fn assert_sortable_as_lists<'a>(
         return Ok(());
     };
     for item in items.filter(|item| *item != first) {
-        ok!(python_cmp("<", first, item));
+        python_cmp("<", first, item)?;
     }
     Ok(())
 }
@@ -1233,7 +1232,7 @@ impl Value {
                 }
                 // Gone through to its end first, as a list would be.
                 Enumerator::Iter(iter) => {
-                    let mut v = ok!(crate::bounds::collect_bounded(Metered(iter)));
+                    let mut v = crate::bounds::collect_bounded(Metered(iter))?;
                     v.reverse();
                     Some(Value::iterable_of(v))
                 }
@@ -1299,9 +1298,9 @@ impl Value {
                 }
             },
             ValueRepr::String(..) | ValueRepr::SmallStr(_) => {
-                let text = some!(self.as_str());
+                let text = self.as_str()?;
                 fuel::read(text.len());
-                let position = some!(index(key, || Some(text.chars().count())));
+                let position = index(key, || Some(text.chars().count()))?;
                 // A character of safe text is safe, as markupsafe indexes
                 // `Markup`.
                 text.chars()
@@ -1376,14 +1375,14 @@ impl Value {
         // -- split at each `.`, each part read as a number or a name -- and
         // paid for each time; each part looked up as `.` or `[]` looks one
         // up in a template, an instruction.
-        ok!(fuel::walk(fuel::Walk::Read, path.len()));
+        fuel::walk(fuel::Walk::Read, path.len())?;
         let mut rv = self.clone();
         for part in path.split('.') {
-            ok!(fuel::consume(1));
+            fuel::consume(1)?;
             if let Ok(num) = part.parse::<usize>() {
-                rv = ok!(rv.get_item_by_index(num));
+                rv = rv.get_item_by_index(num)?;
             } else {
-                rv = ok!(rv.get_attr(part));
+                rv = rv.get_attr(part)?;
             }
         }
         Ok(rv)

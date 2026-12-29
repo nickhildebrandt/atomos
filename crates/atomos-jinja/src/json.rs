@@ -9,7 +9,6 @@ use std::fmt::Write as _;
 
 use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
-use crate::macros::ok;
 use crate::value::{ObjectRepr, Value, ValueKind, ValueRepr};
 use crate::vm::fuel::Walk;
 
@@ -23,7 +22,7 @@ use crate::vm::fuel::Walk;
 /// keys, and for JSON longer than the engine makes text.
 pub(crate) fn dumps(value: &Value, indent: Option<&str>) -> Result<String, Error> {
     let mut out = String::new();
-    ok!(write(value, indent, 0, &mut out));
+    write(value, indent, 0, &mut out)?;
     if out.len() > MAX_TEXT {
         return Err(too_long());
     }
@@ -61,7 +60,7 @@ fn write(value: &Value, indent: Option<&str>, level: usize, out: &mut String) ->
             ObjectRepr::Map => {
                 let entries: Vec<(Value, Value)> =
                     object.try_iter_pairs().into_iter().flatten().collect();
-                ok!(sortable(entries.iter().map(|(key, _)| key)));
+                sortable(entries.iter().map(|(key, _)| key))?;
                 return nested(
                     entries.iter(),
                     ('{', '}'),
@@ -70,7 +69,7 @@ fn write(value: &Value, indent: Option<&str>, level: usize, out: &mut String) ->
                     out,
                     |entry, level, out| {
                         let (key, item) = entry;
-                        ok!(write_key(key, out));
+                        write_key(key, out)?;
                         out.push_str(": ");
                         write(item, indent, level, out)
                     },
@@ -124,7 +123,7 @@ fn nested<T>(
             out.push_str(if indent.is_some() { "," } else { ", " });
         }
         line(out, level + 1);
-        ok!(each(item, level + 1, out));
+        each(item, level + 1, out)?;
     }
     line(out, level);
     out.push(close);
@@ -145,7 +144,7 @@ fn write_key(key: &Value, out: &mut String) -> Result<(), Error> {
         | ValueRepr::U128(_)
         | ValueRepr::I128(_) => {
             let mut text = String::new();
-            ok!(write(key, None, 0, &mut text));
+            write(key, None, 0, &mut text)?;
             string(&text, out);
         }
         _ => {

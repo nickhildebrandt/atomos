@@ -101,6 +101,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `minijinja:src/expression.rs` -- the expression compiler; nothing of atomos reaches it (decision 0030)
 - `minijinja:src/format_utils.rs` -- `|format`'s formatting, printf's and `str.format`'s; printf's is atomos's own (`src/printf.rs`), `str.format` is not served
 - `minijinja:src/loader.rs` -- the loader and with it `include`, `import` and `extends`; nothing of atomos reaches them (decision 0030)
+- `minijinja:src/macros.rs` -- `ok!` and `some!`, the try operator without its conversion, a language of their own inside the logic (CONTRIBUTING §5d rule 46); `?` is written in their place, but where it carried a large value through `Try` on the hottest paths -- the lexer's token, 1.6 to 2.4 % of the instructions; the machine's value looked up, 0.2 to 0.3 % -- the result is matched whole (measurement 0517, roadmap M0.166)
 - `minijinja:src/syntax.rs` -- a second syntax; nothing of atomos reaches it (decision 0030)
 - `minijinja:src/vendor/` -- the vendored `self_cell`; nothing of atomos reaches it
 
@@ -109,9 +110,9 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `minijinja:src/compiler/ast.rs` -> `src/compiler/ast.rs` -- no nodes for blocks, macros or other templates; constants folded as the parser builds each node, once, to a kibibyte of text a value and a mebibyte a template; an `if` statement's `elif`s a list, not `if`s nested in `else`s
 - `minijinja:src/compiler/codegen.rs` -> `src/compiler/codegen.rs` -- no blocks, macros or other templates to lower; the body of a `set`, `filter` or `autoescape` block a scope of its own, as Jinja2 has it
 - `minijinja:src/compiler/instructions.rs` -> `src/compiler/instructions.rs` -- no instructions for blocks, macros or other templates
-- `minijinja:src/compiler/lexer.rs` -> `src/compiler/lexer.rs` -- Jinja2's delimiters alone, no configurable syntax; a string literal's escapes read as Python reads them
+- `minijinja:src/compiler/lexer.rs` -> `src/compiler/lexer.rs` -- Jinja2's delimiters alone, no configurable syntax; a string literal's escapes read as Python reads them; a bracket's balance moved by the table of single characters' operators, not by a macro
 - `minijinja:src/compiler/mod.rs` -> `src/compiler/mod.rs` -- without the analysis of a template's names
-- `minijinja:src/compiler/parser.rs` -> `src/compiler/parser.rs` -- a chain of operators, filters, lookups or `if` expressions bounded at 1,000 links, beside MiniJinja's 150 levels of nesting, before anything walks the tree; a sign bound as Jinja2's `parse_unary` binds it
+- `minijinja:src/compiler/parser.rs` -> `src/compiler/parser.rs` -- a chain of operators, filters, lookups or `if` expressions bounded at 1,000 links, beside MiniJinja's 150 levels of nesting, before anything walks the tree; a sign bound as Jinja2's `parse_unary` binds it; its macros written as methods -- a level's chain of operators, a token expected, skipped or looked at, one level nested -- the token expected or skipped named by a pattern, not compared, and the token stream's answer matched whole where the token is kept or looked at
 - `minijinja:src/compiler/tokens.rs` -> `src/compiler/tokens.rs` -- its items visible to the crate alone; lines and columns counted in 32 bits
 - `minijinja:src/defaults.rs` -> `src/defaults.rs` -- Jinja2's built-ins by their names, those Q-127 added among them
 - `minijinja:src/environment.rs` -> `src/environment.rs` -- no loader, no debug mode and no second syntax
@@ -119,7 +120,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `minijinja:src/filters.rs` -> `src/filters.rs` -- Jinja2's filters but `pprint`, `urlize` and `random`, decision 0030; Python's answers where MiniJinja's differed; those Q-127 added among them
 - `minijinja:src/functions.rs` -> `src/functions.rs` -- `range`, `dict` and `namespace`, and Jinja2's `cycler` and `joiner` added; `debug()` gone
 - `minijinja:src/lib.rs` -> `src/lib.rs` -- the crate's description and its public items; no cargo features, no loader, no `serde`
-- `minijinja:src/macros.rs` -> `src/macros.rs` -- `ok!` and `some!` alone
 - `minijinja:src/output.rs` -> `src/output.rs` -- every write bounded at 16 MiB and paid for in fuel
 - `minijinja:src/template.rs` -> `src/template.rs` -- a template stands alone, with no blocks, macros or loader
 - `minijinja:src/tests.rs` -> `src/predicates.rs` -- Jinja2's tests, named apart from the crate's own tests
@@ -137,7 +137,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `minijinja:src/vm/context.rs` -> `src/vm/context.rs` -- no closure a macro would capture
 - `minijinja:src/vm/fuel.rs` -> `src/vm/fuel.rs` -- the counter the thread's while a render runs, so that work inside a value pays as an instruction does
 - `minijinja:src/vm/loop_object.rs` -> `src/vm/loop_object.rs` -- its length always known, and the items beside the current one kept only when asked for
-- `minijinja:src/vm/mod.rs` -> `src/vm/mod.rs` -- the fuel always counted, never optional; no blocks, macros or other templates
+- `minijinja:src/vm/mod.rs` -> `src/vm/mod.rs` -- the fuel always counted, never optional; no blocks, macros or other templates; an instruction one step that moves the counter and returns its error, placed by the loop, not a macro's early return; each family of operators one arm
 - `minijinja:src/vm/state.rs` -> `src/vm/state.rs` -- no blocks, macros, temporaries or loaded templates
 - own -> `src/case.rs`
 - own -> `src/entities.rs`

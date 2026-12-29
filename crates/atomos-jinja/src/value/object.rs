@@ -15,7 +15,6 @@ use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::error::{Error, ErrorKind};
-use crate::macros::{ok, some};
 use crate::value::{Value, ValueRepr};
 use crate::vm::State;
 use crate::vm::fuel::{self, Metered, Payer};
@@ -145,12 +144,12 @@ pub trait Object: fmt::Debug + Send + Sync {
             // refused to take any more of it. Without a length it could be
             // one that goes on, and is not walked at all.
             ObjectRepr::Seq | ObjectRepr::Iterable if self.enumerator_len().is_some() => {
-                ok!(f.write_str("["));
+                f.write_str("[")?;
                 for (index, value) in self.try_iter().into_iter().flatten().enumerate() {
                     if index > 0 {
-                        ok!(f.write_str(", "));
+                        f.write_str(", ")?;
                     }
-                    ok!(fmt::Debug::fmt(&value, f));
+                    fmt::Debug::fmt(&value, f)?;
                 }
                 f.write_str("]")
             }
@@ -167,14 +166,14 @@ pub(crate) fn table(
     f: &mut fmt::Formatter<'_>,
     entries: impl Iterator<Item = (Value, Value)>,
 ) -> Result<(), fmt::Error> {
-    ok!(f.write_str("{"));
+    f.write_str("{")?;
     for (index, (key, value)) in entries.enumerate() {
         if index > 0 {
-            ok!(f.write_str(", "));
+            f.write_str(", ")?;
         }
-        ok!(fmt::Debug::fmt(&key, f));
-        ok!(f.write_str(": "));
-        ok!(fmt::Debug::fmt(&value, f));
+        fmt::Debug::fmt(&key, f)?;
+        f.write_str(": ")?;
+        fmt::Debug::fmt(&value, f)?;
     }
     f.write_str("}")
 }
@@ -233,14 +232,14 @@ macro_rules! impl_object_helpers {
             self: $self_ty,
         ) -> Option<Box<dyn Iterator<Item = (Value, Value)> + Send + Sync>> {
             if let ObjectRepr::Map = self.repr() {
-                let iter = some!(self.try_iter());
+                let iter = self.try_iter()?;
                 let self_clone = self.clone();
                 Some(Box::new(iter.map(move |key| {
                     let value = self_clone.get_value(&key).unwrap_or_default();
                     (key, value)
                 })))
             } else {
-                let iter = some!(self.try_iter());
+                let iter = self.try_iter()?;
                 Some(Box::new(iter.enumerate().map(move |(index, item)| {
                     (Value::from(index), item)
                 })))
@@ -605,7 +604,7 @@ where
 
     #[inline]
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        self.get(some!(key.as_usize())).cloned().map(Into::into)
+        self.get(key.as_usize()?).cloned().map(Into::into)
     }
 
     fn enumerate(self: &Arc<Self>) -> Enumerator {
@@ -677,7 +676,7 @@ where
 
     #[inline]
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        self.get(some!(key.as_usize()))
+        self.get(key.as_usize()?)
             .cloned()
             .map(std::convert::Into::into)
     }
