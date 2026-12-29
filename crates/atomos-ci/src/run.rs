@@ -862,6 +862,14 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
 /// file of the user's configuration (stage2order, 2026-12-25). Removed as
 /// the job ends; none for a job that runs no tests.
 ///
+/// Named as short as they can be -- the job's temporary directory ten
+/// bytes below the run's, `/cXXXXXX/t`: a test's socket is made below the job's
+/// temporary directory, and a socket's address holds 107 bytes of its
+/// path, so every byte the driver adds is one a test's socket loses on a
+/// host whose temporary directory is deep (archreview-r128 R128-2: the
+/// release host's `/srv/work/release/tmp` and `ci-XXXXXX/tmp` below it
+/// left a test's nested directory no room for a socket's name of 32 bytes).
+///
 /// # Errors
 ///
 /// What the file system answered where a place could not be made.
@@ -869,18 +877,22 @@ fn places(need: &crate::plan::Need) -> Result<Option<tempfile::TempDir>, std::io
     if need.tests == Tests::None {
         return Ok(None);
     }
-    let made = tempfile::Builder::new().prefix("ci-").tempdir()?;
+    let made = tempfile::Builder::new().prefix(PREFIX).tempdir()?;
     for place in [TEMPORARY, HOME] {
         std::fs::create_dir(made.path().join(place))?;
     }
     Ok(Some(made))
 }
 
+/// The start of the name of a job's places, six random characters after
+/// it, as `tempfile` draws them.
+const PREFIX: &str = "c";
+
 /// A job's temporary directory, below its places.
-const TEMPORARY: &str = "tmp";
+const TEMPORARY: &str = "t";
 
 /// A job's home, below its places.
-const HOME: &str = "home";
+const HOME: &str = "h";
 
 /// `program` told the places below `places` for its own: `TMPDIR`, `HOME`
 /// and the XDG base directories in that home; the toolchain where the run
@@ -1630,7 +1642,18 @@ mod tests {
             let said = std::fs::read_to_string(&slot.log).expect("its log");
             if let Some(places) = slot.places.take() {
                 let below = places.path().display().to_string();
-                assert_eq!(said, format!("{below}/tmp|{below}/home|there\n"), "{stage}");
+                assert_eq!(said, format!("{below}/t|{below}/h|there\n"), "{stage}");
+                // Named short: the job's temporary directory ten bytes
+                // below the run's (`/cXXXXXX/t`), of a socket address's 107.
+                let run_s = places
+                    .path()
+                    .parent()
+                    .expect("the run's temporary directory");
+                assert_eq!(
+                    format!("{below}/t").len(),
+                    run_s.as_os_str().len() + 10,
+                    "{stage}"
+                );
                 seen.push(places.path().to_owned());
                 drop(places);
             } else {
@@ -1677,7 +1700,7 @@ mod tests {
             ));
             std::fs::read_to_string(&log).expect("said")
         };
-        let home = format!("{below}/tmp|{below}/home|{below}/home/.local/state");
+        let home = format!("{below}/t|{below}/h|{below}/h/.local/state");
         assert_eq!(
             shown(&|name| match name {
                 "HOME" => Some("/the/run".into()),
