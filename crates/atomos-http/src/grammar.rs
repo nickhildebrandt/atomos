@@ -788,6 +788,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-2. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_head_not_ended_is_waited_on_unread_only_where_a_reading_would_wait() {
         // Partition of the conditions: nothing read yet, less input than
@@ -818,6 +819,7 @@ mod tests {
         assert!(!second.waits(b"GET /\r\nABCDEFGHI", &limits));
     }
 
+    /// Verifies: REQ-HTTP-1. Technique: boundary. Oracle: specification.
     #[test]
     fn a_line_feed_is_found_in_a_word_and_in_the_bytes_after_the_last() {
         // Boundary: each place in a word of eight, a second word, the
@@ -833,6 +835,7 @@ mod tests {
         assert_eq!(line_feed(&[0x8a; 9]), None);
     }
 
+    /// Verifies: REQ-HTTP-4. Technique: partition. Oracle: specification.
     #[test]
     fn http_1_1_is_the_version_and_every_other_number_is_refused() {
         // Partition: the version, another number (1.0 and 2.0 among them),
@@ -846,6 +849,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-1. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_token_is_one_tchar_or_more_and_nothing_else() {
         // Partition: the tchar set, its boundaries, the empty string.
@@ -856,6 +860,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-5, REQ-HTTP-1. Technique: syntax, partition. Oracle: specification.
     #[test]
     fn a_target_holds_a_uri_s_characters_and_a_value_text_without_white_space_around_it() {
         assert!(target(b"/"));
@@ -890,6 +895,7 @@ mod tests {
         assert!(!reason(b"O\x01K"));
     }
 
+    /// Verifies: REQ-HTTP-7. Technique: partition. Oracle: specification.
     #[test]
     fn white_space_is_trimmed_from_both_ends_alone() {
         assert_eq!(trimmed(b" \t a b \t"), b"a b");

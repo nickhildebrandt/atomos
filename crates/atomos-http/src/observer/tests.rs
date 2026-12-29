@@ -754,6 +754,7 @@ fn a_head_an_empty_field_line_ends_is_one_request_and_the_line_after_it_the_next
     );
 }
 
+/// Verifies: REQ-IDS-24. Technique: partition. Oracle: specification.
 #[test]
 fn an_authority_and_an_absolute_target_are_cut_as_a_server_cuts_them() {
     // Partition: a name with a port, user information, an IP literal
