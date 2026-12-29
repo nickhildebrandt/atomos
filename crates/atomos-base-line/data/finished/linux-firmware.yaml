@@ -11,7 +11,7 @@ tag: "20261124"
 # (linux-firmware-20261124.tar.sign: `gpg --list-packets`, created
 # 1795555186), which the verifier holds the release to; the tar's own
 # entries are dated by the tagged commit, eight minutes before.
-released: 2026-11-24T21:19:46Z
+released: "2026-11-24T21:19:46Z"
 licence:
   whence: [WHENCE:5-7]
 texts: [WHENCE]

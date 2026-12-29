@@ -13,7 +13,7 @@ tag: v2026.09.2
 # api.github.com, published_at), which `announced` cites; the release's
 # files are dated by the tagged commit, 15:20:49, and the asset was
 # uploaded at 16:06:08 with GitHub's SHA-256 the pin below.
-released: 2026-10-07T16:10:52Z
+released: "2026-10-07T16:10:52Z"
 licence:
   expression: LicenseRef-sof-bin
   verified_in: [LICENCE.Intel:1-1098, LICENCE.NXP:1-12]

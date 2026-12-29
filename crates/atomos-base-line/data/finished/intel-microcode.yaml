@@ -10,7 +10,7 @@ tag: microcode-20261110
 # Unsigned: the time is the GitHub release's publication (its record at
 # api.github.com, published_at), which `announced` cites; the archive's
 # entries are dated by the tagged commit, 16:23:03.
-released: 2026-11-10T17:00:14Z
+released: "2026-11-10T17:00:14Z"
 licence:
   expression: LicenseRef-intel-microcode
   verified_in: [license:1-37]
