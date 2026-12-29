@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The render: a source and an edit made into the pixels of a region of
 //! the canvas at a scale, in the fixed order of the research's §7.3.
 //!

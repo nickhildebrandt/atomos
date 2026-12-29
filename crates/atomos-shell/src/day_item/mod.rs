@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/calendar.js`; ported to Rust, a cell a list item rather than an
+//! actor.
+//!
 //! A cell of the date menu's calendar: a day, a weekday's heading or a
 //! week's number, its text, its accessible name and its style classes
 //! (gnome-shell's `calendar-day`, `calendar-today`, `calendar-weekend`,

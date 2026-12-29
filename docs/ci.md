@@ -2636,7 +2636,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git and GNU tar; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it, and of a ported crate what its upstream changed after the point it follows in the files its `ATTRIBUTION.md` names -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule, a port's security fix by upstream's own markers its own item two days out and the port's other changes upkeep with no date (roadmap M22.34), each said once as it opens, is raised, falls overdue, closes or is withdrawn, the most urgent first (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git and GNU tar; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -2781,8 +2781,40 @@ urgent item due the day it is found. An item of a change quotes the
 lines upstream's diff removes and adds in each file followed, and names
 the atomos files that follow it and the items their record's `## Names`
 gives them; a name there for an item the upstream file does not declare
-is urgent. The items and the day
-each source was last read are kept in `~/.local/state/atomos-watch/`; each
+is urgent.
+
+A ported crate's upstream is read for what it changed after the point the
+port follows (desktop rule R19.3; roadmap M22.34 as amended 2026-12-29),
+once for the crates of one app, which C-ORIGIN-1 holds to one point: the
+commits after the point -- a tag or a commit -- up to the default branch's
+newest and to each newer stable tag that change an upstream file the
+crates' `ATTRIBUTION.md` name under `## Files`, less those whose change
+the point holds already (a fix taken onto a stable branch is not after
+the stable point that holds it; Git's patch identity). Each is classified by
+upstream's own markers: an advisory's identifier in its message (a CVE's,
+a GitHub security advisory's), a label naming security on the merge or
+pull request that brought it -- asked of the forge's REST interface by the
+repository's host, GitLab's or GitHub's (`watch::upstreams::FORGES`; a
+host not there leaves the source unread), its answer kept in the state
+for 30 days and a commit the forge does not answer asked again at the next
+run, its source unread only once it has gone unanswered for 7 days (the
+coordinator's ruling of 2026-12-29) -- or a line of its message whose
+prose speaks of security by the words above, its names of code aside
+(`wp_security_context_v1`, `meta::security` and a code span are none of
+it). A security fix is a work item of
+its own, urgent, its deadline two days after it is first found, open
+until the port follows a point past it -- security fixes never wait (the
+owner, 2026-12-22 21:40) and are ordinary updates of atomos (22:37). The
+port's other changes and its newer tags are one item of upkeep with no
+deadline, which M22.34 counts from 1.0, keyed by the point in a form of
+its own (`after <point>`), so that a point moved onto a fix's commit
+closes the fix and carries the upkeep after it. A file the record names that the
+upstream does not hold at the point followed is an urgent item at once.
+The items are kept the most urgent first.
+
+The items, the day
+each source was last read and the forges' answers are kept in
+`~/.local/state/atomos-watch/`; each
 item opened, raised, overdue, closed or withdrawn is said once in the
 journal, and a source that could not be read is said with why and the day
 it was last read, stale past two days, and fails the run (decision 0147). It

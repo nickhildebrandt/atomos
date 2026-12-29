@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The program `atomos-clocks-alarms` (decision 0138): its version asked,
 //! its translations bound, its clocks and zone read, and the service run
 //! on the session bus until it is idle.

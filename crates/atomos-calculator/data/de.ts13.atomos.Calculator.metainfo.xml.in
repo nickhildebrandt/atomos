@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <!-- Copyright 2013, 2016 Michael Catanzaro and contributors -->
-<!-- Ported from GNOME Calculator 51.1's AppStream metainfo. -->
+<!-- Ported from GNOME Calculator's AppStream metainfo. -->
 <component type="desktop-application">
   <id>de.ts13.atomos.Calculator</id>
   <metadata_license>CC0-1.0</metadata_license>

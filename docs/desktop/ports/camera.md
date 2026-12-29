@@ -1,4 +1,4 @@
-# Porting GNOME Camera (Snapshot, main at 6a81ba8)
+# Porting GNOME Camera (Snapshot)
 
 The porting specification of `atomos-camera` and `atomos-camera-model`
 ([the playbook](../porting.md), step 0.2): which upstream is ported and why,
@@ -15,7 +15,8 @@ this page is the record of what was planned.
 GNOME Camera is developed as **Snapshot** (`org.gnome.Snapshot`) in
 <https://gitlab.gnome.org/GNOME/snapshot>, Rust on GTK 4, libadwaita and
 GStreamer, with its camera library **Aperture** in the same repository. The
-port follows `main` at **6a81ba8908c2** (2026-12-07), past the 51.0 release
+port is of `main` at the point the manifest follows
+(`crates/atomos-camera/Cargo.toml`), past the 51.0 release
 (whose notes add an idle inhibitor while the viewfinder runs and H.264 in MP4
 as the preferred recording format). Its 88 open issues were read on
 2026-12-21; the ones the port answers are named below.
@@ -418,7 +419,8 @@ where the graphics processor encodes nothing.
 ## 8. Translations
 
 Domain `atomos-camera`. Each language's catalogue is taken from upstream's
-`po/` at 6a81ba8, by context and identifier, translated and not fuzzy
+`po/` at the point the manifest follows (`crates/atomos-camera/Cargo.toml`),
+by context and identifier, translated and not fuzzy
 entries only; the translators' addresses are taken out of the headers. The
 template has upstream's messages the port shows, the kit's, and the port's
 own new ones. Every language of `po/LINGUAS` translates every message,

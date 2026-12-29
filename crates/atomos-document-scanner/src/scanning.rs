@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The window's way to the scan service and to its pages' pixels: the
 //! model's calls, each made on a worker thread, so that a browse of a
 //! second and a half, a scanner's slow answer or a page's decoding never

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/load-graph.cpp`; ported to Rust, memory, rates,
+//! devices and the scale counted as the list below says.
+//!
 //! The Resources page's graphs: the history of each processor's load, of
 //! memory and swap in use, and of the bytes a second received, sent, read
 //! and written, one point a sample recorded -- one [`is_due`], about a

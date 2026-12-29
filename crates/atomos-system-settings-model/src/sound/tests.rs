@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Sound page's model: what it shows of the server's word, and what
 //! each of a person's changes asks of the server.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A person's bus's activation, the launcher's half (decision 0228,
 //! amended 2026-12-26; the owner, 2026-12-23 08:02 and 08:22: no manager
 //! of the person's own, the system's manager starts a person's programs):
@@ -32,7 +34,7 @@
 //! launcher subscribes to the manager's signals and reads each job's end
 //! (`JobRemoved`) as it comes, in its one loop, and answers the broker
 //! every start it asked ([`Outcome`]): a job ended `done` or `skipped` --
-//! as `dbus-broker` 37 counts both -- leaves the name to be taken; any
+//! as `dbus-broker` counts both -- leaves the name to be taken; any
 //! other end, a refusal of the call by the manager or the bus, a manager
 //! gone from the bus, and a system bus that cannot be reached or closes
 //! fail the start ([`Failure`]), and the broker answers what waited with

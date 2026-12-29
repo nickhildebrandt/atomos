@@ -1,4 +1,4 @@
-# Alarm.Item.next_ring_time of GNOME Clocks 51.0, src/alarm-item.vala:211-237: the first moment after now at the alarm's wall-clock time, on one of its days or on any day without days.
+# Alarm.Item.next_ring_time of GNOME Clocks, src/alarm-item.vala:211-237: the first moment after now at the alarm's wall-clock time, on one of its days or on any day without days.
 # now is a wall-clock time in the zone; days are ISO 8601 numbers, '-' for none; expected is the instant in UTC.
 # A wall-clock time a change to summer time skips is moved forward by the gap, one a change back repeats is its first occurrence, as GDateTime and jiff's Compatible resolve them.
 # line	zone	now	hour	minute	days	expected	what

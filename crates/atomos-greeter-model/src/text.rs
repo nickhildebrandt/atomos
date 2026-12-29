@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/gdm/loginDialog.js`, `js/gdm/authPrompt.js`, `js/gdm/util.js`,
+//! `js/ui/shellEntry.js`, `js/ui/status/system.js`; the messages kept byte for byte, the power
+//! menu's items without their ellipsis, and the messages new in the port added.
+//!
 //! What the greeter says to a person: every message untranslated, as
-//! gnome-shell 48.7 writes it (`js/gdm/loginDialog.js`, `authPrompt.js`,
+//! gnome-shell writes it (`js/gdm/loginDialog.js`, `authPrompt.js`,
 //! `util.js`, `js/ui/shellEntry.js`, the top bar's `js/ui/status/`), so that
 //! its translations apply unchanged; the clock's format as gnome-desktop
 //! 44.1 writes it; or as the port adds it.

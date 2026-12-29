@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `data/ui/window.ui`; ported to Rust, the main menu's Format and Channel
+//! submenus as a preferences dialog, the microphone, quality and folder atomos's own.
+//!
 //! The preferences (the rulebook, R23.10; the design's §5.3; decision
 //! 0143): the settings that change how a recording is made, which
 //! upstream's main menu held as its Format and Channel submenus -- a

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-display.vala`; ported to Rust, the view's typing routed
+//! through the engine's editor.
+//!
 //! The display's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};

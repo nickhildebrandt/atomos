@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Calculator of the atomos Desktop: GNOME Calculator 51.1's window,
+//! atomos's own.
+//!
+//! The Calculator of the atomos Desktop: GNOME Calculator's window,
 //! panels, dialogs, settings, translations and command line, ported to Rust
 //! on GTK 4 and libadwaita. The engine underneath -- the language, the
 //! numbers, the units -- is `atomos-calculator-model`.

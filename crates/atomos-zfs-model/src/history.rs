@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `include/libzfs.h`, `include/sys/fs/zfs.h`; read and
+//! written anew, no line translated: the history read as typed records.
+//!
 //! A pool's history, as `zpool_get_history()` (`<libzfs.h>`, OpenZFS
 //! 2.4.5) answers it: a list holding the array `history record`, each
 //! record a list of what was done to the pool -- a command, an event of

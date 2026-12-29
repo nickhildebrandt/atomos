@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/utils.ts`; ported to Rust, the hours counting on and the tenths one
+//! digit.
+//!
 //! A duration as the Sound Recorder shows it, under the recorder's waveform
 //! and beside each recording: hours, minutes and seconds with U+2236 RATIO
 //! between them, then a point and the tenths, small

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/service/searchProvider.ts`, `data/ShellSearchProvider2.xml`;
+//! ported to Rust, served by the application itself from the forecasts the service holds, its
+//! results named by what they are.
+//!
 //! The search provider: `org.gnome.Shell.SearchProvider2` (version 2),
 //! which the shell's search asks for the places kept and the current
-//! location (GNOME Weather 50.0's `WeatherSearchProvider`,
+//! location (GNOME Weather's `WeatherSearchProvider`,
 //! `src/service/searchProvider.ts`; decision 0206 point 8).
 //!
 //! Upstream served it from a second process, `org.gnome.Weather.

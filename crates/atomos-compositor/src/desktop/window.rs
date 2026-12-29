@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/core/window.c`; `gnome-shell`: `js/ui/windowManager.js`; ported to Rust,
+//! cut to what the desktop uses.
+//!
 //! A window and what the window manager does with it: Mutter's
 //! `MetaWindow` state cut to what the desktop uses -- its place, whether it
 //! is maximised, tiled to a half, full screen or minimised, its workspace

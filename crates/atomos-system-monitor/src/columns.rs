@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/column-view-persister.c`; ported to Rust, one helper
+//! for both tables, the columns kept by their words and the widths written at close.
+//!
 //! A table's columns as a person left them -- which are shown, in which
 //! order, how wide, and which one sorts -- kept in the table's child schema
 //! (`settings::table`'s keys) and given back when the table is made again:
