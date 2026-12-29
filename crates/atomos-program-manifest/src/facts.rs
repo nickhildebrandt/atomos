@@ -11,6 +11,24 @@
 /// updater's rules make.
 pub const SLOT_LINKS: &str = "/dev/disk/atomos";
 
+/// Where a system service's `AppArmor` profile lies, a file named as its
+/// unit is: where `AppArmor`'s parser reads a profile's text and the ABI
+/// it is written against (`apparmor.d(5)`).
+pub const PROFILES: &str = "/etc/apparmor.d";
+
+/// `AppArmor`'s parser, which compiles a profile for the running kernel and
+/// loads it (`apparmor_parser(8)`): run by a profile's loader alone
+/// ([`profile_loader`]), on an image where a profile is enforced.
+pub const PARSER: &str = "/usr/sbin/apparmor_parser";
+
+/// The unit that loads the `AppArmor` profile `profile` into the kernel
+/// before the service it confines starts: `atomos-profile@<profile>`, one
+/// for each enforced profile (roadmap M4.9), without `.service`.
+#[must_use]
+pub fn profile_loader(profile: &str) -> String {
+    format!("atomos-profile@{profile}")
+}
+
 /// The systemd every image ships, as the first line of its
 /// `systemctl --version` says it: Debian's, never one built of atomos's own
 /// (Q-490), measured on the build machines (measurement 0207). Read here,

@@ -28,7 +28,7 @@
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`], [`OPENS_BENEATH`] |
-//! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`] |
+//! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
 
 #![forbid(unsafe_code)]
@@ -52,7 +52,7 @@ use atomos_programs::Program;
 
 pub use addresses::Group;
 pub use apparmor::{
-    ABI, Access, Class, Grant, Handed, Observed, Profile, Rule, SocketType, Unsayable,
+    ABI, Access, Class, Enforcement, Grant, Handed, Observed, Profile, Rule, SocketType, Unsayable,
 };
 pub use baseline::{BASELINE, OPENS_BENEATH};
 pub use compile::Walls;
@@ -332,6 +332,9 @@ pub struct ProgramManifest {
     /// The one case, if any, in which it cannot run under the baseline. A
     /// closed list, decided where it is written rather than by the caller.
     pub exception: Option<Exception>,
+    /// Whether its `AppArmor` profile holds it ([`Enforcement`]): a system
+    /// service's alone ([`Class::System`]).
+    pub apparmor: Enforcement,
     /// How much of the machine it may use.
     pub limits: Limits,
 }
@@ -396,6 +399,7 @@ impl ProgramManifest {
             helpers: Helpers::None,
             mounting: Mounting::Never,
             exception: None,
+            apparmor: Enforcement::Laid,
             limits: Limits::default(),
         }
     }

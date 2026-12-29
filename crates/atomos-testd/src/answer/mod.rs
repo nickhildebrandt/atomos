@@ -328,6 +328,9 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::mounted::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::enforced::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::desktop::about(kind, &fields) {
         return answer;
     }

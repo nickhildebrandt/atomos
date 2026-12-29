@@ -354,6 +354,7 @@ fn capabilities_are_bounded_and_given_once_each_in_one_order() {
         (Capability::LoadPrograms, "CAP_BPF"),
         (Capability::WakeAlarm, "CAP_WAKE_ALARM"),
         (Capability::RaisePriority, "CAP_SYS_NICE"),
+        (Capability::LoadConfinement, "CAP_MAC_ADMIN"),
     ];
     for (capability, name) in all {
         assert_eq!(capability.directive(), name);
@@ -783,6 +784,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::HostKey,
         Root::Update,
         Root::Consoles,
+        Root::Policy,
     ] {
         let program = ProgramManifest {
             user: User::Root(case),
@@ -804,6 +806,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::PasswordAgent,
         Root::Update,
         Root::Consoles,
+        Root::Policy,
     ] {
         assert!(case.because().contains("root"), "{case:?} says why");
     }

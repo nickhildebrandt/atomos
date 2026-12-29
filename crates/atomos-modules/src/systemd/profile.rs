@@ -16,16 +16,37 @@
 
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
-use atomos_program_manifest::{AddressFamily, Class, Handed, Observed, SocketType};
+use atomos_program_manifest::facts::{PARSER, PROFILES};
+use atomos_program_manifest::{
+    ABI, AddressFamily, Capability, Class, Handed, Kind, Observed, ProgramManifest, Restart, Root,
+    SocketType, User,
+};
 
 use super::accepting::Address;
 use super::sockets::Framing;
-use super::{ID, Service};
+use super::{ID, Ordering, Service};
 use crate::systemfile::SystemFile;
 
 /// Where a profile's text lies, a file of the profile's name each: where
 /// `AppArmor`'s parser reads the profiles of a machine (`apparmor.d(5)`).
-const DIRECTORY: &str = "/etc/apparmor.d";
+const DIRECTORY: &str = PROFILES;
+
+/// Where the kernel takes a profile from its loader (`apparmor_parser(8)`,
+/// `.replace`): `AppArmor`'s directory of the security file system, which
+/// `ProtectKernelTunables=` makes read-only to every other unit.
+const POLICY: &str = "/sys/kernel/security/apparmor";
+
+/// The parser's name, by which a command names it to a shell or to `env`
+/// as well as by its path.
+const PARSER_NAME: &str = "apparmor_parser";
+
+/// How long a profile's loader may take: one profile, compiled for the
+/// running kernel and loaded, took 164 to 516 ms for a desktop's 21 and at
+/// most 2,105 ms for a router's 42 ([measurement 0526]); a loader that
+/// takes longer is stuck, and the service it loads for does not start.
+///
+/// [measurement 0526]: ../../../../docs/measurements/0526-loading-the-system-services-apparmor-profiles-at-boot.md
+const LOADER_LIMIT: &str = "30s";
 
 /// The system services' trace: what each did at boot beyond its profile,
 /// as the kernel recorded it in a test guest with the profiles in complain
@@ -61,6 +82,111 @@ pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
             profile.name
         ),
     }))
+}
+
+/// The unit that loads `service`'s profile into the kernel before it starts,
+/// for a system service whose profile is enforced
+/// ([`ProgramManifest::loader`]): `AppArmor`'s parser, asked to replace the
+/// profile in the kernel's policy with the one file it is named in, compiled
+/// afresh for the running kernel (`--skip-cache`: the image keeps no cache
+/// of its own) -- root's ([`Root::Policy`]), holding `CAP_MAC_ADMIN` and
+/// nothing else, run once at each start, early, with the service's own
+/// layer, and started by nothing but the service, whose unit requires it and
+/// is ordered after it. A profile the parser refuses, or one it cannot
+/// load, fails the loader, and the service with it: it never runs
+/// unconfined.
+pub(super) fn loader(service: &Service) -> Option<Service> {
+    let name = service.program.loader()?;
+    let profile = path_of(&service.program.name);
+    let mut program = ProgramManifest::new(
+        name,
+        format!(
+            "Load the AppArmor profile of the {} service",
+            service.program.name
+        ),
+    )
+    .running(&[PARSER, "--replace", "--skip-cache", "--", &profile]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Policy);
+    program.capabilities = vec![Capability::LoadConfinement];
+    // The profile and the ABI it is written against: without either the
+    // loader fails as its unit is set up, naming the path.
+    program.readable = vec![profile, format!("{DIRECTORY}/{ABI}")];
+    program.writable = vec![POLICY.to_owned()];
+    program.limits.time = Some(LOADER_LIMIT.to_owned());
+    // Ordered by the unit it loads for alone (`Requires=`, `After=`): a
+    // `Before=` here would order that unit after it as well, whatever the
+    // unit says, and its claim of the order could not be broken.
+    let mut loader = Service::declared(program).in_layer(service.layer);
+    loader.ordering = Ordering::Early;
+    Some(loader)
+}
+
+/// Why `service` cannot be written as its profile asks, if it cannot: a
+/// profile enforced on a program that is no system service, which has none
+/// to enforce ([`Class`]), or on a unit the claims do not name
+/// ([`atomos_config::expectations::ENFORCED`]); the right to load the
+/// kernel's policy held by any program but a loader, or a loader holding
+/// any other; and `AppArmor`'s parser named by any unit's command but a
+/// profile's loader's ([`loader`]) -- the one way a profile reaches the
+/// kernel.
+pub(super) fn unsayable(service: &Service) -> Option<String> {
+    let program = &service.program;
+    if program.apparmor == atomos_program_manifest::Enforcement::Enforced {
+        if program.class() != Class::System {
+            return Some(format!(
+                "its AppArmor profile is enforced, and a program of the class {:?} has no \
+                 profile of its own to enforce",
+                program.class()
+            ));
+        }
+        let unit = format!("{}.service", program.name);
+        if !atomos_config::expectations::ENFORCED.contains(&unit.as_str()) {
+            return Some(format!(
+                "its AppArmor profile is enforced, and {unit} is not among the units the claims \
+                 hold enforced (atomos_config::expectations::ENFORCED)"
+            ));
+        }
+    }
+    let policy = program.user == User::Root(Root::Policy);
+    let loads = program.capabilities.contains(&Capability::LoadConfinement);
+    if loads != policy || (policy && program.capabilities != [Capability::LoadConfinement]) {
+        return Some(
+            "CAP_MAC_ADMIN, which loads the kernel's confinement policy, is a profile's \
+             loader's alone, and a loader holds nothing else"
+                .to_owned(),
+        );
+    }
+    let commands: Vec<Vec<String>> = std::iter::once(program.argv())
+        .chain(program.commands.iter().map(|command| command.argv.clone()))
+        .chain(program.start_before.iter().cloned())
+        .chain(program.start_after.iter().cloned())
+        .chain(program.stop_after.iter().cloned())
+        .chain(std::iter::once(program.reload.clone()))
+        .chain(service.run_if.iter().map(|command| command.argv.clone()))
+        .filter(|argv| !argv.is_empty())
+        .collect();
+    // Named anywhere in a command -- by its path, by its name to a shell
+    // or to `env` -- it is run.
+    let names_the_parser = |argv: &Vec<String>| argv.iter().any(|word| word.contains(PARSER_NAME));
+    let runs_the_parser_alone =
+        |argv: &Vec<String>| argv.first().is_some_and(|first| first == PARSER);
+    if program.class() == Class::PolicyLoader {
+        // The parser, once, and nothing else.
+        return (commands.len() != 1 || !commands.iter().all(runs_the_parser_alone)).then(|| {
+            format!(
+                "it is a profile's loader, root's with CAP_MAC_ADMIN, which runs {PARSER} once \
+                 and nothing else"
+            )
+        });
+    }
+    commands.iter().any(names_the_parser).then(|| {
+        format!(
+            "it runs {PARSER}, which a profile's loader alone runs: a profile reaches the \
+             kernel by the loader of the service it confines"
+        )
+    })
 }
 
 /// What `trace` -- [`TRACE`]'s form -- recorded of the profile `name`'s
@@ -161,18 +287,32 @@ pub(crate) fn beside(unit: &str) -> Place {
     Place::path(path_of(unit.strip_suffix(".service").unwrap_or(unit)))
 }
 
+/// The place of the unit that loads the enforced profile of the system
+/// service whose unit is the file `unit` ([`loader`]): what a step that
+/// declares such a service's unit by its file declares beside it.
+#[must_use]
+pub(crate) fn loader_beside(unit: &str) -> Place {
+    let name = unit.strip_suffix(".service").unwrap_or(unit);
+    Place::path(format!(
+        "{}/{}.service",
+        super::DIRECTORY,
+        atomos_program_manifest::facts::profile_loader(name)
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::effects::Place;
     use atomos_program_manifest::{
-        AddressFamily, Command, Exception, Observed, ProgramManifest, Slice, SocketType, User,
+        AddressFamily, Capability, Command, Enforcement, Exception, Kind, Observed,
+        ProgramManifest, Restart, Root, Slice, SocketType, User,
     };
 
     use super::super::accepting::{Accepting, Address, Answers};
     use super::super::serving::Serving;
     use super::super::sockets::{Framing, Listening};
-    use super::super::{Service, written_by};
-    use super::{TRACE, handed, traced};
+    use super::super::{Service, render, written_by};
+    use super::{TRACE, handed, loader, loader_beside, traced, unsayable};
 
     /// The accesses of [`TRACE`] a profile is compiled with, as
     /// `Observed`: a read, an execution, a connection to a local socket.
@@ -390,5 +530,196 @@ mod tests {
             handed(&service()),
             atomos_program_manifest::Handed::default()
         );
+    }
+
+    /// A system service whose profile is enforced.
+    fn enforced() -> Service {
+        Service::declared(ProgramManifest {
+            apparmor: Enforcement::Enforced,
+            ..ProgramManifest::new("atomos-zfs-arc", "A thing").running(&["/usr/bin/thing"])
+        })
+    }
+
+    /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition over
+    /// the enforcement and the class. Oracle: specification
+    /// (`apparmor_parser(8)`; the coordinator's conditions of 2026-12-29:
+    /// the parser root's alone with `CAP_MAC_ADMIN`, the files it reads
+    /// named).
+    ///
+    /// The loader of an enforced profile: the parser asked to replace that
+    /// profile alone, compiled afresh, as root of its own case, holding
+    /// `CAP_MAC_ADMIN` and nothing else, reading the profile and its ABI,
+    /// writing the kernel's policy alone, once at each start, early, ordered
+    /// by the service alone; none for a profile laid alone or a program of
+    /// another class.
+    #[test]
+    fn an_enforced_profile_is_loaded_by_the_parser_alone_before_its_service() {
+        let loading = loader(&enforced()).expect("an enforced profile's loader");
+        let program = &loading.program;
+        assert_eq!(program.name, "atomos-profile@atomos-zfs-arc");
+        assert_eq!(
+            program.argv(),
+            [
+                "/usr/sbin/apparmor_parser",
+                "--replace",
+                "--skip-cache",
+                "--",
+                "/etc/apparmor.d/atomos-zfs-arc",
+            ]
+        );
+        assert_eq!(program.user, User::Root(Root::Policy));
+        assert_eq!(program.capabilities, [Capability::LoadConfinement]);
+        assert_eq!(
+            program.readable,
+            ["/etc/apparmor.d/atomos-zfs-arc", "/etc/apparmor.d/abi/4.0"]
+        );
+        assert_eq!(program.writable, ["/sys/kernel/security/apparmor"]);
+        assert_eq!(program.kind, Kind::Standing);
+        assert_eq!(program.restart, Restart::Never);
+        assert_eq!(program.limits.time.as_deref(), Some("30s"));
+        assert_eq!(loading.ordering, super::super::Ordering::Early);
+        // Ordered by its service alone: a `Before=` here would order the
+        // service after it whatever the service's own unit says.
+        assert!(loading.before.is_empty(), "{:?}", loading.before);
+        assert!(loading.activation.is_on_demand());
+        assert_eq!(unsayable(&loading), None);
+        assert_eq!(super::super::sayable::unsayable(&loading), None);
+        // None for a profile laid alone, or another class's program.
+        let laid = Service::declared(ProgramManifest::new("atomos-zfs-arc", "A thing"));
+        assert!(loader(&laid).is_none());
+        let session = Service::declared(ProgramManifest {
+            slice: Slice::Account(1000),
+            ..enforced().program.0.clone()
+        });
+        assert!(loader(&session).is_none());
+    }
+
+    /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition.
+    /// Oracle: specification (`systemd.exec(5)`: `AppArmorProfile=`
+    /// without `-` fails the start where the profile is not loaded).
+    ///
+    /// An enforced service's unit names its profile without `-`, requires
+    /// its loader and is ordered after it, each on a line of its own; the
+    /// step that writes it declares the loader's unit too.
+    #[test]
+    fn an_enforced_unit_names_its_profile_and_starts_after_its_loader() {
+        let unit = render(&enforced()).text().expect("it says itself");
+        for line in [
+            "AppArmorProfile=atomos-zfs-arc",
+            "Requires=atomos-profile@atomos-zfs-arc.service",
+            "After=atomos-profile@atomos-zfs-arc.service",
+        ] {
+            assert!(unit.lines().any(|said| said == line), "{line}: {unit}");
+        }
+        let written = written_by(&enforced());
+        assert!(
+            written.contains(&loader_beside("atomos-zfs-arc.service")),
+            "{written:?}"
+        );
+        assert_eq!(
+            loader_beside("atomos-zfs-arc.service"),
+            Place::path("/etc/systemd/system/atomos-profile@atomos-zfs-arc.service")
+        );
+        let laid = render(&Service::declared(ProgramManifest::new(
+            "atomos-zfs-arc",
+            "A thing",
+        )))
+        .text()
+        .expect("it says itself");
+        assert!(!laid.contains("AppArmorProfile"), "{laid}");
+        assert!(!laid.contains("atomos-profile@"), "{laid}");
+    }
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
+    /// specification (the coordinator's condition of 2026-12-29: no other
+    /// unit may start the parser).
+    ///
+    /// Refused as the unit is written: a profile enforced on a program that
+    /// is no system service, or on a unit the claims do not hold enforced;
+    /// the parser named by a unit that is no loader, by any of its
+    /// commands, by its path or to a shell; a loader that runs anything but
+    /// the parser, once; and `CAP_MAC_ADMIN` held by anything but a loader,
+    /// or a loader holding anything else.
+    #[test]
+    fn the_parser_is_run_by_a_loader_alone_and_a_loader_runs_nothing_else() {
+        let session = Service::declared(ProgramManifest {
+            apparmor: Enforcement::Enforced,
+            slice: Slice::Account(1000),
+            ..ProgramManifest::new("atomos-zfs-arc", "A thing")
+        });
+        assert!(
+            unsayable(&session).is_some_and(|why| why.contains("Session")),
+            "{:?}",
+            unsayable(&session)
+        );
+        let parser = "/usr/sbin/apparmor_parser";
+        let running = Service::declared(
+            ProgramManifest::new("atomos-zfs-arc", "A thing").running(&[parser, "-r", "/x"]),
+        );
+        let before = Service::declared(ProgramManifest {
+            start_before: vec![vec![parser.to_owned()]],
+            ..ProgramManifest::new("atomos-zfs-arc", "A thing").running(&["/usr/bin/thing"])
+        });
+        let asked = Service {
+            run_if: vec![Command::of(&[parser])],
+            ..Service::declared(
+                ProgramManifest::new("atomos-zfs-arc", "A thing").running(&["/usr/bin/thing"]),
+            )
+        };
+        let by_a_shell =
+            Service::declared(ProgramManifest::new("atomos-zfs-arc", "A thing").running(&[
+                "/bin/sh",
+                "-c",
+                "apparmor_parser -r /x",
+            ]));
+        for service in [running, before, asked, by_a_shell] {
+            assert!(
+                unsayable(&service).is_some_and(|why| why.contains("a profile's loader alone")),
+                "{:?}",
+                unsayable(&service)
+            );
+        }
+        let mut loading = loader(&enforced()).expect("a loader");
+        loading.program.0.start_after = vec![vec!["/usr/bin/true".to_owned()]];
+        let other = Service::declared(ProgramManifest {
+            user: User::Root(Root::Policy),
+            capabilities: vec![Capability::LoadConfinement],
+            ..ProgramManifest::new("x", "y").running(&["/usr/bin/true"])
+        });
+        for service in [loading, other] {
+            assert!(
+                unsayable(&service).is_some_and(|why| why.contains("once and nothing else")),
+                "{:?}",
+                unsayable(&service)
+            );
+        }
+        // The right to load the policy: a loader's alone, and all it holds.
+        let mut widened = loader(&enforced()).expect("a loader");
+        widened.program.0.capabilities.push(Capability::Administer);
+        let mut narrowed = loader(&enforced()).expect("a loader");
+        narrowed.program.0.capabilities.clear();
+        let holding = Service::declared(ProgramManifest {
+            user: User::Root(Root::Sizing),
+            capabilities: vec![Capability::LoadConfinement],
+            ..ProgramManifest::new("x", "y").running(&["/usr/bin/true"])
+        });
+        for service in [widened, narrowed, holding] {
+            assert!(
+                unsayable(&service).is_some_and(|why| why.contains("CAP_MAC_ADMIN")),
+                "{:?}",
+                unsayable(&service)
+            );
+        }
+        // Enforced on a unit the claims do not hold enforced.
+        let unclaimed = Service::declared(ProgramManifest {
+            apparmor: Enforcement::Enforced,
+            ..ProgramManifest::new("atomos-thing", "A thing").running(&["/usr/bin/thing"])
+        });
+        assert!(
+            unsayable(&unclaimed).is_some_and(|why| why.contains("ENFORCED")),
+            "{:?}",
+            unsayable(&unclaimed)
+        );
+        assert_eq!(unsayable(&enforced()), None);
     }
 }

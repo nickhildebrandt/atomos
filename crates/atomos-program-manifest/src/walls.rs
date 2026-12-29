@@ -201,6 +201,10 @@ pub enum Capability {
     /// `ProtectClock=`, which would take it away again; the clock stays
     /// closed to it by the system calls and devices it is given.
     WakeAlarm,
+    /// Load and replace the kernel's confinement policy: what loading a
+    /// system service's `AppArmor` profile before the service starts is
+    /// (roadmap M4.9), and nothing else.
+    LoadConfinement,
 }
 
 /// A device a service may reach.
@@ -711,6 +715,7 @@ impl Capability {
             Self::LoadPrograms => "CAP_BPF",
             Self::WakeAlarm => "CAP_WAKE_ALARM",
             Self::RaisePriority => "CAP_SYS_NICE",
+            Self::LoadConfinement => "CAP_MAC_ADMIN",
         }
     }
 }

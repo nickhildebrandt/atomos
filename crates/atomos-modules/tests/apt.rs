@@ -1200,6 +1200,10 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "alsa-utils",
         "/usr/lib/systemd/system/sound.target.wants/alsa-state.service",
     ),
+    ("apparmor", "/etc/apparmor.d/abi/3.0"),
+    ("apparmor", "/etc/apparmor/parser.conf"),
+    ("apparmor", "/usr/lib/systemd/system/apparmor.service"),
+    ("apparmor", "/usr/sbin/aa-status"),
     ("base-files", "/etc/update-motd.d/10-uname"),
     (
         "ca-certificates",
@@ -1377,9 +1381,9 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
             .is_some_and(|(_, excluded)| *excluded)
     };
     let status = text("/var/lib/dpkg/status");
-    LEFT_OUT
-        .iter()
-        .map(|&(package, file)| {
+    let apparmor = what_of_apparmor_is_kept(&tree, &text);
+    std::iter::once(apparmor)
+        .chain(LEFT_OUT.iter().map(|&(package, file)| {
             let finished = dpkg_finished(&status, package);
             // A package of one architecture keeps its list under its name, one
             // that may be installed for several under its name and architecture.
@@ -1396,6 +1400,9 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
                 .iter()
                 .copied()
                 .filter(|path| tree.entry(path).is_some())
+                // A directory dpkg left out and a script made again, for a
+                // file it writes there: the script's, not the package's.
+                .filter(|path| !(left_out(path) && holds_what_a_script_made(path)))
                 .collect();
             let kept: Vec<&str> = listed
                 .iter()
@@ -1415,8 +1422,66 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
                 ),
                 finished && listed.contains(&file) && left_out(file) && present == kept,
             )
-        })
+        }))
         .collect()
+}
+
+/// The files a maintainer script of a package `LEFT_OUT` names makes, which
+/// no filter of dpkg's stops: `AppArmor`'s postinst writes the two variables
+/// of profiles a person's home and documents are found by, and the
+/// directories its list names above them are held for them.
+const MADE_BY_SCRIPTS: [&str; 2] = [
+    "/etc/apparmor.d/tunables/home.d/ubuntu",
+    "/etc/apparmor.d/tunables/xdg-user-dirs.d/site.local",
+];
+
+/// Whether `path` is a directory a file of [`MADE_BY_SCRIPTS`] lies under.
+fn holds_what_a_script_made(path: &str) -> bool {
+    MADE_BY_SCRIPTS.iter().any(|file| {
+        file.strip_prefix(path)
+            .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
+
+/// Of `AppArmor`'s package as real dpkg installed it, the files the image
+/// holds -- but its documentation, manual pages and translations, which
+/// every package keeps (the owner, 2026-12-20) -- are exactly those
+/// `APPARMOR_KEPT` names (the coordinator, 2026-12-29: "only what you name
+/// is kept"); beside them only what its maintainer script makes, the two
+/// variables of profiles a person's home and documents are found by, which
+/// no profile of atomos's includes.
+fn what_of_apparmor_is_kept(
+    tree: &atomos_modulekit::rootfs::Rootfs,
+    text: &dyn Fn(&str) -> String,
+) -> (String, bool) {
+    use atomos_modules::hardening::APPARMOR_KEPT;
+    let listed = text("/var/lib/dpkg/info/apparmor.list");
+    let shared = ["/usr/share/doc/", "/usr/share/man/", "/usr/share/locale/"];
+    let held: Vec<&str> = listed
+        .lines()
+        .filter(|path| !shared.iter().any(|prefix| path.starts_with(prefix)))
+        .filter(|path| {
+            tree.entry(path).is_some_and(|entry| {
+                !matches!(entry.content, atomos_modulekit::rootfs::Content::Directory)
+            })
+        })
+        .collect();
+    let made = MADE_BY_SCRIPTS;
+    let named: Vec<&str> = APPARMOR_KEPT.to_vec();
+    let mut sorted = held.clone();
+    sorted.sort_unstable();
+    let mut wanted = named.clone();
+    wanted.sort_unstable();
+    (
+        format!(
+            "of apparmor's files the image holds exactly those named kept, {named:?}, beside its \
+             documentation; it holds {held:?}, and its script made {:?}",
+            made.iter()
+                .filter(|path| tree.entry(path).is_some())
+                .collect::<Vec<_>>()
+        ),
+        !listed.is_empty() && sorted == wanted,
+    )
 }
 
 /// `fnmatch(3)` with no flags, as dpkg matches its filters: `*` any run of
