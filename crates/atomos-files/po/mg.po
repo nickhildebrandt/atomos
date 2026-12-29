@@ -106,15 +106,6 @@ msgstr ""
 msgid "Rena_me"
 msgstr ""
 
-msgid "Mo_ve to Trash"
-msgstr "A_lefaso any anaty daba"
-
-msgid "_Restore From Trash"
-msgstr ""
-
-msgid "_Delete Permanently"
-msgstr ""
-
 msgid "_Star"
 msgstr ""
 
@@ -125,6 +116,15 @@ msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Save a Copy in This _Folder"
+msgstr ""
+
+msgid "_Restore From Trash"
+msgstr ""
+
+msgid "Mo_ve to Trash"
+msgstr "A_lefaso any anaty daba"
+
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "New _Folder"
@@ -451,15 +451,6 @@ msgstr ""
 
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
-msgstr ""
-
-msgid "Cannot paste files into Starred"
-msgstr ""
-
-msgid "Cannot paste files into Recent"
-msgstr ""
-
-msgid "Cannot paste files into Trash"
 msgstr ""
 
 #. Translators: %s is the name of a file or folder.

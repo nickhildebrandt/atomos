@@ -100,6 +100,30 @@ msgstr "_Egyéni"
 msgid "_Rotate Crop"
 msgstr "Vágott rész fo_rgatása"
 
+#. Context menu item to rotate the page to the left
+msgid "Rotate _Left"
+msgstr ""
+
+#. Context menu item to rotate the page to the right
+msgid "Rotate _Right"
+msgstr ""
+
+#. Context menu item: the submenu of the page's crops
+msgid "_Crop"
+msgstr ""
+
+#. Context menu item to move the page before the one at its left
+msgid "_Move Left"
+msgstr ""
+
+#. Context menu item to move the page after the one at its right
+msgid "Move Ri_ght"
+msgstr ""
+
+#. Context menu item to delete the page
+msgid "_Delete"
+msgstr ""
+
 msgid "_Single Page"
 msgstr "Egy _oldal"
 

@@ -3651,8 +3651,13 @@ cleared -- so that the target's later tests do not pay for it.
     and `Ctrl+L` actions call `search` and `edit_location`; typing in the
     content starts the search through the search entry's key capture
     (`set_key_capture_widget`); Escape in either entry returns the crumbs
-    and empties the query. The path bar sets no key: the app's table owns
-    them (R7.3).
+    and empties the query. A crumb has the context menu the app gives the
+    bar (`menu-model`), on a secondary click, a long press, Shift+F10 and
+    the Menu key, and the app hears which location it is for through
+    `setup-menu`, as the kit's sidebar says its items' (M22.739). The path
+    bar sets no key but those two of a context menu, bound on its class as
+    libadwaita's sidebar binds them: the app's table owns the rest
+    (R7.3).
   - In an app of lists, a `GtkSearchBar` under the header bar, `Ctrl+F` and
     an `edit-find-symbolic` toggle once the list can hold more than a
     screenful, and type-to-search through `key-capture-widget` always.
@@ -3668,7 +3673,7 @@ cleared -- so that the target's later tests do not pay for it.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | M12.14; M12.18 | in force | interaction.operability | major | test: scenario; analysis: location::violations |
+  | M12.14; M12.18; M22.739 | in force | interaction.operability | major | test: scenario; analysis: location::violations |
 - **R23.5 Long work** (the owner: "one central, Nautilus-like operations
   indicator, everywhere";
   [decision 0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md),

@@ -114,16 +114,6 @@ msgstr "Cop_ia"
 msgid "Rena_me"
 msgstr "_Canvia el nom"
 
-msgid "Mo_ve to Trash"
-msgstr "Mo_u a la paperera"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "Restaura des de _la paperera"
-
-msgid "_Delete Permanently"
-msgstr "_Suprimeix definitivament"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Destaca"
@@ -139,6 +129,16 @@ msgstr ""
 msgid "Save a Copy in This _Folder"
 msgstr ""
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "Restaura des de _la paperera"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_u a la paperera"
+
+msgid "_Delete Permanently"
+msgstr "_Suprimeix definitivament"
+
 msgid "New _Folder"
 msgstr "_Carpeta nova"
 
@@ -148,8 +148,9 @@ msgstr "En_ganxa"
 msgid "Select _All"
 msgstr "Selecciona-ho _tot"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Empty _Trash"
-msgstr "Buida la _paperera"
+msgstr "B_uida la paperera"
 
 msgid "_Move to New Window"
 msgstr "_Mou a una finestra nova"
@@ -494,15 +495,6 @@ msgstr "No hi ha cap aplicació instal·lada per als fitxers «%s»"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "No s'ha pogut accedir a «%s»"
-
-msgid "Cannot paste files into Starred"
-msgstr "No es poden enganxar fitxers als Destacats"
-
-msgid "Cannot paste files into Recent"
-msgstr "No es poden enganxar fitxers als Recents"
-
-msgid "Cannot paste files into Trash"
-msgstr "No es poden enganxar fitxers a la Paperera"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

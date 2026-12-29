@@ -50,6 +50,12 @@ msgstr "_Отвори у Датотекама"
 msgid "_Close Folder"
 msgstr "_Затвори фасциклу"
 
+msgid "_Open"
+msgstr "От_вори"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Врста документа"
 
@@ -301,9 +307,6 @@ msgstr "Документ је измењен"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Прикажи фасциклу"
-
-msgid "_Open"
-msgstr "От_вори"
 
 msgid "New Tab"
 msgstr "Нови језичак"

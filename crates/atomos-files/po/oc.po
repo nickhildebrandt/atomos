@@ -116,16 +116,6 @@ msgstr "_Copiar"
 msgid "Rena_me"
 msgstr "Reno_menar"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "Metre dins _l'escobilhièr"
-
-msgid "_Restore From Trash"
-msgstr "_Restablir dempuèi l'escobilhièr"
-
-msgid "_Delete Permanently"
-msgstr "Suprimir _definitivament"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "Marcar coma fa_vorit"
@@ -140,6 +130,16 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Restablir dempuèi l'escobilhièr"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "Metre dins _l'escobilhièr"
+
+msgid "_Delete Permanently"
+msgstr "Suprimir _definitivament"
 
 msgid "New _Folder"
 msgstr "_Dorsièr novèl"
@@ -497,15 +497,6 @@ msgstr "Cap d'aplicacion es pas installada pels fichièrs « %s »"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Impossible d'accedir a « %s »"
-
-msgid "Cannot paste files into Starred"
-msgstr "Impossible de pegar los fichièrs als Favorits"
-
-msgid "Cannot paste files into Recent"
-msgstr "Impossible de pegar los fichièrs als Recents"
-
-msgid "Cannot paste files into Trash"
-msgstr "Impossible de pegar los fichièrs a l’escobilhièr"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

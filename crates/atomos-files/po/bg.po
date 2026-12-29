@@ -114,15 +114,6 @@ msgstr "_Копиране"
 msgid "Rena_me"
 msgstr "Преи_менуване"
 
-msgid "Mo_ve to Trash"
-msgstr "Преместване в ко_шчето"
-
-msgid "_Restore From Trash"
-msgstr "_Възстановяване от кошчето"
-
-msgid "_Delete Permanently"
-msgstr "_Окончателно изтриване"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -137,6 +128,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Възстановяване от кошчето"
+
+msgid "Mo_ve to Trash"
+msgstr "Преместване в ко_шчето"
+
+msgid "_Delete Permanently"
+msgstr "_Окончателно изтриване"
 
 msgid "New _Folder"
 msgstr "Нова _папка"
@@ -500,15 +500,6 @@ msgstr "Не е инсталирана програма за файлове „%
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "„%s“ е недостъпен"
-
-msgid "Cannot paste files into Starred"
-msgstr "Файловете не може да се поставят в отбелязаните"
-
-msgid "Cannot paste files into Recent"
-msgstr "Файловете не може да се поставят в скоро ползваните"
-
-msgid "Cannot paste files into Trash"
-msgstr "Файловете не може да се поставят в кошчето"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

@@ -114,15 +114,6 @@ msgstr "_Copiază"
 msgid "Rena_me"
 msgstr "Redenu_mește"
 
-msgid "Mo_ve to Trash"
-msgstr "Mută în coșul de _gunoi"
-
-msgid "_Restore From Trash"
-msgstr "_Recuperează din coș"
-
-msgid "_Delete Permanently"
-msgstr "Ș_terge definitiv"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -137,6 +128,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Recuperează din coș"
+
+msgid "Mo_ve to Trash"
+msgstr "Mută în coșul de _gunoi"
+
+msgid "_Delete Permanently"
+msgstr "Ș_terge definitiv"
 
 msgid "New _Folder"
 msgstr "Dosa_r nou"
@@ -503,15 +503,6 @@ msgstr "Nicio aplicație instalată pentru fișierele „%s”"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Nu s-a putut accesa „%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Fișierele nu s-au putut lipi în „Cu stea”"
-
-msgid "Cannot paste files into Recent"
-msgstr "Fișierele nu s-au putut lipi în Recente"
-
-msgid "Cannot paste files into Trash"
-msgstr "Fișierele nu s-au putut lipi în Coșul de gunoi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

@@ -40,6 +40,12 @@ msgstr ""
 msgid "_Close Folder"
 msgstr ""
 
+msgid "_Open"
+msgstr ""
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr ""
 
@@ -280,9 +286,6 @@ msgid "Document Modified"
 msgstr ""
 
 msgid "Show Folder"
-msgstr ""
-
-msgid "_Open"
 msgstr ""
 
 msgid "New Tab"

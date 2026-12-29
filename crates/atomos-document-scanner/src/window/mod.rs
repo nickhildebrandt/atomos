@@ -3,7 +3,9 @@
 //! The window (upstream's `AppWindow`, `src/app-window.vala`, and the
 //! scanning half of `src/simple-scan.vala`): the scanners found and the
 //! one chosen, the scans and the pages they bring, the page selected
-//! turned, cropped, moved or deleted, and the document saved.
+//! turned, cropped, moved or deleted, and the document saved. A page's
+//! context menu offers those edits; a secondary click or a touch held on
+//! a page selects it first, as the edits act on the page selected.
 //!
 //! Every call to the scan service and every page decoded runs on a worker
 //! ([`crate::scanning`]). A scan brings its pages one by one; each is
@@ -144,62 +146,20 @@ impl Window {
     }
 
     /// Wires what the template cannot: the pages' list and its factory,
-    /// the scanners' choice, and the actions' state.
+    /// a page's context menu, the scanners' choice, and the actions' state.
     fn build(&self) {
         let imp = self.imp();
         self.name_buttons();
-        let factory = gtk::SignalListItemFactory::new();
-        let window = self.downgrade();
-        factory.connect_setup(move |_, object| {
-            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
-                return;
-            };
-            let view = PageView::default();
-            let window = window.clone();
-            view.connect_closure(
-                "crop-dragged",
-                false,
-                glib::closure_local!(move |view: PageView,
-                                           x: f64,
-                                           y: f64,
-                                           width: f64,
-                                           height: f64| {
-                    if let Some(window) = window.upgrade() {
-                        window.cropped(&view, (x, y, width, height));
-                    }
-                }),
-            );
-            item.connect_selected_notify(glib::clone!(
-                #[weak]
-                view,
-                move |item| view.set_selected(item.is_selected())
-            ));
-            item.set_child(Some(&view));
-        });
-        factory.connect_bind(|_, object| {
-            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
-                return;
-            };
-            if let Some(view) = item.child().and_downcast::<PageView>() {
-                view.show(item.item().and_downcast::<PageItem>().as_ref());
-                view.set_selected(item.is_selected());
-            }
-        });
-        factory.connect_unbind(|_, object| {
-            if let Some(view) = object
-                .downcast_ref::<gtk::ListItem>()
-                .and_then(gtk::ListItem::child)
-                .and_downcast::<PageView>()
-            {
-                view.show(None);
-            }
-        });
-        imp.page_list.set_factory(Some(&factory));
-        imp.page_list.set_model(Some(&imp.pages));
+        self.page_list_built();
         imp.pages.connect_selected_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move |_| window.update_actions()
+            move |_| {
+                // A page's menu acts on the page selected: another page
+                // selected -- a scan's new page -- takes the menu away.
+                atomos_desktop_kit::menu::close(&*window.imp().menu_host);
+                window.update_actions();
+            }
         ));
         imp.device_drop_down
             .set_model(Some(&gtk::StringList::new(&[])));
@@ -248,6 +208,103 @@ impl Window {
         self.update_actions();
     }
 
+    /// The pages' list: its factory -- each page's view, its crop dragged,
+    /// its selection shown, its context menu's gestures -- its model, and
+    /// a page's context menu.
+    fn page_list_built(&self) {
+        let imp = self.imp();
+        let factory = gtk::SignalListItemFactory::new();
+        let window = self.downgrade();
+        factory.connect_setup(move |_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let view = PageView::default();
+            let window = window.clone();
+            view.connect_closure(
+                "crop-dragged",
+                false,
+                glib::closure_local!(move |view: PageView,
+                                           x: f64,
+                                           y: f64,
+                                           width: f64,
+                                           height: f64| {
+                    if let Some(window) = window.upgrade() {
+                        window.cropped(&view, (x, y, width, height));
+                    }
+                }),
+            );
+            item.connect_selected_notify(glib::clone!(
+                #[weak]
+                view,
+                move |item| view.set_selected(item.is_selected())
+            ));
+            page_gestures(item, &view);
+            item.set_child(Some(&view));
+        });
+        factory.connect_bind(|_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            if let Some(view) = item.child().and_downcast::<PageView>() {
+                view.show(item.item().and_downcast::<PageItem>().as_ref());
+                view.set_selected(item.is_selected());
+            }
+        });
+        factory.connect_unbind(|_, object| {
+            if let Some(view) = object
+                .downcast_ref::<gtk::ListItem>()
+                .and_then(gtk::ListItem::child)
+                .and_downcast::<PageView>()
+            {
+                view.show(None);
+            }
+        });
+        imp.page_list.set_factory(Some(&factory));
+        imp.page_list.set_model(Some(&imp.pages));
+        self.add_page_menu();
+    }
+
+    /// A page's context menu: its crop submenu given the crop menu's
+    /// choices, the one model of them, and the menu key and Shift+F10
+    /// opening it where the list has the focus.
+    fn add_page_menu(&self) {
+        let imp = self.imp();
+        let crop = &*imp.crop_menu;
+        for section in
+            (0..crop.n_items()).filter_map(|index| crop.item_link(index, gio::MENU_LINK_SECTION))
+        {
+            imp.page_crop_menu.append_section(None, &section);
+        }
+        let keys = gtk::ShortcutController::new();
+        for key in ["<Shift>F10", "Menu"] {
+            keys.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string(key),
+                Some(gtk::NamedAction::new("win.page-menu")),
+            ));
+        }
+        imp.page_list.add_controller(keys);
+    }
+
+    /// Opens the context menu of the page selected, held by the pages'
+    /// host (the rulebook, R23.18): at `at`, a point of the view of the
+    /// page pressed, or along the list where a key opens it. Without a
+    /// page selected, none opens.
+    fn show_page_menu(&self, at: Option<(&gtk::Widget, (f64, f64))>) {
+        let imp = self.imp();
+        if self.selected_index().is_none() {
+            return;
+        }
+        let list = imp.page_list.upcast_ref::<gtk::Widget>();
+        let (owner, point) = at.map_or((list, None), |(view, point)| (view, Some(point)));
+        atomos_desktop_kit::menu::open(&atomos_desktop_kit::menu::context(
+            &*imp.menu_host,
+            owner,
+            &*imp.page_menu,
+            point,
+        ));
+    }
+
     /// The text or image choice, kept in the settings.
     fn add_setting_actions(&self) {
         atomos_desktop_kit::settings::action(self, &self.settings(), keys::DOCUMENT_TYPE);
@@ -284,6 +341,7 @@ impl Window {
             "win.move-right",
             "win.rotate-crop",
             "win.crop",
+            "win.page-menu",
         ] {
             self.action_set_enabled(action, selected);
         }
@@ -1270,6 +1328,50 @@ impl Window {
             self.close();
         }
     }
+}
+
+/// Makes a secondary click on `view`, which shows the page of `item`, and
+/// a touch held on it select that page and open its context menu where it
+/// was pressed.
+fn page_gestures(item: &gtk::ListItem, view: &PageView) {
+    let click = gtk::GestureClick::builder()
+        .button(gtk::gdk::BUTTON_SECONDARY)
+        .build();
+    click.connect_pressed(glib::clone!(
+        #[weak]
+        item,
+        #[weak]
+        view,
+        move |click, _, x, y| page_pressed(click, &item, &view, (x, y))
+    ));
+    view.add_controller(click);
+    let hold = gtk::GestureLongPress::builder().touch_only(true).build();
+    hold.connect_pressed(glib::clone!(
+        #[weak]
+        item,
+        #[weak]
+        view,
+        move |hold, x, y| page_pressed(hold, &item, &view, (x, y))
+    ));
+    view.add_controller(hold);
+}
+
+/// A secondary click or a touch held at `at` of `view`, which shows the
+/// page of `item`, taken by `gesture`: the page is selected -- the menu's
+/// edits act on the page selected, and a person means the page clicked --
+/// and its context menu opened there. A view in no window opens none.
+fn page_pressed(
+    gesture: &impl IsA<gtk::Gesture>,
+    item: &gtk::ListItem,
+    view: &PageView,
+    at: (f64, f64),
+) {
+    gesture.set_state(gtk::EventSequenceState::Claimed);
+    let Some(window) = view.root().and_downcast::<Window>() else {
+        return;
+    };
+    window.imp().pages.set_selected(item.position());
+    window.show_page_menu(Some((view.upcast_ref::<gtk::Widget>(), at)));
 }
 
 /// `value` as a whole number of pixels, nought for anything below.
