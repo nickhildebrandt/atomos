@@ -32,6 +32,7 @@ pub mod fresh_run;
 mod hardening;
 mod hardware;
 mod health;
+mod help;
 mod ingress;
 pub(crate) mod journal;
 mod k3s;
@@ -40,7 +41,6 @@ mod kernel_settings;
 mod kiosk;
 mod layers;
 mod links;
-mod manuals;
 mod media;
 mod memory;
 mod mounts;
@@ -108,6 +108,7 @@ pub use hardening::{
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
+pub use help::{MAN_DB_PACKAGE, NO_MANUAL_TO_READ};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, PTRACE_SCOPE, PtraceScope, forwarding,
@@ -2637,7 +2638,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(delivery::derive(config));
     out.extend(updates::derive(config));
     out.extend(hardening::derive(config));
-    out.extend(manuals::derive());
+    out.extend(help::derive());
     out.extend(health::derive());
     out.extend(power::derive());
     out.extend(bus::derive());

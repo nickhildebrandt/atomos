@@ -24,7 +24,6 @@ from ([how a configuration is checked](../../manual/src/concepts/how-a-configura
 | No package: linux-firmware's release, and SOF's with a sound card | The firmware the drivers of the machine's network, storage and hardware categories ask for, on every real machine; none on a virtual machine's image, whatever category it names (Q-466; roadmap M24.15), recorded in `/usr/lib/atomos/firmware` | [`kernel`](../modules/kernel.md) |
 | `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
-| `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
 | `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
@@ -129,7 +128,6 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | disabled by the preset: an image updates by being replaced | [`apt`](../modules/apt.md) |
-| `man-db.timer`, `man-db.service` | not in the image: dpkg leaves them out of `man-db`, as the index is made with the image and nothing changes the pages after | [`manuals`](../modules/manuals.md) |
 | `e2scrub_all.timer`, `e2scrub_reap.service` | disabled by the preset: they scrub and reap LVM snapshots, which no atomos machine has | [`apt`](../modules/apt.md) |
 | `keyboard-setup.service`, `console-setup.service` | enabled, for `sysinit.target` and `multi-user.target`: the console's keymap, font and layout | [`keyboard`](../modules/keyboard.md) |
 | `getty@.service`, `autovt@.service`, `serial-getty@.service`, `console-getty.service`, `container-getty@.service`, `getty-static.service` | not in the image: dpkg leaves systemd's text logins out, as no console has one (D-20261226-1715) | [`apt`](../modules/apt.md), [`hardening`](../modules/hardening.md#no-login-at-a-console) |

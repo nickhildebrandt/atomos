@@ -17,10 +17,10 @@ crates/atomos-config/src/expectations/engines.rs	the atomos Network Manager's en
 crates/atomos-config/src/expectations/exhaustion.rs	the exhaustion attacks every image withstands from above its base (decision 0152)
 crates/atomos-config/src/expectations/hardening/mod.rs	the kernel hardening every image has
 crates/atomos-config/src/expectations/health.rs	the hardware's health every image watches (V5)
+crates/atomos-config/src/expectations/help.rs	the help every image gives in its terminal: --help, and no manual (D-20261227-2253-5)
 crates/atomos-config/src/expectations/kept.rs	every unit that holds a protection kept on while the machine runs: the firewall's and the XDP ingress program's, derived by crate::protection::held from more than one block
 crates/atomos-config/src/expectations/layers.rs	the layers every image stands its services in: the base's floor, the workload's bounds, the upper layer killed (decision 0152)
 crates/atomos-config/src/expectations/links.rs	a link between sites, claimed on each of its ends: the project's derivation, Config::links
-crates/atomos-config/src/expectations/manuals.rs	the documentation every image carries
 crates/atomos-config/src/expectations/memory.rs	what every image does with its memory: compressed swap
 crates/atomos-config/src/expectations/neighbours.rs	what a machine that runs a network answers of the project's other machines: the project's derivation
 crates/atomos-config/src/expectations/nss.rs	how every image finds an account systemd makes up for a service (Q-232)

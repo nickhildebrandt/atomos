@@ -1,0 +1,42 @@
+apt	Lay the root filesystem: Debian's essential and required packages
+bus	Install the system bus (dbus)
+firewall	Configure firewall (nftables): deny by default, 1 opening
+hardening	Harden kernel settings
+health	Watch the hardware's health (smartmontools)
+kernel	Install Linux kernel, microcode and firmware
+nss	Find the accounts systemd makes up by name (libnss-systemd)
+setup	Install the libraries atomos Setup's install program links
+time	Configure time synchronisation over NTS (atomos-time)
+updates	Count a new version's boots
+drivers	Install and configure hardware: intel_graphics, audio, wifi
+keyboard	Set keyboard layout: de
+locale	Set system locale: de_DE.UTF-8
+memory	Swap to compressed memory (zRAM, zstd), and bound every login
+desktop	Install the atomos Desktop, nick's session, and the browser
+desktop	Install the Clocks' alarm service and the broker that wakes the machine for it
+desktop	Install nick's Secret Service
+media	Install the sound stack and GStreamer, and confine the sound services
+networks	Install NetworkManager to manage the interfaces
+packages	Install packages: btrfs-progs, openssl
+ssh	Install OpenSSH server
+hostname	Set hostname: kq7zvx
+ingress	Compile the XDP ingress program and attach it: 1:home=early
+journal	Configure the journal: in memory, 90 days
+setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+desktop	Install the grant of realtime scheduling to the compositor and the sound server
+desktop	Install the unit that finds what the machine draws with
+desktop	Install the login screen: its account, its PAM service, its compositor's unit and its own
+desktop	Install nick's search of their files' names and the feed of their home's changes
+identity	Write OS identification: kq7zvx
+ssh	Allow SSH login: nick, root
+storage	Configure mounts by UUID and label: /srv/work
+storage	Make the places of each desktop person's home their session sees
+timezone	Set timezone: Europe/Berlin
+users	Create user account: nick
+desktop	Open nick's session of the atomos Desktop at boot
+desktop	Hold nick's account to what the logins of a seat session may hold
+users	Authorize SSH keys for nick: 1 key
+users	Authorize SSH keys for root: 1 key
+layers	Place the base and the workload in slices, PID 1 beside the base
+openssl	Hold every program's TLS to the cryptography standard
+sleep	Install the power service: the power profiles and the empty battery's power-off
