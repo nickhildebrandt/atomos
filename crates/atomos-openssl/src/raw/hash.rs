@@ -22,12 +22,9 @@ use std::ops::Deref;
 use std::{fmt, ptr};
 
 use crate::error::{ErrorStack, Refusal};
-use crate::md::Algorithm;
+use crate::md::{Algorithm, MAX_LENGTH};
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
-
-/// The most bytes a digest of OpenSSL's has (`EVP_MAX_MD_SIZE`).
-const MAXIMUM: usize = ffi::EVP_MAX_MD_SIZE as usize;
 
 /// A digest algorithm: a digest fetched once for the program
 /// ([`crate::md`]) at its first use, or OpenSSL's static `EVP_md_null`,
@@ -186,8 +183,8 @@ impl fmt::Debug for MessageDigest {
 pub struct DigestBytes {
     /// Room for the longest digest; the digest is its first `length`
     /// bytes.
-    bytes: [u8; MAXIMUM],
-    /// The digest's length, never above `MAXIMUM`.
+    bytes: [u8; MAX_LENGTH],
+    /// The digest's length, never above `MAX_LENGTH`.
     length: usize,
 }
 
@@ -204,14 +201,14 @@ impl DigestBytes {
         write: impl FnOnce(*mut u8, *mut c_uint) -> Result<c_int, ErrorStack>,
     ) -> Result<DigestBytes, ErrorStack> {
         let mut digest = DigestBytes {
-            bytes: [0; MAXIMUM],
+            bytes: [0; MAX_LENGTH],
             length: 0,
         };
-        let mut length = c_uint::try_from(MAXIMUM).unwrap_or(0);
+        let mut length = c_uint::try_from(MAX_LENGTH).unwrap_or(0);
         write(digest.bytes.as_mut_ptr(), &raw mut length)?;
         // OpenSSL writes no more than the room; were it to say so, the
         // length is held to the room, and the digest to what it holds.
-        digest.length = usize::try_from(length).map_or(MAXIMUM, |length| length.min(MAXIMUM));
+        digest.length = usize::try_from(length).map_or(MAX_LENGTH, |length| length.min(MAX_LENGTH));
         Ok(digest)
     }
 }
@@ -423,7 +420,7 @@ mod tests {
     use std::ffi::c_uint;
 
     use super::{
-        DigestBytes, EXTENDABLE_OF_FIXED, FIXED_OF_EXTENDABLE, Hasher, MAXIMUM, MessageDigest,
+        DigestBytes, EXTENDABLE_OF_FIXED, FIXED_OF_EXTENDABLE, Hasher, MAX_LENGTH, MessageDigest,
         OTHER_LENGTH, hash,
     };
     use crate::error::{ErrorStack, Refusal};
@@ -540,7 +537,7 @@ mod tests {
             Ok(1)
         })
         .expect("written");
-        assert_eq!(digest.len(), MAXIMUM);
+        assert_eq!(digest.len(), MAX_LENGTH);
         let refused =
             DigestBytes::written(|_, _| Err(ErrorStack::refused(Refusal::Unsupported("refused"))))
                 .expect_err("refused");

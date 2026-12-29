@@ -176,8 +176,10 @@ impl Pseudonyms {
     /// [`Withheld::Pseudonym`]: OpenSSL would not make the HMAC.
     pub fn of(&self, what: &str, value: &str) -> Result<String, Withheld> {
         let message = [what.as_bytes(), &[0], value.as_bytes()].concat();
-        let mac = self.key.sign(&message).map_err(Withheld::Pseudonym)?;
-        let kept = mac.get(..PSEUDONYM).unwrap_or(&mac);
+        let kept: [u8; PSEUDONYM] = self
+            .key
+            .sign_truncated(&message)
+            .map_err(Withheld::Pseudonym)?;
         Ok(format!("{what}-{}", hex::encode(kept)))
     }
 }
