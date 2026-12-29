@@ -104,15 +104,6 @@ pub enum Error {
         /// What it says.
         text: String,
     },
-    /// A source or a checksum Cargo never writes: one it would have to
-    /// escape.
-    #[error("{package} holds {text:?}, which Cargo writes in no lock")]
-    Unwritable {
-        /// The package.
-        package: String,
-        /// The field's text.
-        text: String,
-    },
     /// A package written twice.
     #[error("{0} is written twice")]
     Twice(String),
@@ -161,24 +152,6 @@ pub fn read(text: &str) -> Result<Lock, Error> {
     };
     let mut packages = BTreeMap::new();
     for package in &read.packages {
-        // A name and a version are a crate's, which the reader of a lock
-        // holds them to; a source and a checksum are any string.
-        let plain = |text: &str| {
-            !text
-                .chars()
-                .any(|c| c == '"' || c == '\\' || c.is_control())
-        };
-        if let Some(text) = package
-            .source
-            .iter()
-            .chain(&package.checksum)
-            .find(|text| !plain(text))
-        {
-            return Err(Error::Unwritable {
-                package: id(package).to_string(),
-                text: text.clone(),
-            });
-        }
         let mut dependencies = BTreeSet::new();
         for named in &package.dependencies {
             let at = read.resolve(named).ok_or_else(|| Error::Unresolved {
@@ -795,20 +768,21 @@ mod tests {
                 "{text}"
             );
         }
-        let sourced = lock(&[("a", "1", &[])]).replace("crates.io-index", "crates.io\\\\index");
-        let refused = read(&sourced).expect_err("refused");
-        let Error::Unwritable { package, text } = &refused else {
-            panic!("{}", atomos_error::said(&refused));
-        };
-        assert_eq!(package, "a 1");
-        assert!(text.contains("crates.io\\index"), "{text}");
-        assert!(
-            refused
-                .to_string()
-                .ends_with("\", which Cargo writes in no lock"),
-            "{}",
-            atomos_error::said(&refused)
-        );
+        // So is a source or a checksum Cargo would have to escape, by its
+        // line: a lock read is written back as it was.
+        for (from, to) in [
+            ("crates.io-index", "crates.io\\\\index"),
+            ("crates.io-index", "crates.io\\u0007index"),
+        ] {
+            let sourced = lock(&[("a", "1", &[])]).replace(from, to);
+            assert!(
+                matches!(
+                    read(&sourced),
+                    Err(Error::Unread(atomos_cargo_workspace::Error::Line { .. }))
+                ),
+                "{sourced}"
+            );
+        }
     }
 
     #[test]
