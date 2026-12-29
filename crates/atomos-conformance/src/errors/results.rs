@@ -18,23 +18,26 @@
 //! -- `fmt::Display::fmt` returns `fmt::Result` because `core` says so --
 //! and is read for the items inside its bodies alone; the workspace's own
 //! traits are held in their implementations too. Which trait a path names
-//! is read from the module's own items ([`Scope`]): a path through the
-//! workspace or a module the file declares is the workspace's, a name
-//! taken from another crate (`use std::io::Read`) or the prelude's is not.
+//! is read as the file's imports resolve it where it is written
+//! ([`crate::imports`]): a path through the workspace or a module the file
+//! declares is the workspace's, a name taken from another crate (`use
+//! std::io::Read`) or the prelude's is not.
 //! Code a test compiles is no product's and is not read (§5d rule 22's
 //! "outside test code").
 //!
 //! What it cannot see, said: an alias of another name (`type Outcome<T> =
 //! Result<T, Error>`) is a type like any other to a reading of the syntax,
-//! and review holds that; a name a block's own `use` takes, or a glob of
-//! the workspace's brings in under a name of the prelude, is read as the
-//! module's items say, not as the compiler resolves it.
+//! and review holds that; a name a glob of the workspace's brings in under
+//! a name of the prelude is read as the workspace's, not as the compiler
+//! resolves it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use syn::spanned::Spanned as _;
 use syn::visit::Visit;
 
+use crate::imports::{By, Imports};
 use crate::syntax::{self, is_production, is_test, place};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -56,9 +59,15 @@ fn error_of(module: &str) -> String {
 }
 
 /// The finding for a `Result` written with `arguments` type parameters at
-/// `path`'s place, in `scope`, with the canonical form it is written in:
-/// the error of the module the alias is written after, or taken from.
-fn named(path: &str, written: &syn::TypePath, arguments: &[&syn::Type], scope: &Scope) -> Finding {
+/// `path`'s place, with the canonical form it is written in: the error of
+/// the module the alias is written after, or taken from as `imports`
+/// resolve it.
+fn named(
+    path: &str,
+    written: &syn::TypePath,
+    arguments: &[&syn::Type],
+    imports: &Imports,
+) -> Finding {
     let segments = &written.path.segments;
     let module: Vec<String> = segments
         .iter()
@@ -66,13 +75,13 @@ fn named(path: &str, written: &syn::TypePath, arguments: &[&syn::Type], scope: &
         .map(|segment| segment.ident.to_string())
         .collect();
     let module = module.join("::");
-    // A `Result` written alone is the one the scope takes, where it takes
-    // one: `use std::io::Result` makes it io's.
-    let from = match scope.imported.get("Result") {
-        Some(taken) if module.is_empty() && written.path.leading_colon.is_none() => {
-            taken[..taken.len().saturating_sub(1)].join("::")
-        }
-        _ => module.clone(),
+    // A `Result` written alone is the one a `use` in scope takes, where
+    // one takes it: `use std::io::Result` makes it io's.
+    let taken = imports.resolve(&written.path);
+    let from = if module.is_empty() && taken.by == By::Import {
+        taken.path[..taken.path.len().saturating_sub(1)].join("::")
+    } else {
+        module.clone()
     };
     let value = arguments.first().map_or_else(
         || "()".to_owned(),
@@ -100,123 +109,40 @@ fn named(path: &str, written: &syn::TypePath, arguments: &[&syn::Type], scope: &
     }
 }
 
-/// What a module's own items bind, as far as the rule reads names: each
-/// name its `use` items take, with the path it is taken from (its own
-/// name last), the names it declares -- its modules and traits -- and the
-/// paths its globs read. A module sees its own items alone: an inner
-/// module is a scope of its own, and imports nothing from the one around
-/// it but by `super`.
-#[derive(Debug, Default)]
-struct Scope {
-    /// Each name taken by a `use` item, and the path it is taken from.
-    imported: BTreeMap<String, Vec<String>>,
-    /// The names its items declare.
-    declared: BTreeSet<String>,
-    /// The paths its glob imports read.
-    globs: Vec<Vec<String>>,
-}
-
-impl Scope {
-    /// The scope `items` make.
-    fn of(items: &[syn::Item]) -> Self {
-        let mut scope = Self::default();
-        for item in items {
-            match item {
-                syn::Item::Use(used) => scope.take(&used.tree, Vec::new()),
-                syn::Item::Mod(module) => {
-                    scope.declared.insert(module.ident.to_string());
-                }
-                syn::Item::Trait(declared) => {
-                    scope.declared.insert(declared.ident.to_string());
-                }
-                _ => {}
-            }
-        }
-        scope
-    }
-
-    /// What `tree`, after the path `prefix`, binds.
-    fn take(&mut self, tree: &syn::UseTree, mut prefix: Vec<String>) {
-        match tree {
-            syn::UseTree::Path(path) => {
-                prefix.push(path.ident.to_string());
-                self.take(&path.tree, prefix);
-            }
-            syn::UseTree::Name(name) if name.ident == "self" => {
-                if let Some(last) = prefix.last() {
-                    self.imported.insert(last.clone(), prefix.clone());
-                }
-            }
-            syn::UseTree::Name(name) => {
-                prefix.push(name.ident.to_string());
-                self.imported.insert(name.ident.to_string(), prefix);
-            }
-            syn::UseTree::Rename(renamed) => {
-                prefix.push(renamed.ident.to_string());
-                self.imported.insert(renamed.rename.to_string(), prefix);
-            }
-            syn::UseTree::Glob(_) => self.globs.push(prefix),
-            syn::UseTree::Group(group) => {
-                for item in &group.items {
-                    self.take(item, prefix.clone());
-                }
-            }
-        }
-    }
-}
-
 /// Whether a path that begins with `first` is the workspace's: through the
 /// crate, a module of it, or a crate of the workspace's (`atomos_*`).
 fn is_workspace(first: &str) -> bool {
     matches!(first, "crate" | "self" | "super") || first.starts_with("atomos_")
 }
 
-/// Whether the trait at `path`, in `scope`, is one of `ours`, the traits
-/// the workspace declares: a path through the workspace, a module the
-/// scope declares, or a name it takes from the workspace -- rather than a
-/// name of the prelude or another crate's (`io::Read`, `Read` taken from
-/// `std::io`). A name the scope neither takes nor declares is the
-/// prelude's, but where a glob of the workspace's may bring it.
-fn is_ours(path: &syn::Path, scope: &Scope, ours: &BTreeSet<String>) -> bool {
-    let names: Vec<String> = path
-        .segments
-        .iter()
-        .map(|segment| segment.ident.to_string())
-        .collect();
-    // A path has a segment at least: syn reads none without one.
-    let (first, last) = (
-        names.first().map_or("", String::as_str),
-        names.last().map_or("", String::as_str),
-    );
-    let (workspace, name) = if path.leading_colon.is_some() {
-        (first.starts_with("atomos_"), last)
-    } else if let Some(taken) = scope.imported.get(first) {
-        let name = if names.len() == 1 {
-            taken.last().map_or(last, String::as_str)
-        } else {
-            last
-        };
-        (taken.first().is_some_and(|root| is_workspace(root)), name)
-    } else if scope.declared.contains(first) || is_workspace(first) {
-        (true, last)
-    } else if names.len() == 1 {
-        let globbed = scope
-            .globs
-            .iter()
-            .any(|glob| glob.first().is_some_and(|root| is_workspace(root)));
-        (globbed, last)
-    } else {
-        (false, last)
+/// Whether the trait at `path` is one of `ours`, the traits the workspace
+/// declares, as `imports` resolve it: a path through the workspace, a
+/// module of the crate's or a name a `use` in scope takes from the
+/// workspace -- rather than a name of the prelude or another crate's
+/// (`io::Read`, `Read` taken from `std::io`). A name nothing in scope binds
+/// is the prelude's, but where a glob of the workspace's may bring it.
+fn is_ours(path: &syn::Path, imports: &Imports, ours: &BTreeSet<String>) -> bool {
+    let resolved = imports.resolve(path);
+    let first = resolved.path.first().map_or("", String::as_str);
+    let workspace = match &resolved.by {
+        By::Import | By::Module => is_workspace(first),
+        By::Written { globs } => {
+            first.starts_with("atomos_")
+                || (resolved.path.len() == 1
+                    && globs
+                        .iter()
+                        .any(|glob| glob.first().is_some_and(|root| is_workspace(root))))
+        }
     };
-    workspace && ours.contains(name)
+    workspace && resolved.path.last().is_some_and(|name| ours.contains(name))
 }
 
 /// Every `Result` of one parameter or none in a signature's types.
 struct Results<'a> {
     /// The file's path.
     path: &'a str,
-    /// The scope the signature is written in.
-    scope: &'a Scope,
+    /// The file's imports.
+    imports: &'a Imports,
     /// What it found.
     found: Vec<Finding>,
 }
@@ -240,7 +166,7 @@ impl<'ast> Visit<'ast> for Results<'_> {
             };
             if arguments.len() != 2 {
                 self.found
-                    .push(named(self.path, written, &arguments, self.scope));
+                    .push(named(self.path, written, &arguments, self.imports));
             }
         }
         syn::visit::visit_type_path(self, written);
@@ -252,8 +178,8 @@ impl<'ast> Visit<'ast> for Results<'_> {
 struct Signatures<'a> {
     /// The file's path.
     path: &'a str,
-    /// The scope of the module being read.
-    scope: Scope,
+    /// The file's imports.
+    imports: Rc<Imports>,
     /// The traits the workspace declares, by name.
     ours: &'a BTreeSet<String>,
     /// What it found.
@@ -285,7 +211,7 @@ impl Signatures<'_> {
     fn read(&mut self, signature: &syn::Signature) {
         let mut results = Results {
             path: self.path,
-            scope: &self.scope,
+            imports: &self.imports,
             found: Vec::new(),
         };
         results.visit_signature(signature);
@@ -295,16 +221,9 @@ impl Signatures<'_> {
 
 impl<'ast> Visit<'ast> for Signatures<'_> {
     fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
-        if is_test(&module.attrs) {
-            return;
+        if !is_test(&module.attrs) {
+            syn::visit::visit_item_mod(self, module);
         }
-        let inner = module
-            .content
-            .as_ref()
-            .map_or_else(Scope::default, |(_, items)| Scope::of(items));
-        let outer = std::mem::replace(&mut self.scope, inner);
-        syn::visit::visit_item_mod(self, module);
-        self.scope = outer;
     }
 
     fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
@@ -324,7 +243,7 @@ impl<'ast> Visit<'ast> for Signatures<'_> {
         let foreign = implementation
             .trait_
             .as_ref()
-            .is_some_and(|(path, _)| !is_ours(path, &self.scope, self.ours));
+            .is_some_and(|(path, _)| !is_ours(path, &self.imports, self.ours));
         for item in &implementation.items {
             if let syn::ImplItem::Fn(method) = item
                 && !is_test(&method.attrs)
@@ -374,7 +293,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     for (path, file) in &files {
         let mut signatures = Signatures {
             path,
-            scope: Scope::of(&file.items),
+            imports: Imports::at(tree, path, file),
             ours: &traits.names,
             found: Vec::new(),
         };
@@ -605,8 +524,9 @@ mod tests {
 
     #[test]
     fn which_trait_an_implementation_writes_is_read_from_its_module_s_items() {
-        // Technique: partition over how a trait's path is written; oracle:
-        // the trait the compiler resolves it to -- the workspace's
+        // Technique: partition over how a trait's path is written, each
+        // form of an import among them; oracle: the trait the compiler
+        // resolves it to -- the workspace's
         // `Opener`, held, or `std::io::Read` and the prelude's `Drop`,
         // whose signatures are theirs.
         let workspace = "pub trait Opener { fn open(&self) -> Result<u8, Error>; }\n\
@@ -627,6 +547,12 @@ mod tests {
             format!("use atomos_a as a;\nimpl a::Opener for S {method}"),
             format!("mod m {{ pub trait Opener {{}} }}\nimpl m::Opener for S {method}"),
             format!("use super::*;\nimpl Opener for S {method}"),
+            // Through a module imported under another name, and by a
+            // block's own `use`.
+            format!(
+                "use atomos_a::opening as traits;\nuse traits::Opener;\nimpl Opener for S {method}"
+            ),
+            format!("fn f() {{ use atomos_a::Opener; impl Opener for S {method} }}"),
         ] {
             assert!(held(&ours), "{ours}");
         }
