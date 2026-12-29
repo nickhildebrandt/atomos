@@ -79,6 +79,7 @@
 use std::fmt::Write as _;
 
 use atomos_statistics::Sample;
+use atomos_test_record::qemu::timeline::{self, SHORTEST, TENTH, UNSAID_SPREAD};
 
 use crate::history::Row;
 use crate::model::{Stage, Unit};
@@ -120,19 +121,6 @@ const AT_TWICE: f64 = 1e-9;
 pub const SAID: f64 = 3.0;
 /// Spreads within which three runs in a row agree.
 pub const AGREED: f64 = 3.0;
-/// The spread where a machine has too few runs to say its own: about a
-/// tenth.
-pub const UNSAID_SPREAD: f64 = 0.1;
-
-/// The tenth of a second a history writes a time in
-/// ([`crate::history::Row::line`]): what is kept of a run is measured no
-/// finer.
-pub const TENTH: f64 = 0.1;
-
-/// The least time judged: half the [`TENTH`] a history writes a time in,
-/// for one written as nought.
-pub const SHORTEST: f64 = TENTH / 2.0;
-
 /// The most a run's `margin` above its level is: a second. A run more
 /// than [`TWICE`] a level of a second or more lies more than a second
 /// above it, so that the margin decides only for a level below a second.
@@ -737,17 +725,13 @@ pub const UNRECORDED: &str = "unrecorded";
 /// leave -- where that is a tenth of a second or more -- so that its phases
 /// add up to the time it is judged by.
 #[must_use]
-pub fn phases_of(
-    timed: &[crate::bench::timeline::Timed],
-    test: &str,
-    seconds: f64,
-) -> Vec<(String, f64)> {
-    let own: Vec<crate::bench::timeline::Timed> = timed
+pub fn phases_of(timed: &[timeline::Timed], test: &str, seconds: f64) -> Vec<(String, f64)> {
+    let own: Vec<timeline::Timed> = timed
         .iter()
         .filter(|event| event.route == test)
         .cloned()
         .collect();
-    let mut phases = crate::bench::timeline::by_phase(&own);
+    let mut phases = timeline::by_phase(&own);
     let left = seconds - phases.iter().map(|(_, took)| took).sum::<f64>();
     if left >= 0.1 {
         phases.push((UNRECORDED.to_owned(), left));
@@ -1501,7 +1485,7 @@ mod tests {
         // a program's step on a track of its own, the test whole. Oracle:
         // the record's form (atomos-testkit's evidence) -- the test's spans
         // carry the test as their route.
-        let event = |route: &str, phase: &str, took: f64| crate::bench::timeline::Timed {
+        let event = |route: &str, phase: &str, took: f64| super::timeline::Timed {
             route: route.to_owned(),
             name: "a step".to_owned(),
             phase: phase.to_owned(),

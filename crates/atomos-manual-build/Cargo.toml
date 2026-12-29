@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, the claims a run's machine tests judged counted from their records, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, the claims a run's machine tests judged counted from their records, a run's QEMU tests' records kept as the landed run's and compared with it, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -40,7 +40,8 @@ required-features = ["network"]
 atomos-archive = { workspace = true }
 # A Wayland release's tarball, xz- or gzip-compressed as freedesktop.org
 # publishes it, a page's PNG's pixels and a screen's reference picture,
-# decoded by the one bounded decoder (roadmap M4.80).
+# and a QEMU test's consoles its record keeps gzip-compressed, decoded by
+# the one bounded decoder (roadmap M4.80, M0.518).
 atomos-archive-decoder = { workspace = true }
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
 atomos-archive-read = { workspace = true }
@@ -120,11 +121,16 @@ atomos-syscall-process = { workspace = true }
 atomos-sysroot = { workspace = true }
 # The one record of a test's outcome: the names a QEMU test's record keeps
 # what it left out and cut by, which the claims a run's tests judged are
-# read with (`cargo xtask claims`, roadmap M0.268).
+# read with (`cargo xtask claims`, roadmap M0.268), and the one reader of
+# its timelines, with the bounds a time is judged by, which a run's
+# records are compared with the landed run's by (`cargo xtask records`,
+# roadmap M0.518).
 atomos-test-record = { workspace = true }
 # The answer line every test daemon says, and the record each of its lines
 # travels in, read by their one definition when the claims a run's tests
-# judged are counted (roadmap M0.268).
+# judged are counted (roadmap M0.268), and a claim's id and how long it
+# took read from a QEMU test's consoles to compare two runs' records
+# (roadmap M0.518).
 atomos-test-world = { workspace = true }
 # The Wayland protocols' code generated from their pinned XML, and the pins
 # read and written (roadmap M22.74).
@@ -161,9 +167,10 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A QEMU test's record's lines, kept gzip-compressed as the test kit keeps
-# them, which `cargo xtask claims` reads back (roadmap M0.268), packed by
-# the workspace's one encoder.
+# A QEMU test's record's lines and consoles, kept gzip-compressed as the
+# test kit keeps them, which `cargo xtask claims` and `cargo xtask records`
+# read back (roadmap M0.268, M0.518), packed by the workspace's one
+# encoder.
 atomos-archive-encoder = { workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.

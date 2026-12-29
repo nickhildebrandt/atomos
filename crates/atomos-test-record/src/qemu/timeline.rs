@@ -15,10 +15,30 @@
 //! record says the load it met -- and its metadata events but the tracks'
 //! names ([`Described`]), as the record says where its test ran and each
 //! console it keeps (`atomos_testkit::evidence`).
+//!
+//! A time read back is judged no finer than a history keeps it, a
+//! [`TENTH`] of a second, and never below the [`SHORTEST`] time; and
+//! where a machine has too few runs to say its own spread, it is taken as
+//! [`UNSAID_SPREAD`]: the bounds the CI's time judge holds a test's time
+//! to, and the comparison of a run's records with the landed run's holds
+//! each part of them to, one definition for both.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+
+/// The tenth of a second a history writes a time in (the CI's driver's
+/// history of runs, a row a line): what is kept of a run is measured no
+/// finer.
+pub const TENTH: f64 = 0.1;
+
+/// The least time judged: half the [`TENTH`] a history writes a time in,
+/// for one written as nought.
+pub const SHORTEST: f64 = TENTH / 2.0;
+
+/// The spread where a machine has too few runs to say its own: about a
+/// tenth.
+pub const UNSAID_SPREAD: f64 = 0.1;
 
 /// One step, route or span of a run, as its timeline says it.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,9 +159,18 @@ struct Args {
 /// Why a timeline does not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Unread {
-    /// It is no JSON array of trace events.
-    #[error("the timeline is no array of trace events")]
-    Json(#[source] crate::json::Unparsed),
+    /// It is no JSON array of trace events: said by where and by what
+    /// kind of fault, never by what it held (CONTRIBUTING.md, section 6).
+    #[error("the timeline is no array of trace events: {why}, at line {line}, column {column}")]
+    Json {
+        /// The kind of fault, in words that name nothing read
+        /// (`atomos_json::Error::fault`).
+        why: &'static str,
+        /// The line it was found on, from one.
+        line: usize,
+        /// The column, from one.
+        column: usize,
+    },
     /// An event began before the command, or took less than nothing.
     #[error(
         "the event {name:?} begins at {ts} and lasts {dur} microseconds: neither is below nought"
@@ -184,8 +213,11 @@ pub fn read_whole(text: &str) -> Result<Whole, Unread> {
     } else {
         format!("{text}\n]")
     };
-    let events: Vec<Event> = atomos_json::from_str(&closed)
-        .map_err(|source| Unread::Json(crate::json::Unparsed::of(&source)))?;
+    let events: Vec<Event> = atomos_json::from_str(&closed).map_err(|source| Unread::Json {
+        why: source.fault(),
+        line: source.line(),
+        column: source.column(),
+    })?;
     if let Some(event) = events
         .iter()
         .find(|event| event.ts < 0.0 || event.dur < 0.0)
@@ -311,7 +343,7 @@ mod tests {
         // A value of the wrong kind is said by its place, never by itself
         // (CONTRIBUTING §6).
         let unread = read("[\n{\"name\": \"hunter2\", \"ph\": 1}").expect_err("no event");
-        assert!(matches!(unread, super::Unread::Json(_)));
+        assert!(matches!(unread, super::Unread::Json { .. }));
         let said = atomos_error::said(&unread);
         assert!(
             said.contains("line 2") && !said.contains("hunter2"),
