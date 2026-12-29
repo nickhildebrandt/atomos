@@ -126,12 +126,6 @@ pub(crate) struct Device {
     /// The GBM device, which the pointer's buffers are made on too
     /// ([`crate::CursorBuffer`]).
     pub(crate) gbm: raw::GbmDevice,
-    /// The device number of the GPU's render node, or of the DRM node the
-    /// device is made on where the GPU has none: what the display's
-    /// clients are told to draw on (`zwp_linux_dmabuf_v1`'s main device,
-    /// [`crate::Importer::device`]) -- as Mutter tells them the render
-    /// node, which a client's sandbox may hold where it holds no card.
-    pub(crate) client_node: u64,
     /// Whether the display says how old a surface's back buffer is
     /// (`EGL_EXT_buffer_age`).
     buffer_age: bool,
@@ -179,7 +173,6 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     let mut device = Device {
         display: handle.clone(),
         gbm: device,
-        client_node,
         buffer_age: false,
     };
     let extensions = display::checked(&handle, version)?;
@@ -209,6 +202,8 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     Ok(Display {
         inner: Rc::new(Inner {
             dmabuf: raw::dmabuf_queries(&extensions),
+            node: Ok(client_node),
+            files: None,
             handle,
             version,
             config: Some(config),
