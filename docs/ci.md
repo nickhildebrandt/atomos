@@ -1046,7 +1046,8 @@ withheld where an answer of it says it bare.
 The claims a run's tests judged are read back from their records by
 `atomos-manual-build`, which the driver hands the job to (decision 0200,
 amended 2026-12-28): a record's lines are unpacked by the one bounded
-decoder, which links Debian's compression libraries:
+decoder, which links Debian's compression libraries, and so is no crate of
+the driver's:
 
 ```
 cargo xtask claims counted <records> <ran>   # the answers counted by kind and verdict
@@ -1111,7 +1112,10 @@ beside its test, which is judged by its time alone.
 
 A level says that a test became slower, not what of it did. So the landed
 run's records are kept as the base the next runs are compared with
-(roadmap M0.518, `atomos_ci::records`): the records of a landing's effect
+(roadmap M0.518), by `atomos-manual-build`, which the driver hands
+`records` to: a record's consoles are unpacked by the one bounded decoder,
+which links Debian's compression libraries, and so is no crate of the
+driver's. The records of a landing's effect
 run kept in a store of one landed run, by commit, the one before taken
 away in the same act and named in the new run's `replaced` -- which the
 landing is to do once it lands; that call is the coordination's landing
@@ -1139,9 +1143,13 @@ run's -- the verdict stays its own: `against the landed run of
 9cf6fc58702: 110.0 s landed, 164.1 s now, +54.1 s: new +50.0 s, slower
 +6.0 s, quicker or gone -6.0 s, unexplained +4.1 s` (the two records of
 the module's own test), followed by the first of what either record could
-not be read for, where anything, and how many more. Where it names none,
-the judge says so once, where a test is above its level. In full, for
-every test or those named:
+not be read for, where anything, and how many more. The judge asks
+`atomos-manual-build records against <store> <records> <test>...` for
+those lines, once a judging; where that program cannot be started, ends
+other than with 0 or says a line the judge cannot read, the judge's
+answer is the one it gives without the store, and it says once why there
+is no split. Where it names none, the judge says so once, where a test is above
+its level. In full, for every test or those named:
 
 ```
 cargo xtask records compare <landed> <records> [<test>...]

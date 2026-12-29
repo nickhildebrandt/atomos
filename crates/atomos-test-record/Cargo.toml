@@ -15,8 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# CTRF, CTRF Stream and the harness's line are JSON, read and written by
-# the workspace's one JSON, atomos-json (roadmap M3.104).
+# CTRF, CTRF Stream, the harness's line and a QEMU test's timelines are
+# JSON, read and written by the workspace's one JSON, atomos-json (roadmap
+# M3.104).
 atomos-json = { workspace = true }
 # The key of atomos's own fields in a CTRF document, under atomos's
 # reverse domain.
@@ -32,10 +33,11 @@ atomos-yaml = { workspace = true }
 hex = { workspace = true }
 # A run's moments written as RFC 3339 dates by the tree's one calendar.
 jiff = { workspace = true }
-# The record's own form and the harness's line, named once for the one JSON.
+# The record's own form, the harness's line and a timeline's trace events,
+# named once for the one JSON.
 serde = { features = ["derive"], workspace = true }
-# A suite's report's refusals, derived as every library's error is (§5d
-# rule 22).
+# A suite's report's and a timeline's refusals, derived as every
+# library's error is (§5d rule 22).
 thiserror = { workspace = true }
 
 [dev-dependencies]

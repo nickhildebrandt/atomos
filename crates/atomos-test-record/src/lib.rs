@@ -18,7 +18,8 @@
 //! test daemons' answer words are mapped onto its verdicts on the answer
 //! line's side (`atomos_test_world::answer::Verdict::recorded`) -- so that
 //! the harness, which a machine under test runs, the driver, which links
-//! nothing of the product, and the command line may all link it.
+//! nothing of the product and no library of the machine, and the command
+//! line may all link it.
 //!
 //! ## The record
 //!
