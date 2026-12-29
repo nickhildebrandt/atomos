@@ -1390,6 +1390,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-font",
+ "atomos-ip-address",
  "atomos-matching",
  "atomos-testkit",
  "atomos-xml",
