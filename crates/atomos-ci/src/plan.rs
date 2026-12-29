@@ -214,6 +214,9 @@ pub enum Work {
     /// change touches what such a build is made by
     /// ([`crate::sanitizers::checked`]).
     SanitizerTargets,
+    /// Every program a release ships, as the effect stage built it, held
+    /// to how it was linked and to its row of `ci/budgets.tsv` ([`crate::hardening`]).
+    Hardening,
 }
 
 impl Work {
@@ -389,6 +392,9 @@ pub struct Job {
     /// The variables the driver hands it itself, over the run's: a writer
     /// a person asked for by name ([`GAPS_WRITTEN`]); none for a judge.
     pub handed: &'static [(&'static str, &'static str)],
+    /// The stages whose jobs in the run end before it starts: what it reads
+    /// they make. None for a job that reads only the tree.
+    pub after: &'static [Stage],
 }
 
 /// What the mutation job does ([`Work::Mutation`]).
@@ -546,6 +552,9 @@ impl Job {
                 crate::sanitizers::selection::Sanitizer::Address.target(),
                 crate::sanitizers::selection::Sanitizer::Thread.target()
             ),
+            Work::Hardening => "every program a release ships read from the target directory, \
+                                held to its protections and its size's row of ci/budgets.tsv"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -798,6 +807,19 @@ pub const PASSWORD_LISTS: Need = Need {
     own: &[],
 };
 
+/// What the job of the programs' hardening needs: a core, and the largest
+/// program read whole at a time -- `atomos`, 21 MB (2026-12-26) -- in the
+/// target directory the effect stage builds into, which it holds while it
+/// reads.
+pub const HARDENING: Need = Need {
+    cores: 1,
+    memory: GIB / 2,
+    tests: Tests::None,
+    build: Some(TARGET),
+    alone: false,
+    own: &[],
+};
+
 /// What a job of the driver's own needs but the rules' ([`rules_need`]):
 /// one core, and half a gibibyte -- the commit messages, the scan for
 /// secrets, the dependencies' tools, rustfmt and Vale, which read what they
@@ -957,6 +979,7 @@ fn jobs_of(
         need,
         why: why.to_owned(),
         handed: &[],
+        after: &[],
     };
     let needed = need_of(stage, tier, machine);
     let legacy = |arguments| job("legacy", Work::Legacy { arguments }, needed);
@@ -981,48 +1004,7 @@ fn jobs_of(
             jobs
         }
         Stage::Docs => vec![rules(Set::Docs), job("style", Work::Style, OWN)],
-        // The documentation's own jobs, the driver's (crate::docbuild): each
-        // that builds in the target directory alone, as the script's stage
-        // did, those that run a test program on threads of their own as the
-        // doc tests do; the revision's cases, which build nothing, beside.
-        // Then every crate's doc tests, the whole workspace in either tier:
-        // 50 s on a build VM from nothing, 10 s built (2026-12-22), so that a
-        // scope would spare less than a minute. rustdoc runs them, outside
-        // the runner of test programs (decision 0144), on as many threads
-        // as the job has cores, an eighth of the machine's: it kept 7.3
-        // busy in the median of the feature tier's runs of 2026-12-24; two
-        // at the least, which a small machine's eighth would be below.
-        Stage::Docbuild => docbuild::Job::ALL
-            .into_iter()
-            .map(|built| {
-                let need = if built.runs_tests() {
-                    Need {
-                        cores: (machine.cores / 8).max(2).min(machine.cores),
-                        tests: Tests::Threaded,
-                        ..needed
-                    }
-                } else if built.builds() {
-                    needed
-                } else {
-                    OWN
-                };
-                job(built.word(), Work::Docbuild(built), need)
-            })
-            .chain([job(
-                "doctests",
-                Work::Cargo {
-                    arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
-                },
-                Need {
-                    cores: (machine.cores / 8).max(2).min(machine.cores),
-                    memory: 8 * GIB,
-                    tests: Tests::Threaded,
-                    build: Some(TARGET),
-                    alone: false,
-                    own: &[],
-                },
-            )])
-            .collect(),
+        Stage::Docbuild => docbuild_jobs(&job, needed, machine),
         // The driver's alone: every target built and every corpus
         // replayed, in either tier -- 3 min 18 s on a loaded build VM from
         // nothing, 2 min 37 s of it the build (29 s on a quiet one) and
@@ -1075,6 +1057,24 @@ fn jobs_of(
         // The driver's alone since slice CI-6's piece 6b: the tests of the
         // crates the change reaches.
         Stage::Affected => vec![job("tests", Work::Tests { affected: true }, needed)],
+        // The package is made of the programs the effect stage built
+        // (ci/release-package.sh), and beside it every program a release
+        // ships is read as the effect stage built it: how it was linked and
+        // how large it is (roadmap M0.298). Both read the target directory
+        // the effect stage builds into, so both start after the effect
+        // stage's jobs in the run have ended -- and neither where one of
+        // them failed -- and hold that directory while they read, so that
+        // nothing builds there meanwhile.
+        Stage::Package => vec![
+            Job {
+                after: &[Stage::Effect],
+                ..legacy(arguments)
+            },
+            Job {
+                after: &[Stage::Effect],
+                ..job("hardening", Work::Hardening, HARDENING)
+            },
+        ],
         // The compositor's protocol code held to no panic a client may
         // reach (WAYLAND_PANICS), two crates checked, and the script's lints
         // of the workspace after it, in the same directory. The crates first:
@@ -1112,6 +1112,65 @@ fn jobs_of(
         Stage::Mutation => vec![job("mutants", Work::Mutation, needed)],
         _ => vec![legacy(arguments)],
     }
+}
+
+/// The docbuild stage's jobs, each made by `job`: the documentation's own
+/// jobs, the driver's (`crate::docbuild`): each that builds in the target
+/// directory alone, as the script's stage did, those that run a test
+/// program on threads of their own as the doc tests do; the revision's
+/// cases, which build nothing, beside. Then every crate's doc tests, the
+/// whole workspace in either tier: 50 s on a build VM from nothing, 10 s
+/// built (2026-12-22), so that a scope would spare less than a minute.
+/// rustdoc runs them, outside the runner of test programs (decision 0144),
+/// on as many threads as the job has cores, an eighth of the machine's: it
+/// kept 7.3 busy in the median of the feature tier's runs of 2026-12-24;
+/// two at the least, which a small machine's eighth would be below.
+fn docbuild_jobs(
+    job: &dyn Fn(&'static str, Work, Need) -> Job,
+    needed: Need,
+    machine: &Machine,
+) -> Vec<Job> {
+    docbuild::Job::ALL
+        .into_iter()
+        .map(|built| {
+            let need = if built.runs_tests() {
+                Need {
+                    cores: (machine.cores / 8).max(2).min(machine.cores),
+                    tests: Tests::Threaded,
+                    ..needed
+                }
+            } else if built.builds() {
+                needed
+            } else {
+                OWN
+            };
+            job(built.word(), Work::Docbuild(built), need)
+        })
+        .chain([job(
+            "doctests",
+            Work::Cargo {
+                arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
+            },
+            Need {
+                cores: (machine.cores / 8).max(2).min(machine.cores),
+                memory: 8 * GIB,
+                tests: Tests::Threaded,
+                build: Some(TARGET),
+                alone: false,
+                own: &[],
+            },
+        )])
+        .collect()
+}
+
+/// The stages a job starts after, as its line in the plan says them: none,
+/// or ", after effect".
+fn after(stages: &[Stage]) -> String {
+    if stages.is_empty() {
+        return String::new();
+    }
+    let named: Vec<String> = stages.iter().map(ToString::to_string).collect();
+    format!(", after {}", named.join(" and "))
 }
 
 /// The plan of what was `asked`, on `machine`, its jobs handed `inputs`.
@@ -1241,7 +1300,7 @@ impl Plan {
         for (index, job) in self.jobs.iter().enumerate() {
             let _ = writeln!(
                 said,
-                "  {:>2}  {:wide$}  {} core{}, {}{}{}{}; {}",
+                "  {:>2}  {:wide$}  {} core{}, {}{}{}{}{}; {}",
                 index + 1,
                 job.id(),
                 job.need.cores,
@@ -1254,6 +1313,7 @@ impl Plan {
                 } else {
                     ""
                 },
+                after(job.after),
                 job.why,
             );
             let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
@@ -1669,8 +1729,7 @@ mod tests {
 
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
     /// Decision 0200, CI-3: stage 1's stages are the driver's own, one case for
-    /// each kind of work, each job saying what it does, and a stage of the
-    /// shell takes the arguments a named run hands it.
+    /// each kind of work, each job saying what it does.
     #[test]
     fn each_work_says_what_it_does_and_the_driver_s_own_need_little() {
         let job = |stage, work| Job {
@@ -1680,6 +1739,7 @@ mod tests {
             need: OWN,
             why: "named".to_owned(),
             handed: &[],
+            after: &[],
         };
         let said = [
             job(
@@ -1761,7 +1821,12 @@ mod tests {
                 ),
             ]
         );
-        // A stage of the shell is handed its arguments.
+    }
+
+    /// Decision 0200, CI-3: a stage of the shell takes the arguments a named
+    /// run hands it.
+    #[test]
+    fn a_stage_of_the_shell_takes_the_arguments_a_named_run_hands_it() {
         let deps = jobs_of(
             Stage::Deps,
             Tier::Commit,
@@ -2267,6 +2332,45 @@ mod tests {
         };
         assert!(ids(Tier::Release).contains(&"models/proverif".to_owned()));
         assert!(!ids(Tier::Feature).contains(&"models/proverif".to_owned()));
+    }
+
+    /// Verifies: REQ-CI-6094. Technique: equivalence partitioning (every
+    /// job of the release tier's plan). Oracle: specification -- the
+    /// package stage's jobs, which read the programs the effect stage
+    /// builds, start after it, which the plan says, and no other job waits
+    /// for a stage.
+    #[test]
+    fn the_package_stage_starts_after_the_effect_stage_alone() {
+        let planned = plan(
+            &Asked {
+                tier: Some(Tier::Release),
+                ..Asked::default()
+            },
+            &machine(64, 128),
+            Inputs::default(),
+        );
+        for job in &planned.jobs {
+            let expected: &[Stage] = if job.stage == Stage::Package {
+                &[Stage::Effect]
+            } else {
+                &[]
+            };
+            assert_eq!(job.after, expected, "{}", job.id());
+        }
+        let effect = planned
+            .jobs
+            .iter()
+            .position(|job| job.stage == Stage::Effect);
+        let hardening = planned
+            .jobs
+            .iter()
+            .position(|job| job.id() == "package/hardening");
+        assert!(effect.is_some() && hardening > effect, "{}", planned.said());
+        assert!(
+            planned.said().contains("builds in target, after effect; "),
+            "{}",
+            planned.said()
+        );
     }
 
     #[test]
