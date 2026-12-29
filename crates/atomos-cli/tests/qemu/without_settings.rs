@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
-
 //! The gateway built without its settings: what it shows alone, the
 //! claims it cannot hold and why, which its daemon never asks, and those it
 //! holds untrue, as `starts_holding_every_claim_it_can_unbound` judges them.

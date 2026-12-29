@@ -1,9 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
-
-//! The owner table's tests: its rows read and expanded, each refusal and
-//! grant on a tree of its own, and the evasions it finds -- a module of
-//! their own beside the rule, as they outgrew its file.
-
 use std::collections::BTreeMap;
 
 use proc_macro2::TokenStream;
