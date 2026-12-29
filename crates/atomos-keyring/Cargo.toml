@@ -105,6 +105,9 @@ thiserror = { workspace = true }
 # The vault's places the image's units name, which the keyring's own are
 # held to (decision 0258).
 atomos-config = { workspace = true }
+# The process's one display, made at tests/full.rs's entry and handed to
+# the harness (CONTRIBUTING §6b).
+atomos-output = { workspace = true }
 # The crashes of a power cut, injected before each step of the device
 # vault's one writer (CONTRIBUTING.md §5d rule 52): tests/faults.rs.
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

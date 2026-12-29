@@ -366,7 +366,7 @@ mod tests {
                 Box<dyn atomos_modulekit::sandbox::Sandbox>,
                 anyhow::Error,
             > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
-            let route = atomos_output::Output::new(false).route("Recipes of gw");
+            let route = atomos_output::Output::kept(false).0.route("Recipes of gw");
             made(&place, (Some(&cache), fresh), (&registry, &opening), &route)
                 .map(|(display, prebuilt)| (said(&display, &prebuilt), display))
                 .map_err(|error| atomos_error::said(error.as_ref()))
@@ -442,7 +442,7 @@ mod tests {
             Box<dyn atomos_modulekit::sandbox::Sandbox>,
             anyhow::Error,
         > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
-        let route = atomos_output::Output::new(false).route("Recipes of gw");
+        let route = atomos_output::Output::kept(false).0.route("Recipes of gw");
         let cache = directory.path().join("cache");
         let why = made(&place, (Some(&cache), false), (&registry, &opening), &route)
             .map(|_| ())

@@ -87,10 +87,13 @@ pub(crate) fn init(
         after: Some(text),
         mode: 0o644,
     };
-    crate::writing::replaced(&[
-        made(&project, project_file(&name, facts)?),
-        made(&machine, image_file(&name)),
-    ])
+    crate::writing::replaced(
+        &[
+            made(&project, project_file(&name, facts)?),
+            made(&machine, image_file(&name)),
+        ],
+        output,
+    )
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
     // The first administrator, and the vault encrypted to their key; then
     // the project's recovery key (Q-384), which they vouch for and the vault
@@ -100,17 +103,23 @@ pub(crate) fn init(
     let files = (project.as_path(), machine.as_path());
     let mut guard = match crate::vault::Guard::taken(&project) {
         Ok(guard) => guard,
-        Err(error) => return Err(taken_back(files, &administrator, None, error)),
+        Err(error) => return Err(taken_back(files, &administrator, None, error, output)),
     };
     if let Err(error) = founding(&mut guard, (&administrator, mail, writing), asking, output) {
-        return Err(taken_back(files, &administrator, Some(guard), error));
+        return Err(taken_back(
+            files,
+            &administrator,
+            Some(guard),
+            error,
+            output,
+        ));
     }
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
     let secure_boot = secure_boot_keys(&keys, &name)?;
     let policy = policy_keys(&keys.join(&name))?;
-    let ignored = keys_ignored(&project)?;
-    let agents = agents_written(&agents_file, agents_planned(&agents_file)?)?;
+    let ignored = keys_ignored(&project, output)?;
+    let agents = agents_written(&agents_file, agents_planned(&agents_file)?, output)?;
 
     let mut summary = Summary::new("Project made");
     summary.row(["Project", &project.display().to_string()]);
@@ -197,8 +206,9 @@ fn taken_back(
     administrator: &str,
     guard: Option<crate::vault::Guard>,
     error: Error,
+    output: &Output,
 ) -> Error {
-    match taking_back((project, machine), administrator, guard) {
+    match taking_back((project, machine), administrator, guard, output) {
         Ok(None) => error,
         Ok(Some(others)) => error.context(format!(
             "{} lists {others} beside {administrator} by now, listed by another command \
@@ -228,6 +238,7 @@ fn taking_back(
     (project, machine): (&Path, &Path),
     administrator: &str,
     guard: Option<crate::vault::Guard>,
+    output: &Output,
 ) -> Result<Option<String>, Error> {
     // A file that cannot be read is left: what holds it now is not known.
     let read = |path: &Path| std::fs::read_to_string(path).ok();
@@ -244,7 +255,7 @@ fn taking_back(
     if !others.is_empty() {
         return Ok(Some(others.join(", ")));
     }
-    guard.map(crate::vault::Guard::taken_back).transpose()?;
+    guard.map(|guard| guard.taken_back(output)).transpose()?;
     let gone = |path: &Path, held: Option<String>| {
         held.map(|held| Replacement {
             path: path.to_owned(),
@@ -257,7 +268,7 @@ fn taking_back(
         .into_iter()
         .flatten()
         .collect();
-    crate::writing::replaced(&files)?;
+    crate::writing::replaced(&files, output)?;
     Ok(None)
 }
 
@@ -388,17 +399,18 @@ fn file_name(path: &Path) -> String {
 /// # Errors
 ///
 /// A `.gitignore` that cannot be read or written.
-pub(crate) fn keys_ignored(project: &Path) -> Result<Vec<String>, Error> {
+pub(crate) fn keys_ignored(project: &Path, output: &Output) -> Result<Vec<String>, Error> {
     let keys = crate::material::beside(project);
     ignored(
         crate::program::directory_of(project),
         &[format!("/{}/", file_name(&keys))],
+        output,
     )
 }
 
 /// `lines` in the `.gitignore` of `directory`, each once: those it did not
 /// say yet added at its end, and said.
-fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>, Error> {
+fn ignored(directory: &Path, lines: &[String], output: &Output) -> Result<Vec<String>, Error> {
     let file: PathBuf = directory.join(".gitignore");
     let before = match std::fs::read_to_string(&file) {
         Ok(said) => Some(said),
@@ -424,12 +436,15 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>, Error> {
         said.push_str(line);
         said.push('\n');
     }
-    crate::writing::replaced(&[Replacement {
-        path: file.clone(),
-        before,
-        after: Some(said),
-        mode: 0o644,
-    }])
+    crate::writing::replaced(
+        &[Replacement {
+            path: file.clone(),
+            before,
+            after: Some(said),
+            mode: 0o644,
+        }],
+        output,
+    )
     .with_context(|| format!("writing {}", file.display()))?;
     Ok(added)
 }
@@ -582,7 +597,7 @@ fn says_it(text: &str) -> bool {
 /// # Errors
 ///
 /// A file that cannot be written, or one changed since it was read.
-fn agents_written(file: &Path, planned: Agents) -> Result<&'static str, Error> {
+fn agents_written(file: &Path, planned: Agents, output: &Output) -> Result<&'static str, Error> {
     let (before, said) = match planned {
         Agents::Written => (None, "written: the loop and the limits for agents"),
         Agents::Added(before) => (
@@ -593,12 +608,15 @@ fn agents_written(file: &Path, planned: Agents) -> Result<&'static str, Error> {
         Agents::Left(what) => return Ok(what),
     };
     let after = agents_after(before.as_deref());
-    crate::writing::replaced(&[Replacement {
-        path: file.to_owned(),
-        before,
-        after: Some(after),
-        mode: 0o644,
-    }])
+    crate::writing::replaced(
+        &[Replacement {
+            path: file.to_owned(),
+            before,
+            after: Some(after),
+            mode: 0o644,
+        }],
+        output,
+    )
     .with_context(|| format!("writing {}", file.display()))?;
     Ok(said)
 }
@@ -813,7 +831,13 @@ mod tests {
         let guard = Some(Guard::taken(&project).expect("taken"));
         let said = format!(
             "{:#}",
-            taken_back(files, "ada", guard, anyhow::anyhow!("cannot finish"))
+            taken_back(
+                files,
+                "ada",
+                guard,
+                anyhow::anyhow!("cannot finish"),
+                &atomos_output::Output::kept(false).0
+            )
         );
         assert_eq!(said, "cannot finish");
         assert!(
@@ -827,7 +851,14 @@ mod tests {
         let guard = Some(Guard::taken(&project).expect("taken"));
         std::fs::write(beside(&project), "another's\n").expect("made meanwhile");
         let said = atomos_error::said(
-            taken_back(files, "ada", guard, anyhow::anyhow!("cannot finish")).as_ref(),
+            taken_back(
+                files,
+                "ada",
+                guard,
+                anyhow::anyhow!("cannot finish"),
+                &atomos_output::Output::kept(false).0,
+            )
+            .as_ref(),
         );
         assert!(
             said.contains("what init made could not be taken back out")
@@ -889,7 +920,7 @@ mod tests {
             std::fs::write(&file, &before).unwrap();
             let planned = agents_planned(&file).unwrap();
             prop_assert_eq!(&planned, &Agents::Added(before.clone()));
-            agents_written(&file, planned).unwrap();
+            agents_written(&file, planned, &atomos_output::Output::kept(false).0).unwrap();
             let after = std::fs::read_to_string(&file).unwrap();
             prop_assert_eq!(
                 after,
@@ -915,7 +946,12 @@ mod tests {
         // Nothing there: atomos's alone.
         assert_eq!(agents_planned(&file).unwrap(), Agents::Written);
         assert_eq!(
-            agents_written(&file, Agents::Written).unwrap(),
+            agents_written(
+                &file,
+                Agents::Written,
+                &atomos_output::Output::kept(false).0
+            )
+            .unwrap(),
             "written: the loop and the limits for agents"
         );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), AGENTS);
@@ -924,7 +960,7 @@ mod tests {
         // Said already: nothing written.
         assert_eq!(agents_planned(&file).unwrap(), Agents::Said);
         assert_eq!(
-            agents_written(&file, Agents::Said).unwrap(),
+            agents_written(&file, Agents::Said, &atomos_output::Output::kept(false).0).unwrap(),
             "said it already"
         );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), AGENTS);
@@ -941,7 +977,7 @@ mod tests {
         std::fs::write(&file, "# Our rules\nRun the linter.").unwrap();
         let planned = agents_planned(&file).unwrap();
         assert_eq!(
-            agents_written(&file, planned).unwrap(),
+            agents_written(&file, planned, &atomos_output::Output::kept(false).0).unwrap(),
             "the loop and the limits for agents added after what it says"
         );
         assert_eq!(
@@ -952,7 +988,7 @@ mod tests {
         // each line ended as theirs are.
         std::fs::write(&file, "# Our rules\r\nRun the linter.\r\n").unwrap();
         let planned = agents_planned(&file).unwrap();
-        agents_written(&file, planned).unwrap();
+        agents_written(&file, planned, &atomos_output::Output::kept(false).0).unwrap();
         let written = std::fs::read_to_string(&file).unwrap();
         assert_eq!(
             written,
@@ -990,7 +1026,10 @@ mod tests {
         let left = "a symbolic link, left as it is: the loop and the limits are not in it";
         let planned = agents_planned(&file).unwrap();
         assert_eq!(planned, Agents::Left(left));
-        assert_eq!(agents_written(&file, planned).unwrap(), left);
+        assert_eq!(
+            agents_written(&file, planned, &atomos_output::Output::kept(false).0).unwrap(),
+            left
+        );
         assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), "theirs\n");
         std::fs::write(&elsewhere, AGENTS).unwrap();
         assert_eq!(agents_planned(&file).unwrap(), Agents::Said);
@@ -1039,7 +1078,9 @@ mod tests {
         std::fs::write(&file, "first\n").unwrap();
         let planned = agents_planned(&file).unwrap();
         std::fs::write(&file, "second\n").unwrap();
-        let said = agents_written(&file, planned).unwrap_err().to_string();
+        let said = agents_written(&file, planned, &atomos_output::Output::kept(false).0)
+            .unwrap_err()
+            .to_string();
         assert_eq!(said, format!("writing {}", file.display()));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "second\n");
     }
@@ -1083,7 +1124,12 @@ mod tests {
         let root = temporary.path();
         std::fs::create_dir_all(root.join(".gitignore")).unwrap();
         // A directory where the file goes is no file to read, nor to add to.
-        let error = ignored(root, &["keys/".to_owned()]).unwrap_err();
+        let error = ignored(
+            root,
+            &["keys/".to_owned()],
+            &atomos_output::Output::kept(false).0,
+        )
+        .unwrap_err();
         assert_eq!(
             error.to_string(),
             format!("reading {}", root.join(".gitignore").display())
@@ -1162,7 +1208,7 @@ mod tests {
     fn a_project_init_cannot_write_says_where() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let output = atomos_output::Output::new(false);
+        let output = atomos_output::Output::kept(false).0;
         let empty = super::init(
             Some(Path::new("")),
             (Some("ada"), Some("ada@example.org"), (None, None)),
@@ -1211,7 +1257,12 @@ mod tests {
         // A `.gitignore` that reads, in a directory it cannot be replaced in.
         std::fs::write(office.join(".gitignore"), "target/\n").unwrap();
         std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o500)).unwrap();
-        let unreplaced = ignored(&office, &["/keys/".to_owned()]).unwrap_err();
+        let unreplaced = ignored(
+            &office,
+            &["/keys/".to_owned()],
+            &atomos_output::Output::kept(false).0,
+        )
+        .unwrap_err();
         std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(
             unreplaced.to_string(),

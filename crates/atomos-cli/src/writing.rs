@@ -13,20 +13,23 @@ use atomos_output::Output;
 use atomos_yaml_edit::{Error, Holder, Replacement};
 
 /// Every one of `replacements` made together, or none
-/// ([`atomos_yaml_edit::replaced`]), the person told where it waits for
-/// another command's write.
+/// ([`atomos_yaml_edit::replaced`]), the person told on `output`, the
+/// command's display, where it waits for another command's write.
 ///
 /// # Errors
 ///
 /// As [`atomos_yaml_edit::replaced`].
-pub(crate) fn replaced(replacements: &[Replacement]) -> Result<(), Error> {
-    atomos_yaml_edit::replaced_saying(replacements, &waiting)
+pub(crate) fn replaced(replacements: &[Replacement], output: &Output) -> Result<(), Error> {
+    atomos_yaml_edit::replaced_saying(replacements, &|directory, holder| {
+        waiting(output, directory, holder);
+    })
 }
 
-/// The person told that this command waits for another's write in
-/// `directory`, held by `holder` where the kernel says who.
-fn waiting(directory: &Path, holder: Option<&Holder>) {
-    Output::new(false).note(&waiting_said(directory, holder));
+/// The person told on `output` that this command waits for another's
+/// write in `directory`, held by `holder` where the kernel says who: a note
+/// of its status, never a line of its answer.
+fn waiting(output: &Output, directory: &Path, holder: Option<&Holder>) {
+    output.note(&waiting_said(directory, holder));
 }
 
 /// What [`waiting`] says.
@@ -48,6 +51,7 @@ fn waiting_said(directory: &Path, holder: Option<&Holder>) -> String {
 mod tests {
     use std::path::Path;
 
+    use atomos_output::Output;
     use atomos_yaml_edit::Holder;
 
     use super::{replaced, waiting, waiting_said};
@@ -74,8 +78,17 @@ mod tests {
             said.starts_with("waiting for another atomos command, which holds /home/ada/office"),
             "{said}"
         );
-        // Said on the command's display.
-        waiting(directory, None);
+        // Said on the command's display, as a note of its status: its
+        // answers, JSON where it answers in JSON, hold nothing of it.
+        let (output, kept) = Output::kept(false);
+        waiting(&output, directory, None);
+        let status = kept.status();
+        assert!(
+            status.starts_with("note: waiting for another atomos command")
+                && status.contains("/home/ada/office"),
+            "{status}"
+        );
+        assert_eq!(kept.answered(), "");
     }
 
     #[test]
@@ -85,12 +98,15 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let file = at.path().join("notes");
-        replaced(&[atomos_yaml_edit::Replacement {
-            path: file.clone(),
-            before: None,
-            after: Some("first".to_owned()),
-            mode: 0o644,
-        }])
+        replaced(
+            &[atomos_yaml_edit::Replacement {
+                path: file.clone(),
+                before: None,
+                after: Some("first".to_owned()),
+                mode: 0o644,
+            }],
+            &Output::kept(false).0,
+        )
         .expect("written");
         assert_eq!(std::fs::read_to_string(&file).expect("read"), "first");
     }

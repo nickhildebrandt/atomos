@@ -17,6 +17,10 @@ use std::process::ExitCode;
 
 use atomos_output::Output;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's entry makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     claims::main(&arguments, &Output::new(false))
