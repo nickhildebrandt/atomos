@@ -754,6 +754,7 @@ dependencies = [
  "atomos-scan",
  "atomos-secret",
  "atomos-security-documents",
+ "atomos-serving",
  "atomos-settings",
  "atomos-signer",
  "atomos-statement",
