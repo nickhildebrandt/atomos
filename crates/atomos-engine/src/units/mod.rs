@@ -65,7 +65,7 @@ impl Manager {
     /// The directories of an image it reads units from, the one that takes
     /// precedence first (systemd.unit(5), "Unit File Load Path"; those under
     /// `/run` and a person's home are a running machine's, never an
-    /// image's): together, `atomos_config::schema::UNIT_DIRECTORIES`.
+    /// image's): together, `atomos_objects::UNIT_DIRECTORIES`.
     pub(crate) fn directories(self) -> &'static [&'static str] {
         match self {
             Self::System => &[
@@ -1500,7 +1500,7 @@ mod tests {
     /// the two managers read units from are, together, every directory of
     /// an image systemd reads units from, each read by one manager.
     /// Technique: equivalence of two definitions. Oracle:
-    /// `atomos_config::schema::UNIT_DIRECTORIES`, the one list of them,
+    /// `atomos_objects::UNIT_DIRECTORIES`, the one list of them,
     /// written from systemd.unit(5).
     #[test]
     fn the_managers_read_every_directory_of_units_an_image_has() {
@@ -1513,7 +1513,7 @@ mod tests {
         read.sort();
         read.dedup();
         assert_eq!(read.len(), count);
-        let mut listed: Vec<String> = atomos_config::schema::UNIT_DIRECTORIES
+        let mut listed: Vec<String> = atomos_objects::UNIT_DIRECTORIES
             .iter()
             .map(|directory| (*directory).to_owned())
             .collect();

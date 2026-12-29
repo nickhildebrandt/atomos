@@ -320,7 +320,7 @@ fn the_base_module_has_no_legacy_part() {
 /// writer's ways: a file, a value, a link and a link in another's place --
 /// a link there enables a file kept elsewhere as a unit. Oracle:
 /// systemd.unit(5)'s unit search path, as
-/// `atomos_config::schema::UNIT_DIRECTORIES` lists it, and its "Unit File
+/// `atomos_objects::UNIT_DIRECTORIES` lists it, and its "Unit File
 /// Load Path": a link in it is loaded as the unit it points at.
 #[test]
 fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
@@ -337,11 +337,11 @@ fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
         target: "/usr/lib/atomos/thing.service".to_owned(),
         because: "a test".to_owned(),
     };
-    for directory in atomos_config::schema::UNIT_DIRECTORIES
+    for directory in atomos_objects::UNIT_DIRECTORIES
         .iter()
-        .chain(atomos_config::schema::GENERATOR_DIRECTORIES)
-        .chain(atomos_config::schema::PRESET_DIRECTORIES)
-        .chain(atomos_config::schema::SHUTDOWN_AND_SLEEP_DIRECTORIES)
+        .chain(atomos_objects::GENERATOR_DIRECTORIES)
+        .chain(atomos_objects::PRESET_DIRECTORIES)
+        .chain(atomos_objects::SHUTDOWN_AND_SLEEP_DIRECTORIES)
     {
         for path in [
             (*directory).to_owned(),
@@ -384,6 +384,39 @@ fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
             assert!(rootfs.exists(path), "{path}");
         }
     }
+}
+
+/// Verifies: REQ-RESOURCE-81. Technique: partition and fault-injection --
+/// a whole file into a place another kind keeps, a line no line of the
+/// vocabulary is, and a file where the tree already holds a directory.
+/// Oracle: Q-099 (a place's content has its own kind), the vocabulary's
+/// one reader of a line, and the tree's one rule of what a path holds:
+/// each refused in the name of the module that declared it.
+#[test]
+fn a_whole_system_file_is_refused_where_its_kind_does_not_go() {
+    use atomos_modules::systemfile::{ID, lay, whole};
+    let declared = |path: &str, contents: &str| whole(ID, path, contents, "a test", false);
+    let mut rootfs = Rootfs::new();
+    let kept = declared("/etc/sysctl.d/90-mine.conf", "vm.swappiness = 10\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = atomos_error::said(&lay(&mut rootfs, ID, &kept).expect_err("a place sysctl keeps"));
+    assert!(
+        said.contains("which another kind keeps: declare it as a resource of the kind sysctl"),
+        "{said}"
+    );
+    let unsaid = declared("/etc/motd", "a bell \u{7}\n").expect_err("no line");
+    assert!(
+        atomos_error::said(&unsaid).contains("control character"),
+        "{}",
+        atomos_error::said(&unsaid)
+    );
+    let below = declared("/srv/site/index.html", "<p>hello</p>\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    lay(&mut rootfs, ID, &below).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let over = declared("/srv/site", "a file where a directory is\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = atomos_error::said(&lay(&mut rootfs, ID, &over).expect_err("a directory there"));
+    assert!(said.contains("writing /srv/site"), "{said}");
 }
 
 /// Verifies: REQ-RESOURCE-52. Technique: partition -- each directory the

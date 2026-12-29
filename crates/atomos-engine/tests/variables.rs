@@ -312,12 +312,15 @@ variables:
 }
 
 #[test]
-fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
+fn a_file_that_is_a_pipe_is_refused_rather_than_read_from() {
     // A value is a regular file's contents; technique: partition (a named
-    // pipe, a device); oracle: the refusal at `file`.
+    // pipe; a device is no file a project holds, and the system's, by a
+    // link, is refused as leading out, in
+    // a_file_whose_link_leads_out_of_the_project_is_refused_and_one_that_stays_is_read);
+    // oracle: the refusal at `file`.
     //
-    // A named pipe opened for reading waits for a writer that never comes,
-    // and a device gives for as long as it likes: neither is a value.
+    // A named pipe opened for reading waits for a writer that never comes:
+    // it is no value.
     let directory = beside("not-a-file");
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
@@ -327,18 +330,66 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
         0,
     )
     .expect("a named pipe");
-    for (path, column) in [("./pipe", 11), ("/dev/zero", 11)] {
+    let error = variables::resolve(
+        "gw.yaml",
+        &declared("variables:\n  - name: v\n    file: ./pipe\n"),
+        &directory,
+        None,
+    )
+    .expect_err("not a file");
+    let said = error.to_string();
+    assert!(said.starts_with("gw.yaml:3:11: "), "{said}");
+    assert!(said.contains("not a file"), "{said}");
+}
+
+/// Verifies: REQ-RESOURCE-84.
+#[test]
+fn a_file_whose_link_leads_out_of_the_project_is_refused_and_one_that_stays_is_read() {
+    // D-20261224-1424-2 and R68-10: a variable's file is the project's,
+    // judged where its links lead; technique: partition (a link out to a
+    // file, a link out to a device, a link out on the way, a link naming
+    // an absolute path back into the project, a link inside); oracle: the
+    // refusal at `file` naming the build machine, and the value of the one
+    // that stays -- the one rule every reader of a project's file holds
+    // (`atomos_config::inputs::inside`).
+    let directory = beside("link-out");
+    let elsewhere = beside("link-out-elsewhere");
+    std::fs::write(elsewhere.join("VERSION"), "9.9.9\n").expect("a file outside");
+    std::fs::write(directory.join("REAL"), "1.2.3\n").expect("a file inside");
+    std::os::unix::fs::symlink(elsewhere.join("VERSION"), directory.join("out"))
+        .expect("a link out");
+    std::os::unix::fs::symlink("/dev/zero", directory.join("zero")).expect("a link out");
+    std::os::unix::fs::symlink(&*elsewhere, directory.join("away")).expect("a link out");
+    std::os::unix::fs::symlink("REAL", directory.join("in")).expect("a link inside");
+    std::os::unix::fs::symlink(directory.join("REAL"), directory.join("inward"))
+        .expect("an absolute link inside");
+    for path in ["out", "./zero", "away/VERSION", "inward"] {
         let error = variables::resolve(
             "gw.yaml",
             &declared(&format!("variables:\n  - name: v\n    file: {path}\n")),
             &directory,
             None,
         )
-        .expect_err("not a file");
+        .expect_err("no file of the project");
         let said = error.to_string();
-        assert!(said.starts_with(&format!("gw.yaml:3:{column}: ")), "{said}");
-        assert!(said.contains("not a file"), "{said}");
+        assert!(said.starts_with("gw.yaml:3:11: "), "{said}");
+        assert!(
+            said.contains("leads out of the project") && said.contains("build machine"),
+            "{said}"
+        );
     }
+    let resolved = resolve("variables:\n  - name: v\n    file: in\n", &directory);
+    assert_eq!(resolved.values["v"], text("1.2.3"));
+    // A configuration's directory that is not there has no file to read.
+    let error = variables::resolve(
+        "gw.yaml",
+        &declared("variables:\n  - name: v\n    file: in\n"),
+        &directory.join("gone"),
+        None,
+    )
+    .expect_err("no directory");
+    let said = atomos_error::said(&error);
+    assert!(said.contains("cannot be read"), "{said}");
 }
 
 #[test]
