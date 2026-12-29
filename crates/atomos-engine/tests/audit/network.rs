@@ -187,11 +187,45 @@ fn a_boot_that_waits_for_the_network_through_any_chain_is_refused() {
 
 /// Verifies: REQ-UPDATE-246. Technique: partition. Oracle: specification.
 ///
+/// The order the boot's assessment once excused: the cluster's renewal
+/// after k3s, k3s after `network-online.target`, and both waited for by
+/// the boot. No unit is excused any longer; the order the k3s and updates
+/// modules write is let through
+/// (`a_boot_that_waits_for_no_network_is_let_through`).
+#[test]
+fn the_cluster_s_renewal_after_k3s_both_waited_for_by_the_boot_is_refused() {
+    let renewal = atomos_config::schema::update::RENEWAL;
+    let k3s = atomos_config::project::K3S_UNIT;
+    let renewing = format!("[Unit]\nAfter={k3s}\n[Service]\nExecStart=/renew\n");
+    assert_eq!(
+        chained(
+            &[
+                (renewal, &renewing),
+                (
+                    k3s,
+                    "[Unit]\nDefaultDependencies=no\nAfter=network-online.target\n\
+                     [Service]\nExecStart=/k3s\n",
+                ),
+            ],
+            &[(renewal, renewal), (k3s, k3s)],
+            &[],
+        ),
+        Some(format!(
+            "multi-user.target -> {renewal} -> {k3s} -> network-online.target"
+        ))
+    );
+}
+
+/// Verifies: REQ-UPDATE-246. Technique: partition. Oracle: specification.
+///
 /// The partitions no chain holds the boot through: an ordering against a
 /// unit nothing starts, which orders nothing (systemd.unit(5), `After=`);
 /// a unit waited for by no target, no default dependencies, after the
-/// network; the cluster's renewal after k3s, which the brief k3sordered
-/// carries; and a tree with no unit at all.
+/// network; the cluster's renewal after k3s, each waited for by no target,
+/// in the order the k3s and updates modules write them (what they write
+/// is held to this audit by the modules' own test,
+/// `a_server_of_a_site_s_cluster_starts_without_waiting_for_its_network`);
+/// and a tree with no unit at all.
 #[test]
 fn a_boot_that_waits_for_no_network_is_let_through() {
     let unstarted_b = "[Unit]\nDefaultDependencies=no\nAfter=network-online.target\n\
@@ -224,14 +258,19 @@ fn a_boot_that_waits_for_no_network_is_let_through() {
     );
     let renewal = atomos_config::schema::update::RENEWAL;
     let k3s = atomos_config::project::K3S_UNIT;
-    let renewing = format!("[Unit]\nAfter={k3s}\n[Service]\nExecStart=/renew\n");
+    let renewing = format!(
+        "[Unit]\nDefaultDependencies=no\nAfter=basic.target {k3s}\n\
+         [Service]\nExecStart=/renew\n"
+    );
     assert_eq!(
         chained(
             &[
                 (renewal, &renewing),
                 (
                     k3s,
-                    "[Unit]\nDefaultDependencies=no\nAfter=network-online.target\n\
+                    "[Unit]\nDefaultDependencies=no\nRequires=basic.target\n\
+                     Wants=network-online.target\n\
+                     After=basic.target network-online.target\n\
                      [Service]\nExecStart=/k3s\n",
                 ),
             ],
