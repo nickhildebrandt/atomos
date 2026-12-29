@@ -161,7 +161,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("journal"),
             check: is(
                 "SystemMaxFileSize",
-                &for_journald(crate::schema::journal::FILE_MOST),
+                &for_journald(atomos_journal::room::FILE_MOST),
             ),
         },
         kept_for(config),

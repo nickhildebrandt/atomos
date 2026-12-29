@@ -12,7 +12,9 @@
 //! own given to the pool as its record says ([`super::datasets`]): made
 //! where the record never had it or a start cut short its creation, and
 //! said where the pool lost it -- never made again, empty (the owner's
-//! D-20261225-0413-3).
+//! D-20261225-0413-3); its headroom among them where its record plans one
+//! ([`atomos_pools_model::headroom`]), made with its `refreservation`, the
+//! share of the room its datasets have then.
 
 use std::os::fd::OwnedFd;
 use std::time::Instant;
@@ -23,11 +25,15 @@ use atomos_journal::message::pools::POOL_NOT_IMPORTED;
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::acts::import::{Next, Watch, claimed, foreign, unwell};
+use atomos_pools_model::datasets::{Named, PROPERTY, Record, Stage};
+use atomos_pools_model::headroom::{self, Share};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_zfs::Zfs;
+use atomos_zfs::dataset::Property;
+use atomos_zfs_model::made::Made;
 use atomos_zfs_model::state::PoolState;
 
 /// The pool's properties as it is imported: no cache file.
@@ -43,7 +49,8 @@ const EVENTS: usize = 4096;
 
 /// The pool `pool` imported, `external` whether its members may be on a
 /// disk anybody can take out, its root dataset given `root`'s properties
-/// and each of `plain` given to it as its record says.
+/// and each of `plain` given to it as its record says -- and its headroom,
+/// of `share`, where the record plans it or had it.
 ///
 /// # Errors
 ///
@@ -51,8 +58,8 @@ const EVENTS: usize = 4096;
 pub(super) fn imported(
     zfs: &Zfs,
     machine: &Machine,
-    (pool, external): (&str, bool),
-    (root, plain): (&[(String, String)], &[String]),
+    (pool, external, share): (&str, bool, Share),
+    (root, plain): (&[(String, String)], &[Named]),
     told: &mut Told,
 ) -> Result<(), String> {
     let (guid, _) =
@@ -77,7 +84,63 @@ pub(super) fn imported(
     for (name, value) in root {
         dataset.set(name, value).map_err(|why| said(&why))?;
     }
-    super::datasets::given(zfs, (pool, None), plain, told);
+    // The headroom given as every dataset is, where the record names it:
+    // made where it plans it, said where it was made and is gone. Its
+    // share of the room the datasets have as it is made.
+    let headroom = headroom::dataset(pool);
+    let mut named = plain.to_vec();
+    let planned = recorded(&dataset, pool, &headroom);
+    let made = if planned.is_some() {
+        // Programs' room, not people's files: made as ZFS makes one.
+        named.push(Named {
+            name: headroom.clone(),
+            people_s: false,
+        });
+        let (members, absent) = state.leaves();
+        let percent = headroom::share(machine, (&members, absent.len()), share);
+        let space = dataset.room().ok_or_else(|| {
+            format!("the room of the pool {pool} cannot be read: its headroom is not made")
+        })?;
+        Some((headroom.as_str(), headroom::made(space, percent)))
+    } else {
+        None
+    };
+    super::datasets::given(zfs, (pool, None, made), &named, told);
+    if let (Some(Stage::Planned), Some((_, Made::Refreservation(bytes)))) = (planned, made) {
+        reserved(zfs, &headroom, bytes)?;
+    }
+    Ok(())
+}
+
+/// The stage at which the record of the pool `pool`'s datasets, its root
+/// `root`'s, names its headroom `headroom`: none where it names none,
+/// carries no record, or one that does not read, which the datasets'
+/// giving says.
+fn recorded(root: &atomos_zfs::dataset::Dataset<'_>, pool: &str, headroom: &str) -> Option<Stage> {
+    root.user_property(PROPERTY)
+        .ok()
+        .flatten()
+        .and_then(|text| Record::read(pool, &text).ok())
+        .and_then(|record| record.stage(headroom))
+}
+
+/// The headroom `headroom`, planned before this import, given the
+/// reservation of `bytes` it is made with where it is there without one:
+/// OpenZFS makes a dataset in one transaction and sets what it is made
+/// with in the next (`zfs_ioc_create`), so a start cut between the two
+/// leaves it without, and its record takes it as made. Set at the import
+/// that finishes its making alone -- one recorded as made is never set
+/// again, a reservation a person let go kept let go.
+fn reserved(zfs: &Zfs, headroom: &str, bytes: u64) -> Result<(), String> {
+    if !zfs.exists(headroom).map_err(|why| said(&why))? {
+        return Ok(());
+    }
+    let dataset = zfs.dataset(headroom).map_err(|why| said(&why))?;
+    if dataset.property(Property::Refreservation).as_deref() == Some("0") {
+        dataset
+            .set("refreservation", &bytes.to_string())
+            .map_err(|why| said(&why))?;
+    }
     Ok(())
 }
 

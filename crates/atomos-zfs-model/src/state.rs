@@ -135,6 +135,11 @@ pub struct Errors {
 /// reserve and every reservation not yet written to unwritten, on a pool
 /// of a few gibibytes more than a tenth of it (a mirror of two disks
 /// filled on a running machine, 2026-12-22).
+///
+/// The one reckoning of a pool's room: what its datasets may fill beside
+/// the headroom (Q-509; [`Room::beside`]), how full they are of it
+/// ([`Room::percent`], the room watch's) and a share of it
+/// ([`Room::shared`], a backup hub's for each machine it pulls).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Room {
     /// The root dataset's `used`, in bytes.
@@ -151,7 +156,46 @@ impl Room {
         let whole = u128::from(self.used) + u128::from(self.available);
         (whole > 0).then(|| u64::try_from(u128::from(self.used) * 100 / whole).unwrap_or(u64::MAX))
     }
+
+    /// The room the pool's datasets may fill, the headroom (Q-509) kept
+    /// free of every one of them: `headroom` the bytes its dataset holds
+    /// back, its own `used` -- its `refreservation`, which the root's
+    /// `used` counts whole and its `available` already lacks. Nought for a
+    /// pool whose headroom is gone, whose datasets may fill all of it.
+    #[must_use]
+    pub fn beside(self, headroom: u64) -> Self {
+        Self {
+            used: self.used.saturating_sub(headroom),
+            available: self.available,
+        }
+    }
+
+    /// All of it, `used` and `available`, in bytes.
+    #[must_use]
+    pub fn whole(self) -> u64 {
+        self.used.saturating_add(self.available)
+    }
+
+    /// One of `parts` even shares of [`SHARED`] of all of it, in bytes, a
+    /// share for nought parts all of [`SHARED`]: the room a backup hub
+    /// bounds each machine it pulls to (Q-454, roadmap M10.24), so that a
+    /// machine that sends without end fills its own share and nobody
+    /// else's, and the hub's own datasets keep the rest -- taken of what is
+    /// left beside the headroom ([`Room::beside`]), which no dataset is
+    /// given (Q-509).
+    #[must_use]
+    pub fn shared(self, parts: u64) -> u64 {
+        let (numerator, denominator) = SHARED;
+        let shared = u128::from(self.whole()) * u128::from(numerator)
+            / u128::from(denominator)
+            / u128::from(parts.max(1));
+        u64::try_from(shared).unwrap_or(u64::MAX)
+    }
 }
+
+/// The part of a backup hub's room its machines' shares divide between
+/// them, as a fraction: nine tenths ([`Room::shared`]; roadmap M10.24).
+pub const SHARED: (u64, u64) = (9, 10);
 
 /// A vdev's health, as `zpool_state_to_name()` (`libzfs_pool.c`) names
 /// each `vdev_state_t` and `vdev_aux_t`.
@@ -750,6 +794,78 @@ mod tests {
         assert_eq!(percent(1, 0), Some(100));
         assert_eq!(percent(u64::MAX, u64::MAX), Some(50));
         assert_eq!(percent(u64::MAX, 0), Some(100));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: Q-509 (the headroom kept free of every dataset) and
+        /// the room watch of Q-296 against what is left beside it.
+        /// Technique: property over any `used`, `available` and headroom.
+        /// Oracle: invariant (the datasets' room is the whole less the
+        /// headroom the root's `used` counts, and equal to it without a
+        /// headroom; how full it is never above how full the whole is, the
+        /// headroom kept empty).
+        #[test]
+        fn the_datasets_room_is_the_whole_less_the_headroom(
+            used in proptest::prelude::any::<u64>(),
+            available in proptest::prelude::any::<u64>(),
+            headroom in proptest::prelude::any::<u64>(),
+        ) {
+            let room = Room { used, available };
+            let beside = room.beside(headroom);
+            proptest::prop_assert_eq!(
+                u128::from(beside.whole()),
+                (u128::from(used) - u128::from(headroom.min(used)) + u128::from(available))
+                    .min(u128::from(u64::MAX))
+            );
+            proptest::prop_assert_eq!(beside.available, available);
+            proptest::prop_assert_eq!(room.beside(0), room);
+            if let (Some(whole), Some(left)) = (room.percent(), beside.percent()) {
+                proptest::prop_assert!(left <= whole);
+            }
+        }
+
+        /// Verifies: roadmap M10.24's share of a hub, taken of what is
+        /// left beside the headroom (Q-509). Technique: property over any
+        /// room and count of machines. Oracle: invariant (the shares of
+        /// every machine together never exceed nine tenths of the room,
+        /// and one more machine never gives a larger share).
+        #[test]
+        fn the_shares_of_every_machine_stay_within_nine_tenths(
+            used in proptest::prelude::any::<u64>(),
+            available in proptest::prelude::any::<u64>(),
+            parts in 1_u64..1000,
+        ) {
+            let room = Room { used, available };
+            let share = room.shared(parts);
+            proptest::prop_assert!(
+                u128::from(share) * u128::from(parts) <= u128::from(room.whole()) * 9 / 10
+            );
+            proptest::prop_assert!(room.shared(parts + 1) <= share);
+            proptest::prop_assert_eq!(room.shared(0), room.shared(1));
+        }
+    }
+
+    /// Verifies: Q-509 and roadmap M10.24. Technique: boundary value
+    /// analysis of a pool of 1000 bytes with a headroom of a tenth.
+    /// Oracle: specification (the watch's 90 % reached at nine tenths of
+    /// what is left; a hub's share of nine tenths of it).
+    #[test]
+    fn a_pool_with_its_headroom_is_full_at_nine_tenths_of_what_is_left() {
+        let room = |used| Room {
+            used,
+            available: 1000 - used,
+        };
+        // A tenth held back: 900 bytes for the datasets, full at 810.
+        assert_eq!(room(100 + 809).beside(100).percent(), Some(89));
+        assert_eq!(room(100 + 810).beside(100).percent(), Some(90));
+        assert_eq!(room(100 + 900).beside(100).percent(), Some(100));
+        // Without it, the same pool is full at 900.
+        assert_eq!(room(900).percent(), Some(90));
+        assert_eq!(room(100).beside(100).whole(), 900);
+        assert_eq!(room(100).beside(100).shared(2), 405);
+        assert_eq!(room(100).beside(1000).whole(), 900);
     }
 
     /// A leaf `kind` of `path`, `health`.

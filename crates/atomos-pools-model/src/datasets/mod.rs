@@ -40,7 +40,8 @@
 //! word says it was found, not made: atomos made none of it --, so that it
 //! is never taken for new once it is lost and made again, empty.
 //!
-//! A pool is created with its record, [`Record::begun`], one of the root
+//! A pool is created with its record, [`Record::created`] -- its root made
+//! and its headroom planned ([`crate::headroom`]) --, one of the root
 //! properties `zpool_create()` sets before it answers (atomos-pools'
 //! creation), so a pool atomos made carries one from its first import on.
 //! A pool that carries none -- received, restored whole, or its property
@@ -54,6 +55,15 @@
 //! leaves a fact of it where its mount's assertion reads it, and a unit of
 //! the pool's without root says each lost one as the journal's catalogue's
 //! `dataset-missing`, with its fields.
+//!
+//! What a dataset is made with follows what it holds ([`made_with`]): one
+//! that holds people's files -- a dataset the configuration declares, which
+//! an act's word marks with [`PEOPLE_S`] -- is made with its names in
+//! Unicode's form D, every name UTF-8 (the owner's D-20261224-0145,
+//! -0146); one that holds programs' data -- the journal, the device vault,
+//! a service's state, a cluster's images, the headroom -- is made as ZFS
+//! makes one, so that a program that writes a name of any bytes still
+//! can. Both are properties set once, at the making.
 //!
 //! The record is written by the acts of the pool's units one at a time:
 //! the import, then each unit that loads a key, ordered after it and
@@ -83,6 +93,61 @@ pub const PROPERTY: &str = "atomos:made";
 /// property's value, `ZAP_MAXVALUELEN` (8192) less its NUL
 /// (`zfs_check_userprops()`, OpenZFS 2.4.5).
 pub const LONGEST: usize = 8191;
+
+/// The mark before a dataset's name, in an act's words, of a dataset that
+/// holds people's files: a character no dataset's name holds (ZFS takes
+/// letters, digits, `_`, `-`, `:`, `.` and a space in a name's parts).
+pub const PEOPLE_S: char = '+';
+
+/// A dataset an act names, and whether it holds people's files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// Its name, as ZFS names it.
+    pub name: String,
+    /// Whether it holds people's files: marked [`PEOPLE_S`].
+    pub people_s: bool,
+}
+
+impl Named {
+    /// The dataset the word `word` names: `+<dataset>` one that holds
+    /// people's files, any other one that holds programs' data; none for
+    /// a mark alone.
+    #[must_use]
+    pub fn of(word: &str) -> Option<Self> {
+        let (name, people_s) = word
+            .strip_prefix(PEOPLE_S)
+            .map_or((word, false), |name| (name, true));
+        (!name.is_empty() && !name.starts_with(PEOPLE_S)).then(|| Self {
+            name: name.to_owned(),
+            people_s,
+        })
+    }
+
+    /// The word an act names it by.
+    #[must_use]
+    pub fn word(&self) -> String {
+        if self.people_s {
+            format!("{PEOPLE_S}{}", self.name)
+        } else {
+            self.name.clone()
+        }
+    }
+}
+
+/// What a dataset is made with by what it holds: its names in form D,
+/// every name UTF-8, where it holds people's files (`people_s`), so that a
+/// name a Mac writes decomposed and the same name a Linux program writes
+/// composed are one name, as on APFS (the owner's D-20261224-0145, -0146);
+/// nothing besides where it holds programs' data, whose names may be any
+/// bytes -- a container's layers, a program's own files.
+#[must_use]
+pub fn made_with(people_s: bool) -> Vec<atomos_zfs_model::made::Made> {
+    if people_s {
+        vec![atomos_zfs_model::made::Made::NamesInFormD]
+    } else {
+        Vec::new()
+    }
+}
 
 /// How long a dataset's name may be, in bytes: `ZFS_MAX_DATASET_NAME_LEN`
 /// (256) less its NUL.
@@ -191,6 +256,16 @@ impl Record {
         Self {
             datasets: BTreeMap::from([(pool.to_owned(), Stage::Made)]),
         }
+    }
+
+    /// The record a pool atomos creates is created with: its root made,
+    /// and its headroom planned ([`crate::headroom`]), which its first
+    /// import makes.
+    #[must_use]
+    pub fn created(pool: &str) -> Self {
+        let mut record = Self::begun(pool);
+        record.put(&crate::headroom::dataset(pool), Stage::Planned);
+        record
     }
 
     /// The record of the pool `pool` that `text`, its root's [`PROPERTY`],
@@ -514,8 +589,8 @@ fn judged(
                     Priority::Notice,
                     &DATASET_MAKING,
                     format!(
-                        "making {name}: a start that planned it ended, or was refused it, \
-                         before it was made"
+                        "making {name}, which the record plans: the pool's creation planned \
+                         it, or a start that ended, or was refused it, before it was made"
                     ),
                 );
                 Given::Absent

@@ -24,7 +24,9 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use role::Role;
 
+pub mod role;
 pub mod zfs;
 
 /// A set of disks managed as one ZFS pool.
@@ -65,6 +67,17 @@ pub struct Pool {
     /// [`Pool::is_encrypted`].
     #[serde(default)]
     pub encrypted: Option<Spanned<bool>>,
+
+    /// The share of the pool kept free of every dataset, its headroom
+    /// (Q-509): atomos's standard, a tenth of a pool of rotational disks
+    /// and a twentieth of one of flash, read of its members' disks where it
+    /// is made ([`atomos_hardware::headroom`]); written only below the most
+    /// of those, a weakening held until acknowledged
+    /// ([`crate::warnings::POOL_HEADROOM_LOWERED`]); the most itself, or
+    /// more, is refused, as a written `survives` is. Read it through
+    /// [`Pool::headroom`].
+    #[serde(default)]
+    pub headroom: Option<Spanned<super::units::Share>>,
 
     /// Whether the pool's members may be on a disk anybody can take out --
     /// USB, an SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked
@@ -312,6 +325,39 @@ impl Pool {
     pub fn layout(&self) -> Layout {
         Layout::of(self.disks.value, self.survives())
     }
+
+    /// The share of the pool its headroom keeps, in whole per cent, where
+    /// it is written; none for the standard, which the machine reads of
+    /// its members' disks ([`atomos_hardware::headroom::share`]).
+    #[must_use]
+    pub fn headroom(&self) -> Option<u8> {
+        self.headroom
+            .as_ref()
+            .map(|written| written.value.percent())
+    }
+
+    /// The most share of the pool its headroom may keep, in whole per cent:
+    /// as written, or the most any medium keeps
+    /// ([`atomos_hardware::headroom::MOST`]), as `validate`, which knows
+    /// no pool's medium, plans its room by it.
+    #[must_use]
+    pub fn headroom_most(&self) -> u8 {
+        self.headroom().unwrap_or(atomos_hardware::headroom::MOST)
+    }
+}
+
+impl super::Config {
+    /// What `pool` is to this machine ([`Role`]): the first role that holds
+    /// of it.
+    #[must_use]
+    pub fn role(&self, pool: &Pool) -> Role {
+        Role::of(
+            pool.is_external(),
+            self.state_holder()
+                .is_some_and(|state| state.name.value == pool.name.value),
+            pool.holds(Holds::Backups),
+        )
+    }
 }
 
 /// Which of a pool's work its machine's faster disks take (zfs-tuning
@@ -480,13 +526,21 @@ pub const COMPATIBILITY: &str = "openzfs-2.4";
 /// inherits (decision 0054): LZ4, which costs less than it saves on
 /// anything that compresses at all; no access times, which would turn every
 /// read into a write; extended attributes and POSIX ACLs kept beside the
-/// file, as Linux reads them; and mounted by atomos's units alone
-/// (`mountpoint=legacy`), the root itself never.
+/// file, as Linux reads them; no set-user-ID or set-group-ID bit and no
+/// device node that takes effect, however a dataset is mounted -- atomos's
+/// own mounts say `nosuid,nodev` (atomos-modules' `systemd::mounts`), and a
+/// person's `zfs mount`, a check's `mount -t zfs` and a copy restored
+/// inherit these instead (zfsprops(7): what a mount's options do not say,
+/// the dataset's property does) --; and mounted by atomos's units alone
+/// (`mountpoint=legacy`), the root itself never. Programs run from a
+/// dataset as they do now: `exec` stays on.
 pub const ROOT_PROPERTIES: &[(&str, &str)] = &[
     ("compression", "lz4"),
     ("atime", "off"),
     ("xattr", "sa"),
     ("acltype", "posixacl"),
+    ("setuid", "off"),
+    ("devices", "off"),
     ("mountpoint", "legacy"),
     ("canmount", "off"),
 ];
@@ -525,50 +579,6 @@ pub fn reserve_unit(pool: &str) -> String {
 /// writer, the keyring -- the room of one writer at a time
 /// ([`crate::state::room`]), as every place's.
 pub const KEYRING_RESERVATION: u64 = crate::state::room(1);
-
-/// The most journald fills of the journal's dataset, in bytes: journald's
-/// own most for a journal it sizes itself, which is otherwise a tenth of the
-/// filesystem ([`JOURNAL_SHARE`], Q-136; journald.conf(5), `SystemMaxUse=`).
-pub const JOURNAL_RESERVATION_MOST: u64 = 4 << 30;
-
-/// The share of its filesystem journald fills at most, as its own rule
-/// sizes a journal it is told nothing about: one part in ten (journald.conf(5),
-/// `SystemMaxUse=`).
-pub const JOURNAL_SHARE: u64 = 10;
-
-/// The room the journal's dataset keeps on a pool of `size` bytes for
-/// `journals` journals: what journald fills at most -- [`JOURNAL_SHARE`] of
-/// a filesystem the pool's size bounds, at most [`JOURNAL_RESERVATION_MOST`]
-/// -- and the room of its writes above it ([`super::journal::room`]), so
-/// that a journal at its limit still rotates on a pool filled from above
-/// (decisions 0094, 0100).
-#[must_use]
-pub const fn journal_reservation(size: u64, journals: u64) -> u64 {
-    let filled = size / JOURNAL_SHARE;
-    let filled = if filled < JOURNAL_RESERVATION_MOST {
-        filled
-    } else {
-        JOURNAL_RESERVATION_MOST
-    };
-    filled + super::journal::room(size, journals)
-}
-
-/// [`journal_reservation`] for `journals` journals as `sh` works it out of
-/// the pool's size in `$size`: the room of journald's writes into `$room`
-/// ([`super::journal::room`]), and the whole into `$journal`. One group of
-/// commands, which succeeds.
-#[must_use]
-pub fn journal_reservation_said(journals: u64) -> String {
-    use super::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, rotated};
-    format!(
-        "{{ room=$((size / {ROOM_SHARE})); [ \"$room\" -ge {ROOM_LEAST} ] || room={ROOM_LEAST}; \
-         [ \"$room\" -le {ROOM_MOST} ] || room={ROOM_MOST}; [ \"$room\" -ge {rotation} ] || \
-         room={rotation}; journal=$((size / {JOURNAL_SHARE})); \
-         [ \"$journal\" -le {JOURNAL_RESERVATION_MOST} ] || journal={JOURNAL_RESERVATION_MOST}; \
-         journal=$((journal + room)); }}",
-        rotation = rotated(journals)
-    )
-}
 
 /// What a pool's metadata takes before anything is written to it, in bytes,
 /// beyond what [`reservable`] models exactly: the meta-object set with its
@@ -681,20 +691,29 @@ pub fn pool_size(partition: u64, devices: u64) -> u64 {
     normal.saturating_add(embedded)
 }
 
-/// The bytes the datasets of a new pool of `devices` top-level devices,
-/// each on a partition of `partition` bytes, can reserve between them: its
-/// normal class's space -- the embedded log's is no dataset's -- less what
-/// OpenZFS keeps back of every pool, its slop (`spa_get_slop_space`), which
-/// no reservation takes, and [`POOL_METADATA`]. A `zfs set reservation`
-/// past it is refused.
+/// The room the datasets of a new pool of `devices` top-level devices,
+/// each on a partition of `partition` bytes, have between them, as its
+/// root dataset says it, `used` and `available` together: its normal
+/// class's space -- the embedded log's is no dataset's -- less what OpenZFS
+/// keeps back of every pool, its slop (`spa_get_slop_space`). What a
+/// headroom is a share of ([`atomos_hardware::headroom::bytes`]).
 #[must_use]
-pub fn reservable(partition: u64, devices: u64) -> u64 {
+pub fn pool_room(partition: u64, devices: u64) -> u64 {
     use openzfs::{SLOP_LEAST, SLOP_MOST, SLOP_SHIFT};
     let (space, embedded) = pool_space(partition, devices);
     let mut slop = (space >> SLOP_SHIFT).min(SLOP_MOST);
     slop -= embedded.min(slop >> 1);
     let slop = slop.max((space >> 1).min(SLOP_LEAST));
-    space.saturating_sub(slop + POOL_METADATA)
+    space.saturating_sub(slop)
+}
+
+/// The bytes the datasets of a new pool of `devices` top-level devices,
+/// each on a partition of `partition` bytes, can reserve between them: its
+/// room ([`pool_room`]), which no reservation takes the slop of, less
+/// [`POOL_METADATA`]. A `zfs set reservation` past it is refused.
+#[must_use]
+pub fn reservable(partition: u64, devices: u64) -> u64 {
+    pool_room(partition, devices).saturating_sub(POOL_METADATA)
 }
 
 /// The least whole number of mebibytes a partition is, from
@@ -769,6 +788,11 @@ pub struct MountedDataset<'a> {
     pub owner: Owner<'a>,
     /// Why it is mounted, in one line.
     pub because: String,
+    /// Whether it holds people's files -- a dataset the configuration
+    /// declares -- and not programs' data, whose names may be any bytes:
+    /// what it is made with follows (the owner's D-20261224-0145, -0146;
+    /// `atomos_pools_model::datasets::made_with`).
+    pub people_s: bool,
 }
 
 /// Who the root directory of a dataset atomos makes belongs to on the
@@ -935,6 +959,7 @@ impl super::Config {
                         "The dataset {} of the pool {}",
                         dataset.name.value, pool.name.value
                     ),
+                    people_s: true,
                 })
             })
             .collect();
@@ -1103,6 +1128,9 @@ impl<'a> Kept<'a> {
             encrypted: pool.is_encrypted().then_some(key),
             owner,
             because,
+            // Programs' data: the journal's, a place's, a service's, a
+            // cluster's images'.
+            people_s: false,
         }
     }
 }
@@ -1170,7 +1198,7 @@ impl super::Config {
 
     /// The datasets of the state pool that keep room of their own (Q-287),
     /// as ZFS names them, and how much: the journal's, none of its own here,
-    /// which the machine sizes by the pool, [`journal_reservation`]
+    /// which the machine sizes by the pool, [`atomos_journal::room::reservation`]
     /// (decision 0100: no field) -- the
     /// device vault's where the machine keeps one, [`KEYRING_RESERVATION`],
     /// and each place the services keep state in,
@@ -1220,19 +1248,20 @@ impl super::Config {
     }
 
     /// How many journals journald may rotate at once on this machine:
-    /// [`super::journal::TESTED_JOURNALS`] and one for each person it
+    /// [`atomos_journal::room::TESTED_JOURNALS`] and one for each person it
     /// declares, whose programs' entries journald keeps in a file of their
     /// own (`SplitMode=uid`); a service's account has a system id, whose
     /// entries are the system's.
     #[must_use]
     pub fn journals(&self) -> u64 {
         let persons = self.users.iter().filter(|user| !user.service.value).count();
-        super::journal::TESTED_JOURNALS.saturating_add(u64::try_from(persons).unwrap_or(u64::MAX))
+        atomos_journal::room::TESTED_JOURNALS
+            .saturating_add(u64::try_from(persons).unwrap_or(u64::MAX))
     }
 
     /// The bytes [`Self::reserved`] keeps on a state pool created on
     /// partitions of `partition` bytes: what each dataset is sized to, and
-    /// the journal's [`journal_reservation`] of the pool, where the machine
+    /// the journal's [`atomos_journal::room::reservation`] of the pool, where the machine
     /// sizes it so -- as the unit that sets them works it out from `zpool
     /// get size`, [`pool_size`]. Nought without a pool.
     #[must_use]
@@ -1240,7 +1269,7 @@ impl super::Config {
         let Some(first) = self.journal_pool() else {
             return 0;
         };
-        let journal = journal_reservation(
+        let journal = atomos_journal::room::reservation(
             pool_size(partition, u64::from(first.layout().sized_members())),
             self.journals(),
         );
@@ -1252,9 +1281,11 @@ impl super::Config {
 
     /// The least partition each member of the pool `pool` is, in bytes, so
     /// that the machine can create it and keep what it reserves there
-    /// (Q-287): [`super::vm::MINIMUM_POOL`] -- and of the state pool, the
-    /// least whole mebibytes on which its [`reservable`] room, every member
-    /// that size, holds [`Self::reserved_on`] it: a mirror's room is a
+    /// (Q-287) beside its headroom (Q-509): [`super::vm::MINIMUM_POOL`] --
+    /// and of the state pool, the least whole mebibytes on which its
+    /// [`reservable`] room, every member that size, holds
+    /// [`Self::reserved_on`] it and the most headroom its members' medium
+    /// may ask of its room ([`Pool::headroom_most`]): a mirror's room is a
     /// member's, a stripe's the room of all its devices, each member held
     /// to its share; where no partition does, one no disk is. What a virtual
     /// machine's partition is held to by `validate`, what `atomos install`
@@ -1264,8 +1295,13 @@ impl super::Config {
     pub fn least_member(&self, pool: &str) -> u64 {
         match self.journal_pool() {
             Some(first) if first.name.value == pool => {
-                least_holding(u64::from(first.layout().data_members()), |partition| {
-                    self.reserved_on(partition)
+                let devices = u64::from(first.layout().data_members());
+                least_holding(devices, |partition| {
+                    let headroom = atomos_hardware::headroom::bytes(
+                        pool_room(partition, devices),
+                        first.headroom_most(),
+                    );
+                    self.reserved_on(partition).saturating_add(headroom)
                 })
             }
             _ => super::vm::MINIMUM_POOL,
@@ -1381,6 +1417,7 @@ pub(super) fn validate(path: &str, pools: &[Pool]) -> Result<(), Error> {
         validate_disk_count(path, pool)?;
         validate_holds(path, pool)?;
         validate_survives(path, pool)?;
+        validate_headroom(path, pool)?;
         if let Some(accelerate) = &pool.accelerate {
             validate_accelerate(path, accelerate)?;
         }
@@ -1465,6 +1502,43 @@ fn validate_survives(path: &str, pool: &Pool) -> Result<(), Error> {
         remedy: "take the line out for the standard, which atomos keeps current: `survives` is \
                  written only below the table, and acknowledged as pool-redundancy-lowered \
                  (storage design §5.1, Q-509, decision 0100)"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A written `headroom` below what atomos keeps by itself -- the most any
+/// medium keeps ([`atomos_hardware::headroom::MOST`]), as `validate` knows
+/// no pool's medium: written only below it, and acknowledged (Q-509, the
+/// storage design's C4, decision 0100). At it, it is the standard written;
+/// above it, a share the file would freeze while the standard moves on.
+fn validate_headroom(path: &str, pool: &Pool) -> Result<(), Error> {
+    let Some(written) = &pool.headroom else {
+        return Ok(());
+    };
+    let most = atomos_hardware::headroom::MOST;
+    let percent = written.value.percent();
+    if percent < most {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(written),
+        field: "pools.headroom".to_owned(),
+        problem: format!(
+            "only below the standard: a pool keeps {}% of itself free on rotational disks and {}% \
+             on flash by itself, and `headroom` is written only to lower that",
+            atomos_hardware::headroom::ROTATIONAL,
+            atomos_hardware::headroom::SOLID_STATE,
+        ),
+        expected: format!(
+            "no `headroom`, for the standard; or a share from 1% to {}%",
+            most - 1
+        ),
+        found: format!("{percent}%"),
+        remedy: "take the line out for the standard, which atomos keeps current: `headroom` is \
+                 written only below it, and acknowledged as pool-headroom-lowered (Q-509, \
+                 decision 0100)"
             .to_owned(),
     }
     .at())
@@ -1744,13 +1818,13 @@ fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::room::{FILLED_MOST, TESTED_JOURNALS, reservation};
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
-        JOURNAL_RESERVATION_MOST, JOURNAL_SHARE, KEYRING_RESERVATION, MODELLED_OPENZFS,
-        hides_the_system, journal_reservation, least_holding, pool_size, reservable,
+        KEYRING_RESERVATION, MODELLED_OPENZFS, hides_the_system, least_holding, pool_size,
+        reservable,
     };
-    use crate::schema::journal::TESTED_JOURNALS;
     use crate::state::LEAST_ROOM;
 
     const MIB: u64 = 1 << 20;
@@ -1892,66 +1966,8 @@ mod tests {
         // records keeps.
         assert_eq!(
             pooled((2, Some(0)), false).reserved_on(512 * MIB),
-            journal_reservation(992 * MIB, TESTED_JOURNALS) + 2 * LEAST_ROOM
+            reservation(992 * MIB, TESTED_JOURNALS) + 2 * LEAST_ROOM
         );
-    }
-
-    #[test]
-    fn the_journal_keeps_what_journald_fills_at_most_and_the_room_of_its_writes_above_it() {
-        use super::super::journal::{ROOM_LEAST, ROOM_MOST, room, rotated};
-        // journald fills a tenth of the filesystem it keeps its journal on,
-        // 4 GiB at most, where it is told no `SystemMaxUse=` -- atomos
-        // tells it none: journald.conf(5) of the systemd atomos ships
-        // (257.13), "The first pair defaults to 10% and the second to 15% of
-        // the size of the respective file system, but each of the
-        // calculated default values is capped to 4G". That filesystem's
-        // size, as `statvfs` gives it, is the dataset's referenced bytes and
-        // what is available to it (OpenZFS 2.4.5, zfs_vfsops.c,
-        // `zfs_statvfs`: f_blocks =
-        // (refdbytes + availbytes) >> bshift), which the pool's size bounds,
-        // whatever the dataset's records and their compression. So the
-        // dataset keeps a tenth of the pool, at most 4 GiB, and the room of
-        // journald's writes above it, on every pool -- the 4 GiB cap from a
-        // pool of 40 GiB on.
-        assert_eq!(JOURNAL_SHARE, 10);
-        assert_eq!(JOURNAL_RESERVATION_MOST, 4 << 30);
-        for size in [
-            0,
-            479,
-            496 * MIB,
-            2 * GIB,
-            40 * GIB - 1,
-            40 * GIB,
-            1 << 50,
-            u64::MAX,
-        ] {
-            for journals in [TESTED_JOURNALS, TESTED_JOURNALS + 1, 64] {
-                assert_eq!(
-                    journal_reservation(size, journals),
-                    (size / JOURNAL_SHARE).min(JOURNAL_RESERVATION_MOST) + room(size, journals),
-                    "{size} {journals}"
-                );
-            }
-        }
-        // The room of journald's writes: a hundredth of the pool, 128 MiB on
-        // a pool under 12.5 GiB, 512 MiB from 50 GiB on.
-        assert_eq!(room(2 * GIB, TESTED_JOURNALS), ROOM_LEAST);
-        assert_eq!(room(25 * GIB, TESTED_JOURNALS), 256 * MIB);
-        assert_eq!(room(50 * GIB, TESTED_JOURNALS), ROOM_MOST);
-        assert_eq!(
-            journal_reservation(40 * GIB, TESTED_JOURNALS),
-            4 * GIB + 40 * GIB / 100
-        );
-        // And never less than a rotation of every journal at once charges:
-        // a person more on the least pool is given the rotation's own room,
-        // and so many persons that their rotation passes the most as well.
-        assert_eq!(
-            room(2 * GIB, TESTED_JOURNALS + 1),
-            rotated(TESTED_JOURNALS + 1)
-        );
-        assert!(rotated(TESTED_JOURNALS + 1) > ROOM_LEAST);
-        assert_eq!(room(50 * GIB, 64), rotated(64));
-        assert!(rotated(64) > ROOM_MOST);
     }
 
     #[test]
@@ -1970,7 +1986,7 @@ mod tests {
         assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
         assert_eq!(
             tenth.reserved_on(512 * MIB),
-            journal_reservation(496 * MIB, TESTED_JOURNALS) + KEYRING_RESERVATION + 2 * LEAST_ROOM
+            reservation(496 * MIB, TESTED_JOURNALS) + KEYRING_RESERVATION + 2 * LEAST_ROOM
         );
         assert_eq!(
             tenth.reserved_on(1 << 50),
@@ -1978,7 +1994,7 @@ mod tests {
         );
         assert_eq!(
             config(false).reserved_on(512 * MIB),
-            journal_reservation(496 * MIB, TESTED_JOURNALS) + 2 * LEAST_ROOM
+            reservation(496 * MIB, TESTED_JOURNALS) + 2 * LEAST_ROOM
         );
         // Without a pool, nothing is reserved and any pool is the least.
         let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");
@@ -2017,7 +2033,7 @@ mod tests {
         ) {
             // The journal's tenth and as much again as a place keeps.
             let reserved = |partition: u64| {
-                (pool_size(partition, devices) / 10).min(JOURNAL_RESERVATION_MOST)
+                (pool_size(partition, devices) / 10).min(FILLED_MOST)
                     + mebibytes * MIB
             };
             let least = least_holding(devices, reserved);

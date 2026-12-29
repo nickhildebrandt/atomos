@@ -665,6 +665,25 @@ pub fn disks(root: &Path) -> Result<Vec<Disk>, Unread> {
     Ok(disks.into_iter().map(|(disk, _)| disk).collect())
 }
 
+/// The class of the disk sysfs keeps at `at` (its directory under
+/// `/sys/class/block`): an `NVMe` namespace on PCI Express, a disk another
+/// machine provides, or else what `queue/rotational` says -- the one reading
+/// of a disk's class, which the inventory and the pools' acts take.
+#[must_use]
+pub fn class(at: &Path) -> Reading<Class> {
+    if crate::transport::nvme(at) {
+        known(Class::Nvme)
+    } else if crate::transport::virtualised(at) {
+        known(Class::Virtual)
+    } else {
+        match fact(&at.join("queue/rotational"), crate::sysfs::switch) {
+            Ok(true) => known(Class::Hdd),
+            Ok(false) => known(Class::Ssd),
+            Err(why) => Reading::Unread(why),
+        }
+    }
+}
+
 /// What the disk at `at`, the kernel's `name`, under `root`, is: refused
 /// only where what names it -- its size, its identity -- cannot be read;
 /// any other fact the kernel's file does not say is [`Reading::Unread`],
@@ -674,17 +693,7 @@ fn read(root: &Path, at: &Path, name: &OsStr) -> Result<Disk, Unread> {
     let identity = Identity::read(at, name)?;
     let namespace = crate::serial::namespace(at)?;
     let queue = |file: &str| at.join("queue").join(file);
-    let class = if crate::transport::nvme(at) {
-        known(Class::Nvme)
-    } else if crate::transport::virtualised(at) {
-        known(Class::Virtual)
-    } else {
-        match fact(&queue("rotational"), crate::sysfs::switch) {
-            Ok(true) => known(Class::Hdd),
-            Ok(false) => known(Class::Ssd),
-            Err(why) => Reading::Unread(why),
-        }
-    };
+    let class = class(at);
     let provided = class.known() == Some(&Class::Virtual);
     let model = said(&at.join("device/model")).ok().flatten();
     let ancestry = ancestry(root, at);

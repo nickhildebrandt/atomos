@@ -102,7 +102,9 @@ atomos-ingress-definition = { workspace = true }
 atomos-ip-address = { workspace = true }
 # A journal line's severity, by the name a test's `severity` writes and the
 # level the test daemon reads it at: one definition both sides reach (§5d
-# rule 28).
+# rule 28). And the room the journal's dataset keeps, and what OpenZFS
+# charges a write on a full pool, reckoned once for the claims and the act
+# that sets it (archreview r35).
 atomos-journal = { workspace = true }
 # The record of what a run of `atomos test` saw of the surface, read and
 # written as JSON (`coverage::record`, decision 0277 §9) -- and, in the

@@ -144,9 +144,10 @@ pub(super) fn created(
         .map(|(property, value)| (property.as_str(), value.as_str()))
         .chain([(vdev::ASHIFT, ashift.as_str())])
         .collect();
-    // Created with its record of the datasets it was given, its root alone:
-    // a pool atomos made never lacks one (atomos_pools_model::datasets).
-    let record = Record::begun(name).written();
+    // Created with its record of the datasets it was given, its root made
+    // and its headroom planned: a pool atomos made never lacks one
+    // (atomos_pools_model::datasets), and its import makes its headroom.
+    let record = Record::created(name).written();
     zfs.create(name, &tree, &properties, &[(PROPERTY, record.as_str())])
         .map_err(|why| {
             format!(

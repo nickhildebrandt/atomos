@@ -47,7 +47,7 @@
 //!   file with a hash table sized for the file at its most and writes it at
 //!   once, and on a full pool OpenZFS charges what is in flight many times
 //!   over against the journal's room; the room is proven for files of this
-//!   size (`atomos_config::schema::journal::FILE_MOST`, decision 0094).
+//!   size (`atomos_journal::room::FILE_MOST`, decision 0094).
 //!
 //! How long an entry is kept is the security evidence's period, which the
 //! project's `retention` writes once for every machine (decision 0160): the
@@ -60,10 +60,10 @@ use std::fmt::Write as _;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::journal::{
-    DIRECTORY, FILE_MOST, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
+    DIRECTORY, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
 };
-use atomos_config::schema::storage::JOURNAL_RESERVATION_MOST;
 use atomos_config::schema::time;
+use atomos_journal::room::{FILE_MOST, FILLED_MOST};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -240,7 +240,7 @@ impl Legacy for Journal {
         let _ = writeln!(contents, "RuntimeMaxUse={}", for_journald(IN_MEMORY));
         // The largest file journald writes: what the journal's room on a
         // full pool was proven at, whose hash tables a rotation writes at
-        // once (`atomos_config::schema::journal::FILE_MOST`).
+        // once (`atomos_journal::room::FILE_MOST`).
         let _ = write!(
             contents,
             "# Files no larger than the journal's room on a full pool was proven at.\n\
@@ -301,7 +301,7 @@ impl Legacy for Journal {
 /// [`JOURNALS`] journals -- the files the days span, and the one written --
 /// and for the files journald's most is cut into by their size besides:
 /// 256, 4 GiB in files of
-/// [`FILE_MOST`](atomos_config::schema::journal::FILE_MOST) (decision 0094
+/// [`FILE_MOST`](atomos_journal::room::FILE_MOST) (decision 0094
 /// as amended 2026-12-25), which a busy machine closes before their days.
 fn files_kept(days: u64) -> (u64, u64) {
     let kept = days.saturating_mul(86_400);
@@ -311,7 +311,7 @@ fn files_kept(days: u64) -> (u64, u64) {
         file_for,
         files
             .saturating_mul(JOURNALS)
-            .saturating_add(JOURNAL_RESERVATION_MOST / FILE_MOST),
+            .saturating_add(FILLED_MOST / FILE_MOST),
     )
 }
 

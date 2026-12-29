@@ -862,7 +862,10 @@ zfs inherit @MOMENT@ "$staged"
 /// short by a crash -- let go; then the datasets the backup needs made where
 /// they are not -- never mounted -- and each account given its powers where
 /// it needs them and nowhere else. On a hub, each machine's part bounded by
-/// a quota, its share of nine tenths of the pool, so that one machine that
+/// a quota, its share of nine tenths of the room the pool's datasets have
+/// beside its headroom -- reckoned and set by `atomos-pools shared`
+/// through ZFS's library, the one reckoning of it
+/// (`atomos_zfs_model::state::Room::shared`) -- so that one machine that
 /// sends without end fills its own share and nobody else's. Its arguments
 /// are what the build wrote: `machine <pool>...` for a machine backed up,
 /// `hub <pool>` for a hub, whose machines are the files below
@@ -912,22 +915,27 @@ case $role in
         set +f
         sources=$(for file in @SOURCES@/*; do [ -f "$file" ] && echo "$file"; done)
         set -f
-        count=$(printf '%s\n' "$sources" | grep -c . || true)
         for file in $sources; do (. "$file"; zfs unallow -r -u "$account" "$pool"); done
         taken_back "$pool"
         made "$pool/@RECEIVED@" -o canmount=off -o mountpoint=none -o readonly=on
         sends_let_go "$pool/@RECEIVED@"
-        usable=$(( $(zfs get -H -p -o value used "$pool") + $(zfs get -H -p -o value available "$pool") ))
-        share=$(( usable * 9 / 10 / (count > 0 ? count : 1) ))
+        received=
+        for file in $sources; do
+            machine=${file##*/}
+            made "$pool/@RECEIVED@/$machine" -o canmount=off
+            received="$received $pool/@RECEIVED@/$machine"
+        done
+        # Each machine's quota, its even share of nine tenths of the room
+        # the pool's datasets have beside its headroom (Q-454, Q-509),
+        # reckoned and set by the pools' program through ZFS's library.
+        [ -z "$received" ] || @POOLS@ shared "$pool" $received
         for file in $sources; do
             machine=${file##*/}
             (
                 . "$file"
-                made "$pool/@RECEIVED@/$machine" -o canmount=off
-                zfs set "quota=$share" "$pool/@RECEIVED@/$machine"
                 for held in $pools; do made "$pool/@RECEIVED@/$machine/$held" -o canmount=off; done
                 zfs allow -u "$account" @RECEIVES@ "$pool/@RECEIVED@/$machine"
-                echo "$machine is received as $account, below a quota of $share bytes"
+                echo "$machine is received as $account"
             )
         done
         zfs allow -u @THIN_ACCOUNT@ @THINS@ "$pool/@RECEIVED@"
@@ -963,6 +971,7 @@ pub fn program(text: &str) -> String {
         .replace("@JUMPED@", &JUMPED.to_string())
         .replace("@UNTRUSTED@", &UNTRUSTED.to_string())
         .replace("@RECEIVED@", RECEIVED)
+        .replace("@POOLS@", atomos_programs::POOLS.path)
         .replace("@STAGING@", STAGING)
         .replace("@REPLACED@", REPLACED)
         .replace("@SIGNED@", SIGNED)

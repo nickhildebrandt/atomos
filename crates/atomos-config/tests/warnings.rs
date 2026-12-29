@@ -755,6 +755,16 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
             Some("data"),
         ),
         (
+            "pool-headroom-lowered",
+            "",
+            "pools:\n  - name: data\n    disks: 3\n    headroom: 2%\n    datasets:\n      - \
+             name: srv\n        path: /srv\n"
+                .to_owned(),
+            "pools.headroom",
+            4,
+            Some("data"),
+        ),
+        (
             "pool-on-external-disks",
             "",
             "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 2\n    external: \

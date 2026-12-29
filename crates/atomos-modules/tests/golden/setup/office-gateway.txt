@@ -138,7 +138,7 @@ hardware-kept 39 0
 hardware-kept 32 33554432
 hardware-above 2147483648 148897792
 microcode
-pool system 2 844103680 internal
+pool system 2 944766976 internal
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

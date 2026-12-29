@@ -111,12 +111,12 @@ use std::fmt::Write as _;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
-use atomos_config::schema::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, rotated};
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
+use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key, Owner,
-    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
-    import_unit, key_unit, lost_unit, reserve_unit,
+    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, Key, Owner, POOL_PROPERTIES, Pool, RECORD,
+    ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit, key_unit, lost_unit,
+    reserve_unit,
 };
 use atomos_config::schema::vault::{
     DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_DIRECTORY,
@@ -128,6 +128,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_pools_model::headroom::Share;
 use atomos_program_manifest::{
     AddressFamily, Capability, Device, Failing, Kind, Network, Output, ProgramManifest, Restart,
     Root, Stopped, User,
@@ -141,9 +142,10 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: ModuleId = ModuleId::new("storage");
 
 /// The input a pool is under: `pool:data`, saying `encrypted` or `plain`,
-/// how many disks it has, how many of them it survives, and `internal` or
-/// `external` -- the disks its members may be on ([`carried`]) -- apart by
-/// spaces.
+/// how many disks it has, how many of them it survives, `internal` or
+/// `external` -- the disks its members may be on ([`carried`]) --, its
+/// headroom's share (`standard`, or a written share, Q-509) and its
+/// `failmode` by its role (`wait` or `continue`), apart by spaces.
 const POOL: &str = "pool:";
 
 /// The input the device vault's dataset is under, where a plain pool keeps
@@ -264,7 +266,7 @@ const RESERVE: &str = "reserve:";
 const JOURNALS: &str = "journals:";
 
 /// The bytes a reservation the machine sizes from its pool is said as: the
-/// journal's, [`atomos_config::schema::storage::journal_reservation`] of the pool's size.
+/// journal's, [`atomos_journal::room::reservation`] of the pool's size.
 const SIZED_BY_THE_POOL: &str = "journal";
 
 /// How long setting the reservations may take: two properties written.
@@ -473,7 +475,7 @@ fn pools(config: &Config) -> Option<Step> {
     }
     step = with_the_daemons(step);
     for pool in &config.pools {
-        step = with_pool(step, pool);
+        step = with_pool(step, pool, config.role(pool));
     }
     if let Some(pool) = config
         .device_vault_pool()
@@ -532,11 +534,12 @@ fn pools(config: &Config) -> Option<Step> {
         step = step.with(
             format!("{MOUNT}{}", one.path),
             format!(
-                "{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}",
                 one.pool.name.value,
                 one.name,
                 u8::from(one.noexec),
                 one.encrypted.map_or(PLAIN, Key::word),
+                if one.people_s { FILES } else { PROGRAMS },
                 one.because
             ),
         );
@@ -544,18 +547,21 @@ fn pools(config: &Config) -> Option<Step> {
     Some(step)
 }
 
-/// `step`, with what it writes for `pool` and how the pool is said: its
-/// creation, its import, what looks after it, and its key's unit where it
-/// is encrypted.
-fn with_pool(mut step: Step, pool: &Pool) -> Step {
+/// `step`, with what it writes for `pool`, of `role`, and how the pool is
+/// said: its creation, its import, what looks after it, and its key's unit
+/// where it is encrypted -- the share its headroom keeps where it is
+/// written ([`atomos_pools_model::headroom::Share`]), and the `failmode`
+/// its role creates it with ([`Role::failmode`]).
+fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
     let name = &pool.name.value;
     let (import, create) = (import_unit(name), create_unit(name));
+    let share = pool.headroom().map_or(Share::Standard, Share::Written);
     step = step
         .with(
             format!("{POOL}{name}"),
             format!(
-                "{} {} {} {}",
+                "{} {} {} {} {} {}",
                 if pool.is_encrypted() {
                     "encrypted"
                 } else {
@@ -563,7 +569,9 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
                 },
                 pool.disks.value,
                 pool.layout().survives(),
-                carried(pool.is_external())
+                carried(pool.is_external()),
+                share.word(),
+                role.failmode(),
             ),
         )
         .writes(unit(&format!("local-fs.target.wants/{import}")))
@@ -801,9 +809,18 @@ struct Mounted<'a> {
     noexec: bool,
     /// The key ZFS encrypts it with, where it does.
     encrypted: Option<Key>,
+    /// Whether it holds people's files, not programs' data: made with its
+    /// names in form D ([`atomos_pools_model::datasets::made_with`]).
+    people_s: bool,
     /// Why.
     because: &'a str,
 }
+
+/// What a dataset to mount holds, as the step carries it: people's files.
+const FILES: &str = "files";
+
+/// What a dataset to mount holds, as the step carries it: programs' data.
+const PROGRAMS: &str = "programs";
 
 /// The datasets the step carries, or what is wrong with one.
 fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
@@ -811,9 +828,16 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
         .iter()
         .filter_map(|(key, value)| Some((key.strip_prefix(MOUNT)?, value)))
         .map(|(path, value)| {
-            let parts: Vec<&str> = value.splitn(5, '\n').collect();
+            let parts: Vec<&str> = value.splitn(6, '\n').collect();
             match parts[..] {
-                [pool, name, noexec @ ("0" | "1"), key, because] => {
+                [
+                    pool,
+                    name,
+                    noexec @ ("0" | "1"),
+                    key,
+                    holds @ (FILES | PROGRAMS),
+                    because,
+                ] => {
                     let encrypted = match key {
                         PLAIN => None,
                         "pool" => Some(Key::Pool),
@@ -826,6 +850,7 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
                         name,
                         noexec: noexec == "1",
                         encrypted,
+                        people_s: holds == FILES,
                         because,
                     })
                 }
@@ -833,6 +858,16 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
             }
         })
         .collect()
+}
+
+/// The word an act of the pool `pool` names the dataset `one` by: marked
+/// where it holds people's files ([`atomos_pools_model::datasets::Named`]).
+fn named(pool: &str, one: &Mounted<'_>) -> String {
+    atomos_pools_model::datasets::Named {
+        name: dataset(pool, one.name),
+        people_s: one.people_s,
+    }
+    .word()
 }
 
 /// An error for a step the planner does not produce.
@@ -855,6 +890,10 @@ struct Declared<'a> {
     survives: &'a str,
     /// Whether its members may be on disks anybody can take out.
     external: bool,
+    /// The share of it its headroom keeps.
+    headroom: Share,
+    /// What it does where every copy of a write is gone, by its role.
+    failmode: &'a str,
 }
 
 /// The disks a pool's members may be on, as the input and `atomos-pools`
@@ -876,6 +915,8 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
                     disks,
                     survives,
                     on @ ("internal" | "external"),
+                    share,
+                    failmode @ ("wait" | "continue"),
                 ] if disks.parse::<u32>().is_ok() && survives.parse::<u8>().is_ok() => {
                     Ok(Declared {
                         name,
@@ -883,6 +924,10 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
                         disks,
                         survives,
                         external: on == "external",
+                        headroom: Share::of(share).ok_or_else(|| {
+                            unplanned(&format!("the pool {name}'s headroom said as {share:?}"))
+                        })?,
+                        failmode,
                     })
                 }
                 _ => Err(unplanned(&format!("the pool {name} said as {value:?}"))),
@@ -954,17 +999,19 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         created(build.image, declared)?;
         // What has no key of its own: made by the import, where it is not
         // there yet.
+        // Each marked where it holds people's files, which the act makes
+        // with names in form D.
         let plain: Vec<String> = datasets
             .iter()
             .filter(|one| one.pool == pool && one.encrypted.is_none())
-            .map(|one| dataset(pool, one.name))
+            .map(|one| named(pool, one))
             .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
             .collect();
-        imported(build.image, (pool, declared.external), &plain)?;
+        imported(build.image, declared, &plain)?;
         let keyed: Vec<String> = datasets
             .iter()
             .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
-            .map(|one| dataset(pool, one.name))
+            .map(|one| named(pool, one))
             .collect();
         if declared.encrypted && !keyed.is_empty() {
             key_loaded(
@@ -1242,7 +1289,8 @@ fn recorded_in() -> &'static str {
 }
 
 /// What creates the pool `declared`, the unit's one argument vector: see
-/// [`created`].
+/// [`created`] -- every pool's properties ([`POOL_PROPERTIES`]) and its
+/// role's `failmode`, each set once, there.
 fn create(declared: &Declared<'_>) -> Vec<String> {
     [
         CHECKER,
@@ -1257,6 +1305,7 @@ fn create(declared: &Declared<'_>) -> Vec<String> {
     .chain(
         POOL_PROPERTIES
             .iter()
+            .chain([&("failmode", declared.failmode)])
             .map(|(property, value)| format!("{property}={value}")),
     )
     .collect()
@@ -1293,16 +1342,14 @@ fn create(declared: &Declared<'_>) -> Vec<String> {
 /// holding the right to administer alone, with `/dev/zfs` and the disks
 /// alone of the devices: root owns every disk's node, and every file of the
 /// ESP it reads.
-fn imported(
-    image: &mut Rootfs,
-    (pool, external): (&str, bool),
-    plain: &[String],
-) -> Result<(), Error> {
+fn imported(image: &mut Rootfs, declared: &Declared<'_>, plain: &[String]) -> Result<(), Error> {
+    let pool = declared.name;
     let properties: Vec<String> = ROOT_PROPERTIES
         .iter()
         .map(|(property, value)| format!("{property}={value}"))
         .collect();
-    let mut start = vec![CHECKER, "import", pool, carried(external)];
+    let share = declared.headroom.word();
+    let mut start = vec![CHECKER, "import", pool, carried(declared.external), &share];
     start.extend(properties.iter().map(String::as_str));
     start.extend(plain.iter().map(String::as_str));
     let mut program = ProgramManifest::new(
@@ -1360,7 +1407,7 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 /// and their bytes, none for the journal's, which keeps what journald fills
 /// at most of a filesystem the pool bounds and the room of its writes above
 /// it for the machine's `journals`
-/// ([`atomos_config::schema::storage::journal_reservation`]). The rest
+/// ([`atomos_journal::room::reservation`]). The rest
 /// of the pool filled, they still have theirs:
 /// journald keeps writing, and the keyring keeps what it is handed. A
 /// reservation the pool has no room for is said at the error level, and
@@ -1402,23 +1449,17 @@ fn reserving(
 }
 
 /// What sets the reservations of [`reserving`]: `atomos-pools reserve`,
-/// the bounds of the journal's room on a pool for the machine's `journals`
-/// -- [`atomos_config::schema::storage::journal_reservation`]'s: the most
-/// journald fills, and the share, the least, the most and the rotation of
-/// the room of its writes above it -- and each dataset and its bytes or
-/// [`SIZED_BY_THE_POOL`].
+/// the machine's `journals` -- which the act reckons the journal's room
+/// for by the one function the configuration's claim calls too
+/// ([`atomos_journal::room::reservation`]) -- and each dataset and its
+/// bytes or [`SIZED_BY_THE_POOL`].
 fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64) -> Vec<String> {
-    let mut start = vec![CHECKER.to_owned(), "reserve".to_owned(), pool.to_owned()];
-    start.extend(
-        [
-            JOURNAL_RESERVATION_MOST,
-            ROOM_SHARE,
-            ROOM_LEAST,
-            ROOM_MOST,
-            rotated(journals),
-        ]
-        .map(|bytes| bytes.to_string()),
-    );
+    let mut start = vec![
+        CHECKER.to_owned(),
+        "reserve".to_owned(),
+        pool.to_owned(),
+        journals.to_string(),
+    ];
     for (one, size) in room {
         start.push((*one).to_owned());
         start.push(size.map_or_else(|| SIZED_BY_THE_POOL.to_owned(), |size| size.to_string()));
@@ -1783,9 +1824,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_config::schema::journal::{
-        ROOM_LEAST, ROOM_MOST, ROOM_SHARE, TESTED_JOURNALS, rotated,
-    };
+    use atomos_journal::room::TESTED_JOURNALS;
 
     /// Verifies: REQ-ZFS-11. Technique: equivalence partitioning of the
     /// catalogue's rows of a pool. Oracle: specification -- Q-296's nine
@@ -1838,6 +1877,8 @@ mod tests {
             disks,
             survives,
             external,
+            headroom: super::Share::Standard,
+            failmode: if external { "continue" } else { "wait" },
         };
         assert_eq!(
             super::create(&declared("1", "0", false)),
@@ -1849,12 +1890,21 @@ mod tests {
                 "0",
                 "internal",
                 "cachefile=none",
-                "compatibility=openzfs-2.4"
+                "compatibility=openzfs-2.4",
+                "failmode=wait"
             ]
         );
         assert_eq!(
-            super::create(&declared("2", "1", true))[2..6],
-            ["data", "2", "1", "external"]
+            super::create(&declared("2", "1", true))[2..],
+            [
+                "data",
+                "2",
+                "1",
+                "external",
+                "cachefile=none",
+                "compatibility=openzfs-2.4",
+                "failmode=continue"
+            ]
         );
         let loading = |datasets: &[String], early: bool| {
             super::load(&super::Loading {
@@ -1897,11 +1947,7 @@ mod tests {
                 super::CHECKER.to_owned(),
                 "reserve".to_owned(),
                 "data".to_owned(),
-                super::JOURNAL_RESERVATION_MOST.to_string(),
-                ROOM_SHARE.to_string(),
-                ROOM_LEAST.to_string(),
-                ROOM_MOST.to_string(),
-                rotated(TESTED_JOURNALS).to_string(),
+                TESTED_JOURNALS.to_string(),
                 "data/atomos-journal".to_owned(),
                 super::SIZED_BY_THE_POOL.to_owned(),
                 "data/atomos-keyring".to_owned(),
@@ -2019,45 +2065,5 @@ mod tests {
             "{said}"
         );
         assert!(!image.exists(DEVICE_VAULT_MOUNT));
-    }
-
-    #[test]
-    fn the_journal_s_room_the_reserve_act_keeps_is_the_configuration_s() {
-        // This module hands `atomos-pools reserve` the bounds of the
-        // journal's room the configuration works it out by, and the act
-        // works it out of the pool's size at every boot: two crates that do
-        // not know each other, held to one rule here at its bounds -- the
-        // least pool, the room's least and most, journald's most, a
-        // rotation above the room's most, and beyond.
-        use atomos_config::schema::journal::{
-            ROOM_LEAST, ROOM_MOST, ROOM_SHARE, TESTED_JOURNALS, rotated,
-        };
-        use atomos_config::schema::storage::{JOURNAL_RESERVATION_MOST, journal_reservation};
-        const GIB: u64 = 1 << 30;
-        for journals in [TESTED_JOURNALS, TESTED_JOURNALS + 1, TESTED_JOURNALS * 8] {
-            let journal = atomos_pools_model::acts::upkeep::Journal {
-                most: JOURNAL_RESERVATION_MOST,
-                share: ROOM_SHARE,
-                least: ROOM_LEAST,
-                room_most: ROOM_MOST,
-                rotation: rotated(journals),
-            };
-            for size in [
-                0,
-                576 << 20,
-                128 * GIB / 10,
-                128 * GIB / 10 + 100,
-                40 * GIB,
-                512 * GIB / 10,
-                512 * GIB / 10 + 100,
-                1 << 40,
-            ] {
-                assert_eq!(
-                    journal.reservation(size),
-                    journal_reservation(size, journals),
-                    "{size} bytes, {journals} journals"
-                );
-            }
-        }
     }
 }

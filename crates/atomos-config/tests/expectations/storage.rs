@@ -974,45 +974,36 @@ fn the_journal_the_device_vault_and_each_kept_place_are_claimed_to_keep_room_of_
     // a tenth, at most 4 GiB -- and the room of its writes above it
     // (decision 0100); the least room a place keeps for the device vault,
     // Kea's leases, the clock's saved time and the timers' records (decision
-    // 0094), each its dataset's reservation.
-    use atomos_config::schema::journal::{ROOM_LEAST as JOURNAL, ROOM_MOST};
-    use atomos_config::state::LEAST_ROOM as ROOM;
+    // 0094), each its dataset's reservation. Read back and judged by
+    // `atomos-pools reserved`, by the one reckoning of the journal's room
+    // the act that sets it calls, for the machine's journals (archreview
+    // r21, r35): no shell, no `zfs get`, the words the reserve unit's.
+    let room = atomos_config::state::LEAST_ROOM.to_string();
     let sized = leased(EARLY);
     let reserved = claim(&sized, "storage:reserved/data");
-    let check = inside(&reserved.check);
-    let pool = |bytes: u64| {
-        format!("case \"$*\" in 'get -Hp -o value size data') echo {bytes} ;; *) exit 2 ;; esac")
+    let Check::CommandSucceeds { argv } = &reserved.check else {
+        panic!("{:?}", reserved.check);
     };
-    let zfs = |journal: u64, keyring: u64, state: u64, clock: u64| {
-        format!(
-            "case \"$*\" in *atomos-journal) echo {journal} ;; *atomos-keyring) echo {keyring} ;; \
-             *atomos-kea) echo {state} ;; *atomos-timesync) echo {clock} ;; *atomos-timers) \
-             echo {ROOM} ;; *) exit 2 ;; esac"
-        )
-    };
-    let ten = pool(10 << 30);
-    let held = zfs((1 << 30) + JOURNAL, ROOM, ROOM, ROOM);
-    assert!(holds_with(check, &[("zpool", &ten), ("zfs", &held)], ""));
-    for (journal, keyring, state, clock) in [
-        ((1 << 30) + JOURNAL - 1, ROOM, ROOM, ROOM),
-        (1 << 30, ROOM, ROOM, ROOM),
-        ((1 << 30) + JOURNAL, 0, ROOM, ROOM),
-        ((1 << 30) + JOURNAL, ROOM, ROOM - 1, ROOM),
-        ((1 << 30) + JOURNAL, ROOM, ROOM, ROOM - 1),
-        (0, 0, 0, 0),
-    ] {
-        assert!(
-            !holds_with(
-                check,
-                &[
-                    ("zpool", &ten),
-                    ("zfs", &zfs(journal, keyring, state, clock))
-                ],
-                ""
-            ),
-            "{journal} {keyring} {state} {clock}"
-        );
-    }
+    let journals = atomos_journal::room::TESTED_JOURNALS.to_string();
+    assert_eq!(
+        argv,
+        &[
+            "/usr/lib/atomos/atomos-pools",
+            "reserved",
+            "data",
+            journals.as_str(),
+            "data/atomos-journal",
+            "journal",
+            "data/atomos-keyring",
+            room.as_str(),
+            "data/atomos-kea",
+            room.as_str(),
+            "data/atomos-timesync",
+            room.as_str(),
+            "data/atomos-timers",
+            room.as_str(),
+        ]
+    );
     let Breaker::Commands { breaks, mends } = &reserved.breaker else {
         panic!("{:?}", reserved.breaker);
     };
@@ -1027,56 +1018,44 @@ fn the_journal_the_device_vault_and_each_kept_place_are_claimed_to_keep_room_of_
         mends,
         "systemctl restart 'atomos-pool-reserve-data.service'"
     );
-    // Sized by the machine: a tenth of what `zpool get size` says, at most
-    // 4 GiB, and the room of journald's writes -- the rule stated, so that
-    // a byte short of it fails -- beside
-    // the least room each of the clock's saved time and the timers' records
-    // keeps, which every machine with a pool keeps.
+}
+
+#[test]
+fn a_pool_s_properties_are_claimed_through_the_pools_program_by_its_role_and_share() {
+    // Decision 0054, Q-509 and the review of poolhardening (findings 4
+    // and 7): read back through ZFS's library by `atomos-pools
+    // properties` -- no shell, no `zpool get` or `zfs get` -- its role's
+    // failure mode, its root's properties as set, and its headroom by the
+    // share the configuration writes, or `standard`: the share of the
+    // medium the machine reads of the pool's own members.
     let machine = claims(MIRRORED);
-    let check = inside(&claim(&machine, "storage:reserved/data").check).clone();
-    let journal_beside_the_clock = |bytes: u64| {
-        format!(
-            "case \"$*\" in *atomos-timesync|*atomos-timers) echo {ROOM} ;; *) echo {bytes} ;; esac"
-        )
+    let properties = claim(&machine, "storage:properties/data");
+    let Check::CommandSucceeds { argv } = &properties.check else {
+        panic!("{:?}", properties.check);
     };
-    // A pool too small for any tenth to speak of keeps the room alone.
-    for (size, tenth) in [
-        (10 << 30, (1 << 30) + JOURNAL),
-        (100 << 30, (4 << 30) + ROOM_MOST),
-        (479, 47 + JOURNAL),
-    ] {
-        assert!(
-            holds_with(
-                &check,
-                &[
-                    ("zpool", &pool(size)),
-                    ("zfs", &journal_beside_the_clock(tenth))
-                ],
-                ""
-            ),
-            "{size}"
-        );
-        assert!(
-            !holds_with(
-                &check,
-                &[
-                    ("zpool", &pool(size)),
-                    ("zfs", &journal_beside_the_clock(tenth - 1))
-                ],
-                ""
-            ),
-            "{size}"
-        );
-    }
-    // A pool whose size is not said is no pool to hold the rule to.
-    assert!(!holds_with(
-        &check,
+    assert_eq!(
+        argv,
         &[
-            ("zpool", "exit 1"),
-            ("zfs", &journal_beside_the_clock(1 << 40))
-        ],
-        ""
-    ));
+            "/usr/lib/atomos/atomos-pools",
+            "properties",
+            "data",
+            "wait",
+            "standard",
+            "compression=lz4",
+            "atime=off",
+            "xattr=sa",
+            "acltype=posixacl",
+            "setuid=off",
+            "devices=off",
+            "mountpoint=legacy",
+            "canmount=off",
+        ]
+    );
+    let written = claims(&MIRRORED.replace("disks: 2", "disks: 2\n    headroom: 7%"));
+    let Check::CommandSucceeds { argv } = &claim(&written, "storage:properties/data").check else {
+        panic!("a command");
+    };
+    assert_eq!(argv[4], "7");
 }
 
 /// Each dataset atomos makes on the first pool, by its claim, with its

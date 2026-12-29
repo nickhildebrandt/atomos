@@ -12,18 +12,33 @@
 //!   start with the pool's own properties, on the members
 //!   [`crate::creation`] decides, and its GUID kept ([`crate::kept`]);
 //!   nothing where it is kept already;
-//! - `import <pool> <internal|external> [<property>=<value>...]
-//!   [<dataset>...]`: the pool imported by the GUID the machine created it
-//!   with, from its members alone, its root dataset given the properties,
-//!   and each dataset that has no key of its own given to it as its record
-//!   says ([`crate::datasets`]): made where the record never had it, held
-//!   where the pool lost it ([`import`]);
-//! - `reserve <pool> <most> <share> <least> <room-most> <rotation>
-//!   (<dataset> <bytes|journal>)...`: the room each dataset keeps
-//!   ([`upkeep::Room`]), the journal's of its bounds ([`upkeep::Journal`]);
+//! - `import <pool> <internal|external> <standard|percent>
+//!   [<property>=<value>...] [<dataset>...]`: the pool imported by the
+//!   GUID the machine created it with, from its members alone, its root
+//!   dataset given the properties, and each dataset that has no key of its
+//!   own given to it as its record says ([`crate::datasets`]): made where
+//!   the record never had it, held where the pool lost it ([`import`]) --
+//!   its headroom among them where the record plans it, of the share the
+//!   third word says ([`crate::headroom::Share`]); a dataset marked `+`
+//!   holds people's files, and is made with its names in form D
+//!   ([`crate::datasets::made_with`]);
+//! - `reserve <pool> <journals> (<dataset> <bytes|journal>)...`: the room
+//!   each dataset keeps ([`upkeep::Room`]), the journal's for as many
+//!   journals as the second word says ([`atomos_journal::room`]);
+//! - `reserved <pool> <journals> (<dataset> <bytes|journal>)...`: the
+//!   same room read back and judged ([`upkeep::kept`]), a claim's check;
+//! - `properties <pool> <failmode> <standard|percent>
+//!   [<property>=<value>...]`: the pool's failure mode, its root's
+//!   properties and its headroom's share read back and judged
+//!   ([`properties`]), a claim's check;
+//! - `shared <pool> <dataset>...`: each dataset a backup hub receives a
+//!   machine into bounded by a quota, its even share of what the pool's
+//!   datasets have beside its headroom
+//!   ([`atomos_zfs_model::state::Room::shared`]);
 //! - `key <pool> <encryption> <dataset>...`: the key handed as a
 //!   credential loaded into each dataset, or the dataset made with it of
 //!   the encryption -- one atomos makes ([`Encryption`]), any other no act;
+//!   a dataset marked `+` as `import`'s;
 //! - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool>
 //!   <full>`: a pool looked after ([`upkeep`]);
 //! - `lost <pool>`: each dataset the pool's acts found lost said as the
@@ -35,6 +50,7 @@
 //! asked for each the same way.
 
 pub mod import;
+pub mod properties;
 pub mod upkeep;
 
 use atomos_journal::message::Message;
@@ -63,20 +79,52 @@ pub enum Act {
         pool: String,
         /// Whether its members may be on a disk anybody can take out.
         external: bool,
+        /// The share of it its headroom keeps, where its record plans one.
+        headroom: crate::headroom::Share,
         /// The properties its root dataset is given, each a name and its
         /// value.
         root: Vec<Property>,
-        /// Its datasets without a key of their own, as ZFS names them.
-        plain: Vec<String>,
+        /// Its datasets without a key of their own, each as ZFS names it
+        /// and whether it holds people's files.
+        plain: Vec<crate::datasets::Named>,
     },
     /// The room each dataset keeps.
     Reserve {
         /// The pool.
         pool: String,
-        /// The room the journal's dataset keeps.
-        journal: upkeep::Journal,
+        /// How many journals journald may rotate at once: the journal's
+        /// room is reckoned for them.
+        journals: u64,
         /// Each dataset, and its room.
         room: Vec<(String, upkeep::Room)>,
+    },
+    /// The room each dataset keeps read back and judged: a claim's check.
+    Reserved {
+        /// The pool.
+        pool: String,
+        /// How many journals journald may rotate at once.
+        journals: u64,
+        /// Each dataset, and its room.
+        room: Vec<(String, upkeep::Room)>,
+    },
+    /// The pool's properties read back and judged: a claim's check.
+    Properties {
+        /// The pool.
+        pool: String,
+        /// Its role's failure mode, as `zpool get failmode` names it.
+        failmode: String,
+        /// The share of it its headroom keeps.
+        headroom: crate::headroom::Share,
+        /// The properties its root dataset is given, each a name and its
+        /// value.
+        root: Vec<Property>,
+    },
+    /// Each dataset a backup hub receives a machine into given its quota.
+    Shared {
+        /// The pool.
+        pool: String,
+        /// The datasets, as ZFS names them, one for each machine.
+        datasets: Vec<String>,
     },
     /// The key loaded into each dataset, or the dataset made with it.
     Key {
@@ -84,8 +132,9 @@ pub enum Act {
         pool: String,
         /// The encryption a dataset is made with.
         encryption: Encryption,
-        /// The datasets, as ZFS names them.
-        datasets: Vec<String>,
+        /// The datasets, each as ZFS names it and whether it holds people's
+        /// files.
+        datasets: Vec<crate::datasets::Named>,
     },
     /// The pool scrubbed.
     Scrub(String),
@@ -111,6 +160,30 @@ fn owned(words: &[&str]) -> Vec<String> {
 
 /// A property's name and its value.
 type Property = (String, String);
+
+/// The datasets `words` name, each marked where it holds people's files
+/// ([`crate::datasets::Named::of`]): none where one names none.
+fn named<S: AsRef<str>>(words: &[S]) -> Option<Vec<crate::datasets::Named>> {
+    words
+        .iter()
+        .map(|word| crate::datasets::Named::of(word.as_ref()))
+        .collect()
+}
+
+/// The failure modes a pool may have (zpoolprops(7), `failmode`).
+const FAILMODES: [&str; 3] = ["wait", "continue", "panic"];
+
+/// The datasets and their rooms `words` say, each a dataset and its room:
+/// none where there is none, one lacks its room, or a room does not read.
+fn rooms(words: &[&str]) -> Option<Vec<(String, upkeep::Room)>> {
+    if words.is_empty() || words.len() % 2 != 0 {
+        return None;
+    }
+    words
+        .chunks(2)
+        .map(|pair| Some((pair[0].to_owned(), upkeep::Room::of(pair[1])?)))
+        .collect()
+}
 
 /// The properties and then the datasets of an import's `words`: each
 /// property `<name>=<value>`, which no dataset's name can hold, before
@@ -159,36 +232,46 @@ impl Act {
                     properties,
                 }
             }
-            ["import", pool, carried, rest @ ..] => {
+            ["import", pool, carried, share, rest @ ..] => {
                 let (root, plain) = split(rest)?;
                 Self::Import {
                     pool: (*pool).to_owned(),
                     external: crate::carried(carried)?,
+                    headroom: crate::headroom::Share::of(share)?,
                     root,
-                    plain,
+                    plain: named(&plain)?,
                 }
             }
-            [
-                "reserve",
-                pool,
-                most,
-                share,
-                least,
-                room_most,
-                rotation,
-                room @ ..,
-            ] if !room.is_empty() && room.len() % 2 == 0 => Self::Reserve {
+            ["reserve", pool, journals, room @ ..] => Self::Reserve {
                 pool: (*pool).to_owned(),
-                journal: upkeep::Journal::of([most, share, least, room_most, rotation])?,
-                room: room
-                    .chunks(2)
-                    .map(|pair| Some((pair[0].to_owned(), upkeep::Room::of(pair[1])?)))
-                    .collect::<Option<_>>()?,
+                journals: journals.parse().ok()?,
+                room: rooms(room)?,
+            },
+            ["reserved", pool, journals, room @ ..] => Self::Reserved {
+                pool: (*pool).to_owned(),
+                journals: journals.parse().ok()?,
+                room: rooms(room)?,
+            },
+            ["properties", pool, failmode, share, rest @ ..] => {
+                let (root, datasets) = split(rest)?;
+                if !datasets.is_empty() || !FAILMODES.contains(failmode) {
+                    return None;
+                }
+                Self::Properties {
+                    pool: (*pool).to_owned(),
+                    failmode: (*failmode).to_owned(),
+                    headroom: crate::headroom::Share::of(share)?,
+                    root,
+                }
+            }
+            ["shared", pool, datasets @ ..] if !datasets.is_empty() => Self::Shared {
+                pool: (*pool).to_owned(),
+                datasets: owned(datasets),
             },
             ["key", pool, encryption, datasets @ ..] if !datasets.is_empty() => Self::Key {
                 pool: (*pool).to_owned(),
                 encryption: Encryption::named(encryption)?,
-                datasets: owned(datasets),
+                datasets: named(datasets)?,
             },
             ["scrub", pool] => Self::Scrub((*pool).to_owned()),
             ["trim", pool] => Self::Trim((*pool).to_owned()),
@@ -363,6 +446,7 @@ mod tests {
 
     use super::{Act, Told, upkeep};
     use crate::Unanswered;
+    use crate::headroom::Share;
 
     /// [`super::told`], with what it says in the journal as its text.
     fn told(answered: Result<String, Unanswered>) -> (String, String, i32) {
@@ -376,38 +460,82 @@ mod tests {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
-    /// Verifies: REQ-ZFS-11. Technique: equivalence partitioning, the
-    /// reserve act in its full form. Oracle: specification (the reserve
-    /// unit of atomos-modules' `storage`).
+    /// Verifies: REQ-ZFS-11 and archreview r35 (the reserve unit hands the
+    /// journals' count, and the act reckons the journal's room by the one
+    /// function). Technique: equivalence partitioning, the reserve act and
+    /// the check of what it set, each in its full form. Oracle:
+    /// specification (the reserve unit and the claim of atomos-modules'
+    /// and atomos-config's `storage`).
     #[test]
-    fn the_reserve_act_is_read_with_the_bounds_of_the_journal_s_room() {
+    fn the_reserve_act_and_its_check_are_read_with_the_journals_count() {
+        let words = ["state", "4", "state/j", "journal", "state/k", "100"];
+        let room = vec![
+            ("state/j".to_owned(), upkeep::Room::Journal),
+            ("state/k".to_owned(), upkeep::Room::Bytes(100)),
+        ];
+        let asked = |verb: &str| {
+            let mut asked = vec![verb];
+            asked.extend(words);
+            Act::of(&arguments(&asked))
+        };
         assert_eq!(
-            Act::of(&arguments(&[
-                "reserve",
-                "state",
-                "4294967296",
-                "100",
-                "134217728",
-                "536870912",
-                "1",
-                "state/j",
-                "journal",
-                "state/k",
-                "100"
-            ])),
+            asked("reserve"),
             Some(Act::Reserve {
                 pool: "state".to_owned(),
-                journal: upkeep::Journal {
-                    most: 4_294_967_296,
-                    share: 100,
-                    least: 134_217_728,
-                    room_most: 536_870_912,
-                    rotation: 1
-                },
-                room: vec![
-                    ("state/j".to_owned(), upkeep::Room::Journal),
-                    ("state/k".to_owned(), upkeep::Room::Bytes(100))
-                ]
+                journals: 4,
+                room: room.clone(),
+            })
+        );
+        assert_eq!(
+            asked("reserved"),
+            Some(Act::Reserved {
+                pool: "state".to_owned(),
+                journals: 4,
+                room,
+            })
+        );
+    }
+
+    /// Verifies: decision 0054, Q-509 and the review of poolhardening
+    /// (findings 4 and 7: the pool's properties a check of atomos-pools,
+    /// and a hub's quotas its act). Technique: equivalence partitioning,
+    /// each act in its full form. Oracle: specification (the claim of
+    /// atomos-config's `storage:properties` and the hub's delegation).
+    #[test]
+    fn the_check_of_a_pool_s_properties_and_a_hub_s_shares_are_read() {
+        assert_eq!(
+            Act::of(&arguments(&[
+                "properties",
+                "data",
+                "wait",
+                "standard",
+                "setuid=off",
+                "acltype=posixacl"
+            ])),
+            Some(Act::Properties {
+                pool: "data".to_owned(),
+                failmode: "wait".to_owned(),
+                headroom: crate::headroom::Share::Standard,
+                root: vec![
+                    ("setuid".to_owned(), "off".to_owned()),
+                    ("acltype".to_owned(), "posixacl".to_owned())
+                ],
+            })
+        );
+        assert_eq!(
+            Act::of(&arguments(&["properties", "data", "continue", "7"])),
+            Some(Act::Properties {
+                pool: "data".to_owned(),
+                failmode: "continue".to_owned(),
+                headroom: crate::headroom::Share::Written(7),
+                root: Vec::new(),
+            })
+        );
+        assert_eq!(
+            Act::of(&arguments(&["shared", "hub", "hub/r/a", "hub/r/b"])),
+            Some(Act::Shared {
+                pool: "hub".to_owned(),
+                datasets: vec!["hub/r/a".to_owned(), "hub/r/b".to_owned()],
             })
         );
     }
@@ -422,36 +550,62 @@ mod tests {
                 "import",
                 "data",
                 "external",
+                "standard",
                 "atime=off",
                 "xattr=sa",
                 "data/a",
-                "data/b"
+                "+data/b"
             ])),
             Some(Act::Import {
                 pool: "data".to_owned(),
                 external: true,
+                headroom: Share::Standard,
                 root: vec![
                     ("atime".to_owned(), "off".to_owned()),
                     ("xattr".to_owned(), "sa".to_owned())
                 ],
-                plain: arguments(&["data/a", "data/b"])
+                plain: vec![
+                    crate::datasets::Named {
+                        name: "data/a".to_owned(),
+                        people_s: false
+                    },
+                    crate::datasets::Named {
+                        name: "data/b".to_owned(),
+                        people_s: true
+                    }
+                ]
             })
         );
         assert_eq!(
-            Act::of(&arguments(&["import", "data", "internal"])),
+            Act::of(&arguments(&["import", "data", "internal", "3"])),
             Some(Act::Import {
                 pool: "data".to_owned(),
                 external: false,
+                headroom: Share::Written(3),
                 root: Vec::new(),
                 plain: Vec::new()
             })
         );
+        // Every share from 1 to 100 per cent, as written.
+        for percent in [1_u8, 9, 100] {
+            assert_eq!(
+                Share::of(&percent.to_string()).map(Share::word),
+                Some(percent.to_string())
+            );
+        }
         assert_eq!(
-            Act::of(&arguments(&["key", "data", "aes-256-gcm", "data/h"])),
+            Share::of("standard").map(Share::word),
+            Some("standard".to_owned())
+        );
+        assert_eq!(
+            Act::of(&arguments(&["key", "data", "aes-256-gcm", "+data/h"])),
             Some(Act::Key {
                 pool: "data".to_owned(),
                 encryption: Encryption::Aes256Gcm,
-                datasets: arguments(&["data/h"])
+                datasets: vec![crate::datasets::Named {
+                    name: "data/h".to_owned(),
+                    people_s: true
+                }]
             })
         );
         assert_eq!(
@@ -517,27 +671,42 @@ mod tests {
     fn words_that_ask_no_act_ask_none() {
         for refused in [
             &[][..],
-            &["import", "data", "usb"][..],
-            &["import", "data"][..],
-            &["import", "data", "internal", "data/a", "atime=off"][..],
-            &["import", "data", "internal", "=off"][..],
-            &["import", "data", "internal", "atime="][..],
+            &["import", "data", "usb", "standard"][..],
+            &["import", "data", "internal"][..],
+            &["import", "data", "internal", "0"][..],
+            &["import", "data", "internal", "101"][..],
+            &["import", "data", "internal", "05"][..],
+            &["import", "data", "internal", "most"][..],
+            &["import", "data", "internal", "data/a"][..],
             &[
-                "reserve", "state", "many", "100", "1", "2", "0", "state/j", "journal",
+                "import",
+                "data",
+                "internal",
+                "standard",
+                "data/a",
+                "atime=off",
             ][..],
-            &[
-                "reserve", "state", "1", "0", "1", "2", "0", "state/j", "journal",
-            ][..],
-            &["reserve", "state", "1", "100", "1", "2", "0", "state/j"][..],
-            &["reserve", "state", "1", "100", "1", "2", "0"][..],
-            &[
-                "reserve", "state", "1", "100", "1", "2", "0", "state/j", "half",
-            ][..],
-            &["reserve", "state", "1", "state/j", "journal"][..],
+            &["import", "data", "internal", "standard", "=off"][..],
+            &["import", "data", "internal", "standard", "atime="][..],
+            &["reserve", "state", "many", "state/j", "journal"][..],
+            &["reserve", "state", "-1", "state/j", "journal"][..],
+            &["reserve", "state", "4", "state/j"][..],
+            &["reserve", "state", "4"][..],
+            &["reserve", "state", "4", "state/j", "half"][..],
+            &["reserved", "state", "4"][..],
+            &["reserved", "state", "4", "state/j", "half"][..],
+            &["properties", "data", "wait"][..],
+            &["properties", "data", "stop", "standard"][..],
+            &["properties", "data", "wait", "0"][..],
+            &["properties", "data", "wait", "standard", "data/a"][..],
+            &["properties", "data", "wait", "standard", "atime="][..],
+            &["shared", "hub"][..],
             &["key", "data", "aes-256-gcm"][..],
             // An encryption atomos makes no dataset with.
             &["key", "data", "aes-128-ccm", "data/h"][..],
             &["key", "data", "on", "data/j"][..],
+            &["key", "data", "aes-256-gcm", "+"][..],
+            &["import", "data", "internal", "standard", "++data/a"][..],
             &["scrub"][..],
             &["room", "data", "101"][..],
             &["room", "data", "full"][..],

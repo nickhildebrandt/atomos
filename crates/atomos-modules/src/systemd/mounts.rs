@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The units that mount a filesystem at boot: a mount unit for each
-//! filesystem the configuration names, a ZFS dataset's, a mount held for a
-//! service, and one in memory -- how this project says where something is
+//! filesystem the configuration names, a ZFS dataset's, and one in
+//! memory -- how this project says where something is
 //! mounted, as there is no `/etc/fstab`.
 
 // The name systemd insists a unit for this path has: the schema's, which
@@ -122,7 +122,6 @@ pub fn mount(rootfs: &mut Rootfs, module: ModuleId, mount: &Mount) -> Result<(),
         &options.join(","),
         Waits::OnItsDevice,
     )
-    .map(drop)
 }
 
 /// What a mount unit waits for, and how long.
@@ -143,11 +142,6 @@ enum Waits<'a> {
     /// job alone -- what requires it is not started -- and never the unit,
     /// which the check of a boot's assessment would count (systemd.unit(5)).
     For(&'a str, bool, &'a str),
-    /// The unit that makes what is mounted, bound to and waited for, the
-    /// mount [`DATASET_PATIENCE`] at most; never among the local
-    /// filesystems, enabled by nothing, and taken away once nothing needs
-    /// it -- before that unit is stopped.
-    While(&'a str),
 }
 
 /// A ZFS dataset mounted at boot (decision 0054): `mountpoint=legacy`, so
@@ -253,7 +247,6 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
         &options.join(","),
         Waits::For(&needs, dataset.keyed, &dataset.held),
     )
-    .map(drop)
 }
 
 /// Whether `name` is a dataset of a pool as ZFS names one: `data/srv`.
@@ -266,82 +259,6 @@ fn is_dataset(name: &str) -> bool {
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.:/".contains(&b))
             && !name.split('/').any(str::is_empty)
     })
-}
-
-/// A ZFS dataset, or a snapshot of one, mounted for as long as a service
-/// needs it and no longer (M19.6): mounted by systemd, where every process
-/// of the machine's sees it -- the one that needs it among them, which then
-/// needs no power to mount -- once the unit that makes what is mounted has
-/// started; taken away as soon as nothing that needs it runs, before that
-/// unit is stopped. Below a directory root's alone, which systemd makes so:
-/// below the place, each file is guarded by its own mode alone.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Held {
-    /// What is mounted, as ZFS names it: `data/srv@atomos-backup`, or
-    /// `data/atomos-restore-check`.
-    pub name: String,
-    /// Where: an absolute path, which also names the unit.
-    pub path: String,
-    /// Its options, beside the ones every mount here has.
-    pub options: Vec<String>,
-    /// The unit that makes what is mounted, and lets it go once it is
-    /// stopped.
-    pub holder: String,
-    /// Why, in one line, for the unit's description and the build log.
-    pub because: String,
-}
-
-/// Write the mount unit of a [`Held`] dataset or snapshot, and say its name:
-/// what a service that needs it requires.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a path that is not absolute, a name that is
-/// neither a dataset of a pool nor a snapshot of one, a holder that is no
-/// unit's name, a line that is not one, or an option a mount unit cannot
-/// list as given; [`Error::Tree`], naming the unit.
-pub fn held(rootfs: &mut Rootfs, module: ModuleId, held: &Held) -> Result<String, Error> {
-    let refused = |problem: String| Error::Unsupported {
-        module: ID,
-        problem: format!("the mount at {}: {problem}", held.path),
-    };
-    if let Some(problem) = unmountable(&held.path, [held.name.as_str(), held.because.as_str()]) {
-        return Err(refused(problem));
-    }
-    let (dataset, snapshot) = held.name.split_once('@').unwrap_or((&held.name, "x"));
-    if !is_dataset(dataset)
-        || snapshot.is_empty()
-        || !snapshot
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
-    {
-        return Err(refused(format!(
-            "{:?} is neither a dataset of a pool nor a snapshot of one: what is mounted here \
-             is <pool>/<name>, or <pool>/<name>@<snapshot>",
-            held.name
-        )));
-    }
-    if !is_unit(&held.holder) {
-        return Err(refused(format!("{:?} is not a unit's name", held.holder)));
-    }
-    if let Some(option) = held
-        .options
-        .iter()
-        .find(|option| option.is_empty() || option.contains([',', ' ', '%']))
-    {
-        return Err(refused(format!("{option:?} is not one mount option")));
-    }
-    let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
-    options.extend(held.options.iter().map(String::as_str));
-    mount_unit(
-        rootfs,
-        module,
-        &held.path,
-        &held.because,
-        (&held.name, "zfs"),
-        &options.join(","),
-        Waits::While(&held.holder),
-    )
 }
 
 /// Whether `unit` is a unit's name as one is written in another's
@@ -394,7 +311,6 @@ pub fn in_memory(
         &format!("{},size={share}%%,mode=0700", MOUNT_OPTIONS.join(",")),
         Waits::Nothing,
     )
-    .map(drop)
 }
 
 /// A BPF file system of its own at `path`, mounted at boot and for the boot
@@ -435,7 +351,6 @@ pub fn bpf(
         ),
         Waits::Nothing,
     )
-    .map(drop)
 }
 
 /// What a mount unit cannot say of `path` and the lines beside it, if
@@ -458,8 +373,8 @@ fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> O
         .map(|line| format!("{line:?} cannot be one line of a unit"))
 }
 
-/// Write the unit that mounts `what` at `path` and, unless it is held for
-/// what needs it, enable it for the local filesystems; say its name.
+/// Write the unit that mounts `what` at `path`, and enable it for the local
+/// filesystems.
 fn mount_unit(
     rootfs: &mut Rootfs,
     module: ModuleId,
@@ -468,7 +383,7 @@ fn mount_unit(
     (what, kind): (&str, &str),
     options: &str,
     waits: Waits<'_>,
-) -> Result<String, Error> {
+) -> Result<(), Error> {
     let (canonical, name) = mount_named(path);
     super::write_unit(
         rootfs,
@@ -488,16 +403,6 @@ fn mount_unit(
                 match waits {
                     Waits::OnItsDevice => String::new(),
                     Waits::Nothing => format!("JobRunningTimeoutSec={MOUNT_PATIENCE}\n"),
-                    // Bound to what makes it, after it; stopped before it,
-                    // once nothing needs it, and at the machine's stop.
-                    Waits::While(holder) => format!(
-                        "DefaultDependencies=no\n\
-                         BindsTo={holder}\n\
-                         After=local-fs-pre.target {holder}\n\
-                         StopWhenUnneeded=yes\n\
-                         Conflicts=umount.target\n\
-                         Before=umount.target\n"
-                    ),
                     // Not from when it is asked for: the import before it
                     // waits for the pool's disks, and a key for whoever
                     // types the vault's passphrase. Held where the pool lost
@@ -525,34 +430,22 @@ fn mount_unit(
                 },
                 match waits {
                     Waits::For(..) => format!("TimeoutSec={DATASET_PATIENCE}\n"),
-                    // The directories above the place root's alone.
-                    Waits::While(_) =>
-                        format!("DirectoryMode=0700\nTimeoutSec={DATASET_PATIENCE}\n"),
                     Waits::OnItsDevice | Waits::Nothing => String::new(),
                 },
-                match waits {
-                    // Enabled by nothing: started by what needs it.
-                    Waits::While(_) => String::new(),
-                    Waits::OnItsDevice | Waits::Nothing | Waits::For(..) => {
-                        "\n[Install]\nWantedBy=local-fs.target\n".to_owned()
-                    }
-                },
+                "\n[Install]\nWantedBy=local-fs.target\n",
             ),
             because: format!("the mount at {path}"),
         },
     )?;
-    if !matches!(waits, Waits::While(_)) {
-        super::enable_own(
-            rootfs,
-            module,
-            (
-                &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
-                &format!("../{name}"),
-            ),
-            format!("enabling {name}"),
-        )?;
-    }
-    Ok(name)
+    super::enable_own(
+        rootfs,
+        module,
+        (
+            &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
+            &format!("../{name}"),
+        ),
+        format!("enabling {name}"),
+    )
 }
 
 /// The line that keeps a dataset's mount from starting in atomos Setup,

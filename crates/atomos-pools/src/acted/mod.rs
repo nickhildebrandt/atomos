@@ -35,16 +35,35 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         Act::Import {
             pool,
             external,
+            headroom,
             root,
             plain,
         } => opened().and_then(|zfs| {
-            import::imported(&zfs, machine, (pool, *external), (root, plain), &mut told)
+            let imported = (pool.as_str(), *external, *headroom);
+            import::imported(&zfs, machine, imported, (root, plain), &mut told)
         }),
         Act::Reserve {
             pool,
-            journal,
+            journals,
             room,
-        } => opened().and_then(|zfs| upkeep::reserved(&zfs, (pool, *journal), room, &mut told)),
+        } => opened().and_then(|zfs| upkeep::reserved(&zfs, (pool, *journals), room, &mut told)),
+        Act::Reserved {
+            pool,
+            journals,
+            room,
+        } => opened().and_then(|zfs| upkeep::kept(&zfs, (pool, *journals), room, &mut told)),
+        Act::Properties {
+            pool,
+            failmode,
+            headroom,
+            root,
+        } => opened().and_then(|zfs| {
+            let asked = (pool.as_str(), failmode.as_str(), *headroom);
+            upkeep::properties(&zfs, machine, asked, root, &mut told)
+        }),
+        Act::Shared { pool, datasets } => {
+            opened().and_then(|zfs| upkeep::shared(&zfs, pool, datasets, &mut told))
+        }
         Act::Key {
             pool,
             encryption,

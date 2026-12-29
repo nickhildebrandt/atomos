@@ -170,6 +170,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pppoe_password_in_the_clear(config));
     out.extend(pools_without_integrity(config));
     out.extend(pools_with_lowered_redundancy(config));
+    out.extend(pools_with_lowered_headroom(config));
     out.extend(weakened_datasets(config));
     out.extend(without_backup(config));
     out.extend(unlock_key_without_escrow(config));
@@ -421,6 +422,40 @@ fn pools_with_lowered_redundancy(config: &Config) -> Vec<Warning> {
                 .at("pools.survives", crate::schema::at(written))
                 .of(pool.name.value.clone())
             })
+        })
+        .collect()
+}
+
+/// Each pool that writes its `headroom` (Q-509): a share of it kept free
+/// below the standard's, which `validate` turns away at or above it --
+/// held until acknowledged, whatever the machine does.
+fn pools_with_lowered_headroom(config: &Config) -> Vec<Warning> {
+    config
+        .pools
+        .iter()
+        .filter_map(|pool| {
+            let written = pool.headroom.as_ref()?;
+            let percent = written.value.percent();
+            Some(
+                Warning::held(
+                    &warnings::POOL_HEADROOM_LOWERED,
+                    format!("pools.headroom: {percent}%"),
+                    format!(
+                        "the pool {:?} keeps {percent}% of itself free (pools.headroom, line {}), \
+                         a share written in place of its medium's standard -- {}% on rotational \
+                         disks, {}% on flash, read of its disks where the headroom is made --: \
+                         below the standard a pool fills to where OpenZFS's allocator writes \
+                         slower and leaves less to delete in, above it it keeps room from its \
+                         datasets, and either way it no longer follows the medium it is on",
+                        pool.name.value,
+                        written.defined.line(),
+                        atomos_hardware::headroom::ROTATIONAL,
+                        atomos_hardware::headroom::SOLID_STATE,
+                    ),
+                )
+                .at("pools.headroom", crate::schema::at(written))
+                .of(pool.name.value.clone()),
+            )
         })
         .collect()
 }

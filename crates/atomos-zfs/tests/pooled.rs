@@ -27,6 +27,7 @@ use atomos_zfs::pool::{BUSY_WHOLE, napped};
 use atomos_zfs::{Error, Zfs};
 use atomos_zfs_model::encryption::Encryption;
 use atomos_zfs_model::history::Done;
+use atomos_zfs_model::made::Made;
 use atomos_zfs_model::nvlist::NvList;
 use atomos_zfs_model::state::Device;
 use atomos_zfs_model::vdev::{Top, Tree};
@@ -437,6 +438,40 @@ fn a_scrub_is_refused_while_one_runs_and_cut_by_an_export_a_trim_waited_for_and_
     export.join().expect("the export");
 }
 
+/// A dataset below a pool that is not there: refused, said by the
+/// kernel's reason.
+fn made_below_no_pool(zfs: &Zfs) {
+    let orphan = told(zfs.make("atomos-none/plain", None, &[]));
+    assert!(
+        orphan.starts_with("making the dataset atomos-none/plain: ")
+            && orphan.contains("os error 2"),
+        "{orphan}"
+    );
+}
+
+/// Below the pool `pool`, a dataset made with a reservation of its own,
+/// read back as made; one the pool has no room for refuses the making
+/// whole: nothing is made.
+fn made_with_a_reservation(zfs: &Zfs, pool: &str) {
+    let kept = format!("{pool}/kept");
+    zfs.make(&kept, None, &[Made::Refreservation(1 << 20)])
+        .expect("made with its reservation");
+    assert_eq!(
+        zfs.dataset(&kept)
+            .expect("opened")
+            .property(Property::Refreservation)
+            .as_deref(),
+        Some("1048576")
+    );
+    let roomless = format!("{pool}/roomless");
+    let refused = told(zfs.make(&roomless, None, &[Made::Refreservation(1 << 50)]));
+    assert!(
+        refused.starts_with(&format!("making the dataset {roomless}: ")),
+        "{refused}"
+    );
+    assert!(!zfs.exists(&roomless).expect("asked"));
+}
+
 /// Verifies: REQ-ZFS-4, REQ-ZFS-7, REQ-ZFS-11, REQ-ZFS-20. Technique: equivalence partitioning
 /// and boundary values of a dataset's names, keys and properties -- a
 /// user's read back, set, inherited and never set --; a
@@ -455,14 +490,14 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
     let plain = format!("{pool}/plain");
     let keyed = format!("{pool}/keyed");
     let key = [7_u8; atomos_zfs::WRAPPING_KEY];
-    zfs.make(&plain, None).expect("made");
+    zfs.make(&plain, None, &[]).expect("made");
     assert!(zfs.exists(&plain).expect("asked"));
     assert!(!zfs.exists(&keyed).expect("asked"));
     // A key one byte short is refused before the kernel sees it, by
     // making and by loading.
     let short = &key[..31];
     assert_eq!(
-        told(zfs.make(&keyed, Some((Encryption::Aes256Gcm, short)))),
+        told(zfs.make(&keyed, Some((Encryption::Aes256Gcm, short)), &[])),
         "a raw key is 31 bytes, not 32"
     );
     assert_eq!(
@@ -470,19 +505,14 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
         "a raw key is 31 bytes, not 32"
     );
     // Below a pool that is not there, and the key of a dataset that is not.
-    let orphan = told(zfs.make("atomos-none/plain", None));
-    assert!(
-        orphan.starts_with("making the dataset atomos-none/plain: ")
-            && orphan.contains("os error 2"),
-        "{orphan}"
-    );
+    made_below_no_pool(&zfs);
     let unkeyed = told(zfs.load_key(&keyed, &key));
     assert!(
         unkeyed.starts_with(&format!("loading the key of {keyed}: "))
             && unkeyed.contains("os error 2"),
         "{unkeyed}"
     );
-    zfs.make(&keyed, Some((Encryption::Aes256Gcm, &key)))
+    zfs.make(&keyed, Some((Encryption::Aes256Gcm, &key)), &[])
         .expect("made with its key");
     let opened = zfs.dataset(&keyed).expect("opened");
     assert_eq!(
@@ -518,6 +548,7 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
             && large.ends_with("size is greater than available space (EZFS_PROPSPACE)"),
         "{large}"
     );
+    made_with_a_reservation(&zfs, &pool);
     opened.set("atomos:kept", "yes").expect("set");
     // Read back as the dataset is opened anew, and inherited by what is
     // below it; one never set is none.
@@ -530,7 +561,8 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
         Some("yes")
     );
     assert_eq!(reopened.user_property("atomos:none").expect("read"), None);
-    zfs.make(&format!("{plain}/below"), None).expect("made");
+    zfs.make(&format!("{plain}/below"), None, &[])
+        .expect("made");
     let below = zfs.dataset(&format!("{plain}/below")).expect("opened");
     assert_eq!(
         below.user_property("atomos:kept").expect("read").as_deref(),

@@ -17,7 +17,11 @@
 //! read and freed (Q-510, as amended on 2026-12-24). And the server's
 //! attack round, on a start of its own (decision 0152). And, measured on
 //! demand, OpenZFS's open defects met by the loads that reproduce them
-//! (measurement 0250), and what a copy costs with cloning off (0348).
+//! (measurement 0250), and what a copy costs with cloning off (0348). And
+//! a pool's root properties and headroom held, a person's own mount
+//! without set-user-ID programs or devices, a full pool given room by the
+//! command its warning names (roadmap M19.20); and, measured on demand,
+//! what each `failmode`, normalised names and `/dev/zfs` do (0529).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
@@ -47,6 +51,10 @@ use crate::acceptance::pooled::{
     withstands_the_attack_round,
 };
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
+use crate::acceptance::pooled_states::{
+    a_full_pool_takes_writes_again_by_the_command_its_warning_names,
+    data_pool_failing_writes_measured, dev_zfs_narrowed_measured, pool_states_measured,
+};
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -351,6 +359,43 @@ fn a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before
     // pool that holds blocks cloned before reads them through a reboot and
     // frees them.
     reads_and_frees_what_was_cloned_before_cloning_was_off(&workspace());
+}
+
+#[test]
+fn a_pool_full_of_what_snapshots_hold_takes_writes_again_by_the_command_its_warning_names() {
+    // Roadmap M19.20 (archreview-r28): the root's properties, its
+    // failmode and its headroom held by storage:properties; a person's own
+    // `zfs mount` gives no set-user-ID program and no device; a pool full
+    // of what snapshots hold takes a write after `zfs set
+    // refreservation=none data/atomos-headroom`, as pool-full says.
+    a_full_pool_takes_writes_again_by_the_command_its_warning_names(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when what a pool of data whose every write fails does to its machine is asked again (measurement 0529)"]
+fn what_a_pool_of_data_whose_writes_fail_does_to_its_machine_is_measured() {
+    // Measurement 0529, the coordinator's ruling 1 of 2026-12-29: a pool
+    // of data on a disk of its own, every write to it failed, and what
+    // holds the machine's memory sampled every five seconds.
+    data_pool_failing_writes_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when who needs /dev/zfs open to everybody is asked again (measurement 0529)"]
+fn what_a_narrower_dev_zfs_breaks_is_measured_on_a_machine_with_a_pool() {
+    // Measurement 0529, archreview-r35: the pooled machine with /dev/zfs
+    // at 0660, every claim asked, every failed unit said.
+    dev_zfs_narrowed_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when a pool role's failmode, normalised names or what /dev/zfs gives a process without privileges are asked again (measurement 0529)"]
+fn what_each_failmode_normalised_names_and_dev_zfs_do_is_measured_on_a_machine_with_a_pool() {
+    // Measurement 0529: failmode wait and continue with a pool's one
+    // member gone under a writer, and the machine's own pool under failed
+    // writes; names in a dataset normalised and not; what nobody reads
+    // through /dev/zfs. Printed as `MEASURED`.
+    pool_states_measured(&workspace());
 }
 
 #[test]

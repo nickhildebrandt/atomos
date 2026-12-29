@@ -516,6 +516,101 @@ fn survives_over_one_to_eight_disks_is_judged_against_the_table() {
     }
 }
 
+/// Verifies: Q-509 (the headroom, overridden only by an acknowledged
+/// weakening). Technique: boundary value analysis of a written share
+/// around the most any medium keeps, 10 %. Oracle: specification (Q-509:
+/// 10 % on rotational disks, 5 % on flash; written only below the
+/// standard, held as `pool-headroom-lowered`; the standard itself or more
+/// refused, as a written `survives` is, storage design §5.1).
+#[test]
+fn a_written_headroom_is_held_below_the_standard_and_refused_at_it_or_above() {
+    let written = |share: &str| surviving(2, None, &format!("    headroom: {share}\n"));
+    for share in ["10%", "11%", "100%"] {
+        let refused = expect_invalid(&written(share));
+        assert_eq!(refused.field, "pools.headroom", "{share}");
+        assert!(
+            refused.problem.contains("only below the standard"),
+            "{share}: {}",
+            refused.problem
+        );
+        assert_eq!(refused.found, share, "{share}");
+    }
+    for (share, percent) in [("1%", 1_u8), ("5%", 5), ("7%", 7), ("9%", 9)] {
+        let config = alone(&written(share))
+            .unwrap_or_else(|error| panic!("{share}: {}", atomos_error::said(&error)));
+        assert_eq!(config.pools[0].headroom(), Some(percent), "{share}");
+        assert_eq!(config.pools[0].headroom_most(), percent, "{share}");
+        assert!(
+            raised(&config).contains(&"pool-headroom-lowered"),
+            "{share}"
+        );
+        // The written share in place of the medium's, both media's named:
+        // 7% is above flash's standard and below a rotational disk's
+        // (archreview of poolhardening, finding 8).
+        let said = atomos_config::warnings::of_the_configuration(&config)
+            .into_iter()
+            .find(|warning| warning.id() == "pool-headroom-lowered")
+            .map_or_else(String::new, |warning| warning.text);
+        assert!(
+            said.contains(&format!("keeps {percent}% of itself free"))
+                && said.contains(
+                    "in place of its medium's standard -- 10% on rotational disks, 5% on flash"
+                ),
+            "{share}: {said}"
+        );
+    }
+    // Not written: the members' medium decides, and nothing is raised.
+    let config = alone(&surviving(2, None, "")).expect("the standard");
+    assert_eq!(config.pools[0].headroom(), None);
+    assert_eq!(
+        config.pools[0].headroom_most(),
+        atomos_hardware::headroom::MOST
+    );
+    assert!(!raised(&config).contains(&"pool-headroom-lowered"));
+    // A share that is none is no share at all.
+    let Err(none) = alone(&written("0%")) else {
+        panic!("a headroom of nothing is taken");
+    };
+    assert!(
+        atomos_error::said(&none).contains("a whole number from 1 to 100"),
+        "{}",
+        atomos_error::said(&none)
+    );
+}
+
+/// Verifies: the pool's role (archreview-r14 item 2: the state pool, a
+/// data pool, an external pool, a hub's pool) and the `failmode` it
+/// derives. Technique: decision table over `external`, `holds` and the
+/// count of pools. Oracle: specification (`schema::storage::role::Role`:
+/// the first role that holds of a pool, `external` first -- a disk taken
+/// out decides how a pool fails, whatever it holds).
+#[test]
+fn a_pool_s_role_is_the_first_that_holds_of_it() {
+    use atomos_config::schema::storage::role::Role;
+    let roles = |source: &str| {
+        let config = alone(source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        config
+            .pools
+            .iter()
+            .map(|pool| config.role(pool))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(roles(&surviving(2, None, "")), [Role::State]);
+    let pulled = format!(
+        "vault:\n  unlock: passphrase\n{}",
+        surviving(2, None, "    external: true\n    encrypted: true\n")
+    );
+    assert_eq!(roles(&pulled), [Role::External]);
+    let two = "pools:\n  - name: data\n    disks: 2\n    holds: [state]\n    datasets:\n      \
+               - name: srv\n        path: /srv\n  - name: bulk\n    disks: 2\n    datasets:\n      \
+               - name: media\n        path: /srv-media\n";
+    assert_eq!(roles(two), [Role::State, Role::Data]);
+    assert_eq!(
+        Role::ALL.map(Role::failmode),
+        ["continue", "wait", "wait", "wait"]
+    );
+}
+
 #[test]
 fn a_lowered_pool_is_weighed_by_why_the_risk_analysis_needs_it_redundant() {
     // One finding for one cause: four disks surviving none raise the

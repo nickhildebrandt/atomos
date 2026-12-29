@@ -89,7 +89,7 @@ pub use drop_ins::{
     importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
-pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
+pub use mounts::{Dataset, Mount, bpf, dataset, in_memory, laid_place, mount};
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
 };

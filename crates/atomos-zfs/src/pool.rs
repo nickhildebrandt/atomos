@@ -103,6 +103,16 @@ impl Zfs {
     }
 }
 
+/// The name of the failure mode of the number `number`, as `zpool get
+/// failmode` says it: `enum zio_failure_mode` of OpenZFS 2.4.5's
+/// `<sys/zio.h>` -- `ZIO_FAILURE_MODE_WAIT`, `_CONTINUE`, `_PANIC` -- which
+/// the generated binding does not carry.
+fn failmode(number: u64) -> Option<&'static str> {
+    ["wait", "continue", "panic"]
+        .get(usize::try_from(number).ok()?)
+        .copied()
+}
+
 /// Why a pool is as it is (`zpool_status_t`, `<libzfs.h>`): its status
 /// and the message ID of ZFS's knowledge base that explains it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +213,16 @@ impl<'a> Pool<'a> {
     #[must_use]
     pub fn size(&self) -> Option<u64> {
         Some(self.handle.property(ffi::ZPOOL_PROP_SIZE)).filter(|size| *size > 0)
+    }
+
+    /// What it does when a write cannot reach any copy -- `wait`,
+    /// `continue` or `panic` (`zpool_get_prop_int()` of
+    /// `ZPOOL_PROP_FAILUREMODE`, `<libzfs.h>`; zpoolprops(7)); none for a
+    /// number OpenZFS 2.4.5 does not have.
+    #[doc(alias = "zpool_get_prop_int")]
+    #[must_use]
+    pub fn failmode(&self) -> Option<&'static str> {
+        failmode(self.handle.property(ffi::ZPOOL_PROP_FAILUREMODE))
     }
 
     /// It scrubbed, and the scrub waited for (`zpool_scan()` of
@@ -417,9 +437,22 @@ fn scrubbed(doing: String, scan: Scan) -> Result<(), Error> {
 mod tests {
     use atomos_zfs_model::state::{Scan, Scanned};
 
-    use super::{Status, configured, scrubbed, waited_for};
+    use super::{Status, configured, failmode, scrubbed, waited_for};
     use crate::Error;
     use crate::raw::{self, ffi};
+
+    /// Verifies: decision 0054 (a pool's failure mode read back as
+    /// `zpool get` names it). Technique: boundary values, each number of
+    /// `enum zio_failure_mode` and the first past it. Oracle: OpenZFS
+    /// 2.4.5's `<sys/zio.h>` and zpoolprops(7).
+    #[test]
+    fn a_failure_mode_is_named_as_zpool_names_it() {
+        assert_eq!(failmode(0), Some("wait"));
+        assert_eq!(failmode(1), Some("continue"));
+        assert_eq!(failmode(2), Some("panic"));
+        assert_eq!(failmode(3), None);
+        assert_eq!(failmode(u64::MAX), None);
+    }
 
     /// Verifies: REQ-ZFS-3. Technique: equivalence partitioning of what
     /// reading a pool's configuration answers: read, the pool gone, and

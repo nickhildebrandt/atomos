@@ -38,9 +38,10 @@ use super::{
 };
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::mounts::{HOMES_OWNED, escaped_path};
+use crate::schema::storage::role::Role;
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Owner, Pool, RECORD,
-    ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
+    ROOT_PROPERTIES, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{DEVICE_VAULT_MOUNT, EARLY_DIRECTORY, EARLY_UNIT};
@@ -70,7 +71,8 @@ const SPANNED: &str = "how many disks the pool spans, which only a disk taken ou
 const ZED_STARTED: &str = "ZFS Event Daemon";
 
 /// Per pool: imported, its disks, its integrity, its alignment, its encryption, its key
-/// written nowhere where it has one, and eight of its health; per dataset it
+/// written nowhere where it has one, its properties (its root's, its
+/// `failmode` and its headroom), and eight of its health; per dataset it
 /// declares, two -- each where it is mounted; per dataset atomos makes, its
 /// root's owner and mode, and per person's home a filesystem holds, that it
 /// is theirs; and once, its host ID, its ARC and `zed`.
@@ -84,6 +86,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .map(|one| (one.zfs_name(), one.encrypted.is_some()))
             .collect();
         out.extend(pool_claims(pool, &own));
+        out.push(properties(pool, config.role(pool)));
         out.extend(health_claims(pool));
     }
     // Where the device vault is kept on the pool: the early key that
@@ -115,31 +118,28 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// The room the journal's, the device vault's and the kept state's
-/// datasets keep on the state pool (Q-287, decision 0094), the rule stated whole: each a `reservation` of at
-/// least what it is sized to -- where the machine sizes the journal's from
-/// what `zpool get size` says, [`crate::schema::storage::journal_reservation`]
-/// -- so that the rest of the pool filled
-/// leaves them theirs. Broken by taking the reservations away; mended by
-/// the unit that sets them, run again.
+/// datasets keep on the state pool (Q-287, decision 0094), the rule stated
+/// whole: each a `reservation` of at least what it is sized to -- the
+/// journal's from the pool's size for the machine's journals, by the one
+/// reckoning the act that sets it calls ([`atomos_journal::room::reservation`])
+/// -- so that the rest of the pool filled leaves them theirs. Read back
+/// through ZFS's library by `atomos-pools reserved`, asked the words the
+/// reserve unit's `atomos-pools reserve` is: no shell, and no `zfs get`.
+/// Broken by taking the reservations away; mended by the unit that sets
+/// them, run again.
 fn reserved(config: &Config, first: &Pool) -> Expectation {
     let name = &first.name.value;
     let reserved = config.reserved();
-    // The journal's is among them, always sized by the pool (decision
-    // 0100): it is worked out first.
-    let mut check = format!(
-        "size=$(zpool get -Hp -o value size {}) && {} && ",
-        quoted(name),
-        crate::schema::storage::journal_reservation_said(config.journals())
-    );
+    let mut argv = vec![
+        CHECKER.to_owned(),
+        "reserved".to_owned(),
+        name.clone(),
+        config.journals().to_string(),
+    ];
     for (one, size) in &reserved {
-        let _ = write!(
-            check,
-            "[ \"$(zfs get -Hp -o value reservation {})\" -ge {} ] && ",
-            quoted(one),
-            size.map_or_else(|| "\"$journal\"".to_owned(), |size| size.to_string())
-        );
+        argv.push(one.clone());
+        argv.push(size.map_or_else(|| "journal".to_owned(), |size| size.to_string()));
     }
-    check.push_str("true");
     Expectation {
         breaker: Breaker::Commands {
             breaks: reserved
@@ -152,9 +152,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
         id: format!("storage:reserved/{name}"),
         level: Level::Three,
         origin: Origin::declared("pools.name", first.name.defined.line()),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), check],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -270,6 +268,52 @@ fn aligned(pool: &Pool) -> Expectation {
                 ),
             ],
         },
+    }
+}
+
+/// Each property atomos gives the pool `pool`, of `role`, in effect on the
+/// running machine (decision 0054, Q-509, archreview-r7 item 4;
+/// zfs-tuning §12.2's `storage:properties`), read back through ZFS's own
+/// library by `atomos-pools properties` -- no shell, and no `zpool get` or
+/// `zfs get` -- and judged there (`atomos_pools_model::acts::properties`):
+/// its role's `failmode` ([`Role::failmode`]); every property of its root
+/// ([`ROOT_PROPERTIES`]), which every dataset of it inherits -- `setuid`
+/// and `devices` off among them, so that a person's own mount of a dataset
+/// honours no set-user-ID file and no device node; and its headroom
+/// ([`atomos_hardware::headroom`]), the share of the pool's room its
+/// `refreservation` is, within a hundredth of that room: as written, or
+/// the share of the medium the machine reads of the pool's own members'
+/// disks, as the import made it -- not any share some medium keeps.
+/// Broken by a root property set otherwise: `setuid` on.
+fn properties(pool: &Pool, role: Role) -> Expectation {
+    let name = &pool.name.value;
+    let share = pool
+        .headroom()
+        .map_or_else(|| "standard".to_owned(), |written| written.to_string());
+    let mut argv = vec![
+        CHECKER.to_owned(),
+        "properties".to_owned(),
+        name.clone(),
+        role.failmode().to_owned(),
+        share,
+    ];
+    argv.extend(
+        ROOT_PROPERTIES
+            .iter()
+            .map(|(property, value)| format!("{property}={value}")),
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("zfs set setuid=on {}", quoted(name)),
+            mends: format!("zfs set setuid=off {}", quoted(name)),
+        },
+        id: format!("storage:properties/{name}"),
+        level: Level::Three,
+        origin: match &pool.headroom {
+            Some(written) => Origin::declared("pools.headroom", written.defined.line()),
+            None => Origin::defaulted("pools.headroom"),
+        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

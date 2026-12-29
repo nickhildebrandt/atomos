@@ -49,6 +49,10 @@
 //! of a machine's journal its entries, the time service's retention each
 //! file's first entry and the few entries holding one field, found through
 //! the file's hash table.
+//!
+//! The room the journal's dataset keeps on a pool is reckoned once,
+//! [`room::reservation`]: the configuration's claims and the program that
+//! sets the reservation call the one function.
 
 #![forbid(unsafe_code)]
 
@@ -62,6 +66,7 @@ pub mod notify;
 pub mod per_connection;
 pub mod reader;
 mod recording;
+pub mod room;
 mod system;
 
 pub use recording::{Recorded, Recording, Sending};

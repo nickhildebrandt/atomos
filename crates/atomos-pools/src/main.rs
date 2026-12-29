@@ -3,7 +3,8 @@
 //! `atomos-pools <act> <pool> ...`: what a pool's root units ask -- its
 //! creation at the machine's first start, its import, the room its
 //! datasets keep, its keys, its scrub, its trim, the check of its health
-//! and of its room ([`atomos_pools_model::acts`]) -- done through ZFS's own
+//! and of its room, a backup hub's shares -- and the claims' checks of its
+//! room kept and its properties ([`atomos_pools_model::acts`]) -- done through ZFS's own
 //! libraries (`src/acted`), each line said at its priority in the journal
 //! as it is said; it exits 1 where the act failed. `atomos-pools recorded <pool>
 //! <internal|external>`: the GUID kept and the members' devices, as a

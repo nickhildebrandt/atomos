@@ -740,7 +740,7 @@ fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
     let world = super::world(&installed);
     assert_eq!(
         world,
-        "pool\tdata\t2\t603979776\npool\tlogs\t1\t603979776\n"
+        "pool\tdata\t2\t671088640\npool\tlogs\t1\t671088640\n"
     );
     let members = |pool: &str, disks, least| super::Members {
         pool: pool.to_owned(),
@@ -750,8 +750,8 @@ fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
     assert_eq!(
         super::world_read(&world).map(|read| read.pools),
         Ok(vec![
-            members("data", 2, 576 << 20),
-            members("logs", 1, 576 << 20)
+            members("data", 2, 640 << 20),
+            members("logs", 1, 640 << 20)
         ])
     );
     let vm = alone(&format!(

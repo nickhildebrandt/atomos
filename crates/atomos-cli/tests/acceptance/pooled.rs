@@ -75,7 +75,7 @@ pub(crate) fn started_on_its_pool_as(
 }
 
 /// [`started_on_its_pool`], `beside` the disks beside its own.
-fn started_on_its_pool_beside(
+pub(crate) fn started_on_its_pool_beside(
     at: &Path,
     clock: Option<&machine::Moment>,
     beside: &[Disk],
@@ -2143,10 +2143,10 @@ struct Round {
 }
 
 /// The rounds [`journal_rooms_measured`] asks: the machine's own room,
-/// [`atomos_config::schema::journal::ROOM_LEAST`] on this pool, five times
+/// [`atomos_journal::room::ROOM_LEAST`] on this pool, five times
 /// quiet and three times beside four spinning processes; the margin below
 /// it, 96 and 64 MiB, once each way; and
-/// [`atomos_config::schema::journal::ROOM_MOST`] with a service logging
+/// [`atomos_journal::room::ROOM_MOST`] with a service logging
 /// 200 lines a second besides, three times beside the spinning processes,
 /// and the least once so.
 const ROUNDS: [Round; 16] = [
@@ -2251,13 +2251,10 @@ const ROUNDS: [Round; 16] = [
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn journal_rooms_measured(at: &Path) {
-    let (machine, port, root, reservation) =
+    let (machine, port, root, filled) =
         measured_on_a_pool_of(at, AT_JOURNALD_S_LARGEST_FILES, ORDINARY);
     for (number, round) in ROUNDS.iter().enumerate() {
-        println!(
-            "{}",
-            measured_round(port, &root, number, round, &reservation)
-        );
+        println!("{}", measured_round(port, &root, number, round, filled));
     }
     println!("{}", the_machine_measured(port, &root));
     drop(machine);
@@ -2272,7 +2269,7 @@ const AT_JOURNALD_S_LARGEST_JOURNAL: &str = "capacity: 42GiB";
 const FLOODED_LINES: u32 = 600_000;
 
 /// The rounds [`journal_at_its_largest_measured`] asks at
-/// [`atomos_config::schema::journal::ROOM_LEAST`], set by hand on a pool
+/// [`atomos_journal::room::ROOM_LEAST`], set by hand on a pool
 /// whose share would give the journal more: five quiet, three beside
 /// processes spinning.
 const AT_THE_LEAST: [Round; 8] = [
@@ -2323,7 +2320,7 @@ const AT_THE_LEAST: [Round; 8] = [
 /// pooled machine built in `at` on a pool of
 /// [`AT_JOURNALD_S_LARGEST_JOURNAL`], with eight processors. The reader's
 /// cost of journald's most of 4 GiB in 256 files of
-/// [`atomos_config::schema::journal::FILE_MOST`] rather than 32 of its own
+/// [`atomos_journal::room::FILE_MOST`] rather than 32 of its own
 /// 128 MiB, at an eighth of the scale: journald took 900 to 3 400 lines a
 /// second in a guest on a loaded build machine, so 4 GiB would take hours.
 /// In a unit of the system's own: for files of 8 MiB and then of 1 MiB --
@@ -2351,7 +2348,7 @@ const AT_THE_LEAST: [Round; 8] = [
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn journal_at_its_largest_measured(at: &Path) {
-    let (machine, port, root, reservation) =
+    let (machine, port, root, filled) =
         measured_on_a_pool_of(at, AT_JOURNALD_S_LARGEST_JOURNAL, LOADED);
     let (written, said) = handed_as(
         "root",
@@ -2415,10 +2412,7 @@ pub(crate) fn journal_at_its_largest_measured(at: &Path) {
         )
     );
     for (number, round) in AT_THE_LEAST.iter().enumerate() {
-        println!(
-            "{}",
-            measured_round(port, &root, number, round, &reservation)
-        );
+        println!("{}", measured_round(port, &root, number, round, filled));
     }
     println!("{}", the_machine_measured(port, &root));
     drop(machine);
@@ -2428,13 +2422,10 @@ pub(crate) fn journal_at_its_largest_measured(at: &Path) {
 /// its configuration), booted in `shape`, and `exhaustion:disk_fill` --
 /// the claim as the machine derives it -- handed to it as
 /// `/run/atomos-measured-claim`: the machine, the port its SSH is reached
-/// at, root's key, and how `sh` works out the journal's reservation for the
-/// machine's journals.
-fn measured_on_a_pool_of(
-    at: &Path,
-    capacity: &str,
-    shape: Shape,
-) -> (Machine, u16, PathBuf, String) {
+/// at, root's key, and what journald fills at most of the journal's
+/// dataset on its pool, by the one reckoning of the journal's room
+/// ([`atomos_journal::room::filled`] of the size `zpool` says).
+fn measured_on_a_pool_of(at: &Path, capacity: &str, shape: Shape) -> (Machine, u16, PathBuf, u64) {
     use atomos_config::expectations::Check;
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
         fixture.replace("capacity: 2GiB", capacity)
@@ -2466,31 +2457,28 @@ fn measured_on_a_pool_of(
         argv.last().expect("the claim's script").as_bytes(),
     );
     assert!(written, "the claim's script was not handed over: {said}");
-    let reservation =
-        atomos_config::schema::storage::journal_reservation_said(assembled.journals());
-    (machine, port, root, reservation)
+    let size = as_root(port, &root, "zpool get -Hp -o value size data");
+    let size: u64 = size
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the pool's size, not {size:?}"));
+    (machine, port, root, atomos_journal::room::filled(size))
 }
 
 /// One round of a measurement of the journal's rooms, numbered `number`:
-/// the journal's room set to `round`'s by hand where it names one
-/// (`reservation`, as `sh` works the machine's out), four processes
+/// the journal's room set to `round`'s by hand where it names one, above
+/// what journald fills at most, `filled`, four processes
 /// spinning for each processor and a service logging 200 lines a second
 /// where it asks them, and the claim handed over asked; then the room given
 /// back by its unit. Said as `MEASURED journal round <n> room <MiB or own>
 /// reservation <bytes> spinning <0|1> logging <lines a second> exit <the
 /// claim's>`, then what the claim printed and noted, journald's lines and
 /// the journal's files.
-fn measured_round(
-    port: u16,
-    root: &Path,
-    number: usize,
-    round: &Round,
-    reservation: &str,
-) -> String {
+fn measured_round(port: u16, root: &Path, number: usize, round: &Round, filled: u64) -> String {
     let reserving = round.room.map_or_else(String::new, |mebibytes| {
         format!(
-            "size=$(zpool get -Hp -o value size data) && {reservation} && zfs set \
-             reservation=$((journal - room + {mebibytes} * 1048576)) data/atomos-journal; "
+            "zfs set reservation={} data/atomos-journal; ",
+            filled + mebibytes * 1_048_576
         )
     });
     let spinning = if round.spinning {

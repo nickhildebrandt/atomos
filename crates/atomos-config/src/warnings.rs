@@ -448,6 +448,10 @@ entries! {
     /// risk analysis would require it redundant.
     POOL_REDUNDANCY_LOWERED = "pool-redundancy-lowered", Reliability, Held(High), Configuration, Some("pool"),
         "A pool survives fewer failed disks than the standard";
+    /// A pool written to keep less of itself free than the standard
+    /// (Q-509): every written `headroom` held.
+    POOL_HEADROOM_LOWERED = "pool-headroom-lowered", Reliability, Held(Medium), Configuration, Some("pool"),
+        "A pool keeps a written share of itself free, not its medium's";
     /// A dataset's `zfs` block that keeps only some of its metadata twice
     /// (zfs-tuning §10.3).
     DATASET_METADATA_LESS_REDUNDANT = "dataset-metadata-less-redundant", Reliability, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),

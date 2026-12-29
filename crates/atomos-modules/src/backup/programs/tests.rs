@@ -12,7 +12,8 @@ use std::process::Output;
 use super::{PROGRAMS, program};
 
 /// The stand-ins every machine of a test runs its programs against:
-/// `ssh`, `ssh-keygen`, `date`, `mount`, `umount` and `atomos-time`.
+/// `ssh`, `ssh-keygen`, `date`, `mount`, `umount`, `atomos-time` and
+/// `atomos-pools`.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/backup");
 
 /// The model of `zfs` they run against, which the testkit holds to what
@@ -76,6 +77,7 @@ impl Machine {
             ("mount", Path::new(FIXTURES).join("mount")),
             ("umount", Path::new(FIXTURES).join("umount")),
             ("atomos-time", Path::new(FIXTURES).join("atomos-time")),
+            ("atomos-pools", Path::new(FIXTURES).join("atomos-pools")),
         ] {
             let text = std::fs::read(from).expect("a stand-in");
             atomos_testkit::executable::write(at.join("bin").join(name), text, 0o755);
@@ -2044,12 +2046,23 @@ mod delegation {
     #[test]
     fn a_hub_bounds_each_machine_by_its_share_and_grants_it_its_own_part_alone() {
         let (_machine, hub) = site();
-        assert_eq!(
-            hub.property("backups/atomos-backups/files", "quota"),
-            "9000"
-        );
-        assert_eq!(hub.property("backups/atomos-backups", "readonly"), "on");
+        // The calls the delegation made, before the test's own reading of a
+        // property below adds one of its own.
         let calls = hub.calls();
+        assert_eq!(hub.property("backups/atomos-backups", "readonly"), "on");
+        // Each machine's share reckoned and set by the pools' program, once
+        // its dataset is made and before its account is granted it --
+        // never by a reckoning of the script's own, nor a `zfs get` of it
+        // (the review of poolhardening, finding 4).
+        let shared = calls
+            .find("atomos-pools shared backups backups/atomos-backups/files\n")
+            .expect(&calls);
+        let made = calls
+            .find("zfs create -u -o canmount=off backups/atomos-backups/files")
+            .expect(&calls);
+        let granted = calls.find("zfs allow -u atomos-receive-1 ").expect(&calls);
+        assert!(made < shared && shared < granted, "{calls}");
+        assert!(!calls.contains("zfs get"), "{calls}");
         for call in [
             "zfs unallow -r -u atomos-receive-1 backups",
             "zfs allow -u atomos-receive-1 create,hold,mount,receive:append,release,userprop backups/atomos-backups/files",
