@@ -2123,7 +2123,8 @@ mod tests {
         let mut provided = fixed;
         provided.dns = None;
         provided.networks[0].named_by = Some(atomos_config::project::NamedBy {
-            resolver: "192.168.1.1".to_owned(),
+            address: "192.168.1.1".to_owned(),
+            resolver: Some("192.168.1.1".to_owned()),
             entered: atomos_config::error::Location { line: 1, column: 1 },
             also: Vec::new(),
 

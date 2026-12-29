@@ -24,7 +24,9 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
         sandbox: &common::sandboxes::Nothing,
         written: &atomos_modulekit::written::Written::default(),
     };
-    for missing in ["instance", "full_name"] {
+    // And what is served on it (roadmap M3.172), which every served
+    // network's step says.
+    for missing in ["instance", "full_name", "served"] {
         let mut step = Step::new(
             atomos_modules::networks::ID,
             "serve something",
@@ -34,7 +36,8 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
         .with("address", "192.168.10.1/24")
         .with("host", "gw")
         .with("instance", "office.example.com")
-        .with("full_name", "gw.office.example.com");
+        .with("full_name", "gw.office.example.com")
+        .with("served", "dns ntp");
         step.inputs.remove(missing);
         let Err(error) = atomos_modules::networks::Networks.run(&step, &mut build) else {
             panic!("a step with no {missing} in it should be refused");
@@ -73,6 +76,7 @@ fn a_pooled_network_s_step_without_its_subdomain_is_refused_rather_than_named_un
     .with("host", "gw")
     .with("instance", "office.example.com")
     .with("full_name", "gw.office.example.com")
+    .with("served", "dhcp dns ntp")
     .with("pool", "192.168.10.100-192.168.10.200");
     let Err(error) = atomos_modules::networks::Networks.run(&step, &mut build) else {
         panic!("a pooled step with no domain in it should be refused");
