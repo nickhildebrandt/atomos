@@ -203,8 +203,10 @@ cargo xtask validate fold  exits 0 1 3
     COMMIT
     --onto=COMMIT
     --base=COMMIT
+    --laid-from=COMMIT=TWIN...
     one of --onto --base
     --onto conflicts with --base
+    --laid-from requires --base
 
 cargo xtask validate layout  exits 0 1 3
     [CHECK]... (V5|V6|V11)
