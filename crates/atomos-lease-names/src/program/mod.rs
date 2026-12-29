@@ -238,7 +238,11 @@ pub fn run(
         }
         let wanted = sink::records(&named);
         if let Err(error) = sink::tell(resolver, &answered, &wanted, whole) {
-            journal.say(Priority::Error, &LEASE_NAMES_RESOLVER_NOT_TOLD, said(&error));
+            journal.say(
+                Priority::Error,
+                &LEASE_NAMES_RESOLVER_NOT_TOLD,
+                said(&error),
+            );
             return 1;
         }
         answered = wanted;
