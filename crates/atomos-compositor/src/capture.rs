@@ -16,9 +16,46 @@
 //! scale, which beside a dense panel would pass what a GPU can draw into.
 //! The scanout buffer is not read, so a capture neither
 //! waits for a page flip nor holds one, the pointer is in the picture only
-//! where the caller asks for it, and what a capture must leave out -- the
-//! trusted surfaces of R22.37, once the shell has them (roadmap M22.83) --
-//! is left out of its paint alone, never out of what the person sees.
+//! where the caller asks for it, and what a capture must leave out is left
+//! out of its paint alone, never out of what the person sees.
+//!
+//! **What a capture leaves out** (roadmap M22.83, rulebook R22.37, decision
+//! 0297): every surface of a trusted role ([`ShellRole::is_trusted`]) -- the
+//! lock screen, the login screen, the protected dialog's question and its
+//! badge -- with its subsurfaces and popups, a cursor surface or a drag's
+//! icon of such a client, and what is drawn for its window, its dimming
+//! and its close button; each is not drawn, and what lies beneath it shows
+//! in its place: the dimmed desktop beneath the question, the top bar's
+//! region beneath the badge. The pointer is left out while it is the
+//! compositor's own -- a question shown, the session locked --, for where
+//! it points then is the person's alone. One predicate ([`leaves_out`])
+//! read by one function ([`elements`]), which every capture draws by: by
+//! construction, never a check of each capture's own. Left out means drawn
+//! as what lies beneath, the row's own form, and not as a solid fill in the
+//! surface's shape: the picture is what the person would see were the
+//! surface not there, no shape of it is drawn that nobody saw, and nothing
+//! says that something was hidden there. It is the one form for every
+//! cause of leaving out: a surface its client marks protected (block
+//! uiprotectedsurface, which adds its mark to [`leaves_out`]) is left out
+//! the same way -- a protected subsurface shows its parent's pixels, and
+//! where nothing is beneath, the background (the coordinator, 2026-12-27;
+//! the user interface library's design, section 2.3, notes it). Every frame
+//! draws a surface from its own buffer, its shadow and the outside of its
+//! rounded corners included, whether it shows, moves or fades: none of it
+//! is in any frame a capture draws. Neither
+//! the flash nor the handover frame is among the elements; the login
+//! passage's baton, a trusted surface too (decision 0294 point 4), is not
+//! built yet, and the block that builds it (roadmap M22.16) keeps it out of
+//! [`elements`] and tests that it is.
+//!
+//! **Refused while the session is locked or a question shows.** A capture
+//! asked then is refused, and says why ([`admitted`]): never blurred, and
+//! never put off until later (R22.36, M22.83). One taken before the session
+//! locked hands on no picture once it has, whether or not it was unlocked
+//! since, wherever the picture is handed on ([`released`], by the count of
+//! the session's locks, [`Desktop::locks`]): its taker is told the session
+//! locked, and nothing of the session leaves after the lock (the security
+//! list's L13).
 //!
 //! **The flash is the compositor's, and not the caller's to skip.**
 //! gnome-shell's `Flashspot` (`js/ui/screenshot.js`, main): the area taken
@@ -54,11 +91,15 @@ use std::sync::mpsc;
 use atomos_event_loop::Ping;
 use atomos_graphics::{Colour, Readbacks, Rect, Renderer, Ticket};
 use atomos_motion::Curve;
+use atomos_wayland::access;
 use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_server::Resource as _;
 
 use crate::desktop::{Desktop, FrameTime, Transition};
 use crate::paint::{self, View};
-use crate::scene;
+use crate::scene::{self, Element};
 
 /// How long a capture's flash lasts, in microseconds: the desktop's one
 /// duration. The next capture waits as long.
@@ -71,6 +112,17 @@ pub enum Error {
     /// session's, and so is what it shows.
     #[error("the session is not in front of its seat")]
     Away,
+    /// The session is locked: the screen is the lock screen's.
+    #[error("the session is locked")]
+    Locked,
+    /// The session locked since the capture was taken: nothing of the
+    /// session is handed on after a lock, whether or not it was unlocked
+    /// since.
+    #[error("the session locked since the capture was taken")]
+    LockedSince,
+    /// A question of the protected dialog is shown.
+    #[error("a question of the protected dialog is shown")]
+    Prompting,
     /// The area asked for is empty, or not wholly on the screen.
     #[error(
         "the area of {}x{} at ({}, {}) is not wholly on the screen of {}x{}",
@@ -155,20 +207,103 @@ pub fn area(
     }
 }
 
+/// Whether `desktop` takes a capture asked now: never while the session is
+/// locked, nor while a question of the protected dialog is shown -- the
+/// lock first, where a question shows above the lock screen.
+///
+/// # Errors
+///
+/// [`Error::Locked`] or [`Error::Prompting`]: the capture is refused, and
+/// says why.
+pub fn admitted(desktop: &Desktop) -> Result<(), Error> {
+    if desktop.is_locked() {
+        Err(Error::Locked)
+    } else if desktop.is_prompting() {
+        Err(Error::Prompting)
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether every capture leaves `surface` out: a surface of a client of a
+/// trusted role ([`ShellRole::is_trusted`]). The one predicate of what a
+/// capture leaves out, which [`elements`] alone reads.
+#[must_use]
+pub fn leaves_out(surface: &WlSurface) -> bool {
+    // A surface whose client is gone, whose role nobody can tell any more,
+    // is left out too: what a capture leaves out fails closed.
+    surface
+        .client()
+        .is_none_or(|client| access::role_of(&client).is_some_and(ShellRole::is_trusted))
+}
+
+/// What a capture taken when the session had locked `taken_at` times
+/// ([`Desktop::locks`]) may hand on now that it has locked `locks` times:
+/// `taken` as it is where the session has not locked since, and
+/// [`Error::LockedSince`] where it has, whatever was read back. Asked
+/// wherever a picture is handed on -- by the session to its taker, and by
+/// its taker to whoever asked -- so that nothing of the session leaves
+/// after a lock (the security list's L13).
+///
+/// # Errors
+///
+/// `taken`'s own, and [`Error::LockedSince`].
+pub fn released(
+    taken: Result<Picture, Error>,
+    taken_at: u64,
+    locks: u64,
+) -> Result<Picture, Error> {
+    if taken_at == locks {
+        taken
+    } else {
+        Err(Error::LockedSince)
+    }
+}
+
+/// Whether a capture keeps `surface`: what it does not leave out.
+fn kept(surface: &WlSurface) -> bool {
+    !leaves_out(surface)
+}
+
+/// The elements of a capture of `desktop` on `view`, bottom to top: what a
+/// frame shows of the windows ([`paint::windows`]) but every surface
+/// [`leaves_out`] leaves out and what is drawn for its window -- its
+/// dimming, its close button --, what lies beneath it showing in its
+/// place; and the pointer where `cursor` asks for it, but none where its
+/// image is a surface left out, and none while the pointer is the
+/// compositor's own ([`Desktop::guards_pointer`]: a question shown, the
+/// session locked), when where it points is the person's alone. Neither the
+/// flash nor the handover frame is among them. The one function every
+/// capture draws by.
+#[must_use]
+pub fn elements<'a>(desktop: &'a Desktop, view: &View, cursor: bool) -> Vec<Element<'a>> {
+    let mut elements: Vec<Element<'a>> = desktop
+        .drawn_of(desktop.placed(), view.area(), kept)
+        .map(|drawn| paint::element(&drawn, view))
+        .collect();
+    if cursor
+        && !desktop.guards_pointer()
+        && let Some(shown) = desktop.cursor_of(view.scale, kept)
+    {
+        elements.push(paint::pointer(shown, desktop.pointer_position(), view));
+    }
+    elements
+}
+
 /// Starts the picture of `desktop` on `view` -- the area taken, at the
 /// picture's scale -- drawn by `renderer` into a framebuffer of the
-/// picture's size, the pointer in it where `cursor` says, drawn whole
-/// ([`scene::draw_whole`]), and its read back started by `readbacks`,
-/// whose ticket names it until its pixels come ([`Readbacks::finished`]).
-/// The buffers clients committed since the last frame are read first, as a
-/// frame reads them; the next frame is then asked for, and the scene finds
-/// what they changed by the textures' revisions, which keep the damage the
-/// upload took.
+/// picture's size, its [`elements`] with the pointer where `cursor` says,
+/// drawn whole ([`scene::draw_whole`]), and its read back started by
+/// `readbacks`, whose ticket names it until its pixels come
+/// ([`Readbacks::finished`]). The buffers clients committed since the last
+/// frame are read first, as a frame reads them; the next frame is then
+/// asked for, and the scene finds what they changed by the textures'
+/// revisions, which keep the damage the upload took.
 ///
 /// # Errors
 ///
 /// When the renderer cannot draw the picture or start its read back.
-pub fn start(
+pub(crate) fn start(
     renderer: &mut Renderer,
     readbacks: &mut Readbacks,
     desktop: &mut Desktop,
@@ -177,10 +312,7 @@ pub fn start(
 ) -> Result<Ticket, Error> {
     desktop.upload(renderer);
     desktop.redraw();
-    let mut elements = paint::windows(desktop, view);
-    if cursor {
-        elements.extend(paint::cursor(desktop, view));
-    }
+    let elements = elements(desktop, view, cursor);
     let mut target = renderer.offscreen(view.size)?;
     let mut frame = renderer.frame(&mut target)?;
     scene::draw_whole(&elements, &mut frame, view.size, paint::BACKGROUND);
@@ -252,7 +384,7 @@ mod tests {
     use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
     use proptest::prelude::*;
 
-    use super::{Error, FLASH_US, Flash, area};
+    use super::{Error, FLASH_US, Flash, Picture, area, released};
     use crate::desktop::{Before, FrameTime, PresentationTime};
 
     const SCREEN: Rectangle<Logical> = rect(0, 0, 320, 240);
@@ -391,6 +523,48 @@ mod tests {
             atomos_error::said(&Error::TooSoon { since_us: 7 }),
             "a capture was taken 7 microseconds ago and its flash still shows"
         );
+        assert_eq!(atomos_error::said(&Error::Locked), "the session is locked");
+        assert_eq!(
+            atomos_error::said(&Error::Prompting),
+            "a question of the protected dialog is shown"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::LockedSince),
+            "the session locked since the capture was taken"
+        );
+    }
+
+    /// Verifies: REQ-COMPOSITOR-7. Technique: partition. Oracle: specification.
+    ///
+    /// The security list's L13: nothing of the session is handed on after
+    /// a lock.
+    /// Partition of the locks counted since the capture was taken: none
+    /// (what was read back handed on as it is, a picture or a failure), one
+    /// or more, and a count that wrapped (refused, whatever was read back).
+    #[test]
+    fn a_picture_is_handed_on_only_where_the_session_has_not_locked_since_it_was_taken() {
+        let picture = || {
+            Ok(Picture {
+                width: 1,
+                height: 1,
+                pixels: vec![1, 2, 3, 4],
+            })
+        };
+        assert_eq!(released(picture(), 3, 3).ok(), picture().ok());
+        assert!(matches!(released(Err(Error::Away), 3, 3), Err(Error::Away)));
+        for (taken_at, locks) in [(3, 4), (3, 9), (u64::MAX, 0)] {
+            assert!(
+                matches!(
+                    released(picture(), taken_at, locks),
+                    Err(Error::LockedSince)
+                ),
+                "{taken_at} then {locks}"
+            );
+            assert!(matches!(
+                released(Err(Error::Away), taken_at, locks),
+                Err(Error::LockedSince)
+            ));
+        }
     }
 
     proptest! {

@@ -2403,7 +2403,7 @@ entered by the block that adds it.
 | M22.132 | amended 2026-12-23 | in force | REQ-DEP-108 |
 | M22.81 | - | in force | REQ-PERM-98, R21.5, R22.37 |
 | M22.82 | amended by [0341](../decisions/0341-every-set-of-monitors-remembered.md) | in force | R22.34 |
-| M22.83 | amended 2026-12-22 | in force | R21.5, R22.37 |
+| M22.83 | amended 2026-12-27 | in force | REQ-COMPOSITOR-5, REQ-COMPOSITOR-6, REQ-COMPOSITOR-7, R21.5, R22.37 |
 | M22.71 | - | in force | R22.34 |
 | M22.72 | - | in force | REQ-IMAGE-242, R22.5, R22.39 |
 | M22.73 | - | in force | R21.4 |

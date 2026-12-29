@@ -61,7 +61,8 @@
 //!
 //! **Drawn anew.** Seen again, Mutter shows a window as it was: its last
 //! buffer, at once. So does atomos for an application's window -- but not
-//! for the greeter's or the lock's ([`drawn_anew`]). Their last picture is
+//! for a window of a trusted role's -- the greeter's, the lock's, the
+//! protected dialog's ([`ShellRole::is_trusted`]). Their last picture is
 //! one nobody may be shown on a return: the clock stopped where they were
 //! hidden, a password half typed, a list of people gone stale; and once
 //! told it is suspended, the greeter wipes what was typed. Such a window
@@ -90,7 +91,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 
-use super::{Changed, Desktop, Drawn, Held};
+use super::{Changed, Desktop, Drawn, Held, every_surface};
 use crate::paint::{self, View};
 use crate::scene::Exposure;
 use crate::scene::region::intersection;
@@ -102,30 +103,6 @@ use crate::time::callback_time;
 /// is not suspended and woken again.
 pub const SUSPEND_AFTER_US: i64 = 3_000_000;
 
-/// Whether the windows of a client of `role`, once told they are
-/// suspended, are shown again only as they draw after they are told they
-/// are not: the greeter's and the lock's, whose old picture is no picture
-/// to show on a return (the module's "Drawn anew"), and the protected
-/// dialog's, which as a part is never suspended, and whose old picture
-/// would be no question to show either. The shell's parts, the launcher's
-/// and the input method's return as they were, as an application's do.
-/// One match over every role, so that a role added is placed here by
-/// decision.
-#[must_use]
-pub const fn drawn_anew(role: ShellRole) -> bool {
-    match role {
-        ShellRole::Greeter | ShellRole::Lock | ShellRole::Prompt => true,
-        ShellRole::Panel
-        | ShellRole::Overview
-        | ShellRole::Switcher
-        | ShellRole::CloseDialog
-        | ShellRole::ClipboardHistory
-        | ShellRole::Notifications
-        | ShellRole::Launcher
-        | ShellRole::InputMethod => false,
-    }
-}
-
 /// How a window is shown when it is seen again after it was told it is
 /// suspended (the module's "Drawn anew").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,7 +111,8 @@ pub enum ShownAgain {
     /// part of the shell's.
     AsItWas,
     /// Only as it draws after it is told it is not suspended: a window of
-    /// a client of a role [`drawn_anew`], not withheld now.
+    /// a client of a trusted role ([`ShellRole::is_trusted`]), not withheld
+    /// now.
     DrawnAnew,
     /// A window [`ShownAgain::DrawnAnew`] told it is suspended: left out of
     /// every frame until it commits a buffer after it is told it is not.
@@ -143,12 +121,17 @@ pub enum ShownAgain {
 
 impl ShownAgain {
     /// How a window of a client of `role` is shown again: drawn anew where
-    /// its role is [`drawn_anew`]; a public or a sandboxed client's, of no
-    /// role, as it was.
+    /// its role is trusted ([`ShellRole::is_trusted`]) -- the greeter's and
+    /// the lock's, whose old picture is no picture to show on a return (the
+    /// module's "Drawn anew"), and the protected dialog's, which as a part
+    /// is never suspended, and whose old picture would be no question to
+    /// show either; the shell's parts, the launcher's and the input
+    /// method's, and a public or a sandboxed client's, of no role, as it
+    /// was.
     #[must_use]
     pub const fn of(role: Option<ShellRole>) -> Self {
         match role {
-            Some(role) if drawn_anew(role) => Self::DrawnAnew,
+            Some(role) if role.is_trusted() => Self::DrawnAnew,
             Some(_) | None => Self::AsItWas,
         }
     }
@@ -205,7 +188,7 @@ impl Desktop {
             .collect();
         for view in &views {
             let drawn: Vec<Drawn<'_>> = self
-                .drawn_of(self.placed_withheld_too(), view.area())
+                .drawn_of(self.placed_withheld_too(), view.area(), every_surface)
                 .collect();
             let elements: Vec<_> = drawn
                 .iter()
@@ -432,7 +415,7 @@ impl Desktop {
 mod tests {
     use atomos_wayland_protocols::role::ShellRole;
 
-    use super::{ShownAgain, drawn_anew};
+    use super::ShownAgain;
 
     /// Verifies: R22.29. Technique: partition. Oracle: specification.
     #[test]
@@ -444,7 +427,6 @@ mod tests {
                 role,
                 ShellRole::Greeter | ShellRole::Lock | ShellRole::Prompt
             );
-            assert_eq!(drawn_anew(role), expected, "{role:?}");
             let shown = if expected {
                 ShownAgain::DrawnAnew
             } else {

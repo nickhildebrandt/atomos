@@ -1104,7 +1104,10 @@ impl Desktop {
                 } if takes_pointer(prompting, &root) => {
                     self.pick_in(&root, at, clip, x, y).map(Some)
                 }
-                Placed::Surface { .. } | Placed::Fill { .. } | Placed::Close { .. } => None,
+                Placed::Surface { .. }
+                | Placed::Fill { .. }
+                | Placed::Shade { .. }
+                | Placed::Close { .. } => None,
             })
             .flatten()
     }
