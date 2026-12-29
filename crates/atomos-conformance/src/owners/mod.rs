@@ -146,6 +146,10 @@ const HIDDEN_CLIPPY: &str = ".clippy.toml";
 /// This rule's own file, whose literals and cases name what it looks for.
 const THIS_FILE: &str = "crates/atomos-conformance/src/owners/mod.rs";
 
+/// This rule's tests, whose literals name what it looks for as its own
+/// file's do.
+const ITS_TESTS: &str = "crates/atomos-conformance/src/owners/tests.rs";
+
 /// The variable that points Clippy at another configuration.
 const CONFIGURATION_VARIABLE: &str = "CLIPPY_CONF_DIR";
 
@@ -853,7 +857,7 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 continue;
             }
         };
-        let evaded = if path == THIS_FILE {
+        let evaded = if path == THIS_FILE || path == ITS_TESTS {
             Vec::new()
         } else {
             evasions(tokens.clone())

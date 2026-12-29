@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! The drift's control and the wait for the time service, judged on
 //! the figures of the capture they were made for (atomos-build22,
 //! 2026-12-26, setupinstall2's effect stage) and on statuses that never
@@ -110,7 +112,7 @@ fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
 /// An instance of the feed, as [`super::the_feed_asked`] has the
 /// machine say it: `load`, `active` and `result` as systemd says them,
 /// `deactivated` the journal's count of its successful ends.
-fn asked(load: &str, active: &str, result: &str, deactivated: u32) -> String {
+fn feed_said(load: &str, active: &str, result: &str, deactivated: u32) -> String {
     format!("atomos-search-feed@0-992-36398.service {load} {active} {result} {deactivated}")
 }
 
@@ -122,19 +124,19 @@ fn an_instance_serving_or_ended_successfully_holds() {
     // `org.freedesktop.systemd1(5)` (`Result=success` until a run
     // fails; a unit collected is `not-found`).
     assert_eq!(
-        fed(&asked("loaded", "active", "success", 0)),
+        fed(&feed_said("loaded", "active", "success", 0)),
         Ok(Fed::Serving)
     );
     assert_eq!(
-        fed(&asked("loaded", "deactivating", "success", 0)),
+        fed(&feed_said("loaded", "deactivating", "success", 0)),
         Ok(Fed::Serving)
     );
     assert_eq!(
-        fed(&asked("loaded", "inactive", "success", 1)),
+        fed(&feed_said("loaded", "inactive", "success", 1)),
         Ok(Fed::Ended)
     );
     assert_eq!(
-        fed(&asked("not-found", "inactive", "success", 1)),
+        fed(&feed_said("not-found", "inactive", "success", 1)),
         Ok(Fed::Ended)
     );
 }
@@ -145,10 +147,10 @@ fn an_instance_whose_program_ended_with_1_is_red() {
     // keeps it, failed and loaded; one collected that the journal never
     // says ended successfully; and a word the ask never meant to say.
     for line in [
-        asked("loaded", "failed", "exit-code", 0),
-        asked("loaded", "inactive", "exit-code", 0),
-        asked("loaded", "active", "exit-code", 0),
-        asked("not-found", "inactive", "success", 0),
+        feed_said("loaded", "failed", "exit-code", 0),
+        feed_said("loaded", "inactive", "exit-code", 0),
+        feed_said("loaded", "active", "exit-code", 0),
+        feed_said("not-found", "inactive", "success", 0),
         "atomos-search-feed@0-992-36398.service".to_owned(),
     ] {
         assert_eq!(fed(&line), Err(line.clone()));
