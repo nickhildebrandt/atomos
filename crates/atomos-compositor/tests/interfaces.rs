@@ -690,7 +690,7 @@ fn a_capture_asked_while_the_session_is_locked_is_denied_and_said_why() {
     let said = place.said();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Notice);
-    assert!(said[0].1.ends_with(": the session is locked"), "{said:?}");
+    assert!(said[0].2.ends_with(": the session is locked"), "{said:?}");
     place.world.as_guest(&mut locker, |world| {
         lock.unlock_and_destroy();
         world.until_session(|session| !session.desktop().is_locked(), "the unlock");
@@ -752,7 +752,7 @@ fn a_picture_delivered_before_the_lock_and_answered_after_it_is_denied_and_said_
     assert_eq!(said[0].0, Priority::Notice);
     assert!(
         said[0]
-            .1
+            .2
             .ends_with(": the session locked since the capture was taken"),
         "{said:?}"
     );

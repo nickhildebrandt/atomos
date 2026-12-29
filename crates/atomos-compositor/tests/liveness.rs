@@ -1364,7 +1364,7 @@ fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
     let said = liveness_said(&mut world);
     assert_eq!(said.len(), 1, "{said:?}");
     let waited_ms: u128 = said[0]
-        .1
+        .2
         .rsplit_once(", ")
         .and_then(|(_, rest)| rest.strip_suffix(" ms after its ping"))
         .and_then(|ms| ms.parse().ok())
