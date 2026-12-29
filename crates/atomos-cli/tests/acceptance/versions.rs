@@ -260,7 +260,7 @@ const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 pub(crate) fn her_home_is_hers(said: &str, port: u16, (key, root): (&Path, &Path)) {
     assert!(
         said.lines()
-            .any(|line| line.contains("TESTD ok storage:home/home/ada ")),
+            .any(|line| line.starts_with("TESTD ok storage:home/home/ada ")),
         "her home's claim did not hold: {}",
         said.lines()
             .filter(|line| line.contains("storage:home"))

@@ -909,7 +909,10 @@ impl Running {
     fn last_words(&self) -> String {
         let (daemon_said, daemon_in) = match &self.daemon {
             Some(daemon) => (
-                said_last(&daemon.whole(), "its daemon said last"),
+                match daemon.whole() {
+                    Ok(said) => said_last(&said, "its daemon said last"),
+                    Err(why) => format!("\nits daemon's line could not be read: {why}"),
+                },
                 format!("\nall its daemon said is in {}", daemon.log().display()),
             ),
             None => (String::new(), String::new()),
@@ -1093,7 +1096,9 @@ impl Running {
                     }
                     (
                         console.contains(HALTED),
-                        daemon_ended(&console, &self.ordered.borrow()),
+                        daemon_ended(&console, &self.ordered.borrow(), || {
+                            self.daemon.as_ref().map(Line::whole)
+                        }),
                         (heard == Heard::Console).then(|| console.into_owned()),
                     )
                 };

@@ -107,13 +107,21 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // the target the router starts into, by which Kea and Unbound have
     // started on the bond, so that what the client is handed is the
     // router's; what it asks before they answer it asks again while its own
-    // claims settle.
-    let target = "Reached target multi-user.target";
-    let waiting = plain(&router.until(&[target, DEFERRING], Timeout::Boot));
+    // claims settle. That it waits is read on its own line; that its unit
+    // started after the target, in systemd's words on the console.
+    let deferring = router.until_answered(&[DEFERRING], Timeout::Boot);
     assert!(
-        waiting.find(target) < waiting.find(DEFERRING),
-        "the router's daemon waited before its machine reached its target:\n{}",
-        tail(&waiting)
+        deferring.lines().any(|line| line == DEFERRING),
+        "the router's daemon did not wait for its round:\n{}",
+        tail(&deferring)
+    );
+    let target = "Reached target multi-user.target";
+    let started = "Starting atomos-testd.service";
+    let console = plain(&router.until(&[target, started], Timeout::Boot));
+    assert!(
+        console.find(target) < console.find(started),
+        "the router's daemon started before its machine reached its target:\n{}",
+        tail(&console)
     );
     let mut client = Machine::start(
         &enrolled_firmware(&client_at.join("keys"), &client_at),

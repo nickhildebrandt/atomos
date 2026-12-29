@@ -30,9 +30,10 @@
 //!   regression in the wall time, it shows here); the threads the machine's
 //!   other work kept busy meanwhile and the load average, [`host`]; and its
 //!   timeline (`ATOMOS_TIMINGS`, [`timeline`]): every step's time, summed by
-//!   phase. A test keeps the consoles `atomos test` writes and reads what
-//!   coming up took the machine under test, as its daemon says it
-//!   ([`readings`]); a cold build says the bytes of every image it wrote.
+//!   phase. A test keeps the consoles and daemons' lines `atomos test`
+//!   writes and reads what coming up took the machine under test, as its
+//!   daemon says it on its line ([`readings`]); a cold build says the
+//!   bytes of every image it wrote.
 //! - **The verdict**, per scenario, on the time its row of the table of
 //!   budgets names, `ci/budgets.tsv` ([`bounds`]; decision 0279 section
 //!   4), and for a test on the machine's processor time too, until its test
@@ -138,6 +139,15 @@ pub const CONFIDENCE: Level = Level::percent::<99>();
 /// The longest a run may take before it is ended and failed: an hour, as
 /// the effect stage gives an acceptance test it never measured.
 const DEADLINE: Duration = Duration::from_secs(3600);
+
+/// The machine under test's daemon's own line, as `atomos test` keeps it
+/// beside its console in a run's directory of consoles: what its readings
+/// are read from ([`machine_said`]).
+const MACHINE_LINE: &str = "image.testd.log";
+
+/// What the daemon's summary of its first round begins with: the readings
+/// come before it (docs/boot/testd.md, "What coming up took").
+const FIRST_SUMMARY: &str = "TESTD summary ";
 
 /// The runs a version a scenario may be given, an even count of them: the
 /// versions take turns going first (A B, then B A), and an even count lets
@@ -1334,8 +1344,8 @@ fn ran(
             .env("ATOMOS_ADMIN_KEY", operator_key(arm, scenario.project))
             .input(format!("{}\n", arm.passphrase));
     }
-    // A test keeps its consoles, where its daemon says what coming up
-    // took.
+    // A test keeps its consoles and, beside each, its daemon's line, where
+    // the daemon says what coming up took.
     let consoles = directory.join("consoles");
     if scenario.tests() {
         program = program.env(CONSOLES, &consoles);
@@ -1515,31 +1525,41 @@ fn images_built(project: &Path) -> Result<Vec<(String, u64)>, Error> {
     Ok(images)
 }
 
-/// Why the machine under test's readings were not taken from its console.
+/// Why the machine under test's readings were not taken from its daemon's
+/// line.
 #[derive(Debug, thiserror::Error)]
 enum Unsaid {
-    /// Not one console of a machine under test, the one a run keeps.
-    #[error("{} holds {kept} console(s) of a machine under test, and one run keeps one", .consoles.display())]
+    /// Not one line of a machine under test's daemon, the one a run keeps.
+    #[error("{} holds {kept} line(s) of the daemon of a machine under test, and one run keeps one", .consoles.display())]
     Kept {
         /// Where `atomos test` kept them.
         consoles: PathBuf,
         /// How many it held.
         kept: usize,
     },
-    /// Its console could not be read.
-    #[error("{} could not be read", .console.display())]
+    /// Its line could not be read.
+    #[error("{} could not be read", .line.display())]
     Unreadable {
-        /// The console.
-        console: PathBuf,
+        /// The daemon's line.
+        line: PathBuf,
         /// Why.
         #[source]
         source: std::io::Error,
     },
-    /// Its console holds no readings that read.
-    #[error("{}", .console.display())]
+    /// Its line holds what is no record before its first summary, or ends in
+    /// a record not whole with no summary before: a reading may be lost.
+    #[error("{} holds what is no record: {why}", .line.display())]
+    Damaged {
+        /// The daemon's line.
+        line: PathBuf,
+        /// Where, and why it is none.
+        why: String,
+    },
+    /// Its line holds no readings that read.
+    #[error("{}", .line.display())]
     Unread {
-        /// The console.
-        console: PathBuf,
+        /// The daemon's line.
+        line: PathBuf,
         /// Why.
         #[source]
         source: readings::Unread,
@@ -1547,28 +1567,69 @@ enum Unsaid {
 }
 
 /// What coming up took the machine under test, as its daemon said it on
-/// its console: `image.serial.log` of the one run `atomos test` kept in
-/// `consoles` -- the prober's and a neighbour's are other machines'.
+/// its own line: `image.testd.log` of the one run `atomos test` kept in
+/// `consoles` -- the prober's and a neighbour's are other machines' --
+/// read record by record ([`atomos_test_world::record`]), never its
+/// console, where another writer's words may stand in the middle of a
+/// reading. A line that holds what is no record before the first summary,
+/// or ends in a record not whole with no summary before it, gives no
+/// readings: one among them may be the one lost; what it holds after the
+/// summary -- a record its machine's end cut short -- holds none of them.
+/// A line whole to its end with no summary -- its machine ended before its
+/// daemon summed up -- gives the readings of every line: they come before
+/// the first claim, and none of them is lost.
 fn machine_said(consoles: &Path) -> Result<readings::Readings, Unsaid> {
     let kept: Vec<PathBuf> = std::fs::read_dir(consoles)
         .into_iter()
         .flatten()
         .flatten()
-        .map(|run| run.path().join("image.serial.log"))
-        .filter(|console| console.is_file())
+        .map(|run| run.path().join(MACHINE_LINE))
+        .filter(|line| line.is_file())
         .collect();
-    let [console] = kept.as_slice() else {
+    let [line] = kept.as_slice() else {
         return Err(Unsaid::Kept {
             consoles: consoles.to_path_buf(),
             kept: kept.len(),
         });
     };
-    let bytes = std::fs::read(console).map_err(|source| Unsaid::Unreadable {
-        console: console.clone(),
+    let bytes = std::fs::read(line).map_err(|source| Unsaid::Unreadable {
+        line: line.clone(),
         source,
     })?;
-    readings::read(&String::from_utf8_lossy(&bytes)).map_err(|source| Unsaid::Unread {
-        console: console.clone(),
+    let reading = atomos_test_world::record::read(&bytes);
+    // The readings come before the first summary: what the line holds
+    // after it -- a record a reset or QEMU's end cut short, say -- holds
+    // none of them.
+    let summed = reading
+        .lines
+        .iter()
+        .position(|said| said.starts_with(FIRST_SUMMARY));
+    let until = summed
+        .and_then(|summary| reading.spans.get(summary))
+        .map_or(bytes.len(), |span| span.end);
+    let damaged = reading
+        .damaged
+        .iter()
+        .find(|damaged| damaged.at < until)
+        .map(ToString::to_string)
+        .or_else(|| {
+            (summed.is_none() && reading.pending > 0)
+                .then(|| format!("its last {} octets, a record not whole", reading.pending))
+        });
+    if let Some(why) = damaged {
+        return Err(Unsaid::Damaged {
+            line: line.clone(),
+            why,
+        });
+    }
+    let said: String = reading
+        .lines
+        .iter()
+        .take(summed.map_or(reading.lines.len(), |summary| summary + 1))
+        .flat_map(|said| [*said, "\n"])
+        .collect();
+    readings::read(&said).map_err(|source| Unsaid::Unread {
+        line: line.clone(),
         source,
     })
 }
@@ -1834,8 +1895,8 @@ fn measured_scenario(
             std::fs::remove_dir_all(&cache).map_err(file(&cache, "removed"))?;
             let (measured, ended) = ran?;
             rows.run((scenario.name, arm.word, round), &measured, &ended);
-            // A reading said alone that its machine's console did not
-            // hold whole: said, its measure left unjudged.
+            // A reading said alone that its machine's daemon did not say
+            // so that it reads: said, its measure left unjudged.
             for unread in measured.machine.iter().flat_map(readings::Readings::unread) {
                 output.note(&format!(
                     "{}: the {} version's run {round}: {} (said, never judged)",

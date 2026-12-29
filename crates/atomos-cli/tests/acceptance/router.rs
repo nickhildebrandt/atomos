@@ -15,7 +15,7 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported};
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
 use super::building::{
     built, built_answering, on_what_it_needs, setup_credential, started_from, wire,
 };
@@ -354,15 +354,27 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     // answers on the way up as at its first boot: once it waits, its round
     // asked, the client on the bond standing all along.
     let from = router.said().len();
+    let boots = router.answered().boots().len();
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
+    let deferred = |answered: &str| {
+        atomos_test_world::answer::boots(answered)
+            .get(boots)
+            .is_some_and(|boot| boot.lines().any(|line| line == DEFERRING))
+    };
+    let waiting = router.waiting_for_answers(Timeout::Scenario, deferred);
+    assert!(
+        deferred(&waiting),
+        "the router's daemon did not wait for its round again after the reset:\n{}",
+        tail(&waiting)
+    );
     let started_again = router.waiting_for(
-        "its daemon waiting for its round again after the reset",
-        Timeout::Scenario,
+        "its start again after the reset handed over to its system",
+        Timeout::Boot,
         |said| {
             said.get(from..)
-                .is_some_and(|since| plain(since).contains(DEFERRING))
+                .is_some_and(|since| plain(since).contains("Run /init as init process"))
         },
     );
     it_handed_over(&plain(started_again.get(from..).unwrap_or_default()));

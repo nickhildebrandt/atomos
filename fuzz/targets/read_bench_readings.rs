@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the machine under test said coming up took, as `cargo xtask bench`
-//! reads it from the console `atomos test` keeps (roadmap M0.44,
-//! docs/boot/testd.md "What coming up took"): any bytes a serial line
-//! carried -- the kernel's and systemd's lines among the daemon's, a line
-//! another writer broke into, a console cut off. Whatever the bytes, the
-//! reader answers readings or refuses; what it answers holds a processor
-//! time at its start, and, of the readings said alone, a readiness no
-//! earlier than the start by the clock and as many units as there are
-//! `memory` lines, a count of them among the lines.
+//! reads it from the daemon's own line `atomos test` keeps (roadmap M0.44,
+//! docs/boot/testd.md "What coming up took"): any bytes such a line held --
+//! records whole and cut, what is no record, lines that are no readings --
+//! read as records ([`atomos_test_world::record`]), and the records' lines
+//! as readings. Whatever the bytes, the reader answers readings or refuses;
+//! what it answers holds a processor time at its start, and, of the
+//! readings said alone, a readiness no earlier than the start by the clock
+//! and as many units as there are `memory` lines, a count of them among the
+//! lines.
 //!
 //! Verifies: REQ-CI-802. Technique: fuzz. Oracle: invariant.
 //!
@@ -16,15 +17,15 @@
 
 use atomos_ci::bench::readings::{MARK, read};
 
-/// One run: the input read as a console.
+/// One run: the input read as a daemon's line.
 fn exercise(data: &[u8]) {
-    let text = String::from_utf8_lossy(data);
+    let text = atomos_test_world::record::read(data).said();
     let Ok(readings) = read(&text) else {
         return;
     };
     let said: Vec<&str> = text
-        .lines()
-        .filter_map(|line| line.find(MARK).map(|at| &line[at + MARK.len()..]))
+        .split_terminator('\n')
+        .filter_map(|line| line.strip_prefix(MARK))
         .collect();
     assert!(
         readings.started.processor > 0,

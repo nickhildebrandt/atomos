@@ -509,14 +509,12 @@ impl Endured {
         )
     }
 
-    /// What `line` says, where it is an endurance line: read from the first
-    /// `TESTD endured ` on it, as an answer is, a console's carriage return
-    /// at its end passed over.
+    /// What `line` says, where it is an endurance line: one the daemon said
+    /// on its line, beginning with `TESTD endured `.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let line = line.trim_end_matches('\r');
         let marker = format!("{PREFIX}{ENDURED}");
-        let rest = &line[line.find(&marker)? + marker.len()..];
+        let rest = line.strip_prefix(&marker)?;
         let (words, reason) = rest.split_once('\t').unwrap_or((rest, ""));
         let mut words = words.split(' ');
         let verdict = Verdict::named(words.next()?)?;
@@ -648,9 +646,8 @@ impl Summary {
     /// What `line` says, where it is the summary.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let line = line.trim_end_matches('\r');
         let marker = format!("{PREFIX}{ENDURED}summary ");
-        let rest = &line[line.find(&marker)? + marker.len()..];
+        let rest = line.strip_prefix(&marker)?;
         let (lasting, rest) = rest.split_once(" last, ")?;
         let (exhausting, rest) = rest.split_once(" exhausts, ")?;
         let unjudged = rest.strip_suffix(" unjudged")?;
@@ -1075,8 +1072,10 @@ mod tests {
     fn every_judgement_is_said_and_read_back_as_it_was_said() {
         // Requirement: the daemon writes the line and `atomos test` reads it
         // by one definition. Technique: partition of every verdict and
-        // resource; a console's carriage return and the kernel's line before
-        // it. Oracle: the line read back is the judgement.
+        // resource; the line as the daemon's line carries it, and as a
+        // console showed it, after the kernel's words and with a carriage
+        // return, which is no line of the daemon's. Oracle: the line read
+        // back is the judgement.
         for verdict in Verdict::ALL {
             for resource in Resource::ALL {
                 let endured = Endured {
@@ -1086,8 +1085,8 @@ mod tests {
                     reason: "a reason\twith a tab".to_owned(),
                 };
                 let line = endured.line();
-                assert_eq!(Endured::read(&line), Some(endured.clone()));
-                assert_eq!(Endured::read(&format!("[  3.1] x{line}\r")), Some(endured));
+                assert_eq!(Endured::read(&line), Some(endured));
+                assert_eq!(Endured::read(&format!("[  3.1] x{line}\r")), None);
             }
         }
         assert_eq!(
@@ -1145,10 +1144,7 @@ mod tests {
             .and_then(|summary| summary.total()),
             Some(usize::MAX)
         );
-        assert_eq!(
-            Summary::read(&format!("{}\r", summary.line())),
-            Some(summary)
-        );
+        assert_eq!(Summary::read(&format!("{}\r", summary.line())), None);
         for refused in [
             "TESTD endured summary 2 last, 1 exhausts",
             "TESTD endured summary +2 last, 1 exhausts, 0 unjudged",

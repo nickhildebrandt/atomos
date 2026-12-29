@@ -232,7 +232,9 @@ fn with_secure_boot_off(at: &Path) -> Firmware {
 /// That `said` -- up to the machine starting again -- tells of the trial
 /// alone at the first boot: Secure Boot off, the kernel's command line
 /// refused for the parameter the entry adds, said in one sentence with the
-/// version before as what comes next, and nothing started past atomos-init.
+/// version before as what comes next. That nothing started past
+/// atomos-init is read on the daemon's line, which says nothing of the trial
+/// (the caller's).
 fn refused_on_trial(said: &str) {
     let trial = said.split(ON_TRIAL).next().unwrap_or_default();
     assert!(
@@ -255,11 +257,6 @@ fn refused_on_trial(said: &str) {
         )) && sentence.contains(&format!("it adds {ADDED} after the image's own"))
             && sentence.ends_with(NEXT),
         "atomos-init did not refuse the entry's command line in its one sentence:\n{}",
-        tail(said)
-    );
-    assert!(
-        !trial.contains("TESTD summary") && !trial.contains("TESTD summary"),
-        "the trial went on past atomos-init:\n{}",
         tail(said)
     );
 }

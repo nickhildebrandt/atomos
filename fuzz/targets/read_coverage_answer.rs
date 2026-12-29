@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A coverage run's answer as `atomos test` reads it off a machine's
-//! console (`docs/boot/testd.md`, "A service's coverage"; §7: every parser
-//! boundary): the lines of one unit's answer among anything else the
-//! console said -- a tracefile whole, why none was recorded, one that came
+//! daemon's line (`docs/boot/testd.md`, "A service's coverage"; §7: every
+//! parser boundary): the lines of one unit's answer among anything else the
+//! daemon said -- a tracefile whole, why none was recorded, one that came
 //! short or long, or none yet, never a panic; a tracefile and a reason
 //! written as the daemon writes them read back as themselves among it; and
 //! the ask `atomos test` writes, read by the daemon as it was written.
@@ -12,26 +12,26 @@
 
 use atomos_test_world::coverage::{Answered, Ask, asked, read, read_ask, recorded, unrecorded};
 
-/// One run: the bytes read as a console, the first line naming the unit;
-/// and the rest written as an answer and read again.
+/// One run: the bytes read as what the daemon said, the first line naming
+/// the unit; and the rest written as an answer and read again.
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
-    let (unit, console) = text.split_once('\n').unwrap_or((&text, ""));
+    let (unit, answered) = text.split_once('\n').unwrap_or((&text, ""));
     if unit.contains(char::is_whitespace) || unit.is_empty() {
         return;
     }
-    if let Some(Answered::Garbled { said, heard }) = read(console, unit) {
+    if let Some(Answered::Garbled { said, heard }) = read(answered, unit) {
         assert_ne!(said, Some(heard));
     }
-    let tracefile: String = console
+    let tracefile: String = answered
         .split_terminator('\n')
         .flat_map(|line| [line, "\n"])
         .collect();
     let said = recorded(unit, &tracefile).join("\n");
     assert_eq!(read(&said, unit), Some(Answered::Recorded(tracefile)));
     // The ask: any line read as one or none, and one written read back.
-    let _ = read_ask(console);
-    let places: Vec<String> = console
+    let _ = read_ask(answered);
+    let places: Vec<String> = answered
         .split('\n')
         .filter(|line| line.starts_with('/'))
         .map(str::to_owned)
@@ -43,7 +43,7 @@ fn exercise(data: &[u8]) {
             places,
         })
     );
-    let why = console.replace(['\n', '\r'], " ");
+    let why = answered.replace(['\n', '\r'], " ");
     assert_eq!(
         read(&unrecorded(unit, &why), unit),
         Some(Answered::Unrecorded(why))

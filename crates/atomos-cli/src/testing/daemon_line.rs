@@ -225,9 +225,17 @@ impl Line {
     }
 
     /// Every whole record's line in its log, whatever else it holds: what
-    /// the daemon said last, for an error that says why a wait ended.
-    pub(super) fn whole(&self) -> String {
-        record::read(&std::fs::read(&self.log).unwrap_or_default()).said()
+    /// the daemon said last, for an error that says why a wait ended; and
+    /// whether it had summed up its answers in a boot whose clean end the
+    /// console shows (`super::ended`), which no damage elsewhere in the
+    /// log changes.
+    ///
+    /// # Errors
+    ///
+    /// The log could not be read: what the daemon said is then unknown,
+    /// never nothing.
+    pub(super) fn whole(&self) -> Result<String, std::io::Error> {
+        Ok(record::read(&std::fs::read(&self.log)?).said())
     }
 
     /// What the daemon of the machine `name` has said on it, read for a
@@ -430,7 +438,10 @@ pub(super) mod tests {
             ))
         );
         // What it said last, for an error, is every whole record.
-        assert_eq!(line.whole(), whole + "TESTD ok a:three [a:3]\n");
+        assert_eq!(
+            line.whole().expect("its log read"),
+            whole + "TESTD ok a:three [a:3]\n"
+        );
         assert_eq!(line.log(), log);
     }
 

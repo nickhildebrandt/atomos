@@ -428,7 +428,6 @@ pub(crate) fn every_pool_claim_holds(round: &atomos_testkit::qemu::Answered) {
             .any(|line| line.contains(" storage:integrity/data ")),
         "a layout was claimed of a pool that survives no disk:\n{round}"
     );
-    super::booted::every_failure_read(round);
     assert!(
         !answers
             .iter()

@@ -1048,8 +1048,9 @@ nor one whose round is [deferred](#asked-on-its-line), whose readiness would
 count the wait for its line -- says just before its first round's summary
 what coming up took the machine: the half of `cargo xtask bench`'s image scenarios that
 only the guest can read (roadmap M0.44, [docs/ci.md](../ci.md) "The
-images"), which the bench takes from the image's console `atomos test`
-keeps (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
+images"), which the bench takes from the daemon's [own
+line](#said-on-its-line) of the image, `image.testd.log`, that `atomos test`
+keeps beside its console (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
 answer: `measured` is no verdict.
 
 ```
@@ -1072,16 +1073,20 @@ processor away -- less the daemon's own control group's `usage_usec`
 | --- | --- |
 | `started <clock> <processor>` | as the daemon started, before it read its claims: its unit is ordered after `multi-user.target`, so this is the boot to that target, before anything the test asks of the machine, and whatever else had started beside it by then -- a graphical session's programs, which `multi-user.target` does not wait for, may still be starting -- the processor time the bench's `lobby-test` gates |
 | `ready <clock> <processor>` | as every claim had been answered: the boot, and what the claims made the machine do while they were asked and it settled, up to a minute (`settling`) -- said, never a gate; the clock is a wall clock's, which a loaded host lengthens (CONTRIBUTING.md §5d rule 45) |
-| `units <count>` | how many `memory` lines follow, so that a line the console lost is told from a unit that holds nothing |
+| `units <count>` | how many `memory` lines follow, so that a line that is missing is told from a unit that holds nothing |
 | `memory <unit> <bytes>` | as every claim had been answered, each service's and scope's proportional set size: every process of the control group named `<unit>` and of the groups below it, each process's `Pss:` of `/proc/<pid>/smaps_rollup`, so that a page several share is counted a share to each; by the units' names, a unit the hierarchy holds twice summed; the test's own slice (`atomos-test.slice`: the daemon, and what a test stands up beside the image -- its radios, its access points -- which the shipped image never holds), a group whose processes have no mappings, and a group systemd removed while it was read left out |
 | `nothing<TAB><why>` | in place of every other line, where a reading failed: a measurement partly there is none |
 
-A reader holds each of these to its form: the start, the one a gate
-judges, read whole or the readings are none; readiness and the memory each
-refused on its own where a line of theirs does not read -- a serial console
-puts another writer's line where it comes, and forty `memory` lines are
-forty chances of one -- so that a broken line costs what it held, not the
-start.
+A reader takes them from the daemon's [own line](#said-on-its-line), never
+the serial console, and holds each to its form: a reading is a line that
+begins with `TESTD measured `, its values whole numbers with nothing after
+them; the start, the one a gate judges, read whole or the readings are
+none; readiness and the memory each refused on its own where a line of
+theirs does not read, so that a line that does not read costs what it
+held, not the start. A line holding what is no record before the first
+summary, or ending in a record not whole with none before it, gives no
+readings; what follows the summary -- a record the machine's end cut
+short -- holds none of them.
 
 ### Said on its line
 
@@ -1798,9 +1803,8 @@ TESTD coverage stubborn.service unrecorded<TAB>the service does not exit on SIGT
 
 (each `<TAB>` a tab; each line of the tracefile and each reason escaped as
 a field of the claims file is.) The count lets `atomos test` tell an
-answer whole from one that lost a line on the console, or whose line's end
-another writer of the console cut off onto a line of its own -- where a path
-cut short would still read as a path. What no coverage is
+answer whole from one a line of which is missing -- where a path cut short
+would still read as a path. What no coverage is
 recorded of, and the sentence each says:
 
 | The service | Said |

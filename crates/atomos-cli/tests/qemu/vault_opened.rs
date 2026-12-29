@@ -996,16 +996,19 @@ const ATTEMPTS: usize = 3;
 /// watched over [`ATTEMPTS`] sessions, then its line read.
 ///
 /// And, beside it, the daemon's line against the serial console's loss
-/// (docs/boot/testd.md, "Said on its line"): its operator's tests flood the
-/// console and start its getty again within the round ([`FLOODED`]), and
-/// every answer the summary counts is read whole all the same.
+/// (docs/boot/testd.md, "Said on its line"): its operator's tests have the
+/// kernel say lines among the daemon's from then on ([`KERNEL_LINES`]),
+/// flood the console and start its getty again within the round
+/// ([`FLOODED`]), and every answer the summary counts is read whole all
+/// the same (roadmap M3.351): a soak, whose kernel's lines fall where they
+/// fall -- the readers' red before is the replays' of kept consoles.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn stays_down_against(refusal: Refusal) {
     let at = workspace();
-    let configuration = vaulted(&at, |fixture| fixture + FLOODED);
+    let configuration = vaulted(&at, |fixture| fixture + KERNEL_LINES + FLOODED);
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
 
@@ -1027,17 +1030,7 @@ fn stays_down_against(refusal: Refusal) {
             Some(captured(&line)),
         ),
     );
-    // Every answer the summary counts read whole off the daemon's line
-    // (`reported_at`), the console flooded and its getty started again
-    // while the daemon had its last test and its summary still to say.
-    let answered = reported_at(&machine, 0, Timeout::Boot);
-    assert!(
-        reported(&answered)
-            .iter()
-            .any(|line| line.starts_with("TESTD ok tests:the-console-flooded-and-hung-up ")),
-        "the console was not flooded and hung up within the round:\n{}",
-        tail(&answered)
-    );
+    let answered = read_whole_against_the_console(&machine);
     let _ = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
     let reported = reported(&answered);
     // Down, as the machine itself reports it: no session with an address
@@ -1130,10 +1123,66 @@ fn stays_down_against(refusal: Refusal) {
 /// cut short. It holds where the getty started again; the daemon says its
 /// answer, what is left of its round and its summary on its own line
 /// meanwhile.
-const FLOODED: &str = "\ntests:\n  - name: the-console-flooded-and-hung-up\n    timeout: 2min\n    \
+const FLOODED: &str = "  - name: the-console-flooded-and-hung-up\n    timeout: 2min\n    \
    command: [/usr/bin/sh, -c, \"yes the serial console flooded | head -c 32768 > /dev/ttyS0; \
    systemctl restart serial-getty@ttyS0.service && { yes the serial console flooded again | \
    head -c 65536 > /dev/ttyS0 || true; }\"]\n";
+
+/// Every answer `machine`'s first round counts, read whole off its
+/// daemon's line (`reported_at`), while the kernel said lines among the
+/// daemon's on the console, which was flooded and its getty started again
+/// while the daemon had its last tests and its summary still to say
+/// ([`KERNEL_LINES`], [`FLOODED`]) -- the kernel's lines seen there; what
+/// the console made of the daemon's words meanwhile printed for the
+/// record: its lines where the kernel's words stand beside the daemon's --
+/// an answer read there would be one cut in two.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn read_whole_against_the_console(machine: &Machine) -> qemu::Answered {
+    let answered = reported_at(machine, 0, Timeout::Boot);
+    for test in [
+        "tests:the-kernel-says-lines-among-the-answers",
+        "tests:the-console-flooded-and-hung-up",
+    ] {
+        assert!(
+            reported(&answered)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {test} "))),
+            "{test} did not hold within the round:\n{}",
+            tail(&answered)
+        );
+    }
+    // The kernel said the lines the test had it say -- the breaker ran --
+    // or the wait fails naming the line it did not see.
+    let console = machine.until(&[KERNEL_LINE], Timeout::Boot);
+    let cut = console
+        .lines()
+        .filter(|line| line.contains("TESTD ") && line.contains(KERNEL_LINE))
+        .count();
+    println!("the console's lines where the kernel's line stands within the daemon's: {cut}");
+    answered
+}
+
+/// What the kernel says among the daemon's answers ([`KERNEL_LINES`]).
+const KERNEL_LINE: &str = "atomos-breaker-a-kernel-line-among-the-answers";
+
+/// The operator's test that has the kernel say lines on the console among
+/// the daemon's, as the kernel's own did in the middle of an answer
+/// (landmends' cluster run 5b, 2026-12-25: "32-bit emulation disabled"
+/// within `TESTD ok`; foldtrainf's mem runs, 2026-12-27: 802.1Q's within
+/// `TESTD summary`): a unit of its own writes [`KERNEL_LINE`] to
+/// `/dev/kmsg` once a second, 90 times -- the rest of the round, its
+/// summary and past it -- and ends by itself, its exit 0, so that no unit
+/// of the test's own stands failed on the machine. No bound of the
+/// kernel's holds a line back: `printk.devkmsg`'s is kept per open file,
+/// and each `echo` opens `/dev/kmsg` anew. The first of the operator's
+/// tests: it begins their list, [`FLOODED`] after it.
+const KERNEL_LINES: &str = "\ntests:\n  - name: the-kernel-says-lines-among-the-answers\n    timeout: 1min\n    \
+   command: [/usr/bin/systemd-run, --no-block, --collect, --unit=atomos-breaker-kernel-lines, \
+   /usr/bin/sh, -c, \"seq 90 | while read -r _; do echo atomos-breaker-a-kernel-line-\
+   among-the-answers > /dev/kmsg; sleep 1; done\"]\n";
 
 /// The vaulted machine on its floor, on its provider's wire -- captured
 /// as `capture` says, where it says -- and on `office`, the office's card,

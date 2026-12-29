@@ -1,0 +1,9 @@
+49 c157bc46 TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d
+13 a636a2a9 TESTD round 1
+44 6297d579 TESTD measured started 9104882051 4180000000
+43 075d9e65 TESTD measured ready 14203117530 9870000000
+22 be3c8244 TESTD measured units 3
+52 429b5f23 TESTD measured memory atomos-network.service 6815744
+40 af229408 TESTD measured memory init.scope 9437184
+49 1d33fdfc TESTD measured memory user@1000.service 214958080
+70 847125e5 TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged

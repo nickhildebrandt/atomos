@@ -75,12 +75,10 @@ fn held_by_its_parts(machine: &mut Machine, name: &str) -> MemoryHeld {
     }
     let mut numbers = BTreeMap::new();
     for line in said.lines() {
-        let Some(at) = line.find("TESTD memory ") else {
+        let Some(rest) = line.strip_prefix("TESTD memory ") else {
             continue;
         };
-        let words: Vec<&str> = line[at + "TESTD memory ".len()..]
-            .split_whitespace()
-            .collect();
+        let words: Vec<&str> = rest.split_whitespace().collect();
         match words[..] {
             ["done"] => {}
             [kind, name, value] => {

@@ -1119,12 +1119,106 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
     assert_eq!(
         super::daemon_ended(
             "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n",
-            &[]
+            &[],
+            || None
         )
         .as_deref(),
         Some("systemd[1]: atomos-testd.service: Failed with result 'exit-code'.")
     );
-    assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
+}
+
+/// Requirement: a daemon stopped by no order after it summed up its
+/// answers ends no wait, though a kernel line cut its summary on the
+/// console; one stopped before it ends the wait at once (roadmap M3.351).
+/// Technique: a stand-in machine whose console carries the summary with
+/// the kernel's line about 802.1Q in its middle, as the kernel's stood in
+/// the middle of `TESTD ok` in landmends' run 5b (2026-12-25) -- read on
+/// the console, no summary at all -- and then the daemon's clean end; its
+/// line carries the summary whole, then none, then cannot be read. Oracle:
+/// the error, which names the bound where the line holds the summary, the
+/// daemon's end where it does not, and why where the line is not read.
+#[test]
+fn a_summary_cut_on_the_console_is_read_on_the_daemon_s_line() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-cut-summary-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    std::fs::write(
+        &serial,
+        format!(
+            "{BOOTED}[   25.2] atomos-testd[436]: TESTD sum[   25.7] 8021q: 802.1Q VLAN Support \
+             v1.8\r\nmary 206 answered, 0 failed, 8 elsewhere, 0 unbuilt, 0 unjudged\r\n\
+             [   97.0] systemd[1]: atomos-testd.service: Deactivated successfully.\n"
+        ),
+    )
+    .expect("written");
+    let log = at.join("testd.log");
+    say(
+        &log,
+        &[
+            "TESTD booted 1",
+            "TESTD round 1",
+            "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged",
+        ],
+    );
+    let mut running = heard_on_a_stand_in(at, &serial);
+    let waited = running
+        .until("more", std::time::Duration::ZERO, |said| {
+            said.contains("TESTD never")
+        })
+        .expect_err("nothing more is said")
+        .to_string();
+    assert!(
+        waited.starts_with("gw did not get as far as more in "),
+        "{waited}"
+    );
+    drop(running);
+    std::fs::remove_file(&log).expect("removed");
+    say(&log, &["TESTD booted 1", "TESTD round 1"]);
+    let mut running = heard_on_a_stand_in(at, &serial);
+    let ended = running
+        .until("its summary", std::time::Duration::ZERO, |said| {
+            said.contains("TESTD summary")
+        })
+        .expect_err("a daemon that ended says nothing more")
+        .to_string();
+    assert!(
+        ended.starts_with(
+            "gw's test daemon ended before its summary: [   97.0] systemd[1]: \
+             atomos-testd.service: Deactivated successfully., before it summed up its answers"
+        ),
+        "{ended}"
+    );
+    drop(running);
+    // A line that cannot be read, watched on the console: the end is said
+    // with why, and so is the line in what it said last -- never "nothing".
+    std::fs::remove_file(&log).expect("removed");
+    let mut running = heard_on_a_stand_in(at, &serial);
+    let unread = running
+        .until_heard(
+            super::Heard::Console,
+            "its summary",
+            std::time::Duration::ZERO,
+            |said| said.contains("TESTD summary"),
+        )
+        .expect_err("an end no order explains ends the wait")
+        .to_string();
+    assert!(
+        unread.starts_with(
+            "gw's test daemon ended before its summary: [   97.0] systemd[1]: \
+             atomos-testd.service: Deactivated successfully., and no reboot or stop the test \
+             ordered was under way; whether it had summed up its answers is unknown, as its \
+             line could not be read: "
+        ),
+        "{unread}"
+    );
+    assert!(
+        unread.contains("\nits daemon's line could not be read: "),
+        "{unread}"
+    );
+    drop(running);
 }
 
 /// Requirement: a reboot the test ordered whose machine never comes back

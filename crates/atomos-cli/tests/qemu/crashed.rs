@@ -97,7 +97,9 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
     let round = reported_at(&machine, 1, Timeout::Boot);
     every_claim_it_makes_about_itself(&round, &[], 20);
     assert!(
-        round.contains("TESTD ok health:crash_records_read "),
+        round
+            .lines()
+            .any(|line| line.starts_with("TESTD ok health:crash_records_read ")),
         "a record was left unread in the store:\n{}",
         tail(&round)
     );

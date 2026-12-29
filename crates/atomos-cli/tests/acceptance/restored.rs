@@ -371,29 +371,64 @@ fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (
     })
 }
 
-/// What `machine` said from `from` on -- a byte of what it said, before any
-/// of it is made plain -- once it had started `version` `starts` times and
-/// said its daemon's summary after the last: asserted, within a scenario's
-/// time ([`Timeout::Scenario`], three boots' time: the starts a test asks
-/// for are two at most).
-fn started_times(machine: &Machine, from: usize, version: &str, starts: usize) -> String {
+/// What Linux says first at each boot, on the console.
+const KERNEL_BOOTED: &str = "] Linux version ";
+
+/// The test daemon's unit, which systemd names on the console in each boot
+/// it starts in, and in no other: a start the restore order's restart ends
+/// in `SuccessAction=reboot` before the daemon's target says nothing of it.
+const DAEMON_UNIT: &str = "atomos-testd.service";
+
+/// Where a watch of `machine` begins ([`started_times`]): the bytes its
+/// console has said, and the boots its daemon has said on its own line.
+fn watched_from(machine: &Machine) -> (usize, usize) {
+    (machine.said().len(), machine.answered().boots().len())
+}
+
+/// What `machine` said on its console from `from`'s first on -- a byte of
+/// what it said, before any of it is made plain -- once it had started
+/// `version` `starts` times, and its daemon, on its own line, had summed up
+/// its answers in the boot of the last start: the console's last boot one
+/// the daemon started in, and its boots on its line after `from`'s second,
+/// the daemon's boots then, one for each boot since that systemd named its
+/// unit in, the last summed up. Asserted, within a scenario's time
+/// ([`Timeout::Scenario`], three boots' time: the starts a test asks for
+/// are two at most). The console carries the kernel's, systemd's and
+/// atomos-init's words; the daemon's summary is read on its line, where no
+/// other writer's words cut it (roadmap M3.351).
+fn started_times(
+    machine: &Machine,
+    (from, boots): (usize, usize),
+    version: &str,
+    starts: usize,
+) -> String {
     let started = starting(version);
-    let enough = |said: &str| {
+    let console = || plain(since(&machine.said(), from));
+    let enough = |answered: &str, said: &str| {
+        let ran: Vec<bool> = said
+            .split(KERNEL_BOOTED)
+            .skip(1)
+            .map(|boot| boot.contains(DAEMON_UNIT))
+            .collect();
+        let daemons = atomos_test_world::answer::boots(answered);
         said.matches(&started).count() >= starts
-            && said
-                .rfind(&started)
-                .is_some_and(|last| said[last..].contains("TESTD summary"))
+            && ran.last() == Some(&true)
+            && daemons.len() >= boots + ran.iter().filter(|ran| **ran).count()
+            && daemons.last().is_some_and(|daemon| {
+                daemon
+                    .lines()
+                    .any(|line| line.starts_with("TESTD summary "))
+            })
     };
-    let raw = machine.waiting_for(
-        &format!("{version} started {starts} times to its daemon's summary"),
-        Timeout::Scenario,
-        |said| enough(&plain(since(said, from))),
-    );
-    let said = plain(since(&raw, from));
+    let answered =
+        machine.waiting_for_answers(Timeout::Scenario, |answered| enough(answered, &console()));
+    let said = console();
     assert!(
-        enough(&said),
-        "{version} was not started {starts} times to its daemon's summary:\n{}",
-        tail(&said)
+        enough(&answered, &said),
+        "{version} was not started {starts} times to its daemon's summary:\n{}\nits daemon said \
+         on its line:\n{}",
+        tail(&said),
+        tail(&answered)
     );
     said
 }
@@ -473,16 +508,19 @@ impl Site {
         // The hub's daemon reads what it is asked once it has said its first
         // round, which answers the pull's claim too: asked before, an answer
         // of that round's would be taken for the answer to the ask.
-        let round = keeper.waiting_for("its daemon's first round to end", Timeout::Boot, |said| {
-            plain(said).contains("TESTD summary")
-        });
+        let summed = |answered: &str| {
+            answered
+                .lines()
+                .any(|line| line.starts_with("TESTD summary "))
+        };
+        let round = keeper.waiting_for_answers(Timeout::Boot, summed);
         assert!(
-            plain(&round).contains("TESTD summary"),
+            summed(&round),
             "{KEEPER} did not end its daemon's first round:\n{}",
-            tail(&plain(&round))
+            tail(&round)
         );
         let (said, refused) = pulled_meanwhile(&mut keeper, || {
-            started_times(&files.machine, 0, &first_version, 1)
+            started_times(&files.machine, (0, 0), &first_version, 1)
         });
         let mut site = Self {
             at,
@@ -636,7 +674,7 @@ impl Site {
     /// started that version for the `starts`th time: what it said from the
     /// publication on, and what the publication said, which ended well.
     pub(crate) fn published(&mut self, ordered: &Ordered, starts: usize) -> String {
-        let from = self.files.machine.said().len();
+        let from = watched_from(&self.files.machine);
         let image = publishable(&ordered.at, &ordered.fitted, false);
         let publishing = Publishing::of_keyed(
             &self.project.join("files.atomos.yaml"),
@@ -684,7 +722,7 @@ impl Site {
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
         let (said, refused) = pulled_meanwhile(keeper, || {
-            started_times(machine, 0, &ordered.version, starts)
+            started_times(machine, (0, 0), &ordered.version, starts)
         });
         self.kept(
             &format!("started anew on {}", ordered.version),
@@ -699,7 +737,7 @@ impl Site {
     /// meanwhile, until it said its daemon's summary after that start: what
     /// it said from the ask on.
     pub(crate) fn restarted(&mut self, version: &str) -> String {
-        let from = self.files.machine.said().len();
+        let from = watched_from(&self.files.machine);
         self.root("systemd-run -q --no-block --on-active=2 systemctl reboot");
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;

@@ -752,34 +752,94 @@ fn the_bench_writes_into_a_directory_of_its_own_and_stops_where_it_cannot_prepar
     assert_eq!(status, 1, "cp could not copy the example");
 }
 
-/// A planted `atomos` whose test keeps the machine under test's
-/// console where `ATOMOS_TEST_CONSOLES` names, its daemon saying the
-/// machine had spent `processor` nanoseconds as it started, beside a
-/// prober's console that says nothing; [`Kept`] says what else.
+/// A planted `atomos` whose test keeps the machine under test's daemon's
+/// line where `ATOMOS_TEST_CONSOLES` names, its daemon saying the machine
+/// had spent `processor` nanoseconds as it started, beside a prober's line
+/// that says it measured nothing; [`Kept`] says what else.
 fn machine(root: &Path, at: &str, processor: &str, kept: Kept) -> PathBuf {
     tested_machine(root, at, (processor, kept), 0)
+}
+
+/// The records of `lines`, as the daemon writes them on its line
+/// ([`atomos_test_world::record`]).
+fn records(lines: &[&str]) -> Vec<u8> {
+    lines
+        .iter()
+        .flat_map(|line| atomos_test_world::record::encoded(line).expect("a line a record carries"))
+        .collect()
 }
 
 /// [`machine`], its test exiting `status`: 1, a test whose claims did not
 /// all hold.
 fn tested_machine(root: &Path, at: &str, (processor, kept): (&str, Kept), status: u8) -> PathBuf {
     let route = r#"printf '[\n{"name":"Test kiosk01.efi","cat":"route","ph":"X","ts":0,"dur":5,"pid":1,"tid":1}' > "$ATOMOS_TIMINGS""#;
+    // The lines the planted test copies into each run it keeps, made
+    // beside its checkout: the machine's, and the prober's.
+    let started = format!("TESTD measured started 5000000000 {processor}");
+    let mut said = vec![
+        "TESTD booted 1",
+        started.as_str(),
+        "TESTD measured ready 9000000000 9000000000",
+        "TESTD measured units 2",
+        "TESTD measured memory a.service 4096",
+        "TESTD measured memory init.scope 8192",
+    ];
+    match kept {
+        Kept::Nothing => said.push("TESTD measured nothing\t/proc/stat could not be read"),
+        Kept::Malformed => said.push("TESTD measured speed 1"),
+        _ => {}
+    }
+    let mut line = records(&said);
+    if kept == Kept::Damaged {
+        // The last reading's checksum refuses its payload: one octet of
+        // its line changed after it was written.
+        let last = line.len() - 2;
+        line[last] = b'9';
+    }
+    if kept == Kept::Cut {
+        // The machine ended within the last reading's record, before its
+        // summary.
+        line.truncate(line.len() - 3);
+    } else if kept != Kept::Unsummed {
+        line.extend(records(&[
+            "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged",
+        ]));
+    }
+    if kept == Kept::EndedLater {
+        // After the summary, a record the machine's end cut short.
+        let later = records(&["TESTD ok a:b [a:1]"]);
+        line.extend(&later[..later.len() - 4]);
+    }
+    let machine_line = root.join(format!("{at}.image.testd.log"));
+    std::fs::write(&machine_line, line).expect("written");
+    let prober_line = root.join(format!("{at}.prober.testd.log"));
+    std::fs::write(
+        &prober_line,
+        records(&["TESTD measured nothing\tthe prober measures nothing"]),
+    )
+    .expect("written");
     let console = match kept {
         Kept::Silent => String::new(),
-        Kept::Once | Kept::Twice | Kept::Nothing | Kept::Unreadable | Kept::Broken => format!(
+        Kept::Once
+        | Kept::Twice
+        | Kept::Nothing
+        | Kept::Unreadable
+        | Kept::Malformed
+        | Kept::Damaged
+        | Kept::Cut
+        | Kept::EndedLater
+        | Kept::Unsummed => format!(
             r#"if [ "$verb" = test ]; then for run in 1 {}; do \
                      at="$ATOMOS_TEST_CONSOLES/run-$run"; mkdir -p "$at"; \
-                     printf 'TESTD measured nothing\tthe prober measures nothing\n' > "$at/prober.serial.log"; \
-                     printf '[    1.0] kernel\nTESTD measured started 5000000000 %s\nTESTD measured ready 9000000000 9000000000\nTESTD measured units 2\nTESTD measured memory a.service 4096\nTESTD measured memory init.scope 8192\n{}' "{processor}" > "$at/image.serial.log"; {}\
+                     cp '{}' "$at/prober.testd.log"; \
+                     printf '[    1.0] kernel\nTESTD measured started 1 1\n' > "$at/image.serial.log"; \
+                     cp '{}' "$at/image.testd.log"; {}\
                    done; fi; "#,
             if kept == Kept::Twice { "2" } else { "" },
-            match kept {
-                Kept::Nothing => "TESTD measured nothing\\t/proc/stat could not be read\\n",
-                Kept::Broken => "TESTD measured [  116.5] loop0: detected\\n",
-                _ => "",
-            },
+            prober_line.display(),
+            machine_line.display(),
             if kept == Kept::Unreadable {
-                r#"chmod 000 "$at/image.serial.log"; "#
+                r#"chmod 000 "$at/image.testd.log"; "#
             } else {
                 ""
             }
@@ -843,7 +903,7 @@ fn a_machine_whose_claims_did_not_all_hold_is_judged_by_its_start() {
     );
 }
 
-/// What a planted machine's test keeps of its console.
+/// What a planted machine's test keeps of its daemon's line.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kept {
     /// One run's, as `atomos test` keeps it.
@@ -856,25 +916,35 @@ enum Kept {
     Nothing,
     /// One run's, which cannot be read.
     Unreadable,
-    /// One run's, another writer's line breaking into a line of the
-    /// readings right after its mark, so that which reading it was is
-    /// lost.
-    Broken,
+    /// One run's, its daemon saying a reading no grammar has, so that
+    /// which reading it was is not known.
+    Malformed,
+    /// One run's, its last reading's record one its checksum refuses.
+    Damaged,
+    /// One run's, ending within its last reading's record, before its
+    /// summary.
+    Cut,
+    /// One run's, whole to its summary and ending within a record after
+    /// it.
+    EndedLater,
+    /// One run's, every record whole and no summary: its machine ended
+    /// before its daemon summed up.
+    Unsummed,
 }
 
 /// Verifies: REQ-CI-802. Technique: fault-injection. Oracle: specification.
 #[test]
-fn a_line_another_writer_broke_into_costs_what_it_held_not_the_run() {
-    // Technique: fault injection, the kernel's line breaking into a line
-    // of the candidate's readings right after its mark, in every run.
-    // Oracle: the readings' rule (bench::readings) -- a line whose reading
-    // cannot be told spoils readiness and the memory, said alone, not the
-    // start -- and the bench's: a measure some run did not say is
-    // unjudged, the start still the gate.
+fn a_line_whose_reading_is_unknown_costs_what_it_held_not_the_run() {
+    // Technique: fault injection, the candidate's daemon saying a reading
+    // no grammar has, in every run. Oracle: the readings' rule
+    // (bench::readings) -- a line whose reading cannot be told spoils
+    // readiness and the memory, said alone, not the start -- and the
+    // bench's: a measure some run did not say is unjudged, the start
+    // still the gate.
     let root = tempfile::tempdir().expect("a directory");
     let at = root.path();
     let before = machine(at, "before", "1000000000", Kept::Once);
-    let broken = machine(at, "broken", "1000000000", Kept::Broken);
+    let broken = machine(at, "broken", "1000000000", Kept::Malformed);
     let (status, file) = benched(&asked(&at.join("a"), (&before, &broken), &["lobby-test"]));
     assert_eq!(status, 0, "{}", file("verdicts.tsv"));
     let verdicts = file("verdicts.tsv");
@@ -913,24 +983,18 @@ fn a_line_another_writer_broke_into_costs_what_it_held_not_the_run() {
 fn a_machine_that_spends_more_processor_time_coming_up_fails_and_its_readings_are_said() {
     // Technique: decision table over the two versions' machines -- one
     // spending eight times the processor time coming up (the breaker of
-    // the image's gate), one the same, and on either side one whose
-    // console is missing, kept twice, unreadable or says why it measured
-    // nothing -- against the verdicts and files. Oracle: lobby-test's
-    // verdict -- the machine's processor time until its daemon started
-    // the gate, its whole interval above 1.10 measured twice; the run's
-    // own processor time, its wall time, the machine's moments and
-    // memory said -- the CI's statuses for a candidate's failure and a
-    // version before's, and docs/boot/testd.md's readings in
+    // the image's gate), and one the same -- against the verdicts and
+    // files; each console beside says another start, never read. Oracle:
+    // lobby-test's verdict -- the machine's processor time until its
+    // daemon started the gate, its whole interval above 1.10 measured
+    // twice; the run's own processor time, its wall time, the machine's
+    // moments and memory said -- and docs/boot/testd.md's readings in
     // readings.tsv.
     let root = tempfile::tempdir().expect("a directory");
     let at = root.path();
     let before = machine(at, "before", "1000000000", Kept::Once);
     let slower = machine(at, "slower", "8000000000", Kept::Once);
     let same = machine(at, "same", "1000000000", Kept::Once);
-    let silent = machine(at, "silent", "1", Kept::Silent);
-    let twice = machine(at, "twice", "1000000000", Kept::Twice);
-    let nothing = machine(at, "nothing", "1000000000", Kept::Nothing);
-    let unreadable = machine(at, "unreadable", "1000000000", Kept::Unreadable);
     let (status, file) = benched(&asked(&at.join("a"), (&before, &slower), &["lobby-test"]));
     assert_eq!(status, 1, "{}", file("verdicts.tsv"));
     let verdicts = file("verdicts.tsv");
@@ -1000,11 +1064,35 @@ fn a_machine_that_spends_more_processor_time_coming_up_fails_and_its_readings_ar
         "{}",
         file("verdicts.tsv")
     );
+}
+
+/// Verifies: REQ-CI-802. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_machine_whose_line_gives_no_readings_fails_its_run() {
+    // Technique: decision table, on either side a machine whose daemon's
+    // line is missing, kept twice, unreadable, holds what is no record or
+    // ends in a record not whole before its summary, or says why it
+    // measured nothing; and one whose line a record cut short after its
+    // summary ends, and one whose line is whole with no summary, its
+    // machine ended before. Oracle: the CI's statuses for a candidate's
+    // failure and a version before's, and no verdict -- and the readings of
+    // a line whole to its summary, or whole with none, taken and judged.
+    let root = tempfile::tempdir().expect("a directory");
+    let at = root.path();
+    let before = machine(at, "before", "1000000000", Kept::Once);
+    let silent = machine(at, "silent", "1", Kept::Silent);
+    let twice = machine(at, "twice", "1000000000", Kept::Twice);
+    let nothing = machine(at, "nothing", "1000000000", Kept::Nothing);
+    let unreadable = machine(at, "unreadable", "1000000000", Kept::Unreadable);
+    let damaged = machine(at, "damaged", "1000000000", Kept::Damaged);
+    let cut = machine(at, "cut", "1000000000", Kept::Cut);
     for (name, (before, candidate), expected, left) in [
         ("c", (&before, &silent), 1, ""),
         ("d", (&before, &twice), 1, ""),
         ("f", (&before, &nothing), 1, ""),
         ("g", (&before, &unreadable), 1, ""),
+        ("h", (&before, &damaged), 1, ""),
+        ("i", (&before, &cut), 1, ""),
         ("e", (&silent, &before), 2, super::BEFORE_FAILED),
     ] {
         let (status, file) = benched(&asked(&at.join(name), (before, candidate), &["lobby-test"]));
@@ -1019,6 +1107,22 @@ fn a_machine_that_spends_more_processor_time_coming_up_fails_and_its_readings_ar
             file("left-out.tsv"),
             format!("scenario\tcause\n{left}"),
             "{name}"
+        );
+    }
+    for (name, kept) in [("j", Kept::EndedLater), ("k", Kept::Unsummed)] {
+        let candidate = machine(at, name, "1000000000", kept);
+        let (status, file) = benched(&asked(
+            &at.join(format!("{name}-run")),
+            (&before, &candidate),
+            &["lobby-test"],
+        ));
+        assert_eq!(status, 0, "{name}: {}", file("verdicts.tsv"));
+        assert!(
+            file("verdicts.tsv").lines().any(|line| line
+                .starts_with("lobby-test\tfirst\tmachine-start-cpu\t")
+                && line.ends_with("\tsame\theld")),
+            "{name}: {}",
+            file("verdicts.tsv")
         );
     }
 }

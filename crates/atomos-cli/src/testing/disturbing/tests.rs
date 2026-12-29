@@ -1115,7 +1115,7 @@ fn the_long_run_samples_the_machine_judges_its_resources_and_asks_every_claim_ag
         endured.unproven.last(),
         Some(&(
             "its judgements".to_owned(),
-            "6 said, 5 read: the console lost the rest".to_owned()
+            "6 said, 5 read: the rest are missing on its line".to_owned()
         ))
     );
 
@@ -1133,7 +1133,7 @@ fn the_long_run_samples_the_machine_judges_its_resources_and_asks_every_claim_ag
         beyond.unproven.last(),
         Some(&(
             "its judgements".to_owned(),
-            "more than can be counted said, 0 read: the console lost the rest".to_owned()
+            "more than can be counted said, 0 read: the rest are missing on its line".to_owned()
         ))
     );
 }

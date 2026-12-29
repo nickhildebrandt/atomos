@@ -332,7 +332,7 @@ impl Endurance {
             unproven.push((
                 "its judgements".to_owned(),
                 format!(
-                    "{said} said, {} read: the console lost the rest",
+                    "{said} said, {} read: the rest are missing on its line",
                     endured.len()
                 ),
             ));

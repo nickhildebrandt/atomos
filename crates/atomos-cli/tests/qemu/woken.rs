@@ -83,22 +83,21 @@ fn an_idle_router_s_health_watch_is_woken_as_its_hardware_asks() {
     );
 }
 
-/// The daemon's answer to `woken` in what it `said` on its line, once it
-/// has ended: its line, `TESTD woken <unit> <span> <voluntary>
-/// <involuntary> <processor> <processes>`, or `TESTD woken failed` and why
-/// after a tab.
+/// The daemon's answer to `woken` in what it `said` on its line, a line
+/// of its own: `TESTD woken <unit> <span> <voluntary> <involuntary>
+/// <processor> <processes>`, or `TESTD woken failed` and why after a tab,
+/// with its line feed.
 fn woken_in(said: &str) -> Option<&str> {
-    let from = said.find("TESTD woken ")?;
-    let to = from + said[from..].find('\n')? + 1;
-    Some(&said[from..to])
+    said.split_inclusive('\n')
+        .find(|line| line.starts_with("TESTD woken ") && line.ends_with('\n'))
 }
 
 #[test]
 fn what_the_daemon_said_woke_a_unit_is_read_to_its_line_s_end() {
-    let said = "[ 9.0] boot\n[ 9.4] atomos-testd[1]: TESTD woken a.service 60005 6 2 900 3";
+    let said = "TESTD booted 1\nTESTD round 1\nTESTD woken a.service 60005 6 2 900 3";
     assert_eq!(woken_in(said), None, "its line has not ended");
     assert_eq!(
-        woken_in(&format!("{said}\n[ 9.5] after\n")),
+        woken_in(&format!("{said}\nTESTD ok a:b [a:1]\n")),
         Some("TESTD woken a.service 60005 6 2 900 3\n")
     );
     assert_eq!(

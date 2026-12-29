@@ -198,7 +198,6 @@ pub(crate) fn every_claim_it_makes_about_itself(
         .iter()
         .find_map(|line| line.strip_prefix("TESTD summary "))
         .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(answered)));
-    every_failure_read(answered);
 
     let failures: Vec<&str> = reported
         .iter()
@@ -334,79 +333,22 @@ pub(crate) fn not_passed(line: &str) -> Option<&str> {
         .or_else(|| line.strip_prefix("TESTD unjudged "))
 }
 
-/// That every claim the daemon's first summary in `said` counts as failed
-/// or not judged was read: at least as many of its `TESTD failed` and
-/// `TESTD unjudged` lines before that summary as the summary says. A
-/// serial console can lose lines -- a serial getty's start reset the
-/// terminal and flushed what journald had queued for it, until no image
-/// had one (D-20261226-1715) -- and a failed
-/// line lost is a failure no test sees. The
-/// lines said ok are not counted: one of those lost fails no claim, and is
-/// the daemon's own line's to carry (roadmap M0.404).
-pub(crate) fn every_failure_read(said: &Answered) {
-    let mut read = 0_usize;
-    let summary = reported(said)
-        .into_iter()
-        .find_map(|line| {
-            read += usize::from(not_passed(line).is_some());
-            line.strip_prefix("TESTD summary ")
-        })
-        .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(said)));
-    let counted = |verdict: &str| -> usize {
-        summary
-            .split(", ")
-            .find_map(|part| part.strip_suffix(verdict))
-            .and_then(|count| count.parse().ok())
-            .unwrap_or_else(|| panic!("the daemon's summary counts no{verdict}: {summary}"))
-    };
-    let failed = counted(" failed") + counted(" unjudged");
-    assert!(
-        read >= failed,
-        "the daemon's summary says {failed} claim(s) did not pass, and {read} such line(s) \
-         were read before it: the console lost lines, and a failure among them is unseen:\n{}",
-        tail(said)
-    );
-}
-
-#[test]
-fn every_failure_the_summary_counts_is_read() {
-    every_failure_read(&answered_by_daemon(FAILED_ONCE));
-}
-
-#[test]
-#[should_panic(
-    expected = "the daemon's summary says 1 claim(s) did not pass, and 0 such line(s) were read \
-                before it: the console lost lines"
-)]
-fn a_failed_line_the_console_lost_is_a_failure() {
-    // The breaker: the one failed line taken out, as a flush of the
-    // console's queue takes it.
-    let lost = FAILED_ONCE
-        .lines()
-        .filter(|line| !line.contains("TESTD failed "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    every_failure_read(&answered_by_daemon(&lost));
-}
-
 /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification, the
 /// daemon's summary line.
 #[test]
-#[should_panic(
-    expected = "the daemon's summary says 2 claim(s) did not pass, and 1 such line(s) were read \
-                before it: the console lost lines"
-)]
-fn a_not_judged_line_the_console_lost_is_a_failure_as_a_failed_one_is() {
+fn a_claim_not_judged_did_not_pass_as_a_failed_one_did_not() {
     // A claim not judged is no pass: the summary counts it with what
-    // failed, so that its line lost is a failure unseen too. Held whole,
-    // and then with the one unjudged line taken out.
+    // failed, and the claims of the image are held to it as to a failure
+    // -- each listed as not built is one that did not pass, or the list
+    // would refuse it as a line no longer needed. Every line of a round
+    // the summary counts is read whole off the daemon's own line, held to
+    // the summary count by count ([`atomos_testkit::qemu::Machine::answered`]).
     let judged_once = FAILED_ONCE.replace(
         "TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged",
         "TESTD unjudged exhaustion:thread_bomb [exhaustion:-]\tnot made: after \
          exhaustion:fork_bomb\ttook=0\n\
          TESTD summary 2 answered, 1 failed, 0 elsewhere, 0 unbuilt, 1 unjudged",
     );
-    every_failure_read(&answered_by_daemon(&judged_once));
     every_claim_it_makes_about_itself(
         &answered_by_daemon(&judged_once),
         &[
@@ -415,12 +357,6 @@ fn a_not_judged_line_the_console_lost_is_a_failure_as_a_failed_one_is() {
         ],
         0,
     );
-    let lost = judged_once
-        .lines()
-        .filter(|line| !line.contains("TESTD unjudged "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    every_failure_read(&answered_by_daemon(&lost));
 }
 
 #[test]

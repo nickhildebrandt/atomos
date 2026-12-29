@@ -1876,7 +1876,7 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
     let claim = "TESTD ok desktop:fonts/scripts";
     let scripts = answered
         .lines()
-        .find_map(|line| line.find(claim).map(|at| &line[at..]))
+        .find(|line| line.starts_with(claim))
         .unwrap_or_else(|| panic!("the machine's fonts were not claimed:\n{}", tail(&answered)));
     println!("{scripts}");
     let measured = as_ada(port, &key, FACES_MEASURED, "the session's faces, measured");

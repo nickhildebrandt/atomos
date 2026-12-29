@@ -181,11 +181,11 @@ fn created_whole(start: &Start) {
     assert!(shift.contains("ASHIFT 13\n"), "{shift}");
     assert!(
         start
-            .said
+            .answered
             .lines()
-            .any(|line| line.contains(&format!("TESTD ok storage:aligned/{POOL} "))),
+            .any(|line| line.starts_with(&format!("TESTD ok storage:aligned/{POOL} "))),
         "the claim of the pool's alignment did not hold:\n{}",
-        tail(&start.said)
+        tail(&start.answered)
     );
 }
 
