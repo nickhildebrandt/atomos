@@ -16,8 +16,8 @@ use std::time::Instant;
 
 use atomos_journal::message::compositor::APP_DID_NOT_ANSWER;
 use atomos_journal::message::desktop::{
-    ANSWERED, APP_ID, AWAITED, HANDLER, SYSTEM_CALL, UNANSWERED, UNANSWERED_LONG, UNANSWERED_MS,
-    VISIBLE, WAIT_CHANNEL,
+    ANSWERED, APP_ID, AWAITED, HANDLER, MAIN_LOOP_DID_NOT_ANSWER, SYSTEM_CALL, UNANSWERED,
+    UNANSWERED_LONG, UNANSWERED_MS, VISIBLE, WAIT_CHANNEL,
 };
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
@@ -60,8 +60,9 @@ const THE_COMPOSITOR_S: &[&str] = &[
 /// `_SELINUX_CONTEXT` ends in a newline -- read lossily.
 type Entry = BTreeMap<String, String>;
 
-/// The entries of [`APP_DID_NOT_ANSWER`] of the machine's boot, every one
-/// written so far and then each as journald writes it, read by root.
+/// The entries of [`APP_DID_NOT_ANSWER`] and [`MAIN_LOOP_DID_NOT_ANSWER`]
+/// of the machine's boot, every one written so far and then each as
+/// journald writes it, read by root.
 struct HangJournal {
     /// SSH, running `journalctl --follow`; ended with the test.
     ssh: Child,
@@ -80,8 +81,10 @@ impl HangJournal {
             port,
             root,
             &format!(
-                "exec journalctl --boot --follow --lines=all --output=export MESSAGE_ID={}",
-                APP_DID_NOT_ANSWER.id()
+                "exec journalctl --boot --follow --lines=all --output=export \
+                 MESSAGE_ID={} MESSAGE_ID={}",
+                APP_DID_NOT_ANSWER.id(),
+                MAIN_LOOP_DID_NOT_ANSWER.id()
             ),
         )
         .stdin(Stdio::null())
@@ -192,12 +195,56 @@ fn unanswered(entry: &Entry) -> u128 {
         .unwrap_or_default()
 }
 
+/// Whether `entry` was said as `message`.
+fn said_as(entry: &Entry, message: &atomos_journal::message::Message) -> bool {
+    entry.get("MESSAGE_ID") == Some(&message.id())
+}
+
+/// The time `entry` says its app stood still, in microseconds of the
+/// machine's monotonic clock: from its writing back by how long it did not
+/// answer.
+fn stood(entry: &Entry) -> std::ops::RangeInclusive<u128> {
+    let written = entry
+        .get("__MONOTONIC_TIMESTAMP")
+        .and_then(|micros| micros.parse::<u128>().ok())
+        .unwrap_or_default();
+    written.saturating_sub(unanswered(entry) * 1000)..=written
+}
+
+/// Whether `outside`, the compositor's [`APP_DID_NOT_ANSWER`], and
+/// `inside`, the app's own [`MAIN_LOOP_DID_NOT_ANSWER`], are one hang: of
+/// the same app, at times that overlap. One hang the compositor saw from
+/// outside and the app from inside leaves an entry of each, and counts once.
+fn one_hang(outside: &Entry, inside: &Entry) -> bool {
+    let (seen, felt) = (stood(outside), stood(inside));
+    said_as(outside, &APP_DID_NOT_ANSWER)
+        && said_as(inside, &MAIN_LOOP_DID_NOT_ANSWER)
+        && entry_field(outside, &APP_ID) == entry_field(inside, &APP_ID)
+        && seen.start() <= felt.end()
+        && felt.start() <= seen.end()
+}
+
+/// The hangs `entries` say, an entry of each message that are
+/// [`one_hang`] counted once.
+fn hangs(entries: &[Entry]) -> usize {
+    let outside: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| said_as(entry, &APP_DID_NOT_ANSWER))
+        .collect();
+    let inside_alone = entries
+        .iter()
+        .filter(|entry| said_as(entry, &MAIN_LOOP_DID_NOT_ANSWER))
+        .filter(|inside| !outside.iter().any(|seen| one_hang(seen, inside)))
+        .count();
+    outside.len() + inside_alone
+}
+
 /// Whether `entry` is the compositor's of the Calculator, said as its wait
 /// reached the quarter second open: not answered yet, and said then, not
 /// as late as a second.
 fn said_open(entry: &Entry) -> bool {
     entry_field(entry, &APP_ID) == APP
-        && !entry.contains_key(HANDLER.word())
+        && said_as(entry, &APP_DID_NOT_ANSWER)
         && entry_field(entry, &ANSWERED) == "no"
         && (UNANSWERED.as_millis()..UNANSWERED_LONG.as_millis()).contains(&unanswered(entry))
 }
@@ -326,7 +373,7 @@ fn stopped_given_and_continued(
     in_a_second(port, key, unit, "SIGCONT");
     let late = journal.until("the Calculator's late answer", since, |entry| {
         entry_field(entry, &APP_ID) == APP
-            && !entry.contains_key(HANDLER.word())
+            && said_as(entry, &APP_DID_NOT_ANSWER)
             && entry_field(entry, &ANSWERED) == "yes"
     });
     assert!(
@@ -374,7 +421,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     in_a_second(port, key, &unit, "SIGCONT");
     let late = journal.until("the Calculator's late answer", since, |entry| {
         entry_field(entry, &APP_ID) == APP
-            && !entry.contains_key(HANDLER.word())
+            && said_as(entry, &APP_DID_NOT_ANSWER)
             && entry_field(entry, &ANSWERED) == "yes"
     });
     assert!(
@@ -409,7 +456,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     let held = journal.until(
         "the Calculator's own word of its main loop",
         since,
-        |entry| entry_field(entry, &APP_ID) == APP && entry.contains_key(HANDLER.word()),
+        |entry| entry_field(entry, &APP_ID) == APP && said_as(entry, &MAIN_LOOP_DID_NOT_ANSWER),
     );
     as_ada(
         port,
@@ -440,7 +487,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     let never = journal.until("the Calculator's unanswered ping", since, |entry| {
         entry_field(entry, &APP_ID) == APP
             && entry_field(entry, &ANSWERED) == "no"
-            && !entry.contains_key(HANDLER.word())
+            && said_as(entry, &APP_DID_NOT_ANSWER)
             && unanswered(entry) >= UNANSWERED_LONG.as_millis()
     });
     assert!(
@@ -450,4 +497,38 @@ pub(crate) fn an_app_that_hangs_is_recorded(
             && unanswered(&never) >= UNANSWERED_LONG.as_millis(),
         "the compositor said the Calculator's end otherwise: {never:#?}"
     );
+}
+
+/// Verifies: R16.4, R16.5. Technique: partition. Oracle: specification.
+///
+/// One hang the compositor saw and the app felt counts once: an entry of
+/// each message, of the same app at overlapping times, is one hang; one of
+/// another app, or at a time that does not overlap, or two of one message,
+/// are two.
+#[test]
+fn a_hang_said_from_outside_and_inside_counts_once() {
+    let entry = |message: &atomos_journal::message::Message, app: &str, written: u64, ms: u64| {
+        Entry::from([
+            ("MESSAGE_ID".to_owned(), message.id()),
+            (APP_ID.word().to_owned(), app.to_owned()),
+            ("__MONOTONIC_TIMESTAMP".to_owned(), written.to_string()),
+            (UNANSWERED_MS.word().to_owned(), ms.to_string()),
+        ])
+    };
+    let seen = entry(&APP_DID_NOT_ANSWER, APP, 10_000_000, 1_200);
+    let felt = entry(&MAIN_LOOP_DID_NOT_ANSWER, APP, 9_500_000, 300);
+    assert!(one_hang(&seen, &felt));
+    assert_eq!(hangs(&[seen.clone(), felt]), 1);
+    let other_app = entry(
+        &MAIN_LOOP_DID_NOT_ANSWER,
+        "de.ts13.atomos.Clocks",
+        9_500_000,
+        300,
+    );
+    assert!(!one_hang(&seen, &other_app));
+    let earlier = entry(&MAIN_LOOP_DID_NOT_ANSWER, APP, 5_000_000, 300);
+    assert!(!one_hang(&seen, &earlier));
+    assert_eq!(hangs(&[seen.clone(), other_app, earlier]), 3);
+    assert!(!one_hang(&seen, &seen));
+    assert_eq!(hangs(&[seen.clone(), seen]), 2);
 }

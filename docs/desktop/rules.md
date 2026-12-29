@@ -1850,7 +1850,7 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
 - **R16.5** [A] *(the owner, 2026-12-24, D-20261224-1434-10; roadmap
   M7.81)* When an app's main loop has not returned for 250 ms after the
   kit marked work of it -- input reaching a window, a frame's drawing, a
-  worker's report --, the kit's watchdog shall say `app-did-not-answer`
+  worker's report --, the kit's watchdog shall say `main-loop-did-not-answer`
   from a thread of its own, at once, with the work's name, the system
   call and the kernel function the main thread waits in, and the kind of
   the file the call is made on and its file system -- never its path or
