@@ -24,9 +24,6 @@ atomos-ledger = { workspace = true }
 atomos-register = { workspace = true }
 # The one statement form every entry is (decision 0349).
 atomos-statement = { workspace = true }
-# A replica's files replaced whole or not at all, the one way a file's
-# content is replaced (`replacement`).
-atomos-syscall-process = { workspace = true }
 # The administrators' keys, their days and the catalogue of rights
 # (decisions 0060 and 0096).
 atomos-vault = { workspace = true }
@@ -42,6 +39,9 @@ atomos-error = { workspace = true }
 # The seed a replica's checkpoint signer is made from in a test, held as
 # every seed is (decision 0156).
 atomos-secret = { workspace = true }
+# A test's store set aside and put back by the one rename of a file
+# (`replacement`).
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
