@@ -565,8 +565,6 @@ fn ended(before: &str, name: &str, right: &str, width: Option<usize>) -> String 
 mod tests {
     use std::time::{Duration, Instant};
 
-    use tracing::Level;
-
     use super::{Ended, Phase, Timing};
     use crate::board::Line;
     use crate::board::tests::screen;
@@ -776,7 +774,7 @@ mod tests {
         route.plan();
         route.begin(step);
         output.logged(
-            Level::INFO,
+            crate::log::Level::Info,
             "sandbox",
             &crate::log::Record::of("Unpacking chromium (140.0-1) ...\nmore"),
         );

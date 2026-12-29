@@ -12,7 +12,9 @@ repositories in, change them heavily and remove a lot"; Q-596) ·
 [decision 0381](0381-atomos-reactor-the-one-i-o-engine.md) (2026-12-25:
 the loop is atomos-reactor's too, given a `Duplex` source and a vacant
 place taken from a list); block
-filewatch, 2026-12-27 (the file system watched)
+filewatch, 2026-12-27 (the file system watched); [decision
+0023](0023-the-command-line-shows-and-says.md) as amended 2026-12-28 (the
+refusal of tracing's `log` feature ends)
 
 ## Context
 
@@ -276,6 +278,14 @@ where that graph cannot be read, its failure is the one finding.
 `check_tracing_without_log` is a construction: `deny.toml` bans tracing's
 `log` feature (`[[bans.features]]`), and `cargo deny` holds both locks to
 it.
+
+*Amended 2026-12-28 (decision 0023 as amended that day, the block
+ownevents):* that refusal ends, with REQ-CI-541 and REQ-DEP-5. No member
+links tracing any more -- `deny.toml` refuses it, its core, its macros and
+its subscriber to every member (REQ-DEP-290) --, and the manual's
+toolchain, which alone still brings it, turns `log` on nowhere: a rule
+against a fallback no graph can have would be a rule no change could
+break.
 
 ## Amendment (2026-12-23, block tonightrecords): Kanidm is not adopted
 

@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod command_line;
+pub mod events;
 pub mod examples;
 pub mod program;
 

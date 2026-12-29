@@ -142,9 +142,13 @@ atomos-init = { workspace = true }
 # installer's, which the system's verity salt is derived by as well
 # (§13): the build knows what runs on the target, never the other way.
 atomos-installer = { workspace = true }
-# The variable systemd names a process's stream to journald in, which a
-# unit whose processes end by themselves withholds (decision 0256 as
-# amended 2026-12-26): the audit of the image holds every unit to it.
+# What it says about itself, for whoever asks with -v: a message of the
+# journal's catalogue said through the build side's events, which a
+# person's display and a test's capture hear (decision 0023 as amended
+# 2026-12-28); and the variable systemd names a process's stream to
+# journald in, which a unit whose processes end by themselves withholds
+# (decision 0256 as amended 2026-12-26): the audit of the image holds every
+# unit to it.
 atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
@@ -215,8 +219,6 @@ hex = { workspace = true }
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
-# What it says about itself, for whoever asks with -v: decision 0023.
-tracing = { workspace = true }
 
 [dev-dependencies]
 # The line's recipes, its toolchain and the keys they name: the base laid
@@ -263,9 +265,6 @@ syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
-# What a sandbox's programs say heard as the display hears it: each line
-# logged as its bytes (archreview R26-9).
-tracing-subscriber = { features = ["registry", "std"], workspace = true }
 
 [build-dependencies]
 atomos-epoch = { workspace = true }

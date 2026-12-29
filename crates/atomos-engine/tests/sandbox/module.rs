@@ -91,21 +91,23 @@ pub(super) fn a_recipe_is_built_behind_the_trait(work: &Path) {
     let built = recipe
         .build(facility, &over)
         .unwrap_or_else(|refusal| panic!("{}", refusal.0));
-    let heard = log.heard();
+    let heard = log.of(&atomos_journal::message::build::RECIPE_SAID);
     drop(log);
     assert_eq!(built.read("/object.o"), Some(&b"int program;\n"[..]));
     assert_eq!(built.read("/locale"), Some(&b"C.UTF-8\n"[..]));
     // Its record: each command under the grant, and what came back.
     let under = "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING ";
     assert!(
-        heard.iter().any(|(_, line)| line.starts_with(under)
+        heard.iter().any(|line| line.starts_with(under)
             && line.contains(": env -C /source clang-19 ")
             && line.ends_with(" source.c -o /destination/object.o")),
         "the command is said under its grant: {heard:?}"
     );
     assert!(
-        heard.iter().any(|(_, line)| line
-            .starts_with("the recipe's sandbox handed back its output, 2 paths, in ")),
+        heard
+            .iter()
+            .any(|line| line
+                .starts_with("the recipe's sandbox handed back its output, 2 paths, in ")),
         "what came back is said: {heard:?}"
     );
 }

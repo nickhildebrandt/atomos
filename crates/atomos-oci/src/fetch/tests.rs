@@ -11,7 +11,12 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::build::{
+    FILE_NOT_HAD, HOST_CONNECTIONS_CHANGED, LAST_SOURCE_FAILED, SOURCE_FAILED,
+    TRANSFER_ASKED_AGAIN, TRANSFER_DONE, TRANSFER_TOO_SLOW,
+};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_testkit::heard::listen;
 use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::own_time::own_time;
 use atomos_testkit::timeout::Timeout;
@@ -481,6 +486,38 @@ fn what_comes_of_a_file_nobody_asks_for_any_more_changes_nothing() {
     assert!(!inner.lock().files.contains_key(&gone));
 }
 
+/// Every place of a file that failed is said with `-v`, each under its own
+/// message: one passed over for the next place, and the last, after which
+/// the file cannot be had.
+#[test]
+fn each_place_that_failed_is_said_the_last_under_its_own_message() {
+    let directory = scratch();
+    let inner = scheduler(Settings::default());
+    let mut wanted = wanted_in(directory.path(), b"at two places");
+    wanted.sources.push(format!("{HOST}/b.deb"));
+    let log = listen();
+    let mut state = inner.lock();
+    asked(&inner, &mut state, &wanted, (1, false));
+    let refused = |place: &str| Error::Refused {
+        url: place.to_owned(),
+        status: 404,
+    };
+    let (first, last) = (refused(&wanted.sources[0]), refused(&wanted.sources[1]));
+    let said = (atomos_error::said(&first), atomos_error::said(&last));
+    inner.next_source(&mut state, &wanted.sha256, first);
+    inner.next_source(&mut state, &wanted.sha256, last);
+    assert!(matches!(
+        &state.files[&wanted.sha256].status,
+        Status::Failed(Error::Nowhere { tried }) if tried.len() == 2
+    ));
+    drop(state);
+    // Each as the place's error says it, which names the place.
+    assert!(said.0.contains(&wanted.sources[0]) && said.1.contains(&wanted.sources[1]));
+    assert_eq!(log.of(&SOURCE_FAILED), [said.0]);
+    assert_eq!(log.of(&LAST_SOURCE_FAILED), [said.1]);
+    assert_eq!(log.of(&FILE_NOT_HAD).len(), 1, "{log}");
+}
+
 /// A range cut short after bytes that came at its share of the floor is
 /// queued again at once, its attempts as they were; one that did not
 /// gain spends one and waits its pause.
@@ -488,6 +525,7 @@ fn what_comes_of_a_file_nobody_asks_for_any_more_changes_nothing() {
 fn a_range_cut_short_spends_an_attempt_only_where_its_bytes_did_not_gain() {
     let directory = scratch();
     let inner = scheduler(Settings::default());
+    let log = listen();
     let mut state = inner.lock();
     let wanted = wanted_in(directory.path(), b"one range");
     let lost = |gained| Outcome::Lost {
@@ -511,6 +549,18 @@ fn a_range_cut_short_spends_an_attempt_only_where_its_bytes_did_not_gain() {
     let part = &state.files[&wanted.sha256].parts[0];
     assert_eq!((part.attempts, part.state), (1, PartState::Queued));
     assert!(queued(&mut state).not_before.is_some(), "after its pause");
+    drop(state);
+    let url = &wanted.sources[0];
+    assert_eq!(
+        log.of(&TRANSFER_TOO_SLOW),
+        [format!(
+            "GET {url}: cut short after 9 bytes; its bytes came at the line's floor: asked again"
+        )]
+    );
+    assert_eq!(
+        log.of(&TRANSFER_ASKED_AGAIN),
+        [format!("GET {url}: cut short after 9 bytes; asked again")]
+    );
 }
 
 #[test]
@@ -667,43 +717,6 @@ fn a_small_file_waits_for_a_connection_of_its_hosts_and_a_host_that_frees_none_i
     }
 }
 
-/// What is logged on this thread while `run` runs, at every level --
-/// tracing's own lines among them, which no build shows but `-v`.
-fn traced(run: impl FnOnce()) -> Vec<String> {
-    #[derive(Default)]
-    struct Lines(Mutex<Vec<String>>);
-    struct Message<'a>(&'a mut String);
-    impl tracing::field::Visit for Message<'_> {
-        fn record_debug(&mut self, _: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-            use std::fmt::Write as _;
-            let _ = write!(self.0, "{value:?}");
-        }
-    }
-    impl tracing::Subscriber for &'static Lines {
-        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
-            true
-        }
-        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-            tracing::span::Id::from_u64(1)
-        }
-        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
-        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-        fn event(&self, event: &tracing::Event<'_>) {
-            let mut line = String::new();
-            event.record(&mut Message(&mut line));
-            self.0.lock().expect("the lines").push(line);
-        }
-        fn enter(&self, _: &tracing::span::Id) {}
-        fn exit(&self, _: &tracing::span::Id) {}
-    }
-    let lines: &'static Lines = Box::leak(Box::default());
-    // Heard whichever test of the process reached a line first
-    // (`atomos_testkit::heard::unheard_known`).
-    atomos_testkit::heard::unheard_known();
-    tracing::subscriber::with_default(lines, run);
-    lines.0.lock().expect("the lines").clone()
-}
-
 #[test]
 fn a_hosts_number_halves_when_it_refuses_comes_back_after_a_quiet_and_each_change_is_said() {
     let inner = scheduler(Settings::default());
@@ -711,7 +724,10 @@ fn a_hosts_number_halves_when_it_refuses_comes_back_after_a_quiet_and_each_chang
         status: 429,
         retry_after: false,
     };
-    let lines = traced(|| {
+    // What is said meanwhile: the scheduler's own lines, which no build
+    // shows but `-v`.
+    let log = listen();
+    {
         let mut state = inner.lock();
         // Begun once the host's lane was: one begun before its epoch is
         // no evidence.
@@ -741,14 +757,15 @@ fn a_hosts_number_halves_when_it_refuses_comes_back_after_a_quiet_and_each_chang
         inner.staff(&mut state, HOST);
         assert_eq!(state.lanes[HOST].controller.bound(), 16);
         assert_eq!(state.lanes[HOST].workers, 0, "nothing queued, no worker");
-    });
+    }
     assert_eq!(
-        lines,
+        log.of(&HOST_CONNECTIONS_CHANGED),
         [
             format!("{HOST}: 8 connections, from 16 ({refused:?})"),
             format!("{HOST}: 16 connections, from 8 after a quiet"),
         ]
     );
+    assert_eq!(log.said().len(), 2, "nothing else said: {log}");
 }
 
 #[test]
@@ -969,11 +986,18 @@ fn a_fetch_with_no_time_left_once_it_has_its_connection_asks_nothing_and_gives_i
         "{refused:?}"
     );
     assert!(hosted.heard().is_empty(), "asked: {:?}", hosted.heard());
+    let log = listen();
     assert_eq!(
         fetcher.bytes(&url, 64).expect("had with its time"),
         b"release"
     );
     assert_eq!(hosted.heard().len(), 1);
+    let done = log.of(&TRANSFER_DONE);
+    assert!(
+        done.iter()
+            .any(|line| line.starts_with(&format!("GET {url}: 7 bytes in "))),
+        "{done:?}"
+    );
 }
 
 #[test]

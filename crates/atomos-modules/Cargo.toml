@@ -164,7 +164,9 @@ atomos-installer = { workspace = true }
 atomos-ip-address = { workspace = true }
 # The catalogue of atomos's journal messages, which the journal module
 # writes where journalctl -x reads it (decision 0256): one catalogue, of the
-# crate every program says its entries through.
+# crate every program says its entries through; and what it says about
+# itself, for whoever asks with -v: an entry of the build side's events
+# (decision 0023 as amended 2026-12-28).
 atomos-journal = { workspace = true }
 # A kernel module's `.modinfo`, its name as the kernel compares one and the
 # modules built in, read by the one reader of the kernel's modules (roadmap
@@ -287,8 +289,6 @@ liblzma = { workspace = true }
 # The errors of a package atomos writes (src/deb.rs), as every library's
 # are (CONTRIBUTING §5d rule 22).
 thiserror = { workspace = true }
-# What it says about itself, for whoever asks with -v: decision 0023.
-tracing = { workspace = true }
 
 [dev-dependencies]
 # A laid environment's tars read back by the one reader of them (decision

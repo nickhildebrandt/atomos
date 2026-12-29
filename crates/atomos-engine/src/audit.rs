@@ -1966,7 +1966,7 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
         let found: Vec<_> = files
             .chunks(share)
             .map(|files| {
-                scope.spawn(crate::threads::inherited(move || {
+                scope.spawn(atomos_journal::event::inherited(move || {
                     files
                         .iter()
                         .find(|(_, contents)| holds_a_private_key(contents))

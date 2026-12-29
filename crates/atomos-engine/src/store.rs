@@ -164,6 +164,24 @@ pub struct Downloaded {
     pub unkept: Option<Error>,
 }
 
+impl Downloaded {
+    /// Its bytes, fetched from `url`: said, where they were not kept, as
+    /// fetched again next time (`fetched-not-kept`) -- the one place the
+    /// build says so of a file its cache fetched.
+    #[must_use]
+    pub fn said(self, url: &str) -> Vec<u8> {
+        if let Some(error) = self.unkept {
+            atomos_journal::event!(
+                Info,
+                &atomos_journal::message::build::FETCHED_NOT_KEPT,
+                "{url}: not kept, so fetched again next time: {}",
+                atomos_error::said(&error)
+            );
+        }
+        self.bytes
+    }
+}
+
 /// Why a download could not be had ([`Cache::download`]).
 #[derive(Debug)]
 pub enum Undownloaded<E> {
@@ -663,12 +681,18 @@ impl Cache {
         let store = self.recipes.as_ref()?;
         let named = hex::encode(key);
         let waiting = || {
-            tracing::info!("the recipe {named}: another build makes it; waiting for its result");
+            atomos_journal::event!(
+                Info,
+                &atomos_journal::message::build::RECIPE_AWAITED,
+                "the recipe {named}: another build makes it; waiting for its result"
+            );
         };
         match store.making(&recipe_key(key), waiting) {
             Ok(held) => Some(held),
             Err(error) => {
-                tracing::info!(
+                atomos_journal::event!(
+                    Info,
+                    &atomos_journal::message::build::RECIPE_NOT_HELD,
                     "the recipe {named}: not held, so another build may make it too: {}",
                     atomos_error::said(&error)
                 );
@@ -721,7 +745,11 @@ impl Cache {
         fetch: impl FnOnce() -> Result<Vec<u8>, E>,
     ) -> Result<Downloaded, Undownloaded<E>> {
         if let Some(bytes) = self.kept_file(kept, digest, length) {
-            tracing::debug!("{digest}: from the store");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::STORED_FILE_READ,
+                "{digest}: from the store"
+            );
             return Ok(Downloaded {
                 bytes,
                 unkept: None,
@@ -735,7 +763,9 @@ impl Cache {
             });
         }
         let unkept = self.keep_file(kept, digest, &bytes).err();
-        tracing::debug!(
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::STORED_FILE_FETCHED,
             "{digest}: fetched, {} bytes, {}",
             bytes.len(),
             if unkept.is_none() { "kept" } else { "not kept" }
@@ -1012,7 +1042,9 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
     let first = shares.next();
     std::thread::scope(|scope| {
         for (pieces, hashes) in shares {
-            scope.spawn(crate::threads::inherited(move || hash(pieces, hashes)));
+            scope.spawn(atomos_journal::event::inherited(move || {
+                hash(pieces, hashes);
+            }));
         }
         // The calling thread takes a share too, rather than waiting idle.
         if let Some((pieces, hashes)) = first {
@@ -1312,13 +1344,14 @@ mod tests {
             "the recipe {}: not held, so another build may make it too: ",
             hex::encode(key)
         );
-        let heard = log.heard();
+        let heard = log.said();
         assert!(
-            heard
-                .iter()
-                .any(|(level, line)| *level == tracing::Level::INFO
-                    && line.starts_with(&said)
-                    && line.contains("Not a directory")),
+            heard.iter().any(
+                |line| line.is(&atomos_journal::message::build::RECIPE_NOT_HELD)
+                    && line.priority == atomos_journal::Priority::Info
+                    && line.text.starts_with(&said)
+                    && line.text.contains("Not a directory")
+            ),
             "{said:?} in {heard:?}"
         );
     }

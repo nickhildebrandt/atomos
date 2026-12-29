@@ -22,6 +22,8 @@ use atomos_engine::plan::{self, Auxiliary, Plan};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
 use atomos_http::{Head as _, Limits, Response, Whole};
+use atomos_journal::Priority;
+use atomos_journal::message::build::{DOWNLOAD_NOT_KEPT, DOWNLOAD_SOURCE_PINNED};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::effects::Place;
@@ -255,9 +257,11 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
         pin.url
     );
     assert!(
-        log.heard()
+        log.said()
             .iter()
-            .any(|(level, line)| *level == tracing::Level::DEBUG && *line == said),
+            .any(|line| line.is(&DOWNLOAD_SOURCE_PINNED)
+                && line.priority == Priority::Debug
+                && line.text == said),
         "{said:?} was not said"
     );
 }
@@ -1065,7 +1069,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     };
     let pins = download::resolved(&plan, None, &fetching, december()).expect("pinned");
     assert_eq!(pins["dbip-country-lite"], pin_of(&wanted, "2026-12", b"DE"));
-    let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
+    let heard = log.of(&DOWNLOAD_NOT_KEPT);
     let start = format!(
         "the download dbip-country-lite, {}: not kept, so fetched again when a step needs it: ",
         wanted.address("2026-12")
