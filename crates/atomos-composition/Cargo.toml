@@ -6,7 +6,8 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), with the realisers of the file (its lines, a download's bytes), the directory and the download (M3.139, M3.144), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78); and the judgement over claimants (decision 0276, M3.167): where two holders' claims meet and what follows, one finding a root cause -- pure, no input or output"
+description = "The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), with the realisers of the file (its lines, a download's bytes), the directory and the download (M3.139, M3.144), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78); and the judgement over claimants (decision 0276, M3.167): where two holders' claims meet and what follows, one finding a root cause; the accounts' composer and the identifiers it gives, each kept once given (M3.140) -- pure, no input or output"
+
 [package.metadata.atomos]
 domain = "build"
 
@@ -14,7 +15,14 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+# The base's fixed accounts read, and the four account databases written,
+# by the one reader and writer of sysusers.d(5) and the databases (roadmap
+# M3.140: the accounts' composer writes what `systemd-sysusers --root`
+# writes, from the base's table and every contribution).
+atomos-accounts = { workspace = true }
 atomos-cryptography = { workspace = true }
+# A refusal of the composer's said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 atomos-graph = { workspace = true }
 # A kernel's modules, read by their one reader, whose edges the derivations
 # `kernel-dependency`, `softdep`, `weakdep` and `firmware` draw (roadmap
@@ -42,8 +50,6 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The overlap model held to the kernel (tests/overlap.rs, roadmap M3.163):
 # both sockets of each pair made, given their options and bound by the one
 # system-call crate, its errors as that crate's.

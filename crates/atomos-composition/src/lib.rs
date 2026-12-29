@@ -65,7 +65,15 @@
 //!   lines or of a download's bytes, the directory and the download
 //!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144); an
 //!   enablement (roadmap M3.142; a unit's and a drop-in's realiser wait for
-//!   the unit module to render their text).
+//!   the unit module to render their text); the
+//!   accounts' aggregate's owner, its composer writing the four account
+//!   databases from the base's fixed table and every contribution, an
+//!   account's home and a group (roadmap M3.140).
+//! - [`accounts_owner`]: the accounts' aggregate's owner and the base's
+//!   fixed table it carries, a claimant of its own (roadmap M3.140).
+//! - [`identifiers`]: the identifiers the accounts' owner gives, each
+//!   kept once given where the project's lock list keeps it, Q-125's
+//!   derivation from the name the first choice of a new one.
 //! - [`key`]: the content key of a resource's realisation (decision 0275
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
 //!   parameters and the content of exactly what its footprint reads; a
@@ -80,9 +88,11 @@
 #![forbid(unsafe_code)]
 
 mod accounts;
+pub mod accounts_owner;
 mod declaration;
 mod effect;
 mod footprint;
+pub mod identifiers;
 mod judgement;
 mod kernel;
 mod kernel_files;
@@ -90,11 +100,14 @@ pub mod key;
 mod met;
 mod node;
 pub mod realise;
+mod realiser_account;
 mod realiser_directory;
 mod realiser_download;
 mod realiser_enablement;
 mod realiser_file;
+mod realiser_group;
 mod realiser_kmod;
+mod realiser_owns;
 mod realiser_sysctl;
 pub mod realisers;
 mod reason;
