@@ -17,6 +17,10 @@ mod cards;
 // The rule of a boot held by a card (decision 0086): a seam of its own.
 #[path = "audit/held.rs"]
 mod held;
+// The rule of the consoles (D-20261226-1715) -- no text login on any
+// console: a seam of its own.
+#[path = "audit/consoles.rs"]
+mod consoles;
 
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
@@ -2953,11 +2957,6 @@ fn the_project_s_db_key_never_ships_in_an_image_and_its_certificate_does() {
         "its certificate is public, as every medium carries it"
     );
 }
-
-/// The consoles (D-20261226-1715): every unit that holds a terminal is a
-/// declared console, and no text login.
-#[path = "audit/consoles.rs"]
-mod consoles;
 
 #[path = "audit/ending.rs"]
 mod ending;
