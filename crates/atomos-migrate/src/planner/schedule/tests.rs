@@ -649,6 +649,51 @@ fn holds(plan: &Plan, timetable: &Timetable) -> Vec<Held> {
     held
 }
 
+/// Oracle §2.6 and Q-607, the budget first: at every moment a hold
+/// begins, each group of `observed` but those of `spared` has no more
+/// members out than the budget §2.6's need gives it -- a member counted
+/// once whichever holds keep it out -- but while its own exclusive pass
+/// stops it whole.
+fn budgets_kept(
+    observed: &Observed,
+    plan: &Plan,
+    timetable: &Timetable,
+    spared: &BTreeSet<Group>,
+) -> Result<(), TestCaseError> {
+    let held = holds(plan, timetable);
+    for group in observed
+        .groups
+        .iter()
+        .filter(|group| !spared.contains(&group.group))
+    {
+        let members: BTreeSet<Unit> = group.members.iter().copied().collect();
+        let count = u32::try_from(members.len()).expect("a count");
+        let budget = derive(group.need.kind(), count, group.need.of(count));
+        let own = Some(Subject::Group(group.group));
+        for &(_, at, ..) in &held {
+            let passing = held
+                .iter()
+                .any(|(_, start, end, stops)| *stops == own && *start <= at && at < *end);
+            if passing {
+                continue;
+            }
+            let out: BTreeSet<Unit> = held
+                .iter()
+                .filter(|&&(_, start, end, _)| start <= at && at < end)
+                .flat_map(|(units, ..)| units.iter().copied())
+                .filter(|unit| members.contains(unit))
+                .collect();
+            prop_assert!(
+                u32::try_from(out.len()).expect("a count") <= budget,
+                "{:?} out of {:?} at {at}, budget {budget}",
+                out,
+                group.group
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The units each exclusive pass of `plan` stops.
 fn passes(plan: &Plan) -> Vec<Vec<Unit>> {
     plan.instances()
@@ -748,36 +793,8 @@ proptest! {
         });
         let conditions = by(deadline, reserve);
         let (plan, timetable) = laid(&observed, &ladder(), Declared::new(&modules), &costs, &conditions)?;
-        let accepted = plan.accepted();
-        // Oracle §2.6 and Q-607, the budget first: every tick, each group
-        // has no more members out than the budget §2.6's need gives -- but
-        // while its own exclusive pass stops it whole, or its outage is
-        // accepted.
+        budgets_kept(&observed, &plan, &timetable, &plan.accepted())?;
         let held = holds(&plan, &timetable);
-        for group in observed.groups.iter().filter(|group| !accepted.contains(&group.group)) {
-            let members: BTreeSet<Unit> = group.members.iter().copied().collect();
-            let count = u32::try_from(members.len()).expect("a count");
-            let budget = derive(group.need.kind(), count, group.need.of(count));
-            let own = Some(Subject::Group(group.group));
-            for &(_, at, ..) in &held {
-                let passing = held.iter().any(|(_, start, end, stops)| {
-                    *stops == own && *start <= at && at < *end
-                });
-                if passing {
-                    continue;
-                }
-                let out: BTreeSet<Unit> = held
-                    .iter()
-                    .filter(|&&(_, start, end, _)| start <= at && at < end)
-                    .flat_map(|(units, ..)| units.iter().copied())
-                    .filter(|unit| members.contains(unit))
-                    .collect();
-                prop_assert!(
-                    u32::try_from(out.len()).expect("a count") <= budget,
-                    "{:?} out of {:?} at {at}, budget {budget}", out, group.group
-                );
-            }
-        }
         match timetable.verdict() {
             // Oracle Q-607: a slack not negative meets the deadline, each
             // unit back by the deadline less the reserve and its repair.
@@ -832,7 +849,7 @@ proptest! {
         let mut reversed = observed.clone();
         reversed.machines.reverse();
         reversed.groups.reverse();
-        let again = compose(&reversed, &Target { accepted, ..ladder() }, Declared::new(&modules)).expect("a plan");
+        let again = compose(&reversed, &Target { accepted: plan.accepted(), ..ladder() }, Declared::new(&modules)).expect("a plan");
         prop_assert_eq!(&schedule(&again, &reversed, &costs, &conditions).expect("no window"), &timetable);
     }
 }
@@ -1329,7 +1346,7 @@ fn lab_laid(edges: &[(usize, usize, Reason)]) -> Laid<'_> {
     Laid {
         edges,
         durations: LAB_UNITS.iter().map(|unit| unit.0).collect(),
-        units: units.iter().map(|&unit| vec![unit]).collect(),
+        units: units.iter().map(|&unit| BTreeSet::from([unit])).collect(),
         holds: units
             .iter()
             .enumerate()
@@ -1420,4 +1437,247 @@ fn the_run_back_from_the_lab_s_deadline_is_feasible_and_cp_sat_s_optimum() {
     // lab's shortest-first list reached it, and so does this one.
     assert!(slack >= LAB_OPTIMAL_SLACK, "{slack}");
     assert_eq!(slack, LAB_OPTIMAL_SLACK);
+}
+
+/// The groups `A` {u0, u1}, `B` {u0, u2} and `C` {u0, u3}, replicas half
+/// of which serve: one at a time each.
+fn twice_held_groups() -> Redundancy {
+    let group = |number: u32, members: [u32; 2]| Consistency {
+        group: Group(number),
+        need: Need::Replicas {
+            minimum_capacity: Proportion::HALF,
+        },
+        component: crate::planner::tests::STORE,
+        members: members.into_iter().map(Unit).collect(),
+        effective: atomos_modulekit::migration::names::Generation::of(&[1]),
+        primary: None,
+    };
+    Redundancy::of(
+        &[group(0, [0, 1]), group(1, [0, 2]), group(2, [0, 3])],
+        &BTreeSet::new(),
+    )
+}
+
+/// u0 stopped by the exclusive passes of `A` (its stop at place 0, its
+/// start at 2) and of `B` (1 and 3) at once, its one hop at 4 between
+/// them, and a hop of u3 at 5 alone, each instance taking `durations`
+/// and ordered by `edges`.
+fn twice_held(edges: &[(usize, usize, Reason)], durations: [u64; 6]) -> Laid<'_> {
+    let pass = |open: usize, close: usize, group: u32| Hold {
+        open,
+        close,
+        units: vec![Unit(0)],
+        waives: Some(Group(group)),
+    };
+    Laid {
+        edges,
+        durations: durations.to_vec(),
+        units: [0, 0, 0, 0, 0, 3]
+            .map(|unit| BTreeSet::from([Unit(unit)]))
+            .to_vec(),
+        holds: vec![
+            pass(0, 2, 0),
+            pass(1, 3, 1),
+            Hold {
+                open: 5,
+                close: 5,
+                units: vec![Unit(3)],
+                waives: None,
+            },
+        ],
+        sites: BTreeMap::new(),
+    }
+}
+
+/// Verifies: REQ-MIGRATIONS-64, REQ-MIGRATIONS-67. Technique: boundary. Oracle: specification.
+#[test]
+fn a_unit_two_passes_stop_is_out_until_the_last_of_them_starts_it_again() {
+    // A member of two groups that move in exclusive passes: u0, of A, B
+    // and C, is stopped by A's pass and B's at once. A's
+    // ends first; u0 is out until B's has ended too, so u3's hop -- C's
+    // other member -- waits for it: C keeps one member out at a time.
+    let redundancy = twice_held_groups();
+    let caps = BTreeMap::new();
+    let rules = Rules {
+        redundancy: &redundancy,
+        caps: &caps,
+        relaxed: BTreeSet::new(),
+    };
+    // From now: both stops at 0, the hop 10..110, A started 110..120, B
+    // 110..310; u3's hop waits for A's start and, by C, for B's: 310..360.
+    let forward = [
+        (4, 0, Reason::Stopped),
+        (4, 1, Reason::Stopped),
+        (2, 4, Reason::Moved),
+        (3, 4, Reason::Moved),
+        (5, 2, Reason::NextPass),
+    ];
+    let laid = twice_held(&forward, [10, 10, 10, 200, 100, 50]);
+    let (spans, _, makespan) = laid.forward(&rules, &Conditions::default()).expect("laid");
+    let seconds: Vec<(u64, u64)> = spans
+        .iter()
+        .map(|span| (span.start.seconds(), span.end.seconds()))
+        .collect();
+    assert_eq!(
+        seconds,
+        [
+            (0, 10),
+            (0, 10),
+            (110, 120),
+            (110, 310),
+            (10, 110),
+            (310, 360)
+        ]
+    );
+    assert_eq!(makespan, 360);
+    // Back from 1000, the mirror: both starts end at 1000, the hop
+    // 890..990, A stopped 880..890, B 690..890; u3's hop, before A's stop,
+    // ends by B's: 640..690.
+    let backward = [
+        (4, 0, Reason::Stopped),
+        (4, 1, Reason::Stopped),
+        (2, 4, Reason::Moved),
+        (3, 4, Reason::Moved),
+        (0, 5, Reason::NextPass),
+    ];
+    let laid = twice_held(&backward, [10, 200, 10, 10, 100, 50]);
+    let (spans, _, makespan, refused) = laid
+        .backward(&rules, &Conditions::default(), 1000, &[0; 6])
+        .expect("laid");
+    let seconds: Vec<(u64, u64)> = spans
+        .iter()
+        .map(|span| (span.start.seconds(), span.end.seconds()))
+        .collect();
+    assert_eq!(
+        seconds,
+        [
+            (880, 890),
+            (690, 890),
+            (990, 1000),
+            (990, 1000),
+            (890, 990),
+            (640, 690)
+        ]
+    );
+    assert_eq!(makespan, 360);
+    assert_eq!(refused, BTreeSet::from([Constraint::Budget(Group(2))]));
+}
+
+/// Verifies: REQ-MIGRATIONS-65. Technique: boundary. Oracle: specification.
+#[test]
+fn a_member_two_passes_stop_counts_once_in_a_window_s_margin() {
+    // u3's hop 50..100 inside both passes' 0..120 and 0..310: of C's
+    // members u0 and u3 are out -- two, though two holds keep u0 out.
+    let edges = [];
+    let laid = twice_held(&edges, [10, 10, 10, 10, 100, 50]);
+    let at = |start: u64, end: u64| Span {
+        start: Moment::from_seconds(start),
+        end: Moment::from_seconds(end),
+    };
+    let spans = [
+        at(0, 10),
+        at(0, 10),
+        at(110, 120),
+        at(110, 310),
+        at(10, 110),
+        at(50, 100),
+    ];
+    let costs = costs([3], 50, 0);
+    assert_eq!(
+        laid.margins(&spans, &twice_held_groups(), &costs),
+        [Margin {
+            unit: Unit(3),
+            group: Group(2),
+            out: 2,
+            tolerates_another: false,
+            window: Estimate::new(25, 50, Source::Rehearsal).expect("a range"),
+            span: at(50, 100),
+        }]
+    );
+}
+
+/// Verifies: REQ-MIGRATIONS-64. Technique: boundary. Oracle: specification.
+#[test]
+fn the_budget_oracle_catches_a_schedule_held_to_a_budget_one_higher() {
+    // The property's oracle is sharp: two replicas, half of which serve,
+    // have a budget of one; laid with their outage accepted -- a budget of
+    // two, one higher -- both hop at once, which the oracle judging the
+    // group by its own budget refuses, naming the group; held to its
+    // budget, they hop one after the other and the oracle passes.
+    let observed = fleet(
+        Need::Replicas {
+            minimum_capacity: Proportion::HALF,
+        },
+        2,
+        2,
+    );
+    let modules = modules();
+    let costs = costs(0..2, 1000, 0);
+    let conditions = by(None, 0);
+    let kept = plan(&observed, &modules);
+    let timetable = schedule(&kept, &observed, &costs, &conditions).expect("a timetable");
+    assert_eq!(hops(&kept, &timetable, &[0, 1]), [(0, 1000), (1000, 2000)]);
+    assert!(budgets_kept(&observed, &kept, &timetable, &BTreeSet::new()).is_ok());
+    let lifted = accepting(&observed, &modules, BTreeSet::from([Group(0)]));
+    let timetable = schedule(&lifted, &observed, &costs, &conditions).expect("a timetable");
+    assert_eq!(hops(&lifted, &timetable, &[0, 1]), [(0, 1000), (0, 1000)]);
+    let Err(TestCaseError::Fail(caught)) =
+        budgets_kept(&observed, &lifted, &timetable, &BTreeSet::new())
+    else {
+        panic!("two out, budget one, passed");
+    };
+    // prop_assert! says where it failed after its message.
+    assert!(
+        caught
+            .message()
+            .starts_with("{Unit(0), Unit(1)} out of Group(0) at 0, budget 1 at "),
+        "{}",
+        caught.message()
+    );
+}
+
+/// Verifies: REQ-MIGRATIONS-67. Technique: boundary. Oracle: specification.
+#[test]
+fn a_hop_two_passes_stop_keeps_the_windows_of_every_unit_either_holds() {
+    // u0 a member of A {u0, u1} and B {u0, u2}, every pass exclusive, A's
+    // outage accepted so that both passes may hold u0 at once. Only u1 --
+    // A's alone -- has windows: 0..1300 and 10,000..20,000. Both stops
+    // run 0..300 (isolation's 300 s); u1's hop, 1000 s, fits 300..1300;
+    // u0's, 1500 s, runs while A holds u1 out, so it waits for u1's second
+    // window: 10,000..11,500. u2's hop, of B alone, has no window to keep.
+    let observed = Observed {
+        machines: (0..3).map(|unit| machine(unit, "v1", 1, alone())).collect(),
+        groups: [(0, [0, 1]), (1, [0, 2])]
+            .into_iter()
+            .map(|(number, members)| Consistency {
+                group: Group(number),
+                need: Need::Replicas {
+                    minimum_capacity: Proportion::HALF,
+                },
+                component: crate::planner::tests::STORE,
+                members: members.into_iter().map(Unit).collect(),
+                effective: atomos_modulekit::migration::names::Generation::of(&[1]),
+                primary: None,
+            })
+            .collect(),
+    };
+    let modules = declared(vec![store(rules(Skipping::Free, Mixed::None), vec![])]);
+    let plan = accepting(&observed, &modules, BTreeSet::from([Group(0)]));
+    let costs = costs(0..3, 1000, 0).with_window(
+        Unit(0),
+        Estimate::new(750, 1500, Source::Rehearsal).expect("a range"),
+    );
+    let window = |from: u64, until: u64| Window {
+        from: Moment::from_seconds(from),
+        until: Moment::from_seconds(until),
+    };
+    let conditions = Conditions {
+        windows: BTreeMap::from([(Unit(1), vec![window(0, 1300), window(10_000, 20_000)])]),
+        ..by(None, 0)
+    };
+    let timetable = schedule(&plan, &observed, &costs, &conditions).expect("a timetable");
+    assert_eq!(
+        hops(&plan, &timetable, &[0, 1, 2]),
+        [(10_000, 11_500), (300, 1300), (300, 1300)]
+    );
 }
