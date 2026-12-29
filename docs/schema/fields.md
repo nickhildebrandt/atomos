@@ -403,6 +403,7 @@ it is one of a closed set, `block` where it holds others.
 | `networks.wireguard.peers.address` | fact | text | Refused: the device's address in the tunnel |
 | `networks.wireguard.peers.key` | fact | text | Refused: its public key, or `generate`: which of the two is the operator's to say |
 | `networks.wireguard.peers.tunnel` | choice | `split`, `full` | choice-not-written: on every peer; split is recommended |
+| `networks.target_security_level` | fact | count | none: no target is set, which the release document says beside the security level the zone is capable of (IEC 62443-3-2's SL-T; decision 0088, roadmap M14.30) |
 | `machines` | list | list of block | Refused: a project of no machine builds nothing |
 | `machines.name` | identity | text | Refused: the machine's name, its host name and its file's |
 | `machines.file` | fact | text | `<name>.atomos.yaml`, the file named after the machine |

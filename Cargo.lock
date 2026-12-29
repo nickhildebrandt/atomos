@@ -696,6 +696,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-catalogue",
  "atomos-code-coverage",
+ "atomos-compliance",
  "atomos-compositor-interface",
  "atomos-concordance",
  "atomos-config",
@@ -938,13 +939,17 @@ name = "atomos-compliance"
 version = "0.1.0"
 dependencies = [
  "atomos-brake",
+ "atomos-cargo-workspace",
  "atomos-config",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-error",
  "atomos-json",
  "atomos-oscal",
+ "atomos-testkit",
  "atomos-vault",
  "hex",
+ "proptest",
  "thiserror",
 ]
 
