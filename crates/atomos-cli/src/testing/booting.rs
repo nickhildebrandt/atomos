@@ -785,7 +785,7 @@ fn providers(
             let Some(shadow) = shadow else {
                 bail!(
                     "{network} dials a provider whose password is in a vault the test does not \
-                     open: one a TPM opens, or an image fitted for a test already"
+                     open: the image opens none at boot"
                 );
             };
             let password = shadow.vault.get(&provider.entry).with_context(|| {
@@ -1761,8 +1761,8 @@ mod tests {
         unopened.providers = vec![provider("fibre")];
         assert_eq!(
             said(&unopened),
-            "fibre dials a provider whose password is in a vault the test does not open: one \
-             a TPM opens, or an image fitted for a test already"
+            "fibre dials a provider whose password is in a vault the test does not open: the \
+             image opens none at boot"
         );
     }
 

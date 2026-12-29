@@ -528,9 +528,10 @@ impl Carried {
     }
 }
 
-/// The copy of an image's vault a test opens in place of it (Q-170), and
-/// what the machine is handed to open it -- and the operator's, open, for a
-/// provider's password.
+/// The copy of an image's vault a test opens in place of it (Q-170) -- or,
+/// of an image fitted for a test already, the vault it carries itself --
+/// and what the machine is handed to open it -- and the operator's, open,
+/// for a provider's password.
 struct Shadow {
     copy: VaultCopy,
     way: Unlock,

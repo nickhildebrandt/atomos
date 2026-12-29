@@ -140,10 +140,13 @@ fn asked_and_recorded(
     let (disturbing, restarting) = Disturbance::measurable(every, asked.measured.is_some());
     let ((left, left_ids), unbroken) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);
-    // The copy of its vault the image opens instead of the operator's, made
-    // before anything that takes minutes: its passphrase is asked for.
+    // The copy of its vault the image opens instead of the operator's -- or,
+    // fitted for a test already, the vault it carries -- made before
+    // anything that takes minutes: its passphrase is asked for. One fitted
+    // already carries its stand-in for atomos Setup.
     let shadow = copied(asked, carried, &display)?;
-    let setup = stand_in(asked, (shadow.as_ref().map(|shadow| shadow.way), carried))?;
+    let made_here = shadow.as_ref().filter(|_| !carried.fitted);
+    let setup = stand_in(asked, (made_here.map(|shadow| shadow.way), carried))?;
     let prober = (!carried.wires.is_empty())
         .then(|| prober(&root, asked, &testd, output))
         .transpose()?;

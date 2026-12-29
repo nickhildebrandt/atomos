@@ -54,7 +54,7 @@ fn provided(
     let Some(shadow) = shadow else {
         bail!(
             "{display} keeps {} with a provider whose secret is in a vault the test does not \
-             open: one a TPM opens, or an image fitted for a test already",
+             open: the image opens none at boot",
             keeper.domain
         );
     };
@@ -89,7 +89,7 @@ fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Opti
         let Some(shadow) = shadow else {
             bail!(
                 "{display} fetches {} with abuse.ch's key from a vault the test does not open: \
-                 one a TPM opens, or an image fitted for a test already",
+                 the image opens none at boot",
                 fed.feed.word()
             );
         };
@@ -361,43 +361,72 @@ fn lent(
     ))
 }
 
-/// The copy of the image's vault the test opens (Q-170): from the vault
-/// named for it, opened with its passphrase and sealed under one of the run's
-/// own.
-/// The copy of the image's vault the test opens, where it opens one at
-/// boot and is not fitted for a test already -- which a WLAN it joins needs:
-/// the access point the test stands for lets in with the passphrase the
+/// The vault the test opens for the image (Q-170), where the image opens one
+/// at boot, from the vault named for it, opened with its passphrase: a copy
+/// sealed under one of the run's own, which the image made for the test
+/// carries; or, for an image fitted for a test already, which carries the
+/// vault it was built with itself, that vault as it is written and its own
+/// passphrase. Either way the machine is handed what opens what it carries
+/// ([`opened`]) -- the unlock key the stand-in for atomos Setup installs it
+/// with, and the passphrase its way asks for -- as a machine tested from its
+/// configuration is. A WLAN it joins needs the copy: the access point the
+/// test lays into the image it makes lets in with the passphrase the
 /// machine is given, which only that copy holds.
 pub(super) fn copied(
     asked: &Asked<'_>,
     carried: &Carried,
     display: &str,
 ) -> Result<Option<Shadow>, Error> {
-    let shadow = match carried.vault {
-        Some(way) if !carried.fitted => Some(shadow(asked, way, display)?),
-        _ => None,
-    };
-    if let (Some(aerial), None) = (carried.radios.first(), &shadow) {
-        bail!(
-            "{display} joins the WLAN {}, whose passphrase is in a vault the test does not open: \
-             one a TPM opens, or an image fitted for a test already",
-            aerial.radio.network
-        );
+    let shadow = carried
+        .vault
+        .map(|way| shadow(asked, (way, carried.fitted), display))
+        .transpose()?;
+    if let Some(aerial) = carried.radios.first() {
+        if shadow.is_none() {
+            bail!(
+                "{display} joins the WLAN {}, whose passphrase is in a vault the test does not \
+                 open: the image opens none at boot",
+                aerial.radio.network
+            );
+        }
+        if carried.fitted {
+            bail!(
+                "{display} joins the WLAN {}, whose access point the test lays only into an \
+                 image it makes for a test, and this one is fitted for a test already: test the \
+                 image as it ships, or its configuration",
+                aerial.radio.network
+            );
+        }
     }
     Ok(shadow)
 }
 
-fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow, Error> {
+/// [`copied`]'s vault, of an image whose vault opens `way` and which is
+/// `fitted` for a test already or not.
+fn shadow(
+    asked: &Asked<'_>,
+    (way, fitted): (Unlock, bool),
+    display: &str,
+) -> Result<Shadow, Error> {
     let Some(path) = asked.vault else {
+        let how = if fitted {
+            "a test hands it what opens the vault it was built with, which it carries"
+        } else {
+            "a test opens a copy of it under a passphrase of its own"
+        };
         bail!(
-            "{display} opens its vault at boot by its {}, and a test opens a copy of it under a \
-             passphrase of its own: name the vault it was built with, --vault <file>, or test \
-             the configuration it is beside",
+            "{display} opens its vault at boot by its {}, and {how}: name the vault it was \
+             built with, --vault <file>, or test the configuration it is beside",
             way.word()
         );
     };
-    let (written, passphrase, vault) = crate::vault::shadow(path, asked.opened, asked.asking)
-        .with_context(|| format!("{display}: the test's copy of its vault"))?;
+    let (written, passphrase, vault) = if fitted {
+        crate::vault::as_written(path, asked.opened, asked.asking)
+            .with_context(|| format!("{display}: the vault it carries"))?
+    } else {
+        crate::vault::shadow(path, asked.opened, asked.asking)
+            .with_context(|| format!("{display}: the test's copy of its vault"))?
+    };
     Ok(Shadow {
         copy: VaultCopy::new(written, passphrase),
         way,
@@ -886,13 +915,18 @@ mod tests {
             ),
             "{opened:?}"
         );
-        // Fitted for a test already: no copy, and a WLAN it joins is
-        // refused, its passphrase in no vault the test opens.
+        // Fitted for a test already: the vault it carries is named or the
+        // test is refused (what it is handed is
+        // `a_machine_fitted_for_a_test_already_is_handed_both_credentials`'s);
+        // and a WLAN it joins is refused, its access point laid only into an
+        // image the test makes.
         carried.fitted = true;
-        assert!(
-            super::copied(&asked, &carried, "gw")
-                .expect("none")
-                .is_none()
+        let unnamed = crate::testing::tests::asked_plainly(&asking);
+        assert_eq!(
+            refused(super::copied(&unnamed, &carried, "gw")),
+            "gw opens its vault at boot by its hypervisor, and a test hands it what opens the \
+             vault it was built with, which it carries: name the vault it was built with, \
+             --vault <file>, or test the configuration it is beside"
         );
         carried.radios = vec![super::plan::Aerial {
             radio: atomos_config::expectations::wire::Radio {
@@ -905,9 +939,118 @@ mod tests {
         }];
         assert_eq!(
             refused(super::copied(&asked, &carried, "gw")),
-            "gw joins the WLAN wlan, whose passphrase is in a vault the test does not open: one a \
-             TPM opens, or an image fitted for a test already"
+            "gw joins the WLAN wlan, whose access point the test lays only into an image it \
+             makes for a test, and this one is fitted for a test already: test the image as it \
+             ships, or its configuration"
         );
+        // Opening no vault at boot, a WLAN it joins is refused: no vault the
+        // test opens holds its passphrase.
+        carried.vault = None;
+        assert_eq!(
+            refused(super::copied(&asked, &carried, "gw")),
+            "gw joins the WLAN wlan, whose passphrase is in a vault the test does not open: the \
+             image opens none at boot"
+        );
+    }
+
+    #[test]
+    fn a_machine_fitted_for_a_test_already_is_handed_both_credentials() {
+        // Technique: partition over the ways a vault opens at boot, of an
+        // image fitted for a test already -- one `atomos test <image.img>`
+        // boots as it is, which carries the vault it was built with (the
+        // look of 2026-12-29: such a machine was handed neither credential,
+        // and its stand-in for atomos Setup and its keyring failed). Oracle:
+        // decision 0258 as amended 2026-12-23, D-20261224-0120 -- the
+        // stand-in's credential `atomos.test.setup` is the unlock key that
+        // vault gives under its own passphrase, and the hypervisor's way
+        // hands that passphrase as `atomos.vault`: each file exactly as a
+        // machine of the project's own, built from its configuration, is
+        // handed it ([`super::copy_of`], [`super::vault_handed`]).
+        use atomos_config::schema::vault::Unlock;
+        use atomos_secret::{Buffer, SecretBox};
+
+        use crate::testing::qemu::By;
+        let passphrase: SecretBox<str> = SecretBox::from(String::from("the machine's own"));
+        let mut built =
+            atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
+                .expect("a vault");
+        built
+            .put("abuse-ch", &Buffer::from(&b"sesame"[..]))
+            .expect("kept");
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-cli-fitted-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = directory.path();
+        let built_with = at.join("vault");
+        let written = built.written().expect("written");
+        std::fs::write(&built_with, &written).expect("kept");
+        let asking = crate::vault::Asking::new(true);
+        let mut asked = crate::testing::tests::asked_plainly(&asking);
+        asked.vault = Some(&built_with);
+        asked.opened = Some(&passphrase);
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        carried.fitted = true;
+        let unlock = atomos_vault::UnlockKey::derived(&written, &passphrase).expect("derived");
+        let setup = format!(
+            "io.systemd.credential.binary:{}={}",
+            atomos_test_image::fitting::SETUP_CREDENTIAL,
+            atomos_cryptography::base64::encode(unlock.expose_secret())
+        );
+        let read = |file: &Path| std::fs::read_to_string(file).expect("handed");
+        for way in [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm] {
+            carried.vault = Some(way);
+            let shadow = super::copied(&asked, &carried, "gw")
+                .expect("opened")
+                .expect("what it carries");
+            // The vault it carries as it is written, never a copy sealed
+            // under a passphrase of the run's, and open for what the world
+            // stands for: abuse.ch's key.
+            assert_eq!(shadow.way, way);
+            assert_eq!(shadow.copy.written, written);
+            assert_eq!(
+                shadow.copy.passphrase.expose_secret(),
+                passphrase.expose_secret()
+            );
+            assert_eq!(
+                shadow.vault.get("abuse-ch").expect("held").expose_secret(),
+                b"sesame"
+            );
+            let files = |whose: &str| {
+                let file = |kind: &str| at.join(format!("{way:?}.{whose}.{kind}.credential"));
+                (file("setup"), file("vault"))
+            };
+            let (installed, credential) = files("fitted");
+            let opened = super::opened(&shadow, (&installed, &credential)).expect("handed");
+            assert_eq!(opened.installed, installed.as_path());
+            assert_eq!(read(&installed), setup, "{way:?}");
+            // As a machine built from its configuration is handed it.
+            let kept = (
+                built_with.clone(),
+                SecretBox::from(String::from("the machine's own")),
+            );
+            let own = super::copy_of(Some(&kept)).expect("read").expect("a copy");
+            let (setup_file, vault_file) = files("built");
+            let theirs = vault_handed(way, &own, (&setup_file, &vault_file)).expect("handed");
+            assert_eq!(read(&installed), read(&setup_file), "{way:?}");
+            match (opened.by, theirs.by) {
+                (By::Credential(file), By::Credential(built_file)) => {
+                    assert_eq!(way, Unlock::Hypervisor);
+                    assert_eq!(file, credential.as_path());
+                    assert_eq!(
+                        read(file),
+                        "io.systemd.credential:atomos.vault=the machine's own"
+                    );
+                    assert_eq!(read(file), read(built_file));
+                }
+                (By::Typed(typed), By::Typed(_)) => {
+                    assert_eq!(way, Unlock::Passphrase);
+                    assert_eq!(typed.expose_secret(), "the machine's own");
+                }
+                (By::Tpm, By::Tpm) => assert_eq!(way, Unlock::Tpm),
+                (ours, other) => panic!("{way:?}: {ours:?} handed, and {other:?} when built"),
+            }
+        }
     }
 
     #[test]
@@ -1452,7 +1595,7 @@ mod tests {
         assert_eq!(
             atomos_error::said(unopened.as_ref()),
             "gw.atomos.yaml keeps gw.example.org with a provider whose secret is in a vault the \
-             test does not open: one a TPM opens, or an image fitted for a test already"
+             test does not open: the image opens none at boot"
         );
         let empty = shadow_holding(&[]);
         let missing =
