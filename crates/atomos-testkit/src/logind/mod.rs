@@ -51,8 +51,10 @@
 //! test of a caller has needed; one that does makes it logind's here.
 //! `Suspend` is answered without looking at inhibitors or a sleep
 //! underway. The caller's session by its aliases, `session/self` and
-//! `session/auto`, is the first; `self` and `auto` under `seat/` and
-//! `user/` are unknown. An idle hint is announced on the session alone,
+//! `session/auto`, is the first, as logind finds both; that no program
+//! takes control of a session by `auto` is the bus policy's refusal
+//! (roadmap M22.109), which the broker holds and logind never sees.
+//! `self` and `auto` under `seat/` and `user/` are unknown. An idle hint is announced on the session alone,
 //! not on its seat, its user and the manager. `GetUser` of the invalid
 //! user IDs, `GetSessionByPID` of a process ID past `i32`, and a device
 //! name past 255 bytes are answered as any other.
