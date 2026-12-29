@@ -39,7 +39,7 @@ pub(in crate::bench) fn ran(words: &[String], output: &Output) -> ExitCode {
 
 /// What `line`'s words after `cargo xtask` come to: the bench's task, its
 /// own refusal, or the tree's.
-fn read(line: &str) -> Result<Result<Task, Misused>, Refusal> {
+pub(in crate::bench) fn read(line: &str) -> Result<Result<Task, Misused>, Refusal> {
     let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
     match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
         Ok(Read::Run(invocation)) => Ok(task_of(&invocation)),
@@ -231,6 +231,11 @@ impl Planted {
             walled.join("\n") + "\n",
         )
         .expect("the table of budgets written");
+        // The release tool whose engine the candidate's instructions are
+        // counted on too, where every scenario is asked: the stand-in
+        // Valgrind runs nothing, and says the same count for any number of
+        // renders, nought a render.
+        std::fs::write(root.join(super::engine::PROGRAM), "").expect("written");
         // The schema's reference project, which the candidate's
         // instructions are counted over where every scenario is asked, and
         // over it grown by desks, copies of its class of them.
@@ -2604,9 +2609,21 @@ fn the_tree_s_scenarios_and_rows_are_the_benchs_own() {
         .map(|scenario| scenario.name)
         .collect();
     assert_eq!(names, atomos_task_grammar::bench::SCENARIO_NAMES);
+    let [engine_firewall, engine_networkmanager, engine_site_page] =
+        super::engine::ROWS.map(|(_, row)| row);
     assert_eq!(
-        [super::instructions::ROW, super::synthetic::ROW],
+        [
+            super::instructions::ROW,
+            super::synthetic::ROW,
+            engine_firewall,
+            engine_networkmanager,
+            engine_site_page,
+        ],
         atomos_task_grammar::bench::BUDGET_ROWS
+    );
+    assert_eq!(
+        super::engine::ROWS.map(|(template, _)| template),
+        atomos_task_grammar::manual::TEMPLATE_NAMES
     );
 }
 
