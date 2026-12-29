@@ -182,6 +182,72 @@ fn every_atom_is_each_atom_inserted_and_no_other() {
     }
 }
 
+/// A set's atoms are those it holds, in order, and no other: at the edges
+/// of a word and between them. Technique: boundary values -- the first and
+/// last atom of a word, of the next, of a dimension, an empty set, a whole
+/// one. Oracle: every atom of the dimension asked in turn.
+#[test]
+fn a_set_s_atoms_are_those_it_holds_in_order() {
+    for size in [0, 1, 63, 64, 65, 128, 130, 256] {
+        let mut held = Atoms::none(size);
+        let last = size.saturating_sub(1);
+        for atom in [0, 1, 63, 64, 65, 127, 128, 129, last] {
+            if atom < size {
+                held.insert(atom);
+            }
+        }
+        let complement = held.complement();
+        for atoms in [&held, &complement, &Atoms::none(size), &Atoms::all(size)] {
+            let asked: Vec<usize> = (0..size).filter(|atom| atoms.contains(*atom)).collect();
+            assert_eq!(atoms.iter().collect::<Vec<_>>(), asked, "{size}");
+        }
+    }
+}
+
+/// A set holds atoms of its dimension alone: an atom at or past its size,
+/// within its last word or beyond it, is refused where it is added, so no
+/// stray bit can stand among the atoms a set yields. Technique: boundary
+/// values -- the size itself, inside the last word, and past it. Oracle:
+/// specification (an atom of a dimension of `size` is below `size`).
+#[test]
+fn an_atom_outside_its_dimension_is_refused_where_it_is_added() {
+    for (size, atom) in [(0, 0), (1, 1), (63, 63), (70, 70), (70, 127), (70, 128)] {
+        let added = std::panic::catch_unwind(|| Atoms::only(size, atom));
+        assert!(added.is_err(), "{atom} in a dimension of {size}");
+    }
+    assert_eq!(Atoms::only(70, 69).iter().collect::<Vec<_>>(), vec![69]);
+}
+
+/// Two sets are combined only within one dimension: sets of different
+/// sizes are refused by every combination in a debug build, every test's,
+/// as zipping them would drop the longer's atoms. Technique: equivalence
+/// classes, one word against two. Oracle: specification (set algebra is
+/// over one universe).
+#[test]
+#[cfg(debug_assertions)]
+fn sets_of_different_dimensions_are_never_combined() {
+    let (short, long) = (Atoms::all(3), Atoms::all(70));
+    let combined: [fn(&Atoms, &Atoms); 4] = [
+        |one, two| {
+            let _ = one.and(two);
+        },
+        |one, two| {
+            let _ = one.or(two);
+        },
+        |one, two| {
+            let _ = one.without(two);
+        },
+        |one, two| {
+            let _ = one.meets(two);
+        },
+    ];
+    for combine in combined {
+        assert!(std::panic::catch_unwind(|| combine(&short, &long)).is_err());
+        assert!(std::panic::catch_unwind(|| combine(&long, &short)).is_err());
+        combine(&long, &long);
+    }
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes over the
 /// interfaces' names -- a name, a pattern's name and a name of a longer
 /// pattern within it, a name no pattern begins, the loopback. Oracle:
@@ -262,6 +328,53 @@ fn ported(space: &Space, ports: &[usize]) -> Class {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-FIREWALL-2. Technique: property, random pairs of
+    /// sets of one dimension from 0 to 200 atoms -- within a word, across
+    /// words and at a word's edge. Oracle: a naive model, each set the
+    /// sorted atoms it was given: every combination and every question is
+    /// the model's set algebra, and no atom outside the dimension is ever
+    /// yielded, so the walk by words takes nothing a set does not hold.
+    #[test]
+    fn every_combination_of_two_sets_is_the_naive_set_algebra(
+        (size, one, two) in (0_usize..200).prop_flat_map(|size| {
+            let atoms = prop::collection::btree_set(0..size.max(1), 0..24);
+            (Just(size), atoms.clone(), atoms)
+        }),
+    ) {
+        let within = |atoms: &std::collections::BTreeSet<usize>| -> Vec<usize> {
+            atoms.iter().copied().filter(|atom| *atom < size).collect()
+        };
+        let (one, two) = (within(&one), within(&two));
+        let made = |atoms: &[usize]| {
+            let mut set = Atoms::none(size);
+            for atom in atoms {
+                set.insert(*atom);
+            }
+            set
+        };
+        let (left, right) = (made(&one), made(&two));
+        let both: Vec<usize> = one.iter().copied().filter(|atom| two.contains(atom)).collect();
+        let either: Vec<usize> = {
+            let mut either: Vec<usize> = one.iter().chain(&two).copied().collect();
+            either.sort_unstable();
+            either.dedup();
+            either
+        };
+        let only: Vec<usize> = one.iter().copied().filter(|atom| !two.contains(atom)).collect();
+        let rest: Vec<usize> = (0..size).filter(|atom| !one.contains(atom)).collect();
+        prop_assert_eq!(left.iter().collect::<Vec<_>>(), one.clone());
+        prop_assert_eq!(left.and(&right).iter().collect::<Vec<_>>(), both.clone());
+        prop_assert_eq!(left.or(&right).iter().collect::<Vec<_>>(), either);
+        prop_assert_eq!(left.without(&right).iter().collect::<Vec<_>>(), only.clone());
+        prop_assert_eq!(left.complement().iter().collect::<Vec<_>>(), rest);
+        prop_assert_eq!(left.meets(&right), !both.is_empty());
+        prop_assert_eq!(left.is_within(&right), only.is_empty());
+        prop_assert_eq!(left.is_empty(), one.is_empty());
+        for atom in 0..size {
+            prop_assert_eq!(left.contains(atom), one.contains(&atom));
+        }
+    }
+
     /// Verifies: REQ-FIREWALL-2. Technique: property, random sets of names
     /// and of patterns over a small alphabet, and random interfaces asked
     /// of them. Oracle: specification (nft(8): a pattern matches every name
