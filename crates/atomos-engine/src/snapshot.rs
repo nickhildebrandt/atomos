@@ -215,7 +215,9 @@ impl Patience {
         // out with `--verbose`: a wait is progress, no finding about the
         // build -- no catalogue warning (decision 0042). Where it ends in
         // vain, the error says how long was waited and why.
-        tracing::info!(
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::SNAPSHOT_IMPORT_AWAITED,
             "{what}: asked again in {pause:.0?}, {spent:.0?} of at most {:.0?} waited",
             self.most
         );
@@ -533,6 +535,8 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::{Duration, Instant, UNIX_EPOCH};
 
+    use atomos_journal::message::build::SNAPSHOT_IMPORT_AWAITED;
+    use atomos_testkit::heard::Heard;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Error, IMPORT_PERIOD, Patience, SNAPSHOT, Snapshot};
@@ -545,6 +549,18 @@ mod tests {
             now: || UNIX_EPOCH + Duration::from_secs(TRIXIE) + Duration::from_hours(1),
             ..Patience::new(Duration::from_millis(1), most)
         }
+    }
+
+    /// Each wait `log` heard said, at the priority of information, in the
+    /// running step's line: by its message, whatever it says.
+    fn waits_of(log: &Heard) -> Vec<String> {
+        log.said()
+            .into_iter()
+            .filter(|line| {
+                line.is(&SNAPSHOT_IMPORT_AWAITED) && line.priority == atomos_journal::Priority::Info
+            })
+            .map(|line| line.text)
+            .collect()
     }
 
     /// A patience that is never asked to wait.
@@ -842,19 +858,14 @@ mod tests {
             ))
         );
         // Each wait said, with its reason, in the running step's line.
-        let waits: Vec<String> = log
-            .heard()
-            .into_iter()
-            .filter(|(level, line)| {
-                *level == tracing::Level::INFO
-                    && line.starts_with(
-                        "snapshot.debian.org has not imported debian as signed at 2026-11-21 \
-                         09:15 UTC",
-                    )
-            })
-            .map(|(_, line)| line)
-            .collect();
+        let waits = waits_of(&log);
         assert_eq!(waits.len(), 2, "{waits:?}");
+        assert!(
+            waits.iter().all(|wait| wait.starts_with(
+                "snapshot.debian.org has not imported debian as signed at 2026-11-21 09:15 UTC"
+            )),
+            "{waits:?}"
+        );
         assert!(
             waits[0].starts_with(
                 "snapshot.debian.org has not imported debian as signed at 2026-11-21 09:15 UTC \
@@ -931,16 +942,14 @@ mod tests {
             Some(address.clone().into_bytes())
         );
         assert_eq!(asked.load(Ordering::Relaxed), 4);
-        let waits: Vec<String> = log
-            .heard()
-            .into_iter()
-            .filter(|(level, line)| {
-                *level == tracing::Level::INFO
-                    && line.starts_with(&format!("{import} does not serve {url} yet"))
-            })
-            .map(|(_, line)| line)
-            .collect();
+        let waits = waits_of(&log);
         assert_eq!(waits.len(), 3, "{waits:?}");
+        assert!(
+            waits
+                .iter()
+                .all(|wait| wait.starts_with(&format!("{import} does not serve {url} yet"))),
+            "{waits:?}"
+        );
         assert!(
             waits[0].starts_with(&format!(
                 "{import} does not serve {url} yet: snapshot.debian.org lists it as the newest \

@@ -251,7 +251,9 @@ pub fn resolved(
     for (wanted, planned) in plan.downloads() {
         let pin = match taken(wanted, planned, locking)? {
             Some(pin) => {
-                tracing::debug!(
+                atomos_journal::event!(
+                    Debug,
+                    &atomos_journal::message::build::DOWNLOAD_SOURCE_PINNED,
                     "the download {}: {}, as the lock list pins it",
                     wanted.name,
                     pin.url
@@ -365,7 +367,12 @@ fn fetched(
         match (fetching.fetch)(&url, wanted.most) {
             Ok(bytes) => return kept((wanted, module), fetching.cache, url, &bytes),
             Err(Unfetched::Archive(error)) if error.absent() => {
-                tracing::debug!("the download {}: {url} is not there", wanted.name);
+                atomos_journal::event!(
+                    Debug,
+                    &atomos_journal::message::build::DOWNLOAD_NOT_THERE,
+                    "the download {}: {url} is not there",
+                    wanted.name
+                );
                 tried.push(url);
             }
             Err(source) => {
@@ -418,13 +425,17 @@ fn kept(
         });
     }
     if let Err(Refusal(why)) = keep(cache, &pin, bytes) {
-        tracing::info!(
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::DOWNLOAD_NOT_KEPT,
             "the download {}, {}: not kept, so fetched again when a step needs it: {why}",
             wanted.name,
             pin.url
         );
     }
-    tracing::info!(
+    atomos_journal::event!(
+        Info,
+        &atomos_journal::message::build::DOWNLOAD_FETCHED_AND_PINNED,
         "the download {}: {}, {size} bytes, SHA-256 {}, fetched and pinned",
         wanted.name,
         pin.url,

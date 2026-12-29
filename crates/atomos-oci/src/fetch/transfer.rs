@@ -175,8 +175,7 @@ impl Inner {
         } else {
             String::new()
         };
-        let (url, took) = (&task.url, started.elapsed());
-        tracing::debug!("GET {url}: {arrived} bytes in {took:.1?}{range}");
+        done(&task.url, arrived, started.elapsed(), &range);
         // A range of several is held to the file's hash once they are
         // joined; a file of one range, or one answered whole, now.
         if task.ranged && !whole {
@@ -394,11 +393,7 @@ impl Inner {
             }
         }
         let body = self.read_whole(host, url, response, limit)?;
-        tracing::debug!(
-            "GET {url}: {} bytes in {:.1?}",
-            body.len(),
-            started.elapsed()
-        );
+        done(url, body.len(), started.elapsed(), "");
         Ok(body)
     }
 
@@ -498,6 +493,17 @@ impl Paced {
         arrived >= CHUNK as u64
             && u128::from(arrived) * 1_000 >= u128::from(floor) * took.as_millis()
     }
+}
+
+/// A GET of `url` done: `arrived` bytes in `took`, of the `range` asked,
+/// where one was -- said (`transfer-done`), the one place the fetcher says
+/// so, of a range, a whole file or an answer read whole.
+fn done(url: &str, arrived: impl std::fmt::Display, took: Duration, range: &str) {
+    atomos_journal::event!(
+        Debug,
+        &atomos_journal::message::build::TRANSFER_DONE,
+        "GET {url}: {arrived} bytes in {took:.1?}{range}"
+    );
 }
 
 /// What a body given up as slower than `floor` says: its bytes of all it
@@ -653,6 +659,9 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use atomos_http_agent::{Failure, Step};
+    use atomos_journal::message::build::{
+        HOST_CONNECTIONS_CHANGED, HOST_RANGES_NOT_RELIED_ON, TRANSFER_BEGUN_ANEW,
+    };
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
@@ -1032,5 +1041,62 @@ mod tests {
                 ..
             }))
         ));
+    }
+
+    /// A place whose ranges cannot be relied on is asked for whole files
+    /// from then on, and a file that went on from an earlier transfer's
+    /// bytes and came out other than named is fetched anew once; each is
+    /// said, on the thread that decides it, as it is decided.
+    #[test]
+    fn a_place_s_ranges_given_up_and_a_resumed_file_fetched_anew_are_each_said() {
+        let directory = scratch();
+        let wanted = wanted_in(directory.path(), URL, b"one range");
+        let host = host_of(URL);
+        let inner = Arc::new(Inner::default());
+        let log = atomos_testkit::heard::listen();
+        let mut state = inner.lock();
+        // Counted as having every worker it could want: what is queued
+        // stays queued, for the test to take.
+        inner.lane(&mut state.lanes, &host).workers = usize::MAX;
+        state.askers.entry(1).or_default();
+        inner.enqueue(&mut state, wanted.clone(), (1, false));
+        let job = state
+            .lanes
+            .get_mut(&host)
+            .and_then(|lane| lane.queue.pop())
+            .expect("its first range queued");
+        inner.settle(&mut state, (&host, &job), Outcome::Unranged, None);
+        assert!(!state.lanes[&host].ranges, "whole files from now");
+        let entry = state.files.get_mut(&wanted.sha256).expect("still wanted");
+        entry.resumed = true;
+        inner.verified(
+            &mut state,
+            &wanted.sha256,
+            Hashed::Other("another".to_owned()),
+            URL,
+        );
+        let entry = &state.files[&wanted.sha256];
+        assert!(entry.refetched && !entry.resumed, "fetched anew, once");
+        drop(state);
+        // Every line but a change of the host's connections, by its message.
+        let said: Vec<(Option<&str>, String)> = log
+            .said()
+            .into_iter()
+            .filter(|line| !line.is(&HOST_CONNECTIONS_CHANGED))
+            .map(|line| (line.identity.map(|message| message.name), line.text))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    Some(HOST_RANGES_NOT_RELIED_ON.name),
+                    format!("{host}: its ranges are not to be relied on; whole files from now")
+                ),
+                (
+                    Some(TRANSFER_BEGUN_ANEW.name),
+                    format!("{URL}: an earlier transfer's bytes were not its own; anew")
+                ),
+            ]
+        );
     }
 }

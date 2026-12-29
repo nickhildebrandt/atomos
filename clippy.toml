@@ -369,6 +369,17 @@ disallowed-methods = [
     { path = "std::net::TcpListener::incoming", reason = "a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file" },
     { path = "atomos_syscall::net::accept", reason = "a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file", allow-invalid = true },
     { path = "atomos_syscall::net::accept_from", reason = "a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file", allow-invalid = true },
+    # The build side's events (decision 0023 as amended 2026-12-28): a
+    # person's display, atomos-output, listens for a command's process through
+    # the command line's binding of the two (atomos_cli::events), and a test
+    # hears its own code through its one capture, atomos_testkit::heard
+    # (CONTRIBUTING.md §5d rule 43), and through nothing else; the binding's
+    # own test hears on its thread as a process does; the event module hands a
+    # thread its starter's listener; and only the capture asks a thread's
+    # listener for itself, which it could tell an entry no event says.
+    { path = "atomos_journal::event::listen", reason = "the process's listener is the display's, which every tool shows what it does through (CONTRIBUTING.md §6b; decision 0023 as amended 2026-12-28)", allow-invalid = true },
+    { path = "atomos_journal::event::listen_here", reason = "a test hears what its code says through atomos_testkit::heard alone (CONTRIBUTING.md §5d rule 43), the binding of the display through the display", allow-invalid = true },
+    { path = "atomos_journal::event::here", reason = "a capture asks the thread's listener to hear for it besides itself; told an entry by hand, a listener hears what no event says, a warning among it (REQ-OBSERVE-379)", allow-invalid = true },
 ]
 
 disallowed-types = [
@@ -419,10 +430,8 @@ disallowed-macros = [
     # to the command and said once at the end (decision 0042, CONTRIBUTING
     # §6a); a warning logged where it happens would not be in that overview.
     # So the macro that logs one is refused at compile time by its resolved
-    # path, however it is imported. atomos-output's own tests log one as a
-    # library's macro hands it to tracing, an event at its level, and lift
-    # nothing.
-    { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)" },
+    # path, however it is imported; atomos's own events take no warning
+    # (atomos_journal::event!).
     { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)", allow-invalid = true },
     # AFL's loop as its crate's macros write it is refused as its function is,
     # by the macro's path: a lint of a call inside another crate's macro is

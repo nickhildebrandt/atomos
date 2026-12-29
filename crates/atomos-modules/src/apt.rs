@@ -1106,7 +1106,12 @@ fn as_the_packages(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error>
 
 /// Run dpkg for `doing`, with every write recorded as a module's.
 fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
-    tracing::debug!("dpkg, {}", doing.said());
+    atomos_journal::event!(
+        Debug,
+        &atomos_journal::message::build::DPKG_RUN,
+        "dpkg, {}",
+        doing.said()
+    );
     let refused = |refusal: Refusal| Error::sandboxed(ID, doing.said(), refusal);
     // Where the tree is before anything of this run is laid: what changed
     // after it of the units' directory is the units this run's packages
@@ -1302,7 +1307,11 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
         if occupied || !image.entries().contains_key(path) {
             continue;
         }
-        tracing::debug!("/{path}: {why}, taken away");
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::PACKAGE_PATH_TAKEN_AWAY,
+            "/{path}: {why}, taken away"
+        );
         // In or above systemd's directories or the kernel's, which no
         // module's removal reaches, what dpkg would have left out goes as
         // dpkg leaves it out: the package manager's work, not a module's
@@ -1423,7 +1432,11 @@ fn logs_no_package_ships(image: &mut Rootfs) -> Result<(), Error> {
         .map(|(path, _)| format!("/{path}"))
         .collect();
     for path in made {
-        tracing::debug!("{path}: a log file no package ships, taken out");
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::LOG_FILE_TAKEN_OUT,
+            "{path}: a log file no package ships, taken out"
+        );
         image
             .remove(&path)
             .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;

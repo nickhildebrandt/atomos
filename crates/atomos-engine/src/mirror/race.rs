@@ -336,6 +336,7 @@ impl Chosen {
     /// release file took `took` and that is more than [`SLOWER`] times as
     /// long as when it won. Answers why, where it is to be raced again;
     /// nothing for a mirror that was not raced.
+    #[must_use]
     pub fn judged(
         &self,
         cache: &Cache,
@@ -369,7 +370,9 @@ impl Chosen {
             compared: false,
         };
         if let Err(error) = cache.remember_mirror(RACED, &forgotten) {
-            tracing::debug!(
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::MIRROR_NOT_FORGOTTEN,
                 "{base}: not forgotten, raced again in a week: {}",
                 atomos_error::said(&error)
             );
@@ -490,7 +493,9 @@ pub fn chosen(
     };
     if let Err(error) = cache.remember_mirror(RACED, &kept) {
         let said = atomos_error::said(&error);
-        tracing::debug!(
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::MIRROR_WINNER_NOT_KEPT,
             "the race's winner, {}: not kept, raced anew: {said}",
             won.base
         );
@@ -575,7 +580,11 @@ pub fn race(
                 .map_err(|error| atomos_error::said(&error))
                 .and_then(|bytes| accept(&bytes).map(|date| (date, bytes)));
             if let Err(why) = &held {
-                tracing::debug!("the race: {address}: {why}");
+                atomos_journal::event!(
+                    Debug,
+                    &atomos_journal::message::build::MIRROR_RACE_LOST,
+                    "the race: {address}: {why}"
+                );
             }
             let (date, bytes) = held.ok().unzip();
             // A race that ended has nobody listening: nothing to tell.
@@ -1316,21 +1325,23 @@ mod tests {
             );
             assert_eq!(cache.mirror(super::RACED), None, "not kept");
             // Said, with why, at debug: nothing the build need heed.
-            let said = |start: &str| {
-                let heard = log.heard();
+            let said = |message: &atomos_journal::message::Message, start: &str| {
+                let heard = log.said();
                 assert!(
-                    heard
-                        .iter()
-                        .any(|(level, line)| *level == tracing::Level::DEBUG
-                            && line.starts_with(start)
-                            && line.contains("Permission denied")),
+                    heard.iter().any(|line| line.is(message)
+                        && line.priority == atomos_journal::Priority::Debug
+                        && line.text.starts_with(start)
+                        && line.text.contains("Permission denied")),
                     "{start}: {heard:?}"
                 );
             };
-            said(&format!(
-                "the race's winner, {}: not kept, raced anew: ",
-                won.mirrors.base(super::RACED)
-            ));
+            said(
+                &atomos_journal::message::build::MIRROR_WINNER_NOT_KEPT,
+                &format!(
+                    "the race's winner, {}: not kept, raced anew: ",
+                    won.mirrors.base(super::RACED)
+                ),
+            );
             let french = Chosen {
                 mirrors: Mirrors::network().raced(super::RACED, FRENCH),
                 how: How::Raced {
@@ -1347,7 +1358,10 @@ mod tests {
                     "{FRENCH} gave this build no answer it took: the next build races again"
                 ))
             );
-            said(&format!("{FRENCH}: not forgotten, raced again in a week: "));
+            said(
+                &atomos_journal::message::build::MIRROR_NOT_FORGOTTEN,
+                &format!("{FRENCH}: not forgotten, raced again in a week: "),
+            );
             // Its own again, to be removed.
             drop(read_only);
         }

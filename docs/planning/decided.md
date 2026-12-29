@@ -1808,6 +1808,9 @@ reason:
   **stays as a dev-dependency** — the independent oracle the tests write
   archives with, as `mksquashfs`, `nft --check`, `systemd-analyze verify`,
   `gpgv`, `sqv` and real Jinja2 are.
+  *2026-12-28:* `tracing` no longer stays (the owner, 2026-12-27,
+  D-20261227-1953-2; roadmap M0.553): the build side says atomos-journal's
+  entries through atomos's own events, and `tracing` leaves every member.
 - **Q-239** — c: the breaking run runs **by default**, `--leave-out
   breaking` leaves it out.
 - **Q-240** — a: no field. A tenth of the memory for what is thrown away;

@@ -395,7 +395,9 @@ impl Answers {
         for module in registry.ordered() {
             answers.push((module.id(), legacy_steps(module, config, generated)?));
         }
-        tracing::debug!(
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::MODULES_ASKED,
             "asked {} module(s) for their steps for {}",
             answers.len(),
             config.name.value
@@ -635,7 +637,11 @@ impl Answers {
             key = crate::keys::derive(key, &derived.epoch, step, &inputs);
             let own = crate::keys::derive(Key::root(), &derived.epoch, step, &inputs);
             let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
-            tracing::debug!("planned {planned}: {id} -- {summary:?}, {key}");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::STEP_PLANNED,
+                "planned {planned}: {id} -- {summary:?}, {key}"
+            );
             steps.push(Planned {
                 module: module.id(),
                 step: step.clone(),
@@ -650,7 +656,11 @@ impl Answers {
             .filter(|planned| planned.step.write_set() == everything)
             .count();
         let count = steps.len();
-        tracing::info!("the plan: {count} step(s), {programs} of them running a program");
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::PLAN_COUNTED,
+            "the plan: {count} step(s), {programs} of them running a program"
+        );
         Ok(Plan { steps })
     }
 
