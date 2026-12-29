@@ -63,15 +63,15 @@ lies now; a directory module holds its tests beside it in `tests.rs`
 | `src/coding.rs` | `crates/atomos-quic/src/coding.rs` |
 | `src/config/mod.rs` | `crates/atomos-quic/src/config/mod.rs` |
 | `src/config/transport.rs` | `crates/atomos-quic/src/config/transport.rs` |
-| `src/congestion.rs` | `crates/atomos-quic/src/congestion/mod.rs` |
-| `src/congestion/cubic.rs` | `crates/atomos-quic/src/congestion/cubic/mod.rs` |
+| `src/congestion.rs` | `crates/atomos-quic/src/congestion/mod.rs` (one event per acknowledgement or loss timeout, and the pacing a controller sets; beside it atomos's own delivery-rate sample, `crates/atomos-quic/src/congestion/delivery/mod.rs`) |
+| `src/congestion/cubic.rs` | `crates/atomos-quic/src/congestion/cubic/mod.rs` (with the bounds of a pacer's burst from `src/connection/pacing.rs`, as CUBIC sets its pacing) |
 | `src/connection/mod.rs` | `crates/atomos-quic/src/connection/mod.rs`, split by concern into `crates/atomos-quic/src/connection/handshake.rs`, `crates/atomos-quic/src/connection/migration.rs`, `crates/atomos-quic/src/connection/reception.rs`, `crates/atomos-quic/src/connection/recovery.rs` and `crates/atomos-quic/src/connection/transmission.rs` |
 | `src/connection/ack_frequency.rs` | `crates/atomos-quic/src/connection/ack_frequency/mod.rs` |
 | `src/connection/assembler.rs` | `crates/atomos-quic/src/connection/assembler/mod.rs` (rewritten: blocks of 4,096 bytes with arrival bitmaps) |
 | `src/connection/cid_state.rs` | `crates/atomos-quic/src/connection/cid_state.rs` |
 | `src/connection/datagrams.rs` | `crates/atomos-quic/src/connection/datagrams/mod.rs` |
 | `src/connection/mtud.rs` | `crates/atomos-quic/src/connection/mtud/mod.rs` |
-| `src/connection/pacing.rs` | `crates/atomos-quic/src/connection/pacing/mod.rs` |
+| `src/connection/pacing.rs` | `crates/atomos-quic/src/connection/pacing/mod.rs` (the rate and the burst the controller's) |
 | `src/connection/packet_builder.rs` | `crates/atomos-quic/src/connection/packet_builder.rs` |
 | `src/connection/packet_crypto.rs` | `crates/atomos-quic/src/connection/packet_crypto.rs` |
 | `src/connection/paths.rs` | `crates/atomos-quic/src/connection/paths/mod.rs` |
@@ -225,7 +225,7 @@ server-name argument gone, the seeded generator in place of `rand`).
 | `connection/datagrams.rs` | 5 | 0 | `crates/atomos-quic/src/connection/datagrams/tests.rs` |
 | `connection/mod.rs` | 2 | 0 | `crates/atomos-quic/src/connection/tests.rs`, `crates/atomos-quic/src/tests.rs` |
 | `connection/mtud.rs` | 28 | 0 | `crates/atomos-quic/src/connection/mtud/tests.rs` |
-| `connection/pacing.rs` | 4 | 0 | `crates/atomos-quic/src/connection/pacing/tests.rs` |
+| `connection/pacing.rs` | 4 | 0 | `crates/atomos-quic/src/connection/pacing/tests.rs`; the burst derived from the window and the round trip in `crates/atomos-quic/src/congestion/cubic/tests.rs`, as CUBIC sets it since 05-quicbbr |
 | `connection/paths.rs` | 1 | 0 | `crates/atomos-quic/src/connection/paths/tests.rs` |
 | `connection/send_buffer.rs` | 7 | 0 | `crates/atomos-quic/src/connection/send_buffer/tests.rs` |
 | `connection/spaces.rs` | 10 | 0 | `crates/atomos-quic/src/connection/spaces/tests.rs` |
@@ -318,8 +318,12 @@ Within the units it follows, what was left out is said above.
 - own -> `src/config/tests.rs`
 - `quinn-proto:src/config/transport.rs` -> `src/config/transport.rs`
 - `quinn-proto:src/congestion/cubic.rs` -> `src/congestion/cubic/mod.rs`
+- `quinn-proto:src/connection/pacing.rs` -> `src/congestion/cubic/mod.rs` -- the bounds of a burst, which CUBIC sets since 05-quicbbr
 - `quinn-proto:src/congestion/cubic.rs` -> `src/congestion/cubic/tests.rs` -- its tests
-- `quinn-proto:src/congestion.rs` -> `src/congestion/mod.rs`
+- `quinn-proto:src/congestion.rs` -> `src/congestion/mod.rs` -- one event per acknowledgement or loss timeout, and the pacing a controller sets (05-quicbbr)
+- own -> `src/congestion/delivery/mod.rs` -- the delivery-rate sample, after the BBR draft's section 4.1 at the revision `src/congestion/mod.rs` names
+- own -> `src/congestion/delivery/tests.rs`
+- own -> `src/congestion/tests.rs` -- the controller's interface on a connection end to end
 - `quinn-proto:src/connection/ack_frequency.rs` -> `src/connection/ack_frequency/mod.rs`
 - `quinn-proto:src/connection/ack_frequency.rs` -> `src/connection/ack_frequency/tests.rs` -- its tests
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/mod.rs` -- rewritten: blocks of 4,096 bytes with arrival bitmaps
@@ -332,7 +336,7 @@ Within the units it follows, what was left out is said above.
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/mod.rs`
 - `quinn-proto:src/connection/mtud.rs` -> `src/connection/mtud/mod.rs`
 - `quinn-proto:src/connection/mtud.rs` -> `src/connection/mtud/tests.rs` -- its tests
-- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/mod.rs`
+- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/mod.rs` -- the rate and the burst the controller's (05-quicbbr)
 - `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/tests.rs` -- its tests
 - `quinn-proto:src/connection/packet_builder.rs` -> `src/connection/packet_builder.rs`
 - `quinn-proto:src/connection/packet_crypto.rs` -> `src/connection/packet_crypto.rs`

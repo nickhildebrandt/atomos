@@ -21,8 +21,8 @@ use thiserror::Error;
 use super::assembler::Assembler;
 use crate::{
     Dir, Duration, Instant, StreamId, TransportError, VarInt, cid_queue::CidQueue,
-    connection::StreamsState, crypto::Keys, frame, packet::SpaceId, range_set::ArrayRangeSet,
-    shared::IssuedCid,
+    congestion::delivery, connection::StreamsState, crypto::Keys, frame, packet::SpaceId,
+    range_set::ArrayRangeSet, shared::IssuedCid,
 };
 
 /// One packet number space: Initial, Handshake or application data.
@@ -345,6 +345,9 @@ pub(super) struct SentPacket {
     /// IP's; 0 where the packet does not count towards congestion control,
     /// as not in flight.
     pub(super) size: u16,
+    /// What the path's delivery estimator noted when the packet was sent,
+    /// where it counts towards congestion control.
+    pub(super) delivery: Option<delivery::Mark>,
     /// Whether the packet asks for an acknowledgement.
     pub(super) ack_eliciting: bool,
     /// The largest packet number this packet acknowledged.

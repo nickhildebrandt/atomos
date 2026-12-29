@@ -4,7 +4,9 @@
 // packets), under the MIT licence or the Apache License 2.0; its notice is in
 // this crate's ATTRIBUTION.md. Adopted and changed for atomos as decision
 // 0382 records: what a peer's bytes reach ends in a transport error or a
-// drop, never in a panic.
+// drop, never in a panic; a Retry taken as no acknowledgement of the first
+// Initial, the client's congestion control and loss recovery reset by it
+// instead (RFC 9002 section 6.3; 05-quicbbr).
 
 //! The reception of a connection's packets: a datagram's coalesced packets
 //! taken apart, each opened, refused as a duplicate or authenticated, and
@@ -13,7 +15,7 @@
 //! connection, the close a closing one waits for -- and the transitions an
 //! error makes (RFC 9000 sections 10, 12 and 17).
 
-use std::{iter, net::SocketAddr};
+use std::net::SocketAddr;
 
 use bytes::{Bytes, BytesMut};
 
@@ -422,12 +424,12 @@ impl Connection {
         self.rem_cids.update_initial_cid(rem_cid);
         self.rem_handshake_cid = rem_cid;
 
-        // The Retry shows the server received the first Initial.
-        for (_, info) in Self::taken(&mut self.spaces[SpaceId::Initial], iter::once(0)) {
-            self.on_packet_acked(now, info);
-        }
-
-        // The Initials sent before the Retry are cleaned up.
+        // A Retry is no acknowledgement: the client resets its congestion
+        // control and loss recovery, its timers included (RFC 9002 section
+        // 6.3), and the Initials sent before it are cleaned up, none taken
+        // as acknowledged.
+        self.path.reset(now, &self.config);
+        self.pto_count = 0;
         self.discard_space(now, SpaceId::Initial);
         let initial = self.crypto.initial_keys(&rem_cid, self.side.side()).ok_or(
             TransportError::INTERNAL_ERROR("no Initial keys were made after a Retry"),
