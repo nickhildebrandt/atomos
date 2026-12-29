@@ -43,6 +43,9 @@ atomos-event-loop = { workspace = true }
 # A refused connection's line and its priority, with the message of the
 # journal's catalogue it is an instance of (`atomos_journal::Said`).
 atomos-journal = { workspace = true }
+# The desktop's motions an app's layer runs, numbered by the protocol
+# (atomos_motion_v1, decision 0257's table).
+atomos-motion = { workspace = true }
 # atomos-serving's accepting path: how a refused connection is waited out and said
 # (atomos_serving::accepting).
 atomos-serving = { workspace = true }

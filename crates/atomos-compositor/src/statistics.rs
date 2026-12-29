@@ -170,6 +170,12 @@ pub struct Statistics {
     to_commit: Histogram,
     /// The same moves, from their input to the screen.
     to_screen: Histogram,
+    /// The drawn frames that drew an app's layer in motion
+    /// (`atomos_motion_v1`).
+    motion_frames: u64,
+    /// The times the loop was woken for a motion: a change after a span it
+    /// stayed in, or an end told.
+    motion_wakeups: u64,
 }
 
 impl Statistics {
@@ -191,6 +197,8 @@ impl Statistics {
             times: Histogram::new(),
             to_commit: Histogram::new(),
             to_screen: Histogram::new(),
+            motion_frames: 0,
+            motion_wakeups: 0,
         }
     }
 
@@ -225,6 +233,28 @@ impl Statistics {
     #[must_use]
     pub fn pointer_percentile_us(&self, level: Level) -> Option<i64> {
         self.to_screen.percentile_us(level)
+    }
+
+    /// A drawn frame that drew an app's layer in motion.
+    pub fn record_motion_frame(&mut self) {
+        self.motion_frames += 1;
+    }
+
+    /// The loop woken for a motion.
+    pub fn record_motion_wakeup(&mut self) {
+        self.motion_wakeups += 1;
+    }
+
+    /// The drawn frames that drew an app's layer in motion.
+    #[must_use]
+    pub const fn motion_frames(&self) -> u64 {
+        self.motion_frames
+    }
+
+    /// The times the loop was woken for a motion.
+    #[must_use]
+    pub const fn motion_wakeups(&self) -> u64 {
+        self.motion_wakeups
     }
 
     /// A frame that changed nothing, and so was not drawn.
@@ -348,11 +378,19 @@ impl Statistics {
                 self.to_screen.said(P99),
             )
         };
+        let motion = if self.motion_frames == 0 && self.motion_wakeups == 0 {
+            String::new()
+        } else {
+            format!(
+                "; apps' layers in motion: {} frame(s) drawn, {} wakeup(s)",
+                self.motion_frames, self.motion_wakeups
+            )
+        };
         format!(
             "frames: {} drawn, {} unchanged and not drawn, {} shown, {} late; \
              {} checked against them drawn whole, {} differing; \
              drawing p50 {}, p99 {}; damage {:.2} % of the output, {:.2} % drawn; \
-             {} timed by their buffers' fences, {} of them drawn by their commit{pointer}",
+             {} timed by their buffers' fences, {} of them drawn by their commit{pointer}{motion}",
             self.drawn,
             self.unchanged,
             self.presented,
@@ -541,6 +579,27 @@ mod tests {
         );
         // No frame was drawn for them.
         assert_eq!(statistics.drawn(), 0);
+    }
+
+    #[test]
+    fn the_frames_and_wakeups_of_apps_layers_in_motion_are_counted_and_said() {
+        let mut statistics = Statistics::new();
+        assert!(!statistics.said().contains("motion"), "none: unsaid");
+        for _ in 0..3 {
+            statistics.record_motion_frame();
+        }
+        statistics.record_motion_wakeup();
+        assert_eq!(
+            (statistics.motion_frames(), statistics.motion_wakeups()),
+            (3, 1)
+        );
+        assert!(
+            statistics
+                .said()
+                .ends_with("; apps' layers in motion: 3 frame(s) drawn, 1 wakeup(s)"),
+            "{}",
+            statistics.said()
+        );
     }
 
     #[test]
