@@ -3518,3 +3518,11 @@ path = "targets/check_printer_raster_page.rs"
 [[bin]]
 name = "read_printer_raster"
 path = "targets/read_printer_raster.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"

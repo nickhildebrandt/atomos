@@ -63,6 +63,11 @@
 //! the programs is named once too ([`DESKTOP`], [`MANUAL`]): for the driver
 //! that lays it and for `atomos`, which reads it.
 //!
+//! **What a release ships** is every program an image carries and every
+//! command line the release's package installs ([`COMMAND_LINES`],
+//! `host = "command-line"`): the `package` stage holds each to its
+//! hardening and to its size's row of `ci/budgets.tsv` (roadmap M0.298).
+//!
 //! The crate depends on nothing but the namespace, a leaf on nothing, which
 //! an app's identifier in the table is built from (decision 0319), so that
 //! every program may link it -- the
@@ -297,6 +302,18 @@ pub struct Program {
     /// rule cannot read the flags `openat2` holds in a struct,
     /// systemd.exec(5)).
     pub opens_beneath: bool,
+}
+
+/// A program of the build host's a release installs -- `atomos` itself,
+/// which the release's Debian package carries -- as its crate's manifest
+/// declares it (`host = "command-line"`): never one an image carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandLine {
+    /// Its name, as it is installed: the binary target's.
+    pub name: &'static str,
+    /// The package that builds it, under `crates/`, with the `release`
+    /// profile.
+    pub package: &'static str,
 }
 
 /// The one command that builds every program as a release builds it
