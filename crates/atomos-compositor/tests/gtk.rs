@@ -2553,7 +2553,8 @@ const MOVED: u32 = 2;
 
 /// The still page's client: a scrolled page taller than its window whose
 /// value, a label, changes each [`SAMPLE`]; it says `shown` once it
-/// painted and `sample N` as the value becomes N.
+/// painted, and titles its window `sample N` once the frame that drew the
+/// value's Nth change was committed ([`page_titled`]).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -2587,13 +2588,30 @@ fn page_client(mended: bool) {
     }
     window.present();
     let sampled = Cell::new(0_u32);
+    // The sample changed and not drawn yet, which the frame that draws it
+    // names.
+    let undrawn = std::rc::Rc::new(Cell::new(None::<u32>));
+    let drawn = std::rc::Rc::clone(&undrawn);
+    let titled = window.clone();
     after_painting(&window, move || {
         println!("shown");
+        // Named after the frame's commit: GDK commits a frame as it paints
+        // it, before the frame clock's after-paint handlers connected after
+        // its own run, and the compositor reads the title after that commit,
+        // as it reads a client's requests, in order.
+        let clock = titled
+            .frame_clock()
+            .expect("the frame clock of the window shown");
+        clock.connect_after_paint(move |_| {
+            if let Some(sample) = drawn.take() {
+                titled.set_title(Some(format!("sample {sample}").as_str()));
+            }
+        });
         gtk::glib::timeout_add_local(SAMPLE, move || {
             sampled.set(sampled.get() + 1);
             // A value of another width each time, as a rate's is.
             value.set_label(&"8".repeat(usize::try_from(sampled.get() % 7 + 1).unwrap_or(1)));
-            println!("sample {}", sampled.get());
+            undrawn.set(Some(sampled.get()));
             gtk::glib::ControlFlow::Continue
         });
     });
@@ -2646,10 +2664,23 @@ fn page_counted(mended: bool) -> ((u64, u64), u64) {
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines = Vec::new();
-    let mut said = |woken: &mut Woken, session: &mut Session<Headless>, line: &str| {
-        woken.turned_until(session, |_| {
-            lines.extend(heard.try_iter());
-            lines.iter().any(|said: &String| said == line)
+    // Each span ends on what the compositor read and drew, never on a line
+    // of the client's: a line comes on a pipe of its own, read on a thread
+    // of the test's, in no order with the client's requests, and the client
+    // said each sample's line before it drew the sample. So a span ended
+    // on lines -- kept, those heard before it among them -- held none of
+    // the window's commits where the client was kept from its processor:
+    // the flakes stage's starved row, 1 % of one processor for 0.2 to 2 s,
+    // left the span after the pointer's motion its own frames alone (a
+    // release run of 2026-12-29, round 14). A span ends once the window's
+    // title names the sample `least` or a later one, which the client sets
+    // after the commit of the frame that drew it ([`page_client`]), and the
+    // frames of every commit read have been drawn, each counted for the
+    // window.
+    let titled = |woken: &mut Woken, session: &mut Session<Headless>, least: u32| {
+        woken.turned_until(session, |session| {
+            page_titled(session).is_some_and(|sample| sample >= least)
+                && session.desktop().attribution_waiting() == 0
         })
     };
     let pointed = |session: &mut Session<Headless>, x: f64| {
@@ -2662,33 +2693,40 @@ fn page_counted(mended: bool) -> ((u64, u64), u64) {
             now_us().expect("the clock"),
         );
     };
-    let shown = said(&mut woken, &mut session, "shown");
+    let shown = woken.turned_until(&mut session, |_| {
+        lines.extend(heard.try_iter());
+        lines.iter().any(|said: &String| said == "shown")
+    });
     // The pointer comes to rest over the page, at the window's centre.
     pointed(&mut session, f64::from(width) / 2.0);
-    let settled = shown && said(&mut woken, &mut session, &format!("sample {SETTLING}"));
+    let settled = shown && titled(&mut woken, &mut session, SETTLING);
+    let from = page_titled(&session).unwrap_or(SETTLING);
     session.set_attributing(true);
-    let rested = SETTLING + COUNTED;
-    let counted = settled && said(&mut woken, &mut session, &format!("sample {rested}"));
+    let counted = settled && titled(&mut woken, &mut session, from + COUNTED);
     session.set_attributing(false);
     let resting = session.take_attributed();
+    let rested = page_titled(&session).unwrap_or(from + COUNTED);
     // A person moves the pointer over the page: its scrollbar shows.
     session.set_attributing(true);
     pointed(&mut session, f64::from(width) / 2.0 + 8.0);
-    let moved = counted
-        && said(
-            &mut woken,
-            &mut session,
-            &format!("sample {}", rested + MOVED),
-        );
+    let moved = counted && titled(&mut woken, &mut session, rested + MOVED);
     session.set_attributing(false);
     let moving = session.take_attributed();
     let ending = ended(child);
     let _joined = reader.join();
     assert!(
         moved,
-        "the page's samples were not said: shown {shown}, settled {settled}, counted {counted}; the client {ending}"
+        "the page's samples were not drawn: shown {shown}, settled {settled}, counted {counted}; the client {ending}"
     );
     (page_window(&resting), page_window(&moving).0)
+}
+
+/// The sample the still page's window's title names, as the compositor
+/// read it: the last whose frame its client committed before
+/// ([`page_client`]); none before the first.
+fn page_titled(session: &Session<Headless>) -> Option<u32> {
+    let title = session.desktop().windows().first()?.toplevel.title()?;
+    title.as_str().strip_prefix("sample ")?.parse().ok()
 }
 
 #[test]

@@ -4522,7 +4522,7 @@ stage_bench() {
 stage_outstanding() {
     skip "the update from the last release, with its fallback: not built yet (M9)"
     skip "reproducibility: a second build from the first's lock list, in a fresh sandbox with no cache and its surroundings changed, the same byte for byte (Q-328): not built yet (M2)"
-    skip "the TLS audit beyond the claims a serving machine answers: not built yet"
+    skip "the TLS audit beyond the claims a serving machine answers: not built yet (M2.38)"
 }
 
 # §10: the test stages follow §7's level hierarchy, not cargo's target kinds.
