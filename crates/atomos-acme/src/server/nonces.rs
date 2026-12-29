@@ -24,8 +24,8 @@ pub(super) const UNIQUE: usize = 16;
 /// The bytes of a nonce's second: an `i64`, big-endian.
 const SECOND: usize = 8;
 
-/// The bytes of its MAC: HMAC-SHA-256's.
-const MAC: usize = 32;
+/// The bytes of its MAC: HMAC-SHA-256's, the policy's.
+const MAC: usize = mac::LENGTH;
 
 /// A nonce read and found good: its draw, and when it runs out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,11 +46,15 @@ pub(super) fn mint(
     unique: [u8; UNIQUE],
     now: Timestamp,
 ) -> Result<Nonce, mac::Refused> {
-    let mut bytes = Vec::with_capacity(UNIQUE + SECOND + MAC);
-    bytes.extend_from_slice(&unique);
-    bytes.extend_from_slice(&now.as_second().to_be_bytes());
-    let tag = key.sign(&[DOMAIN, &bytes].concat())?;
-    bytes.extend_from_slice(&tag);
+    let mut bytes = [0; UNIQUE + SECOND + MAC];
+    let (signed, tag) = bytes.split_at_mut(UNIQUE + SECOND);
+    let (draw, second) = signed.split_at_mut(UNIQUE);
+    draw.copy_from_slice(&unique);
+    second.copy_from_slice(&now.as_second().to_be_bytes());
+    let mut message = key.message()?;
+    message.update(DOMAIN)?;
+    message.update(signed)?;
+    tag.copy_from_slice(&message.finish::<MAC>()?);
     Ok(Nonce::new(&bytes))
 }
 
@@ -68,7 +72,12 @@ pub(super) fn good(
         return None;
     }
     let (signed, tag) = bytes.split_at(UNIQUE + SECOND);
-    if !key.verify(&[DOMAIN, signed].concat(), tag).unwrap_or(false) {
+    let held = key.message().and_then(|mut message| {
+        message.update(DOMAIN)?;
+        message.update(signed)?;
+        message.verify::<MAC>(tag)
+    });
+    if !held.unwrap_or(false) {
         return None;
     }
     let (unique, second) = signed.split_at(UNIQUE);
