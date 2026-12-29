@@ -152,15 +152,20 @@ GIO finds by its ID, is this lane's own.
   the Console show their first window beside the one asked: an empty
   Archive Manager, a Console in the unit's working directory. When the dock lands and the session no
   longer starts every app, the unit gains a switch that asks for the
-  service with no window -- one each app's command-line tree declares
-  (`atomos-arguments`, D-20261223-0659-4), not GLib's own
-  `--gapplication-service`, which no tree but the Weather's takes; its
-  name is the own application library's to give (05-uiapplication1).
-  (*Amended 2026-12-27*, block desktopgrammar, the coordinator's ruling
-  on its review, roadmap M3.223.) The Weather's tree keeps
-  `--gapplication-service` for now because the session bus starts the
-  Weather by that word today: its own D-Bus service file,
-  `de.ts13.atomos.Weather.service`, for the shell's search and date menu.
+  service with no window. (*Amended 2026-12-27*, block desktopgrammar and
+  the coordinator's ruling on joining it with appsondemand, roadmap
+  M3.223.) The switch is declared once, beside the help and the version
+  every command line takes (`atomos_arguments::APP_SERVICE`,
+  D-20261223-0659-4): every app's command-line tree takes that one
+  declaration, and the unit's writer, the tests that start an app as its
+  unit does and the kit read its name there. Its name is GLib's own,
+  `--gapplication-service`, because GLib reads the apps' words today and
+  starts a `GApplication` service by that word alone; the own application
+  library changes the one declaration when it takes the hand-over to the
+  app's instance (05-uiapplication1). The conformance check every app
+  runs holds its tree to taking the word its unit starts it with
+  (`atomos_desktop_testkit::command_line::unserved`), so that an app
+  added is held to it without a line of its own.
 - Until the compositor speaks `xdg-activation-v1` (M22.5) the token a
   launcher hands reaches GTK and goes no further.
 - Files, the Console, the Camera and the System Monitor are in `APPS`
@@ -211,9 +216,10 @@ GIO finds by its ID, is this lane's own.
 
 - **The service switch in the unit now.** The apps would start with
   no window, so the session's stand-in for the dock would show nothing;
-  it is the unit's line once the dock exists -- a switch each app's tree
-  declares, not GLib's `--gapplication-service` (*Amended 2026-12-27*,
-  see Consequences).
+  it is the unit's line once the dock exists -- the one switch every
+  app's tree takes, declared beside the help and the version, by GLib's
+  name while GLib reads the words (*Amended 2026-12-27*, see
+  Consequences).
 - **A template unit per app with an instance per launch.** D-Bus
   activation starts a named unit, and a `GApplication` is one instance;
   a template would be a second name for the same thing.

@@ -14,7 +14,8 @@
 use std::ffi::OsString;
 
 use atomos_arguments::{
-    Argument, Arity, Command, FAILURE, Invocation, Kind, Operand, Program, SUCCESS, USAGE,
+    APP_SERVICE, Argument, Arity, Command, FAILURE, Invocation, Kind, Operand, Program, SUCCESS,
+    USAGE,
 };
 
 /// Files's command line.
@@ -37,6 +38,7 @@ static ROOT: Command = Command {
         Arity::Any,
         "a folder to show: its path, or its URI",
     )],
+    flags: &[&APP_SERVICE],
     exits: &EXITS,
     ..Command::named("atomos-files", "Access and organise files")
 };
