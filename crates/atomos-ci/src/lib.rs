@@ -147,6 +147,7 @@ pub mod development_machine;
 pub mod digest;
 pub mod evidence;
 pub mod features;
+pub mod fetch;
 pub mod first_answer;
 pub mod fix;
 pub mod flakes;

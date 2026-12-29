@@ -1626,9 +1626,9 @@ pub fn page(tools: &[Tool]) -> String {
          # The host's tools\n\n\
          Everything a machine needs to develop and test atomos, from the one list \
          [`ci/tools.tsv`](../ci/tools.tsv). On a Debian 13 machine, with Git, a C \
-         compiler and rustup:\n\n\
+         compiler, rustup and OpenSSL's headers, which the driver links:\n\n\
          ```sh\n\
-         sudo apt install git build-essential rustup\n\
+         sudo apt install git build-essential rustup libssl-dev\n\
          cargo xtask setup\n\
          ```\n\n\
          `cargo xtask setup` installs what the machine lacks: the release of Rust \

@@ -11,11 +11,12 @@
 //! [`Encoder`]); the request's authority ([`Authority`]); a field value's
 //! parameters, a media type and the challenges an authentication field
 //! lists ([`parameters`], [`MediaType`], [`challenges`]); a
-//! `multipart/form-data` body read over a stream ([`multipart`]); the two
-//! parties' state machines, the [`server`]'s and the [`client`]'s, with an
-//! intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
-//! `ATTRIBUTION.md`); and the content codings, their words, their fields
-//! and a body coded and decoded by atomos's one encoder and decoder
+//! `multipart/form-data` body read over a stream ([`multipart`]); a
+//! request's range of bytes, as a server takes it and says it ([`range`]);
+//! the two parties' state machines, the [`server`]'s and the [`client`]'s,
+//! with an intermediary's rules ([`forwarding`]), adopted from ureq-proto
+//! (its `ATTRIBUTION.md`); and the content codings, their words, their
+//! fields and a body coded and decoded by atomos's one encoder and decoder
 //! ([`coding`]). The one reader of HTTP/1.1 in atomos (decisions 0336
 //! and 0395): every client, server and proxy reads and writes by it.
 //!
@@ -69,6 +70,7 @@ pub mod http2;
 pub mod multipart;
 pub mod observer;
 mod parameter;
+pub mod range;
 mod request;
 mod response;
 pub mod server;

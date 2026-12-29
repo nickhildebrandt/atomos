@@ -659,6 +659,9 @@ dependencies = [
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-hexadecimal",
+ "atomos-http",
+ "atomos-http-agent",
+ "atomos-https",
  "atomos-image-names",
  "atomos-intake",
  "atomos-json",
@@ -6070,6 +6073,7 @@ dependencies = [
  "atomos-recipe",
  "atomos-syscall-process",
  "atomos-testkit",
+ "jiff",
  "jobserver",
  "tempfile",
 ]
