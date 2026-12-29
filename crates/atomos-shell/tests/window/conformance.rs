@@ -120,6 +120,11 @@ fn the_shell_s_departures() {
             "the application runs apart: it registers no name on the bus, and no launcher \
              reaches it",
             no_entry.as_str(),
+            // Nor does an app's unit start it with the session bus's
+            // switch: each component's unit names its role, the one word
+            // its tree takes (`atomos_programs::SHELL_PARTS`).
+            "--gapplication-service, the switch the app's unit starts it with: the tree \
+             refuses it: unrecognized option '--gapplication-service'",
         ]
     );
 }

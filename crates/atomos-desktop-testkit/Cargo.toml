@@ -49,7 +49,9 @@ adw = { workspace = true }
 # as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
 # The one reader of command lines, by whose tree an app's start lines are
-# read and its answers to its command line written (D-20261223-0659-4).
+# read and its answers to its command line written (D-20261223-0659-4),
+# and the switch an app's unit starts it with, declared beside the help and
+# the version: an app's program started as its unit starts it.
 atomos-arguments = { workspace = true }
 # An app's desktop entry, read by the one reader of the format (decision
 # 0342): the keys its activation is held to and the messages its template
@@ -77,10 +79,6 @@ atomos-layout = { workspace = true }
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).
 atomos-palette = { workspace = true }
-# GLib's option an app's unit runs the app with, named once beside the
-# name of an app's unit (decision 0239): an app's program started as its
-# unit starts it.
-atomos-peer = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }
