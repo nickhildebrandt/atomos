@@ -18,7 +18,8 @@ use atomos_image_viewer_model::curve::{Curve, Point};
 use atomos_image_viewer_model::edit::{Band, Circle, Crop, Edit};
 use atomos_image_viewer_model::picture::Rectangle;
 use atomos_image_viewer_model::pipeline::{Renderer, Source};
-use atomos_metadata::{Orientation, Record};
+use atomos_metadata::Orientation;
+use atomos_metadata::allowed::Record;
 use atomos_statistics::Sample;
 
 use common::photo::{PUPILS, photo};
