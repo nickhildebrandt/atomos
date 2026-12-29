@@ -272,6 +272,7 @@ crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	until: 2027-01-
 crates/atomos-testd/src/probe/mod.rs	Duration::from_millis(2030)	how long asking a failed claim took, which its line says as took=
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
+crates/atomos-testkit/src/budget/held.rs	Duration::from_millis(50)	the processor time a measured run works for, five of the ticks /proc/stat counts in, so that a sibling busy throughout the run is charged some of them meanwhile: work done, never a bound on the clock; the verdict is which runs were alone
 crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/push.rs	Duration::from_millis(50)	the writer's idle bound under test, which an administrator's command that holds its connection and says nothing outlasts
@@ -912,8 +913,6 @@ crates/atomos-node/src/sampling.rs	Duration::from_secs(5)	a bound asserted on wh
 crates/atomos-node/src/sampling.rs	Duration::from_secs(30)	the receiver's Retry-After handed to the code, and the wait it is to come to
 crates/atomos-node/src/sampling.rs	Duration::from_secs(2)	the backoff's doubled wait at its draw, which the drain is to come to
 crates/atomos-node/src/sampling.rs	Duration::from_secs(60)	the interval handed to the code, which the battery doubles
-crates/atomos-node/src/sampling.rs	Duration::from_millis(600)	an interval handed to the serving loop, so that its readings come soon
-crates/atomos-node/src/sampling.rs	Duration::from_millis(1200)	a bound asserted on what the serving loop took: two intervals between three readings at the least
 crates/atomos-node/tests/sampled.rs	Duration::from_secs(3600)	a moment handed to the draining that the test's draining does not reach
 crates/atomos-oci/src/fetch/tests.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
 crates/atomos-output/src/board.rs	Duration::from_millis(250)	a window: no draw of the board is to arrive within it, two ticks and a half

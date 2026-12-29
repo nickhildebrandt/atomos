@@ -1032,7 +1032,24 @@ fn a_window_that_changes_at_every_frame_is_written_at_most_once_an_interval() {
     let bound = elapsed.as_secs() / keeper::WRITE_INTERVAL.as_secs() + 1;
     report_writes(exchanges, written, elapsed);
     assert!(written <= bound, "{written} records in {elapsed:?}");
-    assert!(written >= 1, "the first written at once");
+    // And the window kept all the same: a record of it in place. The count
+    // above is of the writes the keeper's thread finished, each a file
+    // made, written and synced, named and its directory synced, which the
+    // exchanges do not wait for: two syncs take as long as the disk and
+    // the file system's other writers make them, and in a release run's
+    // flakes round, processors to spare, the first was still under way
+    // when the exchanges had ended (2026-12-29). So the first is waited
+    // for as the kernel says it was named in the directory. That it is
+    // written at once, not after the interval, is the keeper's own test's
+    // (`records_handed_within_the_interval_after_a_write_are_written_as_one_at_the_end`).
+    let path = directory.path().join(keeper::FILE);
+    assert!(
+        atomos_testkit::watched::made(&path, atomos_testkit::timeout::Timeout::Answer.duration()),
+        "the first never written"
+    );
+    let record =
+        Record::read(&std::fs::read(&path).expect("the record read")).expect("the record whole");
+    assert_ne!(record, Record::default(), "the window kept");
 }
 
 /// Says how many records were written for how many changes, and in what

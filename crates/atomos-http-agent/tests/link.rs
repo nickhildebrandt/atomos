@@ -19,6 +19,7 @@ use atomos_http_agent::{
     Bound, Client, DRAINED_WITHIN, Failure, Incoming, Link, Links, MADE_READY_WITHIN, Reading,
     Step, Unread,
 };
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_usb::ippusb::channel::Channel;
 
@@ -305,13 +306,23 @@ fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_rese
         .expect("a part of the page");
     drop(reading);
     let began = Instant::now();
+    // SC-8's two seconds counted on the process's own time: the drain's
+    // second and the reset are the client's to keep, and what its thread
+    // and the simulated device's waited for a processor is the machine's
+    // (CONTRIBUTING.md section 5d, rules 35 and 45; 2026-12-29, the flakes
+    // stage's starved row took the three requests past two seconds on the
+    // clock).
+    let within = Within::new(MADE_READY_WITHIN);
     for _ in 0..3 {
         assert_eq!(capabilities(&client), Device::lide_400().capabilities());
     }
     let took = began.elapsed();
     assert_eq!(bus.soft_resets(0), 1, "its link reset, once");
     assert!(took >= DRAINED_WITHIN, "drained first: {took:?}");
-    assert!(took < MADE_READY_WITHIN, "SC-8: {took:?}");
+    assert!(
+        !within.passed(),
+        "SC-8: {took:?} on the clock, two seconds or more of its own time"
+    );
 }
 
 // Requirement: SC-7 -- a device unplugged in the middle of a page is said

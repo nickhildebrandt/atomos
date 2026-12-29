@@ -486,7 +486,8 @@ fn now() -> u64 {
 }
 
 /// `sampler`'s readings every `interval` -- doubled on the battery -- for
-/// ever, or for `readings`, a test's; the buffer sent again as the backoff
+/// ever, or for `readings`, a test's, the last of them followed by the
+/// buffer's drain where one is due; the buffer sent again as the backoff
 /// says.
 pub fn serve<R: Receiver>(
     sampler: &mut Sampler<R>,
@@ -508,9 +509,6 @@ pub fn serve<R: Receiver>(
             if taken == 1 {
                 supervisor.tell("READY=1");
             }
-            if readings.is_some_and(|readings| taken >= readings) {
-                return;
-            }
         }
         if again.is_some_and(|at| Instant::now() >= at) {
             again = sampler
@@ -520,6 +518,12 @@ pub fn serve<R: Receiver>(
                     Instant::now() + DRAINING.min(beat),
                 )
                 .map(|wait| Instant::now() + wait);
+        }
+        // A test's count ends the loop after the drain due with its last
+        // reading: a loop held up past a drain's time takes its next
+        // reading first, in the same turn.
+        if readings.is_some_and(|readings| taken >= readings) {
+            return;
         }
         supervisor.tell("WATCHDOG=1");
         let until = again.map_or(next, |at| at.min(next));
@@ -649,13 +653,14 @@ mod tests {
     }
 
     /// A receiver of the test's: it answers each request with the next
-    /// outcome set, a take once none is left, and keeps what it was sent;
-    /// as it takes the first, it puts a directory where the file
+    /// outcome set, a take once none is left, and keeps what it was sent
+    /// and when; as it takes the first, it puts a directory where the file
     /// `spoiling` names was, where one is named.
     #[derive(Debug, Default)]
     struct Answering {
         outcomes: VecDeque<Outcome>,
         sent: Vec<Vec<u8>>,
+        at: Vec<std::time::Instant>,
         spoiling: Option<PathBuf>,
     }
 
@@ -666,6 +671,7 @@ mod tests {
                 std::fs::create_dir(&file).expect("made");
             }
             self.sent.push(body.to_vec());
+            self.at.push(std::time::Instant::now());
             self.outcomes
                 .pop_front()
                 .unwrap_or(Outcome::Taken { refused: None })
@@ -1065,7 +1071,13 @@ mod tests {
 
     /// The loop: readings at the interval, systemd told it is ready after
     /// the first and alive between them, the buffer sent again after the
-    /// wait while the receiver is away.
+    /// wait while the receiver is away. The interval is the backoff's
+    /// longest first wait: the third reading comes an interval after the
+    /// second began, and so never before the drain the first's refusal set
+    /// is due, whatever held the loop up; the loop ends after that drain
+    /// (2026-12-29: at 600 ms, a loop the flakes stage's starved row held
+    /// past the drain's time took its third reading first and ended there,
+    /// all three kept).
     #[test]
     fn the_loop_reads_at_its_interval_and_tells_systemd() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1076,14 +1088,15 @@ mod tests {
             why: "away".to_owned(),
         }]);
         let mut told = Told::default();
+        let interval = crate::shipping::FIRST_WAIT;
         let started = std::time::Instant::now();
         serve(
             &mut sampler,
             &mut told,
-            (&mut Vec::new(), Duration::from_millis(600)),
+            (&mut Vec::new(), interval),
             Some(3),
         );
-        assert!(started.elapsed() >= Duration::from_millis(1200));
+        assert!(started.elapsed() >= interval * 2);
         assert_eq!(told.states().first().map(String::as_str), Some("READY=1"));
         assert!(
             told.states()
@@ -1204,32 +1217,53 @@ mod tests {
     }
 
     /// The loop while the receiver stays away: the buffer sent again after
-    /// the backoff's wait and not taken, the next wait the backoff's
-    /// doubled; every reading kept, none sent twice at once.
+    /// the backoff's wait and not taken, each next wait the backoff's
+    /// doubled; every reading kept, the oldest alone sent each time. The
+    /// interval is the backoff's longest first wait, so that the loop has
+    /// drained once by its third reading, whatever held it up (the loop
+    /// above); how many drains came after is the clock's.
     #[test]
     fn the_loop_keeps_every_reading_while_the_receiver_stays_away() {
         let root = tempfile::tempdir().expect("a directory");
         let _brake = provider(root.path(), BRAKE, Answer::Value(1));
         let mut sampler = sampler(root.path(), 1 << 20);
+        // Away for good: more refusals than the loop asks for in a quarter
+        // of an hour, each wait at least half the backoff's next.
         sampler.receiver.outcomes = VecDeque::from(vec![
             Outcome::Later {
                 after: None,
                 why: "away".to_owned(),
             };
-            2
+            16
         ]);
         serve(
             &mut sampler,
             &mut Told::default(),
-            (&mut Vec::new(), Duration::from_millis(600)),
+            (&mut Vec::new(), crate::shipping::FIRST_WAIT),
             Some(3),
         );
-        // The first reading sent, and sent again after the first wait --
-        // half a second to one, within the second reading's interval and
-        // the third's -- each not taken.
-        assert_eq!(sampler.receiver.sent.len(), 2);
-        assert_eq!(sampler.receiver.sent[0], sampler.receiver.sent[1]);
+        // The first reading sent, and sent again at each drain, never a
+        // reading after it: a drain ends at the first not taken.
+        let sent = &sampler.receiver.sent;
+        assert!(sent.len() >= 2, "sent {} times", sent.len());
+        assert!(sent.iter().all(|body| *body == sent[0]));
         assert_eq!(sampler.buffer.len(), 3);
-        assert!(sampler.receiver.outcomes.is_empty());
+        // Each refusal doubled the next wait, up to its longest, and the
+        // loop waited it out: the k-th send came at least half the k-th
+        // wait after the one before (the backoff draws each wait from a
+        // half of it to the whole), a least time on the clock, which no
+        // load shortens.
+        let mut backoff = crate::shipping::Backoff::default();
+        for _ in sent {
+            let _ = backoff.failed(0.0);
+        }
+        assert_eq!(sampler.backoff, backoff);
+        let mut wait = crate::shipping::FIRST_WAIT;
+        let at = &sampler.receiver.at;
+        for (before, after) in at.iter().zip(at.iter().skip(1)) {
+            let gap = after.duration_since(*before);
+            assert!(gap >= wait / 2, "{gap:?} after a wait of {wait:?}");
+            wait = (wait * 2).min(crate::shipping::LONGEST_WAIT);
+        }
     }
 }
