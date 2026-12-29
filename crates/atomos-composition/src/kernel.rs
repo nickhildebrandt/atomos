@@ -17,10 +17,11 @@
 //!   (`observes`), resolved alike: modprobe loads none of them;
 //! - every firmware file its `.modinfo` names, observed (`observes`), by
 //!   the interface `firmware` of its name beneath the firmware directory:
-//!   what the consented categories select is checked against these edges,
-//!   and never selected by them (Q-466). An observation is a relation no
-//!   order, no availability and no closure follows, so that no later walk
-//!   can carry unconsented firmware by forgetting to leave an edge out.
+//!   what the configuration's categories select is checked against these
+//!   edges, and never selected by them (Q-466). An observation is a
+//!   relation no order, no availability and no closure follows, so that no
+//!   later walk can carry firmware no category selected by forgetting to
+//!   leave an edge out.
 //!
 //! Who provides a module's or a firmware file's interface is the owners'
 //! lists' to draw (`listed`), not this.

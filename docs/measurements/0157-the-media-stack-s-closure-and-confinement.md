@@ -23,6 +23,12 @@ PulseAudio server's own directory writable to it alone), the person's
 manager's socket hidden, IPC and (but for WirePlumber) network namespaces
 of its own -- and a killed PipeWire comes back (QEMU, below). No thread runs at a realtime priority: none is given until the
 login daemon's grant reaches PipeWire (roadmap M22.100).
+**Amended 2026-12-29:** the project's consent this record weighs is gone
+(decision 0118 as amended; the owner, D-20261229-1147-10): every desktop
+session carries GStreamer's bad, ugly and libav sets, so the stack a
+desktop adds is the row with them, 204 packages and 377.1 MiB as measured
+here; the row without them, and the guard it was held to, describe no
+image any more. The oracle now measures the whole stack alone.
 
 ---
 
