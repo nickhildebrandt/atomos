@@ -456,7 +456,7 @@ fn the_studio_s_workloads_are_said_once_with_their_lines() {
         "\u{2502} workload wiki             runs                   2 to 6 copies, as their processor and \
          memory    \u{2502}",
         "\u{2502} workload wiki             placement              spread by the scheduler",
-        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 137)",
+        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 136)",
         "\u{2502} bucket wiki-attachments   placement              across the object storage's \
          servers",
     ] {

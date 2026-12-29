@@ -300,8 +300,8 @@ installs udisks -- `udisks2` named in `packages` -- and nowhere else, and so
 is its claim (decision 0203, amended 2026-12-24). That declaration is the one
 way udisks enters an image: the build refuses an image that would hold
 `udisks2` by any other, a package that needs it or a module's list, naming
-what asks for it, before the first step runs and again on the finished tree,
-as the project's consent is held ([packages](packages.md#pitfalls)). So no
+what asks for it, before the first step runs and again on the finished tree
+([packages](packages.md#pitfalls)). So no
 udisks runs without its rule, and no machine without udisks carries a file
 only udisks reads. It is a place the hardening lives, which no copy reaches
 ([files](files.md)), on every machine. Nor does udisks share an image with

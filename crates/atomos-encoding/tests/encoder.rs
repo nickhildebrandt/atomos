@@ -11,7 +11,7 @@ mod settings;
 
 use std::collections::BTreeSet;
 
-use atomos_encoding::codec::{Consent, Purpose, SoundCodec, VideoCodec};
+use atomos_encoding::codec::{Purpose, SoundCodec, VideoCodec};
 use atomos_encoding::encoder::{
     AV1_CONVERTING_PRESET, Context, Control, Library, POST_PROCESSOR, VIDEO_ENCODERS, VideoEncoder,
     available, card_quality, constant_quality_mode,
@@ -420,28 +420,19 @@ fn a_machine_offers_an_encoder_exactly_when_it_has_all_it_needs() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Over generated machines (elements x consent x codec x purpose):
-    /// only encoders whose element, parser and -- on the card --
-    /// post-processor are present are named, in the table's order, so the
-    /// card's before the processor's; a codec that does not serve the
-    /// purpose has none; and a project without the consent, whose machine
-    /// has neither the card's encoders nor a patent-pool codec's (decision
-    /// 0118), is offered royalty-free codecs alone.
+    /// Over generated machines (elements x codec x purpose): only encoders
+    /// whose element, parser and -- on the card -- post-processor are
+    /// present are named, in the table's order, so the card's before the
+    /// processor's; a codec that does not serve the purpose has none; and
+    /// where a processor's encoder of the codec and its parser are present,
+    /// one on the processor is offered.
     #[test]
     fn a_machine_offers_only_the_encoders_it_has_card_first(
         elements in elements(),
-        consent in proptest::bool::ANY,
         codec in proptest::sample::select(VideoCodec::ALL.to_vec()),
         purpose in proptest::sample::select(Purpose::ALL.to_vec()),
     ) {
-        let withheld = |element: &str| {
-            VIDEO_ENCODERS.iter().any(|encoder| {
-                encoder.element == element
-                    && (encoder.library == Library::VaApi
-                        || encoder.codec.consent() == Consent::PatentPool)
-            })
-        };
-        let present = |element: &str| elements.contains(element) && (consent || !withheld(element));
+        let present = |element: &str| elements.contains(element);
         let offered = available(codec, purpose, present);
         if !codec.serves(purpose) {
             prop_assert!(offered.is_empty());
@@ -461,6 +452,5 @@ proptest! {
             && codec.parser().is_none_or(present)
             && VIDEO_ENCODERS.iter().any(|encoder| encoder.codec == codec && encoder.library != Library::VaApi && present(encoder.element));
         prop_assert!(!complete || offered.iter().any(|encoder| encoder.unit() == Unit::Processor));
-        prop_assert!(consent || offered.iter().all(|encoder| encoder.codec.consent() == Consent::RoyaltyFree));
     }
 }

@@ -2302,12 +2302,13 @@ virgl for OpenGL and OpenGL ES through EGL and GBM, anv and radv for
 Vulkan -- for Wayland alone (Q-301), with libglvnd's dispatch and VA-API on libva.
 Its video codecs are named one by one, AV1 decoding and encoding, VP9
 decoding and JPEG decoding, not Mesa's default `all_free`, which adds
-MPEG-1/2 decoding (`meson.build:456-466@mesa-26.3.3`): AV1 and VP9 play
-without the proprietary consent (Q-650 (c), D-20261222-2338), knowingly
-with Sisvel's claims of pools for them, and every codec of a pool waits
-for the owner with Q-650 -- H.264, H.265, VC-1, and MPEG-2, whose pool's
-patents have expired but whether it still counts as one is that
-question's. The drivers of hardware from before about
+MPEG-1/2 decoding (`meson.build:456-466@mesa-26.3.3`): AV1 and VP9 are
+built knowingly with Sisvel's claims of pools for them (D-20261222-2338).
+The codecs under patent pools -- H.264, H.265 and VC-1 -- every image
+carries where its hardware decodes them (decision 0118 as amended; the
+owner, 2026-12-29), and the recipe is to build them always, not met until
+M24.17; MPEG-2's pool's patents have expired, and whether it still counts
+as one is Q-650's. The drivers of hardware from before about
 2014 -- crocus, i915, hasvk, r300, r600 -- are not built, and no software
 rasteriser is (softpipe, llvmpipe, lavapipe; D-20261226-1715-2).
 

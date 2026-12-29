@@ -495,9 +495,10 @@ pub const ROWS: [Row; 93] = [
         32,
         "Intellectual property rights",
         Standing::Organisational(Carrying {
-            how: "Proprietary firmware, microcode and patent-pool codecs enter an image only on \
-                the project's one consent; atomos's own crates keep a checked licence boundary \
-                and its package carries a DEP-5 copyright file.",
+            how: "Every image carries the proprietary firmware, microcode and patent-pool codecs \
+                its hardware support needs, building an image agrees to their terms, and the \
+                manual's page on what is not free names each; atomos's own crates keep a checked \
+                licence boundary and its package carries a DEP-5 copyright file.",
             decisions: &[Decision(118), Decision(103), Decision(69)],
             claims: &[],
         }),
