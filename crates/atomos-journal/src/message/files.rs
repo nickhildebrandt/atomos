@@ -48,4 +48,19 @@ messages! {
                  then star the files moved again.",
         finding: None,
     };
+
+    /// The trash of another file system could not be listed.
+    FILES_TRASH_NOT_LISTED = Message {
+        id: 0xb60e_f815_c441_4e6d_98be_d774_f813_fa6e,
+        name: "files-trash-not-listed",
+        subject: "The trash of another file system could not be listed",
+        explanation: "Files shows in its Trash the files trashed on every \
+                      file system mounted. The trash of one of them could \
+                      not be listed, for the reason the entry says: the \
+                      others are shown, and the view says it is \
+                      incomplete.",
+        remedy: "See whether the file system the entry names is still \
+                 mounted and its trash directory may be read.",
+        finding: None,
+    };
 }

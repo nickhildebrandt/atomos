@@ -10,8 +10,11 @@
 //! app does. The entry's `SYSLOG_IDENTIFIER` names the program; what only
 //! one program says is a message of that program's own.
 
+use std::time::Duration;
+
 use super::Message;
 use super::declaration::messages;
+use crate::entry::FieldName;
 
 messages! {
     /// GTK and libadwaita could not start, and the program ended before it
@@ -245,4 +248,128 @@ messages! {
                  runs it, the search named it wrongly: report the entry.",
         finding: None,
     };
+
+    /// An app's watchdog of its main loop could not be started, and its
+    /// hangs go unsaid from inside.
+    APP_WATCHDOG_NOT_STARTED = Message {
+        id: 0x76ad_aefc_98f5_aa38_5957_d636_b463_41ae,
+        name: "app-watchdog-not-started",
+        subject: "An app's watchdog of its main loop could not be started",
+        explanation: "An app of atomos's own starts a thread that watches its \
+                      main loop, which says main-loop-did-not-answer where the \
+                      loop stands still for a quarter of a second. The thread \
+                      could not be started -- the entry says why, most often \
+                      a limit of threads or of memory -- and the app runs on \
+                      without it: its hangs are said from outside alone, by \
+                      the compositor's app-did-not-answer.",
+        remedy: "Read why the thread could not be started. Where it is a \
+                 limit of the person's session, the app's other entries and \
+                 the session's say which; start the app again once it is \
+                 lifted.",
+        finding: None,
+    };
+
+    /// A secret could not be copied or cut to the clipboard marked as one,
+    /// and nothing was copied.
+    APP_SECRET_NOT_COPIED = Message {
+        id: 0x5ef5_2fa5_3a90_a3f3_d5c5_fbb5_f313_2013,
+        name: "app-secret-not-copied",
+        subject: "A secret could not be copied to the clipboard",
+        explanation: "The person copied or cut text from a field that holds a \
+                      secret, a password or a key, and the clipboard did not \
+                      take it with the mark that keeps it out of the \
+                      clipboard's history. Nothing was copied: an unmarked \
+                      copy would be kept. The entry says what GTK answered; it \
+                      holds no part of the text.",
+        remedy: "Copy it again. Where it fails again, the compositor's \
+                 entries of the same time say whether the clipboard was \
+                 reachable.",
+        finding: None,
+    };
+
+    /// An app of atomos's own noticed, from a thread of its own, that its main
+    /// loop did not answer for [`UNANSWERED`] or longer (roadmap M7.81; the
+    /// desktop's rulebook, R16.5): what [`APP_DID_NOT_ANSWER`](super::compositor::APP_DID_NOT_ANSWER) says from
+    /// outside, said from inside with the work the loop was doing and where its
+    /// main thread waited. One hang can so leave one entry of each. Under
+    /// [`UNANSWERED_LONG`] it is a notice, from there on a warning.
+    MAIN_LOOP_DID_NOT_ANSWER = Message {
+        id: 0x6370_7693_87b7_404b_baf1_320d_fa1c_802e,
+        name: "main-loop-did-not-answer",
+        subject: "An application's main loop did not answer for a quarter of a second or longer",
+        explanation: "An application of atomos's own noticed that its main loop \
+                      stood still for 250 ms or longer, from 250 ms on a hang a \
+                      person sees: what the compositor says of it from outside \
+                      as app-did-not-answer, said from inside, with where. \
+                      ATOMOS_HANDLER names the work the loop was doing (key, \
+                      button, scroll, touch, frame or worker-report), \
+                      ATOMOS_SYSTEM_CALL the system call its main thread waited \
+                      in (none where it was computing), ATOMOS_WAIT_CHANNEL the \
+                      kernel's function it slept in, and ATOMOS_FILE_KIND and \
+                      ATOMOS_FILE_SYSTEM the kind of the file the call was made \
+                      on and its file system -- never its path or name. \
+                      ATOMOS_APP_ID names the application, ATOMOS_UNANSWERED_MS \
+                      how long its loop stood, and ATOMOS_ANSWERED whether it \
+                      went on at last (yes) or the entry was said before it did \
+                      (no): an entry as the quarter second passes and another as \
+                      it goes on. One hang the compositor also saw leaves an \
+                      entry of each, of the same unit at overlapping times: one \
+                      hang. No entry holds a window's title or contents, a \
+                      file's path or name, or what was typed.",
+        remedy: "Read what the main loop was doing: a system call on a file is \
+                 work it should hand to a worker thread (the desktop's \
+                 rulebook, R12.4); a futex is a lock another thread held; none \
+                 is a long computation. Report it to the application's \
+                 maintainers with the entry.",
+        finding: None,
+    };
 }
+
+/// How long an application may not answer before [`APP_DID_NOT_ANSWER`](super::compositor::APP_DID_NOT_ANSWER)
+/// and [`MAIN_LOOP_DID_NOT_ANSWER`] are said of it: 250 ms, from which on a
+/// person sees it hang.
+pub const UNANSWERED: Duration = Duration::from_millis(250);
+
+/// How long an application may not answer before either message of it is
+/// a warning rather than a notice: a second.
+pub const UNANSWERED_LONG: Duration = Duration::from_secs(1);
+
+/// The application an entry is about, by its application identifier.
+pub const APP_ID: FieldName = FieldName::new("ATOMOS_APP_ID");
+
+/// How long, in milliseconds, an application did not answer.
+pub const UNANSWERED_MS: FieldName = FieldName::new("ATOMOS_UNANSWERED_MS");
+
+/// Whether the application answered at last: `yes`, or `no` where the entry
+/// is said before it did.
+pub const ANSWERED: FieldName = FieldName::new("ATOMOS_ANSWERED");
+
+/// What the compositor asked an application's answer for while it waited
+/// for it: `press`, `scroll`, `configure`, `close` and `show`, those asked
+/// for, in that order.
+pub const AWAITED: FieldName = FieldName::new("ATOMOS_AWAITED");
+
+/// Whether a window of the application was shown while the compositor
+/// waited: `yes` or `no`.
+pub const VISIBLE: FieldName = FieldName::new("ATOMOS_VISIBLE");
+
+/// The work an app's main loop was doing as it did not answer.
+pub const HANDLER: FieldName = FieldName::new("ATOMOS_HANDLER");
+
+/// The system call an app's main thread waited in, by its name; `none`
+/// where it was computing.
+pub const SYSTEM_CALL: FieldName = FieldName::new("ATOMOS_SYSTEM_CALL");
+
+/// The kernel's function an app's main thread slept in, as `proc(5)`'s
+/// `wchan` names it.
+pub const WAIT_CHANNEL: FieldName = FieldName::new("ATOMOS_WAIT_CHANNEL");
+
+/// The kind of the file the system call an app's main thread waited in was
+/// made on: `regular file`, `directory`, `pipe`, `socket`, `character
+/// device`, `block device`, or the kernel's name of an anonymous inode --
+/// never the file's path or name.
+pub const FILE_KIND: FieldName = FieldName::new("ATOMOS_FILE_KIND");
+
+/// The type of the file system that holds that file, as `proc(5)`'s
+/// `mountinfo` names it; absent where it is on no mount: a pipe, a socket.
+pub const FILE_SYSTEM: FieldName = FieldName::new("ATOMOS_FILE_SYSTEM");

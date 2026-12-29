@@ -78,4 +78,17 @@ messages! {
                  draft of another form is a defect of atomos: report it.",
         finding: None,
     };
+
+    /// A worker of the window panicked.
+    DOCUMENT_SCANNER_WORKER_ENDED = Message {
+        id: 0x895f_b3e2_2ca3_4fe4_8e92_142f_53ed_bd7c,
+        name: "document-scanner-worker-ended",
+        subject: "A worker of the Document Scanner's window ended in a panic",
+        explanation: "The Document Scanner scans, reads and saves pages on \
+                      workers beside its window. One of them panicked, \
+                      with what the entry says: the work it was doing did \
+                      not finish, and the window says so to the person.",
+        remedy: "A panic is a defect of atomos: report it with the entry.",
+        finding: None,
+    };
 }

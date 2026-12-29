@@ -61,6 +61,7 @@ mod chrome;
 mod copies;
 mod expose;
 mod focus;
+mod globals;
 pub mod handover;
 mod input_method;
 mod liveness;
@@ -77,6 +78,7 @@ mod restore;
 mod sandbox;
 mod shell;
 mod switcher;
+mod termination;
 mod transfer;
 mod transition;
 mod window;
@@ -98,36 +100,25 @@ use atomos_journal::{Priority, Said};
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::clients::connections::Holder;
-use atomos_wayland::clipboard_history::ClipboardHistoryState;
-use atomos_wayland::commit_timing::CommitTimingState;
 use atomos_wayland::compositor::{
-    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
-    SurfaceState, buffer_size, layers, role, surface_tree, with_state,
+    Attached, BufferAssignment, CompositorHandler, Damage, Operation, Role, SurfaceState,
+    buffer_size, layers, role, surface_tree, with_state,
 };
-use atomos_wayland::data_control::DataControlState;
-use atomos_wayland::data_device::DataDeviceState;
-use atomos_wayland::fifo::FifoState;
-use atomos_wayland::fractional_scale::{self, FractionalScaleState};
+use atomos_wayland::fractional_scale;
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
 use atomos_wayland::output::Output;
-use atomos_wayland::presentation::PresentationState;
-use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
-use atomos_wayland::seat::{
-    CursorImage, KeymapFile, Modifiers, PointerGesturesState, Repeat, SeatHandler, SeatState,
-};
+use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
 use atomos_wayland::session_management::SessionManagementState;
 use atomos_wayland::shell::ShellState;
-use atomos_wayland::shm::{self, ShmState};
-use atomos_wayland::tearing_control::TearingControlState;
+use atomos_wayland::shm;
 use atomos_wayland::text_input::TextInputState;
-use atomos_wayland::toplevel_tag::ToplevelTagState;
-use atomos_wayland::viewporter::{self, ViewporterState};
+use atomos_wayland::viewporter;
 use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
@@ -167,6 +158,7 @@ pub use pointer::Cursor;
 pub use popup::Popup;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
+pub use termination::Placing;
 pub(crate) use transition::Transition;
 pub use transition::{Before, FrameTime, PresentationTime};
 pub use window::{FirstShown, Mode, Side, Snap, Window};
@@ -575,6 +567,10 @@ pub struct Desktop {
     /// The surfaces whose content updates wait or whose fifo barrier
     /// stands ([`pacing`]).
     pacing: pacing::Pacing,
+    /// Where a client's process is placed, and its app's unit ended, as
+    /// Force Quit ends it ([`termination`]): the machine's, unless a test
+    /// names its own.
+    unit_placing: Placing,
 }
 
 /// Whose windows a desktop lays out.
@@ -656,20 +652,6 @@ pub enum Drawn<'a> {
 }
 
 impl Desktop {
-    /// The globals every client sees, made on `display`: surfaces, shared
-    /// memory, the clipboard and drag and drop -- the clipboard offered to
-    /// the client with the keyboard's focus alone (`transfer`, D-10) --, and
-    /// a surface's crop and scale, its preferred fractional scale and the
-    /// times frames are shown at, which GTK 4 uses where they are served.
-    fn public_globals(display: &DisplayHandle) {
-        let _compositor = CompositorState::new::<Self>(display).compositor_global();
-        let _shm = ShmState::new::<Self>(display).global();
-        let _data_device = DataDeviceState::new::<Self>(display).global();
-        let _viewporter = ViewporterState::new::<Self>(display).global();
-        let _fractional_scale = FractionalScaleState::new::<Self>(display).global();
-        let _presentation = PresentationState::new::<Self>(display).global();
-    }
-
     /// The globals made on `display`, `outputs` shown to clients, the
     /// primary first, and a seat whose keyboard has `keymap`. The pointer
     /// starts in the middle of the primary output and shows `cursor`, the
@@ -781,45 +763,10 @@ impl Desktop {
             profile: Profile::Desktop,
             unanswered: liveness::Unanswered::default(),
             pacing: pacing::Pacing::default(),
+            unit_placing: Placing::machine(),
         };
         Self::globals_made_last(display, &desktop.seat);
         desktop
-    }
-
-    /// The globals made after every other one, in this order, each after
-    /// those before it, so that every global made before them is announced
-    /// at the place it had; `seat` is the seat whose pointer the gestures
-    /// are of.
-    fn globals_made_last(display: &DisplayHandle, seat: &SeatState) {
-        // The primary selection: public, offered as the clipboard is
-        // (`transfer`, D-10). Made after the globals above, so that each of
-        // them is announced at the place it had.
-        let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
-        // Data-control, seen by the clipboard history's role alone
-        // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
-        // after the primary selection for the same reason.
-        let _data_control = DataControlState::new::<Self>(display).global();
-        // The clipboard history's own, seen by its role alone
-        // (`Privilege::ClipboardHistory`): its copy kept after its program
-        // closed (D-20261224-1413-13); made after data-control for the same
-        // reason.
-        let _clipboard_history = ClipboardHistoryState::new::<Self>(display).global();
-        // A touchpad's swipe, pinch and hold: public, as the pointer is,
-        // told to the client under it alone. Made after every global before
-        // it, so that each is announced at the place it had.
-        let _pointer_gestures = PointerGesturesState::new::<Self>(display, seat).global();
-        // The pacing of a client's frames, which Vulkan's swapchains and
-        // games ask for: public, made after every global before them
-        // (`pacing`).
-        let _fifo = FifoState::new::<Self>(display).global();
-        let _commit_timing = CommitTimingState::new::<Self>(display).global();
-        let _tearing_control = TearingControlState::new::<Self>(display).global();
-        // Which of its application's windows a window is, and a client's
-        // session of windows: public, by which each window is given back
-        // its layout (`restore`, decision 0361). After every global
-        // before them, which keep their places.
-        let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
-        let _sessions = SessionManagementState::global::<Self>(display);
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
@@ -882,6 +829,25 @@ impl Desktop {
     /// parent full screen from its first configure, and kept so.
     pub const fn set_kiosk(&mut self) {
         self.profile = Profile::Kiosk;
+    }
+
+    /// Places clients' processes, and ends their apps' units, under
+    /// `placing` from here on, not the machine's: a test's own files, so
+    /// that what is ended is nothing of the machine it runs on.
+    pub fn place_units_under(&mut self, placing: Placing) {
+        self.unit_placing = placing;
+    }
+
+    /// Where `process`, the process the kernel named as a client of user
+    /// `uid`'s connected, where it named one, runs: read once, as the
+    /// connection is accepted, and kept with the client
+    /// ([`termination::placed`]).
+    pub(crate) fn placed_as_connected(
+        &self,
+        process: Option<&std::os::fd::OwnedFd>,
+        uid: u32,
+    ) -> Option<atomos_wayland::access::Placed> {
+        process.and_then(|process| termination::placed(process, uid, &self.unit_placing))
     }
 
     /// Whether the windows are laid out as a kiosk's.

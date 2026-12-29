@@ -278,4 +278,22 @@ messages! {
                  again.",
         finding: None,
     };
+
+    /// A code's secret the person chose to copy could not be copied to
+    /// the clipboard, and nothing was copied.
+    CAMERA_CODE_NOT_COPIED = Message {
+        id: 0x5b81_a4cd_375a_2057_06cd_fece_a65e_3e39,
+        name: "camera-code-not-copied",
+        subject: "The Camera could not copy a code's secret to the clipboard",
+        explanation: "The person chose to copy what a QR code the Camera read \
+                      holds -- a Wi-Fi network's password or another secret -- \
+                      and the clipboard did not take it with the mark that \
+                      keeps it out of the clipboard's history. Nothing was \
+                      copied: an unmarked copy would be kept. The entry says \
+                      what GTK answered; it holds no part of the code.",
+        remedy: "Copy it again. Where it fails again, the compositor's \
+                 entries of the same time say whether the clipboard was \
+                 reachable.",
+        finding: None,
+    };
 }

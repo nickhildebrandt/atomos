@@ -462,6 +462,14 @@ The Camera hands the last capture of its gallery to the app that opens its type,
 
 What to do: See that an app is installed for the type -- pictures, videos or web pages -- and that it starts on its own; then try again.
 
+-- 5b81a4cd375a205706cdfecea65e3e39
+Subject: The Camera could not copy a code's secret to the clipboard
+Defined-By: atomos
+
+The person chose to copy what a QR code the Camera read holds -- a Wi-Fi network's password or another secret -- and the clipboard did not take it with the mark that keeps it out of the clipboard's history. Nothing was copied: an unmarked copy would be kept. The entry says what GTK answered; it holds no part of the code.
+
+What to do: Copy it again. Where it fails again, the compositor's entries of the same time say whether the clipboard was reachable.
+
 -- 9404acfa90c0407ea9652395d71c8500
 Subject: The clipboard history stopped
 Defined-By: atomos
@@ -950,6 +958,14 @@ The compositor types with the machine's layout, as /etc/default/keyboard names i
 
 What to do: Set the machine's keyboard layout in its configuration to one XKB knows, and build and update the image.
 
+-- 594a09f2de6ea8116b21b0d75c1bad63
+Subject: The compose table could not be read: dead keys and the compose key compose nothing
+Defined-By: atomos
+
+The compositor reads the compose table of the keyboard's locale, by which a dead key or the compose key followed by others writes one character (an e after an acute accent writes the e that carries it). It could not be read -- the entry says the locale and why -- and the keyboard works on without it: every key writes what its layout says, and no sequence composes.
+
+What to do: Where the locale is the person's own, its compose table is part of the image's locales: read whether the image holds it. Where it is not, set the keyboard's locale to one the image holds.
+
 -- bbddaf897c164430bca03190102033ea
 Subject: The compose key is Menu, as the keyboards could not be read
 Defined-By: atomos
@@ -1013,6 +1029,30 @@ Defined-By: atomos
 The session held back input events made before a change it had not yet followed -- the machine's sleep, the session leaving the front -- and read after it, rather than hand them to what is shown now: the entry counts them and names the change.
 
 What to do: Nothing: keys pressed as the lid closed or the screen was switched reach no window after it.
+
+-- d1ee68df50e107b8ba9c26299dc6b815
+Subject: The input method answered a key late, and the keys went to the field without it
+Defined-By: atomos
+
+The input method -- the program that turns keys into the text of a language typed by composition -- did not answer a key it was handed within its bound. Rather than hold the person's typing, the keys it was handed since its last answer went to the field as typed, uncomposed. Said once at the first late key of a run.
+
+What to do: Where it happens now and then, nothing: the next keys go to the input method again. Where it happens on every key, read the input method's own entries of the same time.
+
+-- aa533d5cbc5b9af2b3d81f77872d84d6
+Subject: The input method missed keys in a row and is passed over
+Defined-By: atomos
+
+The input method missed its bound on so many keys in a row that the compositor passes it over: keys go to the field as typed, uncomposed, until it answers again or a field is activated anew. The person's typing is never held by an input method that does not answer.
+
+What to do: Read the input method's own entries of the same time: it hangs or is overloaded. Activating a text field again gives it its keys back.
+
+-- c860554ed529665376aaf5c07a1a293b
+Subject: The input method answers again and takes keys again
+Defined-By: atomos
+
+The input method the compositor had passed over answered again, and the keys go to it again: typing is composed as before.
+
+What to do: Nothing: the input method is back.
 
 -- 92f1ddf14bb74ff0ad399a0e1ed846cb
 Subject: A virtual keyboard's keymap was refused
@@ -1766,6 +1806,14 @@ A message root's udev sent about the graphics card does not read as the composit
 
 What to do: Report it as a fault of atomos, with the entry: a release of udev's changed its messages' form.
 
+-- 0dd7789f5e9340a38930a4123a8ca00b
+Subject: An application did not answer for a quarter of a second or longer
+Defined-By: atomos
+
+An application kept the person waiting: for 250 ms or longer it did not take what it was given. Under 100 ms an answer feels instant; from 250 ms on a person sees the application hang (the thresholds Apple measures hangs by). The compositor says it of any client, atomos's or another's, that it pinged -- as it sent it a press of a key or a button or a frame of scrolling, configured a window of it the person laid out anew (maximised, restored, tiled or resized), asked it to close a window, or, a part of the shell, asked it to show -- and that answered late or not at all: ATOMOS_AWAITED names what it was asked for meanwhile (press, scroll, configure, close, show) and ATOMOS_VISIBLE whether a window of it was shown. ATOMOS_APP_ID names the application, unknown where no window of it gave an identifier (a part of the shell that hangs before it shows one), ATOMOS_UNANSWERED_MS how long it did not answer, and ATOMOS_ANSWERED whether it answered at last (yes) or the entry was said before it did (no). An entry is said as the quarter second passes, while it still hangs, so that it is there however the hang ends, another as it answers, and another as the client goes unanswered, its ATOMOS_ANSWERED no. An app of atomos's own says the same hang from inside as main-loop-did-not-answer, with what its main loop was doing. No entry holds a window's title or contents, or what was typed.
+
+What to do: Where it happens again, read the application's own main-loop-did-not-answer of the same time, where it says one: it names the work and the system call. Where it says none, the application is not atomos's: report the hang to its maintainers with the entry.
+
 -- dfbc3be1a8f14b7fba2f50113d2e830a
 Subject: A helper could not confine itself and ended
 Defined-By: atomos
@@ -1958,6 +2006,14 @@ The Document Scanner reads back, as it starts, the draft of the document a run b
 
 What to do: Where the entry names a cause of the disk, see to it, and start the Document Scanner again before scanning anew. A draft of another form is a defect of atomos: report it.
 
+-- 895fb3e22ca34fe48e92142f53edbd7c
+Subject: A worker of the Document Scanner's window ended in a panic
+Defined-By: atomos
+
+The Document Scanner scans, reads and saves pages on workers beside its window. One of them panicked, with what the entry says: the work it was doing did not finish, and the window says so to the person.
+
+What to do: A panic is a defect of atomos: report it with the entry.
+
 -- 8855fb9067e5400fa3b8b00eca3328a5
 Subject: The exchange rates' program was started wrongly
 Defined-By: atomos
@@ -2061,6 +2117,14 @@ Defined-By: atomos
 Files keeps the files the person starred in a list in the person's data directory, and carries a star along as a file or a folder above it is moved or renamed. The list could not be read or written, for the reason the entry says: the move stands, but the files moved no longer show their stars, and Starred does not list them.
 
 What to do: See whether the person's data directory (~/.local/share) can be written and the disk has room; then star the files moved again.
+
+-- b60ef815c4414e6d98bed774f813fa6e
+Subject: The trash of another file system could not be listed
+Defined-By: atomos
+
+Files shows in its Trash the files trashed on every file system mounted. The trash of one of them could not be listed, for the reason the entry says: the others are shown, and the view says it is incomplete.
+
+What to do: See whether the file system the entry names is still mounted and its trash directory may be read.
 
 -- 7a64f7094a224093ac10fad28e78cc86
 Subject: The forecasts service could not start
@@ -6791,6 +6855,30 @@ Defined-By: atomos
 The person chose a command in an app's command search, and the action it names could not be activated from the window the search was opened over -- the entry says what GTK answered. Nothing was run, and the search closed.
 
 What to do: Run the command from its menu or by its key. Where that runs it, the search named it wrongly: report the entry.
+
+-- 76adaefc98f5aa385957d636b46341ae
+Subject: An app's watchdog of its main loop could not be started
+Defined-By: atomos
+
+An app of atomos's own starts a thread that watches its main loop, which says main-loop-did-not-answer where the loop stands still for a quarter of a second. The thread could not be started -- the entry says why, most often a limit of threads or of memory -- and the app runs on without it: its hangs are said from outside alone, by the compositor's app-did-not-answer.
+
+What to do: Read why the thread could not be started. Where it is a limit of the person's session, the app's other entries and the session's say which; start the app again once it is lifted.
+
+-- 5ef52fa53a90a3f3d5c5fbb5f3132013
+Subject: A secret could not be copied to the clipboard
+Defined-By: atomos
+
+The person copied or cut text from a field that holds a secret, a password or a key, and the clipboard did not take it with the mark that keeps it out of the clipboard's history. Nothing was copied: an unmarked copy would be kept. The entry says what GTK answered; it holds no part of the text.
+
+What to do: Copy it again. Where it fails again, the compositor's entries of the same time say whether the clipboard was reachable.
+
+-- 6370769387b7404bbaf1320dfa1c802e
+Subject: An application's main loop did not answer for a quarter of a second or longer
+Defined-By: atomos
+
+An application of atomos's own noticed that its main loop stood still for 250 ms or longer, from 250 ms on a hang a person sees: what the compositor says of it from outside as app-did-not-answer, said from inside, with where. ATOMOS_HANDLER names the work the loop was doing (key, button, scroll, touch, frame or worker-report), ATOMOS_SYSTEM_CALL the system call its main thread waited in (none where it was computing), ATOMOS_WAIT_CHANNEL the kernel's function it slept in, and ATOMOS_FILE_KIND and ATOMOS_FILE_SYSTEM the kind of the file the call was made on and its file system -- never its path or name. ATOMOS_APP_ID names the application, ATOMOS_UNANSWERED_MS how long its loop stood, and ATOMOS_ANSWERED whether it went on at last (yes) or the entry was said before it did (no): an entry as the quarter second passes and another as it goes on. One hang the compositor also saw leaves an entry of each, of the same unit at overlapping times: one hang. No entry holds a window's title or contents, a file's path or name, or what was typed.
+
+What to do: Read what the main loop was doing: a system call on a file is work it should hand to a worker thread (the desktop's rulebook, R12.4); a futex is a lock another thread held; none is a long computation. Report it to the application's maintainers with the entry.
 
 -- d9f7be5b06ff4e8194f5934ced7b67e3
 Subject: A request for access decided

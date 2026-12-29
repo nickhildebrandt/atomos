@@ -99,6 +99,13 @@ fn a_process_that_ended_is_not_placed_though_its_file_says_where() {
         placed(&pidfd, 1000, processes.path()),
         Err(Refusal::Gone)
     ));
+    // Its file gone, as it goes once it is waited for between the
+    // descriptor's number read and the file read: gone, not unreadable.
+    let emptied = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    assert!(matches!(
+        placed(&pidfd, 1000, emptied.path()),
+        Err(Refusal::Gone)
+    ));
     let mut child = child;
     assert!(child.wait().expect("waited for").success());
 }

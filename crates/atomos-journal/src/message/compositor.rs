@@ -510,6 +510,26 @@ messages! {
         finding: None,
     };
 
+    /// The compose table of the keyboard's locale could not be read, and
+    /// dead keys and the compose key compose nothing.
+    COMPOSITOR_COMPOSE_TABLE_UNREAD = Message {
+        id: 0x594a_09f2_de6e_a811_6b21_b0d7_5c1b_ad63,
+        name: "compositor-compose-table-unread",
+        subject: "The compose table could not be read: dead keys and the compose key compose nothing",
+        explanation: "The compositor reads the compose table of the \
+                      keyboard's locale, by which a dead key or the compose \
+                      key followed by others writes one character (an e after \
+                      an acute accent writes the e that carries it). It could not be read -- \
+                      the entry says the locale and why -- and the keyboard \
+                      works on without it: every key writes what its layout \
+                      says, and no sequence composes.",
+        remedy: "Where the locale is the person's own, its compose table is \
+                 part of the image's locales: read whether the image holds \
+                 it. Where it is not, set the keyboard's locale to one the \
+                 image holds.",
+        finding: None,
+    };
+
     /// The input devices' keys could not be read: the compose key is Menu.
     COMPOSITOR_COMPOSE_KEY_DEFAULTED = Message {
         id: 0xbbdd_af89_7c16_4430_bca0_3190_1020_33ea,
@@ -646,6 +666,53 @@ messages! {
                       counts them and names the change.",
         remedy: "Nothing: keys pressed as the lid closed or the screen was \
                  switched reach no window after it.",
+        finding: None,
+    };
+
+    /// The input method in its role did not answer a key within its
+    /// bound, and the keys it was handed went to the field without it.
+    COMPOSITOR_INPUT_METHOD_LATE = Message {
+        id: 0xd1ee_68df_50e1_07b8_ba9c_2629_9dc6_b815,
+        name: "compositor-input-method-late",
+        subject: "The input method answered a key late, and the keys went to the field without it",
+        explanation: "The input method -- the program that turns keys into the text of a \
+                      language typed by composition -- did not answer a key \
+                      it was handed within its bound. Rather than hold the \
+                      person's typing, the keys it was handed since its last \
+                      answer went to the field as typed, uncomposed. Said \
+                      once at the first late key of a run.",
+        remedy: "Where it happens now and then, nothing: the next keys go to the \
+                 input method again. Where it happens on every key, read the \
+                 input method's own entries of the same time.",
+        finding: None,
+    };
+
+    /// The input method missed keys in a row and is passed over: keys go
+    /// to the field without it.
+    COMPOSITOR_INPUT_METHOD_PASSED_OVER = Message {
+        id: 0xaa53_3d5c_bc5b_9af2_b3d8_1f77_872d_84d6,
+        name: "compositor-input-method-passed-over",
+        subject: "The input method missed keys in a row and is passed over",
+        explanation: "The input method missed its bound on so many keys in a row \
+                      that the compositor passes it over: keys go to the field \
+                      as typed, uncomposed, until it answers again or a field \
+                      is activated anew. The person's typing is never held by \
+                      an input method that does not answer.",
+        remedy: "Read the input method's own entries of the same time: it hangs or \
+                 is overloaded. Activating a text field again gives it its \
+                 keys back.",
+        finding: None,
+    };
+
+    /// The input method passed over answered again, and takes keys again.
+    COMPOSITOR_INPUT_METHOD_BACK = Message {
+        id: 0xc860_554e_d529_6653_76aa_f5c0_7a1a_293b,
+        name: "compositor-input-method-back",
+        subject: "The input method answers again and takes keys again",
+        explanation: "The input method the compositor had passed over answered \
+                      again, and the keys go to it again: typing is composed \
+                      as before.",
+        remedy: "Nothing: the input method is back.",
         finding: None,
     };
 
@@ -1983,6 +2050,49 @@ messages! {
                       each kind of refusal is said once.",
         remedy: "Report it as a fault of atomos, with the entry: a release of \
                  udev's changed its messages' form.",
+        finding: None,
+    };
+
+    /// An application of the desktop did not answer for [`UNANSWERED`](super::desktop::UNANSWERED) or
+    /// longer (roadmap M7.81; the desktop's rulebook, R16.4): said by the
+    /// compositor of any client it waited for, from outside; an app of atomos's
+    /// own says its main loop's stand from inside as [`MAIN_LOOP_DID_NOT_ANSWER`](super::desktop::MAIN_LOOP_DID_NOT_ANSWER).
+    /// Under [`UNANSWERED_LONG`](super::desktop::UNANSWERED_LONG) it is a notice, from there on a warning.
+    APP_DID_NOT_ANSWER = Message {
+        id: 0x0dd7_789f_5e93_40a3_8930_a412_3a8c_a00b,
+        name: "app-did-not-answer",
+        subject: "An application did not answer for a quarter of a second or longer",
+        explanation: "An application kept the person waiting: for 250 ms or \
+                      longer it did not take what it was given. Under 100 ms an \
+                      answer feels instant; from 250 ms on a person sees the \
+                      application hang (the thresholds Apple measures hangs by). \
+                      The compositor says it of any client, atomos's or \
+                      another's, that it pinged -- as it sent it a press of a \
+                      key or a button or a frame of scrolling, configured a \
+                      window of it the person laid out anew (maximised, \
+                      restored, tiled or resized), asked it to close a window, \
+                      or, a part of the shell, asked it to show -- and that \
+                      answered late or not at all: ATOMOS_AWAITED names what \
+                      it was asked for meanwhile (press, scroll, configure, \
+                      close, show) and ATOMOS_VISIBLE whether a window of it \
+                      was shown. ATOMOS_APP_ID names the application, unknown \
+                      where no window of it gave an identifier (a part of the \
+                      shell that hangs before it shows one), \
+                      ATOMOS_UNANSWERED_MS how long it did not answer, and \
+                      ATOMOS_ANSWERED whether it answered at last (yes) or the \
+                      entry was said before it did (no). An entry is said as \
+                      the quarter second passes, while it still hangs, so that \
+                      it is there however the hang ends, another as it answers, \
+                      and another as the client goes unanswered, its \
+                      ATOMOS_ANSWERED no. An app of atomos's own says the same \
+                      hang from inside as main-loop-did-not-answer, with what \
+                      its main loop was doing. No entry holds a window's title \
+                      or contents, or what was typed.",
+        remedy: "Where it happens again, read the application's own \
+                 main-loop-did-not-answer of the same time, where it says one: \
+                 it names the work and the system call. Where it says none, the \
+                 application is not atomos's: report the hang to its \
+                 maintainers with the entry.",
         finding: None,
     };
 }
