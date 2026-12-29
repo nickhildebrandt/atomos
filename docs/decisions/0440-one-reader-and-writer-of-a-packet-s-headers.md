@@ -163,8 +163,12 @@ that leaks (Q-144).
   (`connections.rs`, `running.rs`; their captures' pcap is the leaf's
   writer's), its acceptance test `cut_off.rs`,
   the Network Manager's LLDP engine's Ethernet header and its media
-  flows' capture reader; and, not landed, the IPv6 pseudo-header in
-  ipv6firewall2's `atomos-modules` tests and the VRRP engine's `arp.rs`
+  flows' capture reader; and, not landed, the VRRP engine's `arp.rs`
   and `packet.rs` -- whichever lands second moves onto it.
+- On it since ipv6firewall2 (2026-12-30): `atomos-modules`' IPv6 oracle
+  writes its frames -- Ethernet, ARP, IPv4, IPv6, TCP and `ICMPv6` with
+  their checksums -- and reads the machine's answers through the leaf;
+  IPv6's fragment and hop-by-hop headers it still writes itself, the
+  leaf having no writer of an extension header.
 - Reversing it is moving the modules back into their crates, each with a
   copy of the checksum.

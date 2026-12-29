@@ -67,27 +67,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set ssh.admin.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside ssh.admin: full, it refuses.
 	set ssh.admin.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside ssh.admin.6: full, it refuses.
-	set ssh.admin.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -103,27 +85,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.dns_tcp.admin.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.dns_tcp.admin: full, it refuses.
 	set served.dns_tcp.admin.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.dns_tcp.admin.6: full, it refuses.
-	set served.dns_tcp.admin.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -139,27 +103,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.nts.admin.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.nts.admin: full, it refuses.
 	set served.nts.admin.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.nts.admin.6: full, it refuses.
-	set served.nts.admin.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -175,27 +121,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.dns.admin.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.dns.admin: full, it refuses.
 	set served.dns.admin.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.dns.admin.6: full, it refuses.
-	set served.dns.admin.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -211,27 +139,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.ntp.admin.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.ntp.admin: full, it refuses.
 	set served.ntp.admin.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.ntp.admin.6: full, it refuses.
-	set served.ntp.admin.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -247,27 +157,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.dns_tcp.private.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.dns_tcp.private: full, it refuses.
 	set served.dns_tcp.private.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.dns_tcp.private.6: full, it refuses.
-	set served.dns_tcp.private.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -283,27 +175,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.nts.private.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.nts.private: full, it refuses.
 	set served.nts.private.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.nts.private.6: full, it refuses.
-	set served.nts.private.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -319,27 +193,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.dns.private.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.dns.private: full, it refuses.
 	set served.dns.private.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.dns.private.6: full, it refuses.
-	set served.dns.private.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -373,27 +229,9 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per address, the network's clients sharing one /64.
-	set served.ntp.private.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# The senders accepted beside served.ntp.private: full, it refuses.
 	set served.ntp.private.seen {
 		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
-	# The senders accepted beside served.ntp.private.6: full, it refuses.
-	set served.ntp.private.6.seen {
-		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
@@ -450,6 +288,15 @@ table inet atomos {
 		type ipv4_addr
 		flags constant, interval
 		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/29, 192.0.0.8, 192.0.0.11, 192.0.0.12/30, 192.0.0.16/28, 192.0.0.32/27, 192.0.0.64/26, 192.0.0.128/25, 192.0.2.0/24, 192.88.99.2, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 }
+	}
+
+	# The links IPv6 is taken on: those of the networks this machine joins
+	# as a client and somebody else runs (A-6), as written here, and one it
+	# joins at run time: none, as only a desktop joins a link nobody named.
+	# Empty, IPv6 is taken nowhere.
+	set ipv6.links {
+		type ifname
+		flags constant
 	}
 
 	# A connection this machine translates, remembered idle for two hours
@@ -520,10 +367,20 @@ table inet atomos {
 		gc-interval 1m
 	}
 
+	chain boundary {
+		# IPv6 where this machine joins a network somebody else runs, as a
+		# client (A-6), and nowhere else: what it serves, switches or routes
+		# is IPv4's alone (F06). Before the kernel reassembles fragments,
+		# which it does at -400: a fragment from elsewhere is never held.
+		type filter hook prerouting priority -500; policy accept;
+		iif lo accept
+		meta nfproto ipv6 iifname != @ipv6.links counter drop
+	}
+
 	chain fragments {
 		# Before the kernel reassembles fragments, which it does at -400:
 		# one addressed to this machine on a network where nothing it runs
-		# or translates needs one.
+		# or translates needs one, over IPv4.
 		type filter hook prerouting priority -450; policy accept;
 		iifname { "private", "admin" } ip frag-off & 0x3fff != 0 fib daddr type local counter drop
 	}
@@ -584,24 +441,15 @@ table inet atomos {
 		# would take the service away from everybody else, so each is counted
 		# per client (§12).
 		iifname "admin" tcp dport 22 ct state new update @ssh.admin { ip saddr limit rate over 30/minute burst 5 packets } drop	# attempts from one client
-		iifname "admin" tcp dport 22 ct state new update @ssh.admin.6 { ip6 saddr limit rate over 30/minute burst 5 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "admin" tcp dport 53 ct state new update @served.dns_tcp.admin { ip saddr limit rate over 200/second burst 100 packets } drop	# the same, over TCP
-		iifname "admin" tcp dport 53 ct state new update @served.dns_tcp.admin.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "admin" tcp dport 4460 ct state new update @served.nts.admin { ip saddr limit rate over 30/minute burst 5 packets } drop	# key exchanges for the clock from one client
-		iifname "admin" tcp dport 4460 ct state new update @served.nts.admin.6 { ip6 saddr limit rate over 30/minute burst 5 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "admin" udp dport 53 update @served.dns.admin { ip saddr limit rate over 200/second burst 100 packets } drop	# queries from one client
-		iifname "admin" udp dport 53 update @served.dns.admin.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "admin" udp dport 123 update @served.ntp.admin { ip saddr limit rate over 60/minute burst 8 packets } drop	# questions about the time from one client
-		iifname "admin" udp dport 123 update @served.ntp.admin.6 { ip6 saddr limit rate over 60/minute burst 8 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" tcp dport 53 ct state new update @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop	# the same, over TCP
-		iifname "private" tcp dport 53 ct state new update @served.dns_tcp.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" tcp dport 4460 ct state new update @served.nts.private { ip saddr limit rate over 30/minute burst 5 packets } drop	# key exchanges for the clock from one client
-		iifname "private" tcp dport 4460 ct state new update @served.nts.private.6 { ip6 saddr limit rate over 30/minute burst 5 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" udp dport 53 update @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop	# queries from one client
-		iifname "private" udp dport 53 update @served.dns.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" udp dport 67 update @served.dhcp.private { ether saddr limit rate over 60/minute burst 5 packets } drop	# requests from one piece of hardware, which is what a client has before it has an address
 		iifname "private" udp dport 123 update @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop	# questions about the time from one client
-		iifname "private" udp dport 123 update @served.ntp.private.6 { ip6 saddr limit rate over 60/minute burst 8 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" icmp type echo-request update @echo.private { ip saddr limit rate over 10/second burst 20 packets } drop	# echoes from one client
 		iifname "admin" icmp type echo-request update @echo.admin { ip saddr limit rate over 10/second burst 20 packets } drop	# echoes from one client
 
@@ -639,26 +487,17 @@ table inet atomos {
 
 		# What may be reached from admin, and nothing else.
 		iifname "admin" tcp dport 22 update @ssh.admin.seen { ip saddr } accept	# ssh, which this file asked for
-		iifname "admin" tcp dport 22 update @ssh.admin.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "admin" tcp dport 53 update @served.dns_tcp.admin.seen { ip saddr } accept	# the same, for an answer too long for one packet
-		iifname "admin" tcp dport 53 update @served.dns_tcp.admin.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "admin" tcp dport 4460 update @served.nts.admin.seen { ip saddr } accept	# the keys of the clock this machine keeps, over NTS
-		iifname "admin" tcp dport 4460 update @served.nts.admin.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "admin" udp dport 53 update @served.dns.admin.seen { ip saddr } accept	# the resolver this machine runs
-		iifname "admin" udp dport 53 update @served.dns.admin.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "admin" udp dport 123 update @served.ntp.admin.seen { ip saddr } accept	# the clock this machine keeps
-		iifname "admin" udp dport 123 update @served.ntp.admin.6.seen { ip6 saddr } accept	# the same, over IPv6
 
 		# What may be reached from private, and nothing else.
 		iifname "private" tcp dport 53 update @served.dns_tcp.private.seen { ip saddr } accept	# the same, for an answer too long for one packet
-		iifname "private" tcp dport 53 update @served.dns_tcp.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "private" tcp dport 4460 update @served.nts.private.seen { ip saddr } accept	# the keys of the clock this machine keeps, over NTS
-		iifname "private" tcp dport 4460 update @served.nts.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "private" udp dport 53 update @served.dns.private.seen { ip saddr } accept	# the resolver this machine runs
-		iifname "private" udp dport 53 update @served.dns.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "private" udp dport 67 update @served.dhcp.private.seen { ether saddr } accept	# the addresses this machine hands out
 		iifname "private" udp dport 123 update @served.ntp.private.seen { ip saddr } accept	# the clock this machine keeps
-		iifname "private" udp dport 123 update @served.ntp.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 	}
 
 	chain forward {
