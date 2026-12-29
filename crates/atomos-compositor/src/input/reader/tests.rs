@@ -382,6 +382,20 @@ fn keys_typed_while_the_loop_takes_nothing_wait_for_it_whole_and_in_order() {
 }
 
 #[test]
+fn what_the_thread_read_is_said_brought_until_the_loop_took_it() {
+    // The session asks before it reads its clients (roadmap M0.622): yes
+    // while a change waits, no once it was taken and the doorbell answered.
+    let (mut reader, kernel, _asked) = reading(Desk::default(), Start::default());
+    kernel.bring(change(0));
+    ready(&reader);
+    let waiting = reader.brought();
+    assert_eq!(read_some(&mut reader), [change(0)]);
+    // The doorbell may have rung again for the change taken: answered.
+    assert_eq!(reader.events(1280, 800).expect("the events"), []);
+    assert_eq!([waiting, reader.brought()], [true, false]);
+}
+
+#[test]
 fn every_device_is_opened_by_the_loop_from_the_start_through_a_resume_to_the_stop() {
     let desk = Desk {
         refused: Some(PathBuf::from("/dev/input/event1")),
