@@ -36,6 +36,18 @@ fn claim(kind: &str, fields: &[&str]) -> Claim {
     }
 }
 
+/// Requirement: the breaking run is made as the boot's round ends where it
+/// is asked and the daemon has no line, and waits to be told where it has
+/// one (Q-230). Technique: decision table, both conditions. Oracle: the
+/// daemon's description (docs/boot/testd.md).
+#[test]
+fn the_breaking_run_is_made_at_once_only_where_asked_and_no_line_tells_it() {
+    assert!(super::at_once(true, false));
+    assert!(!super::at_once(true, true));
+    assert!(!super::at_once(false, false));
+    assert!(!super::at_once(false, true));
+}
+
 #[test]
 fn each_line_of_the_breaking_run_says_how_the_claim_came_out_why_and_when() {
     // Technique: partition of how a claim comes out of being broken,

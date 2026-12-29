@@ -2671,4 +2671,28 @@ mod tests {
             Ok(b"frame".to_vec())
         );
     }
+
+    /// Requirement: a prober that cannot stand on what it was handed says
+    /// so and asks nothing (Q-144). Technique: fault injection, what it
+    /// writes as it reads refused before it stands. Oracle: its answer,
+    /// false, with no world stood up.
+    #[test]
+    fn a_prober_that_cannot_stand_on_what_it_was_handed_probes_nothing() {
+        let handed = super::Handed {
+            claims: String::new(),
+            networks: String::new(),
+            world: String::new(),
+            wires: String::new(),
+            clock: String::new(),
+            authority: String::new(),
+            devices: String::new(),
+            provider: String::new(),
+            logins: String::new(),
+            left_out: String::new(),
+            provided: String::new(),
+            unasked: false,
+            written: Err("the world's zone could not be written".to_owned()),
+        };
+        assert!(!super::run_handed(&handed, None));
+    }
 }

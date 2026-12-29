@@ -67,6 +67,14 @@ pub(crate) fn asked() -> bool {
         .is_ok_and(|line| line.split_whitespace().any(|word| word == BREAK))
 }
 
+/// Whether the breaking run is made at once, as the boot's round ends:
+/// where this boot `asked` for it and the daemon has no line to be told on
+/// (`on_a_line`, [`crate::asked::present`]) -- where it has one, it waits
+/// to be told there, so that a prober can finish asking first (Q-230).
+pub(crate) const fn at_once(asked: bool, on_a_line: bool) -> bool {
+    asked && !on_a_line
+}
+
 /// How the build says a claim is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declared {

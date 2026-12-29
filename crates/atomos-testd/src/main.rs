@@ -337,8 +337,7 @@ fn main() -> ExitCode {
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
     let unbroken = std::fs::read_to_string(UNBROKEN).unwrap_or_default();
-    let broke = !breaking::asked()
-        || asked::present()
+    let broke = !breaking::at_once(breaking::asked(), asked::present())
         || breaking::run_over(&rounded, &held, (&breakers, &unbroken), systemd::MACHINE);
 
     // A machine handed another machine's claims, networks and wires is the

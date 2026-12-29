@@ -491,6 +491,28 @@ mod tests {
             why.starts_with(&format!("{}: process {number}: ", file.display())),
             "{why}"
         );
+        // A wait the kernel refuses: a time it cannot wait (`EINVAL`, a
+        // second's worth of nanoseconds), the one failure of poll(2) a
+        // caller brings about with a single descriptor -- its other,
+        // `ENOMEM`, is the kernel's alone. Told to stop all the same.
+        let mut child = started();
+        let unwaitable = atomos_syscall::time::Timespec {
+            tv_sec: 0,
+            tv_nsec: 1_000_000_000,
+        };
+        assert_eq!(
+            stopped(&file, &unwaitable),
+            Err(format!(
+                "{}: its end waited for: {}",
+                file.display(),
+                atomos_error::said(&atomos_syscall_process::Errno::INVAL)
+            ))
+        );
+        assert!(
+            !atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("reaped")
+                .success()
+        );
         let gone = directory.path().join("air1.pid");
         let why = stopped(&gone, &seconds(1)).expect_err("no file");
         assert!(
