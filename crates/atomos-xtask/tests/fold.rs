@@ -1452,28 +1452,34 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     assert_eq!(missing.code, Some(1), "{missing:?}");
 }
 
-/// A registry of generated files: the driver's two pages, a generator of
+/// A registry of generated files: the driver's three pages, a generator of
 /// the product's, a test's two files, a file from outside the tree and a
 /// file derived where a tree is put together.
 const REGISTRY: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
     docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
     docs/dependencies.md\tcargo xtask generate dependencies\tCargo.lock\tthe tables\n\
+    docs/development-machine.md\tcargo xtask generate development-machine\tdocs/measurements/\tpart: tail\tthe figures\n\
     docs/requirements.md\tcargo xtask generate requirements\tsrc/\tpart: tail\tthe table\n\
     tests/golden/answer.txt\tcargo xtask bless atomos-alpha answers\ttests/\tthe answer\n\
     tests/golden/stale.txt\tcargo xtask bless atomos-alpha answers\ttests/\tthe other\n\
     Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
     data/derived.tsv\tcargo xtask features regenerate\tCargo.lock\tderived: pure\tthe features\n";
 
-/// State transition of `cargo xtask generate` over a registry: checked
-/// with the pages missing -- held to nothing written, the product told
-/// `--check` and the driver's names, the test run once without blessing --
-/// then written, the test blessed, every file changed listed once, the row
-/// from outside named and not run; checked again, held; one generator
-/// named alone, the driver's own, running nothing else; a failing test
-/// failing the run; and a command line it does not take.
-#[test]
-fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once() {
-    let fixture = Repository::new(&[
+/// A repository of [`REGISTRY`] and every input its generators read: the
+/// development machine's page with no figures yet and a measurement of
+/// one row, the host tools, a test's golden file and a workspace of no
+/// member.
+fn generating_repository() -> Repository {
+    let development = format!(
+        "# The development machine\n\n{}\n",
+        atomos_ci::development_machine::GENERATED
+    );
+    Repository::new(&[
+        (atomos_ci::development_machine::PAGE, &development),
+        (
+            atomos_ci::development_machine::MEASUREMENT,
+            "# 0527\n\n**Date:** 2026-01-02\n\n## The figures\n\n| Step | Wall |\n| --- | --- |\n",
+        ),
         ("ci/generated.tsv", REGISTRY),
         (
             "ci/tools.tsv",
@@ -1484,7 +1490,19 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         // A workspace of no member: the dependency tables, empty.
         ("Cargo.toml", "[workspace]\nmembers = []\n"),
         ("Cargo.lock", "version = 4\n"),
-    ]);
+    ])
+}
+
+/// State transition of `cargo xtask generate` over a registry: checked
+/// with the pages missing -- held to nothing written, the product told
+/// `--check` and the driver's names, the test run once without blessing --
+/// then written, the test blessed, every file changed listed once, the row
+/// from outside named and not run; checked again, held; one generator
+/// named alone, the driver's own, running nothing else; a failing test
+/// failing the run; and a command line it does not take.
+#[test]
+fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once() {
+    let fixture = generating_repository();
     let asked = || std::fs::read_to_string(fixture.cargo_log()).unwrap_or_default();
     let said = fixture.xtask(&["generate", "--check"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -1494,7 +1512,7 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         asked(),
         "metadata --format-version 1 --all-features --locked --offline\n\
          run --quiet --package atomos-manual-build -- generate --check --driver host-tools \
-         --driver dependencies\n\
+         --driver dependencies --driver development-machine\n\
          test --locked --package atomos-alpha --all-features --test answers\n"
     );
     assert_eq!(fixture.read("tests/golden/answer.txt"), "old\n");
@@ -1523,6 +1541,7 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
             .collect::<Vec<_>>(),
         [
             Some("docs/dependencies.md"),
+            Some("docs/development-machine.md"),
             Some("docs/host-tools.md"),
             Some("tests/golden/answer.txt")
         ],
@@ -1533,7 +1552,7 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         asked().ends_with(
             "metadata --format-version 1 --all-features --locked --offline\n\
              run --quiet --package atomos-manual-build -- generate --driver host-tools \
-             --driver dependencies\n\
+             --driver dependencies --driver development-machine\n\
              test --locked --package atomos-alpha --all-features --test answers\n"
         ),
         "{}",
