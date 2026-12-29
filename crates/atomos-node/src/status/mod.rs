@@ -403,9 +403,10 @@ fn served(
             let _ = handle.remove(old.token);
             recorded = Recorded::watched(&places.time, &handle, journal);
         }
-        // The connections taken, each a source of the loop.
+        // The connections taken at `now`, each a source of the loop.
+        let now = clock.now();
         for stream in std::mem::take(&mut agent.accepted) {
-            if let Some((id, conversation)) = agent.server.admit(stream) {
+            if let Some((id, conversation)) = agent.server.admit(stream, now) {
                 let inserted = handle.insert_source(conversation, move |_, agent: &mut Agent| {
                     agent.server.turn(id)
                 });
@@ -417,7 +418,6 @@ fn served(
         }
         // A record written, or a round due, is evaluated before the calls
         // that came are answered; root's check that came, after.
-        let now = clock.now();
         let due = now.duration_since(status.at).unsigned_abs() >= ROUND;
         if written || due {
             status = evaluated(&mut evaluator, &mut agent.server, places, clock, journal);
@@ -440,7 +440,9 @@ fn served(
         // The next round, or sooner the moment a check waiting is due; at
         // once where a call waits.
         let since = clock.now().duration_since(status.at).unsigned_abs();
-        let mut next = ROUND.saturating_sub(since);
+        let mut next = agent
+            .server
+            .quiet_until(clock.now(), ROUND.saturating_sub(since));
         if agent.server.checking() {
             next = next.min(server::CHECKED.saturating_sub(since));
         }
