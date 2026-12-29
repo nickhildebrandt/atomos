@@ -1051,7 +1051,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_settings_show_the_sound_card(&machine, port, (&key, &root));
     // The rule that lets an NVIDIA card sleep, as udev reads it, leaving
     // the machine's own card as the kernel has it (decision 0407).
-    the_undriven_graphics_rule_reads_in_udev(&said, port, &root);
+    the_undriven_graphics_rule_reads_in_udev(&plain(told.said()), port, &root);
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,
