@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 
 use atomos_ip_address::{Family, Prefix};
 use atomos_json::{Map, Value};
+use atomos_monotonic::{Moved, Now as _};
 use atomos_netlink::OperationalState;
 use atomos_netlink::ethtool::{Bit, Bitset, Card as EthtoolCard, Features};
 use atomos_netlink::route::{
@@ -804,10 +805,8 @@ pub(crate) struct Heard {
     pub(crate) quiet: bool,
     /// What the next wait finds to warn of.
     pub(crate) notes: Vec<String>,
-    /// The clock's start.
-    pub(crate) started: Instant,
-    /// The time passed since.
-    pub(crate) passed: Duration,
+    /// The clock, moved by each wait and by what the test says passed.
+    pub(crate) clock: Moved,
     /// The links the next wait hears announced down, by index.
     pub(crate) downs: BTreeSet<u32>,
 }
@@ -819,8 +818,7 @@ impl Default for Heard {
             failing: false,
             quiet: false,
             notes: Vec::new(),
-            started: Instant::now(),
-            passed: Duration::ZERO,
+            clock: Moved::new(),
             downs: BTreeSet::new(),
         }
     }
@@ -842,7 +840,7 @@ impl Waiting for Heard {
         if self.failing {
             return Err(Error::Socket(io::Error::from_raw_os_error(9)));
         }
-        self.passed += longest.unwrap_or_default();
+        self.clock.advance(longest.unwrap_or_default());
         Ok(!self.quiet)
     }
 
@@ -855,11 +853,11 @@ impl Waiting for Heard {
     }
 
     fn now(&self) -> Instant {
-        self.started + self.passed
+        self.clock.now()
     }
 
     fn wall(&self) -> u64 {
-        WALL + self.passed.as_secs()
+        WALL + self.clock.passed().as_secs()
     }
 }
 

@@ -43,6 +43,10 @@ atomos-event-loop = { workspace = true }
 # A refused connection's line and its priority, with the message of the
 # journal's catalogue it is an instance of (`atomos_journal::Said`).
 atomos-journal = { workspace = true }
+# The one reading of now (§5d rule 28): the clock the clients' windows are
+# counted on, the time that passes in the compositor and a test's own in a
+# test.
+atomos-monotonic = { workspace = true }
 # atomos-serving's accepting path: how a refused connection is waited out and said
 # (atomos_serving::accepting).
 atomos-serving = { workspace = true }

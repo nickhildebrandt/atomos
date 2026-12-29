@@ -27,6 +27,7 @@
 use std::io::ErrorKind;
 use std::time::{Duration, Instant};
 
+use atomos_monotonic::{Deadline, Monotonic};
 use atomos_syscall_process::Errno;
 
 /// How much is asked of the device at once, at most: ipp-usb's 16 KiB.
@@ -92,13 +93,14 @@ fn said(errno: Errno) -> std::io::Error {
     }
 }
 
-/// What is left before `deadline`, where one is named; a time run out
-/// where it passed.
+/// What is left before `deadline`, an instant of the machine's clock, where
+/// one is named; a time run out where it passed.
 fn left(deadline: Option<Instant>) -> Result<Duration, std::io::Error> {
-    let Some(deadline) = deadline else {
+    let Some(at) = deadline else {
         return Ok(UNBOUNDED);
     };
-    let left = deadline.saturating_duration_since(Instant::now());
+    // Read once, so that the time judged is the time handed over.
+    let left = Deadline::at(&Monotonic, at).left();
     if left.is_zero() {
         return Err(said(Errno::TIMEDOUT));
     }

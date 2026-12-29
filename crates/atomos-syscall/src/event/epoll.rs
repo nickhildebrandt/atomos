@@ -40,6 +40,10 @@ bitflags! {
         /// `EPOLLHUP`: the other end hung up -- reported whether asked for
         /// or not.
         const HUP = libc::EPOLLHUP as u32;
+        /// `EPOLLEXCLUSIVE`: of the epoll instances that wait on one file,
+        /// one is woken for each readiness rather than all -- given only
+        /// as the file is added, never by a change.
+        const EXCLUSIVE = libc::EPOLLEXCLUSIVE as u32;
 
         // What the kernel answers keeps every bit it set.
         const _ = !0;

@@ -34,13 +34,14 @@ use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
-use atomos_compositor::time::{Monotonic, now_us};
+use atomos_compositor::time::now_us;
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_FRAME_RECORDS, COMPOSITOR_MONITORS_LAID_OUT, COMPOSITOR_SCREEN_FAILURE,
     COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
 };
+use atomos_monotonic::Monotonic;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
@@ -134,7 +135,7 @@ impl Pair {
             },
             Scale::ONE,
             60_000,
-            clock.clone(),
+            clock.moved(),
         )
         .expect("a headless screen");
         let wiring = Wiring {

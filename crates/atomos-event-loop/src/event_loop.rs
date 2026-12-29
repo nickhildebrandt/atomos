@@ -10,6 +10,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+use atomos_monotonic::Now;
+
 use crate::source::{Dispatch, Inserted};
 use crate::token::{RegistrationToken, Token, TokenFactory};
 use crate::{Error, EventSource, Poll, PostAction, Readiness};
@@ -30,6 +32,9 @@ pub struct EventLoop<Data> {
     /// The tokens of the last wait and what each was ready for, kept for
     /// their room.
     ready: Vec<(Token, Readiness)>,
+    /// The tokens of the sources that held events before the last wait,
+    /// kept for their room.
+    held: Vec<(Token, Readiness)>,
     /// Whether a stop of [`EventLoop::run`] was asked.
     stop: Stop,
 }
@@ -71,6 +76,9 @@ struct Inner<Data> {
     /// The places no source holds, the last emptied taken first: a new
     /// source's place is found without a search, however many are held.
     vacant: RefCell<Vec<u32>>,
+    /// The sources asked before each wait whether they hold events
+    /// ([`EventSource::ASKED_BEFORE_SLEEP`]), in the order they came.
+    asked: RefCell<Vec<RegistrationToken>>,
     /// Whether the loop has ended: a dispatch failed or was abandoned, or
     /// the loop was dropped.
     ended: Cell<bool>,
@@ -140,26 +148,49 @@ impl<Data> Clone for LoopHandle<Data> {
 }
 
 impl<Data> EventLoop<Data> {
-    /// A loop with no source, on an epoll instance of its own.
+    /// A loop with no source, on an epoll instance of its own and the
+    /// machine's clock.
     ///
     /// # Errors
     ///
     /// [`Error::Kernel`] where its epoll instance or timer descriptor
     /// cannot be made.
     pub fn new() -> Result<Self, Error> {
-        let poll = Poll::new()?;
-        Ok(Self {
+        Poll::new().map(Self::of)
+    }
+
+    /// A loop with no source, on an epoll instance of its own, whose timers
+    /// and waits read now on `clock` alone: a test's clock, which the test
+    /// moves past a timer's deadline to fire it at the next dispatch (§5d
+    /// rule 28). A wait still lasts real time -- the timer descriptor is
+    /// armed for what `clock` says is left --, so a test moves the clock and
+    /// then dispatches with no wait (`Some(Duration::ZERO)`): its timers
+    /// fire with no time passing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kernel`] where its epoll instance or timer descriptor
+    /// cannot be made.
+    pub fn on(clock: impl Now + 'static) -> Result<Self, Error> {
+        Poll::on(Box::new(clock)).map(Self::of)
+    }
+
+    /// A loop with no source, waiting on `poll`.
+    fn of(poll: Poll) -> Self {
+        Self {
             handle: LoopHandle {
                 inner: Rc::new(Inner {
                     poll: RefCell::new(poll),
                     slots: RefCell::new(Vec::new()),
                     vacant: RefCell::new(Vec::new()),
+                    asked: RefCell::new(Vec::new()),
                     ended: Cell::new(false),
                 }),
             },
             ready: Vec::new(),
+            held: Vec::new(),
             stop: Stop::default(),
-        })
+        }
     }
 
     /// A handle of the loop.
@@ -215,11 +246,19 @@ impl<Data> EventLoop<Data> {
     /// process was stopped past it, what came due meanwhile is told at the
     /// next dispatch.
     ///
+    /// Before it waits, every source that asks to be is asked whether it
+    /// holds events already ([`EventSource::before_sleep`]): where one
+    /// does, the wait takes no time -- it only looks, so that what the
+    /// other sources have is told in the same dispatch --, and each such
+    /// source is handed its events first, once, with what the wait found
+    /// besides.
+    ///
     /// # Errors
     ///
     /// The first failure, which ends the dispatch and the loop:
-    /// [`Error::Source`] of a source's processing, or [`Error::Kernel`] of
-    /// the wait or of a source's registration. The events after it are not
+    /// [`Error::Source`] of a source's processing, [`Error::Kernel`] of
+    /// the wait or of a source's registration, or what asking a source
+    /// before the wait failed with. The events after it are not
     /// processed, and the timers that were due in it never fire: every
     /// dispatch after it returns [`Error::Ended`] at once, as does one
     /// after a dispatch a panic unwound through.
@@ -232,20 +271,41 @@ impl<Data> EventLoop<Data> {
             completed: false,
         };
         let mut ready = std::mem::take(&mut self.ready);
-        // A signal does not end the wait: the wait goes on with what is
-        // left of its timeout (decision 0125's amendment, M4.138).
-        let waited = self
+        let mut held = std::mem::take(&mut self.held);
+        held.clear();
+        let dispatched = self
             .handle
-            .inner
-            .poll
-            .borrow_mut()
-            .wait(timeout, &mut ready);
-        let dispatched = waited.and_then(|()| {
-            ready
-                .iter()
-                .try_for_each(|&(token, readiness)| self.handle.process(token, readiness, data))
-        });
+            .held(&mut held)
+            .and_then(|()| {
+                let timeout = if held.is_empty() {
+                    timeout
+                } else {
+                    Some(Duration::ZERO)
+                };
+                // A signal does not end the wait: the wait goes on with
+                // what is left of its timeout (decision 0125's amendment,
+                // M4.138).
+                self.handle
+                    .inner
+                    .poll
+                    .borrow_mut()
+                    .wait(timeout, &mut ready)
+            })
+            .and_then(|()| {
+                // A held source's part the wait readied too is told once.
+                ready.retain(|&(token, readiness)| {
+                    let Some((_, told)) = held.iter_mut().find(|(first, _)| *first == token) else {
+                        return true;
+                    };
+                    told.writable |= readiness.writable;
+                    false
+                });
+                held.iter()
+                    .chain(&ready)
+                    .try_for_each(|&(token, readiness)| self.handle.process(token, readiness, data))
+            });
         self.ready = ready;
+        self.held = held;
         ending.completed = dispatched.is_ok();
         dispatched
     }
@@ -292,6 +352,9 @@ impl<Data> LoopHandle<Data> {
         }
         slots[index(registration)].source =
             Some(Rc::new(RefCell::new(Inserted { source, callback })));
+        if S::ASKED_BEFORE_SLEEP {
+            self.inner.asked.borrow_mut().push(registration);
+        }
         Ok(registration)
     }
 
@@ -383,6 +446,24 @@ impl<Data> LoopHandle<Data> {
             .ok_or(Error::Stale)
     }
 
+    /// Each source asked before a wait that holds events already
+    /// ([`EventSource::before_sleep`]), added to `held` by its first part's
+    /// token, readable. The list of those asked is not held while one is:
+    /// what a source does then touches nothing of the loop's.
+    fn held(&self, held: &mut Vec<(Token, Readiness)>) -> Result<(), Error> {
+        let mut at = 0;
+        loop {
+            let Some(registration) = self.inner.asked.borrow().get(at).copied() else {
+                return Ok(());
+            };
+            at += 1;
+            if self.source(registration)?.before_sleep()? {
+                let first = Token::first(registration.slot(), registration.generation());
+                held.push((first, HELD));
+            }
+        }
+    }
+
     /// The events of `token` handed to its source, and what the source asks
     /// carried out. A token of a source no longer in the loop -- one
     /// removed earlier in the same dispatch -- is passed over.
@@ -410,8 +491,19 @@ impl<Data> LoopHandle<Data> {
         let mut slots = self.inner.slots.borrow_mut();
         slots[index(registration)].source = None;
         left(&slots, &mut self.inner.vacant.borrow_mut(), registration);
+        self.inner
+            .asked
+            .borrow_mut()
+            .retain(|asked| *asked != registration);
     }
 }
+
+/// What a source that holds events before a wait is told it is ready for:
+/// to be read, as what it holds is read without a wait.
+const HELD: Readiness = Readiness {
+    readable: true,
+    writable: false,
+};
 
 /// The place of a registration, as an index of the loop's places.
 const fn index(registration: RegistrationToken) -> usize {

@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use atomos_monotonic::Moved;
 use atomos_syscall::net::sockopt::socket_send_buffer_size;
 use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
@@ -27,7 +28,6 @@ use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::account::Costs;
-use atomos_wayland::clients::clock::Clock;
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{
     Clients, Dropped, Ended, Error, Held, Judged, ProcessorClock, RECOUNT, ThreadClocks,
@@ -490,19 +490,6 @@ const AFTER_ONE_REGION: u32 = FIRST + 1;
 /// `wl_compositor.create_region`.
 const CREATE_REGION: u16 = 1;
 
-/// The clock the tests' clients' windows are counted on: it stands still
-/// until the test moves it, so that which dispatches share a window is
-/// what the test says, however long the machine keeps a dispatch from its
-/// processor.
-#[derive(Debug, Clone)]
-struct Stepped(Arc<Mutex<Instant>>);
-
-impl Clock for Stepped {
-    fn now(&self) -> Instant {
-        *self.0.lock().expect("the clock")
-    }
-}
-
 /// The processor clock the tests' clients are judged on where a test
 /// counts it: it moves only by what the test's costly requests cost, so
 /// that what the kernel charges to the dispatching thread besides -- the
@@ -542,8 +529,11 @@ struct Served {
     display: Display<Hostile>,
     state: Hostile,
     clients: Clients,
-    /// The clock the clients' windows are counted on.
-    clock: Stepped,
+    /// The clock the clients' windows are counted on: it stands still
+    /// until the test moves it, so that which dispatches share a window is
+    /// what the test says, however long the machine keeps a dispatch from
+    /// its processor.
+    clock: Arc<Moved>,
     /// The processor time of the paced turns since a window last passed.
     busy: Duration,
 }
@@ -581,11 +571,12 @@ impl Served {
         let _compositor = handle.create_global::<Hostile, WlCompositor, ()>(6, ());
         let _output = handle.create_global::<Hostile, WlOutput, ()>(4, ());
         let _data = handle.create_global::<Hostile, WlDataDeviceManager, ()>(3, ());
-        let clock = Stepped(Arc::new(Mutex::new(Instant::now())));
+        let clock = Arc::new(Moved::new());
         Self {
             display,
             state,
-            clients: Clients::on(machine, clock.clone(), processor).expect("the deadline's thread"),
+            clients: Clients::on(machine, Arc::clone(&clock), processor)
+                .expect("the deadline's thread"),
             clock,
             busy: Duration::ZERO,
         }
@@ -593,7 +584,7 @@ impl Served {
 
     /// `duration` passed on the clock the clients' windows are counted on.
     fn passes(&self, duration: Duration) {
-        *self.clock.0.lock().expect("the clock") += duration;
+        self.clock.advance(duration);
     }
 
     /// A client connected, its end of the socket returned.

@@ -24,8 +24,9 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::shell::HandedRole;
-use atomos_compositor::time::{Monotonic, now_us};
+use atomos_compositor::time::now_us;
 use atomos_display_scale::Scale;
+use atomos_monotonic::Monotonic;
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,

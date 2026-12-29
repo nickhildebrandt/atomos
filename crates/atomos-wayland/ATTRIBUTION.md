@@ -195,7 +195,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/access.rs` -- the privileged-role gate
 - own -> `src/activation.rs`
 - own -> `src/clients/account.rs` -- what a dispatch's processor time went to, counted by the one delegation
-- own -> `src/clients/clock.rs` -- the clock the clients' windows are counted on
 - own -> `src/clients/connections.rs` -- the connections served, bounded per holder and over all
 - own -> `src/clients/deadline.rs`
 - own -> `src/clients/machine/group.rs`
