@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use atomos_crc::fnv;
+use atomos_checksum::fnv;
 use atomos_error::said;
 use atomos_init::peripherals::bus::{Bus, Device};
 use atomos_init::peripherals::drivers::Families;
@@ -588,7 +588,7 @@ impl Service {
 
     /// The name of the mark of the device `key`: FNV-1a over its port, a
     /// NUL and what it says it is, in hexadecimal, by the workspace's one
-    /// FNV-1a (atomos-crc's).
+    /// FNV-1a (atomos-checksum's).
     fn mark((port, identity): &Key) -> String {
         let hash = fnv::hash(
             identity,

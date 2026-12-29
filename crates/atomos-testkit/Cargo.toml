@@ -48,7 +48,7 @@ atomos-bus = { workspace = true }
 atomos-bus-policy = { workspace = true }
 # The workspace's one FNV-1a, a test's directory named by it (roadmap
 # M0.296): a leaf.
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
 # server as the policy's server profile says one speaks, under a certificate
 # of its own -- chosen there and nowhere else (decision 0074).

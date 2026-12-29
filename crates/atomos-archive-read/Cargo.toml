@@ -32,7 +32,7 @@ atomos-archive = { workspace = true }
 atomos-archive-decoder = { workspace = true }
 # The one CRC-32 (decision 0234), which every ZIP and RAR entry and every
 # RAR header is held to.
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

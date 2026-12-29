@@ -108,7 +108,7 @@ follows.
 Not taken: rar-reader's `blake2sp.rs` -- a BLAKE2sp written from RFC 7693,
 cryptography of a construction OpenSSL lacks, which atomos does not write
 (CONTRIBUTING §4): a RAR 5 entry's BLAKE2sp digest is handed on for the
-caller to check -- `crc32.rs` (atomos's one CRC-32 is `atomos-crc`'s, decision 0234) --
+caller to check -- `crc32.rs` (atomos's one CRC-32 is `atomos-checksum`'s, decision 0234) --
 `sanitize.rs` (a name becomes a path only in the crate that writes it) --
 and its command-line program.
 
@@ -149,7 +149,7 @@ What of rar-reader's `src/` the crate did not take, a unit each, and why
 (CONTRIBUTING §5d rule 47; the units are `ci/adopted/rar-reader.units`).
 
 - `rar-reader:src/blake2sp.rs` -- a BLAKE2sp written from RFC 7693, cryptography of a construction OpenSSL lacks, which atomos does not write (CONTRIBUTING §4): a RAR 5 entry's BLAKE2sp digest is handed on unchecked until Q-658 is answered
-- `rar-reader:src/crc32.rs` -- atomos's one CRC-32 is `atomos-crc`'s (decision 0234)
+- `rar-reader:src/crc32.rs` -- atomos's one CRC-32 is `atomos-checksum`'s (decision 0234)
 - `rar-reader:src/sanitize.rs` -- a name becomes a path only in the crate that writes it
 
 ## Files

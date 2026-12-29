@@ -18,23 +18,12 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use atomos_conformance::character_database::{DIRECTORY, held};
 use atomos_output::Output;
 
-use crate::process::Program;
-
 /// The record of the files, in [`DIRECTORY`].
 pub const SOURCES: &str = "sources.tsv";
-
-/// How long `sha256sum` may take over the files.
-const SUMMING: Duration = Duration::from_mins(2);
-
-/// The program that says the files' SHA-256: coreutils', as the secrets
-/// stage's digest (ci/tools.tsv); the driver chooses no cryptography of its
-/// own (CONTRIBUTING §4).
-const SUMMER: &str = "sha256sum";
 
 /// Why the files could not be taken in.
 #[derive(Debug, thiserror::Error)]
@@ -90,15 +79,6 @@ pub enum Error {
         /// The file.
         file: String,
     },
-    /// `sha256sum` failed, or said no digest of a file.
-    #[error("sha256sum gave no digest of the files: {said}")]
-    Unsummed {
-        /// What it said.
-        said: String,
-    },
-    /// `sha256sum` could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] crate::process::Error),
     /// The width table could not be written again.
     #[error(transparent)]
     Table(#[from] crate::task::Error),
@@ -158,9 +138,10 @@ pub fn taken(root: &Path, fetched: &Path) -> Result<Vec<String>, Error> {
     let record_path = directory.join(SOURCES);
     let record = read_text(&record_path)?;
     let rows = rows(&record)?;
-    let names: Vec<String> = rows.iter().map(|row| row.file.clone()).collect();
     let mut texts = Vec::with_capacity(rows.len());
-    for (row, found) in rows.iter().zip(digests(fetched, &names)?) {
+    for row in &rows {
+        let bytes = read_bytes(&fetched.join(&row.file))?;
+        let found = crate::digest::of_bytes(bytes.as_slice());
         if found != row.published {
             return Err(Error::Digest {
                 file: row.file.clone(),
@@ -169,7 +150,6 @@ pub fn taken(root: &Path, fetched: &Path) -> Result<Vec<String>, Error> {
                 found,
             });
         }
-        let bytes = read_bytes(&fetched.join(&row.file))?;
         let text = String::from_utf8(bytes).map_err(|_| Error::Unreadable {
             file: row.file.clone(),
         })?;
@@ -183,7 +163,11 @@ pub fn taken(root: &Path, fetched: &Path) -> Result<Vec<String>, Error> {
             written.push(format!("{DIRECTORY}{}", row.file));
         }
     }
-    let held_digests = digests(&directory, &names)?;
+    // Each file as the tree now holds it: its text, written or found so.
+    let held_digests: Vec<String> = texts
+        .iter()
+        .map(|text| crate::digest::of_bytes(text.as_bytes()))
+        .collect();
     let recorded = recorded(&record, &rows, &held_digests)?;
     if recorded != record {
         write(&record_path, recorded.as_bytes())?;
@@ -240,38 +224,6 @@ fn recorded(text: &str, rows: &[Row], held: &[String]) -> Result<String, Error> 
     Ok(out)
 }
 
-/// The SHA-256 of each of `names` in `directory`, in their order, as
-/// [`SUMMER`] says them.
-fn digests(directory: &Path, names: &[String]) -> Result<Vec<String>, Error> {
-    digests_by(SUMMER, directory, names)
-}
-
-/// The SHA-256 of each of `names` in `directory`, in their order, as
-/// `summer` says them, a line each in `sha256sum`'s form -- a name it
-/// escapes begins its line with a backslash.
-fn digests_by(summer: &str, directory: &Path, names: &[String]) -> Result<Vec<String>, Error> {
-    for name in names {
-        read_bytes(&directory.join(name))?;
-    }
-    let said = Program::new(summer)
-        .arg("--")
-        .args(names)
-        .current_dir(directory)
-        .output(SUMMING)?;
-    let text = String::from_utf8_lossy(&said.output);
-    let digests: Vec<String> = text
-        .lines()
-        .filter_map(|line| line.strip_prefix('\\').unwrap_or(line).get(..64))
-        .map(str::to_owned)
-        .collect();
-    if !said.exit.success() || digests.len() != names.len() {
-        return Err(Error::Unsummed {
-            said: String::from_utf8_lossy(&said.errors).trim().to_owned(),
-        });
-    }
-    Ok(digests)
-}
-
 /// The bytes of `path`.
 fn read_bytes(path: &Path) -> Result<Vec<u8>, Error> {
     std::fs::read(path).map_err(|source| Error::Unread {
@@ -303,7 +255,7 @@ mod tests {
 
     use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
 
-    use super::{Error, SOURCES, digests_by, recorded, rows, taken};
+    use super::{Error, SOURCES, recorded, rows, taken};
 
     /// Verifies: REQ-CI-6087. Technique: partition (a record's prose, a
     /// blank line, rows; a held digest written and an empty one). Oracle:
@@ -379,7 +331,7 @@ mod tests {
 
     /// Verifies: REQ-OUT-4. Technique: scenario (the five files fetched as
     /// published, emoji-data.txt among them with a variation selector in a
-    /// comment). Oracle: reference (the digests sha256sum is checked
+    /// comment). Oracle: reference (the digests the files are checked
     /// against were computed apart, and the table is the generator's).
     #[test]
     fn the_files_fetched_are_taken_in_as_held_their_digests_recorded() {
@@ -478,28 +430,17 @@ mod tests {
             Err(Error::Unreadable { .. })
         ));
     }
-    /// Verifies: REQ-OUT-4. Technique: fault injection (a digest program
-    /// that fails, one that says nothing, a repository without the record,
-    /// and a held file's place taken by a directory). Oracle:
-    /// specification (each refused, named).
+    /// Verifies: REQ-OUT-4. Technique: fault injection (a repository
+    /// without the record, and a held file's place taken by a directory).
+    /// Oracle: specification (each refused, named).
     #[test]
-    fn a_step_that_cannot_sum_read_or_write_is_refused() {
+    fn a_step_that_cannot_read_or_write_is_refused() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let (root, fetched) = (
             directory.path().join("tree"),
             directory.path().join("fetched"),
         );
         laid(&root, &fetched, "stale");
-        let names = vec!["EastAsianWidth.txt".to_owned()];
-        for summer in ["false", "true"] {
-            assert!(
-                matches!(
-                    digests_by(summer, &fetched, &names),
-                    Err(Error::Unsummed { .. })
-                ),
-                "{summer}"
-            );
-        }
         let held = root.join(DIRECTORY).join("EastAsianWidth.txt");
         std::fs::create_dir_all(&held).expect("made");
         assert!(matches!(

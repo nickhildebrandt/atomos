@@ -133,7 +133,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-bus-policy | yes | no -- a library that reads and writes no file, socket or process: its surface is held by its own unit and property tests as the bus, the build and the modules call it, and on a running bus by `atomos-bus`'s integration tests of the policy | yes | yes |
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
-| atomos-crc | yes | yes | yes | yes |
+| atomos-checksum | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-json | yes | yes | yes | yes |
 | atomos-uri | yes | yes | yes | yes |

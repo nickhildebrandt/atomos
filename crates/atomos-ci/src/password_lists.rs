@@ -36,9 +36,10 @@
 //! kept between runs, since a pinned source never changes under its name.
 //! One job
 //! holds it at a time, by the lock a snapshot's refresh is held with
-//! ([`crate::snapshot::adopted::alone`]). `curl` and `sha256sum` are
-//! `ci/tools.tsv`'s rows for the stage; the driver chooses no cryptography
-//! of its own. A job asked to end ends what it runs, and is cancelled.
+//! ([`crate::snapshot::adopted::alone`]). `curl` is `ci/tools.tsv`'s row
+//! for the stage; a file's SHA-256 is atomos's one, taken in the driver
+//! ([`crate::digest`]), which chooses no cryptography of its
+//! own. A job asked to end ends what it runs, and is cancelled.
 
 use std::ffi::OsStr;
 use std::fs::File;
@@ -90,12 +91,10 @@ pub struct Bounds {
     pub locking: Duration,
     /// One source fetched: Pwdb's ten million, 94 MB, at 1.4 Mbit/s.
     pub fetching: Duration,
-    /// One source's SHA-256: a second for 100 MB, on any disk.
-    pub summing: Duration,
     /// The test's build, in release: the crate and its dependencies, from
-    /// nothing. Every bound together, each source fetched and summed twice,
-    /// lies below the stage's floor, so that a step that hangs is named by
-    /// its own bound first (docs/ci.md, "Every job has a deadline").
+    /// nothing. Every bound together, each source fetched once, lies below
+    /// the stage's floor, so that a step that hangs is named by its own
+    /// bound first (docs/ci.md, "Every job has a deadline").
     pub building: Duration,
     /// The test's run: 88.8 s on the developer workstation under the load
     /// of other builds (measurement 0239), ten times that on a machine
@@ -107,7 +106,6 @@ pub struct Bounds {
 pub const BOUNDS: Bounds = Bounds {
     locking: Duration::from_mins(20),
     fetching: Duration::from_mins(10),
-    summing: Duration::from_mins(1),
     building: Duration::from_mins(30),
     testing: Duration::from_mins(15),
 };
@@ -300,8 +298,7 @@ pub fn judged(setting: &Setting, place: Option<&Path>, mut log: File, bounds: Bo
     };
     let stop = &setting.stop;
     let fetch = |url: &str, into: &Path| fetched(url, into, bounds.fetching, stop);
-    let sum = |path: &Path| summed(path, bounds.summing, stop);
-    match held(place, &sources, &fetch, &sum) {
+    match held(place, &sources, &fetch, &summed) {
         Ok(lines) => {
             for line in lines {
                 let _ = writeln!(log, "        {line}");
@@ -369,25 +366,16 @@ fn fetched(url: &str, into: &Path, within: Duration, stop: &Arc<AtomicBool>) -> 
     )))
 }
 
-/// The SHA-256 of the file at `path`, as `sha256sum` says it, within
-/// `within` and until `stop`.
-fn summed(path: &Path, within: Duration, stop: &Arc<AtomicBool>) -> Result<String, Unheld> {
-    let said = Program::new("sha256sum")
-        .arg("--")
-        .arg(path)
-        .until(Arc::clone(stop))
-        .output(within)
-        .map_err(|error| unheld(&error))?;
-    let output = String::from_utf8_lossy(&said.output);
-    match output.split_once("  ") {
-        Some((digest, _)) if said.exit.success() => Ok(digest.to_owned()),
-        _ => Err(Unheld::Failed(format!(
-            "sha256sum ended with status {} and said no sum of {}: {}",
-            said.exit.status(),
+/// The SHA-256 of the file at `path`, as the record pins it: the driver's
+/// one ([`crate::digest`]).
+fn summed(path: &Path) -> Result<String, Unheld> {
+    crate::digest::of_file(path).map_err(|error| {
+        Unheld::Failed(format!(
+            "the SHA-256 of {} could not be taken: {}",
             path.display(),
-            String::from_utf8_lossy(&said.errors).trim()
-        ))),
-    }
+            atomos_error::said(&error)
+        ))
+    })
 }
 
 /// Each of `sources` in `place`, made where it is not: taken where `sum`
@@ -575,14 +563,14 @@ mod tests {
     use crate::deadline::{Work, bounds_of};
     use crate::model::Stage;
 
-    /// The SHA-256 of `a password`, as sha256sum says it.
+    /// The SHA-256 of `a password`, in lower-case hexadecimal.
     const SUM: &str = "afd1368cbf1509870eecbbce3c3bc4614e5d10e9f03aa6590db688d4cffbe86b";
 
     /// Verifies: REQ-CI-607. Technique: boundary value analysis -- the
     /// longest the job's steps may take together. Oracle: docs/ci.md --
-    /// every bound of the job, the lock, each source of the record fetched
-    /// and summed twice, the build and the test, lies below the mechanism
-    /// stage's floor, so that a step that hangs is named by its own bound.
+    /// every bound of the job, the lock, each source of the record fetched,
+    /// the build and the test, lies below the mechanism stage's floor, so
+    /// that a step that hangs is named by its own bound.
     #[test]
     fn the_job_s_bounds_together_lie_below_its_stage_s_floor() {
         // The record, as RECORD names it from the repository's root.
@@ -591,10 +579,7 @@ mod tests {
             "/../atomos-password-policy/data/sources.tsv"
         ));
         let count = u32::try_from(sources(record).expect("its sources").len()).expect("a few");
-        let longest = BOUNDS.locking
-            + (BOUNDS.fetching + BOUNDS.summing * 2) * count
-            + BOUNDS.building
-            + BOUNDS.testing;
+        let longest = BOUNDS.locking + BOUNDS.fetching * count + BOUNDS.building + BOUNDS.testing;
         let floor = bounds_of(Stage::Mechanism, &Work::default()).floor;
         assert!(longest < floor, "{longest:?} is not below {floor:?}");
     }
@@ -899,12 +884,14 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-607. Technique: the positive, the refused and the
-    /// ended partitions of the two programs, on files of the test's own.
-    /// Oracle: sha256sum's known answer, curl's refusal of what is not
-    /// there, and a job asked to end -- here while each waits on a FIFO no
-    /// one writes -- cancelled.
+    /// ended partitions of curl, and the positive and the refused of the
+    /// sum, on files of the test's own. Oracle: FIPS 180-4's SHA-256 --
+    /// its example B.1, "abc", and the empty file's -- and the known answer
+    /// of the file fetched; curl's refusal of what is not there, and a job
+    /// asked to end -- here while curl waits on a FIFO no one writes --
+    /// cancelled.
     #[test]
-    fn curl_fetches_and_sha256sum_sums_or_each_says_why_not() {
+    fn curl_fetches_and_a_file_is_summed_or_each_says_why_not() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let running = Arc::new(AtomicBool::new(false));
         let source = directory.path().join("source");
@@ -913,7 +900,21 @@ mod tests {
         let address = format!("file://{}", source.display());
         assert_eq!(fetched(&address, &into, BOUNDS.fetching, &running), Ok(()));
         assert_eq!(std::fs::read(&into).expect("read"), b"a password");
-        assert_eq!(summed(&into, BOUNDS.summing, &running), Ok(SUM.to_owned()));
+        assert_eq!(summed(&into), Ok(SUM.to_owned()));
+        for (bytes, sum) in [
+            (
+                &b"abc"[..],
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            ),
+            (
+                b"",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            ),
+        ] {
+            let known = directory.path().join("known");
+            std::fs::write(&known, bytes).expect("written");
+            assert_eq!(summed(&known), Ok(sum.to_owned()));
+        }
         let missing = directory.path().join("missing");
         let said = fetched(
             &format!("file://{}", missing.display()),
@@ -925,9 +926,10 @@ mod tests {
             matches!(said, Err(Unheld::Failed(ref why)) if why.starts_with("curl ended with status 37: ")),
             "{said:?}"
         );
-        let said = summed(&missing, BOUNDS.summing, &running);
+        let said = summed(&missing);
+        let unsummed = format!("the SHA-256 of {} could not be taken: ", missing.display());
         assert!(
-            matches!(said, Err(Unheld::Failed(ref why)) if why.starts_with("sha256sum ended with status 1 and said no sum of ")),
+            matches!(said, Err(Unheld::Failed(ref why)) if why.starts_with(&unsummed)),
             "{said:?}"
         );
         let unwritten = fifo(directory.path());
@@ -940,20 +942,6 @@ mod tests {
                 &ending
             ),
             Err(Unheld::Cancelled)
-        );
-        assert_eq!(
-            summed(&unwritten, BOUNDS.summing, &ending),
-            Err(Unheld::Cancelled)
-        );
-        // A program that cannot be started is a failure, said.
-        let said = summed(
-            &directory.path().join("x".repeat(256 * 1024)),
-            BOUNDS.summing,
-            &running,
-        );
-        assert!(
-            matches!(said, Err(Unheld::Failed(ref why)) if why.contains(" could not be started")),
-            "{said:?}"
         );
     }
 }
