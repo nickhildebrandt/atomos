@@ -1671,8 +1671,8 @@ mod tests {
                 own("cargo audit against the advisory snapshot", "deps"),
                 own("cargo machete over the crates and the fuzz targets", "deps"),
                 own(
-                    "the files derived where a tree is put together held to their derivation, \
-                     byte for byte",
+                    "the files derived where a tree is put together and the page of the \
+                     dependency tables held to what writes them, byte for byte",
                     "deps"
                 ),
                 own(
