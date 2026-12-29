@@ -2,9 +2,9 @@ Validate ./gw01.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: networks.network: a network the project does not declare
-  --> ./gw01.atomos.yaml:46:14
+  --> ./gw01.atomos.yaml:50:14
    |
-46 |   - network: ****
+50 |   - network: ****
    |              ^^^^
    = expected: one of the project's networks: private, admin, external
    = found:    "admn"

@@ -237,6 +237,8 @@ Each held entry's own impact:
 | [`application-without-tests`](application-without-tests.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
+| [`conflict-displacement`](conflict-displacement.md) | medium |
+| [`conflict-unknown`](conflict-unknown.md) | medium |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | low |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | high |
@@ -515,6 +517,9 @@ space of the identifiers here.
 | [`retention-outlived`](retention-outlived.md) | configuration sense | A consumer reads data further back than its class keeps it | refused | -- |
 | [`workload-tasks-beyond-its-bound`](workload-tasks-beyond-its-bound.md) | configuration sense | The workload's units declare more tasks than its bound holds | refused | -- |
 | [`unit-tasks-below-its-start`](unit-tasks-below-its-start.md) | configuration sense | A unit's task ceiling is below what its start holds | refused | -- |
+| [`conflict-displacement`](conflict-displacement.md) | security | An addition and atomos's component meet, and one takes effect over the other | held until acknowledged | object the addition claims, in decision 0275's spelling -- `path:/etc/issue`, `listen:inet:host:udp/53:[::]`, `unit:`, `dbus:`, `control:` |
+| [`conflict-unknown`](conflict-unknown.md) | security | An addition may take what atomos holds, and what it takes is not known | held until acknowledged | object the addition claims, in decision 0275's spelling -- `control:clock` |
+| [`conflict-dormant`](conflict-dormant.md) | configuration sense | An addition would take what atomos holds, and nothing starts it | information | -- |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | configuration sense | A dataset is written uncompressed | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing makes the device's own vault key but atomos Setup, which does not make it yet | held until acknowledged | -- |

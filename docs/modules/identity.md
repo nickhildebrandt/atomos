@@ -225,6 +225,10 @@ is refused as two answers in one file; to `/etc/os-release` always.
 `replaces_atomos: true`, and the machine then makes no `identity:greeting`
 or `identity:greeting_version` claim, and the build adds no line to it; without it the build refuses the copy, naming this module, since one
 file has one writer.
+The build holds that copy as a
+[`conflict-displacement`](../warnings/conflict-displacement.md) about
+`path:/etc/motd` until the machine's file acknowledges it with why (decision
+0276, CD-F1 (a)).
 
 **`target` is a closed list.** `installation` or `vm`; anything else is
 refused when the file is read:

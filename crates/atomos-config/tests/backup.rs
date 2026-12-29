@@ -823,7 +823,9 @@ fn a_service_on_the_backup_s_port_of_a_hub_is_refused_naming_its_pool() {
         panic!("a service on the endpoint's port taken");
     };
     assert!(
-        refused.problem.contains("answers on tcp/2022"),
+        refused
+            .problem
+            .contains(" both claim listen:inet:host:tcp/2022:[::]"),
         "{}",
         refused.problem
     );

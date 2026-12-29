@@ -1650,6 +1650,17 @@ run: there is no `/dev/zfs` on a build machine, and none is loaded for a test.
 
 ## Pitfalls
 
+**A mount below `/tmp` or `/run` is held until acknowledged.** The kernel
+mounts `/tmp`, `/run`, `/proc`, `/sys` and `/dev` fresh at every boot, and
+they are atomos's. A dataset's `path` or an entry of `mounts` below one of
+them takes effect over atomos's filesystem there. `validate` holds it as a
+[`conflict-displacement`](../warnings/conflict-displacement.md) about the
+mount's path (`path:/tmp/cache/`), at its line, until the machine's file
+acknowledges it with why. A mount at the very path is a
+[contradiction](../warnings/contradiction.md), refused ([decision
+0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md),
+point 6).
+
 **A disk that holds anything is never a member.** A partition of the member
 type that holds a file system, an old pool, or anything but noughts and
 labels a creation cut short left is refused, and the pool is not created:

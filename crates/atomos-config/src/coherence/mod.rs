@@ -19,7 +19,7 @@
 //! stable, it is meant to be complete for the schema as it stands.
 
 pub(crate) mod acknowledge;
-mod claims;
+pub(crate) mod claims;
 mod desktop;
 mod dyndns;
 mod firewall;
@@ -70,8 +70,8 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     pools_are_mounted_somewhere(path, config)?;
     mounts::validate(path, config)?;
 
-    files_are_not_covered_at_boot(path, &judged)?;
-    files_do_not_overwrite_each_other(path, &judged)?;
+    files_are_not_covered_at_boot(path, config, &judged)?;
+    files_do_not_overwrite_each_other(path, config, &judged)?;
     files_do_not_fight_a_generated_file(path, config, &judged)?;
     a_copy_replaces_only_what_no_block_describes(path, config)?;
     users::validate(path, config)?;
@@ -916,15 +916,20 @@ fn atomos_s_own_programs_do_not_clash(
 /// sees what is mounted instead. One relation, a mount's claim on
 /// everything below its path taking effect at every boot over a copy's
 /// claim on its path (a displacement of the copy, decision 0276 point 6),
-/// said once whatever covers it, with the remedy of its cause.
-fn files_are_not_covered_at_boot(path: &str, judged: &claims::Judged<'_>) -> Result<(), Error> {
-    let Some((file, cover)) =
+/// said once whatever covers it -- by its [`crate::conflicts::Conflict`],
+/// as every command says it -- with the remedy of its cause.
+fn files_are_not_covered_at_boot(
+    path: &str,
+    config: &Config,
+    judged: &claims::Judged<'_>,
+) -> Result<(), Error> {
+    let Some((finding, file, cover)) =
         judged
             .findings
             .iter()
             .find_map(|finding| match (&finding.subject, &finding.other) {
                 (claims::Holder::Copy(_, file), claims::Holder::Mounted(cover)) => {
-                    Some((*file, *cover))
+                    Some((finding, *file, *cover))
                 }
                 _ => None,
             })
@@ -972,57 +977,54 @@ fn files_are_not_covered_at_boot(path: &str, judged: &claims::Judged<'_>) -> Res
             "use a tmpfiles rule if the file has to exist at runtime",
         ),
     };
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "{} is written into the image and then covered by a mount at boot",
-            file.to.value
-        ),
+    Err(claims::refused(
+        path,
+        &judged.conflict(config, finding),
         primary,
-        related: related.into_iter().collect(),
-        remedy: format!(
-            "the copy would succeed and the running system would never see it: {remedy}"
-        ),
-    }
-    .at())
+        related.into_iter().collect(),
+        &format!("the copy would succeed and the running system would never see it: {remedy}"),
+    ))
 }
 
 /// Two copies to one destination: the second wins, and the file does not say
 /// which is second -- two claims on one path with no written order between
-/// them, a contradiction (decision 0276 point 6).
-fn files_do_not_overwrite_each_other(path: &str, judged: &claims::Judged<'_>) -> Result<(), Error> {
-    let Some((_, earlier, file)) = judged
+/// them, a contradiction (decision 0276 point 6), said by its
+/// [`crate::conflicts::Conflict`].
+fn files_do_not_overwrite_each_other(
+    path: &str,
+    config: &Config,
+    judged: &claims::Judged<'_>,
+) -> Result<(), Error> {
+    let Some((_, finding, earlier, file)) = judged
         .findings
         .iter()
         .filter_map(|finding| match (&finding.subject, &finding.other) {
             (claims::Holder::Copy(first, earlier), claims::Holder::Copy(second, file)) => {
-                Some(((*second, *first), *earlier, *file))
+                Some(((*second, *first), finding, *earlier, *file))
             }
             _ => None,
         })
-        .min_by_key(|(order, _, _)| *order)
+        .min_by_key(|(order, _, _, _)| *order)
     else {
         return Ok(());
     };
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!("two files are copied to {}", file.to.value),
-        primary: Anchor {
+    Err(claims::refused(
+        path,
+        &judged.conflict(config, finding),
+        Anchor {
             file: None,
             location: location(&file.to),
             field: "files.to".to_owned(),
             note: format!("from {}", file.from.value),
         },
-        related: vec![Anchor {
+        vec![Anchor {
             file: None,
             location: location(&earlier.to),
             field: "files.to".to_owned(),
             note: "already written here".to_owned(),
         }],
-        remedy: "whichever is copied second wins, and the file does not express an order"
-            .to_owned(),
-    }
-    .at())
+        "whichever is copied second wins, and the file does not express an order",
+    ))
 }
 
 /// A copy to a path the build generates from another block, or writes into
@@ -1030,14 +1032,15 @@ fn files_do_not_overwrite_each_other(path: &str, judged: &claims::Judged<'_>) ->
 /// the order the builder happens to run them in: two claims on one path
 /// with no written order between them, a contradiction (decision 0276
 /// point 6) -- and over a file of the locked core one even where the copy
-/// says it replaces atomos's (point 9).
+/// says it replaces atomos's (point 9) -- said by its
+/// [`crate::conflicts::Conflict`].
 fn files_do_not_fight_a_generated_file(
     path: &str,
     config: &Config,
     judged: &claims::Judged<'_>,
 ) -> Result<(), Error> {
     let generated = claims::generated(config);
-    let Some((file, owner)) = judged.findings.iter().find_map(|finding| {
+    let Some((finding, file, owner)) = judged.findings.iter().find_map(|finding| {
         let (claims::Holder::Copy(_, file), claims::Holder::Generated(field)) =
             (&finding.subject, &finding.other)
         else {
@@ -1046,22 +1049,21 @@ fn files_do_not_fight_a_generated_file(
         generated
             .iter()
             .find(|written| written.field == *field)
-            .map(|written| (*file, written))
+            .map(|written| (finding, *file, written))
     }) else {
         return Ok(());
     };
     let owner_field = owner.field;
-    let to = file.to.value.as_str();
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!("{to} is both copied in and generated from {owner_field}"),
-        primary: Anchor {
+    Err(claims::refused(
+        path,
+        &judged.conflict(config, finding),
+        Anchor {
             file: None,
             location: location(&file.to),
             field: "files.to".to_owned(),
             note: format!("copied from {}", file.from.value),
         },
-        related: owner
+        owner
             .line
             .map(|line| Anchor {
                 file: None,
@@ -1071,7 +1073,7 @@ fn files_do_not_fight_a_generated_file(
             })
             .into_iter()
             .collect(),
-        remedy: if file.replaces_atomos() {
+        &if file.replaces_atomos() {
             // The field says the copy means it, and it still may not: it is
             // for a file atomos writes of its own accord, not one this file
             // describes somewhere else (Q-099), nor one of the locked core.
@@ -1086,8 +1088,7 @@ fn files_do_not_fight_a_generated_file(
                  the copy and let {owner_field} describe it, or remove {owner_field}"
             )
         },
-    }
-    .at())
+    ))
 }
 
 /// A copy that says it replaces a file atomos writes may replace one atomos

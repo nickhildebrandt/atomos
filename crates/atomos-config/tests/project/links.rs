@@ -624,9 +624,12 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
             panic!("a link on an access's port is not refused");
         };
         assert!(
-            shared.problem.starts_with(&format!(
-                "the access to \"lan-ber\" answers on udp/{number}, which WireGuard link ber-ham"
-            )),
+            shared
+                .problem
+                .starts_with("the WireGuard access of lan-ber and WireGuard link ber-ham")
+                && shared
+                    .problem
+                    .contains(&format!(" both claim listen:inet:host:udp/{number}:[::]")),
             "{shared}"
         );
         assert_eq!(
