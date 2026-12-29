@@ -1120,6 +1120,14 @@ The input method the compositor had passed over answered again, and the keys go 
 
 What to do: Nothing: the input method is back.
 
+-- 0969fe92248341428c7e16f4ffb79782
+Subject: The keys read and handed on, counted for a test
+Defined-By: atomos
+
+Where its command line asks for it (--count-keys), which a test image's drop-in alone gives, the compositor counts every press and release of a key it read from the seat's keyboards and every one it handed on to the client with the keyboard's focus or to the input method that holds the keyboard since it started, and says both counts as fields of their own after each turn of its loop that changed them: how far the keys a test typed came. It never says which key, and no shipped unit asks for it.
+
+What to do: Nothing: it is a test's tool, and a compositor started without the argument says no count.
+
 -- 92f1ddf14bb74ff0ad399a0e1ed846cb
 Subject: A virtual keyboard's keymap was refused
 Defined-By: atomos
