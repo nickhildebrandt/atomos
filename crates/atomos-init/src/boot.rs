@@ -431,25 +431,53 @@ pub const CONSOLES_ONTO_THE_SCREEN: &str = "consoles-onto-the-screen";
 /// else, until the session's unit, bound to it, is stopped with it.
 pub const HOLD_THE_CONSOLE: &str = "hold-the-console";
 
+/// What `atomos-init` is asked, as a program of the started system, before
+/// the SSH host key made at this start is sealed to the TPM (decision
+/// 0065): whether a key may be sealed at this boot -- PCR 12 noughts -- said
+/// where it may not, before the TPM is asked anything
+/// ([`crate::sealing::allowed`]).
+pub const SEALING_ALLOWED: &str = "sealing-allowed";
+
+/// What `atomos-init` is asked, as a program of the started system, once
+/// `systemd-creds` sealed the SSH host key made at this start: the sealing
+/// proven, the key it replaces set aside, the new one put on the ESP and
+/// the public half taken away, in one process ([`crate::sealing::keep`]).
+pub const KEEP_THE_SEALED_HOST_KEY: &str = "keep-the-sealed-host-key";
+
+/// What `atomos-init` is asked, as a program of the started system, once
+/// the unit that opens the sealed SSH host key PID 1 handed on stopped:
+/// whether the key is in place, and where it is not, said in the journal
+/// that this start offers no SSH, and the next step
+/// ([`crate::sealing::Opening`]).
+pub const HOST_KEY_OPENED: &str = "host-key-opened";
+
+/// The words `atomos-init` is asked as a program of the started system,
+/// each alone.
+pub const AS_A_PROGRAM: [&str; 5] = [
+    CONSOLES_ONTO_THE_SCREEN,
+    HOLD_THE_CONSOLE,
+    SEALING_ALLOWED,
+    KEEP_THE_SEALED_HOST_KEY,
+    HOST_KEY_OPENED,
+];
+
 /// Whether `atomos-init` runs as a program of the started system rather
 /// than as the machine's first process, being the `first` process of its
 /// PID namespace and given `arguments`: as any other process, and as the
-/// first given [`CONSOLES_ONTO_THE_SCREEN`] or [`HOLD_THE_CONSOLE`] alone --
-/// the unit that runs it does so in a PID namespace of its own, whose first
-/// process it is. The kernel hands the machine's init only words of the
-/// image's own line it does not know itself (decision 0102), which never
-/// hold those.
+/// first given one of [`AS_A_PROGRAM`] alone -- the unit that runs it does
+/// so in a PID namespace of its own, whose first process it is. The kernel
+/// hands the machine's init only words of the image's own line it does not
+/// know itself (decision 0102), which never hold those.
 #[must_use]
 pub fn as_a_program(first: bool, arguments: &[std::ffi::OsString]) -> bool {
-    let known =
-        |word: &std::ffi::OsString| *word == CONSOLES_ONTO_THE_SCREEN || *word == HOLD_THE_CONSOLE;
+    let known = |word: &std::ffi::OsString| AS_A_PROGRAM.iter().any(|known| word == known);
     !first || matches!(arguments, [word] if known(word))
 }
 
 /// Where every image carries `atomos-init` in its root, for emergency and
-/// rescue mode ([`crate::emergency`]) and, on a machine with a screen,
-/// [`CONSOLES_ONTO_THE_SCREEN`] and [`HOLD_THE_CONSOLE`]: the initramfs it
-/// starts from lies out of reach once the root is entered.
+/// rescue mode ([`crate::emergency`]) and for the words of
+/// [`AS_A_PROGRAM`] its units run it with: the initramfs it starts from
+/// lies out of reach once the root is entered.
 pub const IN_THE_ROOT: &str = "/usr/lib/atomos/atomos-init";
 
 /// The unit that runs [`IN_THE_ROOT`] [`CONSOLES_ONTO_THE_SCREEN`], as
@@ -639,10 +667,9 @@ mod tests {
         // Given one of its words alone, the first process of a unit's own
         // PID namespace is the program.
         assert!(super::as_a_program(true, &[word()]));
-        assert!(super::as_a_program(
-            true,
-            &[OsString::from(super::HOLD_THE_CONSOLE)]
-        ));
+        for word in super::AS_A_PROGRAM {
+            assert!(super::as_a_program(true, &[OsString::from(word)]), "{word}");
+        }
         assert!(!super::as_a_program(
             true,
             &[word(), OsString::from(super::HOLD_THE_CONSOLE)]

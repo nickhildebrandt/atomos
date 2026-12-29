@@ -405,6 +405,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`ingress-card-detached`](#ingress-card-detached) | `atomos-ingress` | A bond's card is no longer judged |
 | [`ingress-card-not-detached`](#ingress-card-not-detached) | `atomos-ingress` | A bond's card could not be let go by the ingress program |
 | [`ingress-card-absent`](#ingress-card-absent) | `atomos-ingress` | A card of a network's bond is not here |
+| [`init-consoles-on-the-screen`](#init-consoles-on-the-screen) | `atomos-init` | Every console is on the screen |
+| [`init-asked-wrongly`](#init-asked-wrongly) | `atomos-init` | atomos-init was asked something it does not do |
+| [`ssh-host-key-sealing-allowed`](#ssh-host-key-sealing-allowed) | `atomos-init` | The SSH host key made at this start may be sealed |
+| [`ssh-host-key-not-sealed`](#ssh-host-key-not-sealed) | `atomos-init` | The SSH host key made at this start was not sealed |
+| [`ssh-host-key-sealed`](#ssh-host-key-sealed) | `atomos-init` | The machine's SSH host key is sealed to its TPM |
+| [`ssh-host-key-unopened`](#ssh-host-key-unopened) | `atomos-init` | The machine's SSH host key did not open, and is kept |
 | [`instance-listener-misused`](#instance-listener-misused) | `atomos-instance-listener` | The instance channel's listener was given arguments it does not take, and ended |
 | [`instance-listener-not-handed`](#instance-listener-not-handed) | `atomos-instance-listener` | The instance channel's listener was handed no one socket, and ended |
 | [`instance-socket-failed`](#instance-socket-failed) | `atomos-instance-listener` | The instance channel's socket takes no connection, and the listener ended |
@@ -5751,6 +5757,78 @@ The machine's binding gives a bond the card the entry names, and the boot's asse
 ### What to do
 
 Look at the card the entry names: its cable, its link, and whether the kernel sees it at all. Where the binding names a card the machine no longer has, bind the machine again.
+
+## init-consoles-on-the-screen
+
+**Every console is on the screen.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=172fb495b28d1d3ab5d06b49d6c52864`
+
+### What it says
+
+A unit that a failure starts asked atomos-init to put every console on the screen of a machine whose kernel line keeps them off it (decision 0269), so that what follows is seen by whoever stands in front of the machine; or the entry says why that failed, as the kernel answered.
+
+### What to do
+
+Where it failed, read the kernel's answer: the failure's own entries are in the journal all the same.
+
+## init-asked-wrongly
+
+**atomos-init was asked something it does not do.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5334524a90fd3c3433a0aca154126185`
+
+### What it says
+
+As a program of the started system atomos-init is asked one of its words alone; it was asked none of them, or more, and did nothing. The entry names the words it takes.
+
+### What to do
+
+A unit of atomos's runs it with one word; one that runs it otherwise was not written by atomos. Read which unit ran it in the entry's fields.
+
+## ssh-host-key-sealing-allowed
+
+**The SSH host key made at this start may be sealed.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=01ef727b968cb93865e34107e03e1814`
+
+### What it says
+
+PCR 12 holds noughts: nothing configured this boot from outside its image, so a key sealed to the TPM now opens at every later start of the machine (decision 0065).
+
+### What to do
+
+Nothing.
+
+## ssh-host-key-not-sealed
+
+**The SSH host key made at this start was not sealed.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3ca19f2fc7ef6bd539b465dba1c1ed77`
+
+### What it says
+
+A start that had no sealed SSH host key to open made one, and it was not sealed to the TPM and put on the ESP: the machine has no TPM, PCR 12 could not be read, the boot was configured from outside its image, PID 1 handed a sealed key on at this start, or the sealing did not end. The entry says which. The key made at this start is served until the machine stops, and the next start makes another: a client is shown a new identity after every start until one seals.
+
+### What to do
+
+Do as the entry says of its cause: switch the TPM on, or start without a command line, add-on or credential from outside the image. The next start that seals a key keeps it.
+
+## ssh-host-key-sealed
+
+**The machine's SSH host key is sealed to its TPM.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1766a34b11f0fc7730ca1a75174aa6dc`
+
+### What it says
+
+The SSH host key made at this start is sealed to the TPM and kept on the ESP, and every later start opens it. Where a sealed key that PID 1 refused lay there, the new key replaced it. The first key replaced is set aside at EFI/atomos/ssh/host.old and never written over, and the entry names where.
+
+### What to do
+
+Nothing, where this start was the machine's first. Where the entry says a sealed key was set aside, a client that knew the machine is shown another identity: find out who put the refused file on the ESP, and take host.old away once the change is known to be real.
+
+## ssh-host-key-unopened
+
+**The machine's SSH host key did not open, and is kept.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=562d838ebae7a9bb108cb5a72b829327`
+
+### What it says
+
+The SSH host key sealed on the ESP did not open at this start. It is kept as it is, and no key is made in its place: a changed identity said by nobody is what an attack looks like (roadmap M4.276). So this start offers no SSH. The entry says why, as far as the machine can read it -- no TPM, the file refused as damaged or sealed otherwise than atomos seals, another TPM or this one cleared, another Secure Boot state, a boot configured from outside its image, or none of those -- and the kept key's fingerprint, where its record says it.
+
+### What to do
+
+Do the next step the entry names, which follows from the cause. Where the state the key was sealed in can come back -- the TPM switched on or put back, Secure Boot's state, the version that sealed it, the file put back where a copy of it is kept -- the start after it serves the machine's key again. Where it cannot -- the TPM cleared or gone, db, dbx or the firmware updated -- no start makes another key while this one is kept: installing the machine anew makes one, to be admitted to the project (`atomos ssh admit`); never roll dbx back, which lets revoked boot programs in again.
 
 ## instance-listener-misused
 
