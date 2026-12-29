@@ -204,6 +204,9 @@ msgstr "_Kopiraj"
 msgid "_Paste"
 msgstr "_Zalijepi"
 
+msgid "Approximately"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Equation"
@@ -2749,6 +2752,19 @@ msgstr "Prethodna jednadžba"
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
 msgstr "Sljedeća jednadžba"
+
+msgctxt "shortcuts dialog"
+msgid "Show Result as Fraction or Decimal"
+msgstr ""
+
+msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Fraction"
+msgstr ""
+
+msgid "Show as Mixed Number"
+msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"
