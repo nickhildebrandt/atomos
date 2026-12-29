@@ -166,27 +166,27 @@ pub fn card_instance(name: &str) -> String {
     format!("atomos-ingress-card@{name}.service")
 }
 
+/// The word a network's unit is given after its attachment where the
+/// cards of its bond have units of their own ([`card_instance`]): the
+/// network's unit then leaves its entries on every card there to those
+/// units, which made them and take them away as the cards go.
+pub const CARDED: &str = "carded";
+
 /// The words a network's unit runs the program with to `verb` -- `attach`
 /// as it starts, `detach` as it stops -- for the network of `attachment`:
-/// the verb, the attachment, and each socket of `cards`, the cards of the
-/// machine's bonds that have units of their own ([`card_instance`]), that
-/// the network arrives on -- whose entries the network's unit leaves to
-/// those units.
+/// the verb, the attachment, and [`CARDED`] where a socket of `cards`, the
+/// cards of the machine's bonds that have units of their own, is one the
+/// network arrives on.
 #[must_use]
-pub fn network_words(
-    verb: &str,
-    attachment: &crate::attachment::Attachment,
-    cards: &[String],
-) -> Vec<String> {
-    [verb.to_owned(), attachment.to_string()]
-        .into_iter()
-        .chain(
-            cards
-                .iter()
-                .filter(|socket| attachment.sockets.contains(socket))
-                .cloned(),
-        )
-        .collect()
+pub fn network_words(verb: &str, attachment: &Attachment, cards: &[String]) -> Vec<String> {
+    let mut words = vec![verb.to_owned(), attachment.to_string()];
+    if cards
+        .iter()
+        .any(|socket| attachment.sockets.contains(socket))
+    {
+        words.push(CARDED.to_owned());
+    }
+    words
 }
 
 #[cfg(test)]
@@ -198,7 +198,7 @@ mod tests {
 
     /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
     #[test]
-    fn a_network_s_unit_is_told_the_cards_of_its_own_that_have_units() {
+    fn a_network_s_unit_is_told_whether_the_cards_of_its_bond_have_units() {
         let bonded = crate::attachment::read("3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early")
             .expect("an attachment");
         let cards = [
@@ -211,9 +211,13 @@ mod tests {
             [
                 "attach",
                 "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early",
-                "52:54:00:00:00:02",
-                "52:54:00:00:00:01",
+                "carded",
             ]
+        );
+        // A bond none of whose cards has a unit: nothing beside.
+        assert_eq!(
+            network_words("attach", &bonded, &cards[1..2]),
+            ["attach", "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early"]
         );
         // A network on a card in no bond: no card of its has a unit.
         let plain = crate::attachment::read("1:lan+52:54:00:00:00:07=early").expect("one");
