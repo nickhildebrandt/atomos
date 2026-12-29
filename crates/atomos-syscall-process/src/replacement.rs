@@ -659,6 +659,29 @@ pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io:
     moved_with(KERNEL, from, to, existing)
 }
 
+/// What exists at `from` moved to `to` only where `to` is free, by
+/// `RENAME_NOREPLACE` alone: no fallback, for a mover that may not make or
+/// remove what a fallback makes and removes (a confined copy, whose grant
+/// beneath the folder it writes into holds no removal). Not synced, as
+/// [`moved`].
+///
+/// # Errors
+///
+/// What the kernel answered: [`io::ErrorKind::AlreadyExists`] where the
+/// name is taken, [`io::ErrorKind::InvalidInput`] (`EINVAL`) on a file
+/// system that knows no such rename (NFS, 9p, FUSE); either way both
+/// names as they were.
+pub fn moved_where_free(from: Name<'_>, to: Name<'_>) -> Result<(), io::Error> {
+    moved_where_free_with(KERNEL, from, to)
+}
+
+/// [`moved_where_free`], the kernel asked as `kernel` does.
+fn moved_where_free_with(kernel: Kernel, from: Name<'_>, to: Name<'_>) -> Result<(), io::Error> {
+    let (source, target) = (c(from.path)?, c(to.path)?);
+    (kernel.renamed)(from.at, &source, to.at, &target, libc::RENAME_NOREPLACE)
+        .map_err(io::Error::from)
+}
+
 /// The names of `one` and `other` swapped in one step, `RENAME_EXCHANGE`:
 /// what was at `one` is at `other` and the other way round, a file and a
 /// directory alike, and at no moment is either name without one of the
@@ -1019,7 +1042,8 @@ mod tests {
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
         Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unflushed, Unowned,
-        directory_of, exchanged, moved, moved_with, replace, staged_in, without_unnamed_files,
+        directory_of, exchanged, moved, moved_where_free_with, moved_with, replace, staged_in,
+        without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -2170,6 +2194,52 @@ mod tests {
         .expect("moved");
         assert_eq!(names(at), ["old"]);
         assert_eq!(held(at, "old"), "new");
+    }
+
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- a
+    /// file, a link and a directory; a free name and a taken one; with
+    /// `RENAME_NOREPLACE` and with a file system that refuses it. Oracle:
+    /// specification -- moved where the name is free; a taken name
+    /// refuses it, and a file system without the flag answers `EINVAL`,
+    /// both names as they were and nothing made beside them.
+    #[test]
+    fn a_move_by_the_flag_alone_takes_a_free_name_and_falls_back_on_nothing() {
+        for (kernel, flagged) in [(KERNEL, true), (WITHOUT_NOREPLACE, false)] {
+            let directory = scratch();
+            let at = directory.path();
+            let opened = File::open(at).expect("opened");
+            for (name, was) in movables(at) {
+                let moved_to = format!("{name} moved");
+                let moved = moved_where_free_with(
+                    kernel,
+                    Name::in_directory(opened.as_fd(), name),
+                    Name::in_directory(opened.as_fd(), &moved_to),
+                );
+                if !flagged {
+                    assert_eq!(
+                        moved.expect_err("no flag").kind(),
+                        io::ErrorKind::InvalidInput,
+                        "{name}"
+                    );
+                    assert_eq!(held(at, name), was, "{name}");
+                    assert!(fs::symlink_metadata(at.join(&moved_to)).is_err(), "{name}");
+                    continue;
+                }
+                moved.expect("moved");
+                assert_eq!(held(at, &moved_to), was, "{name}");
+                fs::write(at.join("taken"), b"taken").expect("made");
+                let error = moved_where_free_with(
+                    kernel,
+                    Name::in_directory(opened.as_fd(), &moved_to),
+                    Name::in_directory(opened.as_fd(), "taken"),
+                )
+                .expect_err("taken");
+                assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{name}");
+                assert_eq!(held(at, &moved_to), was, "{name}");
+                assert_eq!(held(at, "taken"), "taken", "{name}");
+                fs::remove_file(at.join("taken")).expect("removed");
+            }
+        }
     }
 
     /// Verifies: REQ-FILE-6. Technique: state transition -- a file and a

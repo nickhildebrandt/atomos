@@ -11,8 +11,6 @@
 //! at login (Resume, Discard), since a medium may have changed meanwhile.
 //! [`disposition`] is that rule as a table.
 
-use std::collections::BTreeMap;
-
 use crate::journal::{Boot, Cause, Checkpoint, Identities, Outcome, Owner, Record};
 use crate::work::Work;
 
@@ -37,11 +35,6 @@ pub struct State {
     pub automatic: u32,
     /// Why it stopped in order, where it did and has not gone on since.
     pub interrupted: Option<Cause>,
-    /// The file roots whose names a run made empty before giving them,
-    /// each with the device and inode of what it made where that was
-    /// recorded: what a run cut short in between may have left under the
-    /// root's name.
-    pub claims: BTreeMap<u64, Option<(u64, u64)>>,
 }
 
 /// How far a piece of work is.
@@ -119,7 +112,6 @@ pub fn state(records: &[Record]) -> Option<State> {
         boot: *boot,
         automatic: 0,
         interrupted: None,
-        claims: BTreeMap::new(),
     };
     for record in &records[1..] {
         match record {
@@ -127,16 +119,6 @@ pub fn state(records: &[Record]) -> Option<State> {
             Record::Identified(identities) => state.identities = Some(identities.clone()),
             Record::Checkpoint(checkpoint) => state.phase = Phase::Writing(*checkpoint),
             Record::Staged(inodes) => state.phase = Phase::Staged(inodes.clone()),
-            Record::Claiming(root) => {
-                state.claims.insert(*root, None);
-            }
-            Record::Claimed {
-                root,
-                device,
-                inode,
-            } => {
-                state.claims.insert(*root, Some((*device, *inode)));
-            }
             Record::Published => state.phase = Phase::Published,
             Record::Resumed { automatic, boot } => {
                 state.automatic = if *automatic { state.automatic + 1 } else { 0 };
@@ -168,7 +150,6 @@ pub fn disposition(state: &State, boot: Boot) -> Disposition {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::path::PathBuf;
 
     use super::{Disposition, Interruption, Phase, State, disposition, state};
@@ -235,7 +216,6 @@ mod tests {
                 boot: BOOT,
                 automatic: 0,
                 interrupted: None,
-                claims: BTreeMap::new(),
             }
         );
         let written = of(&[
@@ -289,22 +269,6 @@ mod tests {
             Phase::Staged(vec![7])
         );
         assert_eq!(of(&[begun(), Record::Published]).phase, Phase::Published);
-        // A file's name marked before it is made, and what was made
-        // recorded after: the mark alone proves no file the run's own.
-        assert_eq!(
-            of(&[
-                begun(),
-                Record::Claiming(0),
-                Record::Claimed {
-                    root: 0,
-                    device: 8,
-                    inode: 9,
-                },
-                Record::Claiming(1),
-            ])
-            .claims,
-            BTreeMap::from([(0, Some((8, 9))), (1, None)])
-        );
         assert_eq!(
             of(&[begun(), Record::Ended(Outcome::Cancelled)]).phase,
             Phase::Ended(Outcome::Cancelled)

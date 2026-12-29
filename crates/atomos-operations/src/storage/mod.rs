@@ -57,18 +57,15 @@ pub struct Entry {
 /// How a name is given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rename {
-    /// A folder, only where the new name is free (`RENAME_NOREPLACE`, or
-    /// the one fallback of a file system without it): a taken name fails
-    /// with [`io::ErrorKind::AlreadyExists`]. A file is refused it,
-    /// [`io::ErrorKind::InvalidInput`]: it takes its name by
-    /// [`Storage::make_file`] and [`Rename::Over`].
+    /// Only where the new name is free, by `RENAME_NOREPLACE` alone: a
+    /// taken name fails with [`io::ErrorKind::AlreadyExists`], and a file
+    /// system that knows no such rename (NFS, 9p, FUSE) with
+    /// [`io::ErrorKind::InvalidInput`] -- no fallback, which would make
+    /// and remove beneath the destination what the copy's grant does not
+    /// hold.
     Free,
     /// The two names swap what they hold, at once (`RENAME_EXCHANGE`).
     Exchange,
-    /// Over what holds the new name, as `rename(2)` gives a name: for a
-    /// file taking the place of the empty one a run made under its name
-    /// ([`Storage::make_file`]), which no flag of the call is needed for.
-    Over,
 }
 
 /// How a file's data was copied.
@@ -127,16 +124,6 @@ pub trait Storage: Send + Sync {
     /// What the system said; [`io::ErrorKind::AlreadyExists`] where the
     /// name is taken.
     fn make_link(&self, target: &Path, path: &Path) -> Result<(), io::Error>;
-
-    /// An empty file made at `path`, its owner's alone, where the name is
-    /// free (`O_CREAT | O_EXCL`, which every file system holds to): what
-    /// it is, its device and inode among it.
-    ///
-    /// # Errors
-    ///
-    /// What the system said; [`io::ErrorKind::AlreadyExists`] where the
-    /// name is taken.
-    fn make_file(&self, path: &Path) -> Result<Entry, io::Error>;
 
     /// The file at `from` copied to `to`, from byte `offset` on: at 0 into
     /// a new file made in place of anything at `to`, beyond it into the

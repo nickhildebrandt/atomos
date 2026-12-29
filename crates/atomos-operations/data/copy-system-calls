@@ -28,7 +28,6 @@ pread64
 pwrite64
 readlinkat
 recvfrom
-renameat
 renameat2
 rseq
 rt_sigaction

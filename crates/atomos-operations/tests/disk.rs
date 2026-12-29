@@ -742,30 +742,17 @@ fn the_disk_keeps_renames_removes_and_syncs_what_the_kernel_says_it_did() {
         fs::metadata(root.join("a/b")).expect("there").mode() & 0o777,
         0o750
     );
-    // A file is refused a free rename: it takes its name by an empty file
-    // made there, which a taken name refuses with what holds it kept, and
-    // a rename over that one.
-    assert_eq!(
-        disk.rename(&root.join("copy"), &root.join("moved"), Rename::Free)
-            .map_err(|error| error.kind()),
-        Err(ErrorKind::InvalidInput)
-    );
+    // A file takes a free name by the flag, and is refused a taken one,
+    // what holds it kept.
     let held = fs::read(root.join("file")).expect("read");
     assert_eq!(
-        disk.make_file(&root.join("file"))
+        disk.rename(&root.join("copy"), &root.join("file"), Rename::Free)
             .map_err(|error| error.kind()),
         Err(ErrorKind::AlreadyExists)
     );
     assert_eq!(fs::read(root.join("file")).expect("read"), held);
-    let made = disk.make_file(&root.join("moved")).expect("made");
-    let meta = fs::metadata(root.join("moved")).expect("there");
-    assert_eq!(
-        (made.kind, made.size, made.device, made.inode),
-        (Kind::File, 0, meta.dev(), meta.ino())
-    );
-    assert_eq!(meta.mode() & 0o777, 0o600);
-    disk.rename(&root.join("copy"), &root.join("moved"), Rename::Over)
-        .expect("renamed over the empty one");
+    disk.rename(&root.join("copy"), &root.join("moved"), Rename::Free)
+        .expect("renamed");
     assert!(!root.join("copy").exists());
     // A folder takes a free name, and is refused a taken one, what holds
     // it kept.

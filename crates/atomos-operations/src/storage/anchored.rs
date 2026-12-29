@@ -36,7 +36,7 @@ use std::path::{Component, Path, PathBuf};
 use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Stat, Timestamps};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::replacement::{self, Existing, Name};
+use atomos_syscall_process::replacement::{self, Name};
 
 use super::{Copied, Entry, Kind, Rename, Storage};
 use crate::journal::Identity;
@@ -244,19 +244,6 @@ impl Storage for Anchored {
         Ok(atomos_syscall::fs::symlinkat(target, &folder, name)?)
     }
 
-    fn make_file(&self, path: &Path) -> Result<Entry, io::Error> {
-        let (folder, name) = self.parent(path)?;
-        let made = atomos_syscall::fs::openat(
-            &folder,
-            name,
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
-            Mode::from_bits_truncate(0o600),
-        )?;
-        // The very file made, by its descriptor: whatever takes the name
-        // meanwhile is not taken for it.
-        Ok(entry_of(&atomos_syscall::fs::fstat(&made)?))
-    }
-
     fn copy_file(
         &self,
         from: &Path,
@@ -359,7 +346,6 @@ impl Storage for Anchored {
     fn rename(&self, from: &Path, to: &Path, how: Rename) -> Result<(), io::Error> {
         // A name moved the one way (§5d rule 52): onto a free name only,
         // or exchanged with what holds it in one step.
-        let is_folder = self.entry(from)?.kind == Kind::Folder;
         let (from_folder, from_name) = self.parent(from)?;
         let (to_folder, to_name) = self.parent(to)?;
         let (moving, named) = (
@@ -368,19 +354,11 @@ impl Storage for Anchored {
         );
         match how {
             Rename::Exchange => replacement::exchanged(moving, named),
-            Rename::Over => replacement::moved(moving, named, Existing::Replaced),
-            // A folder by the one move: where the file system refuses
-            // `RENAME_NOREPLACE` (NFS, 9p, FUSE), its fallback makes the
-            // folder under its name and renames onto it while it is empty
-            // -- `mkdirat(2)` and `renameat2(2)`, both on the helper's
-            // list.
-            Rename::Free if is_folder => replacement::moved(moving, named, Existing::Refused),
-            // A file is never moved by the flag: its fallback there would
-            // link it (`linkat(2)`), which the helper's filter does not hold
-            // and would end it for (the coordinator's ruling of
-            // 2026-12-29). It takes its name by `make_file` and
-            // `Rename::Over` (`copying`), which every file system holds to.
-            Rename::Free => Err(io::Error::from(io::ErrorKind::InvalidInput)),
+            // By the flag alone: the fallbacks of a file system without it
+            // would link a file (`linkat(2)`, which the helper's filter does
+            // not hold) or make a folder and rename over it, which needs a
+            // removal beneath the destination the helper is not granted.
+            Rename::Free => replacement::moved_where_free(moving, named),
         }
     }
 

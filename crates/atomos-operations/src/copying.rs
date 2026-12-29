@@ -30,6 +30,10 @@
 //!    replaced item, and a staging name that holds nothing is published:
 //!    so publishing again after any interruption finds what is done. A
 //!    last barrier, and the work is recorded as published and finished.
+//!    A file system that knows no `RENAME_NOREPLACE` (NFS, 9p, FUSE) names
+//!    nothing: the copy fails, saying so, and its staging is removed --
+//!    no fallback, which would make or remove beneath the destination
+//!    what the helper is not granted.
 //!
 //! **What never happens**: an item under its own name that is not whole,
 //! the source given up before its copy is (a move's later concern), or a
@@ -194,16 +198,16 @@ pub enum Error {
     /// person chose not to replace.
     #[error("{} was taken while the copy was written", .0.display())]
     Taken(PathBuf),
-    /// A file's name holding an empty file, which this copy may have made
-    /// itself before it was cut off between the making and its record:
-    /// kept, as nothing proves it the copy's own, and named, for the
-    /// person to remove.
+    /// The destination's file system gives no name only where it is free
+    /// (`RENAME_NOREPLACE`; NFS, 9p and FUSE among those): nothing is
+    /// named there, as any other way would make or remove beneath the
+    /// destination what the copy is not granted.
     #[error(
-        "{} holds an empty file this copy may have made before it was cut off; it is kept, as \
-         nothing proves it the copy's own: remove it and copy again",
+        "{} is on a file system that cannot give a name only where it is free, so nothing is \
+         named there: copy to a folder on another one",
         .0.display()
     )]
-    Unproven(PathBuf),
+    Unnameable(PathBuf),
 }
 
 /// How a run of a piece of work ended.
@@ -336,10 +340,8 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
         }
     }
 
-    /// Every staging name removed, and every empty file a run made under
-    /// a root's name and a crash left there: what is left there of an
-    /// ended work, in the folder it began in alone -- another one handed
-    /// is refused.
+    /// Every staging name removed: what is left there of an ended work,
+    /// in the folder it began in alone -- another one handed is refused.
     fn clean(&self) -> Result<(), Error> {
         let storage = self.task.storage;
         let destination = &self.copy.destination;
@@ -359,7 +361,6 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
                 removed => removed
                     .map_err(|error| disk(format!("removing {}", staging.display()), error))?,
             }
-            self.unclaimed(root)?;
         }
         Ok(())
     }
@@ -798,7 +799,7 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
         let storage = self.task.storage;
         let (staging, published) = (self.staging(root), self.published(root));
         let naming = |error: io::Error| disk(format!("naming {}", published.display()), error);
-        let staged = match storage.entry(&staging) {
+        match storage.entry(&staging) {
             // Published already.
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(naming(error)),
@@ -806,19 +807,14 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
             Ok(entry) if entry.inode != inode => {
                 return storage.remove(&staging).map_err(naming);
             }
-            Ok(entry) => entry,
-        };
-        let named = if staged.kind == Kind::Folder {
-            storage.rename(&staging, &published, Rename::Free)
-        } else {
-            self.claimed(root, &staging, &published)?
-        };
-        match named {
+            Ok(_) => {}
+        }
+        match storage.rename(&staging, &published, Rename::Free) {
+            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                Err(Error::Unnameable(self.copy.destination.clone()))
+            }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 match self.copy.conflict {
-                    Conflict::Refuse if self.unproven(root) => {
-                        Err(Error::Unproven(published.clone()))
-                    }
                     Conflict::Refuse => Err(Error::Taken(published.clone())),
                     Conflict::Replace => storage
                         .rename(&staging, &published, Rename::Exchange)
@@ -828,83 +824,6 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
             }
             named => named.map_err(naming),
         }
-    }
-
-    /// The empty file an earlier run made under root `root`'s name and
-    /// recorded, removed where it is still empty and still that very file
-    /// -- its device and inode --: anything else there is another's, and
-    /// kept.
-    fn unclaimed(&self, root: usize) -> Result<(), Error> {
-        let storage = self.task.storage;
-        let published = self.published(root);
-        let number = u64::try_from(root).unwrap_or(u64::MAX);
-        if let Some(Some((device, inode))) = self.task.state.claims.get(&number)
-            && let Ok(left) = storage.entry(&published)
-            && left.kind == Kind::File
-            && left.size == 0
-            && (left.device, left.inode) == (*device, *inode)
-        {
-            storage
-                .remove(&published)
-                .map_err(|error| disk(format!("removing {}", published.display()), error))?;
-        }
-        Ok(())
-    }
-
-    /// Whether root `root`'s name holds an empty file an earlier run of
-    /// the work marked that it would make and never recorded it made: cut
-    /// off in between, so that nothing proves the file the copy's own.
-    fn unproven(&self, root: usize) -> bool {
-        let number = u64::try_from(root).unwrap_or(u64::MAX);
-        self.task.state.claims.get(&number) == Some(&None)
-            && self
-                .task
-                .storage
-                .entry(&self.published(root))
-                .is_ok_and(|left| left.kind == Kind::File && left.size == 0)
-    }
-
-    /// A file root given its name on any file system, by the two calls
-    /// every one holds to: its name made empty and its own (`O_CREAT |
-    /// O_EXCL`, which refuses a taken name), and the root renamed over
-    /// what it made (`rename(2)`, no flag). The making is recorded before
-    /// it happens and what was made after, so that a run cut short in
-    /// between removes the empty file at its next start -- where it is
-    /// still empty and still the very file made -- and nothing else: a
-    /// file another wrote under the name meanwhile is kept, and the name
-    /// is then taken. What it made goes again where the rename fails.
-    ///
-    /// The outer error is the journal's or a removal's; the inner one the
-    /// naming's, [`io::ErrorKind::AlreadyExists`] for a name taken.
-    fn claimed(
-        &self,
-        root: usize,
-        staging: &Path,
-        published: &Path,
-    ) -> Result<Result<(), io::Error>, Error> {
-        let storage = self.task.storage;
-        let number = u64::try_from(root).unwrap_or(u64::MAX);
-        self.unclaimed(root)?;
-        self.append(&Record::Claiming(number))?;
-        let made = match storage.make_file(published) {
-            Ok(made) => made,
-            Err(error) => return Ok(Err(error)),
-        };
-        if let Err(error) = self.append(&Record::Claimed {
-            root: number,
-            device: made.device,
-            inode: made.inode,
-        }) {
-            let _ = storage.remove(published);
-            return Err(error);
-        }
-        let renamed = storage.rename(staging, published, Rename::Over);
-        if renamed.is_err() {
-            storage
-                .remove(published)
-                .map_err(|error| disk(format!("removing {}", published.display()), error))?;
-        }
-        Ok(renamed)
     }
 }
 

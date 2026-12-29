@@ -201,11 +201,6 @@ impl Storage for Through<'_> {
         TOLD.tell();
         done
     }
-    fn make_file(&self, path: &Path) -> Result<Entry, io::Error> {
-        let done = self.storage.make_file(path);
-        TOLD.tell();
-        done
-    }
     fn make_link(&self, target: &Path, path: &Path) -> Result<(), io::Error> {
         let done = self.storage.make_link(target, path);
         TOLD.tell();

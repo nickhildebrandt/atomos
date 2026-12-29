@@ -190,14 +190,7 @@ fn whole_or_nothing(
     );
 }
 
-/// The empty file a copy makes under a file's name before the file takes
-/// its place (`Storage::make_file`), as `beneath` shows it.
-fn claim() -> std::collections::BTreeMap<PathBuf, Node> {
-    std::collections::BTreeMap::from([(PathBuf::new(), Node::File(Vec::new(), 0o600, 0))])
-}
-
-/// The oracle at the cut: each source's name holds nothing or a whole --
-/// or, a file's, the empty file the copy made under it to take it.
+/// The oracle at the cut: each source's name holds nothing or a whole.
 fn holds_no_part(model: &Model, original: &Tree) {
     let live = model.live();
     for source in sources() {
@@ -206,31 +199,8 @@ fn holds_no_part(model: &Model, original: &Tree) {
         if original.contains_key(&name) {
             wholes.push(beneath(original, &name));
         }
-        if matches!(original.get(&source), Some(Node::File(..))) {
-            wholes.push(claim());
-        }
         whole_or_nothing(&live, &name, &wholes);
     }
-}
-
-/// Whether the copy was cut between the empty file it made under a file's
-/// name and the record of what it made, so that the next start cannot
-/// tell that file its own and keeps it: the journal marks the making and
-/// records nothing made after it, and the name holds an empty file.
-fn cut_between_the_making_and_its_record(model: &Model) -> bool {
-    let records = model
-        .read(&journal())
-        .ok()
-        .and_then(|bytes| journal::read(&bytes).ok())
-        .map_or_else(Vec::new, |read| read.records);
-    let marked = records
-        .iter()
-        .any(|record| matches!(record, journal::Record::Claiming(1)));
-    let recorded = records
-        .iter()
-        .any(|record| matches!(record, journal::Record::Claimed { root: 1, .. }));
-    let name = destination().join("cover.png");
-    marked && !recorded && beneath(&model.live(), &name) == claim()
 }
 
 /// The oracle at the end: each copy whole under its name, and no staging
@@ -284,25 +254,12 @@ fn items() -> impl Strategy<Value = Vec<Item>> {
 }
 
 /// The cut copy in `model` gone on with as the service's starts do, to
-/// its end: whole -- or, cut at the one step between the empty file it
-/// made under a file's name and the record of it, that file kept as
-/// another's would be, the name taken where nothing may be replaced, and
-/// still no part anywhere. Whether its journal was begun.
-fn gone_on_whole(model: &Model, original: &Tree, conflict: Conflict, settings: Settings) -> bool {
-    let unproven = cut_between_the_making_and_its_record(model);
+/// its end: whole. Whether its journal was begun.
+fn gone_on_whole(model: &Model, original: &Tree, settings: Settings) -> bool {
     let Some(end) = finished(model, settings) else {
         return false;
     };
-    if unproven && conflict == Conflict::Refuse {
-        assert!(
-            matches!(&end, End::Ended(Outcome::Failed(why))
-                if why.contains("cover.png holds an empty file this copy may have made")),
-            "{end:?}"
-        );
-        holds_no_part(model, original);
-    } else {
-        copied_whole(model, original, &end);
-    }
+    copied_whole(model, original, &end);
     true
 }
 
@@ -321,7 +278,7 @@ fn cut_everywhere(original: &Tree, conflict: Conflict, whole: bool) {
             let _ = started(&model, &work, &Control::default(), settings(1, None));
             model.restarted(power_lost);
             holds_no_part(&model, original);
-            if !gone_on_whole(&model, original, conflict, settings(1, None)) {
+            if !gone_on_whole(&model, original, settings(1, None)) {
                 // Never begun: nothing of it is anywhere but the
                 // service's own folder.
                 let outside = |tree: Tree| -> Tree {
@@ -398,7 +355,7 @@ fn a_copy_by_several_streams_with_its_barrier_ends_whole_wherever_it_is_cut() {
             let _ = started(&model, &work, &Control::default(), fast);
             model.restarted(true);
             holds_no_part(&model, &original);
-            gone_on_whole(&model, &original, Conflict::Refuse, fast);
+            gone_on_whole(&model, &original, fast);
         }
     }
 }
@@ -445,18 +402,6 @@ fn a_name_taken_by_another_while_the_copy_runs_is_never_replaced_unless_asked() 
     );
 }
 
-/// Whether `model`'s journal records the empty file the copy made under
-/// the cover's name, its device and inode.
-fn recorded_made(model: &Model) -> bool {
-    model.read(&journal()).is_ok_and(|bytes| {
-        journal::read(&bytes).is_ok_and(|read| {
-            read.records
-                .iter()
-                .any(|record| matches!(record, journal::Record::Claimed { root: 1, .. }))
-        })
-    })
-}
-
 /// Whether nothing the copy staged is left in `model`.
 fn nothing_staged(model: &Model) -> bool {
     !model
@@ -465,116 +410,26 @@ fn nothing_staged(model: &Model) -> bool {
         .any(|key| key.to_string_lossy().contains(".atomos-partial-"))
 }
 
-/// Verifies: REQ-OPS-8, REQ-OPS-9. Technique: scenario (the helper killed
-/// between the empty file it made under a file's name and the rename over
-/// it; that file then left as it was, written into by another, or put in
-/// another's place). Oracle: specification (the coordinator's ruling of
-/// 2026-12-29: the next start removes the empty file only while it is
-/// still empty and still the very file made).
-#[test]
-fn a_file_s_empty_name_left_by_a_crash_goes_at_the_next_start_and_another_s_file_there_stays() {
-    let original = tree(&album(), false);
-    let work = work(Conflict::Refuse);
-    let name = destination().join("cover.png");
-    let uncut = Model::new(&original, true);
-    let _ = started(&uncut, &work, &Control::default(), settings(1, None));
-    let cut = || {
-        (1..=uncut.steps())
-            .find_map(|step| {
-                let model = Model::new(&original, true);
-                model.cut_at(step);
-                let _ = started(&model, &work, &Control::default(), settings(1, None));
-                model.restarted(false);
-                (recorded_made(&model) && beneath(&model.live(), &name) == claim()).then_some(model)
-            })
-            .expect("a step between the making and the rename")
-    };
-    // Left as it was: removed at the next start, and the copy ends whole.
-    let model = cut();
-    let end = finished(&model, settings(1, None)).expect("begun");
-    copied_whole(&model, &original, &end);
-    // Written into by another meanwhile, or another's empty file put in
-    // its place: kept, and the name then taken.
-    let theirs: [fn(u64) -> Node; 2] = [
-        |inode| Node::File(b"theirs".to_vec(), 0o600, inode),
-        |_| Node::File(Vec::new(), 0o600, 999),
-    ];
-    for theirs in theirs {
-        let model = cut();
-        let Some(Node::File(_, _, made)) = model.live().get(&name).cloned() else {
-            panic!("made");
-        };
-        let node = theirs(made);
-        model.placed(name.clone(), node.clone());
-        let end = finished(&model, settings(1, None)).expect("begun");
-        assert!(
-            matches!(&end, End::Ended(Outcome::Failed(why)) if why.ends_with("was taken while the copy was written")),
-            "{end:?}"
-        );
-        assert_eq!(model.live().get(&name), Some(&node));
-        assert!(nothing_staged(&model));
-    }
-}
-
-/// Verifies: REQ-OPS-8, REQ-OPS-9. Technique: scenario (the helper killed
-/// between the empty file it made under a file's name and the record of
-/// it). Oracle: specification -- a file nothing proves the copy's own is
-/// never removed: it is kept, and the copy ends failed, naming it for the
-/// person to remove; nothing staged is left.
-#[test]
-fn an_empty_name_a_crash_left_unrecorded_is_kept_and_named() {
-    let original = tree(&album(), false);
-    let work = work(Conflict::Refuse);
-    let name = destination().join("cover.png");
-    let uncut = Model::new(&original, true);
-    let _ = started(&uncut, &work, &Control::default(), settings(1, None));
-    let model = (1..=uncut.steps())
-        .find_map(|step| {
-            let model = Model::new(&original, true);
-            model.cut_at(step);
-            let _ = started(&model, &work, &Control::default(), settings(1, None));
-            model.restarted(false);
-            cut_between_the_making_and_its_record(&model).then_some(model)
-        })
-        .expect("a step between the making and its record");
-    let end = finished(&model, settings(1, None)).expect("begun");
-    let named = format!(
-        "{} holds an empty file this copy may have made before it was cut off; it is kept, as \
-         nothing proves it the copy's own: remove it and copy again",
-        name.display()
-    );
-    assert!(
-        matches!(&end, End::Ended(Outcome::Failed(why)) if why.ends_with(&named)),
-        "{end:?}"
-    );
-    assert_eq!(beneath(&model.live(), &name), claim());
-    assert!(nothing_staged(&model));
-}
-
 /// Verifies: REQ-OPS-9. Technique: equivalence partitioning (a file
 /// system whose renames refuse every flag, `EINVAL`, as NFS and 9p answer
 /// `renameat2(2)`'s; the names free, a folder's and a file's taken, kept
-/// or to be replaced). Oracle: specification (the coordinator's ruling of
-/// 2026-12-29: a plain rename and `O_CREAT | O_EXCL` are what the copy
-/// needs of any file system; a taken name is kept and nothing is left).
+/// or to be replaced). Oracle: specification -- nothing is named there,
+/// the copy fails saying why, a taken name is kept and nothing staged is
+/// left.
 #[test]
-fn on_a_file_system_that_refuses_rename_s_flags_a_taken_name_is_kept_and_nothing_is_left() {
-    let original = tree(&album(), false);
-    let model = Model::new(&original, true);
-    model.refuses_flags();
-    let end = started(
-        &model,
-        &work(Conflict::Refuse),
-        &Control::default(),
-        settings(1, None),
-    )
-    .expect("begun");
-    copied_whole(&model, &original, &end);
+fn on_a_file_system_that_refuses_rename_s_flags_nothing_is_named_and_nothing_is_left() {
     let theirs = Node::File(b"theirs".to_vec(), 0o600, 999);
+    let unnameable = format!(
+        "{} is on a file system that cannot give a name only where it is free, so nothing is \
+         named there: copy to a folder on another one",
+        destination().display()
+    );
     for conflict in [Conflict::Refuse, Conflict::Replace] {
-        for taken in ["album", "cover.png"] {
+        for taken in [None, Some("album"), Some("cover.png")] {
             let mut original = tree(&album(), false);
-            original.insert(destination().join(taken), theirs.clone());
+            if let Some(taken) = taken {
+                original.insert(destination().join(taken), theirs.clone());
+            }
             let model = Model::new(&original, true);
             model.refuses_flags();
             let end = started(
@@ -583,12 +438,25 @@ fn on_a_file_system_that_refuses_rename_s_flags_a_taken_name_is_kept_and_nothing
                 &Control::default(),
                 settings(1, None),
             );
-            assert!(
-                matches!(end, Some(End::Ended(Outcome::Failed(_)))),
-                "{conflict:?}, {taken}: {end:?}"
-            );
-            assert_eq!(model.live().get(&destination().join(taken)), Some(&theirs));
-            assert!(nothing_staged(&model), "{conflict:?}, {taken}");
+            // Refused before a byte where the name is taken and kept;
+            // else written, and refused its name.
+            let Some(End::Ended(Outcome::Failed(why))) = &end else {
+                panic!("{conflict:?}, {taken:?}: {end:?}");
+            };
+            if taken.is_some() && conflict == Conflict::Refuse {
+                assert!(why.ends_with("exists already"), "{why}");
+            } else {
+                assert_eq!(why, &unnameable, "{conflict:?}, {taken:?}");
+            }
+            for source in sources() {
+                let name = destination().join(source.file_name().expect("a name"));
+                assert_eq!(
+                    model.live().get(&name),
+                    original.get(&name),
+                    "{conflict:?}, {taken:?}"
+                );
+            }
+            assert!(nothing_staged(&model), "{conflict:?}, {taken:?}");
         }
     }
 }
@@ -734,6 +602,6 @@ proptest! {
         let _ = started(&model, &work, &Control::default(), fast);
         model.restarted(power_lost);
         holds_no_part(&model, &original);
-        gone_on_whole(&model, &original, Conflict::Refuse, fast);
+        gone_on_whole(&model, &original, fast);
     }
 }

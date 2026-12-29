@@ -193,22 +193,6 @@ pub enum Record {
     /// Every byte of the output is on the disk, under its staging names,
     /// each root's inode as said here: what remains is to publish them.
     Staged(Vec<u64>),
-    /// A file root is about to be given its name: its name is made empty
-    /// next (`O_CREAT | O_EXCL`), which the root then takes the place of.
-    /// Written before the name is made, so that a run cut short in between
-    /// is known to have perhaps made it.
-    Claiming(u64),
-    /// The empty file a file root's name was made as: the root, and the
-    /// device and inode of what was made, so that a run cut short before
-    /// the root took its place removes that file, and that file alone.
-    Claimed {
-        /// The root, by its place among the sources.
-        root: u64,
-        /// The device the empty file is on.
-        device: u64,
-        /// Its inode.
-        inode: u64,
-    },
     /// Every root has its own name, and those names are on the disk.
     Published,
     /// The work goes on after an interruption: by the service itself after
@@ -350,20 +334,6 @@ impl Record {
                 write_count(out, inodes.len());
                 for inode in inodes {
                     out.extend_from_slice(&inode.to_le_bytes());
-                }
-            }
-            Self::Claiming(root) => {
-                out.push(10);
-                out.extend_from_slice(&root.to_le_bytes());
-            }
-            Self::Claimed {
-                root,
-                device,
-                inode,
-            } => {
-                out.push(9);
-                for number in [root, device, inode] {
-                    out.extend_from_slice(&number.to_le_bytes());
                 }
             }
             Self::Published => out.push(4),
@@ -522,12 +492,6 @@ impl Reader<'_> {
                 Record::Staged(inodes)
             }
             4 => Record::Published,
-            9 => Record::Claimed {
-                root: self.number()?,
-                device: self.number()?,
-                inode: self.number()?,
-            },
-            10 => Record::Claiming(self.number()?),
             5 => Record::Resumed {
                 automatic: match self.byte()? {
                     0 => false,
@@ -669,12 +633,6 @@ mod tests {
                 boot: Boot([9; 16]),
             },
             Record::Staged(vec![11, 12]),
-            Record::Claiming(1),
-            Record::Claimed {
-                root: 1,
-                device: 2049,
-                inode: 1 << 40,
-            },
             Record::Published,
             Record::Ended(Outcome::Failed("the disk is full".to_owned())),
         ]

@@ -157,10 +157,8 @@ impl Model {
     }
 
     /// A file system whose renames refuse every flag (`EINVAL`), as NFS
-    /// and 9p answer `renameat2(2)`: an exchange is refused, and a folder
-    /// takes a free name by the one move's fallback (`mkdirat(2)` and
-    /// `rename(2)` over the empty one), which refuses a taken name as the
-    /// flag does.
+    /// and 9p answer `renameat2(2)`: a free rename and an exchange are
+    /// refused alike.
     pub(crate) fn refuses_flags(&self) {
         self.inner().flags_refused = true;
     }
@@ -309,23 +307,6 @@ impl Storage for Model {
         Ok(names)
     }
 
-    fn make_file(&self, path: &Path) -> Result<Entry, io::Error> {
-        {
-            let mut inner = self.step()?;
-            if inner.live.contains_key(path) {
-                return Err(io::Error::from(io::ErrorKind::AlreadyExists));
-            }
-            if !Inner::has_parent(&inner.live, path) {
-                return Err(not_found());
-            }
-            let inode = inner.inode();
-            inner
-                .live
-                .insert(path.to_owned(), Node::File(Vec::new(), 0o600, inode));
-        }
-        self.entry(path)
-    }
-
     fn link_target(&self, path: &Path) -> Result<PathBuf, io::Error> {
         match self.look()?.live.get(path) {
             Some(Node::Link(target, _)) => Ok(target.clone()),
@@ -420,10 +401,7 @@ impl Storage for Model {
             return Err(not_found());
         }
         match how {
-            Rename::Free if !matches!(inner.live.get(from), Some(Node::Folder(..))) => {
-                return Err(io::Error::from(io::ErrorKind::InvalidInput));
-            }
-            Rename::Exchange if inner.flags_refused => {
+            Rename::Free | Rename::Exchange if inner.flags_refused => {
                 return Err(io::Error::from_raw_os_error(EINVAL));
             }
             Rename::Free => {
@@ -431,11 +409,6 @@ impl Storage for Model {
                     return Err(io::Error::from(io::ErrorKind::AlreadyExists));
                 }
                 let items = Inner::taken(&mut inner.live, from);
-                Inner::put(&mut inner.live, items, from, to);
-            }
-            Rename::Over => {
-                let items = Inner::taken(&mut inner.live, from);
-                Inner::taken(&mut inner.live, to);
                 Inner::put(&mut inner.live, items, from, to);
             }
             Rename::Exchange => {
