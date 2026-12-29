@@ -54,15 +54,17 @@ everything else; the counters' check is a few milliseconds a day.
 ### 2. SMART, on real disks
 
 **Built** ([`health`](../modules/health.md)). `smartd` (smartmontools,
-Debian's) over every disk that answers SMART, its regular short and long
-self-tests, its findings in the journal; not on a virtual machine, whose disks
-are the host's to watch, as Debian's unit already has it. Confined to reading
-the disks, with the two capabilities asking one takes. Claimed everywhere: on
-a virtual machine skipped, anywhere else running and watching every disk
-`smartctl` finds; and no disk failing. Tested on a bench -- a QEMU machine
-systemd takes for hardware -- with an emulated SATA and NVMe disk. **Cost:** a
-short self-test a week, a long one a month on the fifteenth, away from the
-scrub, both run by the disk itself.
+Debian's) over every disk that answers SMART, reading alone, its findings in
+the journal; not on a virtual machine, whose disks are the host's to watch,
+as Debian's unit already has it. Confined to reading the disks, with the two
+capabilities asking one takes. Claimed everywhere: on a virtual machine
+skipped, anywhere else running and watching every disk `smartctl` finds; its
+line the one of what reads; and no disk failing. No disk is given a
+self-test: the regular short and extended self-tests go to the disks atomos
+holds whole alone, by a program of atomos's, which roadmap M7.92 leaves open
+-- a disk of another system is only read. Tested on a bench -- a QEMU machine
+systemd takes for hardware -- with an emulated SATA and NVMe disk.
+**Cost:** `smartd`'s look at each disk every half hour.
 
 ### 3. Hardware errors: rasdaemon
 

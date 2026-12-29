@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine watching its own hardware (V5): `smartd` over the disks that
-//! answer SMART, on real hardware, and the temperatures, the fans and the
-//! memory controllers' error counters watched by `atomos-node-health`.
+//! answer SMART, on real hardware, read alone (roadmap M7.92), and the
+//! temperatures, the fans and the memory controllers' error counters
+//! watched by `atomos-node-health`.
 
 mod common;
 
@@ -11,20 +12,21 @@ use common::files::text;
 use common::sandboxes::Nothing;
 
 #[test]
-fn smartd_watches_every_disk_tests_each_and_mails_nothing() {
+fn smartd_reads_every_disk_changes_none_and_mails_nothing() {
+    // Roadmap M7.92: every disk smartd finds is read, all of SMART asked, a
+    // sleeping one left asleep and that not said -- and given no self-test,
+    // no off-line collection, no autosave, no setting: it may be another
+    // system's.
     let image = build("", &Nothing);
     let watched = text(&image, "/etc/smartd.conf");
-    for part in [
-        "DEVICESCAN",
-        " -a ",
-        // A sleeping disk left asleep, and that not said.
-        "-n standby,q",
-        // Short on Sundays, long in the middle of the month, away from the
-        // pools' scrub at its turn.
-        "-s (S/../../7/03|L/../15/./04)",
-    ] {
-        assert!(watched.contains(part), "{part:?} in:\n{watched}");
-    }
+    assert_eq!(
+        watched
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect::<Vec<_>>(),
+        ["DEVICESCAN -a -n standby,q"],
+        "{watched}"
+    );
     assert!(!watched.contains("-m "), "nothing mailed:\n{watched}");
     assert!(
         text(&image, "/etc/default/smartmontools").contains("smartd_opts=\"-q never\""),
@@ -55,6 +57,30 @@ fn smartd_watches_every_disk_tests_each_and_mails_nothing() {
             .is_some(),
         "enabled"
     );
+}
+
+// Requirement: no configuration gives smartd a self-test or a setting
+// (roadmap M7.92). Technique: example -- a router, a file server, a CI
+// runner, a kiosk. Oracle: the one line of what reads.
+#[test]
+fn no_machine_s_smartd_tests_or_sets_a_disk() {
+    for example in [
+        "office/gw01.atomos.yaml",
+        "office/files.atomos.yaml",
+        "ci/runner.atomos.yaml",
+        "lobby/kiosk01.atomos.yaml",
+    ] {
+        let (_, image) = common::example(example);
+        let watched = text(&image, "/etc/smartd.conf");
+        assert_eq!(
+            watched
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .collect::<Vec<_>>(),
+            ["DEVICESCAN -a -n standby,q"],
+            "{example}: {watched}"
+        );
+    }
 }
 
 #[test]

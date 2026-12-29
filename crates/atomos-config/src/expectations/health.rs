@@ -11,7 +11,8 @@
 //! M7.16, Q-294) -- the claims ask the watch, never a copy of its logic,
 //! and read its verdict in the runtime catalogue's words, which the watch
 //! tells systemd it in; and systemd keeps the hardware watchdog, where
-//! there is one, which resets a hung machine.
+//! there is one, which resets a hung machine. And `smartd` changes no disk
+//! (roadmap M7.92).
 
 use atomos_catalogue::runtime::health::{MEMORY_NOUGHT, SENSORS_WITHIN};
 
@@ -27,6 +28,24 @@ pub(super) const UNIT: &str = "smartmontools.service";
 const SKIPPED: &str = "{ systemd-detect-virt --quiet && \
                        [ \"$(systemctl show --property=ConditionResult --value smartmontools.service)\" = no ] && \
                        [ \"$(systemctl show --property=ActiveState --value smartmontools.service)\" = inactive ]; }";
+
+/// What `smartd` is told of every disk, the whole of `/etc/smartd.conf`
+/// (roadmap M7.92): every disk found, all of SMART asked, a sleeping disk
+/// not woken -- each read, and none changed: no self-test, no setting. The
+/// health module writes it from its closed list of what reads.
+pub const SMARTD_WATCHES: &str = "DEVICESCAN -a -n standby,q";
+
+/// Where `smartd` reads what it watches.
+const SMARTD_CONF: &str = "/etc/smartd.conf";
+
+/// Where the breaker keeps `smartd`'s line while it is broken.
+const SMARTD_CONF_KEPT: &str = "/run/atomos-smartd.conf.kept";
+
+/// The line every image wrote before roadmap M7.92, which gave every disk
+/// `smartd` found -- another system's too -- its self-tests and changed its
+/// settings: what the breaker puts back.
+const SMARTD_TESTED_EVERY_DISK: &str =
+    "DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)";
 
 /// systemd's manager, asked and told over the bus: the watchdog's time.
 const MANAGER: &str = "busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
@@ -75,6 +94,7 @@ pub(super) fn derive() -> Vec<Expectation> {
     out.push(watchdog());
     out.extend(memory());
     out.extend(disks());
+    out.push(disks_only_read());
     out.extend(crashes());
     out
 }
@@ -361,6 +381,33 @@ fn disks() -> [Expectation; 2] {
             },
         },
     ]
+}
+
+/// `smartd` reads every disk and changes none (roadmap M7.92): its line
+/// is the one of what reads alone. A disk atomos does not hold whole --
+/// another system's -- is given no self-test and has no setting changed.
+fn disks_only_read() -> Expectation {
+    Expectation {
+        // The line before roadmap M7.92 put back, and taken away again.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp {SMARTD_CONF} {SMARTD_CONF_KEPT} && echo {} > {SMARTD_CONF}",
+                quoted(SMARTD_TESTED_EVERY_DISK)
+            ),
+            mends: format!("cp {SMARTD_CONF_KEPT} {SMARTD_CONF} && rm {SMARTD_CONF_KEPT}"),
+        },
+        id: "health:disks_only_read".to_owned(),
+        level: Level::One,
+        origin: Origin::defaulted("health"),
+        // The line whole, on a line of its own: `-s`, `-o`, `-S` or `-e`
+        // added to it is another line, which this does not find. A line
+        // added beside it is not seen here: that no configuration writes
+        // one is the modules' test's (`no_machine_s_smartd_tests_or_sets_a_disk`).
+        check: Check::FileContains {
+            path: SMARTD_CONF.to_owned(),
+            needle: format!("\n{SMARTD_WATCHES}\n"),
+        },
+    }
 }
 
 /// `smartd` started where it would not have been, and failing as it starts:
