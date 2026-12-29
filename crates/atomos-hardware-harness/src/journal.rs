@@ -191,7 +191,10 @@ mod tests {
             "hardware claim suspend held: resume-p95 812000 microseconds, hardware sleep 991 per-mille"
         );
         assert_eq!(value("MESSAGE_ID"), "7d7c86db3e4546c5a5ce95cbb7efa89f");
-        assert_eq!(HARDWARE_CLAIM.id(), "7d7c86db3e4546c5a5ce95cbb7efa89f");
+        assert_eq!(
+            atomos_journal::message::id(&HARDWARE_CLAIM),
+            "7d7c86db3e4546c5a5ce95cbb7efa89f"
+        );
         // As a reader of the journal finds it: by the one judge of an
         // entry's identity.
         let (id, identifier, text) = (
@@ -292,8 +295,14 @@ mod tests {
         let written = read_back(&received[..length]);
         let value = |name: &str| written.text(name);
         assert_eq!(value("MESSAGE"), Some("recording"));
-        assert_eq!(value("MESSAGE_ID"), Some(HARDWARE_STEP.id().as_str()));
-        assert_eq!(HARDWARE_STEP.id(), "45442b8452934b0ba8f91088937db3d3");
+        assert_eq!(
+            value("MESSAGE_ID"),
+            Some(atomos_journal::message::id(&HARDWARE_STEP).as_str())
+        );
+        assert_eq!(
+            atomos_journal::message::id(&HARDWARE_STEP),
+            "45442b8452934b0ba8f91088937db3d3"
+        );
         assert!(identity::is(
             &identity::Read {
                 id: value("MESSAGE_ID"),

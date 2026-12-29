@@ -8,7 +8,6 @@ use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
 use atomos_journal::event::EVERY;
 use atomos_journal::field::{Field, Technical};
-use atomos_journal::message::Message;
 use atomos_journal::message::build::{FILE_ATTRIBUTE_LEFT_OUT, PLAN_COUNTED, STAGE_OVERRAN};
 use atomos_output::Output;
 use atomos_testkit::run::Run;
@@ -26,7 +25,7 @@ type Say = fn(&str);
 /// text is a constant (decision 0352) --, its text and the event that says
 /// it; the notice of two lines, which the display lays out under each other
 /// and the journal's text prefixes each.
-const SAID: [(Priority, &str, Option<&Message>, &str, Say); 4] = [
+const SAID: [(Priority, &str, Option<&atomos_catalogue::Entry>, &str, Say); 4] = [
     (
         Priority::Error,
         "error",

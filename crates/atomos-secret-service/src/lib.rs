@@ -29,6 +29,7 @@
 #![forbid(unsafe_code)]
 
 pub mod command_line;
+pub mod journal;
 pub mod objects;
 pub mod portal;
 pub mod program;

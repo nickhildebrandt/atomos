@@ -20,6 +20,8 @@
 //! - [`sending`]: a printer's worker, which sends its jobs, waits out a
 //!   busy or stopped printer, and follows each job until it is over.
 //! - [`outcome`]: the line the journal records a job's outcome with.
+//! - [`journal`]: the messages more than one place of the service says,
+//!   each by one function.
 //! - [`serving`]: systemd's socket, a thread for each connection, and the
 //!   process's end once nobody asks and no job is left.
 //! - [`command_line`]: its command line's tree, by which `main` reads its
@@ -37,6 +39,7 @@ pub mod directory;
 pub mod doubt;
 pub mod http;
 pub mod jobs;
+pub mod journal;
 pub mod outcome;
 pub mod printers;
 pub mod sending;

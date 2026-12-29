@@ -99,7 +99,6 @@ use atomos_cryptography::tls::revocation::{
 };
 use atomos_journal::Journal;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::revocation::{
     REVOCATION_LIST_CURRENT, REVOCATION_LIST_LATE, REVOCATION_LIST_MISSING,
     REVOCATION_LIST_UNREADABLE, REVOCATION_PART_UNREAD, REVOCATION_SOURCE_ENDED,
@@ -515,7 +514,7 @@ impl Machine {
         if self.said.swap(state, Ordering::AcqRel) == state {
             return;
         }
-        let (priority, message, text): (Priority, &'static Message, String) = match list {
+        let (priority, message, text): (Priority, _, String) = match list {
             Some(list) if unreadable => (
                 Priority::Warning,
                 &REVOCATION_LIST_UNREADABLE,

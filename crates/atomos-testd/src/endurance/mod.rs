@@ -56,10 +56,6 @@ use crate::transcript::Transcript;
 /// Every resource's samples, by what it is and whose.
 pub(crate) type Series = BTreeMap<(Resource, Subject), Vec<Sample>>;
 
-/// journald's message of its journals' use (`SD_MESSAGE_JOURNAL_USAGE`):
-/// each journal's path, and the share of its file system it may take.
-const JOURNAL_USAGE: &str = "ec387f577b844b8fa948f33cad9a75e6";
-
 /// How long reading journald's messages of its share is given.
 const READING: Duration = Duration::from_secs(30);
 
@@ -82,12 +78,16 @@ impl Places {
     /// The machine's own, with the shares journald last said of its
     /// journals.
     pub(crate) fn machine() -> Self {
+        // journald's message of its journals' use, selected through the
+        // catalogue's entry (`SD_MESSAGE_JOURNAL_USAGE`): each journal's
+        // path, and the share of its file system it may take.
+        let usage = atomos_journal::message::id(&atomos_catalogue::journal::systemd::JOURNAL_USAGE);
         let said = crate::journal::read_whole(
             &[
                 "journalctl",
                 "--output=json",
                 "--no-pager",
-                &format!("MESSAGE_ID={JOURNAL_USAGE}"),
+                &format!("MESSAGE_ID={usage}"),
             ],
             READING,
             crate::journal::PAUSE,

@@ -623,7 +623,7 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
         );
         assert_eq!(
             journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.name],
+            [SECRET_SERVICE_NOT_STARTED.id],
             "{journal:?}"
         );
         assert_eq!(
@@ -1260,7 +1260,7 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
         ),
         1
     );
-    assert_eq!(journal.said(), [SECRET_STORE_LOST.name], "{journal:?}");
+    assert_eq!(journal.said(), [SECRET_STORE_LOST.id], "{journal:?}");
     assert_eq!(journal.entries[0].priority, Priority::Error);
     // Named by its role, never by its path below the person's home
     // (CONTRIBUTING §12d).
@@ -1284,9 +1284,11 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
         "{journal:?}"
     );
     assert_eq!(
-        SECRET_STORE_LOST.remedy,
-        "Put the store back from the person's backups, the file secrets beside its key in the \
-         provider's directory, and log in again."
+        SECRET_STORE_LOST.logged.map(|logged| logged.remedy),
+        Some(
+            "Put the store back from the person's backups, the file secrets beside its key in \
+             the provider's directory, and log in again."
+        )
     );
     // Nothing made in the store's place, nothing listening, no name taken.
     assert!(!data.join(FILE).exists());
@@ -1321,7 +1323,7 @@ fn a_start_that_cannot_be_says_why() {
         );
         assert_eq!(
             journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.name],
+            [SECRET_SERVICE_NOT_STARTED.id],
             "{journal:?}"
         );
         assert_eq!(journal.entries[0].priority, Priority::Error);
@@ -1442,7 +1444,7 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
         );
         assert_eq!(
             journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.name],
+            [SECRET_SERVICE_NOT_STARTED.id],
             "{journal:?}"
         );
         journal.entries[0].text.clone()

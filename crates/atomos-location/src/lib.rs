@@ -17,6 +17,7 @@
 //!   desktop's portal and shell call.
 //! - [`service`]: the sessions, the uses and the lookups, decided.
 //! - [`asking`]: a lookup asked over HTTPS.
+//! - [`journal`]: the messages more than one place says.
 //! - [`program`]: the socket, the connections, the lookups' thread and the
 //!   offset kept.
 //! - [`command_line`]: its command line's tree, by which the program reads
@@ -33,6 +34,7 @@ pub mod asking;
 pub mod coarsening;
 pub mod command_line;
 pub mod interface;
+pub mod journal;
 pub mod lookup;
 pub mod position;
 pub mod program;

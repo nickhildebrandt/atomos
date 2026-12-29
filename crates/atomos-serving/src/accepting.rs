@@ -86,7 +86,6 @@ use atomos_event_loop::{
     EventLoop, EventSource, Generic, Poll, PostAction, Readiness, TimeoutAction, Timer, Token,
     TokenFactory,
 };
-use atomos_journal::message::Message;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -149,15 +148,18 @@ fn broken(socket: &str, error: &io::Error) -> Option<Said> {
     Errno::from_io_error(error)
         .is_some_and(|errno| BROKEN.contains(&errno))
         .then(|| {
-            (
-                Priority::Warning,
-                &SOCKET_SHUT,
-                format!(
-                    "{socket}: the socket is no listening socket any more: {}",
-                    atomos_error::said(error)
-                ),
-            )
+            socket_shut(format!(
+                "{socket}: the socket is no listening socket any more: {}",
+                atomos_error::said(error)
+            ))
         })
+}
+
+/// The line that says a socket accepts no connection any more, a warning:
+/// `text` which and why -- no listening socket any more ([`broken`]), or
+/// shut for reading. The one use of [`SOCKET_SHUT`] (C-WARNINGS-2).
+fn socket_shut(text: String) -> Said {
+    (Priority::Warning, &SOCKET_SHUT, text)
 }
 
 /// A run of failures to accept on one socket, as long as it lasts: the one
@@ -234,7 +236,7 @@ pub fn serve<S>(
     socket: &str,
     mut answer: impl FnMut(S),
     mut pause: impl FnMut(Duration),
-    mut say: impl FnMut(Priority, &'static Message, &str),
+    mut say: impl FnMut(Priority, &'static atomos_catalogue::Entry, &str),
 ) {
     let mut failures = Failures::default();
     for connection in connections {
@@ -742,14 +744,10 @@ impl<L: Listener> EventSource for Accepting<L> {
                 return Ok(PostAction::Remove);
             }
             if first && matches!(result, Ok(None)) && shut(self.socket.get_ref()) {
-                callback(Accepted::Shut((
-                    Priority::Warning,
-                    &SOCKET_SHUT,
-                    format!(
-                        "{}: the socket was shut for reading, and accepts no connection any more",
-                        self.shared.name
-                    ),
-                )));
+                callback(Accepted::Shut(socket_shut(format!(
+                    "{}: the socket was shut for reading, and accepts no connection any more",
+                    self.shared.name
+                ))));
                 return Ok(PostAction::Remove);
             }
             if let Some(action) = self.accepted(result, &mut callback) {
@@ -937,7 +935,6 @@ mod tests {
 
     use atomos_event_loop::EventLoop;
     use atomos_journal::Priority;
-    use atomos_journal::message::Message;
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
     use atomos_syscall::net::{self, Shutdown};
     use atomos_syscall_process::Errno;
@@ -1041,8 +1038,8 @@ mod tests {
             "keep",
             |stream| answered.push(stream),
             |pause: Duration| paused.push(pause.as_millis()),
-            |priority, message: &'static Message, line: &str| {
-                said.push((priority, message.name, line.to_owned()));
+            |priority, message: &'static atomos_catalogue::Entry, line: &str| {
+                said.push((priority, message.id, line.to_owned()));
             },
         );
         assert_eq!(answered, [1, 2]);
@@ -1104,7 +1101,7 @@ mod tests {
                 "keep",
                 |stream| answered.push(stream),
                 |pause: Duration| paused.push(pause),
-                |priority, message: &'static Message, line: &str| {
+                |priority, message: &'static atomos_catalogue::Entry, line: &str| {
                     said.push((priority, message.id, line.to_owned()));
                 },
             );

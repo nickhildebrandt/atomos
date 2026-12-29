@@ -290,9 +290,9 @@ impl Listening {
                 listening.ended(cid, ended);
             });
         if let Err(error) = inserted {
-            self.journal.say(
+            exchange_ended_early(
+                &mut *self.journal,
                 Priority::Error,
-                &INSTANCE_EXCHANGE_ENDED_EARLY,
                 format!(
                     "the instance {cid}'s exchange ended early: the loop could not wait on it: {}",
                     atomos_error::said(&error)
@@ -333,9 +333,9 @@ impl Listening {
                 &INSTANCE_EXCHANGE_ENDED,
                 format!("the instance {cid}'s exchange ended: {ended:?}"),
             ),
-            Err(fault) => self.journal.say(
+            Err(fault) => exchange_ended_early(
+                &mut *self.journal,
                 Priority::Warning,
-                &INSTANCE_EXCHANGE_ENDED_EARLY,
                 format!(
                     "the instance {cid}'s exchange ended early: {}",
                     atomos_error::said(&fault)
@@ -525,4 +525,17 @@ fn failed(journal: &mut dyn Journal, why: &str, error: &dyn std::error::Error) -
         format!("{why}: {}", atomos_error::said(error)),
     );
     1
+}
+
+/// Says that an instance's exchange ended early, at `priority`: an error
+/// where the loop could not wait on it, a warning at its fault; `text`
+/// which and why. The one use of its constant (C-WARNINGS-2), from the line
+/// that calls it.
+#[track_caller]
+fn exchange_ended_early(
+    journal: &mut dyn Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.say(priority, &INSTANCE_EXCHANGE_ENDED_EARLY, text);
 }

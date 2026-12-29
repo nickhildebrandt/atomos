@@ -134,7 +134,7 @@ fn a_full_file_system_leaves_the_old_file_and_keeps_the_change(at: &Path) -> Res
     );
     let said: Vec<&str> = journal
         .try_iter()
-        .filter_map(|entry| entry.message.map(|message| message.name))
+        .filter_map(|entry| entry.message.map(|message| message.id))
         .collect();
     assert_eq!(said, ["preferences-not-written"]);
     let reopened = Preferences::open(

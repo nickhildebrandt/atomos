@@ -599,7 +599,6 @@ impl Entry {
 /// passed over: or why not, a line that is no JSON.
 fn seen(printed: &str, own: &str, mediators: &[Mediator<'_>]) -> Result<Seen, String> {
     let mut seen = Seen::default();
-    let access = atomos_journal::message::access::ACCESS_DECISION.id();
     // A line that is no JSON is said by its number and the reader's place
     // in it, never by what it held, which may be anything a program logged
     // (C-SECRET-1).
@@ -656,7 +655,10 @@ fn seen(printed: &str, own: &str, mediators: &[Mediator<'_>]) -> Result<Seen, St
                 not_started(&mut seen, &entry, &transport, &message, microseconds);
                 None
             }
-            _ if identity.as_deref() == Some(access.as_str()) => {
+            _ if identity
+                .as_deref()
+                .is_some_and(atomos_journal::message::access::says_access_decided) =>
+            {
                 match mediated(&entry, microseconds, mediators) {
                     Ok(refused) => seen.entries.extend(refused),
                     Err(Mediated::Forged(why)) => seen.forged.push(why),
@@ -1463,7 +1465,7 @@ pub(crate) mod tests {
              \"ATOMOS_ACCESS_VERB\":\"check\",\"ATOMOS_ACCESS_VERDICT\":\"{verdict}\",\
              \"ATOMOS_ACCESS_SOURCE\":\"default\",\"ATOMOS_ACCESS_PRESENT\":\"0\",\
              \"MESSAGE\":\"access: uid 1000 check org.freedesktop.login1.reboot: {verdict}\"}}",
-            atomos_journal::message::access::ACCESS_DECISION.id()
+            atomos_journal::message::id(&atomos_journal::message::access::ACCESS_DECISION)
         )
     }
 

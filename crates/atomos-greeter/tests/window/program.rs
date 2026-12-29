@@ -148,7 +148,7 @@ fn the_greeter_serves_until_it_is_ended() {
             "{entries:?}"
         );
         if !bus {
-            assert_eq!(said.said()[0], GREETER_POWER_MENU_NOT_OFFERED.name);
+            assert_eq!(said.said()[0], GREETER_POWER_MENU_NOT_OFFERED.id);
             assert_eq!(entries[0].priority, Priority::Notice);
         }
     }
@@ -367,7 +367,7 @@ fn run(arguments: &[&str]) -> (Option<i32>, String) {
 fn said_as(
     said: &str,
     priority: Priority,
-    message: &'static atomos_journal::message::Message,
+    message: &'static atomos_catalogue::Entry,
     datum: &str,
 ) -> bool {
     said.lines().any(|line| {

@@ -44,7 +44,6 @@ use std::time::Duration;
 use atomos_cryptography::derive::Underived;
 use atomos_cryptography::random::Unavailable;
 use atomos_journal::Priority;
-use atomos_journal::message::network_manager::NETWORK_MANAGER_WIFI;
 use atomos_secret::Bytes;
 use atomos_syscall::time::{self, ClockId};
 
@@ -253,7 +252,7 @@ impl Driver {
             None => {}
             Some(Err(error)) => say(
                 journal,
-                (Priority::Warning, &NETWORK_MANAGER_WIFI),
+                (Priority::Warning, crate::journal::wifi()),
                 format_args!(
                     "a signal of wpa_supplicant's was passed over: {}",
                     atomos_error::said(&error)
@@ -415,7 +414,7 @@ impl Driver {
                     };
                     say(
                         journal,
-                        (Priority::Error, &NETWORK_MANAGER_WIFI),
+                        (Priority::Error, crate::journal::wifi()),
                         atomos_error::said(&error),
                         &[(LINK, self.card.clone())],
                     );
