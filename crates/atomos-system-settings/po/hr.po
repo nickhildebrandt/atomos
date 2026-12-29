@@ -135,6 +135,15 @@ msgstr "Pojedinosti hardvera i inačice softvera"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "uređaj;sustav;informacije;naziv računala;memorija;procesor;inačica;zadano;aplikacija;preferirano;cd;dvd;usb;zvuk;video;disk;uklonjivo;mediji;automatsko pokretanje;winver;"
 
+msgid "Appearance"
+msgstr "Izgled"
+
+msgid "Change your background image or the UI colors"
+msgstr "Promijenite vašu pozadinsku sliku ili boju korisničkog sučelja"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Pozadina;Slika pozadine;Zaslon;Radna površina;Izgled;Svjetlo;Tamno;"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Battery Level"
 msgstr "Razina baterije"
@@ -510,6 +519,40 @@ msgstr "Odspojen"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Nije postavljen"
+
+msgid "Style"
+msgstr "Izgled"
+
+msgid "_Default"
+msgstr "_Zadano"
+
+msgid "Da_rk"
+msgstr "_Tamno"
+
+msgid "Background"
+msgstr "Pozadina"
+
+msgid "_Add Picture…"
+msgstr "_Dodaj sliku…"
+
+msgid "Select Picture"
+msgstr "Odaberi sliku"
+
+msgid "Remove Background"
+msgstr "Ukloni pozadinu"
+
+msgid "Background removed"
+msgstr "Pozadina je uklonjena"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d pozadina je uklonjena"
+msgstr[1] "%d pozadine su uklonjene"
+msgstr[2] "%d pozadina je uklonjeno"
+
+msgid "_Undo"
+msgstr "_Poništi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
