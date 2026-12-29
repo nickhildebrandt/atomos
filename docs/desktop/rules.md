@@ -238,6 +238,17 @@ says so (§19).
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §11b; M0.223 | in force | functional.appropriateness | minor | inspection: each change that adds a schema key or a Settings row, by review against CONTRIBUTING §11b (decision 0279 §7) |
+- **R1.9 The desktop shell's names** (archreview-r26 point 7). The
+  desktop's top bar, overview, dock and switcher are **the desktop
+  shell**: its program `atomos-desktop-shell`, its identifier
+  `de.ts13.atomos.DesktopShell`, its private protocol
+  `atomos_desktop_shell_v1`, its units named from the program. "The
+  atomos Shell" is the command shell, fish as atomos adopts it, alone: two
+  things, two names (CONTRIBUTING's glossary).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M3.82; M22.262 | in force; not met until M3.82 | maintainability.analysability | minor | inspection: the names, by review; test: scenario |
 
 ## 2. Targets and bindings
 
@@ -383,7 +394,7 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §5d; CONTRIBUTING §7; M12.7 | in force | maintainability.testability | minor | analysis: the coverage and fuzz stages over each model crate |
+  | CONTRIBUTING §5d; CONTRIBUTING §7; M12.7; M22.297 | in force | maintainability.testability | minor | analysis: the coverage and fuzz stages over each model crate; inspection: each item's visibility, by review |
 - **R3.3** *(CONTRIBUTING §5d rule 4.)* The program is `src/main.rs`. A
   `src/lib.rs` beside it exists only for what its `harness = false` tests
   or a fuzz target must link, and its `//!` says which.
@@ -1028,7 +1039,7 @@ size and state is no setting there at all: the compositor keeps it
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §6; CONTRIBUTING §5d; M12.7 | in force | maintainability.analysability | minor | test: partition; analysis: `glib-compile-schemas --strict` over the fixture |
+  | CONTRIBUTING §6; CONTRIBUTING §5d; M0.195; M12.7 | in force | maintainability.analysability | minor | test: partition; analysis: `glib-compile-schemas --strict` over the fixture |
 - **R8.2** Settings are opened through `atomos_desktop_kit::settings::open`,
   never `gio::Settings::new`, which aborts the process where the schema is
   not installed. A missing schema is an error the app says.
@@ -1057,6 +1068,15 @@ size and state is no setting there at all: the compositor keeps it
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §5d; M12.7 | in force | maintainability.testability | minor | test: differential |
+- **R8.5 A setting bound to a window ends with it.** What binds a
+  window's state to a setting ends with the window: a setting changed
+  after its window ended reaches nothing of that window. The library's
+  settings store holds it for every app, and each app that binds one has
+  a test that changes the setting after its window closed.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); M22.528 | in force; not met until M22.528 | reliability.faultlessness | major | test: state-transition, fault-injection |
 
 ## 9. Translations
 
@@ -1194,6 +1214,14 @@ size and state is no setting there at all: the compositor keeps it
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22 | in force | maintainability.testability | minor | test: scenario |
+- **R9.7 One text type, one domain type.** A model's message is the one
+  `Text` of `atomos-gettext`, and its translation domain the one
+  `translation::Domain` there: no model keeps a copy of either, nor a
+  lookup helper of its own for its domain.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; M0.194 | in force; not met until M0.194 | maintainability.reusability | minor | inspection: each model's messages, by review; analysis: the lint stage's rule of helpers written once |
 
 ## 10. Stylesheets and icons
 
@@ -1786,6 +1814,19 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §7; M12.7 | in force | maintainability.testability | minor | analysis: the coverage stage |
+- **R15.6 One wait** *(extends §5d rule 44).* A window test waits only
+  for an event, through the test kit's one wait
+  (`atomos_desktop_testkit::wait`; on the library the test world's
+  `settle` and `advance`, R15.2): a state, a signal, a property's change,
+  a frame, a piece of work's end, or the end of a burst no single event
+  tells (a window with nothing new), each armed before the act that
+  causes it and taken once, under one liveness bound. No test waits by a
+  poll on a timer, a fixed pause or a wait of its own; a fake whose
+  thread changes what a test waits for wakes the wait as it does.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; M0.193 | in force; not met until M0.193 | maintainability.testability | minor | test: property, boundary; analysis: the lint stage's pauses and polls (`ci/pauses.tsv`, `ci/polls.tsv`) |
 
 ## 16. Performance
 
@@ -2176,7 +2217,7 @@ way to move.
   | **Fade out**: what goes (a passing label, a flash's white, a capture's flash in the compositor) | fade out from whole | 200 ms, libadwaita's `ease` | `motion::FadeOut`; the compositor by `atomos_motion` | the library's fade-out; the compositor by `atomos_motion` |
   | **Flash**: a surface lit (a console's bell on its header) | lit at once, faded back | 200 ms, CSS's `ease`, which is libadwaita's | the kit's stylesheet, by the class `motion::FLASH` | the library's flash, by `atomos-style`'s value |
   | **Move**: a thing to another place (a view paged, a marker to the item chosen, the overview's windows to their slots) | move | 200 ms, ease-out cubic | `motion::Move`; the compositor by `atomos_motion` | the library's move; the compositor by `atomos_motion` |
-  | **Pulse**: a state that asks to be seen (a paused time) | dimmed to 55 % and back, until it stops | a second each way, libadwaita's `ease` | `motion::Pulse` | the library's pulse |
+  | **Pulse**: a state that asks to be seen (a paused time) | from whole, dimmed to 55 % and back, until it stops; it ends whole, also where motion is off or the view is hidden | a second each way, libadwaita's `ease` | `motion::Pulse` | the library's pulse |
   | **A control's state** (hovered, pressed, checked) | libadwaita's stylesheet's | libadwaita's | libadwaita; no stylesheet of atomos's sets a transition | each component, by `atomos-style`'s values, libadwaita's carried over |
   | **A control's face** (Start becomes Pause, a status icon), or a size a breakpoint chooses | none | none | `gtk::Stack` given `motion::instant` | none, as a value changes at once |
 
@@ -2195,7 +2236,7 @@ way to move.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | interaction.user-engagement | minor | test: scenario; analysis: atomos_desktop_testkit::motion::violations |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-26; M0.272; M12.78 | in force | interaction.user-engagement | minor | test: scenario; analysis: atomos_desktop_testkit::motion::violations |
 - **R20.7 One duration, two curves.** Every transition of atomos's own
   lasts `atomos_motion::MILLISECONDS`, 200 ms -- the default of GTK's
   stack and of libadwaita's view stack, Material 3's `short4` -- and a
@@ -2335,6 +2376,16 @@ way to move.
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-23; M12.78 | in force | interaction.user-engagement | minor | inspection: each app's view changes, by the coordinator's review |
+- **R20.13 Every app's motions measured.** Every app's own motions --
+  each view change, popover, list and dialog -- are measured on the test
+  laptop with the newest image at its panel's refresh rate against
+  R20.11, each slow one's cause proven and mended where it lies, once in
+  the kit where the cause is the kit's, and each motion has its bound in
+  the performance suite (D-20261223-0742-3).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-26; M12.94 | in force; not met until M12.94 | performance.time-behaviour | major | test: scenario, boundary |
 
 ## 21. Acceptance criteria for the desktop shell and Settings
 
@@ -2776,6 +2827,23 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | M22.12; M22.719 | in force; not met until M22.576 | functional.completeness | major | test: partition, decision-table |
+- **R21.10 Keep Awake** (the owner, 2026-12-20 ~22:46, as GNOME's
+  Caffeine extension). The quick settings hold one toggle, "Keep Awake",
+  beside Do Not Disturb, reached by Tab and turned by Space or Enter.
+  While it is on, the desktop shell holds the session's inhibition of
+  idle and sleep in the shell's name with the reason `KeptAwake`
+  (R23.15), held by no window, and a coffee cup beside Do Not Disturb's
+  bell in the top bar says so; turned off, the inhibition is let go. The
+  choice lasts no longer than the shell's process: the shell's restart
+  and a logout let it go, a session opened anew holds nothing and shows
+  no cup, and it never holds a logout off. While the cup shows, neither
+  does the screen blank for the person's absence nor does the machine
+  sleep: the compositor's idle notification (roadmap M22.71) and
+  logind's inhibitor list (roadmap M4.125) both honour the hold.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md), amended 2026-12-25; M12.40; M12.41; M22.71; M22.94 | in force; not met until M12.41 | functional.correctness | major | test: state-transition, scenario |
 
 ## 22. Quality rules
 
@@ -2951,7 +3019,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach"; [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md), amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md); [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md), amended 2026-12-23; [0246](../decisions/0246-the-document-scanner-s-pages-decoded-in-process-encoded-by-gdkpixbuf.md); [0247](../decisions/0247-the-decode-helper.md); Q-575; Q-576; Q-616; M12.24; M12.26; M12.58; M22.24; M22.26; M22.27; M22.112; M22.134; M22.140 | in force; not met until M22.3 | security.integrity | critical | test: decision-table, fault-injection; analysis: Clippy's disallowed-methods and the lint stage's rule §3 starters |
+  | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach"; [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md), amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md); [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md), amended 2026-12-23; [0246](../decisions/0246-the-document-scanner-s-pages-decoded-in-process-encoded-by-gdkpixbuf.md); [0247](../decisions/0247-the-decode-helper.md); Q-575; Q-576; Q-616; M12.24; M12.26; M12.58; M22.24; M22.26; M22.27; M22.112; M22.134; M22.140; M22.291 | in force; not met until M22.3 | security.integrity | critical | test: decision-table, fault-injection; analysis: Clippy's disallowed-methods and the lint stage's rule §3 starters |
 - **R22.17** [A] Video and camera frames go through `GtkGraphicsOffload`
   with offload enabled (`GtkVideo`'s default is off) and nothing that
 
@@ -2995,7 +3063,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md); [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), amended by [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); M22.21; M22.28; M22.84; M22.92 | in force; not met until M22.84 | security.resistance | major | test: decision-table, fault-injection |
+  | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md); [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), amended by [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.21; M22.28; M22.84; M22.92; M22.171 | in force; not met until M22.84 | security.resistance | major | test: decision-table, fault-injection |
 - **R22.20** [A] Apps record royalty-free by default, the Camera's video
   excepted where the project consents (below). In a project that
   takes nothing proprietary (`proprietary: false`, Q-521, decision 0118 --
@@ -3014,7 +3082,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0118](../decisions/0118-one-consent-for-everything-proprietary.md), amended 2026-12-24; [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md); [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); Q-521; M3.77; M22.13; M22.30; M22.91; M22.146 | in force; not met until M3.77 | functional.appropriateness | major | test: decision-table, partition |
+  | [0118](../decisions/0118-one-consent-for-everything-proprietary.md), amended 2026-12-24; [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md); [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); Q-521; M3.77; M22.13; M22.30; M22.91; M22.146; M22.215; M22.299 | in force; not met until M3.77 | functional.appropriateness | major | test: decision-table, partition |
 - **R22.21** [A] A player never requests a small PipeWire quantum;
   software decoders run with the fewest threads that keep real time;
   players report decoder, QoS drops and presented frames on their debug
@@ -3121,10 +3189,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | [0318](../decisions/0318-one-build-for-every-image.md); M22.8 | in force; not met until M22.8 | reliability.fault-tolerance | major | test: fault-injection, scenario |
 - **R22.33** Every per-client resource has a named quota constant with a
   test; `EMFILE`, `ENFILE`, `ENOMEM` and `EAGAIN` are never fatal (ST-7).
+  A listening socket's failure after the first `accept(2)` of a readiness
+  ends that readiness and is no refused connection: only a connection
+  that waited is said refused, and it is served once descriptors are free.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended 2026-12-21; M12.9; M22.5 | in force | reliability.fault-tolerance | major | test: boundary, fault-injection |
+  | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended 2026-12-21; [0221](../measurements/0221-the-refused-connection-test.md); M0.214; M12.9; M22.5 | in force | reliability.fault-tolerance | major | test: boundary, fault-injection |
 - **R22.34** The public Wayland socket advertises no privileged global;
   each privileged global belongs to exactly one role. Shell clients are
   started by the compositor on a pre-connected socket
@@ -3151,7 +3222,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach"; CONTRIBUTING §15; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; Q-576; Q-616; Q-641; M22.5; M22.12; M22.24; M22.71; M22.82; M22.90 | in force | security | critical | test: decision-table, fault-injection |
+  | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach"; CONTRIBUTING §15; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; Q-576; Q-616; Q-641; M22.5; M22.12; M22.24; M22.71; M22.82; M22.90; M22.295 | in force | security | critical | test: decision-table, fault-injection |
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).
@@ -3319,6 +3390,156 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | M12.7; M22.9 | in force; not met until M22.9 | reliability.faultlessness | major | inspection: the compositor's threads and their channels, by review |
+- **R22.64** The compositor is not dumpable from its first instruction: its
+  program is laid executable and not readable by its person, so that the
+  kernel starts it undumpable, and no process of the person's -- an app,
+  a debugger, a core of it -- reads its memory, which holds every key
+  typed in the session.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.228 | in force | security.confidentiality | critical | test: fault-injection, scenario |
+- **R22.65** The compositor's environment is the one its unit writes,
+  never the person's: it reads keymaps, cursor themes and fonts only from
+  the image's own system paths, no path the person can write is read for
+  any of them, and the person's settings choose only among the image's.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.228 | in force; not met until M22.228 | security.integrity | critical | test: decision-table, fault-injection |
+- **R22.66** The compositor says in the journal, as it starts, what it
+  draws with -- the renderer's name, the render node and whether that is
+  the graphics card or the processor -- and says it at warning where it
+  draws with the processor, so that a machine whose card has a driver and
+  is drawn by the processor is seen. On the test laptop the hardware
+  harness holds it: its `renderer` claim reads those lines, holds where
+  each running compositor names a render node and Mesa says nothing of a
+  shader cache, and leaves a machine drawn by the processor unmet, never
+  held; its `gpu` claim fails a session whose card's render engine did no
+  work.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0263](../decisions/0263-the-hardware-test-harness.md), amended 2026-12-28; [0237](../measurements/0237-the-compositor-s-shader-cache.md); M22.33; M22.285 | in force; not met until M22.285 | maintainability.analysability | major | test: scenario |
+- **R22.67** No compositor of atomos keeps a shader cache on disk: Mesa's
+  disk cache is off (`MESA_SHADER_CACHE_DISABLE=true`), since a directory
+  the compositor writes is one the person's apps, of the same account,
+  could plant a shader binary in, and a warm cache brought the first
+  frame no sooner ([measurement 0237](../measurements/0237-the-compositor-s-shader-cache.md)).
+  It is said once, by the confinement of every compositor that takes its
+  devices from logind -- the desktop's and the kiosk's, and the
+  greeter's once it exists -- (`atomos_program_manifest::MESA_ENVIRONMENT`),
+  and such a compositor's unit that says it in its own environment is
+  refused.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0237](../measurements/0237-the-compositor-s-shader-cache.md); M22.285 | in force | security.integrity | critical | test: decision-table, scenario |
+- **R22.82** Mesa's software rasteriser is named
+  (`GALLIUM_DRIVER=softpipe`) only where a compositor may draw in
+  software: the desktop's session is told it by its drawing unit's file
+  only where the machine draws in software, and the kiosk's compositor,
+  which has no drawing unit, says it itself. Mesa reads it only where it
+  makes a software screen, never on a card's own driver
+  ([measurement 0237](../measurements/0237-the-compositor-s-shader-cache.md)).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0237](../measurements/0237-the-compositor-s-shader-cache.md); M22.285 | in force | performance.resource-utilisation | major | test: decision-table, scenario |
+- **R22.68 Whether a client answers.** The compositor asks a client
+  whether it is alive (`xdg_wm_base.ping`) only where the person or the
+  desktop waits for it -- a key or a button sent to it, a window asked to
+  close -- never on a timer, and once until it answers; an answer counts
+  only for the serial last sent, and a client that has not answered
+  within 5 s (mutter's `check-alive-timeout`) does not respond. Each
+  change of the verdict is a structured line of the journal.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md), amended 2026-12-27; M22.283 | in force | reliability.fault-tolerance | major | test: state-transition, boundary, property |
+- **R22.84 An app that does not respond.** The windows of an app that does
+  not respond (R22.68) are darkened by a third and the close dialog is
+  shown over the focused one, with Wait, the default, which asks again,
+  and Force Quit; a late answer brings the app back without input. A
+  kiosk's program is said and shown as it is.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md), amended 2026-12-27; M22.283 | in force | interaction.user-error-protection | major | test: state-transition, scenario |
+- **R22.85** Force Quit signals the client through the pidfd its
+  connection named when it was accepted (`SO_PEERPIDFD`), never by a pid.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md), amended 2026-12-27; M22.283 | in force | security.integrity | critical | test: fault-injection, scenario |
+- **R22.86** Only the close dialog's role sends the close dialog's
+  requests of `atomos_desktop_shell_v1`; the compositor refuses another
+  client's (`unpermitted`).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md), amended 2026-12-27; M22.283 | in force | security.integrity | critical | test: decision-table, fault-injection |
+- **R22.69 A part of the shell that does not answer.** A component of the
+  desktop shell the compositor waits for -- its surface due to show: the
+  overview opened, the switcher's list shown, the close dialog told a
+  window -- and that has not answered within R22.68's bound is ended
+  through the pidfd its connection carries, its connection closed, and
+  started again with R22.38's backoff, the compositor's own fallback
+  serving meanwhile. The lock screen and the banners' component are ended
+  and started again so only once each is a unit the service manager
+  starts again -- before that, ending a lock screen could leave the
+  session locked with nothing to unlock it --; until then each is said to
+  the journal and asked again at its next input.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md), amended 2026-12-27; M22.283 | in force; not met until M22.283 | reliability.recoverability | major | test: state-transition, fault-injection, scenario |
+- **R22.70 Direct scanout.** Where the scene's topmost element covers an
+  output whole, opaque, unscaled and untransformed, with nothing above it
+  but the pointer on its own plane, the compositor puts the client's
+  DMA-BUF on the primary plane once an atomic `TEST_ONLY` commit accepts
+  it, counts every refusal with its reason (R22.31), and tells the frame
+  clock the frame was made without a copy (R22.26); it composes again
+  from the frame the condition fails. A `wl_shm` buffer is never scanned
+  out.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.5; M22.9; M22.70 | in force; not met until M22.70 | performance.resource-utilisation | major | test: decision-table, scenario |
+- **R22.71** The compositor holds for an input method the focused text
+  field's newest state alone, and sends it where the input method's
+  connection has room, never a history of the field's commits: an app
+  that commits many times in one dispatch ends no input method, and one
+  that reads slowly, or not at all, is told the newest state when it
+  reads.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0222](../decisions/0222-input-methods.md), amended 2026-12-22; M22.14; M22.301 | in force; not met until M22.301 | reliability.fault-tolerance | major | test: boundary, fault-injection |
+- **R22.72** The compositor's event loop (`atomos-event-loop`) takes
+  signals only in a process of one thread, and its signal source gives
+  back, when it ends, the signal mask it found.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md), amended by [0381](../decisions/0381-atomos-reactor-the-one-i-o-engine.md); M0.244 | in force; not met until M0.244 | reliability.faultlessness | major | test: state-transition, fault-injection |
+- **R22.73** A dispatch of the event loop that fails ends the loop: the
+  loop runs nothing after it and returns the source's typed error, as its
+  error's `source()`.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md), amended by [0381](../decisions/0381-atomos-reactor-the-one-i-o-engine.md); M0.244 | in force; not met until M0.244 | reliability.fault-tolerance | major | test: fault-injection, property |
+- **R22.81 A client's dispatch is bounded.** A client's dispatch that has
+  used `quota::DISPATCH_TIME` of the compositor's processor time is cut:
+  the deadline's thread shuts the client's socket for reading and the
+  client is disconnected, so that no client holds the compositor's thread
+  more than an eighth beyond the budget, a dispatch armed while the
+  thread waited included; a dropped deadline ends and joins its thread.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M0.289 | in force | reliability.fault-tolerance | major | test: boundary, state-transition |
 
 **Session, login and power**
 
@@ -3403,6 +3624,84 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md); [0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md) | in force | performance.resource-utilisation | major | test: scenario |
+- **R22.74 The session's start.** The compositor that is its session's
+  display server starts the session's target itself, through the service
+  manager that runs the session's units, once it serves and every monitor that is on
+  has presented its first frame after the mode set -- at once where no
+  monitor is on or the session is away from the front; a monitor gone
+  before its first frame is waited for no longer, and one that joins
+  meanwhile delays nothing. No path unit or other watch of the runtime
+  directory starts the session
+  ([measurement 0364](../measurements/0364-a-path-unit-misses-a-socket-in-a-directory-made-anew.md)).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md), amended 2026-12-27; [0364](../measurements/0364-a-path-unit-misses-a-socket-in-a-directory-made-anew.md); M0.203 | in force | reliability.availability | major | test: state-transition, scenario |
+- **R22.75 The session's end.** The compositor ends alike on SIGTERM and
+  SIGHUP, as logind's scope sends both, by its one end, and exits with
+  status 0.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M0.200 | in force | reliability.availability | major | test: scenario, state-transition |
+- **R22.83** At its end, the compositor that is its session's display
+  server takes its public socket away, so that nothing more connects to
+  it, has the service manager that runs the session's units stop
+  `graphical-session.target` -- which stops every app -- and waits up to
+  5 s for the apps to leave before it gives the screen back; a
+  compositor nested in a person's session leaves that session's target
+  as it is.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M0.200 | in force | reliability.availability | major | test: scenario, state-transition |
+- **R22.76** At the session's end the desktop shell's components stop
+  first, behind the handover frame, where neither they nor the apps show:
+  the compositor, its content concealed, tells its service manager that
+  it stops, which stops the shell's units bound to it; then it waits for
+  the apps alone, the shell's clients counted in no wait and no message.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md), amended 2026-12-27; M0.209 | in force | interaction.user-engagement | minor | test: scenario |
+- **R22.77 The end waits for held work.** When a logout is asked while an
+  app holds it off (R23.15: `Unsaved`, `Writing`), the session asks the
+  person first, listing the apps that hold it and why, as gnome-session's
+  end-session question does, and ends only by the person's answer; a
+  shutdown or a restart is held off by logind's `shutdown` inhibitor in
+  the same way. Nothing a person has not saved or an app is writing is
+  lost to a logout or a shutdown the person did not confirm.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md), amended 2026-12-25; M0.208; M22.94 | in force; not met until M0.208 | integrity | critical | test: state-transition, decision-table, scenario |
+- **R22.78 An app nobody sees is frozen.** The compositor's visibility
+  decides, and systemd's own freezer acts on the app's unit
+  (`FreezeUnit`), with no other writer at the control group; never an
+  app that plays or records, holds the Background grant or has a D-Bus
+  call open. A frozen app is thawed within a measured bound before it is
+  shown or called.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.296 | in force; not met until M22.296 | performance.resource-utilisation | major | test: state-transition, scenario |
+- **R22.79 Every valid desktop entry starts.** The dock and the search
+  show and start every valid desktop entry -- the image's, a
+  development environment's exports, a person's own under
+  `~/.local/share/applications`, an entry that is not D-Bus activatable
+  among them -- through the one launcher; an entry's `Exec` is expanded
+  by the Desktop Entry Specification's field codes without a shell, and
+  its startup notification is bounded by a deadline. No launcher of the
+  desktop shell, the kit or Files filters valid entries out, but where an
+  environment's export has the id of an entry of the image, the image's
+  entry is shown and not the export (REQ-ENV-25). How an entry that is
+  not D-Bus activatable is started -- the row names a unit of its own,
+  which decision 0238's body and R22.16 do not allow today -- is decided
+  with roadmap M22.282, which amends both.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md), amended 2026-12-24; M22.282 | in force; not met until M22.282 | functional.completeness | major | test: syntax, decision-table, scenario |
 
 **Tests**
 
@@ -3448,6 +3747,18 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0113](../decisions/0113-the-graphics-exception-crate.md), amended 2026-12-22; Q-586; M22.6; M22.33 | in force; not met until M22.33 | reliability.faultlessness | major | test: scenario |
+- **R22.80 Every protocol error is tested.** Every `<error>` of a
+  protocol the compositor serves, from its pinned XML, is a requirement
+  of its own, written from the XML by `atomos-wayland-scanner`, and a
+  test of `atomos-wayland` provokes each and asserts the error sent; every
+  test of the crate names what it verifies, and the compositor's fuzz
+  target drives every protocol it serves -- linux-dmabuf, text input, the
+  input method, the virtual keyboard and `atomos_desktop_shell_v1` among
+  them -- against a baseline of the resources a client holds.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7a; M22.294 | in force; not met until M22.294 | maintainability.testability | major | analysis: the conformance rule of traced tests and the fuzz stage; test: syntax, fault-injection |
 - **R22.58** *(corrected 2026-12-22: the owner's Secret Service decision,
   option (c), replaces "secrets never travel on the session bus")* An app
   reaches its secrets through the standard Secret Service interface on the
@@ -3903,7 +4214,7 @@ cleared -- so that the target's later tests do not pay for it.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0267](../decisions/0267-one-overview-shape.md), amended 2026-12-23; M12.79; M12.89 | in force; not met until M12.89 | interaction.user-assistance | major | test: scenario |
+  | [0267](../decisions/0267-one-overview-shape.md), amended 2026-12-23; M12.79; M12.89; M12.91 | in force; not met until M12.89 | interaction.user-assistance | major | test: scenario |
 - **R23.7 Adaptive layout: one set of widths.** Every window works at
   360×294 (the HIG's phone size) in every view and mode, and sets that as
   its `width-request` and `height-request` -- no exception (the owner,
@@ -4158,7 +4469,7 @@ cleared -- so that the target's later tests do not pay for it.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md), amended 2026-12-23; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23; Q-629; M12.40; M22.94 | in force; not met until M22.94 | integrity | critical | test: state-transition, decision-table, fault-injection; analysis: Clippy's disallowed-methods on GtkApplicationExt::inhibit and uninhibit |
+  | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md), amended 2026-12-25; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23; Q-629; M12.40; M12.41; M22.94 | in force; not met until M22.94 | integrity | critical | test: state-transition, decision-table, fault-injection; analysis: Clippy's disallowed-methods on GtkApplicationExt::inhibit and uninhibit |
 - **R23.16 Label colours** (the owner, 2026-12-22; decision 0267). An item
   a person names -- an alarm, a stopwatch, a timer -- may carry a colour,
   one of libadwaita's nine accent colours (`AdwAccentColor`: blue, teal,
@@ -4186,7 +4497,7 @@ cleared -- so that the target's later tests do not pay for it.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended 2026-12-24; [0267](../decisions/0267-one-overview-shape.md), amended 2026-12-23; M12.79 | in force | interaction | major | test: partition, boundary |
+  | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended 2026-12-24; [0267](../decisions/0267-one-overview-shape.md), amended 2026-12-23; M12.79; M22.288 | in force | interaction | major | test: partition, boundary |
 - **R23.17 Actions apps offer on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   Files's context menus, in one section after the menu's first, and the
   main menu of every app that shows a file -- the Text Editor, and a
@@ -4245,6 +4556,594 @@ cleared -- so that the target's later tests do not pay for it.
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.312; M22.739 | in force | interaction.operability | major | test: decision-table, scenario, fault-injection |
+- **R23.19 One folding.** Every search and filter of the desktop matches
+  through the one folding (`atomos_matching`; decision 0205), which drops
+  every code point of Unicode's `Default_Ignorable_Code_Point` before a
+  character is folded -- the soft hyphen, the zero-width space, the word
+  joiner, the byte order mark, the marks of bidirectional text, the
+  variation selectors, the tag characters, the Hangul fillers -- as
+  `NFKC_Casefold` drops them, so that "bildschirm" finds
+  "Bild\u{AD}schirm" as GNOME Settings does; the zero-width non-joiner
+  and joiner are kept, for Persian's half space, a conjunct's form after
+  a virama and an emoji sequence. The property is a table generated from
+  the pinned version's `DerivedCoreProperties.txt`, never a hand list.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0205](../decisions/0205-the-central-search-s-names-index.md), amended 2026-12-27; M22.179; M22.290 | in force | functional.correctness | major | test: exhaustive, property, differential |
+
+## 24. The apps' own rules
+
+*(the musts of the apps' own features, beside the rules every app keeps;
+written from their decisions and roadmap rows, roadmap M0.415. Each is
+the app's behaviour, whichever toolkit draws it: an app on the library
+meets it by the library's components (decision 0393).)*
+
+**Files**
+
+- **R24.1 Converting is one window of Files.** Pictures, sound and video
+  are converted in one top-level window of Files, the same wherever it is
+  opened from, for one file or many, always with every option in that
+  window. It opens without a browsing window of Files, and has no app id
+  of its own, no desktop entry and no place in the app list; no other app
+  carries a second form of it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.218 | in force; not met until M22.218 | functional.appropriateness | major | test: scenario |
+- **R24.2 The converting window's order.** The window shows, in this
+  order: the files, each with a preview of before and after; the purpose
+  (Sending, Plays Everywhere, Best Quality, Sound Only, Custom); format,
+  quality, and size with privacy, each choice with one sentence on its
+  effect, by the one explaining component of `atomos-encoding`; the
+  destination; More Settings, with every option in the same window. A
+  summary stays in sight whatever is scrolled or opened: the sizes before
+  and after, the time once it is measured (M22.224), and the drive's free
+  space after the conversion.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.213; M22.218 | in force; not met until M22.218 | interaction.user-assistance | major | test: scenario |
+- **R24.3 Personal data, asked anew each time.** The converting window's
+  privacy section names the personal data the files hold -- a place,
+  serial numbers, names, identifiers -- and has one switch, "Leave out
+  personal data", which is off whenever the window opens: what a person
+  chose for one conversion is never carried to the next (the owner,
+  2026-12-24 02:03, D-20261224-0203).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.218 | in force; not met until M22.218 | security.confidentiality | major | test: state-transition |
+- **R24.4 One Convert action.** Files declares "Convert" as a file action
+  of its own ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)),
+  for the types the image's encoding catalogue and the project's consent
+  can convert; Files' menus and every app that shows a file -- the Image
+  Viewer, the Video Player, the Sound Recorder, the Camera's gallery --
+  offer it from that one declaration, by R23.17's rule, and open the one
+  window of R24.1 with the files chosen.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-27; M22.219 | in force; not met until M22.219 | interaction.operability | major | test: partition, scenario |
+- **R24.5 The image editor's export as a sealed frame.** The image
+  editor's Export hands its rendered picture to Files' converting window
+  on Files' bus interface as a frame in a memory file sealed against
+  every change, in the form of [decision 0247](../decisions/0247-the-decode-helper.md),
+  never as a path or a file the editor writes first.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0247](../decisions/0247-the-decode-helper.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.219 | in force; not met until M22.219 | security.integrity | major | test: scenario, fault-injection |
+- **R24.6 Never larger than the source.** A conversion's plan never raises
+  what the source has: no greater width or height, frame rate, sample
+  rate, channel count or bit depth than the source's, whatever purpose
+  or quality is chosen.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.215 | in force; not met until M22.215 | functional.appropriateness | major | test: property, boundary |
+- **R24.7 What fits is copied.** A stream of the source that already fits
+  the plan's format and quality is copied into the output packet by
+  packet, never decoded and encoded again.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.215 | in force; not met until M22.215 | functional.appropriateness | minor | test: partition |
+- **R24.8 Originals are never written.** A conversion writes only new
+  files, named by Files' one keep-both rule (`name (2).ext`), which the
+  conversion calls and never copies, so that no name already taken is
+  used; no output is visible under its name before it is whole (the
+  operations service's staging and publishing), and a conversion that
+  fails or is cancelled leaves no file behind.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.215 | in force; not met until M22.215 | integrity | critical | test: property, fault-injection |
+- **R24.9 Sizes before starting.** Before a conversion starts, its window
+  says the size it will make: a picture's, an animated picture's among
+  them, by encoding it; a video's at constant quality as a range from
+  four warm sample windows' ratio, narrowed by twelve windows to a range
+  as wide as the encoder family's measured error
+  ([measurement 0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md));
+  and, while the conversion runs, the size it has reached.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); [0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md); M22.215; M22.221 | in force; not met until M22.215 | functional.correctness | major | test: boundary, property; analysis: the estimate against measurement 0211's corpus |
+- **R24.10 Size targets.** A conversion to a size the person names encodes
+  in two passes aimed 3 % under the target, checks the result, and
+  encodes once more, lower, where it is over; it never retries a second
+  time.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.215 | in force; not met until M22.215 | functional.correctness | major | test: boundary, state-transition |
+- **R24.11 Free space first.** A conversion starts only where the
+  destination's free space holds the estimate's upper bound and a reserve
+  beyond it; otherwise it starts nothing.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.215 | in force; not met until M22.215 | reliability.fault-tolerance | major | test: boundary |
+- **R24.12 Converting is the operations service's work.** A conversion is
+  a described piece of work of the operations service (M12.88), with the
+  service's states, never a closure and never a queue or scheduler of the
+  conversion's own; it goes on when its window or Files ends, and its
+  output is written by the service as the person, with no grant to
+  create files beside the source.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.215; M22.218; M22.219 | in force; not met until M22.215 | reliability.recoverability | major | test: scenario, fault-injection |
+- **R24.13 The originals to the Trash, only when asked.** After a
+  conversion succeeds, its window offers to move the originals to the
+  Trash; nothing moves them unless the person takes the offer, and a
+  conversion that failed or was cancelled offers nothing (the owner,
+  2026-12-23 06:40, D-20261223-0640-2).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.215; M22.218 | in force; not met until M22.218 | interaction.user-error-protection | major | test: state-transition |
+- **R24.14 Animated pictures from a video.** An animated picture is made
+  of the frames of the chosen trim range alone, decoded by the
+  converter's decode path: GIF by atomos Media's convert worker, its
+  palette generated from those frames and applied with dithering
+  (FFmpeg's `palettegen` and `paletteuse`), animated WebP by
+  `atomos-webp`; no other writer makes either.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.221 | in force; not met until M22.221 | functional.correctness | minor | test: partition, scenario |
+- **R24.15 Disk usage is a view of Files.** The use of a folder, a drive
+  or a dataset is a view of Files, in a tab of its own, opened from a
+  folder, from the sidebar and from a folder's free-space line; no app of
+  its own shows it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.321 | in force; not met until M22.321 | interaction.operability | minor | test: scenario |
+- **R24.16 What ZFS knows, first and by its name.** For a dataset the view
+  shows first, without walking, what ZFS accounts -- the space used, the
+  snapshots' share, the children's, reservations, quota, compression, what
+  was written since the newest snapshot, the snapshots -- labelled as
+  ZFS's own accounting, and apart from it what a walk of the files finds;
+  one sentence says how the two differ.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.321 | in force; not met until M22.321 | interaction.user-assistance | major | test: partition, scenario |
+- **R24.17 A dataset's accounting for those who can open it.** Files reads
+  a dataset's accounting from the node's published status, through the
+  one ZFS reader, and it is answered only for a dataset whose mount point
+  the caller can open.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.321 | in force; not met until M22.321 | security.confidentiality | critical | test: decision-table, fault-injection |
+- **R24.18 One walker.** What a walk finds is counted by one walker that
+  stays on the file system it starts on, counts each file's allocated and
+  apparent size, and counts a file of several hard links once.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.321 | in force; not met until M22.321 | functional.correctness | major | test: partition, property, differential |
+- **R24.19 Kept current without a rescan.** While the view is open, its
+  figures follow the changes Files' monitoring reports; the tree is never
+  walked again to bring them up to date.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.321 | in force; not met until M22.321 | performance.resource-utilisation | major | test: scenario, state-transition |
+- **R24.20 What a deletion frees.** Deleting from the view is Files' own
+  operation, and before it the view says how much the deletion frees now
+  and, where a snapshot still holds the rest, which snapshot; it never
+  calls a snapshot a copy (Q-469).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); Q-469; M22.321 | in force; not met until M22.321 | functional.correctness | major | test: partition, scenario |
+- **R24.21 What makes no search.** Files searches nothing, and shows the
+  folder as it is, for a text that is empty, white space alone -- every
+  character Unicode's `White_Space` names, NEL (U+0085) among them --,
+  whose every word folds to nothing by the one folding, or longer than
+  `atomos_files_model::search::LONGEST_QUERY` (4,096 bytes); every other
+  text is a query.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M0.230 | in force | functional.correctness | minor | test: partition, boundary, property |
+
+**Disks**
+
+- **R24.22 A drive read into an image.** Disks reads a drive or a
+  partition into an image file as work of the operations service, the
+  file published under its name only once it is whole and leaving
+  nothing behind where the work fails or is cancelled.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.325 | in force; not met until M22.325 | integrity | critical | test: scenario, fault-injection |
+- **R24.23 One way to restore and attach an image.** Disks restores an
+  image to a drive only by opening Files' one Write-to-Drive window
+  (Q-637), and attaches an image only by Files'
+  read-only mounter of disk images; it has no second way to do either.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); Q-637; M22.325 | in force; not met until M22.325 | interaction.operability | major | test: scenario |
+- **R24.24 A benchmark writes only where the person agreed.** Disks'
+  benchmark, work of the operations service, reads from any drive; it
+  writes only to a drive the project's configuration does not own, and
+  only after the person has confirmed, in a question that names the
+  drive, that the data on it is destroyed.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.326 | in force; not met until M22.326 | interaction.user-error-protection | critical | test: decision-table, state-transition, fault-injection |
+- **R24.25 Self-tests where the person owns the drive.** Disks starts a
+  SMART self-test, as work of the operations service, only on a drive the
+  project's configuration does not own; for the machine's own drives it
+  names the schedule of self-tests the machine keeps and starts none.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.326 | in force; not met until M22.326 | functional.correctness | major | test: decision-table |
+- **R24.26 Encrypted removable storage.** Disks unlocks, locks, changes
+  the passphrase of and formats encrypted a drive the project's
+  configuration does not own, in LUKS2 alone, foreign formats -- BitLocker,
+  VeraCrypt -- not opened (the owner, D-20261224-1413-16).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.327 | in force; not met until M22.327 | security.confidentiality | critical | test: state-transition, fault-injection |
+
+**The Camera**
+
+- **R24.27 The countdown.** A picture or a video waits for the countdown
+  the person chose -- off, 3 s or 10 s, and no other value -- and the
+  shutter pressed again while it counts cancels it. While it counts, no
+  camera is switched and no mode is changed, so that what is taken is what
+  was framed.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | functional.correctness | minor | test: state-transition |
+- **R24.28 Modes as the camera offers them.** A camera's resolutions and
+  frame rates are those its stream offers, every one of them offered. A
+  mode the person chose holds while the window is open, wherever the
+  camera still offers it, in the format that needs the least conversion;
+  otherwise the Camera takes the automatic mode, so that no choice leaves
+  a camera dark.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); M22.91; M22.299 | in force | functional.correctness | major | test: partition, property |
+- **R24.29 Cameras chosen as upstream offers them.** Two cameras are
+  chosen by a switch, three or more by a menu of their names.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | interaction.operability | minor | test: partition |
+- **R24.30 A missing microphone fails no video.** Where the microphone the
+  person chose is not connected as a video starts, the video records from
+  the default microphone and a toast says so.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | reliability.fault-tolerance | minor | test: fault-injection |
+- **R24.31 The stream goes on through a recording and through reading
+  codes.** Starting or stopping a recording, and entering or leaving the
+  code mode, never asks the camera to negotiate its stream again or
+  reconnect it: the viewfinder shows every frame across the change.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.167 | in force; not met until M22.167 | reliability.availability | major | test: scenario |
+- **R24.32 Codes read without holding the viewfinder.** QR codes are read
+  in the code mode alone, from at most five frames a second, off the
+  thread that shows the viewfinder, which never waits for a reading;
+  outside the code mode no frame is read for codes.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | performance.resource-utilisation | major | test: boundary, scenario |
+- **R24.33 A code waits for the person.** A code read is shown in a sheet,
+  and nothing is done with it until the person acts; a sheet the person
+  closed is not opened again for the same code.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | security.integrity | major | test: state-transition |
+- **R24.34 Open Link for web links alone.** Open Link is offered only for
+  an `http` or `https` link written in printable ASCII with an authority,
+  and opens it through the portal that opens links; any other code -- an
+  other scheme, an internationalised name that may imitate another -- is
+  text the person may copy. Copy copies the code as it was read.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | security.integrity | major | test: partition, decision-table |
+- **R24.35 The gallery is the desktop's apps.** The gallery opens the last
+  capture in its type's app by D-Bus activation, the one way every
+  launcher opens a file (decision 0239); the Camera keeps no gallery of its
+  own.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | functional.appropriateness | minor | test: scenario |
+- **R24.36 The gallery's picture decodes nothing.** The gallery's
+  thumbnail is the frame the viewfinder showed as the capture began, kept
+  in memory: the Camera reads no capture back and decodes no picture; at
+  the start, the newest capture of the person's folders is shown by its
+  kind's icon.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | security.integrity | major | test: scenario |
+- **R24.37 The shutter's sound.** The shutter's sound is upstream's,
+  carried in the program and played on the session's default output as an
+  event sound, on by default.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | interaction.user-engagement | minor | test: partition |
+- **R24.38 The mirror is the viewfinder's alone.** By default the
+  viewfinder of every camera but a back one is mirrored, as the person's
+  setting says; nothing the Camera writes is ever mirrored. The
+  composition guidelines divide the picture as it is fitted, not the bars
+  beside it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | functional.correctness | minor | test: decision-table |
+- **R24.39 What the Camera holds off** (R23.15). While the viewfinder
+  shows a camera in a window that is not suspended, the screen is kept on
+  (`Playing`); while a video records, the session's end and sleep are held
+  off (`Writing`).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | integrity | critical | test: state-transition |
+- **R24.40 The camera starts and stops off the main thread.** The
+  camera's stream starts and stops on the media engine's own thread, never
+  on the thread that draws the window; a stop asked while a start is under
+  way follows that start, never precedes it, and a refusal reaches the
+  window as any failure does.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | performance.time-behaviour | major | test: state-transition, scenario |
+- **R24.41 No camera unseen.** The camera's stream stops while the window
+  is suspended -- minimised, or hidden on the compositor's word -- and
+  opens again on its return, a countdown cancelled meanwhile; a video
+  being recorded, or a picture being written, keeps the camera until it is
+  finished.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | security.confidentiality | major | test: state-transition |
+- **R24.42 The Camera's keys.** Space and T press the shutter, C shows
+  the composition guidelines, Ctrl+G opens the gallery and Ctrl+, the
+  preferences. The shutter's keys are the window's own: a control the
+  person moved to by the keyboard, or a dialog, keeps Space.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27; M22.91 | in force | interaction.operability | minor | test: decision-table |
+- **R24.43 The next encoder where one fails** (R22.20 states the table's
+  order). As a video starts, every row of the one table of encodings the
+  machine encodes is kept in order, those it plays first; a row that fails
+  before anything reached its file gives way to the next, the journal
+  saying which failed, why and which records instead, and no empty file is
+  left. Only where no row is left is the person told ("Could not record
+  video"); a failure after the first frame fails that video, and what was
+  written of it is kept.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); M22.299 | in force | reliability.fault-tolerance | major | test: fault-injection, decision-table |
+- **R24.44 The choice said.** As each video starts, the journal says its
+  codecs, its container, its encoder and whether the graphics card or the
+  processor encodes it, and warns where the machine plays it nowhere.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); M22.299 | in force | maintainability.analysability | minor | test: partition |
+- **R24.45 A video cut short plays.** An MP4 is written in fragments of a
+  second, each with its own index, so that a recording cut short -- the
+  program ended, the power lost -- plays from its first frame up to its
+  last whole fragment, as a `WebM` file does.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); M22.299 | in force | reliability.recoverability | major | test: fault-injection |
+- **R24.46 Every recording choice explained.** The Camera's preferences
+  offer every choice the machine can really make -- the video format, the
+  resolution and the frame rate, the video's and the sound's quality, the
+  picture's format and quality -- and no codec switch (no profile, key
+  frame distance or rate control). Each row puts "Automatic
+  (recommended)" first, and beside each choice one sentence on its effect
+  on quality, size and processor load, with the size a minute (or a
+  picture) takes and whether the graphics card does the work, as the one
+  catalogue of encodings (`atomos-encoding`) words it; a format is offered
+  only where the machine records and plays it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); M22.213; M22.299 | in force | interaction.user-assistance | major | test: partition, scenario |
+- **R24.47 Automatic is never below upstream.** "Automatic" takes each
+  kind's recommended step of the catalogue, none below the quality
+  upstream records at: a picture at Best, a video and its sound at
+  Standard. A lower step is the person's own choice.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); M22.213; M22.299 | in force | functional.appropriateness | major | test: partition |
+- **R24.48 No Camera Portal.** Where no connection owns the Camera
+  portal's name and no service provides it -- judged by the bus's own
+  word, never by the error of a call alone -- the Camera shows a page of
+  its own, "No Camera Portal", and says so once at warning with its cause;
+  a portal that runs, one the bus can start, or one that answers wrongly
+  stays a failure, said at err.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended 2026-12-27; M22.305 | in force | reliability.fault-tolerance | major | test: decision-table, fault-injection |
+- **R24.49 A portal that comes later is taken.** The Camera follows the
+  owner of the Camera portal's name from the moment it asks for it, and
+  takes up a portal that comes while its window is open, as it shows a
+  camera plugged in later, with no restart; a window closed lets the watch
+  go.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended 2026-12-27; M22.305 | in force | reliability.recoverability | major | test: state-transition, scenario |
+
+**The Sound Recorder**
+
+- **R24.50 The recorder's formats from the one catalogue.** The Sound
+  Recorder's formats and its three quality steps are rows of the one
+  catalogue of encodings (`atomos-encoding`), with decision 0143's values,
+  its recording made of the catalogue's encoder and muxer for the format
+  chosen, and each choice shown with its sentence as the catalogue words
+  it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); M22.213; M22.223 | in force; not met until M22.223 | maintainability.modularity | major | test: partition, scenario |
+- **R24.51 An unreadable waveform cache is rebuilt.** Where a recording's
+  waveform cache is there but cannot be read, or is damaged, the Sound
+  Recorder decodes the recording anew, at most once a window for each
+  recording, writes the cache over whole, and says so at warning in one
+  structured journal line.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M12.93 | in force; not met until M12.93 | reliability.recoverability | minor | test: fault-injection |
+- **R24.52 One list of microphones.** The Sound Recorder and the Camera
+  list the microphones by one reader: the sound server's sources, named by
+  the server's own name -- so that Settings and both apps show the same --,
+  the system's default first and monitors of an output left out, read by
+  the one client whose stream captures them, so that the list and the
+  capture cannot disagree.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md), amended by [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md); [0266](../decisions/0266-the-camera-s-second-slice.md), amended 2026-12-27 | in force; not met until M22.572 | functional.correctness | major | test: scenario |
+- **R24.53 The microphones' list started once.** The microphones' list is
+  started once, against the sound server's socket that is always there; a
+  start that fails is said once in the journal and leaves the microphones
+  unlisted until the list is started anew. No timer retries it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.300 | in force | reliability.fault-tolerance | minor | test: fault-injection, scenario |
+
+**The players**
+
+- **R24.54 The corpus gate.** Every player passes one corpus of media: no
+  file stalls it or ends it, every seek lands where its kind says -- an
+  accurate one on the frame asked (R24.55) --, sound and picture keep in
+  step, and subtitles show at their times; each failure is
+  named by its file and its check.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.170 | in force; not met until M22.170 | reliability.fault-tolerance | major | test: scenario, fault-injection, boundary |
+- **R24.55 Accurate seeks.** An accurate seek shows the frame at the time
+  asked, in every format of the corpus, HEVC with open groups of pictures
+  and MPEG-TS among them.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md), amended by [0421](../decisions/0421-one-picture-library-of-atomos-s-own.md); M22.172 | in force; not met until M22.172 | functional.correctness | major | test: partition, boundary |
+
+**The Document Viewer**
+
+- **R24.56 A caret and a selection by keyboard.** The Document Viewer has
+  a caret in the page's reading order, moved by character, word, line and
+  page, and a selection made and extended by the keyboard alone.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), amended 2026-12-27; M22.211 | in force; not met until M22.211 | interaction.operability | major | test: state-transition, partition |
+- **R24.57 One signing dialog.** A document is signed from one dialog:
+  the visible signature, one of the person's own or none; the key's
+  source; and a timestamp authority only where the person or the
+  configuration names one (REQ-PDF-105). The signature is placed where the
+  person puts it on the page, and nothing is signed until the person
+  confirms.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), amended 2026-12-27; M22.226 | in force; not met until M22.226 | security.authenticity | critical | test: state-transition, scenario |
+- **R24.58 What a signature proves, said.** The signatures panel shows
+  each signature as the validation's typed result gives it, with one
+  sentence on what its kind proves -- a visible signature nothing by
+  itself, a digital one what its validation found -- and View Signed
+  Version shows the revision a signature covers.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), amended 2026-12-27; M22.226 | in force; not met until M22.226 | security.authenticity | critical | test: partition, scenario |
+- **R24.59 Only this session's signature is taken back.** Remove Last
+  Signature removes only a signature the person made in the session
+  shown, never one the document came with.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), amended 2026-12-27; M22.226 | in force; not met until M22.226 | security.integrity | critical | test: state-transition, fault-injection |
+
+**System Settings**
+
+- **R24.60 About says what needs attention, and only then.** Settings >
+  System > About shows "Needs attention" at its top only where an item of
+  the machine's status is wrong, the worst first.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0302](../decisions/0302-what-a-machine-says-of-itself.md); M22.254 | in force; not met until M22.254 | interaction.user-assistance | major | test: partition, scenario |
+- **R24.61 About reads as the person.** About makes no privileged call:
+  its atomos part reads the machine's status socket at the person's tier,
+  a value that is root's said as "details for root", and its Hardware
+  part, with Hardware Details by `lshardware`'s categories, reads the
+  hardware library directly.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0302](../decisions/0302-what-a-machine-says-of-itself.md); M22.254 | in force; not met until M22.254 | security.confidentiality | major | test: decision-table, partition |
+- **R24.62 Copy Details without serial numbers.** About's Copy Details
+  copies the page's facts in English and without serial numbers.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0302](../decisions/0302-what-a-machine-says-of-itself.md); M22.254 | in force; not met until M22.254 | security.confidentiality | minor | test: partition |
+- **R24.63 About adds no setting.** About offers no setting, and the
+  machine's name is shown read-only, since the configuration names it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0302](../decisions/0302-what-a-machine-says-of-itself.md); M22.254 | in force; not met until M22.254 | interaction | minor | test: scenario |
 
 ## What this page adds to CONTRIBUTING
 
@@ -4259,22 +5158,24 @@ cleared -- so that the target's later tests do not pay for it.
 | R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, and no GResource but an app's one for its own icons and sounds (decision 0109, proposed); the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test; on the library, no interface definition and no view language |
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check; on the library, no GObject type |
 | R7.1-R7.5 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog; the kit's command search, every command a window offers found by its name |
-| R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle; on the library, the settings store (decision 0393) |
-| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
+| R8.1-R8.5 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle; on the library, the settings store (decision 0393); a setting bound to a window ends with it |
+| R9.1-R9.7 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale; one text type and one domain type in `atomos-gettext` |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
 | R12.1-R12.6 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send`; a read into a text view written aside and moved in once ended, between its frames and its layout |
 | R13.1-R13.4 | §6, §6b, §5d rules 27 and 39 | errors said once at the window's boundary, as messages of the journal's catalogue; the command line through GApplication; what GTK and the libraries under it say, in the program's journal |
 | R14.1 | decision 0041 | a desktop process on GTK speaks D-Bus through GDBus on its main loop |
 | R14.2 | decision 0041 | proposed: the amendment that allows it; on the library, `atomos-dbus` without blocking (decision 0393) |
-| R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target, on the library plain tests in the test world; `Test::ignored`; reference pictures looked at, then three unblessed runs, on the library drawn by the shipped renderer and compared exactly; coverage by restructuring |
+| R15.1-R15.6 | §7, §5d rules 31-33 and 44 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target, on the library plain tests in the test world; `Test::ignored`; reference pictures looked at, then three unblessed runs, on the library drawn by the shipped renderer and compared exactly; coverage by restructuring; one wait, on an event armed before the act |
 | R16.1-R16.3 | §14 | start-up and memory budgets against upstream and absolute; what makes the first frame fast |
 | R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType (the kit's `AtomosKit<Type>`), actions, style classes |
 | R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations, on the library motion by `atomos-motion`'s values alone, by construction |
-| R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them; on the library, each kind made by the library |
-| R21.1-R21.9 | §7 | the desktop shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use, the quick settings' tiles and buttons |
+| R20.6-R20.13 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them; on the library, each kind made by the library; every app's motions measured on the test laptop |
+| R21.1-R21.10 | §7 | the desktop shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use, the quick settings' tiles and buttons, Keep Awake |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number; on the library, media in the confined helper and frames through the external-buffer surface |
 | R22.61 | §12 | the screen lock no key switches off (decision 0340) |
-| R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them |
+| R22.64-R22.86 | §3, §7, §12, §14 | the compositor undumpable on the image's own environment, its renderer said, no shader cache on disk and the software rasteriser only where it draws in software, a client and a part of the shell that do not answer, direct scanout, the input method's newest state, the event loop's contract, a client's dispatch bounded; the session's start and end, held work asked about, unseen apps frozen, every valid desktop entry started; every protocol error tested |
+| R23.1-R23.19 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them; the one folding |
+| R24.1-R24.63 | §6b, §8 | the apps' own features: Files' converting window and disk usage, Disks, the Camera, the Sound Recorder, the players, the Document Viewer, System Settings' About |
