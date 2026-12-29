@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and whether it opens files beneath a directory with `openat2(2)` -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; and the words of the one command that builds every program, read by one reader"
+description = "atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet, whether it opens files beneath a directory with `openat2(2)`, and the command lines a release installs -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; and the words of the one command that builds every program, read by one reader"
 
 [package.metadata.atomos]
 domain = "foundation"

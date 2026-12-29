@@ -1657,7 +1657,9 @@ bound, noise, instrument, measurement record, rule, breaker, and why. It
 holds today the commit tier's processor time, the bench's scenarios, the
 reference projects' warm rebuilds -- the steps that run again, the files
 each machine fetches, the entries of its steps the cache keeps that no
-record reaches (BT-6) --, the synthetic heavy user project's growth, and
+record reaches (BT-6) --, the synthetic heavy user project's growth, the
+bytes of every program a release ships, which the `package` stage's
+`package/hardening` judges (scope `program:<name>`, roadmap M0.298), and
 the absolute budgets the `budgets` stage judges: the archive reader's first
 entry, the camera's 1080p conversion, the confinement's start and the
 picture loader's first frame. The budgets still written elsewhere -- the
