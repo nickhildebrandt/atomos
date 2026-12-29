@@ -14,7 +14,9 @@ targets to the first: seeds of 2 to 4 ms of the processor took more than
 1.25 s of the clock on a loaded machine. A gate of 2026-12-22 lost one to
 the second: the one seed of read_kea_leases, 1.9 ms of the processor, past
 a `-t` of 40 ms while the stage's AFL runs all started at once. Whether the
-stage passed was the machine's load, not the code's, either way.
+stage passed was the machine's load, not the code's, either way. (Since
+2026-12-29 the runs are admitted as many at once as the processors hold,
+each on one of its own: atomos_ci::fuzzing.)
 
 So the verdict is counted in what the code controls, the processor time a
 seed's run takes, and AFL's clock only decides what AFL itself does. The
@@ -37,11 +39,11 @@ No seed is put aside, and every target with a seed that passed is fuzzed:
   for the budget or more, in two runs in a row. That account at times
   holds a whole sleep, so a seed that waits in one sleep can be missed,
   never one made up. AFL's `-t` for a target is SPREAD times its slowest
-  seed, times the tasks each of its processors will run in turn --
-  the targets the stage runs on each, and the other work the seeds' runs
-  waited for (the contention: how much longer than their processor time
-  the CONTENDED quantile of them took to get it, less their own) --
-  rounded up as AFL rounds its own (ROUND_MS): how long AFL lets one of
+  seed, times the turns its processor will give it -- the stage runs one
+  target on each processor (atomos_ci::fuzzing), and the other work the
+  seeds' runs waited for adds its turns (the contention: how much longer
+  than their processor time the CONTENDED quantile of them took to get
+  it) -- rounded up as AFL rounds its own (ROUND_MS): how long AFL lets one of
   its executions run before it counts it a hang, which without a dry run
   to calibrate by would be AFL's least, 20 ms. The table `--table` holds a
   row `timeout\\t<target>\\t<ms>` for each target and a row
@@ -49,7 +51,9 @@ No seed is put aside, and every target with a seed that passed is fuzzed:
   fuzzes no target with a failing seed, which is a finding already.
 - `judge`: what AFL's runs left in `--out`, a target at a time, each target
   with no failing seed: an input AFL saved as a crash, and a run that ended
-  otherwise than by its time, fail.
+  otherwise than by its time, fail -- its status the first word of
+  `<target>.done`, as the driver's run of the tests writes how each came
+  out (atomos_ci::admission), 124 where the stage cut it.
 
 BUDGET_MS is a quarter of the most AFL ever chooses for an execution by
 itself (EXEC_TIMEOUT, 1000 ms, include/config.h), and holds a seed's run as
@@ -117,18 +121,16 @@ CONTENDED = 0.9
 # does not say), and the measurer's own wait for a processor taken off it.
 Run = collections.namedtuple("Run", "processor delayed waited clock end why lived measurer_delayed")
 
-def derived_timeout(slowest_ms, targets, processors, contention):
+def derived_timeout(slowest_ms, contention):
     """AFL's `-t` for a target whose slowest seed takes `slowest_ms` of the
-    processor, of `targets` the stage runs at once on `processors`, on a
-    machine whose runs took `contention` times their processor time to get
-    it: SPREAD times the seed, for what AFL's mutations of it take beyond it
-    (AFL's own choice is five times the average); times the tasks a
-    processor runs in turn -- the targets each carries, and the other work
-    the contention says, which add: a task waits for each of the others --
-    rounded up to ROUND_MS, as AFL rounds its own. `-t` decides what AFL
-    does, never the verdict."""
-    share = max(1, math.ceil(targets / max(1, processors)))
-    turns = share + max(1.0, contention) - 1
+    processor, on a machine whose runs took `contention` times their
+    processor time to get it: SPREAD times the seed, for what AFL's
+    mutations of it take beyond it (AFL's own choice is five times the
+    average); times the turns its processor gives it -- its own, as the
+    stage runs one target on each processor, and the other work the
+    contention says -- rounded up to ROUND_MS, as AFL rounds its own. `-t`
+    decides what AFL does, never the verdict."""
+    turns = max(1.0, contention)
     return max(ROUND_MS, math.ceil(SPREAD * slowest_ms * turns / ROUND_MS) * ROUND_MS)
 
 
@@ -152,18 +154,17 @@ LAST_WORDS = [
     ("", ""),
 ]
 
-# (slowest seed in ms, targets, processors, contention): the timeout.
+# (slowest seed in ms, contention): the timeout.
 TIMEOUTS = [
-    ((4.6, 163, 64, 1.0), 80),
-    ((4.6, 3, 64, 1.0), 40),
-    ((0.2, 1, 64, 1.0), 20),
-    ((54.7, 163, 64, 1.0), 840),
-    ((100.0, 163, 16, 1.0), 5500),
-    # A 4.6 ms seed whose runs waited 24 times their processor time for it,
-    # 163 targets on 64 processors: 27 turns.
-    ((4.6, 163, 64, 25.0), 640),
-    ((89.7, 163, 8, 7.5), 12340),
-    ((4.6, 163, 64, 0.5), 80),
+    ((4.6, 1.0), 40),
+    ((0.2, 1.0), 20),
+    ((54.7, 1.0), 280),
+    ((100.0, 1.0), 500),
+    # A 4.6 ms seed whose runs waited 24 times their processor time for it:
+    # 25 turns.
+    ((4.6, 25.0), 580),
+    ((89.7, 7.5), 3380),
+    ((4.6, 0.5), 40),
 ]
 
 # (processor ms, wait for a processor ms) of runs: their contention.
@@ -423,7 +424,6 @@ def measure(arguments, measured=None):
     runs)."""
     lines, slowest, timeouts, broken, first = [], (0.0, None), {}, [], []
     targets = [target for target in arguments.targets if seeds_of(arguments.corpus, target)]
-    processors = len(os.sched_getaffinity(0))
     most = {}
     for target in targets:
         program = os.path.join(arguments.programs, target)
@@ -447,19 +447,17 @@ def measure(arguments, measured=None):
                 slowest = (least, "%s/%s" % (target, seed))
     contention = contention_of(first)
     for target in targets:
-        timeouts[target] = derived_timeout(most[target], len(targets), processors, contention)
+        timeouts[target] = derived_timeout(most[target], contention)
     with open(arguments.table, "w", encoding="utf-8") as table:
         table.writelines("timeout\t%s\t%d\n" % pair for pair in sorted(timeouts.items()))
         table.writelines("failed\t%s\t%s\n" % pair for pair in broken)
     if timeouts:
         lines.append("%d seeds of %d targets measured, each held to %d ms of the processor; the slowest, %s, "
                      "takes %.1f ms. AFL's -t: %d to %d ms of the clock -- %d times a target's slowest seed, times "
-                     "the turns of its processor: %d, the targets the stage runs on each of its %d processors, and "
-                     "%.1f less one, how much longer than their processor time %d %% of the seeds' runs took to "
-                     "get it"
+                     "the turns of its processor: its own, one target on each, and %.1f less one, how much longer "
+                     "than their processor time %d %% of the seeds' runs took to get it"
                      % (len(first), len(targets), BUDGET_MS, slowest[1], slowest[0], min(timeouts.values()),
-                        max(timeouts.values()), SPREAD, max(1, math.ceil(len(targets) / processors)), processors,
-                        contention, round(100 * CONTENDED)))
+                        max(timeouts.values()), SPREAD, contention, round(100 * CONTENDED)))
     return lines
 
 
@@ -487,12 +485,15 @@ def crashes_saved(out):
 
 
 def read_status(out):
-    """AFL's status of a target's run, as the stage kept it, or "none"."""
+    """AFL's status of a target's run: the first word of how the driver
+    wrote it came out (`<target>.done`: its status, its seconds, the most
+    it held, its wait, its processor time), or "none" where it wrote none."""
     try:
-        with open(out + ".status", encoding="ascii") as given:
-            return given.read().strip()
+        with open(out + ".done", encoding="ascii") as given:
+            words = given.read().split()
     except FileNotFoundError:
         return "none"
+    return words[0] if words else "none"
 
 
 def judge(arguments):
@@ -519,7 +520,7 @@ def judge(arguments):
                          "(§7)\tsee %s.log; if it names core_pattern or shared memory, run: cargo afl "
                          "system-config" % (target, status, cut, shown))
         elif not found:
-            lines.append("%s survived a %d s run with no crashes" % (target, arguments.seconds))
+            lines.append("%s survived its share of a %d s campaign with no crashes" % (target, arguments.seconds))
     return lines
 
 
@@ -583,7 +584,7 @@ MEASURED = {
 # saved), and the words a line on it must hold -- a FAIL's, or a note's,
 # then no FAIL -- or None, where nothing may be said of it.
 JUDGED = [
-    ("quiet", "fast", "0", False, "quiet survived a 1 s run"),
+    ("quiet", "fast", "0", False, "quiet survived its share of a 1 s campaign"),
     ("found", "fast", "0", True, "FAIL\tfuzz target \"found\" crashed on 1 input"),
     ("ended", "fast", "1", False, "FAIL\tfuzz target \"ended\" did not complete its smoke run: AFL ended with "
      "status 1 (§7)"),
@@ -656,10 +657,10 @@ def breakers():
             given.writelines("timeout\t%s\t40\n" % target for target, *_ in JUDGED)
             given.write("failed\tcrashes_alone\ts\n")
         for target, _, status, crash, _ in JUDGED:
-            # A run the stage never started left no status.
+            # A run the stage never started left no end.
             if status != "none":
-                with open(os.path.join(out, target + ".status"), "w", encoding="ascii") as given:
-                    given.write(status + "\n")
+                with open(os.path.join(out, target + ".done"), "w", encoding="ascii") as given:
+                    given.write(status + " 1.000 180 0.000\n")
             os.makedirs(os.path.join(out, target, "default", "crashes"))
             if crash:
                 with open(os.path.join(out, target, "default", "crashes", "id:000000,sig:06"), "wb") as given:

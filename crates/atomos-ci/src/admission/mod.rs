@@ -62,8 +62,10 @@
 //! the page cache of files -- and its groups are emptied when it ends,
 //! before its memory is given back. How it came out is written to
 //! `<results>/<test>.done`: its status, its seconds, the most
-//! it held or reserved in mebibytes (`-` where neither was measured) and
-//! the seconds it waited for room. A test is told the file it names the
+//! it held or reserved in mebibytes (`-` where neither was measured), the
+//! seconds it waited for room, and the seconds of the processor it spent --
+//! its groups' where it has them, else as the driver reaped it -- `-` where
+//! neither says. A test is told the file it names the
 //! case it ran in, `<results>/<test>.case` ([`CASE`]), and is handed what the
 //! stage and the driver placed for every test ([`PLACED`]): the run's
 //! records, its directory, the pinned programs, the tier and the
@@ -167,12 +169,19 @@ pub const BROKER: (&str, &str) = ("ATOMOS_MEMORY_BROKER", "ATOMOS_MEMORY_ACCOUNT
 /// a time's columns, the mebibytes where the seconds are -- or
 /// [`UNMEASURED`] where it has none.
 #[must_use]
+pub fn needs(history: &[Fields<'_>], tier: &str, test: &str) -> u64 {
+    needs_or(history, tier, test, UNMEASURED)
+}
+
+/// What a test needs, in mebibytes, as [`needs`] says it, but `unmeasured`
+/// where `history` has none of its runs.
+#[must_use]
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "a whole count of mebibytes at or above nought, as the stage writes it"
 )]
-pub fn needs(history: &[Fields<'_>], tier: &str, test: &str) -> u64 {
+pub fn needs_or(history: &[Fields<'_>], tier: &str, test: &str, unmeasured: u64) -> u64 {
     let measured: Vec<u64> = history
         .iter()
         .filter(|row| {
@@ -187,7 +196,7 @@ pub fn needs(history: &[Fields<'_>], tier: &str, test: &str) -> u64 {
         .iter()
         .copied()
         .max()
-        .unwrap_or(UNMEASURED)
+        .unwrap_or(unmeasured)
 }
 
 /// A test to run, and how long it may run.
@@ -217,12 +226,17 @@ pub struct Run {
     pub driver: PathBuf,
     /// The crate's directory, where each test runs.
     pub directory: PathBuf,
-    /// The test program.
-    pub binary: PathBuf,
+    /// What each test starts.
+    pub starts: Starts,
     /// Where what each test said and how it came out are written.
     pub results: PathBuf,
-    /// Whether the tests are ignored ones, a measurement's, run as such.
-    pub ignored: bool,
+    /// The memory, in mebibytes, that the host keeps free beside the tests
+    /// as each is admitted, where the run admits by the host's free memory
+    /// too ([`fits_free`]): the fuzz stage's runs. None where the room
+    /// alone admits a test -- the acceptance tests, whose machines are
+    /// admitted again by what the host has free as each reserves its
+    /// memory.
+    pub kept_free: Option<u64>,
     /// Where the broker's socket is made: the temporary directory where
     /// none is named.
     pub sockets: Option<PathBuf>,
@@ -231,6 +245,70 @@ pub struct Run {
     /// and the run's records among them where a failed test's record is
     /// kept (`Run::records`).
     pub placed: Vec<(&'static str, OsString)>,
+}
+
+/// What the tests of a run start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Starts {
+    /// Each a test of the test program `binary`, by its name (`--exact`,
+    /// one thread), an ignored one as such where `ignored` -- a
+    /// measurement's; a failed one's record kept under the program's file
+    /// name.
+    Tests {
+        /// The test program.
+        binary: PathBuf,
+        /// Whether the tests are ignored ones, run as such.
+        ignored: bool,
+    },
+    /// Each a program of its own: `program` with the arguments `arguments`
+    /// names for the test by its name, none where it names none; a failed
+    /// one's record kept under `kept`.
+    Programs {
+        /// The program.
+        program: PathBuf,
+        /// Each test's arguments, by its name.
+        arguments: BTreeMap<String, Vec<OsString>>,
+        /// The name a failed test's record is kept under.
+        kept: OsString,
+    },
+}
+
+impl Starts {
+    /// The program `test` starts, and its arguments.
+    fn command(&self, test: &str) -> (&Path, Vec<OsString>) {
+        match self {
+            Self::Tests { binary, ignored } => {
+                let mut arguments: Vec<OsString> = vec!["--exact".into(), test.into()];
+                if *ignored {
+                    arguments.extend(["--ignored".into(), "--nocapture".into()]);
+                }
+                arguments.push("--test-threads=1".into());
+                (binary, arguments)
+            }
+            Self::Programs {
+                program, arguments, ..
+            } => (program, arguments.get(test).cloned().unwrap_or_default()),
+        }
+    }
+
+    /// The name a failed test's record is kept under, beside the run's
+    /// records.
+    fn kept(&self) -> &std::ffi::OsStr {
+        match self {
+            Self::Tests { binary, .. } => binary.file_name().unwrap_or_default(),
+            Self::Programs { kept, .. } => kept,
+        }
+    }
+}
+
+/// Whether a test of `estimate` mebibytes fits in what the host has
+/// `free` now, in mebibytes, beside `kept` and what the running tests
+/// were admitted at and have not yet touched, `untouched`: what the host's
+/// free memory does not yet show. One always runs: where none runs, it
+/// fits whatever the host has free, as the room admits one at least.
+#[must_use]
+pub fn fits_free(estimate: u64, free: u64, kept: u64, untouched: u64, running: usize) -> bool {
+    running == 0 || estimate.saturating_add(kept).saturating_add(untouched) <= free
 }
 
 impl Run {
@@ -294,6 +372,8 @@ struct Running {
     deadline: Duration,
     /// Its groups, where the run is laid in control groups.
     groups: Option<[PathBuf; 2]>,
+    /// What it was admitted at, in mebibytes.
+    estimate: u64,
     /// The most its groups held at once, in mebibytes.
     peak: Option<u64>,
     /// Its requests waiting, and since when one has.
@@ -341,9 +421,39 @@ impl Running {
         })
     }
 
+    /// What it was admitted at and has not yet touched, in mebibytes: its
+    /// estimate less what its groups hold now, never below nought; the
+    /// whole estimate where it runs in no groups of its own, which cannot
+    /// say what it touched.
+    fn untouched(&self) -> u64 {
+        self.estimate.saturating_sub(self.holding().unwrap_or(0))
+    }
+
     /// Its processes ([`processes`]).
     fn processes(&self, host: &room::Host) -> Vec<u32> {
         processes(self.groups.as_ref(), self.started.pid(), host)
+    }
+
+    /// What it spent of the processor, in seconds: what its groups' processes
+    /// spent ([`Group::processor_time`]) where it runs in groups of its own
+    /// and they can be read, else what it and the descendants it waited for
+    /// spent, as the driver reaped it; none where neither says.
+    fn spent(&self) -> Option<f64> {
+        self.groups
+            .as_ref()
+            .and_then(|groups| {
+                groups
+                    .iter()
+                    .map(|group| {
+                        Group::at(group.as_path())
+                            .processor_time()
+                            .map(atomos_syscall_process::process::ProcessorTime::total)
+                    })
+                    .sum::<Result<Duration, _>>()
+                    .ok()
+            })
+            .or_else(|| self.started.processor())
+            .map(|spent| spent.as_secs_f64())
     }
 
     /// Its groups' memory read, the most kept.
@@ -422,10 +532,28 @@ pub fn run(
     let mut accounts: Account = 0;
     let mut look = Instant::now() + LOOK;
     loop {
+        // What the host has free, read once a pass where the run admits by
+        // it and a test may start.
+        let free = match run.kept_free {
+            Some(kept) if !pending.is_empty() && runner.running.len() < run.jobs.max(1) => {
+                Some((run.host.read().map_err(Error::Room)?.least(), kept))
+            }
+            _ => None,
+        };
         while runner.running.len() < run.jobs.max(1) {
+            let untouched: u64 = runner
+                .running
+                .values()
+                .map(Running::untouched)
+                .fold(0, u64::saturating_add);
             let Some((test, needs)) = pending
                 .iter()
-                .position(|(_, needs)| runner.ledger.admits(*needs))
+                .position(|(_, needs)| {
+                    runner.ledger.admits(*needs)
+                        && free.is_none_or(|(free, kept)| {
+                            fits_free(*needs, free, kept, untouched, runner.running.len())
+                        })
+                })
                 .and_then(|next| pending.remove(next))
             else {
                 break;
@@ -463,19 +591,15 @@ impl Runner<'_> {
         let log = run.results.join(format!("{}.log", test.name));
         let unwritten = |source| Error::Unwritten(test.name.clone(), log.clone(), source);
         let file = File::create(&log).map_err(unwritten)?;
-        let mut arguments: Vec<String> = vec!["--exact".to_owned(), test.name.clone()];
-        if run.ignored {
-            arguments.extend(["--ignored".to_owned(), "--nocapture".to_owned()]);
-        }
-        arguments.push("--test-threads=1".to_owned());
+        let (binary, arguments) = run.starts.command(&test.name);
         let program = match &run.scope {
             Some(scope) => Program::new(&run.driver)
                 .args(["control-groups", "exec"])
                 .arg(scope)
                 .args([test.name.as_str(), "--"])
-                .arg(&run.binary)
+                .arg(binary)
                 .args(arguments),
-            None => Program::new(&run.binary).args(arguments),
+            None => Program::new(binary).args(arguments),
         }
         .current_dir(&run.directory)
         .env(BROKER.0, self.broker.socket())
@@ -522,6 +646,7 @@ impl Runner<'_> {
                 began: Instant::now(),
                 deadline: test.deadline,
                 groups,
+                estimate: needs,
                 peak: None,
                 waiting: 0,
                 since: None,
@@ -708,8 +833,11 @@ impl Runner<'_> {
         if let Some(groups) = &running.groups {
             killed(self.run, &running.name, groups, self.output)?;
         }
+        let spent = running
+            .spent()
+            .map_or_else(|| "-".to_owned(), |spent| format!("{spent:.3}"));
         let done = format!(
-            "{status} {:.3} {peak} {:.3}\n",
+            "{status} {:.3} {peak} {:.3} {spent}\n",
             seconds.as_secs_f64(),
             waited.as_secs_f64()
         );
@@ -717,9 +845,7 @@ impl Runner<'_> {
         if status != 0
             && let Some(records) = self.run.records()
         {
-            let kept = records
-                .join(self.run.binary.file_name().unwrap_or_default())
-                .join(&running.name);
+            let kept = records.join(self.run.starts.kept()).join(&running.name);
             if let Err(error) = kept_in(&kept, &self.run.results, &running.name, &done) {
                 self.output.error(&format!(
                     "what {} said could not be kept in {}: {}",
@@ -888,22 +1014,62 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         output.error(USAGE);
         return ExitCode::from(crate::task::USAGE);
     };
-    let history = match history::read(Path::new(memory)) {
+    let Some(history) = memory_kept(Path::new(memory), output) else {
+        return ExitCode::FAILURE;
+    };
+    let fields = history::fields(&history);
+    answered(
+        |driver, host| Run {
+            jobs,
+            host,
+            scope: (*scope != "-").then(|| PathBuf::from(scope)),
+            driver,
+            directory: PathBuf::from(directory),
+            starts: Starts::Tests {
+                binary: PathBuf::from(binary),
+                ignored,
+            },
+            results: PathBuf::from(results),
+            kept_free: None,
+            sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
+            placed: placed(|name| std::env::var_os(name)),
+        },
+        tests,
+        |test| needs(&fields, tier, test),
+        output,
+    )
+}
+
+/// The history of what a run's tests held, kept in `memory` as the stage
+/// keeps it, its level begun anew where it was of an older form, said
+/// once through `output`; none where it cannot be read, said.
+pub(crate) fn memory_kept(memory: &Path, output: &Output) -> Option<Vec<u8>> {
+    match history::read(memory) {
         Ok(read) => {
-            // Its level begins anew where it was of an older form, said once.
             if read.left_behind
-                && let Some(said) = history::begun_anew(&[Path::new(memory)])
+                && let Some(said) = history::begun_anew(&[memory])
             {
                 output.note(&said);
             }
-            read.kept
+            Some(read.kept)
         }
         Err(error) => {
             output.error(&atomos_error::said(&error));
-            return ExitCode::FAILURE;
+            None
         }
-    };
-    let fields = history::fields(&history);
+    }
+}
+
+/// `tests` run ([`run`]) as `made` makes the run of this driver, `driver`,
+/// on this host, `host`, each admitted by `estimate`, a signal the run is
+/// sent noted: the most that ran at once answered through `output`, or
+/// the run's error said and its status the process's.
+pub(crate) fn answered(
+    made: impl FnOnce(PathBuf, room::Host) -> Run,
+    tests: Vec<Test>,
+    estimate: impl Fn(&str) -> u64,
+    output: &Output,
+) -> ExitCode {
     let run = std::env::current_exe()
         .map_err(Error::Driverless)
         .and_then(|driver| {
@@ -912,20 +1078,9 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
                 room::Host::of(&crate::machine::Kernel::this()).map_err(Error::Room)?,
             ))
         })
-        .map(|(driver, host)| Run {
-            jobs,
-            host,
-            scope: (*scope != "-").then(|| PathBuf::from(scope)),
-            driver,
-            directory: PathBuf::from(directory),
-            binary: PathBuf::from(binary),
-            results: PathBuf::from(results),
-            ignored,
-            sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
-            placed: placed(|name| std::env::var_os(name)),
-        });
+        .map(|(driver, host)| made(driver, host));
     let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-    match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test), output)) {
+    match run.and_then(|run| self::run(&run, tests, estimate, output)) {
         Ok(most) => {
             output.answer(&format!("{most}\n"));
             ExitCode::SUCCESS
@@ -940,7 +1095,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 /// What the stage and the driver placed for every test ([`PLACED`]), as
 /// `variable` reads the environment: each variable that names anything, in
 /// the order of [`PLACED`]; none that is unset or empty.
-fn placed(variable: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, OsString)> {
+pub(crate) fn placed(variable: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, OsString)> {
     PLACED
         .into_iter()
         .filter_map(|name| {
@@ -975,8 +1130,8 @@ mod tests {
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
     use super::{
-        Error, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test, UNMEASURED, UNSTARTED, needs,
-        placed, processes, run, test, within,
+        Error, MEASUREMENT, ORACLES, PLACED, Run, Runner, Starts, TIER, Test, UNMEASURED,
+        UNSTARTED, fits_free, needs, needs_or, placed, processes, run, test, within,
     };
     use crate::history::fields;
 
@@ -1013,9 +1168,12 @@ mod tests {
             scope: scope.map(Path::to_owned),
             driver: driver.to_owned(),
             directory: directory.to_owned(),
-            binary: binary.to_owned(),
+            starts: Starts::Tests {
+                binary: binary.to_owned(),
+                ignored: false,
+            },
             results: directory.to_owned(),
-            ignored: false,
+            kept_free: None,
             sockets: Some(directory.to_owned()),
             placed: Vec::new(),
         }
@@ -1082,6 +1240,12 @@ mod tests {
         assert_eq!(needs(&rows, "release", "a"), 5000);
         assert_eq!(needs(&rows, "feature", "b"), 700);
         assert_eq!(needs(&rows, "feature", "c"), UNMEASURED);
+        assert_eq!(
+            needs_or(&rows, "feature", "c", 512),
+            512,
+            "its own unmeasured"
+        );
+        assert_eq!(needs_or(&rows, "feature", "b", 512), 700);
     }
 
     /// Verifies: REQ-CI-490. Technique: partition. Oracle: specification:
@@ -1098,6 +1262,253 @@ mod tests {
         for unread in ["60", "sixty\ta", "60\t", "-1\ta"] {
             assert_eq!(test(unread), None, "{unread:?}");
         }
+    }
+
+    /// Verifies: REQ-CI-6174. Technique: boundary values of the host's free
+    /// memory around a test's estimate, what is kept and what the running
+    /// tests have not yet touched; none running. Oracle: specification: a
+    /// test fits where all of them together are within what the host has
+    /// free, and one always runs.
+    #[test]
+    fn a_test_fits_where_the_host_has_free_its_estimate_beside_the_kept_and_the_untouched() {
+        assert!(fits_free(200, 700, 100, 400, 2), "700 of 700");
+        assert!(!fits_free(200, 699, 100, 400, 2), "700 of 699");
+        assert!(!fits_free(200, 0, 0, 0, 1), "nothing free");
+        assert!(fits_free(200, 0, 100, 0, 0), "none runs: one always does");
+        assert!(!fits_free(u64::MAX, u64::MAX - 1, 1, 1, 1), "no sum wraps");
+    }
+
+    /// The scratch run of `count` programs in `here`, each a script that
+    /// says its arguments, `jobs` at a time at most, on a host whose
+    /// kernel says it has `total` mebibytes and `free` of them free, the
+    /// run admitting by the free memory beside `kept` where that is given.
+    fn programs_in(here: &Path, jobs: usize, (total, free): (u64, u64), kept: Option<u64>) -> Run {
+        let program = here.join("program");
+        atomos_testkit::executable::write(&program, "#!/bin/sh\necho \"$@\"\n", 0o755);
+        let mut run_of = asked(here, &program, None, &program);
+        let kernel = kernel_in(here);
+        std::fs::write(
+            &kernel.meminfo,
+            format!(
+                "MemTotal: {} kB\nMemAvailable: {} kB\n",
+                total * 1024,
+                free * 1024
+            ),
+        )
+        .expect("written");
+        run_of.host = super::room::Host::of(&kernel).expect("this process's group read");
+        run_of.jobs = jobs;
+        run_of.kept_free = kept;
+        run_of.starts = Starts::Programs {
+            program,
+            arguments: [(
+                "a".to_owned(),
+                vec![OsString::from("-x"), OsString::from("1")],
+            )]
+            .into_iter()
+            .collect(),
+            kept: OsString::from("fuzzing"),
+        };
+        run_of
+    }
+
+    /// Verifies: REQ-CI-6174. Technique: decision table over the bounds --
+    /// the processors (the run's jobs), the host's free memory beside what
+    /// is kept, both, neither -- with six programs of 200 MiB each.
+    /// Oracle: specification: never more at once than the jobs, nor than
+    /// the free memory less what is kept holds at the estimates -- 4 of
+    /// 1,000 MiB free beside 100 kept -- and every program runs to its end;
+    /// the breaker, the free memory's bound left out, runs all six at once
+    /// in the same host's room, so that the bound is what holds the run to
+    /// four.
+    #[test]
+    fn programs_run_at_once_no_more_than_the_processors_and_the_free_memory_hold() {
+        for (jobs, kept, most) in [
+            (2, Some(100), 2),
+            (10, Some(100), 4),
+            (3, Some(100), 3),
+            (10, None, 6),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let here = directory.path();
+            let run_of = programs_in(here, jobs, (100_000, 1_000), kept);
+            let names = ["a", "b", "c", "d", "e", "f"];
+            let ran = run(
+                &run_of,
+                names.iter().map(|name| named(name)).collect(),
+                |_| 200,
+                &Output::kept(false).0,
+            )
+            .expect("ran");
+            assert_eq!(ran, most, "{jobs} jobs, {kept:?} kept");
+            for name in names {
+                assert!(
+                    std::fs::read_to_string(here.join(format!("{name}.done")))
+                        .expect("its end written")
+                        .starts_with("0 "),
+                    "{name}"
+                );
+            }
+            assert_eq!(
+                std::fs::read_to_string(here.join("a.log")).expect("said"),
+                "-x 1\n",
+                "its own arguments"
+            );
+            assert_eq!(
+                std::fs::read_to_string(here.join("b.log")).expect("said"),
+                "\n",
+                "none named for it"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-6174. Technique: decision table over what the
+    /// running programs' groups hold of their estimates (nothing, half,
+    /// all), six programs of 300 MiB laid in a scope, ten at a time, on a
+    /// host whose kernel says 1,000 MiB are free beside 100 kept. Oracle:
+    /// specification: a running program counts against the free memory
+    /// only with what it was admitted at and has not yet touched, which the
+    /// kernel does not yet count as used -- three at once where the groups
+    /// hold nothing, five where they hold half, all six where they hold the
+    /// whole; counting the whole estimate of each, as the free memory
+    /// already shows what they hold, admits three every time.
+    #[test]
+    fn running_programs_count_against_the_free_memory_only_with_what_they_have_not_touched() {
+        for (held, most) in [(0_u64, 3), (150, 5), (300, 6)] {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let here = directory.path();
+            let scope = here.join("scope");
+            let mut run_of = programs_in(here, 10, (100_000, 1_000), Some(100));
+            run_of.scope = Some(scope.clone());
+            run_of.driver = driver_in(here);
+            let names = ["a", "b", "c", "d", "e", "f"];
+            for name in names {
+                emptied(&scope, name, 0);
+                std::fs::write(
+                    scope.join("tests").join(name).join("memory.current"),
+                    format!("{}\n", held << 20),
+                )
+                .expect("written");
+            }
+            let ran = run(
+                &run_of,
+                names.iter().map(|name| named(name)).collect(),
+                |_| 300,
+                &Output::kept(false).0,
+            )
+            .expect("ran");
+            assert_eq!(ran, most, "{held} MiB held of each");
+            for name in names {
+                assert!(
+                    std::fs::read_to_string(here.join(format!("{name}.done")))
+                        .expect("its end written")
+                        .starts_with("0 "),
+                    "{name}"
+                );
+            }
+        }
+    }
+
+    /// Verifies: REQ-CI-6174. Technique: partition of where a program's
+    /// processor time is read (its groups' `cpu.stat`; groups without
+    /// one, where the driver reaped it). Oracle: specification: the end written
+    /// names the seconds of the processor its groups' processes spent where
+    /// they say it, else what the driver reaped of it, a count either way.
+    #[test]
+    fn a_program_s_end_names_the_processor_time_it_spent() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let scope = here.join("scope");
+        let mut run_of = programs_in(here, 2, (100_000, 50_000), None);
+        run_of.scope = Some(scope.clone());
+        run_of.driver = driver_in(here);
+        for name in ["counted", "uncounted"] {
+            emptied(&scope, name, 0);
+        }
+        for (group, usec) in [("tests", 2_500_000), ("builds", 500_000)] {
+            std::fs::write(
+                scope.join(group).join("counted/cpu.stat"),
+                format!("usage_usec {usec}\nuser_usec {usec}\nsystem_usec 0\n"),
+            )
+            .expect("written");
+        }
+        run(
+            &run_of,
+            vec![named("counted"), named("uncounted")],
+            |_| 1,
+            &Output::kept(false).0,
+        )
+        .expect("ran");
+        let spent = |name: &str| {
+            std::fs::read_to_string(here.join(format!("{name}.done")))
+                .expect("its end written")
+                .split_whitespace()
+                .nth(4)
+                .map(str::to_owned)
+        };
+        assert_eq!(spent("counted").as_deref(), Some("3.000"));
+        let reaped = spent("uncounted").expect("a fifth word");
+        assert!(reaped.parse::<f64>().is_ok(), "{reaped}");
+    }
+
+    /// Verifies: REQ-CI-6174. Technique: fault injection (the host's
+    /// memory unread at the second pass, once the first program it admitted
+    /// has made it so). Oracle: specification: what the host has free is
+    /// read again before the next program starts, and a run that cannot
+    /// read it starts no more, saying why.
+    #[test]
+    fn a_run_that_admits_by_the_free_memory_and_cannot_read_it_again_starts_no_more() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let run_of = programs_in(here, 1, (1_000, 1_000), Some(100));
+        atomos_testkit::executable::write(
+            here.join("program"),
+            format!(
+                "#!/bin/sh\nprintf 'MemTotal: 1024000 kB\\n' >'{}'\n",
+                here.join("meminfo").display()
+            ),
+            0o755,
+        );
+        let error = run(
+            &run_of,
+            vec![named("a"), named("b")],
+            |_| 1,
+            &Output::kept(false).0,
+        )
+        .expect_err("unread");
+        assert!(
+            matches!(error, Error::Room(_)),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(here.join("a.done").exists(), "the first ran");
+        assert!(!here.join("b.log").exists(), "the second never started");
+    }
+
+    /// Verifies: REQ-CI-6174. Technique: scenario (a failed program of a
+    /// run of programs, the records named). Oracle: specification: a
+    /// failed program's record is kept under the name the run gives, not
+    /// its program's.
+    #[test]
+    fn a_failed_program_s_record_is_kept_under_the_run_s_name() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let records = here.join("records");
+        let mut run_of = programs_in(here, 2, (1_000, 1_000), None);
+        atomos_testkit::executable::write(
+            here.join("program"),
+            "#!/bin/sh\necho failed\nexit 3\n",
+            0o755,
+        );
+        run_of.placed = vec![(
+            crate::run::RECORDS_VARIABLE,
+            records.clone().into_os_string(),
+        )];
+        run(&run_of, vec![named("a")], |_| 1, &Output::kept(false).0).expect("ran");
+        assert_eq!(
+            std::fs::read_to_string(records.join("fuzzing/a/output.log")).expect("kept"),
+            "failed\n"
+        );
     }
 
     /// Verifies: REQ-CI-490, REQ-CI-570. Technique: equivalence classes

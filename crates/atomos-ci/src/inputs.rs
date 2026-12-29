@@ -107,7 +107,14 @@ pub const INPUTS: &[Input] = &[
     Input {
         name: "ATOMOS_FUZZ_SECONDS",
         reason: "a machine given to fuzzing, which no tier runs",
-        effect: "how many seconds the fuzz stage's campaign runs each target (default: 120)",
+        effect: "how many seconds the fuzz stage's campaign runs, each target its share on a \
+                 processor of its own (default: 120)",
+    },
+    Input {
+        name: "ATOMOS_FUZZ_TARGETS",
+        reason: "a change's own fuzz targets, fuzzed by themselves",
+        effect: "the targets the fuzz stage fuzzes alone, by their names under fuzz/targets/ with \
+                 a comma between (default: every target)",
     },
     Input {
         name: "ATOMOS_MUTATION_AGAIN",
