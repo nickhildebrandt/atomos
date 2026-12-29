@@ -23,8 +23,11 @@
 //! - [`geometry`]: the grid of a tenth of a pixel everything lies on, so
 //!   that the same drawing is the same bytes everywhere.
 //!
-//! The layouts -- the network plan's buses, the layered layout, trees and
-//! sequences -- each make a [`Drawing`](drawing::Drawing) and hand it here.
+//! The layouts each make a [`Drawing`](drawing::Drawing) and hand it here:
+//!
+//! - [`bus`]: the network plan -- each site a cluster, each network a bus,
+//!   the routers as bars, every machine on a stub;
+//! - the layered layout, trees and sequences (parts 3 to 5 of M14.52).
 //!
 //! ```
 //! use atomos_diagram::drawing::{Block, Drawing, ElementId, End, Head, Kind, Line, Meaning, Node};
@@ -62,6 +65,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bus;
 pub mod check;
 pub mod drawing;
 pub mod geometry;
