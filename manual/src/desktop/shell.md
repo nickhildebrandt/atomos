@@ -1,7 +1,7 @@
 ---
 type: explanation
 area: desktop
-offscreen: [How the parts fit together, What is still to come, Related]
+offscreen: [Copying a secret, How the parts fit together, What is still to come, Related]
 awaiting:
   Notifications: M22.12
 ---
@@ -278,6 +278,33 @@ specification allows; any other markup an app sends is removed before the
 desktop shell sees it. An app can replace or withdraw only its own notifications,
 and only the desktop shell may read the list or act on it. Notifications kept from
 an earlier session belong to no app any more: you dismiss them.
+
+## Copying a secret
+
+Text you copy in one app pastes in another, by Ctrl+C and Ctrl+V, by
+selecting it and pressing the middle mouse button, or by dragging it.
+The desktop may keep an ordinary copy, but never one marked as a secret.
+
+An app of atomos marks what it copies as a secret, such as a password
+you reveal with the eye button of a password field and then copy or cut,
+or the code of a Wi-Fi network in Camera. A marked copy pastes as any
+other, so that you can paste a password where it is asked for, but a
+clipboard history never keeps it. Taking a marked copy off the clipboard
+after two minutes is the desktop's own work, the same for every app
+(decision D-20261227-2253-3, which the block 03-secretselectionend
+builds); no app keeps a timer of its own. While a password field hides its
+password, Copy and Cut do nothing there, and a middle click pastes only
+its dots. Once revealed, its selection also goes to the middle mouse
+button and can be dragged, which the app cannot mark.
+
+In Chromium, Copy, Cut and dragging do nothing in a password field. But
+selecting a password there hands the password itself, unmarked, to the
+middle mouse button, where any app you middle-click in can paste it. A
+password a page shows in the clear, after you press its eye button, is
+ordinary text. What Chromium's own password manager copies is not marked
+on Linux, so it counts as ordinary text. Chromium is there for testing
+until the desktop's own browser comes, which marks the passwords it
+copies as the apps of atomos do.
 
 ## How the parts fit together
 

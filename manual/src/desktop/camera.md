@@ -124,7 +124,11 @@ Choose the third mode, the QR code; the round button and the timer button
 are gone, since nothing is taken in this mode. Hold a code in front of the
 camera: once it is read, a panel rises from the bottom, **Code Detected**,
 and shows what it says. The copy button beside it copies it as it is, such
-as the details of a Wi-Fi network. The button that opens a link is offered
+as the details of a Wi-Fi network. A
+Wi-Fi network's code holds its password, and a code for a sign-in app
+(`otpauth:`) holds the key that makes its one-time codes, so Camera
+copies these marked as secret: they paste as any text but are never kept
+in a clipboard history ([Copying a secret](shell.md#copying-a-secret)). The button that opens a link is offered
 only for a web address (`http` or `https`), and opens it in your browser
 only when you press it: nothing a code says is ever opened by itself,
 since anyone can print a code. A web address with letters outside plain

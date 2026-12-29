@@ -2987,6 +2987,7 @@ at the rates that measurement assumes.
 | crates/atomos-wayland-protocols/src/generated/ | major | M22.74 | the protocols' code generated from their pinned XML, never edited by hand; a fault misreads a client's message, visibly |
 | crates/atomos-wayland-protocols/src/lib.rs | major | M22.74 | the crate's surface |
 | crates/atomos-wayland-protocols/src/role.rs | critical | M22.12; M22.83; R22.37 | the roles a program plays towards the compositor, and which of them are trusted; a trusted role read as another lets a capture hold the lock screen, the login screen or the protected dialog |
+| crates/atomos-wayland-protocols/src/selection.rs | critical | [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); R22.37 | the mark of a copied secret, which the programs that copy offer and the compositor reads; a mark misread lets a copied password into the clipboard's history |
 | crates/atomos-wayland-protocols/src/wire.rs | major | M22.74 | the string a message carries, UTF-8 without a NUL by construction |
 | crates/atomos-wayland-scanner/ | minor | M22.74 | a generator run by cargo xtask, never at build time; its output is checked in and reviewed |
 | crates/atomos-wayland-scanner/src/attribution.rs | minor | M22.74 | which enumeration each argument's type is of, the oracle the generated files are held to apart from the generator |
