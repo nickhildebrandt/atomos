@@ -68,6 +68,12 @@ impl Float {
         Self::made(precision, FloatValue::Pi)
     }
 
+    /// An infinity of `precision` bits, negative where `negative`.
+    /// Accuracy: exact: an infinity, nothing rounded.
+    pub(crate) fn infinite(precision: u32, negative: bool) -> Self {
+        Self::made(precision, FloatValue::Infinity(negative))
+    }
+
     /// `2^exponent`, exact at any precision but beyond MPFR's exponent
     /// range, where it is an infinity or zero.
     /// Accuracy: correctly rounded (nearest, ties to even): exact within the
@@ -230,7 +236,7 @@ impl Float {
     /// A function of it, to the nearest of `precision` bits.
     /// Accuracy: correctly rounded (nearest, ties to even), as MPFR rounds the
     /// function applied.
-    fn applied(&self, function: FloatFunction, precision: u32) -> Self {
+    pub(crate) fn applied(&self, function: FloatFunction, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
         raw::float_apply(&mut result, function, self);
         result

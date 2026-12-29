@@ -2429,7 +2429,7 @@ fn exercise(data: &[u8]) {
             check_complex(&w.quotient(&z, p), p, &case);
         }
         Operation::ComplexPowerByInteger if tame => {
-            check_complex(&z.power_by_integer(integer % 129, p), p, &case);
+            check_complex(&z.power_by_integer(integer, p), p, &case);
         }
         Operation::ComplexProductByInteger => {
             check_complex(&z.product_by_integer(integer, p), p, &case);
