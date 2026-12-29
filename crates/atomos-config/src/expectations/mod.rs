@@ -95,11 +95,12 @@ pub use hardening::{
     MESSAGE_DROP_IN, NAMING, NOTHING_DENIED, PARSER_RUN_BY_LOADERS_ALONE, PERSON_UNITS,
     POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_NOT_UNPACKED,
     Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT,
-    SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS,
-    UDISKS_PACKAGE, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
-    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
-    holding, parser_on, pattern_matches, profile_loader_unit, researched, resolver_unit_file,
-    udisks_declared, udisks_mount_options, under_its_ceiling, unprofiled_on,
+    STOPPED_DROP_IN, STOPPED_SAYS, STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind,
+    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNPROFILED,
+    UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed,
+    console_session, enforced_on, graphics_device_rules, holding, parser_on, pattern_matches,
+    profile_loader_unit, researched, resolver_unit_file, stopped_with_the_machine, udisks_declared,
+    udisks_mount_options, under_its_ceiling, unprofiled_on,
 };
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -122,7 +123,9 @@ pub use ssh::{
     SSH_HOST_KEY_TO_MAKE, SSH_KEPT_WHEN_SET_ASIDE, SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS,
     SSH_SERVER_CONFIGURATION, SSH_SFTP, SSH_SFTP_REFUSED, SshDirective, authorised_keys,
 };
-pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND, UPDATED_IN_THE_BUILD};
+pub use system::{
+    CONSOLE_STOPPED_WITH_THE_MACHINE, SLEEP_CONFIGURATION, SLEEP_LOGIND, UPDATED_IN_THE_BUILD,
+};
 pub use unit_baseline::baseline_as_systemd_shows;
 
 /// How much a check proves (§7).
