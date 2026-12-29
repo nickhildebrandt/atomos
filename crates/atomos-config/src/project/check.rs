@@ -14,7 +14,7 @@ use super::{
     metadata, network_plan, pair, refused,
 };
 use crate::error::Error;
-use crate::schema::networks::Isolation;
+use crate::schema::networks::{Isolation, Served};
 use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
@@ -41,6 +41,101 @@ fn isolation_unwritten(path: &str, network: &ProjectNetwork) -> Result<(), Error
         "take it out: atomos's standard is written only to depart from it (Q-492, decision \
          0100)",
     ))
+}
+
+/// A network's `without` (roadmap M3.172), a narrowing of what its provider
+/// serves there: a list that leaves something out, each service once, never
+/// DHCP -- whose run, `dhcp`, says whether addresses are handed out and
+/// which, so that leaving the run out is the one way to leave DHCP out --,
+/// and no `subdomain` beside DNS left out, whose names nobody of atomos's
+/// would answer (§11b).
+fn without_said_once(path: &str, network: &ProjectNetwork) -> Result<(), Error> {
+    let Some(without) = &network.without else {
+        return Ok(());
+    };
+    if without.value.is_empty() {
+        return Err(refused(
+            path,
+            at(without),
+            "networks.without",
+            (
+                "a list that leaves nothing out",
+                "no `without`, or what its provider leaves out: dns, ntp",
+            ),
+            "without: []".to_owned(),
+            "take it out: absent, its provider serves every service atomos serves on a network",
+        ));
+    }
+    crate::schema::once(path, &without.value, "networks.without", "service")?;
+    if let Some(dhcp) = without
+        .value
+        .iter()
+        .find(|service| service.value == Served::Dhcp)
+    {
+        return Err(refused(
+            path,
+            at(dhcp),
+            "networks.without",
+            (
+                "DHCP left out by its name",
+                "DHCP left out by leaving out the network's `dhcp`",
+            ),
+            "without: [dhcp]".to_owned(),
+            "take `dhcp` out of `without`, and leave out the network's `dhcp` instead: its run \
+             says whether its provider hands addresses out, and which",
+        ));
+    }
+    // A service left in with one it needs left out: what one needs comes
+    // with it, or neither stays (20:21).
+    let needed = Served::EVERY
+        .into_iter()
+        .filter(|service| !network.without(*service))
+        .find_map(|service| {
+            let (need, why) = service.need()?;
+            let left_out = without.value.iter().find(|written| written.value == need)?;
+            Some((service, need, why, left_out))
+        });
+    if let Some((service, need, why, left_out)) = needed {
+        return Err(refused(
+            path,
+            at(left_out),
+            "networks.without",
+            (
+                "a service left in whose need is left out",
+                "both left out, or neither",
+            ),
+            format!("without: [{}]", need.word()),
+            &format!(
+                "{} needs {} on the network -- {why}: leave both out, `without: [{}, {}]`, or \
+                 keep `{}`, taking it out of `without` (a network that names the resolver its \
+                 machines ask instead is roadmap M3.361)",
+                service.word(),
+                need.word(),
+                need.word(),
+                service.word(),
+                need.word()
+            ),
+        ));
+    }
+    if let Some(subdomain) = network
+        .subdomain
+        .as_ref()
+        .filter(|_| network.without(Served::Dns))
+    {
+        return Err(refused(
+            path,
+            at(subdomain),
+            "networks.subdomain",
+            (
+                "names on a network whose provider answers no names",
+                "no `subdomain` where `without` names dns",
+            ),
+            format!("subdomain: {}", subdomain.value),
+            "take it out: its names would be answered by the resolver `without` leaves out, \
+             and nobody of atomos's answers them",
+        ));
+    }
+    Ok(())
 }
 
 impl Project {
@@ -403,6 +498,7 @@ impl Project {
                 crate::schema::networks::validate_range(path, dhcp)?;
             }
             isolation_unwritten(path, network)?;
+            without_said_once(path, network)?;
             if let Some(range) = &network.range
                 && !crate::schema::networks::a_range(&range.value)
             {
@@ -682,6 +778,34 @@ pub(super) fn allowances_reach_their_clients(
                     .iter()
                     .any(|machine| machine.value == entry.known_as())
         };
+        // A network whose `without` leaves its DNS out has its clients ask
+        // no resolver of the project's (roadmap M3.172).
+        let resolved = |name: &str| {
+            !project
+                .networks
+                .iter()
+                .any(|declared| declared.name.value == name && declared.without(Served::Dns))
+        };
+        if let Some(network) = allowance
+            .networks
+            .iter()
+            .find(|network| !resolved(&network.value))
+        {
+            return Err(refused(
+                project_path,
+                at(network),
+                "allowances.networks",
+                (
+                    "a network whose DNS is left out: its clients ask no resolver of the \
+                     project's, so none lets the name through for them",
+                    "a network whose provider serves its names",
+                ),
+                format!("{:?}", network.value),
+                "take the network out of the allowance, or `dns` out of the network's \
+                 `without`; where its clients ask a resolver of somebody else's, the \
+                 allowance is theirs to make",
+            ));
+        }
         let unserved = allowance.networks.iter().find(|network| {
             !machines.iter().any(|(entry, _, machine)| {
                 held_on(entry)
@@ -722,9 +846,10 @@ pub(super) fn allowances_reach_their_clients(
 /// lead out.
 ///
 /// Its `subdomain`, `isolation`, `rate`, `upload`, `download`,
-/// `connections` and `dhcp` are refused (§11b): its names, its clients kept
-/// apart and held to their share, and its addresses handed out are its
-/// provider's to serve, and no machine of the project is, so each would be
+/// `connections`, `dhcp` and `without` are refused (§11b): its names, its
+/// clients kept apart and held to their share, its addresses handed out
+/// and what of all that is served there are its provider's to serve, and no
+/// machine of the project is, so each would be
 /// read and dropped -- `isolation: none` written, and clients kept apart or
 /// not by somebody else.
 ///
@@ -770,6 +895,7 @@ pub(super) fn the_internet_said_where_nobody_provides(
             ("download", network.download.as_ref().map(at)),
             ("connections", network.connections.as_ref().map(at)),
             ("dhcp", network.dhcp.as_ref().map(at)),
+            ("without", network.without.as_ref().map(at)),
         ];
         if let Some((field, location)) = served
             .into_iter()
