@@ -719,6 +719,41 @@ fn a_virtual_keyboard_types_into_the_field_the_input_method_serves_and_lets_go_a
     hand.assert_refused();
 }
 
+/// Verifies: roadmap M0.622 (a desktop test's red says how far its keys
+/// came). Technique: a key typed back by the input method's virtual
+/// keyboard, and one of the seat's keyboards taken by the input method's
+/// grab, with the keys counted. Oracle: the count of keys handed on holds
+/// the seat's key the input method took, and never the virtual keyboard's,
+/// which no keyboard of the seat's typed.
+#[test]
+fn the_keys_handed_on_count_the_input_method_s_and_never_a_virtual_keyboard_s() {
+    let mut hand = Hand::new();
+    hand.world.session.count_keys();
+    hand.field(ContentPurpose::Normal);
+    let _grab = hand.grab();
+    let handed = |hand: &Hand| hand.world.session.keys_counted().map(|keys| keys.handed);
+    hand.typed(30, true);
+    hand.world.until(
+        |told| told.heard.iter().any(|line| line == "key 30 pressed"),
+        "A, typed back",
+    );
+    hand.typed(30, false);
+    hand.world.until(
+        |told| told.heard.iter().any(|line| line == "key 30 released"),
+        "A, let go",
+    );
+    assert_eq!(handed(&hand), Some(0));
+    // S, tapped on the session's keyboard, is the input method's.
+    hand.world.tap(31);
+    hand.exchange();
+    assert_eq!(handed(&hand), Some(2));
+    let heard = hand.world.told.take_heard();
+    assert!(
+        !heard.iter().any(|line| line.starts_with("key 31")),
+        "S reached the field past the input method's grab: {heard:?}"
+    );
+}
+
 #[test]
 fn a_virtual_keyboard_types_nothing_where_no_field_takes_text() {
     // A terminal's window, say: focused, and no field enabled.

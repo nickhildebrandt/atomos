@@ -22,7 +22,7 @@ use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::FIELDS;
 use atomos_json::Value;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::{Machine, Unheard, plain};
 use serde::Deserialize;
 
 use super::login::logged_in_as;
@@ -294,31 +294,70 @@ pub(crate) fn awaited_watching(
     watching: impl Fn(&str),
 ) -> Vec<CompositorEntry> {
     let names: Vec<&str> = messages.iter().map(|message| message.name).collect();
+    match tried(
+        machine,
+        (port, root),
+        (messages, patience),
+        enough,
+        watching,
+    ) {
+        Ok(found) => found,
+        Err((unheard, _)) => panic!(
+            "{}",
+            unheard.told(&format!("the compositor's entries of {names:?}"))
+        ),
+    }
+}
+
+/// [`awaited`], for a caller to whom the wait ending without them is an
+/// answer too: the entries read last either way, and how the wait ended
+/// where they were not `enough`.
+///
+/// # Errors
+///
+/// Where the wait ends without them: how it ended, and the entries read
+/// last.
+pub(crate) fn try_awaited(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    (messages, patience): (&[&Message], Duration),
+    enough: impl Fn(&[CompositorEntry]) -> bool,
+) -> Result<Vec<CompositorEntry>, (Unheard, Vec<CompositorEntry>)> {
+    tried(machine, (port, root), (messages, patience), enough, |_| {})
+}
+
+/// The wait of [`awaited_watching`] and [`try_awaited`].
+fn tried(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    (messages, patience): (&[&Message], Duration),
+    enough: impl Fn(&[CompositorEntry]) -> bool,
+    watching: impl Fn(&str),
+) -> Result<Vec<CompositorEntry>, (Unheard, Vec<CompositorEntry>)> {
     let seen = Cell::new(None);
     let found = RefCell::new(Vec::new());
     let refused = Cell::new(None);
-    let _said = machine.waiting_for(
-        &format!("the compositor's entries of {names:?}"),
-        patience,
-        |said| {
-            watching(said);
-            let lines = plain(said).matches(ON_THE_CONSOLE).count();
-            let grown = refused.get().is_some_and(|length| length != said.len());
-            if seen.get() == Some(lines) && !grown {
-                return false;
-            }
-            let Some(entries) = read_by_root(port, root, messages) else {
-                refused.set(Some(said.len()));
-                return false;
-            };
-            refused.set(None);
-            seen.set(Some(lines));
-            let enough = enough(&entries);
-            *found.borrow_mut() = entries;
-            enough
-        },
-    );
-    found.into_inner()
+    let waited = machine.try_waiting_for(patience, |said| {
+        watching(said);
+        let lines = plain(said).matches(ON_THE_CONSOLE).count();
+        let grown = refused.get().is_some_and(|length| length != said.len());
+        if seen.get() == Some(lines) && !grown {
+            return false;
+        }
+        let Some(entries) = read_by_root(port, root, messages) else {
+            refused.set(Some(said.len()));
+            return false;
+        };
+        refused.set(None);
+        seen.set(Some(lines));
+        let enough = enough(&entries);
+        *found.borrow_mut() = entries;
+        enough
+    });
+    match waited {
+        Ok(_) => Ok(found.into_inner()),
+        Err(unheard) => Err((unheard, found.into_inner())),
+    }
 }
 
 #[cfg(test)]
