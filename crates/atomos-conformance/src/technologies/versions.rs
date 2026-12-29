@@ -310,7 +310,7 @@ pub(crate) const RULE: Rule = Rule {
                     TABLE,
                     "# kind: data\n# columns:\ttechnology\towner\taccess\tlibraries\t\
                      fuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t\
-                     [primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n\
+                     [primitives:]\t[review:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n\
                      OpenSSH keys\tatomos-a\treads\t-\tread_key\treview: by hand\t\
                      versions: crates/atomos-a/src/lib.rs MAGIC\tthe key's magic\n\
                      RFC 0's documents\tatomos-a\twrites\t-\t-\treview: by hand\t\
@@ -343,7 +343,7 @@ pub(crate) const RULE: Rule = Rule {
                     TABLE,
                     "# The formats.\n# kind: data\n# columns:\ttechnology\towner\taccess\t\
                      libraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t\
-                     [primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n\
+                     [primitives:]\t[review:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n\
                      the ledger\tatomos-a\treads and writes\t-\tread_ledger\treview: by hand\t\
                      ours, no version\n\
                      OpenSSH keys\tatomos-a\treads\t-\tread_key\treview: by hand\tstandard: \
