@@ -878,10 +878,14 @@ impl std::fmt::Display for Milliseconds {
 }
 
 /// The person `ada`'s units of the sound stack, as the media module writes
-/// them for her user ID: `pipewire@<uid>.service` and its two clients.
+/// them for her user ID: `pipewire@<uid>.service` and its two clients. Her
+/// user ID asked of her own login: a login of root's, root's only session,
+/// ends with root's manager stopped and its records removed by logind some
+/// ten seconds after it -- within a window that counts WirePlumber's wakes,
+/// which logind's every change of them wakes.
 pub(crate) fn ada_s_sound_units(desktop: &Desktop) -> Vec<String> {
     let uid: u32 = desktop
-        .as_root("id -u ada")
+        .as_ada("id -u")
         .trim()
         .parse()
         .expect("ada's user ID");
