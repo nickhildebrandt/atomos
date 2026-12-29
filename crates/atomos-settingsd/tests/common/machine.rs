@@ -97,14 +97,16 @@ pub(crate) struct Setup {
 pub(crate) enum Sounding {
     /// No runtime directory names a place for it.
     Unnamed,
-    /// Its place, [`SOUND`] in the machine's directory, holds none.
+    /// Its runtime directory, [`SOUND`] in the machine's directory, holds no
+    /// socket.
     Absent,
     /// One is played there, holding the graph.
     Played(Graph),
 }
 
-/// Where the sound server listens, in the machine's directory.
-pub(crate) const SOUND: &str = "runtime/pulse/native";
+/// The runtime directory the sound daemon listens in, in the machine's
+/// directory.
+pub(crate) const SOUND: &str = "runtime";
 
 /// Where Bluetooth is served, in the machine's directory.
 pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/de.ts13.atomos.Bluetooth";

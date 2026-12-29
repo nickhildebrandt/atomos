@@ -666,6 +666,7 @@ atomos-program-manifest = { path = "crates/atomos-program-manifest", version = "
 atomos-setting-lines = { path = "crates/atomos-setting-lines", version = "0.1.0" }
 atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
 atomos-pulseaudio = { path = "crates/atomos-pulseaudio", version = "0.1.0" }
+atomos-pipewire = { path = "crates/atomos-pipewire", version = "0.1.0" }
 atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }
 atomos-access = { path = "crates/atomos-access", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }

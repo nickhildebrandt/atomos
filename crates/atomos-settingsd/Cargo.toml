@@ -79,9 +79,10 @@ atomos-namespace = { workspace = true }
 # The person's graphical session, from logind's record of them: the one
 # reader of logind's state (decision 0216; archreview-r17 R17-21).
 atomos-peer = { workspace = true }
-# The sound server's protocol (decision 0241): the volumes the shell's quick
-# settings move, spoken to PipeWire's PulseAudio server.
-atomos-pulseaudio = { workspace = true }
+# The sound server (decision 0241, amended 2026-12-29): the volumes the
+# shell's quick settings move, read and written on PipeWire's own protocol
+# by its one client, which never waits.
+atomos-pipewire = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }

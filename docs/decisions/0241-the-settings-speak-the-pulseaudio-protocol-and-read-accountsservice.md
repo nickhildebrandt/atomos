@@ -4,7 +4,8 @@
 roadmap M22.75, M22.78, M22.128 and M22.129 and reported; the
 accountsservice package on the desktop image is a question to the owner,
 below; amended 2026-12-24 by decision 0340: the avatar chooser held back,
-pending the owner's ruling) ·
+pending the owner's ruling; amended 2026-12-29 by the owner's ruling
+D-20261229-0241-2: PipeWire's native protocol through `atomos-pipewire`) ·
 **Amends:** [0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
 · **Amended by:** [0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md) · [measurement 0172](../measurements/0172-the-settings-sound-client.md) ·
 Q-593, Q-483, Q-043 · roadmap M22.75, M22.78, M22.128, M22.129
@@ -270,3 +271,72 @@ chooser waits until a program of the session plays an alert sound
 (roadmap M22.437); until then the settings portal says `event-sounds`
 false to the apps that ask it, as sandboxed apps do -- an app outside a
 sandbox reads the key through GSettings itself.
+
+## Amended 2026-12-29: one client of PipeWire, its own protocol
+
+The owner's ruling D-20261229-0241-2: PipeWire stays, atomos builds no
+sound server of its own, and one client speaks to it --
+`atomos-pipewire` ([decision 0332](0332-atomos-pipewire-the-one-native-protocol-client.md),
+amended the same day); `atomos-pulseaudio` is to leave. What this
+amendment lands: the settings daemon off `atomos-pulseaudio`, onto
+`atomos-pipewire`; the Settings are the crate's one caller left, and
+03-pipewirestream moves them and ends it. Point 1's protocol is
+replaced, not its reasons: neither libpulse nor libpipewire is linked,
+what the daemon sends is bounded and fuzzed by `atomos-pipewire`'s
+readers, and the client is held to PipeWire's own daemon by a test.
+
+- **The settings daemon** speaks the native protocol on its `poll(2)`
+  loop: `pipewire-0` in the person's runtime directory, reached through
+  the directory's descriptor; every call posted, none waited for
+  (`atomos_pipewire::sound::session`), so a daemon that hangs never holds
+  the daemon's other work; the sound read whole -- sinks, sources, cards
+  with their profiles and routes, streams, and the `default` metadata --
+  and each parameter read anew when its serial turns, as PipeWire says a
+  parameter changed. A change is written as `pipewire-pulse` writes it: a
+  device's volume and muting through its card's active route, kept (the
+  route's `save`), where it has one, else its node's `Props`; a default
+  as the session manager's configured key (`default.configured.audio.sink`,
+  JSON naming the node), which WirePlumber follows and keeps. A session
+  is judged hung by no answer within ten seconds since its last answer,
+  not since the first thing asked, as each change and each reading anew
+  adds to what is waited for.
+- **The Settings' Sound page** moves the same way, in 03-pipewirestream's
+  first part (the coordinator's ruling, 2026-12-29 05:30): its program
+  and model, its two level meters and its speaker test, then
+  `atomos-pulseaudio` deleted with its fuzz choice. The meters and the
+  test are audio streams of the page's own; on `atomos-pipewire` a
+  stream is the stream module that screencast2 begins and
+  03-pipewirestream extends to sound -- never a second one. Until then
+  the page keeps `atomos-pulseaudio`, and no other crate may take it up:
+  the direction table names the Settings as its only callers.
+- **What it costs** ([measurement 0533](../measurements/0533-the-settings-daemon-s-sound-client-base-against-change.md),
+  base against change on PipeWire 1.4.2): at rest the daemon's sound
+  wakes as seldom as before, never in 60 s; a slider's drag takes as many
+  rounds and as much processor time; the client's code is about 330 KiB
+  more in the daemon's memory, the anonymous memory the same.
+- **A write answered late.** On PipeWire 1.4.2 a `Props` set on a node
+  a client made through the `adapter` factory is answered only about
+  thirty seconds later (measured 2026-12-29 by `atomos-pipewire`'s own
+  test; a node of the daemon's configuration answers at once):
+  `node_set_param` holds the calling client busy, reading nothing more
+  of it, until the node's sync. WirePlumber makes a real card's nodes
+  through that factory, so a device's volume written to its node --
+  one with no route -- may meet it; the settings daemon would then end
+  the session after ten seconds without an answer and open another.
+  Whether a real card meets it is measured in QEMU with WirePlumber
+  (03-quicksettingsqemu).
+- **What a machine without a session manager shows.** PipeWire applies
+  no `Props` written to a node it gave no route (measured 2026-12-24 and
+  2026-12-25 above, and again 2026-12-29 by `atomos-pipewire`'s own
+  test: a second client enumerates 1.0 after the write). The build
+  machines carry no WirePlumber, so their tests hold each write to the
+  daemon's answer -- no refusal before the sync that follows it -- and
+  the level read back is the QEMU case's, on a machine where WirePlumber
+  runs (follow-up brief 03-quicksettingsqemu).
+- **Who still speaks `PulseAudio`.** `pipewire-pulse` stays in the
+  default session for the programs that link libpulse -- Chromium's
+  audio, the Camera's and the Sound Recorder's GStreamer plugins
+  (decision 0266) and foreign programs in a development environment
+  (decision 0298); the browser's sound on `atomos-pipewire` and
+  `pipewire-pulse` only where a development environment needs it are a
+  follow-up brief of this block's (browsersound).

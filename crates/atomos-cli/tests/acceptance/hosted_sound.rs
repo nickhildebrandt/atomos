@@ -637,9 +637,46 @@ fn under_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) -> Vec<(String, u
         (Some("WirePlumber [export]"), Some("client-device")),
         "the card's device is not WirePlumber's export"
     );
+    the_card_s_nodes_are_the_policy_s(graph);
     let memory = memory(desktop, &["pipewire.service", "wireplumber.service"]);
     println!("{MEASURED} memory under WirePlumber (unit, Pss KiB, Rss KiB): {memory:?}");
     memory
+}
+
+/// The card's sinks and sources under WirePlumber, each made by a client
+/// the daemon says came through the manager's socket: `atomos-pipewire`
+/// takes a default only of a device the policy hosts, judged so
+/// (REQ-PIPEWIRE-20), so that the card's sink is the default the shell
+/// shows.
+fn the_card_s_nodes_are_the_policy_s(graph: &mut Graph<'_>) {
+    let nodes = graph.until("the card's sinks and sources", |graph| {
+        let nodes: Vec<Value> = graph
+            .of("Node")
+            .filter(|(_, node)| {
+                matches!(
+                    text(node, "media.class").as_deref(),
+                    Some("Audio/Sink" | "Audio/Source")
+                ) && text(node, "device.api").as_deref() == Some("alsa")
+            })
+            .map(|(_, node)| node.clone())
+            .collect();
+        (!nodes.is_empty()).then_some(nodes)
+    });
+    for node in &nodes {
+        let socket = number(node, "client.id")
+            .and_then(|client| graph.get(client))
+            .and_then(|client| text(client, "pipewire.sec.socket"));
+        println!(
+            "{MEASURED} under WirePlumber: node {:?} of the client of {:?}, through {socket:?}",
+            text(node, "node.name"),
+            graph.made_by(node).0
+        );
+        assert_eq!(
+            socket.as_deref(),
+            Some("pipewire-0-manager"),
+            "the card's node {node} is not made by a client of the manager's socket"
+        );
+    }
 }
 
 /// WirePlumber stopped for the session, kept from starting again: the

@@ -1,82 +1,96 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The person's sound server played on a socket of the test's own: a
-//! `PulseAudio` server of the protocol's version 35 that holds a graph the
-//! test lays out -- sinks, sources, the defaults and the recordings -- and
-//! answers a client as `pulsecore/protocol-native.c` and PipeWire 1.4's
-//! `module-protocol-pulse` answer one: the authentication, the client's
-//! name, the subscription, the server's information, the lists of sinks,
-//! sources and source outputs, and the volume, muting and default requests,
-//! each change followed by an event. Unknown devices are refused with
-//! `PA_ERR_NOENTITY`, as the server refuses them.
+//! The person's sound played on a socket of the test's own: a PipeWire
+//! daemon of the native protocol's version 3 that holds a graph the test
+//! lays out -- sinks, sources, the defaults and the recordings -- and
+//! answers a client as PipeWire 1.6's daemon and `WirePlumber` answer one:
+//! the core's and the client's information and the globals once the client
+//! asks for the registry, a node's information once it is bound and its
+//! `Props` as it enumerates them, the `default` metadata's keys once it is
+//! bound, a `Done` for each `Sync`; a `Props` set taken and the node's
+//! information told again with the parameter's serial turned, as a node
+//! tells a parameter changed, and a default set taken into both the
+//! configured key and the one in force, as the session manager does.
 //!
-//! The packets are written and read here, from the protocol's documentation
-//! (`pulsecore/tagstruct.h`, `native-common.h`), by code of the test's own:
-//! not `atomos-pulseaudio`'s, which the daemon reads them with, so that the
-//! two are held to each other.
+//! The messages are read and written with `atomos-pipewire`'s message and
+//! POD layers, which `atomos-pipewire`'s own tests hold to `protocol.dox`;
+//! what the fake answers -- which objects, which events, in which order --
+//! is the test's own, so that the daemon's sound module is held to it.
 //!
-//! The server's thread waits in `poll(2)` on its socket, its client's
+//! The daemon's thread waits in `poll(2)` on its socket, its client's
 //! connection and a socket the test wakes it on: each order the test gives
 //! is a byte there.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+use atomos_pipewire::message::{self, Footer, Message};
+use atomos_pipewire::param::Props;
+use atomos_pipewire::pod::{Text, Value};
+use atomos_pipewire::sound::channels::{from_linear, to_linear};
 use atomos_syscall::event::{PollFd, PollFlags};
 
-/// The norm, 100 percent: `PA_VOLUME_NORM`.
+/// The norm, 100 percent, of the volume's cubic scale.
 pub(crate) const NORM: u32 = 0x1_0000;
 
-/// `PA_ERR_ACCESS`.
-pub(crate) const ACCESS: u32 = 1;
+/// The socket's name in the runtime directory.
+pub(crate) const SOCKET: &str = "pipewire-0";
 
-/// `PA_ERR_NOENTITY`.
-pub(crate) const NO_ENTITY: u32 = 5;
+/// `SPA_PARAM_Props`.
+const PROPS: u32 = 2;
+
+/// `SPA_PARAM_INFO_SERIAL`, `_READ` and `_WRITE`.
+const SERIAL: i32 = 1;
+const READWRITE: i32 = 0b110;
+
+/// `-ENOENT`, as the session manager refuses a node it does not know.
+const NO_ENTITY: i32 = -2;
+
+/// The global of the `default` metadata object, and of the client the
+/// recordings belong to.
+const METADATA: u32 = 30;
+const RECORDER: u32 = 31;
+
+/// The first global the nodes are given.
+const FIRST_NODE: u32 = 40;
 
 /// A device of the graph.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Node {
-    /// Its name.
+    /// Its `node.name`.
     pub(crate) name: String,
-    /// What a person is shown.
+    /// Its `node.description`, what a person is shown.
     pub(crate) description: String,
-    /// Its volume per channel.
+    /// Its volume per channel, on the cubic scale of [`NORM`].
     pub(crate) volumes: Vec<u32>,
     /// Whether it is muted.
     pub(crate) muted: bool,
-    /// Its active port, where it has one.
-    pub(crate) port: Option<String>,
-    /// Its `device.form_factor`, where it says one.
+    /// Its `device.form-factor`, where it says one.
     pub(crate) form_factor: Option<String>,
-    /// The sink it listens to, where it is a monitor.
-    pub(crate) monitor_of: Option<u32>,
 }
 
 impl Node {
-    /// A device of two channels at `percent` of the norm, unmuted, with its
-    /// one port `port`.
-    pub(crate) fn stereo(name: &str, description: &str, percent: u32, port: &str) -> Self {
+    /// A device of two channels at `percent` of the norm, unmuted.
+    pub(crate) fn stereo(name: &str, description: &str, percent: u32) -> Self {
         Self {
             name: name.to_owned(),
             description: description.to_owned(),
             volumes: vec![NORM * percent / 100; 2],
             muted: false,
-            port: Some(port.to_owned()),
             form_factor: None,
-            monitor_of: None,
         }
     }
 }
 
-/// What the server holds, and how it behaves.
+/// What the daemon holds, and how it behaves.
 #[derive(Debug, Clone, Default)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "each a way of a server's the tests choose on its own"
+    reason = "each a way of a daemon's the tests choose on its own"
 )]
 pub(crate) struct Graph {
     /// Its sinks.
@@ -87,24 +101,27 @@ pub(crate) struct Graph {
     pub(crate) output: Option<String>,
     /// The default source's name.
     pub(crate) input: Option<String>,
-    /// Its recordings, each by its `application.id` where it names one.
+    /// Its recordings, each by its `application.name` where it names one.
     pub(crate) recordings: Vec<Option<String>>,
-    /// Each change request the server took, as `volume output <name>
-    /// [...]`, `mute input <name> true`, `default output <name>`.
+    /// Each change the daemon took, as `volume output <name> [...]`,
+    /// `mute input <name> true`, `default output <name>`.
     pub(crate) changes: Vec<String>,
-    /// Whether it refuses every change with `PA_ERR_NOENTITY`.
+    /// How many `Done`s the daemon has put into its client's socket: each
+    /// counted once the bytes are written, not when the message they answer
+    /// is taken -- a change is taken before its sync's `Done` is written,
+    /// and the sync may come in a later read.
+    pub(crate) dones: usize,
+    /// Whether it refuses every change (`-ENOENT`).
     pub(crate) refusing: bool,
-    /// Whether it refuses the client (`PA_ERR_ACCESS`) as it
-    /// authenticates.
-    pub(crate) denying: bool,
-    /// Whether it reads what it is sent and answers none of it: a server
+    /// Whether it reads what it is sent and answers none of it: a daemon
     /// that hangs.
     pub(crate) silent: bool,
-    /// Whether it sends packets that break the protocol to every request.
+    /// Whether it answers every message with one that breaks the
+    /// protocol.
     pub(crate) garbling: bool,
     /// Whether it ends every session once its state was read: after the
-    /// reading's last part, the list of recordings, it sends an event, and
-    /// ends the session at the client's next request.
+    /// `Done` of the first sync that ended an enumeration it tells a change,
+    /// and ends the session at the client's next message.
     pub(crate) ending: bool,
     /// Whether it sends its client events without end, as much as its
     /// client's socket takes.
@@ -112,51 +129,29 @@ pub(crate) struct Graph {
     /// Whether it reads nothing more of what its client sends, until the
     /// client hangs up.
     pub(crate) deaf: bool,
+    /// Whether it holds no `default` metadata: a daemon with no session
+    /// manager to keep the defaults.
+    pub(crate) unmanaged: bool,
 }
 
 impl Graph {
     /// A laptop's: its speakers at 50 percent and its microphone at 80, each
-    /// the default, the speakers' monitor among the sources, and nothing
-    /// recording.
+    /// the default, and nothing recording.
     pub(crate) fn laptop() -> Self {
-        let mut monitor = Node::stereo(
-            "speakers.monitor",
-            "Monitor of Speakers",
-            100,
-            "analog-output-speaker",
-        );
-        monitor.monitor_of = Some(0);
         Self {
-            outputs: vec![Node::stereo(
-                "speakers",
-                "Speakers",
-                50,
-                "analog-output-speaker",
-            )],
-            inputs: vec![
-                Node::stereo("microphone", "Microphone", 80, "analog-input-mic"),
-                monitor,
-            ],
+            outputs: vec![Node::stereo("speakers", "Speakers", 50)],
+            inputs: vec![Node::stereo("microphone", "Microphone", 80)],
             output: Some("speakers".to_owned()),
             input: Some("microphone".to_owned()),
             ..Self::default()
         }
     }
-
-    /// The devices of a direction, `true` for the inputs.
-    fn listed(&mut self, input: bool) -> &mut Vec<Node> {
-        if input {
-            &mut self.inputs
-        } else {
-            &mut self.outputs
-        }
-    }
 }
 
-/// What the test has the server do.
+/// What the test has the daemon do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Order {
-    /// Tell its client something changed.
+    /// Tell its client what changed.
     Event,
     /// End its client's connection.
     End,
@@ -164,7 +159,7 @@ enum Order {
     Stop,
 }
 
-/// The sound server played.
+/// The daemon played.
 pub(crate) struct Sound {
     /// What it holds.
     pub(crate) graph: Arc<Mutex<Graph>>,
@@ -180,10 +175,12 @@ pub(crate) struct Sound {
 }
 
 impl Sound {
-    /// The server, holding `graph`, listening at `place` once this returns.
-    pub(crate) fn start(place: &Path, graph: Graph) -> Self {
-        std::fs::create_dir_all(place.parent().expect("a directory")).expect("its directory");
-        let listener = UnixListener::bind(place).expect("the sound server's socket");
+    /// The daemon, holding `graph`, listening at [`SOCKET`] in the runtime
+    /// directory `runtime` once this returns.
+    pub(crate) fn start(runtime: &Path, graph: Graph) -> Self {
+        std::fs::create_dir_all(runtime).expect("the runtime directory");
+        let place = runtime.join(SOCKET);
+        let listener = UnixListener::bind(&place).expect("the daemon's socket");
         let graph = Arc::new(Mutex::new(graph));
         let orders = Arc::new(Mutex::new(VecDeque::new()));
         let clients = Arc::new(Mutex::new(0));
@@ -194,12 +191,19 @@ impl Sound {
                 Arc::clone(&orders),
                 Arc::clone(&clients),
             );
-            let place = place.to_owned();
-            std::thread::spawn(move || serve(&listener, &place, &woken, &graph, &orders, &clients))
+            let place = place.clone();
+            std::thread::spawn(move || {
+                Daemon {
+                    graph: &graph,
+                    ids: BTreeMap::new(),
+                    client: None,
+                }
+                .serve(&listener, &place, &woken, &orders, &clients);
+            })
         };
         Self {
             graph,
-            place: place.to_owned(),
+            place,
             orders,
             wake,
             clients,
@@ -207,7 +211,7 @@ impl Sound {
         }
     }
 
-    /// Has the server do `order`.
+    /// Has the daemon do `order`.
     fn order(&self, order: Order) {
         self.orders.lock().expect("the orders").push_back(order);
         let _ = (&self.wake).write_all(&[1]);
@@ -219,14 +223,19 @@ impl Sound {
         self.order(Order::Event);
     }
 
-    /// The client's connection ended, as a restarted server ends it.
+    /// The client's connection ended, as a restarted daemon ends it.
     pub(crate) fn end(&self) {
         self.order(Order::End);
     }
 
-    /// The changes the server took, in order.
+    /// The changes the daemon took, in order.
     pub(crate) fn changes(&self) -> Vec<String> {
         self.graph.lock().expect("the graph").changes.clone()
+    }
+
+    /// How many `Done`s the daemon has written to its client so far.
+    pub(crate) fn dones(&self) -> usize {
+        self.graph.lock().expect("the graph").dones
     }
 }
 
@@ -239,464 +248,700 @@ impl Drop for Sound {
     }
 }
 
-/// The server's loop.
-fn serve(
-    listener: &UnixListener,
-    place: &Path,
-    woken: &UnixStream,
-    graph: &Mutex<Graph>,
-    orders: &Mutex<VecDeque<Order>>,
-    clients: &Mutex<usize>,
-) {
-    let mut client: Option<(UnixStream, Vec<u8>)> = None;
-    // Whether the client read the state whole: an ending server ends the
-    // session at its next request.
-    let mut read_once = false;
-    // A flood of events, a few thousand bytes of them.
-    let flood: Vec<u8> = std::iter::repeat_with(event).take(128).flatten().collect();
-    loop {
-        let (flooding, deaf) = {
-            let graph = graph.lock().expect("the graph");
-            (graph.flooding, graph.deaf)
-        };
-        let (accepting, reading, waking, writable, hung) = {
-            let mut watched = vec![
-                PollFd::new(listener, PollFlags::IN),
-                PollFd::new(woken, PollFlags::IN),
-            ];
-            if let Some((stream, _)) = &client {
-                let flags = if flooding {
-                    PollFlags::IN | PollFlags::OUT
-                } else if deaf {
-                    PollFlags::empty()
-                } else {
-                    PollFlags::IN
-                };
-                watched.push(PollFd::new(stream, flags));
-            }
-            atomos_syscall::event::poll(&mut watched, None).expect("the server's wait");
-            let ready = |at: usize, wanted: PollFlags| {
-                watched
-                    .get(at)
-                    .is_some_and(|fd| fd.revents().intersects(wanted))
-            };
-            (
-                ready(0, PollFlags::IN),
-                ready(2, PollFlags::IN | PollFlags::HUP | PollFlags::ERROR),
-                ready(1, PollFlags::IN),
-                ready(2, PollFlags::OUT),
-                ready(2, PollFlags::HUP | PollFlags::ERROR),
-            )
-        };
-        if waking {
-            let mut byte = [0];
-            let _ = (&*woken).read(&mut byte);
-            let order = orders.lock().expect("the orders").pop_front();
-            match order {
-                Some(Order::Event) => {
-                    if let Some((stream, _)) = &mut client {
-                        let _ = stream.write_all(&event());
-                    }
-                }
-                Some(Order::End) => client = None,
-                Some(Order::Stop) => {
-                    let _ = std::fs::remove_file(place);
-                    return;
-                }
-                None => {}
-            }
-        }
-        if accepting && let Ok((stream, _)) = listener.accept() {
-            // A client that comes takes the place of the last. A flood is
-            // written as the socket takes it, never waiting.
-            *clients.lock().expect("the clients") += 1;
-            stream.set_nonblocking(flooding).expect("the client's mode");
-            client = Some((stream, Vec::new()));
-            read_once = false;
-        }
-        if deaf && hung {
-            client = None;
-        }
-        if writable && let Some((stream, _)) = &mut client {
-            let _ = stream.write(&flood);
-        }
-        if reading
-            && !deaf
-            && let Some((stream, held)) = &mut client
-        {
-            let mut chunk = [0; 4096];
-            match stream.read(&mut chunk) {
-                Ok(0) | Err(_) => client = None,
+/// What a global of the graph is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Object {
+    /// The `default` metadata.
+    Metadata,
+    /// A sink (`false`) or source (`true`), by its name.
+    Device(bool, String),
+    /// A recording, by its place among them.
+    Recording(usize),
+}
+
+/// The client connected, as the daemon knows it.
+struct Client {
+    /// Its socket.
+    stream: UnixStream,
+    /// What came and was not read as a message yet.
+    held: Vec<u8>,
+    /// Its registry's proxy, once it asked for one.
+    registry: Option<u32>,
+    /// The globals it was told of.
+    told: BTreeSet<u32>,
+    /// Its proxies, each the global bound.
+    proxies: BTreeMap<u32, u32>,
+    /// How often each node's parameters changed: its serial bit.
+    serials: BTreeMap<u32, i32>,
+    /// Whether an enumeration was answered since the last `Done`.
+    enumerated: bool,
+    /// Whether it read the state whole, for an ending daemon.
+    read_once: bool,
+    /// What waits to be written, whole messages the socket took a part of
+    /// at most.
+    out: Vec<u8>,
+}
+
+impl Client {
+    /// `bytes` sent after what waits, as far as the socket takes them: a
+    /// message is never cut, its rest written before anything after it.
+    fn send(&mut self, bytes: &[u8]) {
+        self.out.extend_from_slice(bytes);
+        while !self.out.is_empty() {
+            match self.stream.write(&self.out) {
+                Ok(0) | Err(_) => break,
                 Ok(count) => {
-                    held.extend_from_slice(&chunk[..count]);
-                    let ending = graph.lock().expect("the graph").ending;
-                    let mut answers = Vec::new();
-                    let mut whole = false;
-                    while let Some((command, tag, values)) = command_of(held) {
-                        answers.extend(answered(command, tag, &values, graph));
-                        // GET_SOURCE_OUTPUT_INFO_LIST, a reading's last part.
-                        whole |= command == 32;
-                    }
-                    if ending && read_once {
-                        client = None;
-                        read_once = false;
-                        continue;
-                    }
-                    if ending && whole {
-                        answers.extend(event());
-                        read_once = true;
-                    }
-                    let _ = stream.write_all(&answers);
+                    self.out.drain(..count);
                 }
             }
         }
     }
 }
 
-/// The next whole command in `held`, taken out of it: its number, its tag
-/// and the values after them.
-fn command_of(held: &mut Vec<u8>) -> Option<(u32, u32, Vec<u8>)> {
-    let length = usize::try_from(u32::from_be_bytes(held.get(..4)?.try_into().ok()?)).ok()?;
-    let end = 20 + length;
-    let payload = held.get(20..end)?.to_vec();
-    held.drain(..end);
-    let mut read = Read(&payload, 0);
-    let command = read.number();
-    let tag = read.number();
-    Some((command, tag, payload[read.1..].to_vec()))
+/// The daemon's state on its thread.
+struct Daemon<'graph> {
+    /// What it holds.
+    graph: &'graph Mutex<Graph>,
+    /// The global each object was given, kept over changes.
+    ids: BTreeMap<String, u32>,
+    /// The client connected.
+    client: Option<Client>,
 }
 
-/// What the server answers the command `command` tagged `tag`, with
-/// `values`.
-fn answered(command: u32, tag: u32, values: &[u8], graph: &Mutex<Graph>) -> Vec<u8> {
-    let mut graph = graph.lock().expect("the graph");
-    if graph.silent {
-        return Vec::new();
-    }
-    if graph.garbling {
-        // A reply's descriptor on audio's channel.
-        return [0_u32, 3, 0, 0, 0]
-            .iter()
-            .flat_map(|word| word.to_be_bytes())
-            .collect();
-    }
-    let mut read = Read(values, 0);
-    let mut reply = Written::default();
-    match command {
-        // AUTH: the server's version, its shared-memory flags clear.
-        8 if graph.denying => return failed(tag, ACCESS),
-        8 => reply.number(35),
-        // SET_CLIENT_NAME: the client's index.
-        9 => reply.number(12),
-        // SUBSCRIBE.
-        35 => {}
-        // GET_SERVER_INFO.
-        20 => server(&mut reply, &graph),
-        // GET_SINK_INFO_LIST, GET_SOURCE_INFO_LIST.
-        22 | 24 => {
-            for (index, node) in graph.listed(command == 24).iter().enumerate() {
-                device(&mut reply, index, node);
+impl Daemon<'_> {
+    /// The daemon's loop.
+    fn serve(
+        mut self,
+        listener: &UnixListener,
+        place: &Path,
+        woken: &UnixStream,
+        orders: &Mutex<VecDeque<Order>>,
+        clients: &Mutex<usize>,
+    ) {
+        // A flood of events, a few thousand bytes of them: `Done`s of no
+        // object, which a client lets be.
+        let flood: Vec<u8> = std::iter::repeat_n(
+            encoded(&event(0, 1, vec![Value::Int(-1), Value::Int(0)])),
+            128,
+        )
+        .flatten()
+        .collect();
+        loop {
+            let (flooding, deaf) = {
+                let graph = self.graph.lock().expect("the graph");
+                (graph.flooding, graph.deaf)
+            };
+            let (accepting, reading, waking, writable, hung) = {
+                let mut watched = vec![
+                    PollFd::new(listener, PollFlags::IN),
+                    PollFd::new(woken, PollFlags::IN),
+                ];
+                if let Some(client) = &self.client {
+                    let flags = if flooding {
+                        PollFlags::IN | PollFlags::OUT
+                    } else if deaf {
+                        PollFlags::empty()
+                    } else {
+                        PollFlags::IN
+                    };
+                    watched.push(PollFd::new(&client.stream, flags));
+                }
+                atomos_syscall::event::poll(&mut watched, None).expect("the daemon's wait");
+                let ready = |at: usize, wanted: PollFlags| {
+                    watched
+                        .get(at)
+                        .is_some_and(|fd| fd.revents().intersects(wanted))
+                };
+                (
+                    ready(0, PollFlags::IN),
+                    ready(2, PollFlags::IN | PollFlags::HUP | PollFlags::ERROR),
+                    ready(1, PollFlags::IN),
+                    ready(2, PollFlags::OUT),
+                    ready(2, PollFlags::HUP | PollFlags::ERROR),
+                )
+            };
+            if waking {
+                let mut byte = [0];
+                let _ = (&*woken).read(&mut byte);
+                let order = orders.lock().expect("the orders").pop_front();
+                match order {
+                    Some(Order::Event) => self.tell(),
+                    Some(Order::End) => self.client = None,
+                    Some(Order::Stop) => {
+                        let _ = std::fs::remove_file(place);
+                        return;
+                    }
+                    None => {}
+                }
+            }
+            // What the poll said of the client it watched is done before
+            // another is accepted in its place: a hang-up of the last
+            // client, judged after, dropped the one that came in the same
+            // round (a third session where the test ended the second,
+            // 2026-12-29).
+            if deaf && hung {
+                self.client = None;
+            }
+            if writable && let Some(client) = &mut self.client {
+                // More of the flood once what waits is written.
+                let more: &[u8] = if client.out.is_empty() { &flood } else { &[] };
+                client.send(more);
+            }
+            if reading && !deaf {
+                self.read();
+            }
+            if accepting && let Ok((stream, _)) = listener.accept() {
+                // A client that comes takes the place of the last. A flood
+                // is written as the socket takes it, never waiting.
+                *clients.lock().expect("the clients") += 1;
+                stream.set_nonblocking(flooding).expect("the client's mode");
+                self.client = Some(Client {
+                    stream,
+                    held: Vec::new(),
+                    registry: None,
+                    told: BTreeSet::new(),
+                    proxies: BTreeMap::new(),
+                    serials: BTreeMap::new(),
+                    enumerated: false,
+                    read_once: false,
+                    out: Vec::new(),
+                });
             }
         }
-        // GET_SOURCE_OUTPUT_INFO_LIST.
-        32 => {
-            for application in &graph.recordings {
-                recording(&mut reply, application.as_deref());
+    }
+
+    /// What the client sent read and answered.
+    fn read(&mut self) {
+        let Some(client) = &mut self.client else {
+            return;
+        };
+        let mut chunk = vec![0; 64 * 1024];
+        let count = match client.stream.read(&mut chunk) {
+            Ok(0) | Err(_) => {
+                self.client = None;
+                return;
             }
+            Ok(count) => count,
+        };
+        client.held.extend_from_slice(&chunk[..count]);
+        let (silent, garbling, ending) = {
+            let graph = self.graph.lock().expect("the graph");
+            (graph.silent, graph.garbling, graph.ending)
+        };
+        let mut answers = Vec::new();
+        while let Some(message) = self.client.as_mut().and_then(whole) {
+            if silent {
+                continue;
+            }
+            if garbling {
+                // A `Done` whose payload is no struct.
+                answers.push(Message {
+                    payload: Value::Int(5),
+                    ..event(0, 1, Vec::new())
+                });
+                continue;
+            }
+            if ending && self.client.as_ref().is_some_and(|client| client.read_once) {
+                self.client = None;
+                return;
+            }
+            answers.extend(self.answered(&message));
         }
-        // SET_SINK_VOLUME, SET_SOURCE_VOLUME, SET_SINK_MUTE,
-        // SET_SOURCE_MUTE: the device by its name, the index invalid.
-        36 | 38 | 39 | 40 => {
-            read.number();
-            let name = read.string();
-            let input = command == 38 || command == 40;
-            let side = if input { "input" } else { "output" };
-            let found = graph
-                .listed(input)
+        if let Some(client) = &mut self.client {
+            let bytes: Vec<u8> = answers.iter().flat_map(encoded).collect();
+            client.send(&bytes);
+            let dones = answers
                 .iter()
-                .position(|node| node.name == name);
-            let (Some(at), false) = (found, graph.refusing) else {
-                return failed(tag, NO_ENTITY);
-            };
-            let said = if command <= 38 {
-                let volumes = read.volumes();
-                graph.listed(input)[at].volumes.clone_from(&volumes);
-                format!("volume {side} {name} {volumes:?}")
-            } else {
-                let muted = read.truth();
-                graph.listed(input)[at].muted = muted;
-                format!("mute {side} {name} {muted}")
-            };
-            graph.changes.push(said);
+                .filter(|answer| answer.id == 0 && answer.opcode == 1)
+                .count();
+            self.graph.lock().expect("the graph").dones += dones;
         }
-        // SET_DEFAULT_SINK, SET_DEFAULT_SOURCE.
-        44 | 45 => {
-            let name = read.string();
-            if graph.refusing {
-                return failed(tag, NO_ENTITY);
+    }
+
+    /// What the daemon answers `message`.
+    fn answered(&mut self, message: &Message) -> Vec<Message> {
+        let fields = match &message.payload {
+            Value::Struct(fields) => fields.clone(),
+            _ => Vec::new(),
+        };
+        let int = |at: usize| match fields.get(at) {
+            Some(Value::Int(value)) => value.cast_unsigned(),
+            _ => u32::MAX,
+        };
+        let Some(client) = &mut self.client else {
+            return Vec::new();
+        };
+        let bound = client.proxies.get(&message.id).copied();
+        match (message.id, message.opcode, bound) {
+            // Core::GetRegistry: the daemon and the client, then every
+            // global.
+            (0, 5, _) => {
+                client.registry = Some(int(1));
+                let mut told = vec![core_info(), client_info()];
+                told.extend(self.globals());
+                told
             }
-            let side = if command == 45 { "input" } else { "output" };
-            graph.changes.push(format!("default {side} {name}"));
-            if command == 45 {
+            // Core::Sync: its `Done`; an ending daemon, once the state was
+            // read whole, tells a change, and ends the session at the next
+            // message.
+            (0, 2, _) => {
+                let mut told = vec![event(
+                    0,
+                    1,
+                    vec![Value::Int(0), Value::Int(int(1).cast_signed())],
+                )];
+                let ending = self.graph.lock().expect("the graph").ending;
+                if let Some(client) = &mut self.client
+                    && std::mem::take(&mut client.enumerated)
+                    && ending
+                {
+                    client.read_once = true;
+                    told.extend(self.changed());
+                }
+                told
+            }
+            // Core::Destroy: the proxy's id free again.
+            (0, 7, _) => {
+                client.proxies.remove(&int(0));
+                vec![event(0, 4, vec![Value::Int(int(0).cast_signed())])]
+            }
+            // Registry::Bind: the object's information.
+            (id, 1, _) if Some(id) == client.registry => {
+                let (global, proxy) = (int(0), int(3));
+                client.proxies.insert(proxy, global);
+                self.bound(proxy, global)
+            }
+            // Node::EnumParams of `Props`.
+            (proxy, 2, Some(global)) => {
+                client.enumerated = true;
+                let sequence = fields.first().cloned().unwrap_or(Value::Int(0));
+                match (fields.get(1), self.props(global)) {
+                    (Some(Value::Id(PROPS)), Some(props)) => vec![event(
+                        proxy,
+                        1,
+                        vec![
+                            sequence,
+                            Value::Id(PROPS),
+                            Value::Int(0),
+                            Value::Int(1),
+                            props,
+                        ],
+                    )],
+                    _ => Vec::new(),
+                }
+            }
+            // Node::SetParam.
+            (proxy, 3, Some(global)) => match fields.get(2).map(Props::of) {
+                Some(Ok(props)) => self.set(message.sequence, proxy, global, &props),
+                _ => vec![refusal(message.sequence)],
+            },
+            // Metadata::SetProperty.
+            (_, 1, Some(METADATA)) => self.set_default(message.sequence, &fields),
+            // Hello, the client's properties, Node::SubscribeParams, Pong.
+            _ => Vec::new(),
+        }
+    }
+
+    /// The object each global of the graph is, by its global.
+    fn objects(&mut self) -> Vec<(u32, Object)> {
+        let graph = self.graph.lock().expect("the graph").clone();
+        let mut objects = Vec::new();
+        if !graph.unmanaged {
+            objects.push((METADATA, Object::Metadata));
+        }
+        let mut named = |key: String| {
+            let next = FIRST_NODE + u32::try_from(self.ids.len()).expect("few");
+            *self.ids.entry(key).or_insert(next)
+        };
+        for (input, nodes) in [(false, &graph.outputs), (true, &graph.inputs)] {
+            for node in nodes {
+                let id = named(format!("{input} {}", node.name));
+                objects.push((id, Object::Device(input, node.name.clone())));
+            }
+        }
+        for at in 0..graph.recordings.len() {
+            objects.push((named(format!("recording {at}")), Object::Recording(at)));
+        }
+        objects
+    }
+
+    /// `Registry::Global` of each object the client was not told of, and
+    /// `GlobalRemove` of each it was told of that is gone.
+    fn globals(&mut self) -> Vec<Message> {
+        let objects = self.objects();
+        let graph = self.graph.lock().expect("the graph").clone();
+        let Some(client) = &mut self.client else {
+            return Vec::new();
+        };
+        let Some(registry) = client.registry else {
+            return Vec::new();
+        };
+        let mut told = Vec::new();
+        let present: BTreeSet<u32> = objects.iter().map(|(id, _)| *id).collect();
+        for gone in client.told.difference(&present) {
+            told.push(event(registry, 1, vec![Value::Int(gone.cast_signed())]));
+        }
+        for (id, object) in &objects {
+            if client.told.insert(*id) {
+                let (kind, properties) = described(&graph, object);
+                told.push(event(
+                    registry,
+                    0,
+                    vec![
+                        Value::Int(id.cast_signed()),
+                        Value::Int(0o710),
+                        string(kind),
+                        Value::Int(3),
+                        dictionary(&properties),
+                    ],
+                ));
+            }
+        }
+        client.told = present;
+        told
+    }
+
+    /// The globals told again, and each node bound told its parameters
+    /// changed and the metadata its keys: what the test changed.
+    fn changed(&mut self) -> Vec<Message> {
+        let mut told = self.globals();
+        let Some(client) = &self.client else {
+            return told;
+        };
+        let proxies: Vec<(u32, u32)> = client.proxies.iter().map(|(&p, &g)| (p, g)).collect();
+        for (proxy, global) in proxies {
+            if let Some(client) = &mut self.client {
+                *client.serials.entry(global).or_default() ^= SERIAL;
+            }
+            told.extend(self.bound(proxy, global));
+        }
+        told
+    }
+
+    /// The test's change told.
+    fn tell(&mut self) {
+        let told = self.changed();
+        if let Some(client) = &mut self.client {
+            let bytes: Vec<u8> = told.iter().flat_map(encoded).collect();
+            client.send(&bytes);
+        }
+    }
+
+    /// What a proxy of `global` is told once bound: a node's information,
+    /// or the metadata's keys.
+    fn bound(&mut self, proxy: u32, global: u32) -> Vec<Message> {
+        let objects = self.objects();
+        let graph = self.graph.lock().expect("the graph").clone();
+        let serial = self
+            .client
+            .as_ref()
+            .and_then(|client| client.serials.get(&global).copied())
+            .unwrap_or_default();
+        match objects.iter().find(|(id, _)| *id == global) {
+            Some((_, Object::Metadata)) => {
+                let key = |key: &str, name: Option<&String>| {
+                    let value = name.map(|name| format!("{{ \"name\": \"{name}\" }}"));
+                    event(
+                        proxy,
+                        0,
+                        vec![
+                            Value::Int(0),
+                            string(key),
+                            value
+                                .as_ref()
+                                .map_or(Value::None, |_| string("Spa:String:JSON")),
+                            value.map_or(Value::None, |value| string(&value)),
+                        ],
+                    )
+                };
+                vec![
+                    key("default.configured.audio.sink", graph.output.as_ref()),
+                    key("default.audio.sink", graph.output.as_ref()),
+                    key("default.configured.audio.source", graph.input.as_ref()),
+                    key("default.audio.source", graph.input.as_ref()),
+                ]
+            }
+            Some((_, object)) => {
+                let (_, properties) = described(&graph, object);
+                vec![event(
+                    proxy,
+                    0,
+                    vec![
+                        Value::Int(global.cast_signed()),
+                        Value::Int(1),
+                        Value::Int(1),
+                        Value::Long(0b1_1111),
+                        Value::Int(1),
+                        Value::Int(1),
+                        Value::Id(2),
+                        Value::None,
+                        dictionary(&properties),
+                        Value::Struct(vec![
+                            Value::Int(1),
+                            Value::Id(PROPS),
+                            Value::Int(READWRITE | serial),
+                        ]),
+                    ],
+                )]
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// The `Props` of the node `global`.
+    fn props(&mut self, global: u32) -> Option<Value> {
+        let objects = self.objects();
+        let graph = self.graph.lock().expect("the graph");
+        let (volumes, muted) = match &objects.iter().find(|(id, _)| *id == global)?.1 {
+            Object::Device(input, name) => {
+                let node = listed(&graph, *input)
+                    .iter()
+                    .find(|node| node.name == *name)?;
+                (node.volumes.clone(), node.muted)
+            }
+            Object::Recording(_) => (vec![NORM; 2], false),
+            Object::Metadata => return None,
+        };
+        let map = if volumes.len() == 1 {
+            vec![2]
+        } else {
+            (3..).take(volumes.len()).collect()
+        };
+        Some(
+            Props {
+                volume: Some(1.0),
+                mute: Some(muted),
+                channel_volumes: Some(volumes.iter().map(|&volume| to_linear(volume)).collect()),
+                channel_map: Some(map),
+            }
+            .value(),
+        )
+    }
+
+    /// `props` set on the node `global` through `proxy`, by the message of
+    /// `sequence`: the node's information told again, or the refusal.
+    fn set(&mut self, sequence: u32, proxy: u32, global: u32, props: &Props) -> Vec<Message> {
+        let objects = self.objects();
+        let Some((_, Object::Device(input, name))) = objects.iter().find(|(id, _)| *id == global)
+        else {
+            return vec![refusal(sequence)];
+        };
+        {
+            let mut graph = self.graph.lock().expect("the graph");
+            if graph.refusing {
+                return vec![refusal(sequence)];
+            }
+            let side = side(*input);
+            let mut said = Vec::new();
+            let Some(node) = listed_mut(&mut graph, *input)
+                .iter_mut()
+                .find(|node| node.name == *name)
+            else {
+                return vec![refusal(sequence)];
+            };
+            if let Some(volumes) = &props.channel_volumes {
+                node.volumes = volumes.iter().map(|&linear| from_linear(linear)).collect();
+                said.push(format!("volume {side} {name} {:?}", node.volumes));
+            }
+            if let Some(muted) = props.mute {
+                node.muted = muted;
+                said.push(format!("mute {side} {name} {muted}"));
+            }
+            graph.changes.extend(said);
+        }
+        if let Some(client) = &mut self.client {
+            *client.serials.entry(global).or_default() ^= SERIAL;
+        }
+        self.bound(proxy, global)
+    }
+
+    /// A default set by the message of `sequence`, `fields` its subject,
+    /// key, type and value: every proxy of the metadata told its keys, or
+    /// the refusal.
+    fn set_default(&mut self, sequence: u32, fields: &[Value]) -> Vec<Message> {
+        let text = |at: usize| match fields.get(at) {
+            Some(Value::String(text)) => text.to_str().map(str::to_owned),
+            _ => None,
+        };
+        let input = match text(1).as_deref() {
+            Some("default.configured.audio.sink") => false,
+            Some("default.configured.audio.source") => true,
+            _ => return vec![refusal(sequence)],
+        };
+        let name = text(3).and_then(|value| {
+            let value: atomos_json::Value = atomos_json::from_str(&value).ok()?;
+            value.as_object()?.get("name")?.as_str().map(str::to_owned)
+        });
+        {
+            let mut graph = self.graph.lock().expect("the graph");
+            let Some(name) = name.filter(|_| !graph.refusing) else {
+                return vec![refusal(sequence)];
+            };
+            graph
+                .changes
+                .push(format!("default {} {name}", side(input)));
+            if input {
                 graph.input = Some(name);
             } else {
                 graph.output = Some(name);
             }
         }
-        _ => return failed(tag, 2),
-    }
-    let mut answer = packet(2, tag, &reply.0);
-    // A change taken is told, as the server tells every client subscribed.
-    if matches!(command, 36 | 38 | 39 | 40 | 44 | 45) {
-        answer.extend(event());
-    }
-    answer
-}
-
-/// A packet of the command `command` tagged `tag`, with `values`.
-fn packet(command: u32, tag: u32, values: &[u8]) -> Vec<u8> {
-    let mut payload = Written::default();
-    payload.number(command);
-    payload.number(tag);
-    payload.0.extend_from_slice(values);
-    let length = u32::try_from(payload.0.len()).expect("a short packet");
-    let mut bytes: Vec<u8> = [length, u32::MAX, 0, 0, 0]
-        .iter()
-        .flat_map(|word| word.to_be_bytes())
-        .collect();
-    bytes.extend(payload.0);
-    bytes
-}
-
-/// The error `code` answering the command tagged `tag`.
-pub(crate) fn failed(tag: u32, code: u32) -> Vec<u8> {
-    let mut values = Written::default();
-    values.number(code);
-    packet(0, tag, &values.0)
-}
-
-/// An event: a sink changed (`SUBSCRIBE_EVENT`, its tag invalid).
-pub(crate) fn event() -> Vec<u8> {
-    let mut values = Written::default();
-    values.number(0x10);
-    values.number(0);
-    packet(66, u32::MAX, &values.0)
-}
-
-/// The reply tagged `tag` with `values`.
-pub(crate) fn reply(tag: u32, values: &[u8]) -> Vec<u8> {
-    packet(2, tag, values)
-}
-
-/// The server's information, as version 35 writes it.
-fn server(written: &mut Written, graph: &Graph) {
-    for text in [
-        "PulseAudio (on PipeWire 1.4.2)",
-        "15.0.0",
-        "person",
-        "laptop",
-    ] {
-        written.string(text);
-    }
-    written.0.extend_from_slice(&[b'a', 3, 2, 0, 0, 0xbb, 0x80]);
-    written.optional(graph.output.as_deref());
-    written.optional(graph.input.as_deref());
-    written.number(0x1234);
-    written.0.extend_from_slice(&[b'm', 2, 1, 2]);
-}
-
-/// The server's information of `graph`'s, as a reply's values.
-pub(crate) fn server_values(graph: &Graph) -> Vec<u8> {
-    let mut written = Written::default();
-    server(&mut written, graph);
-    written.0
-}
-
-/// The devices of a direction of `graph`'s, `true` for the inputs, as a
-/// reply's values.
-pub(crate) fn devices_values(graph: &mut Graph, input: bool) -> Vec<u8> {
-    let mut written = Written::default();
-    for (index, node) in graph.listed(input).iter().enumerate() {
-        device(&mut written, index, node);
-    }
-    written.0
-}
-
-/// The recordings of `graph`'s, as a reply's values.
-pub(crate) fn recordings_values(graph: &Graph) -> Vec<u8> {
-    let mut written = Written::default();
-    for application in &graph.recordings {
-        recording(&mut written, application.as_deref());
-    }
-    written.0
-}
-
-/// A sink or a source, as `protocol-native.c` writes it at version 35.
-fn device(written: &mut Written, index: usize, node: &Node) {
-    written.number(u32::try_from(index).expect("a few devices"));
-    written.string(&node.name);
-    written.string(&node.description);
-    written.0.extend_from_slice(&[b'a', 3, 2, 0, 0, 0xbb, 0x80]);
-    written.0.extend_from_slice(&[b'm', 2, 1, 2]);
-    written.number(u32::MAX);
-    written.volumes(&node.volumes);
-    written.truth(node.muted);
-    written.number(node.monitor_of.unwrap_or(u32::MAX));
-    written.optional(None);
-    written.usec();
-    written.string("PipeWire");
-    written.number(0);
-    let mut properties = vec![("device.class", "sound")];
-    if let Some(form_factor) = &node.form_factor {
-        properties.push(("device.form_factor", form_factor));
-    }
-    written.properties(&properties);
-    written.usec();
-    written.0.push(b'V');
-    written.0.extend_from_slice(&NORM.to_be_bytes());
-    written.number(0);
-    written.number(NORM + 1);
-    written.number(0);
-    let ports: Vec<&String> = node.port.iter().collect();
-    written.number(u32::try_from(ports.len()).expect("a port"));
-    for port in &ports {
-        written.string(port);
-        written.string("A port");
-        written.number(100);
-        written.number(2);
-        written.optional(None);
-        written.number(0);
-    }
-    written.optional(node.port.as_deref());
-    written.0.extend_from_slice(&[b'B', 1, b'f', b'B', 1]);
-    written.properties(&[]);
-}
-
-/// A source output, as `protocol-native.c` writes it at version 35.
-fn recording(written: &mut Written, application: Option<&str>) {
-    written.number(3);
-    written.string("Recording");
-    for index in [u32::MAX, 12, 0] {
-        written.number(index);
-    }
-    written.0.extend_from_slice(&[b'a', 3, 1, 0, 0, 0xbb, 0x80]);
-    written.0.extend_from_slice(&[b'm', 1, 0]);
-    written.usec();
-    written.usec();
-    written.string("PipeWire");
-    written.string("PipeWire");
-    let mut properties = vec![("media.class", "Stream/Input/Audio")];
-    if let Some(application) = application {
-        properties.push(("application.id", application));
-    }
-    written.properties(&properties);
-    written.truth(false);
-    written.volumes(&[NORM]);
-    for truth in [false, true, true] {
-        written.truth(truth);
-    }
-    written.0.extend_from_slice(&[b'f', b'B', 1]);
-    written.properties(&[]);
-}
-
-/// A tagstruct, written as `pulsecore/tagstruct.c` writes one.
-#[derive(Debug, Default)]
-struct Written(Vec<u8>);
-
-impl Written {
-    fn number(&mut self, value: u32) {
-        self.0.push(b'L');
-        self.0.extend_from_slice(&value.to_be_bytes());
-    }
-
-    fn string(&mut self, value: &str) {
-        self.0.push(b't');
-        self.0.extend_from_slice(value.as_bytes());
-        self.0.push(0);
-    }
-
-    fn optional(&mut self, value: Option<&str>) {
-        match value {
-            Some(value) => self.string(value),
-            None => self.0.push(b'N'),
-        }
-    }
-
-    fn truth(&mut self, value: bool) {
-        self.0.push(if value { b'1' } else { b'0' });
-    }
-
-    fn usec(&mut self) {
-        self.0.push(b'U');
-        self.0.extend_from_slice(&0_u64.to_be_bytes());
-    }
-
-    fn volumes(&mut self, value: &[u32]) {
-        self.0.push(b'v');
-        self.0
-            .push(u8::try_from(value.len()).expect("a few channels"));
-        for volume in value {
-            self.0.extend_from_slice(&volume.to_be_bytes());
-        }
-    }
-
-    fn properties(&mut self, value: &[(&str, &str)]) {
-        self.0.push(b'P');
-        for (key, text) in value {
-            self.string(key);
-            let length = u32::try_from(text.len() + 1).expect("a short value");
-            self.number(length);
-            self.0.push(b'x');
-            self.0.extend_from_slice(&length.to_be_bytes());
-            self.0.extend_from_slice(text.as_bytes());
-            self.0.push(0);
-        }
-        self.0.push(b'N');
-    }
-}
-
-/// A tagstruct read, at its offset: what a client sends.
-struct Read<'a>(&'a [u8], usize);
-
-impl Read<'_> {
-    fn number(&mut self) -> u32 {
-        assert_eq!(self.0[self.1], b'L', "a number");
-        let word = u32::from_be_bytes(self.0[self.1 + 1..self.1 + 5].try_into().expect("a word"));
-        self.1 += 5;
-        word
-    }
-
-    fn string(&mut self) -> String {
-        assert_eq!(self.0[self.1], b't', "a string");
-        let rest = &self.0[self.1 + 1..];
-        let end = rest.iter().position(|byte| *byte == 0).expect("its end");
-        self.1 += end + 2;
-        String::from_utf8(rest[..end].to_vec()).expect("UTF-8")
-    }
-
-    fn truth(&mut self) -> bool {
-        self.1 += 1;
-        self.0[self.1 - 1] == b'1'
-    }
-
-    fn volumes(&mut self) -> Vec<u32> {
-        assert_eq!(self.0[self.1], b'v', "a volume per channel");
-        let channels = usize::from(self.0[self.1 + 1]);
-        let start = self.1 + 2;
-        self.1 = start + 4 * channels;
-        self.0[start..self.1]
-            .chunks(4)
-            .map(|word| u32::from_be_bytes(word.try_into().expect("a word")))
+        let proxies: Vec<u32> = self.client.as_ref().map_or_else(Vec::new, |client| {
+            client
+                .proxies
+                .iter()
+                .filter(|&(_, &global)| global == METADATA)
+                .map(|(&proxy, _)| proxy)
+                .collect()
+        });
+        proxies
+            .into_iter()
+            .flat_map(|proxy| self.bound(proxy, METADATA))
             .collect()
     }
 }
 
-/// The commands a client sent, `bytes`, each its number and its tag.
-pub(crate) fn commands(bytes: &[u8]) -> Vec<(u32, u32)> {
-    let mut held = bytes.to_vec();
-    let mut commands = Vec::new();
-    while let Some((command, tag, _)) = command_of(&mut held) {
-        commands.push((command, tag));
+/// The next whole message `client` sent, taken out of what it holds.
+fn whole(client: &mut Client) -> Option<Message> {
+    let second = u32::from_ne_bytes(client.held.get(4..8)?.try_into().ok()?);
+    let length = message::HEADER + usize::try_from(second & 0x00FF_FFFF).ok()?;
+    let bytes: Vec<u8> = client.held.get(..length)?.to_vec();
+    client.held.drain(..length);
+    Some(message::read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
+}
+
+/// The interface and properties of `object`.
+fn described(graph: &Graph, object: &Object) -> (&'static str, Vec<(String, String)>) {
+    let pairs = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect()
+    };
+    match object {
+        Object::Metadata => (
+            "PipeWire:Interface:Metadata",
+            pairs(&[("metadata.name", "default")]),
+        ),
+        Object::Device(input, name) => {
+            let node = listed(graph, *input).iter().find(|node| node.name == *name);
+            let mut properties = pairs(&[
+                (
+                    "media.class",
+                    if *input { "Audio/Source" } else { "Audio/Sink" },
+                ),
+                ("node.name", name),
+                (
+                    "node.description",
+                    node.map_or("", |node| &node.description),
+                ),
+            ]);
+            if let Some(form_factor) = node.and_then(|node| node.form_factor.as_deref()) {
+                properties.extend(pairs(&[("device.form-factor", form_factor)]));
+            }
+            ("PipeWire:Interface:Node", properties)
+        }
+        Object::Recording(at) => {
+            let recorder = RECORDER.to_string();
+            let mut properties = pairs(&[
+                ("media.class", "Stream/Input/Audio"),
+                ("media.name", "recording"),
+                ("client.id", &recorder),
+            ]);
+            if let Some(Some(application)) = graph.recordings.get(*at) {
+                properties.extend(pairs(&[("application.name", application)]));
+            }
+            ("PipeWire:Interface:Node", properties)
+        }
     }
-    commands
+}
+
+/// The devices of a direction, `true` for the inputs.
+fn listed(graph: &Graph, input: bool) -> &[Node] {
+    if input { &graph.inputs } else { &graph.outputs }
+}
+
+/// The devices of a direction, to change.
+fn listed_mut(graph: &mut Graph, input: bool) -> &mut Vec<Node> {
+    if input {
+        &mut graph.inputs
+    } else {
+        &mut graph.outputs
+    }
+}
+
+/// A direction's word in the changes.
+const fn side(input: bool) -> &'static str {
+    if input { "input" } else { "output" }
+}
+
+/// `Core::Error` of the message of `sequence`: `-ENOENT`.
+fn refusal(sequence: u32) -> Message {
+    event(
+        0,
+        3,
+        vec![
+            Value::Int(0),
+            Value::Int(sequence.cast_signed()),
+            Value::Int(NO_ENTITY),
+            string("no such node"),
+        ],
+    )
+}
+
+/// `text` as a string's value.
+fn string(text: &str) -> Value {
+    Value::String(Text::new(text).expect("no zero"))
+}
+
+/// A dictionary of `items`, as `protocol.dox` lays one out.
+fn dictionary(items: &[(String, String)]) -> Value {
+    let mut fields = vec![Value::Int(i32::try_from(items.len()).expect("few"))];
+    for (key, value) in items {
+        fields.push(string(key));
+        fields.push(string(value));
+    }
+    Value::Struct(fields)
+}
+
+/// The event `opcode` to the object `id`, of `fields`.
+fn event(id: u32, opcode: u8, fields: Vec<Value>) -> Message {
+    Message {
+        id,
+        opcode,
+        sequence: 0,
+        descriptors: 0,
+        payload: Value::Struct(fields),
+        footer: Footer::default(),
+    }
+}
+
+/// `message` as its bytes.
+fn encoded(message: &Message) -> Vec<u8> {
+    message
+        .encode()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// `Core::Info` of a daemon of version 1.6.
+fn core_info() -> Message {
+    event(
+        0,
+        0,
+        vec![
+            Value::Int(0),
+            Value::Int(1),
+            string("person"),
+            string("host"),
+            string("1.6.0"),
+            string(SOCKET),
+            Value::Long(1),
+            dictionary(&[("core.name".to_owned(), SOCKET.to_owned())]),
+        ],
+    )
+}
+
+/// `Client::Info` of the client's own client.
+fn client_info() -> Message {
+    event(1, 0, vec![Value::Int(35), Value::Long(0), dictionary(&[])])
 }

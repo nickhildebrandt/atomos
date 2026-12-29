@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The daemon's sound (roadmap M22.19's sound, M22.12's volume; decision
-//! 0241): what a person's change asks of the sound server, as gnome-shell's
-//! slider and icon ask it (`js/ui/status/volume.js`); the protocol's session
-//! against a server's packets, written by the test's own writer from the
-//! protocol's documentation; the object on the session bus; and the daemon
-//! at work beside a sound server played on a socket -- reached, followed,
-//! written to, gone, hung and refusing.
+//! 0241, amended 2026-12-29): what a person's change asks of the sound
+//! server, as gnome-shell's slider and icon ask it (`js/ui/status/volume.js`);
+//! the changes held over the server's readings; the object on the session
+//! bus; and the daemon at work beside a PipeWire daemon played on a socket
+//! -- reached, followed, written to, gone, hung and refusing. The protocol's
+//! session itself is held to PipeWire's own daemon in `atomos-pipewire`.
 
 mod common;
 
@@ -20,14 +20,16 @@ use atomos_journal::message::settingsd::{
     SETTINGSD_SOUND_SERVER_UNREACHED, SETTINGSD_SOUND_SESSION_ENDED,
 };
 use atomos_namespace::ReverseDomainName;
-use atomos_pulseaudio::streams::Stream;
-use atomos_pulseaudio::{Defaults, Device, Direction, NORM, Request};
+use atomos_pipewire::sound::channels::{NORM, Position};
+use atomos_pipewire::sound::{
+    Change as Write, Defaults, Device, Direction, Sound as Snapshot, Stream,
+};
 use atomos_settingsd::interface::NAME;
 use atomos_settingsd::sound::connection::Connection;
 use atomos_settingsd::sound::object::{self, Handled, INTERFACE, PATH};
-use atomos_settingsd::sound::session::{Error, Heard, QUEUE, Session};
+use atomos_settingsd::sound::session::Shown;
 use atomos_settingsd::sound::{
-    Change, Published, RAISED, Refusal, Side, Snapshot, headphones, requests,
+    Change, Published, RAISED, Refusal, Side, apply, headphones, recording, requests,
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_testkit::timeout::Timeout;
@@ -36,75 +38,70 @@ use proptest::prelude::*;
 use common::machine::{Machine, PACE, SOUND, Setup, Sounding};
 use common::message::{broken, error_name, handed};
 use common::served::served_until_it;
-use common::sound::{
-    self as played, Graph, NO_ENTITY, Node, commands, devices_values, event, failed,
-    recordings_values, reply, server_values,
-};
+use common::sound::{self as played, Graph, Node};
 use common::{Journal, awaited};
 
 /// A device of the snapshot: two channels at `percent`, muted or not.
 fn device(name: &str, percent: u32, muted: bool) -> Device {
     Device {
+        node: 40,
         name: name.to_owned(),
+        hosted: true,
         description: format!("{name} described"),
         volumes: vec![NORM * percent / 100; 2],
-        positions: vec![
-            atomos_pulseaudio::channels::Position::FRONT_LEFT,
-            atomos_pulseaudio::channels::Position::FRONT_RIGHT,
-        ],
+        positions: vec![Position::FRONT_LEFT, Position::FRONT_RIGHT],
         muted,
-        monitor: false,
         card: None,
+        card_device: None,
         ports: Vec::new(),
         port: None,
+        route: None,
         form_factor: None,
     }
 }
 
 /// A recording.
-fn recording() -> Stream {
+fn recorder() -> Stream {
     Stream {
-        index: 0,
-        client: 0,
+        index: 70,
+        client: None,
         name: None,
         role: None,
         volumes: vec![NORM],
+        positions: vec![Position::MONO],
         muted: false,
         settable: true,
     }
 }
 
 /// A laptop's sound as the server says it: speakers at 50 percent, a
-/// microphone at 80, the speakers' monitor among the sources.
+/// display's output at 100, a microphone at 80.
 fn laptop_sound() -> Snapshot {
-    let mut monitor = device("speakers.monitor", 100, false);
-    monitor.monitor = true;
     Snapshot {
         defaults: Defaults {
             output: Some("speakers".to_owned()),
             input: Some("microphone".to_owned()),
         },
         outputs: vec![device("speakers", 50, false), device("hdmi", 100, false)],
-        inputs: vec![device("microphone", 80, false), monitor],
-        recordings: Vec::new(),
+        inputs: vec![device("microphone", 80, false)],
+        ..Snapshot::default()
     }
 }
 
-/// `snapshot` with `change` made as the server takes its requests.
+/// `snapshot` with `change` made as the server takes what it writes.
 fn changed(snapshot: &Snapshot, change: &Change) -> Snapshot {
     let mut after = snapshot.clone();
-    for request in requests(snapshot, change).expect("asked") {
-        after.apply(&request);
+    for write in requests(snapshot, change).expect("asked") {
+        apply(&mut after, &write);
     }
     after
 }
 
 #[test]
-fn each_direction_publishes_its_default_device_and_the_devices_but_monitors() {
+fn each_direction_publishes_its_default_device_and_the_devices() {
     // Requirement: M22.12, the volume of the default output and input and
     // the devices to choose from. Technique: partition (a default listed,
-    // one not listed, none; a monitor among the sources). Oracle: decision
-    // 0241's Sound page, upstream offering no monitor as an input.
+    // one not listed, none). Oracle: decision 0241's Sound page.
     let published = Published::of(Some(&laptop_sound()));
     assert_eq!(
         published.output,
@@ -124,11 +121,10 @@ fn each_direction_publishes_its_default_device_and_the_devices_but_monitors() {
     );
     assert_eq!(published.input.volume, Some(80));
     assert!(!published.headphones && !published.recording);
-    // A default the server does not list, a monitor named the default, or
-    // none: no device, no volume.
+    // A default the server does not list, or none: no device, no volume.
     let mut unlisted = laptop_sound();
     unlisted.defaults.output = Some("gone".to_owned());
-    unlisted.defaults.input = Some("speakers.monitor".to_owned());
+    unlisted.defaults.input = None;
     let published = Published::of(Some(&unlisted));
     assert_eq!(published.output.volume, None);
     assert_eq!(published.output.device, "");
@@ -140,6 +136,34 @@ fn each_direction_publishes_its_default_device_and_the_devices_but_monitors() {
     let published = Published::of(Some(&channelless));
     assert_eq!(published.output.volume, None);
     assert_eq!(published.output.devices.len(), 1);
+    // A sink the policy does not host -- an app's (REQ-PIPEWIRE-20) -- is
+    // never offered, nor taken as the person's choice; the control is
+    // the display's output, offered and taken.
+    let mut an_app_s = laptop_sound();
+    let mut impostor = device("an app's", 100, false);
+    impostor.hosted = false;
+    an_app_s.outputs.push(impostor);
+    let offered: Vec<String> = Published::of(Some(&an_app_s))
+        .output
+        .devices
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(offered, ["speakers", "hdmi"]);
+    assert_eq!(
+        requests(
+            &an_app_s,
+            &Change::Device(Direction::Output, "an app's".to_owned())
+        ),
+        Err(Refusal::Unknown("an app's".to_owned()))
+    );
+    assert!(
+        requests(
+            &an_app_s,
+            &Change::Device(Direction::Output, "hdmi".to_owned())
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -152,7 +176,7 @@ fn a_level_of_nought_mutes_and_any_other_unmutes() {
     let snapshot = laptop_sound();
     assert_eq!(
         requests(&snapshot, &Change::Volume(Direction::Output, 30)),
-        Ok(vec![Request::Volume(
+        Ok(vec![Write::Volume(
             Direction::Output,
             "speakers".to_owned(),
             vec![NORM * 30 / 100; 2]
@@ -174,7 +198,7 @@ fn a_level_of_nought_mutes_and_any_other_unmutes() {
     muted.outputs[0].muted = true;
     assert_eq!(
         requests(&muted, &Change::Volume(Direction::Output, 50)),
-        Ok(vec![Request::Mute(
+        Ok(vec![Write::Mute(
             Direction::Output,
             "speakers".to_owned(),
             false
@@ -207,9 +231,9 @@ fn the_icon_mutes_and_unmuting_a_silent_device_raises_it_to_a_quarter() {
 #[test]
 fn a_device_is_chosen_only_where_the_server_offers_it() {
     // Requirement: M22.12, the device submenu. Technique: partition (a
-    // listed device, a monitor, an unknown name; no default device).
-    // Oracle: decision 0241, the server's default chosen, which WirePlumber
-    // keeps; no monitor offered as an input.
+    // listed device, an output asked as an input, an unknown name; no
+    // default device). Oracle: decision 0241, the default the session
+    // manager is told to keep.
     let snapshot = laptop_sound();
     let hdmi = changed(
         &snapshot,
@@ -222,13 +246,15 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
         &Change::Device(Direction::Input, "microphone".to_owned()),
     );
     assert_eq!(Published::of(Some(&microphone)).input.device, "microphone");
-    assert_eq!(
-        requests(
-            &snapshot,
-            &Change::Device(Direction::Input, "speakers.monitor".to_owned())
-        ),
-        Err(Refusal::Unknown("speakers.monitor".to_owned()))
-    );
+    for name in ["speakers", "gone"] {
+        assert_eq!(
+            requests(
+                &snapshot,
+                &Change::Device(Direction::Input, name.to_owned())
+            ),
+            Err(Refusal::Unknown(name.to_owned()))
+        );
+    }
     let mut none = laptop_sound();
     none.defaults = Defaults::default();
     assert_eq!(
@@ -239,15 +265,18 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
         requests(&none, &Change::Muted(Direction::Input, true)),
         Err(Refusal::NoDevice)
     );
-    // A request for a device the server does not list changes nothing.
+    // A write for a device the server does not list changes nothing, nor
+    // does one the object never shows.
     let mut after = snapshot.clone();
-    after.apply(&Request::Mute(Direction::Output, "gone".to_owned(), true));
-    after.apply(&Request::Volume(
-        Direction::Input,
-        "gone".to_owned(),
-        vec![0, 0],
-    ));
-    after.apply(&Request::Server);
+    apply(
+        &mut after,
+        &Write::Mute(Direction::Output, "gone".to_owned(), true),
+    );
+    apply(
+        &mut after,
+        &Write::Volume(Direction::Input, "gone".to_owned(), vec![0, 0]),
+    );
+    apply(&mut after, &Write::StreamMute(Direction::Input, 70, true));
     assert_eq!(after, snapshot);
 }
 
@@ -280,10 +309,10 @@ fn any_recording_shows_the_input() {
     // breaker, a program naming itself the Settings, is in
     // `tests/sound_server.rs`).
     let mut snapshot = laptop_sound();
-    assert!(!snapshot.recording());
+    assert!(!recording(&snapshot));
     assert!(!Published::of(Some(&snapshot)).recording);
-    snapshot.recordings = vec![recording()];
-    assert!(snapshot.recording());
+    snapshot.recordings = vec![recorder()];
+    assert!(recording(&snapshot));
     assert!(Published::of(Some(&snapshot)).recording);
 }
 
@@ -299,7 +328,7 @@ proptest! {
         // Requirement: the brief's property -- a slider's position written
         // and read back without drift, 0 and 100 % exact. Technique:
         // property (round trip, idempotence) over any balance and level.
-        // Oracle: the scale's definition, percent of PA_VOLUME_NORM -- the
+        // Oracle: the scale's definition, percent of the cubic norm -- the
         // scale gnome-shell's slider moves on, whose cube PipeWire applies.
         let mut snapshot = laptop_sound();
         snapshot.outputs[0].volumes = vec![left, right];
@@ -321,224 +350,105 @@ proptest! {
     }
 }
 
-/// A session opened at `now` and given the server's whole reading of
-/// `graph` -- its four parts, tagged from `first` --, whole.
-fn answered_reading(
-    session: &mut Session,
-    graph: &mut Graph,
-    first: u32,
-    now: Instant,
-) -> Vec<Heard> {
-    let mut bytes = reply(first, &server_values(graph));
-    bytes.extend(reply(first + 1, &devices_values(graph, false)));
-    bytes.extend(reply(first + 2, &devices_values(graph, true)));
-    bytes.extend(reply(first + 3, &recordings_values(graph)));
-    session.received(&bytes, now).expect("read")
+/// What is shown once `snapshot` was read whole.
+fn shown(snapshot: &Snapshot) -> Shown {
+    let mut shown = Shown::new();
+    assert!(shown.read(snapshot.clone()), "the first reading shows");
+    shown
 }
 
-/// A session opened, authenticated, named and subscribed, its first
-/// reading of `graph` read.
-fn opened(graph: &mut Graph, now: Instant) -> Session {
-    let mut session = Session::new(now);
-    let mut answers = reply(0, &[b'L', 0, 0, 0, 35]);
-    answers.extend(reply(1, &[b'L', 0, 0, 0, 12]));
-    answers.extend(reply(2, &[]));
-    assert_eq!(session.received(&answers, now), Ok(Vec::new()));
-    assert_eq!(answered_reading(&mut session, graph, 3, now), [Heard::Read]);
-    session.sent(session.outgoing().len());
-    session
+/// What `change` asks of what `shown` shows.
+fn written_for(shown: &Shown, change: &Change) -> Vec<Write> {
+    requests(shown.snapshot().expect("read"), change).expect("asked")
 }
 
 #[test]
-fn a_session_opens_named_and_subscribed_and_publishes_only_a_whole_reading() {
-    // Requirement: decision 0241, the protocol at version 35; the state
-    // read whole. Technique: state transition; boundary (every packet cut
-    // anywhere). Oracle: libpulse's context.c opening, the protocol's
-    // native-common.h commands.
-    let now = Instant::now();
-    let mut session = Session::new(now);
-    assert_eq!(
-        commands(session.outgoing()),
-        [(8, 0), (9, 1), (35, 2), (20, 3), (22, 4), (24, 5), (32, 6)],
-        "authenticate, name, subscribe, then the server, sinks, sources, recordings"
-    );
-    assert_eq!(session.oldest(), Some(now));
-    assert_eq!(session.snapshot(), None);
-    // What the server answers, one byte at a time: nothing is published
-    // before the reading's last part.
-    let mut graph = Graph::laptop();
-    let mut bytes = Vec::new();
-    for (tag, values) in [(0, vec![b'L', 0, 0, 0, 35]), (1, vec![b'L', 0, 0, 0, 12])] {
-        bytes.extend(reply(tag, &values));
-    }
-    bytes.extend(reply(2, &[]));
-    bytes.extend(reply(3, &server_values(&graph)));
-    bytes.extend(reply(4, &devices_values(&mut graph, false)));
-    bytes.extend(reply(5, &devices_values(&mut graph, true)));
-    bytes.extend(reply(6, &recordings_values(&graph)));
-    let mut heard = Vec::new();
-    for byte in &bytes {
-        assert_eq!(session.snapshot(), None, "published before it was whole");
-        heard.extend(session.received(&[*byte], now).expect("read"));
-    }
-    assert_eq!(heard, [Heard::Read]);
-    assert_eq!(session.oldest(), None, "every request answered");
-    let published = Published::of(session.snapshot());
-    assert_eq!(published.output.volume, Some(50));
-    assert_eq!(published.input.volume, Some(80));
-    assert_eq!(
-        published.output.devices,
-        [("speakers".to_owned(), "Speakers".to_owned())]
-    );
-    // What was sent is taken off as it goes.
-    let all = session.outgoing().len();
-    session.sent(3);
-    assert_eq!(session.outgoing().len(), all - 3);
-    session.sent(usize::MAX);
-    assert_eq!(session.outgoing(), [0_u8; 0]);
-}
-
-#[test]
-fn events_ask_one_reading_after_the_one_running() {
-    // Requirement: R22.4 (no polling), the state followed by the server's
-    // events. Technique: state transition. Oracle: decision 0241, "every
-    // event of the server asks the state again, once more after the
-    // queries in flight".
-    let now = Instant::now();
-    let mut graph = Graph::laptop();
-    let mut session = opened(&mut graph, now);
-    // An event: a reading of four requests.
-    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
-    assert_eq!(
-        commands(session.outgoing()),
-        [(20, 7), (22, 8), (24, 9), (32, 10)]
-    );
-    session.sent(usize::MAX);
-    // Three more while it runs: one reading more after it, no more.
-    let mut events = event();
-    events.extend(event());
-    events.extend(event());
-    assert_eq!(session.received(&events, now), Ok(Vec::new()));
-    assert_eq!(session.outgoing(), [0_u8; 0], "none while one runs");
-    graph.outputs[0].volumes = vec![NORM / 4; 2];
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 7, now),
-        [Heard::Read]
-    );
-    assert_eq!(
-        commands(session.outgoing()),
-        [(20, 11), (22, 12), (24, 13), (32, 14)]
-    );
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(25));
-    session.sent(usize::MAX);
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 11, now),
-        [Heard::Read]
-    );
-    assert_eq!(session.outgoing(), [0_u8; 0], "no event since: no reading");
+fn nothing_is_shown_before_a_reading_and_the_same_reading_changes_nothing() {
+    // Requirement: decision 0217, what is shown is the owner's word, read
+    // whole. Technique: state transition. Oracle: the readings given.
+    let mut nothing = Shown::new();
+    assert_eq!(nothing.snapshot(), None);
+    assert_eq!(nothing.held(), None);
+    assert!(!nothing.settle(Instant::now()), "nothing to let go");
+    assert!(!nothing.refused(), "nothing to show again");
+    let mut shown = shown(&laptop_sound());
+    assert!(!shown.read(laptop_sound()), "the same word again");
+    let mut quieter = laptop_sound();
+    quieter.outputs[0].volumes = vec![NORM / 4; 2];
+    assert!(shown.read(quieter));
+    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(25));
+    // A reading that differs in nothing published shows nothing new.
+    let mut described = laptop_sound();
+    described.outputs[0].volumes = vec![NORM / 4; 2];
+    described.cards = Vec::new();
+    described.playbacks = vec![recorder()];
+    assert!(!shown.read(described));
 }
 
 #[test]
 fn a_change_is_held_over_each_reading_until_one_shows_it() {
     // Requirement: M22.12, the slider not pulled back by a reading that does
     // not show the person's change yet. Technique: state transition.
-    // Oracle: the server acknowledges a change before it takes it --
-    // PipeWire's sets the node's properties after its answer -- so a
-    // reading after the acknowledgement may still say the state before.
+    // Oracle: PipeWire takes a change after the sync that follows it -- a
+    // card's route sets the node's volumes, and the node then says its
+    // parameters changed --, so a reading after the answer may still say
+    // the state before.
     let now = Instant::now();
-    let mut graph = Graph::laptop();
-    let mut session = opened(&mut graph, now);
-    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
-    session.sent(usize::MAX);
-    let asked = requests(
-        session.snapshot().expect("read"),
-        &Change::Volume(Direction::Output, 20),
-    )
-    .expect("asked");
-    session.change(&asked, now).expect("sent");
-    assert_eq!(commands(session.outgoing()), [(36, 11)]);
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
-    assert_eq!(session.held(), Some(now));
-    session.sent(usize::MAX);
-    // The reading asked before the change: the change held over it.
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 7, now),
-        [Heard::Read]
-    );
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
-    // Acknowledged, and a reading after it still from before: held.
-    assert_eq!(session.received(&reply(11, &[]), now), Ok(Vec::new()));
-    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
-    session.sent(usize::MAX);
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 12, now),
-        [Heard::Read]
-    );
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
-    assert_eq!(session.held(), Some(now));
+    let mut shown = shown(&laptop_sound());
+    let writes = written_for(&shown, &Change::Volume(Direction::Output, 20));
+    shown.change(&writes, now);
+    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(20));
+    assert_eq!(shown.held(), Some(now));
+    // A reading from before the change, another device's change in it:
+    // the change held over it.
+    let mut before = laptop_sound();
+    before.inputs[0].volumes = vec![NORM / 2; 2];
+    assert!(shown.read(before.clone()));
+    let published = Published::of(shown.snapshot());
+    assert_eq!(published.output.volume, Some(20));
+    assert_eq!(published.input.volume, Some(50));
+    assert_eq!(shown.held(), Some(now));
     // The reading that shows it lets it go.
-    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
-    session.sent(usize::MAX);
-    graph.outputs[0].volumes = vec![NORM / 5; 2];
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 16, now),
-        [Heard::Read]
-    );
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
-    assert_eq!(session.held(), None);
+    let mut taken = before;
+    taken.outputs[0].volumes = vec![NORM / 5; 2];
+    assert!(!shown.read(taken.clone()), "shown already");
+    assert_eq!(shown.held(), None);
     // Nothing held, another client's change is shown as it comes.
-    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
-    session.sent(usize::MAX);
-    graph.outputs[0].volumes = vec![NORM / 2; 2];
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 20, now),
-        [Heard::Read]
-    );
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(50));
-    // Nothing asked: nothing sent, nothing held.
-    session.change(&[], now).expect("nothing");
-    assert_eq!(session.outgoing(), [0_u8; 0]);
-    assert_eq!(session.held(), None);
+    taken.outputs[0].volumes = vec![NORM / 2; 2];
+    assert!(shown.read(taken));
+    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(50));
+    // Nothing asked: nothing held.
+    shown.change(&[], now);
+    assert_eq!(shown.held(), None);
 }
 
 #[test]
 fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
     // Requirement: decision 0217, what is shown is the owner's -- within
     // the bound of an answer. Technique: state transition with boundary
-    // values (sent at the bound, and before it). Oracle: the bound the
+    // values (written at the bound, and before it). Oracle: the bound the
     // connection judges by.
     let now = Instant::now();
     let later = now + PACE.answer;
-    let mut graph = Graph::laptop();
-    let mut session = opened(&mut graph, now);
-    let mut asked = requests(
-        session.snapshot().expect("read"),
-        &Change::Volume(Direction::Output, 30),
-    )
-    .expect("asked");
-    asked.extend(
-        requests(
-            session.snapshot().expect("read"),
-            &Change::Muted(Direction::Input, true),
-        )
-        .expect("asked"),
-    );
-    session.change(&asked[..1], now).expect("sent");
-    session.change(&asked[1..], later).expect("sent");
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(30));
-    assert!(Published::of(session.snapshot()).input.muted);
-    assert!(!session.settle(now), "none sent before the bound");
-    assert_eq!(session.held(), Some(now));
+    let mut shown = shown(&laptop_sound());
+    let level = written_for(&shown, &Change::Volume(Direction::Output, 30));
+    let muted = written_for(&shown, &Change::Muted(Direction::Input, true));
+    shown.change(&level, now);
+    shown.change(&muted, later);
+    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(30));
+    assert!(Published::of(shown.snapshot()).input.muted);
+    assert!(!shown.settle(now), "none written before the bound");
+    assert_eq!(shown.held(), Some(now));
     // The first let go, its device the server's again; the second held.
-    assert!(session.settle(later), "the server's word shown");
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(50));
-    assert!(Published::of(session.snapshot()).input.muted);
-    assert_eq!(session.held(), Some(later));
-    assert!(session.settle(later + PACE.answer));
-    assert!(!Published::of(session.snapshot()).input.muted);
-    assert_eq!(session.held(), None);
+    assert!(shown.settle(later), "the server's word shown");
+    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(50));
+    assert!(Published::of(shown.snapshot()).input.muted);
+    assert_eq!(shown.held(), Some(later));
+    assert!(shown.settle(later + PACE.answer));
+    assert!(!Published::of(shown.snapshot()).input.muted);
+    assert_eq!(shown.held(), None);
     assert!(
-        !session.settle(later + PACE.answer * 2),
+        !shown.settle(later + PACE.answer * 2),
         "nothing held, nothing changes"
     );
 }
@@ -553,197 +463,62 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
     // newest change of a kind and direction says what is shown, so one held
     // is all a reading or the bound has to let go.
     let now = Instant::now();
-    let mut graph = Graph::laptop();
-    let mut session = opened(&mut graph, now);
-    let asked = |session: &Session, change: Change| {
-        requests(session.snapshot().expect("read"), &change).expect("asked")
-    };
+    let mut shown = shown(&laptop_sound());
     // The input's level and its mute: another direction, another kind.
-    let level = asked(&session, Change::Volume(Direction::Input, 40));
-    session.change(&level, now).expect("sent");
-    let muted = asked(&session, Change::Muted(Direction::Input, true));
-    session.change(&muted, now).expect("sent");
+    let level = written_for(&shown, &Change::Volume(Direction::Input, 40));
+    shown.change(&level, now);
+    let muted = written_for(&shown, &Change::Muted(Direction::Input, true));
+    shown.change(&muted, now);
     let steps: u32 = 2_000;
     let mut last = now;
     for step in 1..=steps {
         last = now + PACE.answer * step;
         let percent = if step % 2 == 0 { 90 } else { 10 };
-        let dragged = asked(&session, Change::Volume(Direction::Output, percent));
-        session.change(&dragged, last).expect("sent");
-        session.sent(usize::MAX);
+        let dragged = written_for(&shown, &Change::Volume(Direction::Output, percent));
+        shown.change(&dragged, last);
     }
-    let published = Published::of(session.snapshot());
+    let published = Published::of(shown.snapshot());
     assert_eq!(published.output.volume, Some(90), "the newest step shown");
     assert_eq!(published.input.volume, Some(40), "another direction held");
     assert!(published.input.muted, "another kind held");
-    assert_eq!(session.held(), Some(now), "the input's, held longest");
+    assert_eq!(shown.held(), Some(now), "the input's, held longest");
     // The input's changes let go at their bound: what is held is the
     // newest step alone, not the first of two thousand.
-    assert!(session.settle(now + PACE.answer));
-    assert_eq!(session.held(), Some(last), "one step held, the newest");
-    let published = Published::of(session.snapshot());
+    assert!(shown.settle(now + PACE.answer));
+    assert_eq!(shown.held(), Some(last), "one step held, the newest");
+    let published = Published::of(shown.snapshot());
     assert_eq!(published.output.volume, Some(90));
     assert_eq!(published.input.volume, Some(80), "the server's again");
     // A reading of the server that took the newest step lets it go.
-    assert_eq!(session.received(&event(), last), Ok(Vec::new()));
-    session.sent(usize::MAX);
-    graph.outputs[0].volumes = vec![NORM * 9 / 10; 2];
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 9 + steps, last),
-        [Heard::Read]
-    );
-    assert_eq!(session.held(), None);
-    assert_eq!(Published::of(session.snapshot()).output.volume, Some(90));
+    let mut taken = laptop_sound();
+    taken.outputs[0].volumes = vec![NORM * 9 / 10; 2];
+    shown.read(taken);
+    assert_eq!(shown.held(), None);
+    assert_eq!(Published::of(shown.snapshot()).output.volume, Some(90));
 }
 
 #[test]
-fn a_refused_change_is_heard_and_the_server_s_state_read_again() {
+fn a_refused_change_lets_every_change_go_and_shows_the_server_s_word() {
     // Requirement: decision 0217, what is shown is the owner's. Technique:
-    // state transition (refused with and without a reading running).
-    // Oracle: the server's error answers its request's tag.
+    // state transition (refused with changes held and without). Oracle:
+    // the reading last taken.
     let now = Instant::now();
-    let mut graph = Graph::laptop();
-    let mut session = opened(&mut graph, now);
-    session
-        .change(
-            &[Request::Mute(
-                Direction::Output,
-                "speakers".to_owned(),
-                true,
-            )],
-            now,
-        )
-        .expect("sent");
-    session.sent(usize::MAX);
-    assert!(Published::of(session.snapshot()).output.muted);
-    assert_eq!(
-        session.received(&failed(7, NO_ENTITY), now),
-        Ok(vec![Heard::Refused(NO_ENTITY)])
+    let mut shown = shown(&laptop_sound());
+    let muted = written_for(&shown, &Change::Muted(Direction::Output, true));
+    let default = written_for(
+        &shown,
+        &Change::Device(Direction::Output, "hdmi".to_owned()),
     );
-    assert_eq!(
-        commands(session.outgoing()),
-        [(20, 8), (22, 9), (24, 10), (32, 11)]
-    );
-    // Refused again while that reading runs: one more after it.
-    session
-        .change(
-            &[Request::Mute(
-                Direction::Output,
-                "speakers".to_owned(),
-                true,
-            )],
-            now,
-        )
-        .expect("sent");
-    session.sent(usize::MAX);
-    assert_eq!(
-        session.received(&failed(12, NO_ENTITY), now),
-        Ok(vec![Heard::Refused(NO_ENTITY)])
-    );
-    // Every change let go: the reading running shows the server's word,
-    // and one more follows it.
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 8, now),
-        [Heard::Read]
-    );
-    assert!(!Published::of(session.snapshot()).output.muted);
-    assert_eq!(
-        answered_reading(&mut session, &mut graph, 13, now),
-        [Heard::Read]
-    );
-    assert!(
-        !Published::of(session.snapshot()).output.muted,
-        "the server's word"
-    );
-}
-
-#[test]
-fn what_breaks_the_protocol_or_refuses_the_session_ends_it() {
-    // Requirement: decision 0241, a reply to nothing asked breaks the
-    // protocol; the server's refusal of the client. Technique: partition of
-    // the ways a server fails. Oracle: the protocol's descriptor and tags.
-    let now = Instant::now();
-    let mut session = Session::new(now);
-    assert_eq!(
-        session.received(&failed(0, played::ACCESS), now),
-        Err(Error::Failed(played::ACCESS))
-    );
-    let mut session = Session::new(now);
-    assert_eq!(
-        session.received(&reply(99, &[]), now),
-        Err(Error::Unexpected(99))
-    );
-    // Audio's channel, which no stream was opened for.
-    let mut session = Session::new(now);
-    let audio: Vec<u8> = [0_u32, 3, 0, 0, 0]
-        .iter()
-        .flat_map(|word| word.to_be_bytes())
-        .collect();
-    assert!(matches!(
-        session.received(&audio, now),
-        Err(Error::Protocol(_))
-    ));
-    // A version older than the reader's, and an answer of another form.
-    let mut session = Session::new(now);
-    assert!(matches!(
-        session.received(&reply(0, &[b'L', 0, 0, 0, 30]), now),
-        Err(Error::Protocol(_))
-    ));
-    let mut session = Session::new(now);
-    assert!(matches!(
-        session.received(&reply(1, b"1"), now),
-        Err(Error::Protocol(_))
-    ));
-    let mut session = Session::new(now);
-    assert!(matches!(
-        session.received(&reply(2, b"1"), now),
-        Err(Error::Protocol(_))
-    ));
-    let mut session = Session::new(now);
-    assert!(matches!(
-        session.received(&reply(3, b"1"), now),
-        Err(Error::Protocol(_))
-    ));
-    // A command the client does not take is passed over.
-    let mut session = Session::new(now);
-    let mut other = vec![b'L', 0, 0, 0, 9, b'L', 0xff, 0xff, 0xff, 0xff];
-    let mut packet: Vec<u8> = [
-        u32::try_from(other.len()).expect("short"),
-        u32::MAX,
-        0,
-        0,
-        0,
-    ]
-    .iter()
-    .flat_map(|word| word.to_be_bytes())
-    .collect();
-    packet.append(&mut other);
-    assert_eq!(session.received(&packet, now), Ok(Vec::new()));
-}
-
-#[test]
-fn a_server_that_reads_nothing_ends_the_session_past_the_queue() {
-    // Requirement: decision 0241's bound on what waits. Technique:
-    // boundary. Oracle: QUEUE.
-    let now = Instant::now();
-    let mut session = Session::new(now);
-    let change = [Request::Mute(
-        Direction::Output,
-        "speakers".to_owned(),
-        true,
-    )];
-    while session.outgoing().len() + 64 <= QUEUE {
-        session.change(&change, now).expect("within the queue");
-    }
-    let mut ended = Ok(());
-    for _ in 0..64 {
-        ended = ended.and_then(|()| session.change(&change, now));
-    }
-    assert_eq!(ended, Err(Error::Flooded));
-    let later = now + PACE.answer;
-    session.sent(usize::MAX);
-    session.change(&change, later).expect("read again");
-    assert_eq!(session.oldest(), Some(now), "the oldest unanswered");
+    shown.change(&muted, now);
+    shown.change(&default, now);
+    let published = Published::of(shown.snapshot());
+    assert_eq!(published.output.device, "hdmi");
+    assert!(shown.refused(), "the server's word again");
+    let published = Published::of(shown.snapshot());
+    assert!(!published.output.muted);
+    assert_eq!(published.output.device, "speakers");
+    assert_eq!(shown.held(), None);
+    assert!(!shown.refused(), "nothing held: nothing changes");
 }
 
 /// The object's answer to `call`.
@@ -1056,9 +831,9 @@ fn server(machine: &Machine) -> &played::Sound {
 
 #[test]
 fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
-    // Requirement: M22.12, the volume through the PulseAudio server (M22.136,
-    // decision 0241); M22.19, every change announced. Technique: state
-    // transition over the server's changes. Oracle: the played server's
+    // Requirement: M22.12, the volume through PipeWire (decision 0241,
+    // amended 2026-12-29); M22.19, every change announced. Technique: state
+    // transition over the server's changes. Oracle: the played daemon's
     // graph.
     let mut machine = sounding(Graph::laptop());
     assert_eq!(volume(&mut machine, "OutputVolume"), 50);
@@ -1069,10 +844,8 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
     // come; something records.
     server(&machine).change(|graph| {
         graph.outputs[0].volumes = vec![NORM / 10; 2];
-        graph.outputs[0].port = Some("analog-output-headphones".to_owned());
-        graph
-            .recordings
-            .push(Some("org.example.Recorder".to_owned()));
+        graph.outputs[0].form_factor = Some("headphone".to_owned());
+        graph.recordings.push(Some("Recorder".to_owned()));
     });
     awaited("the server's change", || {
         volume(&mut machine, "OutputVolume") == 10
@@ -1084,9 +857,7 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
     assert_eq!(property(&mut machine, "Recording"), Value::Boolean(true));
     // A second output comes.
     server(&machine).change(|graph| {
-        graph
-            .outputs
-            .push(Node::stereo("hdmi", "HDMI", 100, "hdmi-output-0"));
+        graph.outputs.push(Node::stereo("hdmi", "HDMI", 100));
     });
     awaited("the second output", || {
         property(&mut machine, "Outputs")
@@ -1124,9 +895,7 @@ fn a_write_reaches_the_server_and_is_published_before_its_answer() {
     assert_eq!(volume(&mut machine, "OutputVolume"), i32::from(RAISED));
     assert_eq!(written(&mut machine, "InputMuted", true.into()), Ok(()));
     server(&machine).change(|graph| {
-        graph
-            .outputs
-            .push(Node::stereo("hdmi", "HDMI", 100, "hdmi-output-0"));
+        graph.outputs.push(Node::stereo("hdmi", "HDMI", 100));
     });
     awaited("the second output", || {
         property(&mut machine, "Outputs")
@@ -1136,7 +905,7 @@ fn a_write_reaches_the_server_and_is_published_before_its_answer() {
     assert_eq!(written(&mut machine, "Output", "hdmi".into()), Ok(()));
     assert_eq!(property(&mut machine, "Output"), Value::from("hdmi"));
     assert_eq!(
-        written(&mut machine, "Input", "speakers.monitor".into()),
+        written(&mut machine, "Input", "speakers".into()),
         Err("de.ts13.atomos.SettingsDaemon.Error.UnknownDevice".to_owned())
     );
     let quarter = NORM * u32::from(RAISED) / 100;
@@ -1164,7 +933,7 @@ fn a_change_the_server_refuses_is_said_and_its_state_shown_again() {
     assert_eq!(written(&mut machine, "OutputMuted", true.into()), Ok(()));
     machine.journal.awaited(
         &SETTINGSD_SOUND_CHANGE_REFUSED,
-        "the sound server refused a change (error 5)",
+        "the sound server refused a change (no such node (-2))",
     );
     awaited("the server's word again", || {
         property(&mut machine, "OutputMuted") == Value::Boolean(false)
@@ -1180,9 +949,11 @@ fn without_a_server_nothing_is_known_and_a_change_is_refused_until_it_comes() {
         sound: Sounding::Absent,
         ..Setup::laptop()
     });
-    machine
-        .journal
-        .awaited(&SETTINGSD_SOUND_SERVER_UNREACHED, "the sound server at ");
+    // The entry names the socket (review finding 3).
+    machine.journal.awaited(
+        &SETTINGSD_SOUND_SERVER_UNREACHED,
+        &format!("{SOUND}/pipewire-0 is not reached ("),
+    );
     assert_eq!(volume(&mut machine, "OutputVolume"), -1);
     assert_eq!(
         property(&mut machine, "Outputs")
@@ -1261,16 +1032,22 @@ fn a_server_that_never_stops_sending_holds_back_none_of_the_daemon_s_work() {
         sound: Sounding::Played(flooding),
         ..Setup::laptop()
     });
+    // The entry names the socket (review finding 3).
     machine.journal.awaited(
         &SETTINGSD_SOUND_SERVER_REACHED,
-        "speaking to the sound server",
+        &format!("{SOUND}/pipewire-0"),
     );
-    for _ in 0..3 {
-        assert!(
-            (-1..=100).contains(&volume(&mut machine, "OutputVolume")),
-            "answered"
-        );
-    }
+    // The daemon's object answers while the flood goes on, the sound is
+    // read through it, and the session holds.
+    awaited("the sound read through the flood", || {
+        volume(&mut machine, "OutputVolume") == 50
+    });
+    assert_eq!(
+        machine.journal.count(&SETTINGSD_SOUND_SESSION_ENDED, ""),
+        0,
+        "{}",
+        machine.journal.text()
+    );
 }
 
 #[test]
@@ -1298,13 +1075,19 @@ fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
         &log,
         |connection| connection.snapshot().is_some(),
     );
+    let dones = played.dones();
     let asked = connection.ask(
         &Change::Volume(Direction::Output, 20),
         Instant::now(),
         &mut journal,
     );
     assert_eq!(asked, Ok(true));
-    awaited("the change taken", || !played.changes().is_empty());
+    // The change taken and the `Done` of the sync posted after it written
+    // into the socket: the daemon takes the change before it has read that
+    // sync, and the session judged then would judge an answer not yet sent.
+    awaited("the change taken and answered", || {
+        !played.changes().is_empty() && played.dones() > dones
+    });
     // The daemon served late -- a round that took past the deadline --, the
     // answer waiting for it.
     connection.serve(Instant::now() + PACE.answer * 2, &mut journal);
@@ -1320,17 +1103,22 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     // Requirement: decision 0241's bounds -- what waits to be sent within
     // the queue -- and a server gone over what was sent to it. Technique:
     // error guessing over the socket's failures. Oracle: the kernel's
-    // sockets: a full one takes no more and is waited on for writing, a
-    // write to one its server closed fails (EPIPE), and a read of one closed
-    // over bytes it never read is reset (ECONNRESET).
+    // sockets: a full one takes no more and is waited on for writing, and a
+    // read of one closed over bytes it never read is reset (ECONNRESET,
+    // which atomos-pipewire takes as the daemon gone); atomos-pipewire's
+    // bound on what is queued.
     let directory = tempfile::tempdir().expect("a directory");
     let place = directory.path().join(SOUND);
     let played = played::Sound::start(&place, Graph::laptop());
     let mut journal = Journal::default();
+    // No session here is judged hung: the deaf server's sessions end by
+    // the queue and by the server alone, however late a loaded machine
+    // serves them (a third session, opened where the second was judged
+    // hung, outlived the server's end of the second, stage 2 2026-12-29).
     let mut connection = Connection::start(
         &place,
         (PACE.retry_first, PACE.retry_longest),
-        PACE.answer,
+        Timeout::Answer.duration(),
         Instant::now(),
         &mut journal,
     );
@@ -1363,7 +1151,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
         assert!(
             journal.count(
                 &SETTINGSD_SOUND_SESSION_ENDED,
-                "bytes waited for the sound server"
+                "the daemon has read nothing of the"
             ) == 0,
             "a change taken as sent, though sending it ended the session"
         );
@@ -1375,7 +1163,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     assert!(
         journal.count(
             &SETTINGSD_SOUND_SESSION_ENDED,
-            "bytes waited for the sound server"
+            "the daemon has read nothing of the"
         ) > 0,
         "{}",
         journal.text()
@@ -1383,20 +1171,12 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     awaited("the second client", || {
         *played.clients.lock().expect("clients") == 2
     });
-    // Its server gone before it wrote: the write fails.
-    played.end();
-    awaited("the server gone", || hung_up(&connection));
-    connection.serve(Instant::now(), &mut journal);
-    assert!(
-        journal.count(&SETTINGSD_SOUND_SESSION_ENDED, "Broken pipe") > 0,
-        "{}",
-        journal.text()
-    );
-    // The next, written to and gone without reading it: reset.
+    // The next, its greeting written and gone without the server reading
+    // it: reset, which atomos-pipewire says as the daemon gone.
     served_until_it(
         &mut connection,
         &mut journal,
-        "a third session",
+        "the greeting written",
         &log,
         |connection| {
             connection
@@ -1404,17 +1184,54 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
                 .is_some_and(|(_, flags)| flags == PollFlags::IN)
         },
     );
-    awaited("the third client", || {
-        *played.clients.lock().expect("clients") == 3
-    });
     played.end();
     awaited("the server gone", || hung_up(&connection));
     connection.serve(Instant::now(), &mut journal);
     assert!(
-        journal.count(&SETTINGSD_SOUND_SESSION_ENDED, "Connection reset by peer") > 0,
+        journal.count(
+            &SETTINGSD_SOUND_SESSION_ENDED,
+            "the daemon closed the connection"
+        ) > 0,
         "{}",
         journal.text()
     );
+}
+
+#[test]
+fn a_device_chosen_where_nothing_keeps_the_defaults_is_refused_unwritten() {
+    // Requirement: decision 0241, amended 2026-12-29 -- a default is the
+    // session manager's key. Technique: partition (no `default` metadata).
+    // Oracle: the played daemon's changes.
+    let directory = tempfile::tempdir().expect("a directory");
+    let place = directory.path().join(SOUND);
+    let mut unmanaged = Graph::laptop();
+    unmanaged.unmanaged = true;
+    let played = played::Sound::start(&place, unmanaged);
+    let mut journal = Journal::default();
+    let mut connection = Connection::start(
+        &place,
+        (PACE.retry_first, PACE.retry_longest),
+        PACE.answer,
+        Instant::now(),
+        &mut journal,
+    );
+    let log = || format!("{:?}", played.changes());
+    served_until_it(
+        &mut connection,
+        &mut journal,
+        "the sound",
+        &log,
+        |connection| connection.snapshot().is_some(),
+    );
+    assert_eq!(
+        connection.ask(
+            &Change::Device(Direction::Output, "speakers".to_owned()),
+            Instant::now(),
+            &mut journal,
+        ),
+        Err(Refusal::NoDevice)
+    );
+    assert_eq!(played.changes(), Vec::<String>::new());
 }
 
 /// Whether `connection` waits for its socket to take what waits.
@@ -1465,17 +1282,7 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
     });
     machine.journal.awaited(
         &SETTINGSD_SOUND_SESSION_ENDED,
-        "the sound server's packet breaks the protocol",
-    );
-    let mut denied = Graph::laptop();
-    denied.denying = true;
-    let machine = Machine::serving(Setup {
-        sound: Sounding::Played(denied),
-        ..Setup::laptop()
-    });
-    machine.journal.awaited(
-        &SETTINGSD_SOUND_SESSION_ENDED,
-        "the sound server answered error 1",
+        "the daemon sent an event that breaks the protocol",
     );
     awaited("tried again", || {
         *server(&machine).clients.lock().expect("clients") >= 2
