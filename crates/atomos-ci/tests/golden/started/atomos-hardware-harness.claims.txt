@@ -35,6 +35,9 @@ idle-lit
 idle-blanked
 attack-surface
 app-memory
+app-starts
+app-starts-uncached
+app-searches
 storm
 seal-opening
 restore-rate

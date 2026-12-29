@@ -4,8 +4,9 @@
 //! it ([`crate::command_line`]): a claim, with the few numbers it takes,
 //! of the machine it runs on or of the one under `--root`; a capture of a
 //! topic ([`crate::capture`]); the list of both; or the script `capture
-//! gestures` records ([`crate::capture::gestures::script`]); or, never
-//! a person's, a process of the `storm` claim's fork bomb
+//! gestures` records ([`crate::capture::gestures::script`]); or what the
+//! claims' runs that are gone left in tracefs taken away (`sweep`); or,
+//! never a person's, a process of the `storm` claim's fork bomb
 //! ([`crate::claims::storm`]). A claim's or
 //! a capture's record is said to the journal and written to standard
 //! output as one JSON line, and the program ends with the record's status
@@ -22,7 +23,7 @@ use crate::capture::{self, Topic};
 use crate::claims::at_once::App;
 use crate::command_line::{
     APP, BOMB, BOMB_FED, CAPTURE, CLAIMS, COMMAND_LINE, CYCLES, LIST, ROOT_DIRECTORY, SAMPLES,
-    SCRIPT, SECONDS, SLEEP_SECONDS, TOPICS,
+    SCRIPT, SECONDS, SLEEP_SECONDS, SWEEP, TOPICS,
 };
 use crate::journal;
 use crate::machine::Machine;
@@ -141,6 +142,15 @@ pub enum Claim {
     /// Each app of the kit, alone in the person's session on the GPU,
     /// holds no more memory than its budget.
     AppMemory,
+    /// Each app of the kit, alone in the person's session on the GPU,
+    /// started cold and warm: where its start's time goes, phase by phase.
+    AppStarts,
+    /// The same starts with Mesa's shader cache off for them: what its
+    /// shaders cost an app's start each time.
+    AppStartsUncached,
+    /// Five apps of the kit opened by their names through the overview's
+    /// search: what the search started before Return.
+    AppSearches,
     /// How long the base's start takes while a fork bomb fills the
     /// workload ([`crate::claims::storm`]).
     Storm,
@@ -157,7 +167,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 42] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -193,6 +203,9 @@ impl Claim {
         Self::IdleBlanked,
         Self::AttackSurface,
         Self::AppMemory,
+        Self::AppStarts,
+        Self::AppStartsUncached,
+        Self::AppSearches,
         Self::Storm,
         Self::SealOpening,
         Self::RestoreRate,
@@ -238,6 +251,9 @@ impl Claim {
             Self::IdleBlanked => "idle-blanked",
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
+            Self::AppStarts => crate::claims::app_starts::CLAIM,
+            Self::AppStartsUncached => crate::claims::app_starts::CLAIM_UNCACHED,
+            Self::AppSearches => crate::claims::app_searches::CLAIM,
             Self::Storm => crate::claims::storm::CLAIM,
             Self::SealOpening => crate::claims::opening::CLAIM,
             Self::RestoreRate => crate::claims::restore::CLAIM,
@@ -313,6 +329,8 @@ impl Claim {
             Self::TpmParameters => &["largest-rsa"],
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
+            Self::AppStarts | Self::AppStartsUncached => &["wall-longest"],
+            Self::AppSearches => &["frame-longest"],
             Self::Storm => &["start-longest"],
             Self::SealOpening => &["restarts"],
             Self::RestoreRate => &["read-per-gibibyte"],
@@ -363,6 +381,14 @@ pub enum Asked {
     },
     /// The claims and the captures, a line each.
     List,
+    /// What the claims' runs that are gone left in the tracefs of the
+    /// machine under `root` -- `/` where none is given -- taken away: the
+    /// unit that runs a claim asks it once it stopped, whatever stopped it
+    /// ([`crate::claims::app_starts::swept`]).
+    Sweep {
+        /// The root the machine's files are under, where one was given.
+        root: Option<PathBuf>,
+    },
     /// The script `capture gestures` records, for the seconds given.
     Script {
         /// Its numbers: the seconds the recording takes.
@@ -400,6 +426,9 @@ pub fn asked(invocation: &Invocation) -> Option<Asked> {
     if std::ptr::eq(command, &raw const LIST) {
         return Some(Asked::List);
     }
+    if std::ptr::eq(command, &raw const SWEEP) {
+        return Some(Asked::Sweep { root });
+    }
     if std::ptr::eq(command, &raw const SCRIPT) {
         return Some(Asked::Script { settings });
     }
@@ -430,7 +459,8 @@ pub fn asked(invocation: &Invocation) -> Option<Asked> {
 /// The program run as `invocation` asks: a claim or a capture asked of the
 /// machine and its record answered ([`answered`]), the list written
 /// ([`listed`]) or the script ([`scripted`]), each on standard output,
-/// what could not be done on standard error. The status it ends with; the
+/// what the claims' gone runs left taken away ([`swept`]), what could not
+/// be done on standard error. The status it ends with; the
 /// usage status for an invocation the tree never gives ([`asked`]).
 #[expect(
     clippy::disallowed_methods,
@@ -442,6 +472,9 @@ pub fn run(invocation: &Invocation) -> u8 {
     match asked(invocation) {
         Some(Asked::Script { settings }) => scripted(&settings, output, errors),
         Some(Asked::List) => listed(output, errors),
+        Some(Asked::Sweep { root }) => {
+            swept(&root.map_or_else(Machine::this, Machine::under), errors)
+        }
         Some(Asked::Bomb { fed }) => crate::claims::storm::bombed(
             fed,
             &std::fs::read_to_string(crate::claims::storm::OWN_GROUP).unwrap_or_default(),
@@ -532,6 +565,29 @@ pub fn listed(output: &mut impl Write, errors: &mut impl Write) -> u8 {
     }
 }
 
+/// What the claims' runs that are gone left in `machine`'s tracefs taken
+/// away, and said to `errors`: the status the program ends with, 0, or 1
+/// where it was not taken away.
+pub fn swept(machine: &Machine, errors: &mut impl Write) -> u8 {
+    use crate::claims::app_starts;
+    let (said, status) = match app_starts::swept(machine, &app_starts::Kernel) {
+        Ok(runs) => (
+            format!("what app-starts' gone runs {runs:?} left in tracefs is taken away"),
+            0,
+        ),
+        Err(error) => (
+            format!(
+                "what app-starts' gone runs left in tracefs was not taken away: {}",
+                atomos_error::said(&error)
+            ),
+            1,
+        ),
+    };
+    // Standard error is the unit's journal: the last place left to say it.
+    let _ = writeln!(errors, "atomos-hardware-harness: {said}");
+    status
+}
+
 /// `record` answered: said to the journal listening at `journal_socket`
 /// first, so that the machine keeps it whatever becomes of the program's
 /// output, then written to `output` as its JSON line. What could not be
@@ -573,7 +629,7 @@ mod tests {
     use atomos_arguments::Invocation;
     use proptest::prelude::*;
 
-    use super::{Asked, Claim, Settings, answered, asked, listed, run, scripted};
+    use super::{Asked, Claim, Settings, answered, asked, listed, run, scripted, swept};
     use crate::command_line::{CAPTURE, COMMAND_LINE};
     use crate::record::{Record, Verdict};
 
@@ -604,6 +660,39 @@ mod tests {
         );
     }
 
+    /// Verifies: `sweep` takes away what a gone run of `app-starts` left in
+    /// tracefs and says so, or says why not and ends 1. Technique:
+    /// partition (left, unreadable). Oracle: specification -- the
+    /// coordinator's finding on the test laptop, 2026-12-29.
+    #[test]
+    fn a_sweep_takes_away_what_a_gone_run_left_and_says_so() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = crate::machine::Machine::under(directory.path());
+        let events = machine.path(crate::claims::app_starts::KPROBE_EVENTS);
+        std::fs::create_dir_all(events.parent().expect("a parent")).expect("laid out");
+        std::fs::write(
+            &events,
+            "p:atomos_harness_starts_4141/start_send __x64_sys_sendmsg fd=+112(%di):s32\n",
+        )
+        .expect("written");
+        let mut errors = Vec::new();
+        assert_eq!(swept(&machine, &mut errors), 0);
+        assert_eq!(
+            String::from_utf8(errors).expect("text"),
+            "atomos-hardware-harness: what app-starts' gone runs [4141] left in tracefs is taken \
+             away\n"
+        );
+        std::fs::remove_file(&events).expect("removed");
+        std::fs::create_dir(&events).expect("refusing");
+        let mut errors = Vec::new();
+        assert_eq!(swept(&machine, &mut errors), 1);
+        assert!(
+            String::from_utf8(errors)
+                .expect("text")
+                .starts_with("atomos-hardware-harness: what app-starts' gone runs left in tracefs was not taken away: ")
+        );
+    }
+
     /// Verifies: REQ-ARG-17. Technique: partition -- every claim by its
     /// word, and `list`. Oracle: specification (decision 0263).
     #[test]
@@ -619,6 +708,17 @@ mod tests {
             );
         }
         assert_eq!(read("list"), Some(Asked::List));
+        assert_eq!(read("sweep"), Some(Asked::Sweep { root: None }));
+        assert_eq!(
+            read("sweep --root /m"),
+            Some(Asked::Sweep {
+                root: Some(PathBuf::from("/m"))
+            })
+        );
+        assert!(
+            atomos_testkit::command_line::started(&COMMAND_LINE, &["sweep", "--samples", "3"])
+                .is_err()
+        );
     }
 
     /// The claims that act in a person's session -- that inject input or

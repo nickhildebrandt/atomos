@@ -8,6 +8,7 @@
 
 pub(crate) mod alarms;
 pub(crate) mod app_start;
+pub(crate) mod app_starts_killed;
 pub(crate) mod atomos_test;
 pub(crate) mod beside;
 pub(crate) mod bluetooth;
