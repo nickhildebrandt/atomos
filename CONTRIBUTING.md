@@ -10094,22 +10094,27 @@ the brain; §8a binds the manual.
   changed count is a changed product, and the page changes with it. Never
   paste a value that is true of one commit only.
 - **The source holds the notation; a reader is shown what the terminal
-  showed** (decision 0087, amended 2026-12-28): a page built for a person
-  -- the manual's, a finding's -- shows a transcript by the one rendering,
+  showed** (decision 0087, amended 2026-12-28 and 2026-12-29): a page
+  built for a person -- the manual's, a finding's, the website's
+  terminals -- shows a transcript by the one rendering,
   `atomos_terminal_text::transcript::rendered`. The command as it is
   typed; the status line left out where an error line the page shows says
   the run failed, and said at the end as `(exit status <n>)`, or
   `(failed)`, where nothing the page shows does; a step's time left out,
   as one run's on one machine, and `failed after [..] s` shown as
-  `failed`; every other `[..]` and a line `...` shown as an ellipsis, a
-  field before a column's gap keeping the column; a command whose whole
-  output is left out shown alone. No page explains the notation, as no
-  reader meets it. The manual's preprocessor renders every page's
-  transcripts so, in one place (§8a): the pages of `src/` and the pages
-  the build generates alike, so that a page writer -- the findings' among
-  them -- writes the notation as its test runs it and renders nothing.
-  The website's cut (§8b) keeps its own rules until it renders by the
-  same function (roadmap M14.65).
+  `failed` and `no answer after [..] s` as `no answer`; every other
+  `[..]` and a line `...` shown as an ellipsis, the line `...` at its
+  indentation, a field before a column's gap keeping the column; a
+  command whose whole output is left out shown alone. No page explains
+  the notation, as no reader meets it. The manual's preprocessor renders
+  every page's transcripts so, in one place (§8a): the pages of `src/`
+  and the pages the build generates alike, so that a page writer -- the
+  findings' among them -- writes the notation as its test runs it and
+  renders nothing.
+  The website's cut (§8b) selects its lines, shows them by the same
+  function and then draws its boxes and steps' endings as wide as what
+  they hold; it reads nothing of the notation itself (the coordinator's
+  ruling of 2026-12-29, roadmap M14.65).
 - **Every module parameter appears in the documentation and has at least one
   example.** Being mentioned in a table is not the same as being shown.
 - **Every module its page, and every page a module's** (C-DOCS-3,
@@ -10578,10 +10583,11 @@ English alone (the owner, 2026-12-20).
   as a marked gap, and only a draft is built with one.
 - **Every terminal and every picture is made at the build.** A terminal on
   a page is a transcript of the manual's, cut by the build from the command
-  `site.yaml` names to a line it names or its block's end, what the
-  manual leaves open shown as left open, no step's time shown (one run's
-  times on one machine are no claim; a time the site states is a measured
-  figure), and drawn by `site/templates/terminal.html`; none is typed by
+  `site.yaml` names to a line it names or its block's end, the rest left
+  out, and shown by the one rendering of §8 -- what the manual leaves
+  open shown as left open, no step's time shown (one run's times on one
+  machine are no claim; a time the site states is a measured figure) --
+  and drawn by `site/templates/terminal.html`; none is typed by
   hand. A picture is a file of the repository that `site.yaml`'s
   `pictures` names as its `source` -- a screenshot, an app's golden
   window picture (PNG), or a screen a QEMU test holds to its golden picture
