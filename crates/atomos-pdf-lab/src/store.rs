@@ -16,15 +16,25 @@
 //! place is always whole. A file read back is held to its digest again:
 //! what the store hands out is the manifest's file or an error, never
 //! anything else.
+//!
+//! A gate's run never fetches (decision 0254 section 8; CONTRIBUTING §5d
+//! rule 33): the stage's preparation lays the files the gate reads before
+//! any test starts ([`Store::lay`], `cargo xtask pdf-lab lay`), and the
+//! gate reads them as they were laid, offline ([`Laid`]) -- a file not
+//! there or not the manifest's is a failure that names the preparation,
+//! never a fetch and never a skip. A lay is bounded by the bytes it has to
+//! fetch ([`Lacking::bound`]) and says where it stands each minute it runs
+//! on ([`SAID_EVERY`]), so that a slow one is said while it runs.
 
 use std::collections::BTreeMap;
 use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, mpsc};
+use std::time::{Duration, Instant};
 
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
-use atomos_oci::fetch::{Scheduler, Wanted};
+use atomos_oci::fetch::{Scheduler, Settings, Wanted};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::manifest::{Digest, Entry, Packing};
@@ -37,6 +47,14 @@ pub const MOST_ARCHIVE_BYTES: u64 = 8 << 30;
 /// connections to a host, so that one host's files keep its connections
 /// busy and no more wait on them.
 pub const ASKING: usize = atomos_oci::fetch::controller::MOST;
+
+/// The command that lays the corpus a gate reads, which a failure to find
+/// a file names.
+pub const LAY: &str = "cargo xtask pdf-lab lay";
+
+/// The variable that names the laid store to the gate that reads it
+/// ([`Laid::named`]): the place [`LAY`] says on its standard output.
+pub const VARIABLE: &str = "ATOMOS_PDF_CORPUS";
 
 /// The directory the corpus files are kept in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +94,37 @@ pub enum Error {
         member: String,
         /// Why.
         why: String,
+    },
+    /// A file the gate reads is not in the laid store: the preparation
+    /// did not lay it.
+    #[error("{path} is not laid in {}: `{LAY}` lays the corpus there", store.display())]
+    Unlaid {
+        /// The file's path in the corpus.
+        path: String,
+        /// The store.
+        store: PathBuf,
+    },
+    /// No laid store is named to the gate.
+    #[error(
+        "{VARIABLE} names no laid corpus: `{LAY}` lays it and says its place, which {VARIABLE} is set to"
+    )]
+    Unnamed,
+    /// The lay did not end within its bound: where it stood.
+    #[error(
+        "the corpus was not laid within its bound: {0}; laid again, it goes on where it stopped"
+    )]
+    Overran(Progress),
+    /// A file laid in the store is not the manifest's: damaged where it
+    /// lies. A lay passes over a file of the right size in its place, so
+    /// that a warm lay reads no file whole; the damaged one goes by hand,
+    /// and the lay lays it again (detect and warn, never repair).
+    #[error("{} holds no file the manifest pins; remove it, and `{LAY}` lays it again", place.display())]
+    Damaged {
+        /// The file's place in the store.
+        place: PathBuf,
+        /// What it holds, against what the manifest pins.
+        #[source]
+        source: Box<Error>,
     },
     /// What was had is not the manifest's file.
     #[error(
@@ -170,8 +219,15 @@ impl Store {
     /// Each file is asked for by a fetcher of its own, [`ASKING`] at once:
     /// the scheduler stops a fetcher at the first file it cannot have, as
     /// a build needs every file it asks for, where the corpus wants every
-    /// other file all the same.
-    pub fn fill(&self, entries: &[&Entry], scheduler: &Scheduler) -> Filled {
+    /// other file all the same. `ended` is told each file the store lacked
+    /// as soon as it is kept or known not to be had, from the thread that
+    /// fetched it.
+    pub fn fill(
+        &self,
+        entries: &[&Entry],
+        scheduler: &Scheduler,
+        ended: &(dyn Fn(&Entry) + Sync),
+    ) -> Filled {
         let mut filled = Filled::default();
         let mut whole = Vec::new();
         let mut archives: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
@@ -201,6 +257,7 @@ impl Store {
                                 url: entry.origin.clone(),
                                 source,
                             });
+                        ended(entry);
                         had.lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .push((*entry, one));
@@ -220,11 +277,13 @@ impl Store {
                     for entry in wanted {
                         let had =
                             member(url, &archive, entry).and_then(|bytes| self.keep(entry, bytes));
+                        ended(entry);
                         filled.record(entry, had);
                     }
                 }
                 Err(source) => {
                     for entry in wanted {
+                        ended(entry);
                         filled.record(
                             entry,
                             Err(Error::Fetched {
@@ -237,6 +296,117 @@ impl Store {
             }
         }
         filled
+    }
+
+    /// What the store lacks of `entries`: the files it does not hold
+    /// ([`Store::holds`]), and the bytes a fill of them fetches -- each such
+    /// file fetched by itself, and each archive that holds one at the bytes
+    /// of every file of it `entries` name, as it is fetched whole.
+    #[must_use]
+    pub fn lacking(&self, entries: &[&Entry]) -> Lacking {
+        let mut lacking = Lacking::default();
+        let mut archives: BTreeMap<&str, (bool, u64)> = BTreeMap::new();
+        for entry in entries {
+            let held = self.holds(entry);
+            lacking.files += usize::from(!held);
+            if entry.member.is_some() {
+                let archive = archives.entry(entry.origin.as_str()).or_default();
+                archive.0 |= !held;
+                archive.1 = archive.1.saturating_add(entry.size);
+            } else if !held {
+                lacking.bytes = lacking.bytes.saturating_add(entry.size);
+            }
+        }
+        for (_, bytes) in archives.values().filter(|(lacked, _)| *lacked) {
+            lacking.bytes = lacking.bytes.saturating_add(*bytes);
+        }
+        lacking
+    }
+
+    /// Every file of `entries` the store lacks fetched through `scheduler`
+    /// and kept, as [`Store::fill`] does, within the bound the bytes it
+    /// fetches give at the scheduler's settings ([`Lacking::bound`]) or
+    /// within `most`, whichever is the shorter: the deadline of the job
+    /// that lays it, so that the lay says where it stood before its job is
+    /// ended. `said` is told where the lay stands each time `every` passes
+    /// with files still to come -- [`SAID_EVERY`], where a person waits --
+    /// so that a lay that is slow is said while it runs, and one that ends
+    /// sooner says nothing on the way. A store that lacks nothing is laid
+    /// at once, nothing fetched.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Overran`], where it stood, where the bound passed first:
+    /// what was kept stays, a file fetched by itself is resumed where its
+    /// transfer was cut by the next lay, and an archive fetched again.
+    pub fn lay(
+        &self,
+        entries: &[&Entry],
+        scheduler: &Scheduler,
+        (most, every): (Duration, Duration),
+        said: &mut dyn FnMut(&Progress),
+    ) -> Result<Filled, Error> {
+        let bound = self.lacking(entries).bound(scheduler.settings()).min(most);
+        self.lay_within(entries, scheduler, (bound, every), said)
+    }
+
+    /// [`Store::lay`] within `bound`, where it stands said every `every`.
+    fn lay_within(
+        &self,
+        entries: &[&Entry],
+        scheduler: &Scheduler,
+        (bound, every): (Duration, Duration),
+        said: &mut dyn FnMut(&Progress),
+    ) -> Result<Filled, Error> {
+        let started = Instant::now();
+        let lacking = self.lacking(entries);
+        if lacking.files == 0 {
+            return Ok(Filled {
+                present: entries.len(),
+                ..Filled::default()
+            });
+        }
+        let (told, ends) = mpsc::channel();
+        let (store, scheduler) = (self.clone(), scheduler.clone());
+        let owned: Vec<Entry> = entries.iter().map(|entry| (*entry).clone()).collect();
+        // A thread of its own, not a scope's: a lay past its bound is
+        // answered at once, its transfers ended with the program.
+        let filling = std::thread::spawn(move || {
+            let entries: Vec<&Entry> = owned.iter().collect();
+            store.fill(&entries, &scheduler, &|entry| {
+                // The lay's end gone: past its bound, it is told no more.
+                let _ = told.send(entry.size);
+            })
+        });
+        let mut progress = Progress {
+            files: 0,
+            of_files: lacking.files,
+            bytes: 0,
+            of_bytes: lacking.bytes,
+            after: Duration::ZERO,
+            bound,
+        };
+        let mut notes = Notes::every(every, bound);
+        loop {
+            progress.after = started.elapsed();
+            if progress.after >= bound {
+                return Err(Error::Overran(progress));
+            }
+            match ends.recv_timeout(notes.wait(progress.after)) {
+                Ok(size) => {
+                    progress.files += 1;
+                    progress.bytes = progress.bytes.saturating_add(size);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    progress.after = started.elapsed();
+                    if notes.due(progress.after) {
+                        said(&progress);
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        Ok(ended(filling))
     }
 
     /// `bytes` held to `entry` and kept in its place: written beside it,
@@ -282,6 +452,175 @@ pub(crate) fn unpacking(limits: &atomos_archive_read::limits::Limits) -> Bounds 
     }
 }
 
+/// What a store lacks of the files a lay asks for, before it is filled:
+/// what its bound is sized from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Lacking {
+    /// How many files.
+    pub files: usize,
+    /// The bytes a fill of them fetches ([`Store::lacking`]). An archive
+    /// is counted at the bytes of the files the manifest takes of it: a
+    /// PDF file compresses little, and an archive's other members are
+    /// not known before it is fetched -- its own fetch the scheduler
+    /// bounds by [`MOST_ARCHIVE_BYTES`].
+    pub bytes: u64,
+}
+
+impl Lacking {
+    /// The longest a lay of these files may take through a scheduler of
+    /// `settings`: what the scheduler gives one fetch of all their bytes
+    /// ([`Settings::longest`]) -- one request lost and asked again, one
+    /// answered, and the bytes at the slowest line it waits out, which its
+    /// transfers share, however many at once. The files' own answers
+    /// arrive beside the others' bodies.
+    #[must_use]
+    pub fn bound(&self, settings: &Settings) -> Duration {
+        settings.longest(self.bytes)
+    }
+}
+
+/// Where a lay stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    /// The files it has ended, kept or known not to be had.
+    pub files: usize,
+    /// The files it lacked.
+    pub of_files: usize,
+    /// The bytes of those ended.
+    pub bytes: u64,
+    /// The bytes it lacked.
+    pub of_bytes: u64,
+    /// How long it has taken.
+    pub after: Duration,
+    /// How long it may take.
+    pub bound: Duration,
+}
+
+impl std::fmt::Display for Progress {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{} of {} files, {} of {} bytes, after {} s of {} s",
+            self.files,
+            self.of_files,
+            self.bytes,
+            self.of_bytes,
+            self.after.as_secs(),
+            self.bound.as_secs()
+        )
+    }
+}
+
+/// How often a lay that has not ended says where it stands: a minute, as
+/// long as a person who watches a job's log waits before asking whether it
+/// moves.
+pub const SAID_EVERY: Duration = Duration::from_mins(1);
+
+/// When a lay says where it stands next: each `every` that passes before
+/// its bound, once, however many passed while it waited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Notes {
+    /// How often.
+    every: Duration,
+    /// The bound, at which no more is said: the lay ends.
+    bound: Duration,
+    /// When next.
+    next: Duration,
+}
+
+impl Notes {
+    /// Every `every` before `bound`; `every` is at least a nanosecond.
+    fn every(every: Duration, bound: Duration) -> Self {
+        let every = every.max(Duration::from_nanos(1));
+        Self {
+            every,
+            bound,
+            next: every,
+        }
+    }
+
+    /// How long to wait, `after` this long, for the next note or the
+    /// bound, whichever comes first.
+    fn wait(&self, after: Duration) -> Duration {
+        self.next.min(self.bound).saturating_sub(after)
+    }
+
+    /// Whether a note is due `after` this long: the next has passed, and
+    /// the bound has not. If so the one after is waited for: the first
+    /// period's end past `after`, reckoned at once, never period by period.
+    fn due(&mut self, after: Duration) -> bool {
+        if after < self.next || after >= self.bound {
+            return false;
+        }
+        let passed = after.as_nanos() / self.every.as_nanos();
+        let next = passed
+            .saturating_add(1)
+            .saturating_mul(self.every.as_nanos());
+        self.next = u64::try_from(next).map_or(Duration::MAX, Duration::from_nanos);
+        true
+    }
+}
+
+/// The corpus as the stage's preparation laid it, read offline: nothing of
+/// it fetches, so that a gate that reads it asks no host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Laid {
+    store: Store,
+}
+
+impl Laid {
+    /// The store laid in `root`.
+    #[must_use]
+    pub fn at(root: &Path) -> Self {
+        Self {
+            store: Store::at(root),
+        }
+    }
+
+    /// The store `named` names: [`VARIABLE`]'s value, as
+    /// `std::env::var_os` reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unnamed`]: the variable is not set, or empty.
+    pub fn named(named: Option<std::ffi::OsString>) -> Result<Self, Error> {
+        named
+            .filter(|named| !named.is_empty())
+            .map(|named| Self::at(Path::new(&named)))
+            .ok_or(Error::Unnamed)
+    }
+
+    /// Where it is.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.store.root
+    }
+
+    /// `entry`'s bytes as they were laid, held to its size and digest.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unlaid`] where its place holds nothing, which names the
+    /// lay; [`Error::Damaged`] where what it holds is not the manifest's
+    /// file, which names the place to remove before the lay; [`Error::File`]
+    /// where its place cannot be read.
+    pub fn read(&self, entry: &Entry) -> Result<Vec<u8>, Error> {
+        self.store.read(entry).map_err(|error| match error {
+            Error::File { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
+                Error::Unlaid {
+                    path: entry.path.clone(),
+                    store: self.store.root.clone(),
+                }
+            }
+            mismatch @ Error::Mismatch { .. } => Error::Damaged {
+                place: self.store.place(&entry.digest),
+                source: Box::new(mismatch),
+            },
+            other => other,
+        })
+    }
+}
+
 impl Filled {
     /// What became of `entry`.
     fn record(&mut self, entry: &Entry, had: Result<(), Error>) {
@@ -289,6 +628,15 @@ impl Filled {
             Ok(()) => self.fetched += 1,
             Err(error) => self.failed.push((entry.path.clone(), error)),
         }
+    }
+}
+
+/// The fill a lay started, ended: what it did, or its panic raised again
+/// on the lay's thread, as a scope raises its threads' panics.
+fn ended(filling: std::thread::JoinHandle<Filled>) -> Filled {
+    match filling.join() {
+        Ok(filled) => filled,
+        Err(panic) => std::panic::resume_unwind(panic),
     }
 }
 
@@ -349,4 +697,150 @@ fn member(url: &str, archive: &[u8], entry: &Entry) -> Result<Vec<u8>, Error> {
     Err(refused(
         "an archive of a kind the store does not read".to_owned(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use atomos_oci::fetch::Scheduler;
+    use atomos_testkit::hosted::{Fault, Hosted};
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Error, Filled, Notes, Progress, Store, ended};
+    use crate::manifest::{Digest, Entry, Gate};
+
+    /// Verifies: REQ-PDF-247. Technique: boundary value analysis.
+    /// Oracle: the lay's definition -- a note at each `every` that passes,
+    /// those passed together said once, and none at or past the bound.
+    #[test]
+    fn a_note_is_due_at_each_period_once_and_never_at_the_bound() {
+        let bound = Timeout::Answer.duration();
+        let every = bound / 4;
+        let mut notes = Notes::every(every, bound);
+        assert_eq!(notes.wait(Duration::ZERO), every);
+        assert!(!notes.due(every / 2));
+        assert!(notes.due(every));
+        assert!(!notes.due(every));
+        assert_eq!(notes.wait(every), every);
+        // The second and the third passed together: said once.
+        assert!(notes.due(every * 3));
+        assert!(!notes.due(every * 3));
+        assert_eq!(notes.wait(every * 3), every);
+        // The bound comes before the next note: waited for, never said.
+        assert!(!notes.due(bound));
+        assert_eq!(Notes::every(bound * 2, bound).wait(Duration::ZERO), bound);
+        // No period at all is the least there is: a wait always ends.
+        assert!(Notes::every(Duration::ZERO, bound).wait(Duration::ZERO) > Duration::ZERO);
+    }
+
+    /// Verifies: REQ-PDF-247. Technique: boundary value analysis. Oracle:
+    /// the notes' definition -- the next note is the first period's end
+    /// past the time asked, reckoned at once: at the least period, a
+    /// nanosecond, ten minutes on is 600 thousand million periods, which a
+    /// note reckoned period by period would take minutes over.
+    #[test]
+    fn the_next_note_is_reckoned_at_once_however_many_periods_passed() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let after = Timeout::Build.duration();
+            let mut notes = Notes::every(Duration::ZERO, Timeout::Acceptance.duration());
+            let due = notes.due(after);
+            let _ = sender.send((due, notes.wait(after)));
+        });
+        let reckoned = receiver.recv_timeout(Timeout::Answer.duration());
+        assert_eq!(reckoned, Ok((true, Duration::from_nanos(1))));
+    }
+
+    /// The entry of `bytes`, fetched by itself from `url`.
+    fn entry(bytes: &[u8], url: String) -> Entry {
+        Entry {
+            path: "s/slow.pdf".to_owned(),
+            digest: Digest::of(bytes),
+            size: u64::try_from(bytes.len()).expect("a size"),
+            origin: url,
+            member: None,
+            gates: [Gate::Parse].into(),
+        }
+    }
+
+    /// What a lay says, kept in `said`, in the order said.
+    fn kept(said: &mut Vec<Progress>) -> impl FnMut(&Progress) + '_ {
+        |progress| said.push(*progress)
+    }
+
+    /// Verifies: REQ-PDF-247. Technique: fault injection. Oracle: the
+    /// lay's definition -- a lay whose bound has passed ends with where it
+    /// stood, and one that ends within it says where it stands at each
+    /// period it passed on the way, before the file arrives whole.
+    #[test]
+    fn a_lay_says_where_it_stands_while_slow_and_ends_at_its_bound() {
+        let host = Hosted::start();
+        let bytes = vec![b'%'; 64];
+        // Two seconds a file: past the periods below, well within its
+        // bound.
+        host.host(
+            "/slow.pdf",
+            bytes.clone(),
+            Fault {
+                slow: Some(32),
+                ..Fault::default()
+            },
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let store = Store::at(directory.path());
+        let slow = entry(&bytes, host.url("/slow.pdf"));
+        let scheduler = Scheduler::default();
+        let mut said = Vec::new();
+        // A bound that passes before the first note is due: nothing said,
+        // and where it stood when it passed the error.
+        let overran = store.lay_within(
+            &[&slow],
+            &scheduler,
+            (Duration::from_millis(400), Timeout::Answer.duration()),
+            &mut kept(&mut said),
+        );
+        assert!(
+            matches!(
+                overran,
+                Err(Error::Overran(Progress {
+                    files: 0,
+                    of_files: 1,
+                    bytes: 0,
+                    of_bytes: 64,
+                    ..
+                }))
+            ),
+            "{overran:?}"
+        );
+        assert_eq!(said, []);
+        let laid = store
+            .lay_within(
+                &[&slow],
+                &scheduler,
+                (Timeout::Answer.duration(), Duration::from_millis(400)),
+                &mut kept(&mut said),
+            )
+            .expect("laid within its bound");
+        assert_eq!((laid.present, laid.fetched), (0, 1));
+        assert!(!said.is_empty(), "nothing said of a lay of two seconds");
+        for progress in &said {
+            assert_eq!((progress.files, progress.of_files), (0, 1), "{progress}");
+            assert!(progress.after < Timeout::Answer.duration(), "{progress}");
+        }
+        assert_eq!(store.read(&slow).expect("laid"), bytes);
+    }
+
+    /// Verifies: REQ-PDF-247. Technique: fault injection. Oracle: a
+    /// scope's rule -- a panic of the fill's thread is raised again on the
+    /// lay's, with its own payload, never taken for a fill that ended.
+    #[test]
+    fn a_fill_that_panicked_panics_the_lay_with_its_own_payload() {
+        let filling = std::thread::spawn(|| -> Filled { std::panic::panic_any("the fill's own") });
+        let raised = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ended(filling)));
+        let payload = raised.expect_err("raised again");
+        assert_eq!(payload.downcast_ref::<&str>(), Some(&"the fill's own"));
+        let filling = std::thread::spawn(Filled::default);
+        assert_eq!(ended(filling).fetched, 0);
+    }
 }
