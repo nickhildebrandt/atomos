@@ -28,8 +28,7 @@
 //! - **slower**: a named part of both that grew beyond its noise -- by a
 //!   tenth of a second at least, the resolution a history keeps a time in,
 //!   and by more than the spread the judge of times takes where a machine
-//!   has not said its own ([`crate::judge::UNSAID_SPREAD`]) -- what it grew
-//!   by;
+//!   has not said its own ([`UNSAID_SPREAD`]) -- what it grew by;
 //! - **quicker**: one that shrank as far, what it shrank by;
 //! - **gone**: a named part only the landed record has, all its seconds;
 //! - **unexplained**: the rest -- what the rests differ by, and what the
@@ -43,28 +42,35 @@
 //! test's time.
 //!
 //! **The landed run's records are kept by commit** ([`keep`], `cargo xtask
-//! records keep`): the records of the run that landed, copied into a store
-//! of one landed run, `<store>/<commit>/<program>/<test>/`, the earlier
-//! landed run's taken away in the same act and named, so that the next
-//! landing finds its base. A reader finds a landed run at every moment:
+//! records keep`, which the CI's driver hands to this program, as it hands
+//! `records compare`): the records of the run that landed, copied into a
+//! store of one landed run, `<store>/<commit>/<program>/<test>/`, the
+//! earlier landed run's taken away in the same act and named, so that the
+//! next landing finds its base. A reader finds a landed run at every moment:
 //! the new run takes its place before the one it replaces goes, and of two
 //! the one that names the other replaced is the landed one. A test program is named without the hash cargo
 //! gives its file ([`program_named`]), which changes with every commit.
 //! `cargo xtask records compare <landed> <run> [<test>...]` says the split
 //! of each test, in full; the time judge says it in a line beside every
 //! test it calls slow, high or moved, where its run names the store
-//! ([`LANDED`]), and its verdict stays what it was.
+//! ([`LANDED`]), and its verdict stays what it was: it asks this program
+//! once a judging, `records against <store> <records> <test>...`, for the
+//! line of each such test ([`split_against`]). A record's consoles are
+//! read by the workspace's one bounded decoder, which links Debian's
+//! compression libraries: the reason the driver hands the records to this
+//! program and links none of it.
+//!
+//! [`UNSAID_SPREAD`]: atomos_test_record::qemu::timeline::UNSAID_SPREAD
+//! [`LANDED`]: atomos_test_record::qemu::LANDED
 
-pub mod parts;
-pub mod split;
+mod parts;
+mod split;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
-/// What names the store of the landed run's records to a run: the effect
-/// stage hands it to the time judge, which then names beside each test it
-/// calls slow, high or moved how its time differs from the landed run's.
-pub const LANDED: &str = "ATOMOS_CI_LANDED_RECORDS";
+use atomos_output::Output;
 
 /// What a record of a failed case set aside beside the next is named by,
 /// after its own name: no record of a run's to compare.
@@ -72,7 +78,7 @@ const FAILED_ASIDE: &str = ".failed";
 
 /// The file of a landed run's records that names the landed run they
 /// replaced.
-pub const REPLACED: &str = "replaced";
+pub(crate) const REPLACED: &str = "replaced";
 
 /// What a store's landed run is copied into before it takes its place:
 /// hidden, never a landed run, and taken away by the next keep where a keep
@@ -82,21 +88,21 @@ const UNDER_WAY: char = '.';
 /// A record found: the package and the test program it is of, the program
 /// named without its hash, the test, and where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
+pub(crate) struct Found {
     /// The package whose test it is, as its record says it
     /// ([`package_of`]): two packages' programs of one name are two.
-    pub package: String,
+    pub(crate) package: String,
     /// The test program, as [`program_named`] names it.
-    pub program: String,
+    pub(crate) program: String,
     /// The test, and its case where it named one: `<test>[<case>]`.
-    pub test: String,
+    pub(crate) test: String,
     /// The record's directory.
-    pub path: PathBuf,
+    pub(crate) path: PathBuf,
 }
 
 /// Why records could not be found, kept or compared.
 #[derive(Debug, thiserror::Error)]
-pub enum Error {
+pub(crate) enum Error {
     /// A file or directory could not be read, made, copied or moved.
     #[error("{}", path.display())]
     File {
@@ -174,7 +180,7 @@ fn at(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 /// a hyphen and sixteen hexadecimal digits, which change with what it is
 /// built from: `qemu-5c117d2fc64f842c` is `qemu`.
 #[must_use]
-pub fn program_named(file: &str) -> &str {
+pub(crate) fn program_named(file: &str) -> &str {
     match file.rsplit_once('-') {
         Some((program, hash)) if hexadecimal(hash, 16..=16) => program,
         _ => file,
@@ -194,7 +200,7 @@ pub fn program_named(file: &str) -> &str {
 /// # Errors
 ///
 /// `root` cannot be read.
-pub fn found(root: &Path, notes: &mut Vec<String>) -> Result<Vec<Found>, Error> {
+pub(crate) fn found(root: &Path, notes: &mut Vec<String>) -> Result<Vec<Found>, Error> {
     let mut found: Vec<Found> = Vec::new();
     let mut twice: Vec<Found> = Vec::new();
     let named = |path: &Path| {
@@ -262,10 +268,10 @@ fn same_test(one: &Found, other: &Found) -> bool {
 /// `RECORD` fact, `package`): empty where it says none or its timeline
 /// cannot be read, which its reading then says.
 #[must_use]
-pub fn package_of(record: &Path) -> String {
+pub(crate) fn package_of(record: &Path) -> String {
     std::fs::read_to_string(record.join(atomos_test_record::qemu::TIMELINE))
         .ok()
-        .and_then(|json| crate::bench::timeline::read_whole(&json).ok())
+        .and_then(|json| atomos_test_record::qemu::timeline::read_whole(&json).ok())
         .and_then(|whole| {
             whole
                 .described
@@ -294,14 +300,14 @@ fn resolved(path: &Path) -> Result<PathBuf, Error> {
 
 /// What [`keep`] kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Kept {
+pub(crate) struct Kept {
     /// How many tests' records.
-    pub tests: usize,
+    pub(crate) tests: usize,
     /// The landed runs it replaced, by their commits; none where the store
     /// held none.
-    pub replaced: Vec<String>,
+    pub(crate) replaced: Vec<String>,
     /// What finding them said ([`found`]).
-    pub notes: Vec<String>,
+    pub(crate) notes: Vec<String>,
 }
 
 /// The records under `from` kept in `store` as the landed run of `commit`,
@@ -317,7 +323,7 @@ pub struct Kept {
 /// `commit` is no commit's hash, or the store keeps its run already; `from`
 /// holds no record or cannot be read, or holds the store; a record cannot
 /// be copied, or the store written.
-pub fn keep(from: &Path, store: &Path, commit: &str) -> Result<Kept, Error> {
+pub(crate) fn keep(from: &Path, store: &Path, commit: &str) -> Result<Kept, Error> {
     if !hexadecimal(commit, 7..=40) {
         return Err(Error::Commit {
             commit: commit.to_owned(),
@@ -403,7 +409,7 @@ fn held_in(store: &Path) -> Result<(Vec<String>, Vec<String>), Error> {
 ///
 /// The store cannot be read, or holds no landed run, or several of which
 /// none replaced the others.
-pub fn landed(store: &Path) -> Result<(String, PathBuf), Error> {
+pub(crate) fn landed(store: &Path) -> Result<(String, PathBuf), Error> {
     let (runs, _) = held_in(store)?;
     let replaced =
         |run: &String| std::fs::read_to_string(store.join(run).join(REPLACED)).unwrap_or_default();
@@ -425,11 +431,11 @@ pub fn landed(store: &Path) -> Result<(String, PathBuf), Error> {
 /// The landed run a store keeps, its records found, as the time judge
 /// compares a run's tests with them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Landed {
+pub(crate) struct Landed {
     /// Its commit.
-    pub commit: String,
+    pub(crate) commit: String,
     /// Its records.
-    pub found: Vec<Found>,
+    pub(crate) found: Vec<Found>,
 }
 
 impl Landed {
@@ -439,7 +445,7 @@ impl Landed {
     ///
     /// The store cannot be read, holds no landed run or more than one, or
     /// its run's records cannot be read.
-    pub fn kept_in(store: &Path) -> Result<Self, Error> {
+    pub(crate) fn kept_in(store: &Path) -> Result<Self, Error> {
         let (commit, root) = landed(store)?;
         let found = found(&root, &mut Vec::new())?;
         Ok(Self { commit, found })
@@ -450,7 +456,7 @@ impl Landed {
     /// run's record of the same program and test: its split's summary, or
     /// what kept it from being split, after the landed run's commit.
     #[must_use]
-    pub fn against(&self, records: &Path, test: &str) -> String {
+    pub(crate) fn against(&self, records: &Path, test: &str) -> String {
         let program = records.file_name().map_or_else(String::new, |name| {
             program_named(&name.to_string_lossy()).to_owned()
         });
@@ -528,7 +534,7 @@ fn removed(path: &Path) -> Result<(), Error> {
 /// # Errors
 ///
 /// A root cannot be read.
-pub fn compared(landed: &Path, now: &Path, tests: &[String]) -> Result<String, Error> {
+pub(crate) fn compared(landed: &Path, now: &Path, tests: &[String]) -> Result<String, Error> {
     let mut notes = Vec::new();
     let before = found(landed, &mut notes)?;
     let after = found(now, &mut notes)?;
@@ -586,52 +592,85 @@ pub fn compared(landed: &Path, now: &Path, tests: &[String]) -> Result<String, E
     Ok(said)
 }
 
-/// `cargo xtask records keep <records> <store> <commit>` -- a run's records
-/// kept as the landed run of `commit` ([`keep`]) -- and `cargo xtask records
-/// compare <landed> <records> [<test>...]` -- each test's split ([`compared`]):
-/// 0 done, 1 a failure said, 3 a misused command line.
-pub fn main(arguments: &[String], output: &atomos_output::Output) -> std::process::ExitCode {
-    let done = match arguments {
-        [verb, from, store, commit] if verb == "keep" => {
-            keep(Path::new(from), Path::new(store), commit).map(|kept| {
-                for note in &kept.notes {
-                    output.note(note);
-                }
-                let replaced = if kept.replaced.is_empty() {
-                    "the store held none".to_owned()
-                } else {
-                    format!("replacing {}'s", kept.replaced.join(", "))
-                };
-                output.answer(&format!(
-                    "kept the records of {} tests as the landed run of {commit}, {replaced}",
-                    kept.tests
-                ));
-            })
+/// `cargo xtask records keep <records> <store> <commit>`: a run's records
+/// kept as the landed run of `commit` ([`keep`]), what was kept said; 0
+/// done, 1 a failure said.
+pub(crate) fn keeping(from: &Path, store: &Path, commit: &str, output: &Output) -> ExitCode {
+    match keep(from, store, commit) {
+        Ok(kept) => {
+            for note in &kept.notes {
+                output.note(note);
+            }
+            let replaced = if kept.replaced.is_empty() {
+                "the store held none".to_owned()
+            } else {
+                format!("replacing {}'s", kept.replaced.join(", "))
+            };
+            output.answer(&format!(
+                "kept the records of {} tests as the landed run of {commit}, {replaced}",
+                kept.tests
+            ));
+            ExitCode::SUCCESS
         }
-        [verb, landed, now, tests @ ..] if verb == "compare" => {
-            compared(Path::new(landed), Path::new(now), tests).map(|said| output.answer(&said))
-        }
-        _ => {
-            crate::task::usage_error(
-                output,
-                "records keeps a run's records as the landed run's, or compares a run's with \
-                 them: records keep <records> <store> <commit>, records compare <landed> \
-                 <records> [<test>...]",
-            );
-            return std::process::ExitCode::from(crate::task::USAGE);
-        }
-    };
-    match done {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(error) => crate::task::failed(output, &atomos_error::said(&error)),
+        Err(error) => failed(&error, output),
     }
+}
+
+/// `cargo xtask records compare <landed> <records> [<test>...]`: each
+/// test's split ([`compared`]); 0 done, 1 a failure said.
+pub(crate) fn comparing(landed: &Path, now: &Path, tests: &[String], output: &Output) -> ExitCode {
+    match compared(landed, now, tests) {
+        Ok(said) => {
+            output.answer(&said);
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(&error, output),
+    }
+}
+
+/// `records against <store> <records> <test>...`, which the time judge
+/// asks: [`split_against`] answered. A store that holds no landed run is
+/// said of each test, as it is beside its verdict.
+pub(crate) fn against(store: &Path, records: &Path, tests: &[String], output: &Output) -> ExitCode {
+    output.answer(&split_against(store, records, tests));
+    ExitCode::SUCCESS
+}
+
+/// What the time judge says beside each of `tests` -- tests of one test
+/// program of a run, their records under `records` -- against the landed
+/// run `store` keeps: a line a test, the test, a tab, and its split's
+/// summary after the landed run's commit ([`Landed::against`]), or why
+/// there is none; a tab or a line's end in it written as a space. The store
+/// is read once.
+pub(crate) fn split_against(store: &Path, records: &Path, tests: &[String]) -> String {
+    let landed = Landed::kept_in(store);
+    let mut said = String::new();
+    for test in tests {
+        let against = match &landed {
+            Ok(landed) => landed.against(records, test),
+            Err(error) => format!("against no landed run: {}", atomos_error::said(error)),
+        };
+        let _ = writeln!(said, "{test}\t{}", against.replace(['\t', '\n', '\r'], " "));
+    }
+    said
+}
+
+/// `error` said in one line, as every program says its last word: 1.
+fn failed(error: &Error, output: &Output) -> ExitCode {
+    output.error(&atomos_error::said(error));
+    ExitCode::FAILURE
 }
 
 /// What is said of `test`, its landed record at `landed` and this run's at
 /// `now` where each has one: its split -- `whole` its every part, else its
 /// summary alone -- or what kept it from being split.
 #[must_use]
-pub fn line_of(test: &str, landed: Option<&Path>, now: Option<&Path>, whole: bool) -> String {
+pub(crate) fn line_of(
+    test: &str,
+    landed: Option<&Path>,
+    now: Option<&Path>,
+    whole: bool,
+) -> String {
     let (landed, now) = match (landed, now) {
         (Some(landed), Some(now)) => (landed, now),
         (None, Some(_)) => return format!("{test}: the landed run kept no record of it"),
@@ -676,7 +715,10 @@ mod tests {
 
     use super::parts::{self, Part, Parts, Ran};
     use super::split::{self, Both};
-    use super::{Error, Found, compared, found, keep, landed, line_of, program_named};
+    use super::{
+        Error, Found, compared, comparing, found, keep, keeping, landed, line_of, program_named,
+        split_against,
+    };
 
     /// `seconds` as a span's length.
     fn lasting(seconds: f64) -> Duration {
@@ -904,9 +946,9 @@ mod tests {
             part("shutdown of gw01", 4.0, true, &[]),
             part("qemu-img", 1.0, true, &[]),
         ];
-        alike(&read.parts, &expected);
+        alike(&read.each, &expected);
         assert!(same(
-            read.parts.iter().map(|part| part.seconds).sum(),
+            read.each.iter().map(|part| part.seconds).sum(),
             read.took
         ));
         assert_eq!(read.ran.host.as_deref(), Some("build21"));
@@ -1010,7 +1052,7 @@ mod tests {
         hand_made(record);
         let read = parts::read(record).expect("read");
         alike(
-            &read.parts,
+            &read.each,
             &[
                 part("own", 3.0, false, &[]),
                 part("qemu-img convert", 1.0, true, &[]),
@@ -1039,7 +1081,7 @@ mod tests {
             ],
         );
         assert!(same(
-            read.parts.iter().map(|part| part.seconds).sum(),
+            read.each.iter().map(|part| part.seconds).sum(),
             read.took
         ));
         assert_eq!(read.unread.len(), 2, "{:?}", read.unread);
@@ -1297,7 +1339,7 @@ mod tests {
         let made = held_record(directory.path());
         let read = parts::read(&made).expect("read");
         alike(
-            &read.parts,
+            &read.each,
             &[
                 part(
                     "asked of gw01",
@@ -1372,7 +1414,7 @@ mod tests {
         );
         std::fs::write(made.join("programs/4.json"), "no timeline").expect("written");
         let read = parts::read(&made).expect("read");
-        alike(&read.parts, &[part("atomos build", 1.0, true, &[])]);
+        alike(&read.each, &[part("atomos build", 1.0, true, &[])]);
         assert_eq!(read.unread.len(), 1, "{:?}", read.unread);
         assert!(
             read.unread[0].starts_with("programs/4.json: ")
@@ -1389,7 +1431,7 @@ mod tests {
         // tenth in the logarithm (below, above), each way; a part of nought.
         let parts = |seconds: &[f64]| Parts {
             took: seconds.iter().sum(),
-            parts: seconds
+            each: seconds
                 .iter()
                 .enumerate()
                 .map(|(index, seconds)| part(&format!("part {index}"), *seconds, true, &[]))
@@ -1445,7 +1487,7 @@ mod tests {
                 }
                 Parts {
                     took: parts.iter().map(|part| part.seconds).sum(),
-                    parts,
+                    each: parts,
                     ran: Ran::default(),
                     unread: Vec::new(),
                 }
@@ -1454,8 +1496,8 @@ mod tests {
             let split = split::split(&before, &after);
             assert!((split.new_seconds() + split.slower_seconds() - split.spared_seconds()
                 + split.unexplained - (after.took - before.took)).abs() < 1e-6);
-            for part in after.parts.iter().filter(|part| part.named) {
-                let landed = before.parts.iter().find(|known| known.name == part.name);
+            for part in after.each.iter().filter(|part| part.named) {
+                let landed = before.each.iter().find(|known| known.name == part.name);
                 let new = split.new.iter().any(|(name, _)| *name == part.name);
                 assert_eq!(new, landed.is_none(), "{part:?}");
                 if let Some(landed) = landed {
@@ -1467,7 +1509,7 @@ mod tests {
                 }
             }
             for (name, _) in &split.gone {
-                assert!(!after.parts.iter().any(|part| part.name == *name));
+                assert!(!after.each.iter().any(|part| part.name == *name));
             }
             assert!(split.new.iter().chain(&split.gone).all(|(name, _)| !name.starts_with("rest ")));
         }
@@ -1493,10 +1535,10 @@ mod tests {
     fn whole_of(
         (spans, answers, kept, beyond): &Drawn,
     ) -> (
-        crate::bench::timeline::Whole,
+        atomos_test_record::qemu::timeline::Whole,
         std::collections::BTreeMap<String, Vec<u8>>,
     ) {
-        use crate::bench::timeline::{Described, Fact, Timed};
+        use atomos_test_record::qemu::timeline::{Described, Fact, Timed};
         let span = |phase: &str, name: &str, took: f64| Timed {
             route: "t".to_owned(),
             name: name.to_owned(),
@@ -1548,7 +1590,7 @@ mod tests {
                 files.insert(file, packed(&said));
             }
         }
-        let whole = crate::bench::timeline::Whole {
+        let whole = atomos_test_record::qemu::timeline::Whole {
             timed,
             counted: Vec::new(),
             described,
@@ -1585,10 +1627,10 @@ mod tests {
             // difference, and no part is in two of them.
             let (before, after) = (parts_of(&landed), parts_of(&now));
             for read in [&before, &after] {
-                let whole: f64 = read.parts.iter().map(|part| part.seconds).sum();
+                let whole: f64 = read.each.iter().map(|part| part.seconds).sum();
                 prop_assert!((whole - read.took).abs() < 1e-6, "{read:#?}");
                 let mut names = std::collections::BTreeSet::new();
-                for part in &read.parts {
+                for part in &read.each {
                     prop_assert!(part.seconds > -1e-9 && names.insert(part.name.clone()), "{read:#?}");
                     if !part.within.is_empty() {
                         let within: f64 = part.within.iter().map(|claim| claim.seconds).sum();
@@ -1695,7 +1737,7 @@ mod tests {
         );
         assert_eq!(read.unread[3], "a console's fact names no file");
         assert_eq!(
-            read.parts,
+            read.each,
             [
                 part("asked of gw01", 3.0, true, &[]),
                 part("atomos build: Build /ws/x", 1.0, true, &[]),
@@ -2089,65 +2131,81 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6106. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_slow_test_is_said_against_the_landed_run_the_store_keeps() {
+        // Partition of the store: one that keeps a landed run, and one that
+        // keeps none; a test the landed run kept a record of -- one of a
+        // test that never ended, which the comparison says it cannot read.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        for run in ["run/qemu-5c117d2fc64f842c/t", "now/qemu-0123456789abcdef/t"] {
+            let record = directory.path().join(run);
+            std::fs::create_dir_all(&record).expect("made");
+            std::fs::write(record.join("timeline.json"), "[\n").expect("written");
+        }
+        let store = directory.path().join("store");
+        keep(&directory.path().join("run"), &store, "9cf6fc58702").expect("kept");
+        let records = directory.path().join("now/qemu-0123456789abcdef");
+        let tests = ["t".to_owned()];
+        let said = split_against(&store, &records, &tests);
+        let lines: Vec<&str> = said.lines().collect();
+        assert!(
+            lines.len() == 1
+                && lines[0].starts_with(
+                    "t\tagainst the landed run of 9cf6fc58702: its landed record cannot be \
+                     read: "
+                ),
+            "{said}"
+        );
+        let none = split_against(&directory.path().join("none"), &records, &tests);
+        assert!(none.starts_with("t\tagainst no landed run: "), "{none}");
+    }
+
     /// Verifies: REQ-CI-6104, REQ-CI-6105. Technique: partition. Oracle: specification.
     #[test]
     fn the_task_keeps_compares_and_refuses_what_it_cannot_do() {
         // Partition of the command lines: keep (what finding and copying
-        // said noted), compare with and without tests named, a failure of
-        // each said, and no verb or a wrong count of arguments a misused
-        // command line.
+        // said noted), compare with and without tests named, and a failure
+        // of each said. A misused command line is the program's grammar's
+        // (tests/records.rs).
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let kept = landed_record(&directory.path().join("run/qemu-5c117d2fc64f842c/t"));
         // A link in the record, said as the keep passes it over.
         std::os::unix::fs::symlink("timeline.json", kept.join("linked")).expect("linked");
         now_record(&directory.path().join("now/qemu-0123456789abcdef/t"));
-        let path = |name: &str| directory.path().join(name).display().to_string();
+        let path = |name: &str| directory.path().join(name);
         let (output, _kept) = atomos_output::Output::kept(false);
-        let run = |arguments: &[String]| super::main(arguments, &output);
-        let words = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>()
-        };
         let (store, now, runs) = (path("store"), path("now"), path("run"));
         assert_eq!(
-            run(&words(&["keep", &runs, &store, "9cf6fc58702"])),
+            keeping(&runs, &store, "9cf6fc58702", &output),
             std::process::ExitCode::SUCCESS
         );
         assert_eq!(
-            run(&words(&["keep", &runs, &store, "230b5c1ed47"])),
+            keeping(&runs, &store, "230b5c1ed47", &output),
             std::process::ExitCode::SUCCESS,
             "kept again, replacing the one before"
         );
-        let landed_run = format!("{store}/230b5c1ed47");
+        let landed_run = store.join("230b5c1ed47");
         assert_eq!(
-            run(&words(&["compare", &landed_run, &now])),
+            comparing(&landed_run, &now, &[], &output),
             std::process::ExitCode::SUCCESS
         );
         assert_eq!(
-            run(&words(&["compare", &landed_run, &now, "t", "u"])),
+            comparing(
+                &landed_run,
+                &now,
+                &["t".to_owned(), "u".to_owned()],
+                &output
+            ),
             std::process::ExitCode::SUCCESS
         );
         assert_eq!(
-            run(&words(&["keep", &runs, &store, "no commit"])),
+            keeping(&runs, &store, "no commit", &output),
             std::process::ExitCode::FAILURE
         );
         assert_eq!(
-            run(&words(&["compare", &path("none"), &now])),
+            comparing(&path("none"), &now, &[], &output),
             std::process::ExitCode::FAILURE
         );
-        for misused in [
-            &[][..],
-            &["keep", "a", "b"][..],
-            &["compare", "a"][..],
-            &["show", "a", "b"][..],
-        ] {
-            assert_eq!(
-                run(&words(misused)),
-                std::process::ExitCode::from(crate::task::USAGE),
-                "{misused:?}"
-            );
-        }
     }
 }

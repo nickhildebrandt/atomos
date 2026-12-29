@@ -35,23 +35,23 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::bench::timeline::{self, Described};
+use atomos_test_record::qemu::timeline::{self, Described};
 
 /// The metadata event of where the test ran (`atomos_testkit::evidence`'s
 /// `RECORD`, the one name, held so by a test).
-pub const RECORD: &str = "record";
+pub(crate) const RECORD: &str = "record";
 
 /// The metadata event of a console the record keeps
 /// (`atomos_testkit::evidence`'s `CONSOLE`).
-pub const CONSOLE: &str = "console";
+pub(crate) const CONSOLE: &str = "console";
 
 /// The counter of how long the host's tasks waited
 /// (`atomos_testkit::evidence`'s `HOST_WAITED`).
-pub const HOST_WAITED: &str = "the host's tasks waited";
+pub(crate) const HOST_WAITED: &str = "the host's tasks waited";
 
 /// The counter of how long the test and its machines waited
 /// (`atomos_testkit::evidence`'s `TEST_WAITED`).
-pub const TEST_WAITED: &str = "the test's tasks waited";
+pub(crate) const TEST_WAITED: &str = "the test's tasks waited";
 
 /// The phase of the test's own work: a rest.
 const OWN_WORK: &str = "other";
@@ -75,61 +75,61 @@ const WORKSPACE: &str = "<workspace>";
 
 /// One part of a test's time.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Part {
+pub(crate) struct Part {
     /// What it was.
-    pub name: String,
+    pub(crate) name: String,
     /// Its seconds.
-    pub seconds: f64,
+    pub(crate) seconds: f64,
     /// Whether the record names what it was; else it is a rest.
-    pub named: bool,
+    pub(crate) named: bool,
     /// What a holder of claims breaks into, where its consoles were read:
     /// each claim, then the rest beside them, adding up to its seconds;
     /// none where it is no holder or is not broken.
-    pub within: Vec<Part>,
+    pub(crate) within: Vec<Part>,
 }
 
 /// How long some task waited for each of the three over a test's time, in
 /// seconds: where at least one reading said it.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Waited {
+pub(crate) struct Waited {
     /// For a processor.
-    pub processors: Option<f64>,
+    pub(crate) processors: Option<f64>,
     /// For the disks.
-    pub disks: Option<f64>,
+    pub(crate) disks: Option<f64>,
     /// For memory.
-    pub memory: Option<f64>,
+    pub(crate) memory: Option<f64>,
 }
 
 /// Where a test ran, and the load it met.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct Ran {
+pub(crate) struct Ran {
     /// The host's name, where the record says it.
-    pub host: Option<String>,
+    pub(crate) host: Option<String>,
     /// The processors the test could run on.
-    pub processors: Option<u64>,
+    pub(crate) processors: Option<u64>,
     /// How long the host's tasks waited.
-    pub host_waited: Waited,
+    pub(crate) host_waited: Waited,
     /// How long the test and its machines waited, where it ran in a run.
-    pub test_waited: Option<Waited>,
+    pub(crate) test_waited: Option<Waited>,
 }
 
 /// A test's record, read.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Parts {
+pub(crate) struct Parts {
     /// The test's seconds, whole.
-    pub took: f64,
+    pub(crate) took: f64,
     /// Its parts, each name once, in the order each first came; their
     /// seconds add up to [`Self::took`].
-    pub parts: Vec<Part>,
+    pub(crate) each: Vec<Part>,
     /// Where it ran.
-    pub ran: Ran,
+    pub(crate) ran: Ran,
     /// What of the record could not be read, a line each.
-    pub unread: Vec<String>,
+    pub(crate) unread: Vec<String>,
 }
 
 /// Why a record could not be read.
 #[derive(Debug, thiserror::Error)]
-pub enum Unread {
+pub(crate) enum Unread {
     /// Its timeline could not be read.
     #[error("{}", path.display())]
     File {
@@ -210,9 +210,9 @@ struct Held {
 impl Parts {
     /// `seconds` more of the part `name`, named or a rest.
     fn add(&mut self, name: String, seconds: f64, named: bool) {
-        match self.parts.iter_mut().find(|part| part.name == name) {
+        match self.each.iter_mut().find(|part| part.name == name) {
             Some(part) => part.seconds += seconds,
-            None => self.parts.push(Part {
+            None => self.each.push(Part {
                 name,
                 seconds,
                 named,
@@ -227,7 +227,7 @@ impl Parts {
 /// # Errors
 ///
 /// Its timeline cannot be read, is no timeline, or says no test whole.
-pub fn read(record: &Path) -> Result<Parts, Unread> {
+pub(crate) fn read(record: &Path) -> Result<Parts, Unread> {
     let path = record.join(atomos_test_record::qemu::TIMELINE);
     let json = std::fs::read_to_string(&path).map_err(|source| Unread::File {
         path: path.clone(),
@@ -244,7 +244,7 @@ pub fn read(record: &Path) -> Result<Parts, Unread> {
 /// files -- consoles, programs' timelines -- read by `files`: none where
 /// the timeline says no test whole.
 #[must_use]
-pub fn of(
+pub(crate) fn of(
     whole: &timeline::Whole,
     files: &dyn Fn(&str) -> Result<Vec<u8>, std::io::Error>,
 ) -> Option<Parts> {
@@ -257,7 +257,7 @@ pub fn of(
         .filter(|workspace| !workspace.is_empty());
     let mut parts = Parts {
         took: test.took,
-        parts: Vec::new(),
+        each: Vec::new(),
         ran: ran(whole),
         unread: whole.unread.clone(),
     };
@@ -320,7 +320,7 @@ pub fn of(
             }
             continue;
         };
-        for part in parts.parts.iter_mut().filter(|part| part.name == name) {
+        for part in parts.each.iter_mut().filter(|part| part.name == name) {
             part.within = capped(&name, part.seconds, &claims.each, &mut parts.unread);
         }
     }

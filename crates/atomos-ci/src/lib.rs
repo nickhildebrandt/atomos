@@ -77,7 +77,8 @@
 //! shares`). The effect stage's count of the claims its machine tests
 //! judged, each held to what its machines said (`cargo xtask claims`), is
 //! handed to `atomos-manual-build`, as the tasks that link the product
-//! are.
+//! are: a record's lines are unpacked by a decoder of Debian's libraries,
+//! which the driver does not link.
 //!
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]),
@@ -158,7 +159,6 @@ pub mod processor_time;
 pub mod programs;
 pub mod reaper;
 pub mod recipes;
-pub mod records;
 pub mod refusals;
 pub mod release;
 pub mod replay;
