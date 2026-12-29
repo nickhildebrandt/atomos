@@ -419,7 +419,8 @@ const fn written_as_a_reference(field: SecretField) -> bool {
         | SecretField::MetricsBearerToken
         | SecretField::WorkloadsEnvironmentSecretFile
         | SecretField::WorkloadsEnvironmentSecret
-        | SecretField::WorkloadsSecretFiles => true,
+        | SecretField::WorkloadsSecretFiles
+        | SecretField::ServicesCredentialsSecret => true,
         SecretField::WireguardNetwork
         | SecretField::LinksName
         | SecretField::NetworksRole
