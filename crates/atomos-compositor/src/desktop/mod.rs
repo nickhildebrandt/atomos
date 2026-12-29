@@ -384,12 +384,12 @@ enum Changed {
 /// The last press of a key or a button a client was told of, until the
 /// next press; every grant of a client's input reads it, each by its own
 /// rule. A popup's grab and an activation token are granted for it or for
-/// the release of a key since, while its client has the focus of the
-/// device that serial came from ([`Press::named_by`]); a window's move or
-/// resize (`Desktop::grants`) and a drag (`grants_drag`) for a button's
-/// press alone, its own serial, a button still held; a selection
-/// (`grants_selection`) for any serial of its client no older than it. A
-/// change here changes all of them.
+/// a serial since, up to the last key's release, while its client has the
+/// focus of the device that serial came from ([`Press::named_by`]); a
+/// window's move or resize (`Desktop::grants`) and a drag (`grants_drag`)
+/// for a button's press alone, its own serial, a button still held; a
+/// selection (`grants_selection`) for any serial of its client no older
+/// than it. A change here changes all of them.
 #[derive(Debug)]
 struct Press {
     /// Its serial.
@@ -409,21 +409,30 @@ impl Press {
     /// activation token, and by which device's focus its client is judged:
     /// `Some(true)` the pointer's, `Some(false)` the keyboard's, `None`
     /// where it does not name it. It names it by the press's own serial,
-    /// judged by the device pressed, or by the serial of a key's release
-    /// its client was told of since, judged by the keyboard. GTK names the
-    /// newest serial it was told of a key or a press
+    /// judged by the device pressed, or by a serial after it, up to the
+    /// last key's release its client was told of since, judged by the
+    /// keyboard -- each compared the shorter way round, as serials wrap
+    /// (decision 0116). GTK names the newest serial it was told
     /// (`_gdk_wayland_seat_get_last_implicit_grab_serial`), and a key let
-    /// go before GTK shows the menu it opened is newer than the press;
-    /// Mutter grants a popup for the last key's release as for a key held
-    /// (`meta_wayland_keyboard_can_popup`). Refused, the menu was dismissed
-    /// before it was configured, and GTK kept the popover open but never
-    /// shown, its window taking no press from then on
-    /// (ESC-4 in `docs/escapes.md`).
+    /// go before GTK shows the menu it opened is newer than the press. In a
+    /// QEMU run, Files' menu opened by Shift and F10, both let go before it
+    /// asked, named the serial 92: the press was 90, the releases 91 and 93,
+    /// and 92 the modifiers told between them (block keysarrive). Mutter
+    /// grants a popup for the key-down or the key-up serial alone
+    /// (`meta_wayland_keyboard_can_popup`); a serial between names no other
+    /// press, and gives its client nothing the press's own serial, which it
+    /// was told, does not. Refused, the menu was dismissed before it was
+    /// configured, and GTK kept the popover open but never shown, its window
+    /// taking no press from then on (ESC-4 in `docs/escapes.md`).
     fn named_by(&self, serial: Serial) -> Option<bool> {
         if self.serial == serial {
             Some(self.button)
         } else {
-            (self.released == Some(serial)).then_some(false)
+            self.released
+                .is_some_and(|released| {
+                    serial.is_no_older_than(self.serial) && released.is_no_older_than(serial)
+                })
+                .then_some(false)
         }
     }
 }
@@ -528,6 +537,9 @@ pub struct Desktop {
     /// The last press of a key or a button a client was told of: what a
     /// popup's grab and a window's move are asked for, once.
     pressed: Option<Press>,
+    /// The presses and releases of the seat's keyboards' keys handed on
+    /// since the desktop began ([`Desktop::keys_handed`]).
+    keys_handed: u64,
     pointer: Pointer,
     /// What the window manager holds beyond the windows: the workspaces,
     /// the overview, and what the shell is told.
@@ -787,6 +799,7 @@ impl Desktop {
             holding: false,
             away: false,
             pressed: None,
+            keys_handed: 0,
             pointer: Pointer::new(f64::from(middle.x), f64::from(middle.y), image),
             management: window::Management::default(),
             // The shell's components' protocol, seen by the roles the

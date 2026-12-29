@@ -268,13 +268,15 @@ fn every_unit_a_desktop_image_lays_for_a_person_s_manager_is_the_image_s_own() {
 }
 
 /// Requirement: what only a test asks of the compositor at its start -- the
-/// check of every frame, each frame's record -- no unit the image lays
-/// asks; a test image's drop-in alone gives it (the coordinator's ruling of
-/// 2026-12-27, D-20261224-1421: no signal and no shipped switch turns work
-/// on). Technique: every file the image lays under a `systemd` directory
-/// that starts the compositor, read whole. Oracle: the compositor's two
-/// words of a test, `--check-every-frame` and `--frame-records`, in none;
-/// the session's own unit among those read.
+/// check of every frame, each frame's record, the keys counted -- no unit
+/// the image lays asks; a test image's drop-in alone gives it (the
+/// coordinator's ruling of 2026-12-27, D-20261224-1421: no signal and no
+/// shipped switch turns work on; roadmap M0.622: the keys a person types
+/// are never counted in a shipped journal). Technique: every file the image
+/// lays under a `systemd` directory that starts the compositor, read whole.
+/// Oracle: the compositor's three words of a test, `--check-every-frame`,
+/// `--frame-records` and `--count-keys`, in none; the session's own unit
+/// among those read.
 #[test]
 fn no_unit_the_image_lays_asks_the_compositor_what_only_a_test_asks() {
     use atomos_modulekit::rootfs::Content;
@@ -290,7 +292,7 @@ fn no_unit_the_image_lays_asks_the_compositor_what_only_a_test_asks() {
         if !path.contains("/systemd/") || !text.contains(&start) {
             continue;
         }
-        for asked in ["--check-every-frame", "--frame-records"] {
+        for asked in ["--check-every-frame", "--frame-records", "--count-keys"] {
             assert!(!text.contains(asked), "/{path} asks {asked}:\n{text}");
         }
         starting.push(format!("/{path}"));
