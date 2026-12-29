@@ -32,7 +32,10 @@
 //! -- a window moved, raised, shown or uncovered -- changes the screen, and
 //! the frame that follows answers what waited. A surface gone has its
 //! callbacks answered at the next frame of the primary output, whatever
-//! asks for it: nothing of it is left to show. And a window told it is
+//! asks for it: nothing of it is left to show. The overview's component,
+//! hidden while the overview is left, is held ready: its callbacks are
+//! answered at each frame -- none runs while the outputs are dark -- so that it is drawn
+//! before it is shown (`ready`). And a window told it is
 //! suspended has its callbacks answered at the next frame, seen or not: a
 //! toolkit applies a configure at its next frame -- GTK in its frame
 //! clock's layout -- so a window whose frame waits would never learn it is
@@ -274,10 +277,17 @@ impl Desktop {
 
     /// The frame callbacks the frame of the primary output answers, taken:
     /// those of the surfaces seen at it, and of surfaces gone, as
-    /// [`Desktop::update_occlusion`] found them, and those of windows told
-    /// they are suspended since. Those of a surface nobody sees wait for a
-    /// frame that shows it.
+    /// [`Desktop::update_occlusion`] found them, those of windows told
+    /// they are suspended since, and those of the overview's component held
+    /// ready while it is hidden (`ready`). Those of a surface nobody sees
+    /// wait for a frame that shows it.
     pub fn take_callbacks(&mut self) -> Vec<WlCallback> {
+        // Asked only where a callback waits: most frames answer none.
+        let ready = if self.unexposed.is_empty() && self.callbacks.is_empty() {
+            Vec::new()
+        } else {
+            self.held_ready()
+        };
         let exposed = &self.occlusion.exposed;
         let mut answered: Vec<WlCallback> = self
             .occlusion
@@ -287,7 +297,8 @@ impl Desktop {
             .collect();
         let mut waiting = Vec::new();
         for held in self.unexposed.drain(..).chain(self.callbacks.drain(..)) {
-            if !held.surface.is_alive() || exposed.contains(&held.surface.id()) {
+            let id = held.surface.id();
+            if !held.surface.is_alive() || exposed.contains(&id) || ready.contains(&id) {
                 answered.push(held.callback);
             } else {
                 waiting.push(held);

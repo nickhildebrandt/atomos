@@ -1,0 +1,510 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The first overview of a session (roadmap M22.738, M22.743, M22.744): it
+//! opens whole at the first press of Super, its component's first picture
+//! drawn unseen and held ready; it breaks where the component is not held
+//! ready; a folder typed after Super opens at Return; and the overview held
+//! ready costs nothing at rest. The machine and the journal's readers are
+//! [`super`]'s.
+
+use std::cell::RefCell;
+use std::path::Path;
+
+use atomos_journal::message::compositor::{
+    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
+    COMPOSITOR_SHELL_PART_SERVED,
+};
+use atomos_testkit::qemu::Machine;
+use atomos_testkit::screen::Region;
+use atomos_testkit::timeout::Timeout;
+
+use super::super::compositor::IDENTIFIER;
+use super::super::entries;
+use super::super::pooled::as_root;
+use super::{
+    OVERVIEW_SERVED, READ, entry_in_the_journal, found_in_the_followed_journal, machine_now,
+    released_and_started, stopped_and_held, unit,
+};
+
+/// What the compositor says as the overview's component draws its first
+/// picture unseen, held ready (`atomos_compositor::desktop`'s `ready`).
+const HELD_READY: &str = "the overview's component is held ready: its first picture drawn unseen";
+
+/// What it says of an opening whose component's picture was there.
+const OPENED_READY: &str = "the overview opened with its component's picture ready";
+
+/// What it says of an opening with no component to come with it.
+const OPENED_UNCONNECTED: &str = "the overview opened with no component connected";
+
+/// What it says of an opening that awaited its component's first picture.
+const OPENED_AWAITED: &str = "the overview opened after its component's first picture was awaited";
+
+/// The colour of the dock's background (`.dash-background`, the shell's
+/// `style.css`: `$system_overlay_bg_color`, #38383b), which the overview's
+/// component draws opaque, at full opacity in every frame the overview
+/// shows (`Desktop::placed_windows`).
+const DASH: [u8; 3] = [0x38, 0x38, 0x3b];
+
+/// The band of the desktop machine's 1280 x 800 screen the dock stands in:
+/// its bottom hundred rows.
+const DOCK_BAND: Region = Region {
+    left: 0,
+    top: 700,
+    right: 1279,
+    bottom: 799,
+};
+
+/// How an opening of the overview went: what the compositor said of its
+/// component -- ready, awaited, with none, or late -- and whether the first
+/// screen that showed the overview showed the component's dock.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Opening {
+    /// The compositor's word of it.
+    said: String,
+    /// The share of the dock's colour in the dock's band of the first
+    /// screen of the overview.
+    dock: f64,
+}
+
+impl Opening {
+    /// Whether it opened whole: its component's picture ready as it was
+    /// asked for, and its dock on the first screen of the overview.
+    fn is_whole(&self) -> bool {
+        self.said == OPENED_READY && self.dock > 0.05
+    }
+}
+
+/// The opening of the overview Super gives, read -- what the compositor
+/// says of it since the press, and the first screen that shows the
+/// overview -- and the overview left by Escape: the claim of the first
+/// overview's oracle, which its breaker reads too. The screen is read
+/// every [`super::super::desktop::first_screen_that`] look, too seldom to see
+/// each frame of the passage: the compositor's word, said as the passage
+/// starts, holds for every frame of it -- the component, drawn at full
+/// opacity in each frame the overview shows, there from its first or not
+/// at all --, and the screen proves the component's picture was its
+/// dock.
+fn an_opening(machine: &Machine, (port, root): (u16, &Path), what: &str) -> Opening {
+    let pressed = machine_now(port, root);
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let screen = super::super::desktop::first_screen_that(machine, what, |picture| {
+        picture.share_of(atomos_palette::BACKDROP, 2) > 0.15
+    });
+    let said = opening_said(port, root, (pressed, what));
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    Opening {
+        said,
+        dock: screen.part(DOCK_BAND).share_of(DASH, 2),
+    }
+}
+
+/// What the compositor said of the first opening of the overview since
+/// `pressed`, on the machine's clock -- opened, or late -- waited for
+/// within an answer's bound; the test failed as `what` where it said none.
+fn opening_said(port: u16, root: &Path, (pressed, what): (f64, &str)) -> String {
+    let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
+    let said = RefCell::new(String::new());
+    found_in_the_followed_journal(
+        port,
+        root,
+        (
+            &entries::command(
+                &format!("-b --since=@{pressed:.6} --follow {selected}"),
+                &[],
+            ),
+            Timeout::Answer.duration(),
+        ),
+        |line| {
+            let entry = entries::Said::of_line(line)?;
+            let at = entry.at()?;
+            (at >= pressed
+                && (entry.is(&COMPOSITOR_OVERVIEW_OPENED) || entry.is(&COMPOSITOR_OVERVIEW_LATE)))
+            .then(|| {
+                said.replace(entry.text().to_owned());
+                at
+            })
+        },
+    )
+    .unwrap_or_else(|why| panic!("{what}: no opening said since {pressed}:\n{why}"));
+    said.into_inner()
+}
+
+/// The first overview of a session, started at `since` on the machine's
+/// clock and named `start` in the lines (the owner, 2026-12-29 11:10: the
+/// first press of Super after a start showed the search and the dock two
+/// to three seconds after the overview): the overview's component, served
+/// as the session starts, draws its first picture unseen before any press
+/// -- held ready, which the compositor says --, and the first press opens
+/// the overview with it, which the compositor says as ready: no frame of
+/// the opening shows the overview without its search and dock. The time
+/// from the component's connection to its picture held ready -- what its
+/// start cost, which the first press paid before -- is read.
+pub(crate) fn the_first_overview_of_a_session_opens_whole(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+    (start, since): (&str, f64),
+) {
+    let served = entry_in_the_journal(
+        port,
+        root,
+        since,
+        (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
+        Timeout::Boot.duration(),
+    );
+    let ready = entry_in_the_journal(
+        port,
+        root,
+        served,
+        (&[&COMPOSITOR_OVERVIEW_READY], HELD_READY),
+        Timeout::Boot.duration(),
+    );
+    let pressed = machine_now(port, root);
+    println!(
+        "{READ} {start}: the overview's component held ready {:.3} s after it was served, \
+         Super pressed {:.3} s after",
+        ready - served,
+        pressed - ready
+    );
+    let opening = an_opening(
+        machine,
+        (port, root),
+        &format!("the first overview of {start}"),
+    );
+    println!("{READ} {start}: the first overview {opening:?}");
+    assert!(
+        opening.is_whole(),
+        "{start}: the first overview: {opening:?}"
+    );
+}
+
+/// The claim of the first overview broken by the preparation left out --
+/// its oracle, [`an_opening`], reads the opening not whole -- twice: the
+/// overview's component stopped, its start held ([`stopped_and_held`]) --
+/// else the compositor's unit, which upholds it, would start it again
+/// before the press --, Super opens the overview with no component to come
+/// with it, said so, and no dock on the screen; and started again, Super
+/// pressed at once, as its unit says it started (`Type=exec`) -- before
+/// its first picture, which takes its toolkit's start, some hundreds of
+/// milliseconds on the machine -- opens the overview with its picture
+/// awaited, or with none yet connected, never ready. Started once more and
+/// held ready, the first press opens it whole again
+/// ([`the_first_overview_of_a_session_opens_whole`]).
+pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+) {
+    stopped_and_held(port, root, "overview");
+    // Without its component the compositor answers Escape itself.
+    let stopped = an_opening(machine, (port, root), "the overview without its component");
+    println!("{READ} the overview's component stopped: {stopped:?}");
+    assert_eq!(stopped.said, OPENED_UNCONNECTED);
+    assert!(!stopped.is_whole(), "{stopped:?}");
+    released_and_started(port, root, "overview");
+    let early = an_opening(
+        machine,
+        (port, root),
+        "the overview as its component starts",
+    );
+    println!("{READ} the overview's component pressed for as it starts: {early:?}");
+    assert!(
+        early.said.starts_with(OPENED_AWAITED) || early.said == OPENED_UNCONNECTED,
+        "{early:?}"
+    );
+    assert!(!early.is_whole(), "{early:?}");
+    // A first picture an opening awaited and showed is never drawn unseen,
+    // nor said held ready: the component started once more, undisturbed.
+    let started = machine_now(port, root);
+    as_root(
+        port,
+        root,
+        &format!("systemctl restart {}", unit("overview")),
+    );
+    the_first_overview_of_a_session_opens_whole(
+        machine,
+        port,
+        root,
+        ("the overview's component started again", started),
+    );
+}
+
+/// The folder [`a_folder_typed_after_super_opens_at_return`] has the
+/// person's search open: the hardware harness's files-resize's, in ada's
+/// home.
+const SEARCHED_FOLDER: &str = "filesgrid";
+
+/// How many empty files it holds, as files-resize's does.
+const SEARCHED_FOLDER_FILES: u32 = 2_000;
+
+/// How many times [`a_folder_typed_after_super_opens_at_return`] types it
+/// (the coordinator's ruling of 2026-12-29: ten rounds, the overview closed
+/// between them).
+const SEARCH_ROUNDS: usize = 10;
+
+/// Files' unit in ada's session, as its activation names it.
+const FILES_UNIT: &str = "app-de.ts13.atomos.Files.service";
+
+/// What ada's script says of a process of Files' unit that watches the
+/// [`SEARCHED_FOLDER`], one line each: `watched by <pid>` -- the inotify
+/// watch on the folder's inode that its window holds on the folder it shows
+/// (`atomos-files`'s `Browser::watched`), which the kernel lists in the
+/// process's `fdinfo`, the inode in hex. Nothing where the unit runs no
+/// process, or none of them shows the folder.
+fn folder_watched_by_files() -> String {
+    format!(
+        "inode=$(printf 'ino:%x ' \"$(stat -c %i ~/{SEARCHED_FOLDER})\") && \
+         group=$(systemctl --user show -p ControlGroup --value {FILES_UNIT}) && \
+         if [ -n \"$group\" ]; then \
+           for process in $(cat \"/sys/fs/cgroup$group/cgroup.procs\"); do \
+             if grep -qsF \"$inode\" /proc/$process/fdinfo/*; then echo \"watched by $process\"; fi; \
+           done; \
+         fi"
+    )
+}
+
+/// The overview's component started anew, as its unit's restart does, and
+/// served again by the compositor: Super pressed now opens the overview
+/// before the new component's first picture, some hundreds of milliseconds
+/// after its connection on the machine, or with it, should the picture
+/// have come first.
+fn overview_started_anew(port: u16, root: &Path) {
+    let since = machine_now(port, root);
+    as_root(
+        port,
+        root,
+        &format!("systemctl restart {}", unit("overview")),
+    );
+    // Served twice: a part connects for its private protocol and for GTK;
+    // the second is the one its surface comes on.
+    let served = entry_in_the_journal(
+        port,
+        root,
+        since,
+        (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
+        Timeout::Answer.duration(),
+    );
+    entry_in_the_journal(
+        port,
+        root,
+        served + 0.000_001,
+        (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
+        Timeout::Answer.duration(),
+    );
+}
+
+/// Verifies: R21.7. Technique: scenario. Oracle: observation -- the
+/// kernel's list of the folders Files' processes watch, and the screen.
+///
+/// The way into a folder the hardware harness's files-resize takes, ten
+/// times (the owner, 2026-12-29: a delay or a lost key "darf auf gar keinen
+/// Fall sein"): Super, the folder's name and Return, pressed one after
+/// another as fast as QEMU sends keys -- the letters before the overview's
+/// first frame, Return before the search service's answer -- and what
+/// opened is the folder: Files shows it ([`folder_watched_by_files`]), and
+/// the overview has closed. Every second round, the overview's component is
+/// started anew first ([`overview_started_anew`]), so that the letters come
+/// while its first picture is awaited and are held for it. Before each
+/// round every app is stopped and the screen is the background alone -- the
+/// overview closed between the rounds ([`super::super::desktop::every_app_stopped`]).
+/// The folder is made once, of [`SEARCHED_FOLDER_FILES`] files, and the
+/// search service asked to catch up with it, as it has long before a
+/// person types its name.
+pub(crate) fn a_folder_typed_after_super_opens_at_return(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    super::super::desktop::as_ada(
+        port,
+        key,
+        &format!(
+            "mkdir ~/{SEARCHED_FOLDER} && for file in $(seq 1 {SEARCHED_FOLDER_FILES}); do \
+             : > ~/{SEARCHED_FOLDER}/f$file; done && busctl --user --timeout={}s {}",
+            Timeout::Answer.duration().as_secs(),
+            super::super::search::CAUGHT_UP
+        ),
+        "the folder was not made and taken in by the search",
+    );
+    // QEMU names a letter's key by the letter.
+    let letters: Vec<String> = SEARCHED_FOLDER.chars().map(String::from).collect();
+    let typed: Vec<&str> = std::iter::once("meta_l")
+        .chain(letters.iter().map(String::as_str))
+        .chain(std::iter::once("ret"))
+        .collect();
+    for round in 1..=SEARCH_ROUNDS {
+        let _ = super::super::desktop::every_app_stopped(machine, port, key);
+        let anew = round % 2 == 0;
+        if anew {
+            overview_started_anew(port, root);
+        }
+        let what = format!("round {round} of {SEARCH_ROUNDS}");
+        let pressed = machine_now(port, root);
+        machine
+            .press(&typed)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let watched = super::super::desktop::as_ada_until(
+            port,
+            key,
+            &folder_watched_by_files(),
+            &format!("{what}: Files does not show ~/{SEARCHED_FOLDER}"),
+            |said| said.contains("watched by "),
+        );
+        super::super::desktop::first_screen_that(
+            machine,
+            &format!(
+                "{what}: {}",
+                super::super::desktop_overview::desktop_shown_criterion()
+            ),
+            super::super::desktop_overview::desktop_shown,
+        );
+        let said = opening_said(port, root, (pressed, &what));
+        println!(
+            "{READ} {what}{}: {said}; Files {}",
+            if anew {
+                ", the overview's component started anew"
+            } else {
+                ""
+            },
+            watched.trim()
+        );
+        assert!(
+            said == OPENED_READY || (anew && said.starts_with(OPENED_AWAITED)),
+            "{what}: {said}"
+        );
+    }
+    let _ = super::super::desktop::every_app_stopped(machine, port, key);
+    super::super::desktop::as_ada(
+        port,
+        key,
+        &format!("rm -r ~/{SEARCHED_FOLDER}"),
+        "the folder was not removed",
+    );
+}
+
+/// How long [`a_minute_at_rest`] watches the session at rest: a minute,
+/// in which the top bar's clock changes once.
+const AT_REST_SECONDS: u32 = 60;
+
+/// Fewer wakes than these in [`AT_REST_SECONDS`] -- ten a second -- tell a
+/// process at rest from one that draws: a frame drawn at each of a 60 Hz
+/// screen's blanks wakes it 3,600 times in a minute.
+const WAKES_AT_REST: u64 = 600;
+
+/// What root's script says of the compositor's process and the overview's
+/// component's over [`AT_REST_SECONDS`]: for each, how often its main
+/// thread was switched from -- each wake of its loop, voluntary or not --
+/// and the clock ticks of processor time all its threads took, two
+/// numbers; `- -` for a unit that ran no process, or not the same one
+/// throughout.
+fn at_rest_script() -> String {
+    format!(
+        "counts() {{ for pid in $(systemctl show --property=MainPID --value \
+         atomos-desktop.service) $(systemctl show --property=MainPID --value {}); do \
+           if [ \"$pid\" -gt 0 ] && [ -r /proc/$pid/stat ]; then \
+             printf '%s %s %s ' $pid \
+               $(awk '/ctxt_switches/ {{ n += $2 }} END {{ print n }}' /proc/$pid/status) \
+               $(awk '{{ print $14 + $15 }}' /proc/$pid/stat); \
+           else printf '0 - - '; fi; \
+         done; }}; \
+         before=$(counts); sleep {AT_REST_SECONDS}; after=$(counts); \
+         echo \"$before|$after\" | awk -F'|' '{{ split($1, b, \" \"); split($2, a, \" \"); \
+           for (i = 1; i <= 4; i += 3) {{ \
+             if (b[i] == 0 || b[i] != a[i]) printf \"- - \"; \
+             else printf \"%d %d \", a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]; \
+           }} print \"\" }}'",
+        unit("overview")
+    )
+}
+
+/// A minute of the session at rest, as [`at_rest_script`] reads it: the
+/// compositor's and the overview's component's wakes and processor time,
+/// none for a process that was not there throughout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct AtRest {
+    /// The compositor's main thread's wakes, and its process's clock ticks.
+    compositor: Option<(u64, u64)>,
+    /// The overview's component's.
+    overview: Option<(u64, u64)>,
+}
+
+/// [`AT_REST_SECONDS`] of the session at rest, read ([`AtRest`]).
+fn a_minute_at_rest(port: u16, root: &Path) -> AtRest {
+    let said = as_root(port, root, &at_rest_script());
+    let counted: Vec<Option<u64>> = said
+        .split_whitespace()
+        .map(|count| {
+            (count != "-").then(|| {
+                count
+                    .parse()
+                    .unwrap_or_else(|_| panic!("a minute at rest: {said}"))
+            })
+        })
+        .collect();
+    match *counted.as_slice() {
+        [compositor_woke, compositor_ran, overview_woke, overview_ran] => AtRest {
+            compositor: compositor_woke.zip(compositor_ran),
+            overview: overview_woke.zip(overview_ran),
+        },
+        _ => panic!("a minute at rest: {said}"),
+    }
+}
+
+/// Verifies: R22.29. Technique: scenario. Oracle: observation -- the
+/// kernel's count of each process's switches and processor time.
+///
+/// What the overview held ready costs the session at rest (the review of
+/// 2026-12-29: the power figure): a minute with every app stopped, the
+/// component held ready since its start and hidden -- its frame callbacks
+/// answered though nobody sees it (R22.29) --, and a minute with it
+/// stopped, as the session was before it was held ready until the first
+/// Super. Held ready, it wakes fewer than [`WAKES_AT_REST`] times, and the
+/// compositor fewer than that more than without it: neither draws for
+/// it. The figures are printed (measurement 0193). The component is
+/// started again last, and waited for held ready.
+pub(crate) fn the_overview_held_ready_costs_nothing_at_rest(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let _ = super::super::desktop::every_app_stopped(machine, port, key);
+    let held = a_minute_at_rest(port, root);
+    stopped_and_held(port, root, "overview");
+    let without = a_minute_at_rest(port, root);
+    let started = machine_now(port, root);
+    released_and_started(port, root, "overview");
+    let served = entry_in_the_journal(
+        port,
+        root,
+        started,
+        (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
+        Timeout::Answer.duration(),
+    );
+    entry_in_the_journal(
+        port,
+        root,
+        served,
+        (&[&COMPOSITOR_OVERVIEW_READY], HELD_READY),
+        Timeout::Boot.duration(),
+    );
+    println!(
+        "{READ} {AT_REST_SECONDS} s at rest, (wakes, clock ticks): the overview's component held \
+         ready {held:?}; stopped {without:?}"
+    );
+    let (Some(compositor_held), Some(compositor_without), Some(overview), None) = (
+        held.compositor,
+        without.compositor,
+        held.overview,
+        without.overview,
+    ) else {
+        panic!("not each process read as it was: held ready {held:?}, stopped {without:?}")
+    };
+    assert!(
+        overview.0 < WAKES_AT_REST && compositor_held.0 < compositor_without.0 + WAKES_AT_REST,
+        "held ready {held:?}, stopped {without:?}"
+    );
+}

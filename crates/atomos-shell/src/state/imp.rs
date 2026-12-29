@@ -31,9 +31,14 @@ pub struct State {
     /// The chosen entry's name, which the switcher shows under its row.
     #[property(get)]
     pub(super) chosen_name: RefCell<String>,
-    /// Whether the search found nothing for a text.
+    /// Whether the search found nothing for a text, every provider
+    /// answered.
     #[property(get)]
     pub(super) no_results: Cell<bool>,
+    /// Whether the search found nothing yet for a text, and a provider
+    /// still owes its answer: what the overview shows it waits for.
+    #[property(get)]
+    pub(super) answers_awaited: Cell<bool>,
     /// Whether a search is shown in place of the windows.
     #[property(get)]
     pub(super) searching: Cell<bool>,
@@ -98,6 +103,7 @@ impl Default for State {
             chosen: Cell::new(gtk::INVALID_LIST_POSITION),
             chosen_name: RefCell::default(),
             no_results: Cell::new(false),
+            answers_awaited: Cell::new(false),
             searching: Cell::new(false),
             strip_shown: Cell::new(false),
             dock: gio::ListStore::new::<AppItem>(),
@@ -147,6 +153,12 @@ impl ObjectImpl for State {
             #[weak(rename_to = state)]
             self.obj(),
             move |_, _, _, _| state.found_again()
+        ));
+        // And with the last provider's answer.
+        self.provided.connect_answering_notify(glib::clone!(
+            #[weak(rename_to = state)]
+            self.obj(),
+            move |_| state.found_again()
         ));
     }
 }

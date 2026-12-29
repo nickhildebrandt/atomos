@@ -139,8 +139,12 @@ overview:
   same highlight from window to window, and Enter takes you to the window
   highlighted.
 - **A search entry** sits on top. Type, and the apps whose names match are
-  shown; Enter starts the first. Typing right after Super goes into the
-  search, as in GNOME.
+  shown, the results of the other apps under them. Enter opens the first,
+  marked by a lighter band: the first app, or where no app matches, the
+  first result -- a folder of yours too. Pressed before the results of
+  what you typed have come, Enter waits for them, a spinner turning
+  meanwhile. Typing right after Super goes into the search, every letter
+  in the order typed, as in GNOME.
 - **The workspaces** are shown as a strip of small pictures once there are
   more than two of them; a click switches to one.
 - **The dock** runs along the bottom: every app, a dot under each that

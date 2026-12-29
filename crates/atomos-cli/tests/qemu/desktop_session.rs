@@ -1093,6 +1093,20 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop_apps::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::search::the_apps_answer_the_search(&machine, port, &key);
+    // Roadmap M22.738 (the owner, 2026-12-29): files-resize's way into a
+    // folder -- Super, its name, Return, at once -- opens the folder, ten
+    // times, every second time as the overview's component starts.
+    acceptance::desktop_shell::first_overview::a_folder_typed_after_super_opens_at_return(
+        &machine,
+        port,
+        (&key, &root),
+    );
+    // The review of 2026-12-29: what the overview held ready costs at rest.
+    acceptance::desktop_shell::first_overview::the_overview_held_ready_costs_nothing_at_rest(
+        &machine,
+        port,
+        (&key, &root),
+    );
     acceptance::desktop_chromium::chromium_keeps_its_app_identity(port, &key);
     acceptance::desktop::a_command_is_found_by_its_name_and_run(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
@@ -1262,16 +1276,19 @@ fn its_first_boot_holds_what_it_claims(said: &str, port: u16, root: &Path) {
     nothing_failed_to_start(said);
 }
 
-/// The shell of her first session (D-20261222-2030): each component a
-/// unit of ada's session, granted its role by it; the bar drawn and its
+/// The shell of her first session (D-20261222-2030): its first overview
+/// whole at once, the overview's component held ready before the press;
+/// each component a unit of ada's session, granted its role by it; the bar drawn and its
 /// quick settings opened and closed, its power menu showing what the
 /// session manager answers her (M22.377); a setting she changes in this, her
 /// first session, followed by the bar, and not without her settings bound;
 /// a killed component started again at its wait and served, a crash loop's
 /// waits growing to 5 s and never given up, a component that fails at
 /// every start paced and back once it runs, and one whose loop hangs ended
-/// by the compositor and started again by its unit. The restarts counted of the
-/// killed component, which a new session counts afresh.
+/// by the compositor and started again by its unit; and the first overview
+/// broken by its component stopped, and whole again once it is started.
+/// The restarts counted of the killed component, which a new session
+/// counts afresh.
 fn the_shell_of_her_first_session(
     machine: &Machine,
     port: u16,
@@ -1284,6 +1301,17 @@ fn the_shell_of_her_first_session(
         the_bar_is_drawn_and_its_quick_settings_open_and_close, the_parts_are_units_of_her_session,
         the_power_menu_shows_what_the_session_manager_answers_her,
     };
+    // The first press of Super in her first session, the first of the
+    // session (the owner, 2026-12-29): the overview whole at once.
+    acceptance::desktop_shell::first_overview::the_first_overview_of_a_session_opens_whole(
+        machine,
+        port,
+        root,
+        (
+            "her first session",
+            acceptance::desktop_shell::session_started(port, root),
+        ),
+    );
     the_parts_are_units_of_her_session(port, (key, root));
     // The image's caches, built last over the finished tree (CONTRIBUTING
     // §15.18): each names what the image holds, the parts read them,
@@ -1298,6 +1326,9 @@ fn the_shell_of_her_first_session(
     let counted = a_killed_component_comes_back(port, root);
     a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(port, root);
     a_hung_part_is_ended_and_its_unit_starts_it_again(machine, port, root);
+    acceptance::desktop_shell::first_overview::the_first_overview_breaks_without_its_component_held_ready(
+        machine, port, root,
+    );
     counted
 }
 

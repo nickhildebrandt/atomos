@@ -59,6 +59,8 @@ use super::desktop_apps::{
     apps_failed_once_none_runs, every_app_opened, no_app_ran_for_the_compositor,
     no_app_ran_once_the_session_started, opened,
 };
+use super::desktop_shell::first_overview::the_first_overview_of_a_session_opens_whole;
+use super::desktop_shell::machine_now;
 use super::entries;
 use super::pooled::as_root;
 
@@ -222,7 +224,9 @@ fn silences(said: &str, micros: u64) -> Vec<(&str, &str)> {
 /// module says. The Camera, opened, says once in its run that the session
 /// bus has no Camera portal ([`the_camera_warned_once_a_run`]). In each
 /// session logged in to again the apps closed with the one before stay
-/// closed, none running ([`the_apps_stayed_closed`]), until she opens
+/// closed, none running ([`the_apps_stayed_closed`]), and its first
+/// overview opens whole at once, its component held ready
+/// ([`the_first_overview_of_a_session_opens_whole`]), until she opens
 /// every app again -- each then running for the new compositor -- so that
 /// each logout is with her work open.
 pub(crate) fn the_person_logs_out_and_back_in(
@@ -235,6 +239,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     every_app_opened(machine, port, key);
     the_camera_warned_once_a_run(machine, port, root);
     let revealed = how_many(port, root, &COMPOSITOR_CONTENT_REVEALED);
+    let since = machine_now(port, root);
     let logout = logged_out_and_in(machine, port, (key, root));
     let said = Readout::read(port, root, &logout, at);
     the_session_ended_cleanly(&logout, &said);
@@ -266,16 +271,32 @@ pub(crate) fn the_person_logs_out_and_back_in(
         "an app opened in the session logged in to again",
         |screen| screen.share_of(BACKGROUND, 2) < 0.95,
     );
+    // The first press of Super in each session logged in to -- after the
+    // windows it gives back, which a key's press would end -- the overview
+    // whole at once, its component held ready (the owner, 2026-12-29).
+    the_first_overview_of_a_session_opens_whole(
+        machine,
+        port,
+        root,
+        ("the session logged in to again", since),
+    );
     the_camera_warned_once_a_run(machine, port, root);
     // Logged out and in again, a round each: each time a compositor of a
     // runtime directory made anew, the apps closed with the session before
     // it still closed, and every app of the kit opened again running for
     // it (M0.203: the second login's apps never started while a watch of
     // the socket's directory missed the new one, measurement 0364).
-    for _ in 0..MORE_LOGOUTS {
+    for round in 0..MORE_LOGOUTS {
+        let since = machine_now(port, root);
         let logout = logged_out_and_in(machine, port, (key, root));
         the_apps_stayed_closed(port, (key, root), &logout.cursor);
         every_app_opened(machine, port, key);
+        the_first_overview_of_a_session_opens_whole(
+            machine,
+            port,
+            root,
+            (&format!("logout round {}", round + 2), since),
+        );
     }
 }
 

@@ -13,6 +13,8 @@
 //! how its connection was inserted.
 
 mod common;
+#[path = "shell/ready.rs"]
+mod ready;
 
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
@@ -294,11 +296,12 @@ fn a_top_bar_drawn_narrower_is_configured_across_the_output() {
 }
 
 /// Requirement: Escape leaves the overview where its component draws it:
-/// the component, which shows its window only once it is told the
-/// overview opened, is given the keyboard as its window shows
-/// (block 00-shellinimage; the booted desktop's Escape). Technique: state
-/// transition, the overview opened before the component's window is
-/// shown. Oracle: the component hears the keyboard enter its window.
+/// a component that shows its window only after the overview opened --
+/// started again, or pressed for before it first drew -- is given the
+/// keyboard as its window shows (block 00-shellinimage; the booted
+/// desktop's Escape). Technique: state transition, the overview opened
+/// before the component's window is shown. Oracle: the component hears
+/// the keyboard enter its window.
 #[test]
 fn an_overview_component_shown_after_the_overview_opened_is_given_the_keyboard() {
     let mut world = World::new(60_000);

@@ -103,6 +103,7 @@ use atomos_wayland_server::Resource;
 
 use super::chrome::CLOSE_DIAMETER;
 use super::expose;
+use super::ready::{Awaited, Typed};
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
 use super::transition::{FrameTime, Transition};
 use super::{Changed, Desktop};
@@ -217,6 +218,15 @@ pub(super) struct Overview {
     /// The windows asked to close from the overview, by their surfaces,
     /// while they fade, or wait for their clients to go.
     pub(super) departures: Vec<(ObjectId, Departure)>,
+    /// The opening that awaits its component's first picture, while one
+    /// does (`ready`).
+    pub(super) awaited: Option<Awaited>,
+    /// The component's window whose first configure is held until the
+    /// content is revealed, by its surface (`ready`).
+    pub(super) held_configure: Option<ObjectId>,
+    /// What was typed while an opening awaited its component, in order,
+    /// for the component once it shows (`ready`).
+    pub(super) typed: Vec<Typed>,
 }
 
 /// What moved the overview's highlight last, and whether the pointer may
@@ -335,6 +345,9 @@ impl Default for Overview {
             lifts: Vec::new(),
             moves: Vec::new(),
             departures: Vec::new(),
+            awaited: None,
+            held_configure: None,
+            typed: Vec::new(),
         }
     }
 }
@@ -706,13 +719,11 @@ impl Desktop {
             self.want_part_answer(ShellSurface::Overview);
         }
         // The passage starts with the next frame drawn, from where the
-        // last one showed it.
+        // last one showed it -- opening, once the component's picture is
+        // there to come with it (`ready`).
         let shown_us = self.management.frame_us;
         let (passage_us, lift_us) = (self.animated(ANIMATION_US), self.animated(LIFT_US));
-        self.management
-            .overview
-            .passage
-            .go(if shown { 1.0 } else { 0.0 }, shown_us, passage_us);
+        self.go_to_overview(shown, self.dispatched_us);
         // No window is highlighted while the windows move to or from their
         // slots; the pointer's is found again once they rest. Left, the
         // window highlighted settles as the windows go back.

@@ -1310,6 +1310,30 @@ A session that took its screen from the firmware holds an application's window u
 
 What to do: Read the top bar's entries: it failed or started slowly.
 
+-- 959e05921ca44650854ed86cd897fa73
+Subject: The overview opened
+Defined-By: atomos
+
+The overview's search, dock and workspaces are drawn by a part of the shell that is held ready, drawn unseen, so that the overview opens with them in its first frame. Said at debug priority while the compositor's debug detail is on: whether the part's picture was ready as the overview was asked for, or how many microseconds the opening awaited its first picture.
+
+What to do: Nothing. An opening that awaited the part right after the session started, or after the part was started again, is expected; one that awaited it at any other time is a defect of the shell: report it.
+
+-- 11dbb7f5131248679f1b69793b1c8e8b
+Subject: The overview is held ready
+Defined-By: atomos
+
+The part of the shell that draws the overview's search, dock and workspaces showed its first picture while the overview was left: it is drawn unseen and held ready, so that the overview opens with it in its first frame. Said at debug priority while the compositor's debug detail is on; the time from the part's connection to this entry is what its start cost.
+
+What to do: Nothing.
+
+-- 259f2c3d10654921bdcdfe1253a6a798
+Subject: The overview opened without its search and dock
+Defined-By: atomos
+
+An opening of the overview awaits the part of the shell that draws its search, dock and workspaces until it shows its first picture, so that they come in one frame. The part showed none within the milliseconds the entry names, and the overview opened without it.
+
+What to do: Read the shell's overview's entries: it failed, hangs, or started slowly.
+
 -- 58f3c1622ae14ae3ae7c2d8d7f57601d
 Subject: A monitor is shown
 Defined-By: atomos
