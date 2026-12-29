@@ -111,18 +111,18 @@ use crate::token::ResetToken;
 
 pub use crate::cid_generator::{InvalidCid, Unmade};
 pub use crate::config::{
-    AckFrequencyConfig, ClientConfig, EndpointConfig, IdleTimeout, Misconfigured,
-    MtuDiscoveryConfig, ServerConfig, TransportConfig,
+    ClientConfig, EndpointConfig, IdleTimeout, Misconfigured, MtuDiscoveryConfig, ServerConfig,
+    TransportConfig,
 };
 pub use crate::connection::{
-    Chunk, Chunks, ClosedStream, Connection, ConnectionStats, Datagrams, Event, FrameStats, Lost,
-    PathStats, RecvStream, RttEstimator, SendStream, ShouldTransmit, StreamEvent, Streams,
-    UdpStats, Unfinished, Unread, Unreadable, Unsent, Unwritten,
+    Chunk, Chunks, ClosedStream, Connection, ConnectionStats, Event, FrameStats, Lost, PathStats,
+    RecvStream, RttEstimator, SendStream, ShouldTransmit, StreamEvent, Streams, UdpStats,
+    Unfinished, Unread, Unreadable, Unwritten,
 };
 pub use crate::endpoint::{
     ConnectionHandle, DatagramEvent, Endpoint, Incoming, Unaccepted, Unretried, Unstarted,
 };
-pub use crate::frame::{ApplicationClose, ConnectionClose, Datagram, FrameType};
+pub use crate::frame::{ApplicationClose, ConnectionClose, FrameType};
 pub use crate::packet::{
     ConnectionIdParser, FixedLengthConnectionIdParser, LongType, PartialDecode, ProtectedHeader,
     ProtectedInitialHeader, Undecoded,

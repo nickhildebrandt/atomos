@@ -301,22 +301,35 @@ fn data_past_a_known_final_size_is_a_final_size_error() {
 ///
 /// A `RESET_STREAM` whose final size differs from the one a FIN set, or
 /// lies below the data received, is a final-size error (RFC 9000 section
-/// 4.5), and leaves the stream receiving.
+/// 4.5), saying which in the project's words, and leaves the stream
+/// receiving.
 #[test]
 fn a_reset_contradicting_the_data_received_is_a_final_size_error() {
     let mut finished = Recv::new(1024);
     finished
         .ingest(stream_frame(0, true, b"abcdef"), 0, 1024)
         .expect("the frame lies within the window");
-    let inconsistent = finished.reset(VarInt::from_u32(7), VarInt::from_u32(4), 6, 1024);
-    assert!(inconsistent.is_err_and(|error| error.code == TransportErrorCode::FINAL_SIZE_ERROR));
+    let inconsistent = finished
+        .reset(VarInt::from_u32(7), VarInt::from_u32(4), 6, 1024)
+        .expect_err("another final size is refused");
+    assert_eq!(inconsistent.code, TransportErrorCode::FINAL_SIZE_ERROR);
+    assert_eq!(
+        inconsistent.to_string(),
+        "FINAL_SIZE_ERROR (0x06, a STREAM or RESET_STREAM frame gives a stream another final size than the one it has, or data beyond it): a RESET_STREAM frame gives the stream another final size than the one it has"
+    );
     assert!(finished.is_receiving());
 
     let mut open = Recv::new(1024);
     open.ingest(stream_frame(0, false, b"abcdef"), 0, 1024)
         .expect("the frame lies within the window");
-    let below = open.reset(VarInt::from_u32(7), VarInt::from_u32(3), 6, 1024);
-    assert!(below.is_err_and(|error| error.code == TransportErrorCode::FINAL_SIZE_ERROR));
+    let below = open
+        .reset(VarInt::from_u32(7), VarInt::from_u32(3), 6, 1024)
+        .expect_err("a final size below the data is refused");
+    assert_eq!(below.code, TransportErrorCode::FINAL_SIZE_ERROR);
+    assert_eq!(
+        below.to_string(),
+        "FINAL_SIZE_ERROR (0x06, a STREAM or RESET_STREAM frame gives a stream another final size than the one it has, or data beyond it): a final size is below the stream's data received already"
+    );
     assert!(open.is_receiving());
     assert_eq!(
         open.reset(VarInt::from_u32(7), VarInt::from_u32(6), 6, 1024),

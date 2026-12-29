@@ -15,7 +15,7 @@ use crate::connection::spaces::{
     Dedup, EcnInconsistent, MAX_ACK_BLOCKS, PacketNumberFilter, PacketSpace, PendingAcks,
     Retransmits, SentPacket, ThinRetransmits, WINDOW_SIZE,
 };
-use crate::frame::{AckFrequency, EcnCounts, StreamMetaVec};
+use crate::frame::{EcnCounts, StreamMetaVec};
 use crate::packet::SpaceId;
 use crate::{Duration, Instant, Side, TransportErrorCode, VarInt};
 
@@ -178,7 +178,7 @@ mod duplicates {
 
 /// The acknowledgements a space owes.
 mod acknowledgements {
-    use super::{AckFrequency, Dedup, Duration, Instant, MAX_ACK_BLOCKS, PendingAcks, VarInt};
+    use super::{Dedup, Duration, Instant, MAX_ACK_BLOCKS, PendingAcks};
 
     /// Verifies: REQ-QUIC-2. Technique: boundary. Oracle: specification.
     #[test]
@@ -248,39 +248,30 @@ mod acknowledgements {
         acks.packet_received(t3, 2, true, &dedup);
         assert_eq!(acks.ack_delay(t3), Duration::from_millis(5));
     }
-    /// The pending acknowledgements of the ack-eliciting packets `numbers`,
-    /// received in that order, under an `ACK_FREQUENCY` frame's
-    /// `reordering_threshold` and a threshold of ten ack-eliciting packets.
-    fn received_in_order_under(reordering_threshold: u32, numbers: &[u64]) -> PendingAcks {
-        let mut acks = PendingAcks::new();
-        acks.set_ack_frequency_params(&AckFrequency {
-            sequence: VarInt::from_u32(0),
-            ack_eliciting_threshold: VarInt::from_u32(10),
-            request_max_ack_delay: VarInt::from_u32(25_000),
-            reordering_threshold: VarInt::from_u32(reordering_threshold),
-        });
-        let mut dedup = Dedup::new();
-        let now = Instant::now();
-        for &number in numbers {
-            dedup.insert(number);
-            acks.insert_one(number, now);
-            acks.packet_received(now, number, true, &dedup);
-        }
-        acks
-    }
-
     /// Verifies: REQ-QUIC-6. Technique: decision-table. Oracle: specification.
     ///
-    /// A packet out of order asks for an acknowledgement at once under a
-    /// reordering threshold of one (RFC 9000 section 13.2.1), and not under
-    /// one of zero, which the acknowledgement frequency draft gives to turn
-    /// that off.
+    /// Once packets 1 and 2 were acknowledged, packet 3, in order, waits for
+    /// a second ack-eliciting packet or `max_ack_delay` (RFC 9000 section
+    /// 13.2.2); packet 4, past a gap, and packet 0, below the largest
+    /// received, are acknowledged at once (section 13.2.1).
     #[test]
-    fn a_reordering_threshold_of_zero_asks_no_acknowledgement_for_reordered_packets() {
-        let reordered = [0, 2, 1];
-        assert!(received_in_order_under(1, &reordered).immediate_ack_required);
-        assert!(!received_in_order_under(0, &reordered).immediate_ack_required);
-        assert!(!received_in_order_under(1, &[0, 1, 2]).immediate_ack_required);
+    fn a_packet_out_of_order_is_acknowledged_at_once_and_one_in_order_waits() {
+        for (next, at_once) in [(3, false), (4, true), (0, true)] {
+            let mut acks = PendingAcks::new();
+            let mut dedup = Dedup::new();
+            let now = Instant::now();
+            for number in [1, 2] {
+                dedup.insert(number);
+                acks.insert_one(number, now);
+                acks.packet_received(now, number, true, &dedup);
+            }
+            assert!(acks.immediate_ack_required, "two ack-eliciting packets");
+            acks.acks_sent();
+            dedup.insert(next);
+            acks.insert_one(next, now);
+            acks.packet_received(now, next, true, &dedup);
+            assert_eq!(acks.immediate_ack_required, at_once, "packet {next}");
+        }
     }
 
     /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: invariant.
@@ -370,6 +361,38 @@ mod sent_packets {
         }
     }
 
+    /// Verifies: REQ-QUIC-6, REQ-QUIC-16. Technique: partition. Oracle: specification.
+    ///
+    /// Each way the peer's ECN counts fail validation reads as what the
+    /// peer's counts did.
+    #[test]
+    fn each_failed_ecn_validation_reads_as_what_the_counts_did() {
+        for (inconsistent, said) in [
+            (
+                EcnInconsistent::Ect0Regression,
+                "the peer's count of ECT(0) marks went down",
+            ),
+            (
+                EcnInconsistent::Ect1Regression,
+                "the peer's count of ECT(1) marks went down",
+            ),
+            (
+                EcnInconsistent::CeRegression,
+                "the peer's count of CE marks went down",
+            ),
+            (
+                EcnInconsistent::Bleaching,
+                "the peer counts fewer ECN marks than packets acknowledged: the marks were cleared on the way",
+            ),
+            (
+                EcnInconsistent::Corruption,
+                "the peer's ECN counts name ECT(1), which this end never sends, or fewer marks than it sent",
+            ),
+        ] {
+            assert_eq!(inconsistent.to_string(), said);
+        }
+    }
+
     /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: invariant.
     ///
     /// Past a thousand non-ack-eliciting packets after the last
@@ -407,27 +430,20 @@ mod queued {
     /// Verifies: REQ-QUIC-6. Technique: decision-table. Oracle: specification.
     ///
     /// With no probe due nothing is queued; with one due and nothing new or
-    /// in flight to send again, a PING goes, or, where the probe is to be
-    /// acknowledged at once, the immediate acknowledgement asked in its place
-    /// (RFC 9002 section 6.2.4).
+    /// in flight to send again, a PING goes (RFC 9002 section 6.2.4).
     #[test]
-    fn a_probe_with_nothing_to_send_again_is_a_ping_or_an_immediate_ack() {
+    fn a_probe_with_nothing_to_send_again_is_a_ping() {
         let zero = VarInt::from_u32(0);
         let streams = StreamsState::new(Side::Client, zero, zero, 0, zero, zero);
         let now = Instant::now();
 
         let mut space = PacketSpace::new(now);
-        space.maybe_queue_probe(true, &streams);
-        assert!(!space.ping_pending && !space.immediate_ack_pending);
+        space.maybe_queue_probe(&streams);
+        assert!(!space.ping_pending);
 
         space.loss_probes = 1;
-        space.maybe_queue_probe(false, &streams);
-        assert!(space.ping_pending && !space.immediate_ack_pending);
-
-        let mut space = PacketSpace::new(now);
-        space.loss_probes = 1;
-        space.maybe_queue_probe(true, &streams);
-        assert!(!space.ping_pending && space.immediate_ack_pending);
+        space.maybe_queue_probe(&streams);
+        assert!(space.ping_pending);
     }
 
     /// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.

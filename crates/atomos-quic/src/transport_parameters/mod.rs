@@ -2,18 +2,21 @@
 
 //! Follows `quinn-proto`: `src/transport_parameters.rs`; the parameters
 //! declared plainly in place of the `apply_params` macro, randomness
-//! `atomos-cryptography`'s, `validate_resumption_from` gone.
+//! `atomos-cryptography`'s, `validate_resumption_from`, `min_ack_delay`,
+//! `max_datagram_frame_size` and the preferred address gone.
 //!
-//! QUIC's transport parameters (RFC 9000 section 18, RFC 9221, RFC 9287 and
-//! the ACK frequency draft): what each end declares of itself in the
-//! handshake, their reader and their writer.
+//! QUIC's transport parameters (RFC 9000 section 18 and RFC 9287): what
+//! each end declares of itself in the handshake, their reader and their
+//! writer.
+//!
+//! A server's preferred address (RFC 9000 section 9.6) is one no end of
+//! atomos offers or takes: a client skips it, as a client may, and a server
+//! refuses it from a client, which may not send it (section 18.2).
 //!
 //! The parameters come from a peer before any proof of who it is: the
 //! reader refuses every input outside RFC 9000 section 18's grammar with
 //! `TRANSPORT_PARAMETER_ERROR` ([`enum@Error`]), a parameter given twice among
 //! them, and panics on no input.
-
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
 
 use atomos_syscall_process::random::Seeded;
 use bytes::{Buf, BufMut};
@@ -21,7 +24,7 @@ use thiserror::Error;
 
 use crate::{
     LOC_CID_COUNT, MAX_CID_SIZE, MAX_STREAM_COUNT, RESET_TOKEN_SIZE, ResetToken, Side,
-    TIMER_GRANULARITY, TransportError, VarInt,
+    TransportError, VarInt,
     cid_queue::CidQueue,
     coding::{ReadCoded, UnexpectedEnd, WriteCoded},
     config::{EndpointConfig, ServerConfig, TransportConfig},
@@ -60,21 +63,12 @@ pub struct TransportParameters {
 
     /// Does the endpoint support active connection migration
     pub(crate) disable_active_migration: bool,
-    /// Maximum size for datagram frames
-    pub(crate) max_datagram_frame_size: Option<VarInt>,
     /// The value that the endpoint included in the Source Connection ID field of the first
     /// Initial packet it sends for the connection
     pub(crate) initial_src_cid: Option<ConnectionId>,
     /// The endpoint is willing to receive QUIC packets containing any value for the fixed
     /// bit
     pub(crate) grease_quic_bit: bool,
-
-    /// Minimum amount of time in microseconds by which the endpoint is able to delay
-    /// sending acknowledgments
-    ///
-    /// If a value is provided, it implies that the endpoint supports QUIC Acknowledgement
-    /// Frequency
-    pub(crate) min_ack_delay: Option<VarInt>,
 
     // Server-only
     /// The value of the Destination Connection ID field from the first Initial packet sent
@@ -85,8 +79,6 @@ pub struct TransportParameters {
     pub(crate) retry_src_cid: Option<ConnectionId>,
     /// Token used by the client to verify a stateless reset from the server
     pub(crate) stateless_reset_token: Option<ResetToken>,
-    /// The server's preferred address for communication after handshake completion
-    pub(crate) preferred_address: Option<PreferredAddress>,
     /// The randomly generated reserved transport parameter to sustain future extensibility
     /// of transport parameter extensions.
     /// When present, it is included during serialization but ignored during deserialization.
@@ -99,11 +91,9 @@ pub struct TransportParameters {
     pub(crate) write_order: Option<[TransportParameterId; TransportParameterId::SUPPORTED.len()]>,
 }
 
-/// `min_ack_delay`'s value: the timer's granularity, in microseconds.
-const TIMER_GRANULARITY_MICROSECONDS: VarInt = VarInt(1_000);
-
-// The granularity is a millisecond, as its microseconds say.
-const _: () = assert!(TIMER_GRANULARITY.as_micros() == 1_000);
+/// `max_ack_delay`'s default, in milliseconds (RFC 9000 section 18.2):
+/// this end's own delay, which it therefore never sends.
+pub(crate) const DEFAULT_MAX_ACK_DELAY: VarInt = VarInt(25);
 
 /// The order the parameters are written in, shuffled by `rng` (Fisher and
 /// Yates), so that no observer reads an implementation off it.
@@ -135,19 +125,16 @@ impl TransportParameters {
             initial_max_streams_bidi: VarInt(0),
             initial_max_streams_uni: VarInt(0),
             ack_delay_exponent: VarInt(3),
-            max_ack_delay: VarInt(25),
+            max_ack_delay: DEFAULT_MAX_ACK_DELAY,
             active_connection_id_limit: VarInt(2),
 
             disable_active_migration: false,
-            max_datagram_frame_size: None,
             initial_src_cid: None,
             grease_quic_bit: false,
-            min_ack_delay: None,
 
             original_dst_cid: None,
             retry_src_cid: None,
             stateless_reset_token: None,
-            preferred_address: None,
             grease_transport_parameter: None,
             write_order: None,
         }
@@ -176,11 +163,7 @@ impl TransportParameters {
             max_idle_timeout: config.max_idle_timeout.unwrap_or(VarInt(0)),
             disable_active_migration: server_config.is_some_and(|server| !server.migration),
             active_connection_id_limit: VarInt::try_from(CidQueue::LEN).unwrap_or(VarInt::MAX),
-            max_datagram_frame_size: config
-                .datagram_receive_buffer_size
-                .map(|size| VarInt::from(u16::try_from(size).unwrap_or(u16::MAX))),
             grease_quic_bit: endpoint_config.grease_quic_bit,
-            min_ack_delay: Some(TIMER_GRANULARITY_MICROSECONDS),
             grease_transport_parameter: Some(ReservedTransportParameter::random(rng)),
             write_order: Some(shuffled_order(rng)),
             ..Self::default()
@@ -217,101 +200,51 @@ impl TransportParameters {
             TransportParameterId::OriginalDestinationConnectionId
             | TransportParameterId::StatelessResetToken
             | TransportParameterId::DisableActiveMigration
-            | TransportParameterId::PreferredAddress
             | TransportParameterId::InitialSourceConnectionId
             | TransportParameterId::RetrySourceConnectionId
             | TransportParameterId::ReservedTransportParameter
-            | TransportParameterId::MaxDatagramFrameSize
-            | TransportParameterId::GreaseQuicBit
-            | TransportParameterId::MinAckDelayDraft07 => return None,
+            | TransportParameterId::GreaseQuicBit => return None,
         })
     }
 }
 
-/// A server's preferred address
-///
-/// This is communicated as a transport parameter during TLS session establishment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PreferredAddress {
-    pub(crate) address_v4: Option<SocketAddrV4>,
-    pub(crate) address_v6: Option<SocketAddrV6>,
-    pub(crate) connection_id: ConnectionId,
-    pub(crate) stateless_reset_token: ResetToken,
-}
-
-impl PreferredAddress {
-    /// The bytes the address takes on the wire (RFC 9000 section 18.2).
-    fn wire_size(&self) -> usize {
-        4 + 2 + 16 + 2 + 1 + self.connection_id.len() + RESET_TOKEN_SIZE
-    }
-
-    /// Writes the address at the end of `w`.
-    fn write<W: BufMut>(&self, w: &mut W) {
-        w.write(self.address_v4.map_or(Ipv4Addr::UNSPECIFIED, |x| *x.ip()));
-        w.write::<u16>(self.address_v4.map_or(0, |x| x.port()));
-        w.write(self.address_v6.map_or(Ipv6Addr::UNSPECIFIED, |x| *x.ip()));
-        w.write::<u16>(self.address_v6.map_or(0, |x| x.port()));
-        self.connection_id.encode_long(w);
-        w.put_slice(&self.stateless_reset_token);
-    }
-
-    /// Reads an address from the front of `r`.
-    fn read<R: Buf>(r: &mut R) -> Result<Self, Error> {
-        let ip_v4 = r.get::<Ipv4Addr>()?;
-        let port_v4 = r.get::<u16>()?;
-        let ip_v6 = r.get::<Ipv6Addr>()?;
-        let port_v6 = r.get::<u16>()?;
-        let cid = ConnectionId::decode_long(r).ok_or(Error::Malformed)?;
-        if r.remaining() < RESET_TOKEN_SIZE {
-            return Err(Error::Malformed);
-        }
-        let mut token = [0; RESET_TOKEN_SIZE];
-        r.copy_to_slice(&mut token);
-        let address_v4 = if ip_v4.is_unspecified() && port_v4 == 0 {
-            None
-        } else {
-            Some(SocketAddrV4::new(ip_v4, port_v4))
-        };
-        let address_v6 = if ip_v6.is_unspecified() && port_v6 == 0 {
-            None
-        } else {
-            Some(SocketAddrV6::new(ip_v6, port_v6, 0, 0))
-        };
-        if address_v4.is_none() && address_v6.is_none() {
-            return Err(Error::IllegalValue);
-        }
-        Ok(Self {
-            address_v4,
-            address_v6,
-            connection_id: cid,
-            stateless_reset_token: token.into(),
-        })
-    }
-}
-
-/// Errors encountered while decoding `TransportParameters`
+/// Why a peer's transport parameters were refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum Error {
-    /// Parameters that are semantically invalid
-    #[error("parameter had illegal value")]
+    /// A value RFC 9000 section 18.2 forbids, or a parameter the peer's
+    /// side may not send.
+    #[error(
+        "a transport parameter holds a value RFC 9000 section 18.2 forbids, or is one the peer's side may not send"
+    )]
     IllegalValue,
-    /// Catch-all error for problems while decoding transport parameters
-    #[error("parameters were malformed")]
+    /// A value that does not fill its length or is no value of its
+    /// parameter, or a parameter that comes twice.
+    #[error(
+        "a transport parameter breaks RFC 9000 section 18: its value does not fill its length or is none the parameter takes, or the parameter comes twice"
+    )]
     Malformed,
+    /// The parameters end before what is being read.
+    #[error("the transport parameters end at byte {at}, inside {what}")]
+    Short {
+        /// Where they end: their length.
+        at: usize,
+        /// What was being read.
+        what: &'static str,
+    },
+    /// An integer parameter's value, its length given, ends before the
+    /// variable-length integer it holds.
+    #[error(
+        "a transport parameter's value ends at byte {at}, as its length says, inside the integer it holds"
+    )]
+    ShortValue {
+        /// Where the value ends, by its length.
+        at: usize,
+    },
 }
 
 impl From<Error> for TransportError {
     fn from(error: Error) -> Self {
-        match error {
-            Error::IllegalValue => Self::TRANSPORT_PARAMETER_ERROR("illegal value"),
-            Error::Malformed => Self::TRANSPORT_PARAMETER_ERROR("malformed"),
-        }
-    }
-}
-
-impl From<UnexpectedEnd> for Error {
-    fn from(_: UnexpectedEnd) -> Self {
-        Self::Malformed
+        Self::TRANSPORT_PARAMETER_ERROR(error.to_string())
     }
 }
 
@@ -347,20 +280,6 @@ impl TransportParameters {
                         w.write_var(0);
                     }
                 }
-                TransportParameterId::MaxDatagramFrameSize => {
-                    if let Some(x) = self.max_datagram_frame_size {
-                        w.write_var(id as u64);
-                        w.write_var(x.size() as u64);
-                        w.write(x);
-                    }
-                }
-                TransportParameterId::PreferredAddress => {
-                    if let Some(ref x) = self.preferred_address {
-                        w.write_var(id as u64);
-                        w.write_var(x.wire_size() as u64);
-                        x.write(w);
-                    }
-                }
                 TransportParameterId::OriginalDestinationConnectionId => {
                     write_cid(id, self.original_dst_cid.as_ref(), w);
                 }
@@ -374,13 +293,6 @@ impl TransportParameters {
                     if self.grease_quic_bit {
                         w.write_var(id as u64);
                         w.write_var(0);
-                    }
-                }
-                TransportParameterId::MinAckDelayDraft07 => {
-                    if let Some(x) = self.min_ack_delay {
-                        w.write_var(id as u64);
-                        w.write_var(x.size() as u64);
-                        w.write(x);
                     }
                 }
                 id => {
@@ -400,13 +312,15 @@ impl TransportParameters {
     /// Reads a peer's parameters from `r`, the whole of it; `side` is this
     /// end's, whose peer may not send what only an end of `side` sends.
     ///
-    /// An unknown parameter is skipped, as RFC 9000 section 18.1 asks; a
-    /// value need not be written in its fewest bytes.
+    /// An unknown parameter is skipped, as RFC 9000 section 18.1 asks, and
+    /// so is a server's preferred address; a value need not be written in
+    /// its fewest bytes.
     ///
     /// # Errors
     ///
-    /// [`Error::Malformed`] where a parameter runs past the end, a value
-    /// does not fill its length or a parameter comes twice, and
+    /// [`Error::Short`] where a parameter runs past the end,
+    /// [`Error::Malformed`] where a value does not fill its length or a
+    /// parameter comes twice, and
     /// [`Error::IllegalValue`] where a value is one RFC 9000 section 18.2
     /// forbids, or `side`'s peer may not send it.
     pub fn read<R: Buf>(side: Side, r: &mut R) -> Result<Self, Error> {
@@ -415,12 +329,32 @@ impl TransportParameters {
         // The parameters read, a bit each, by their place among those
         // supported: none may come twice (RFC 9000 section 7.4).
         let mut seen = 0_u32;
+        // `preferred_address`, which no bit stands for, as it is skipped.
+        let mut preferred_address_seen = false;
+        // Where the parameters end, which one cut short is refused at.
+        let length = r.remaining();
+        let short = |what| move |_: UnexpectedEnd| Error::Short { at: length, what };
 
         while r.has_remaining() {
-            let id = r.get_var()?;
-            let len = usize::try_from(r.get_var()?).map_err(|_| Error::Malformed)?;
-            if r.remaining() < len {
-                return Err(Error::Malformed);
+            let id = r.get_var().map_err(short("a parameter's identifier"))?;
+            let len = r.get_var().map_err(short("a parameter's length"))?;
+            let len = usize::try_from(len)
+                .ok()
+                .filter(|len| *len <= r.remaining())
+                .ok_or(Error::Short {
+                    at: length,
+                    what: "a parameter's value",
+                })?;
+            if id == PREFERRED_ADDRESS {
+                if side.is_server() {
+                    return Err(Error::IllegalValue);
+                }
+                if preferred_address_seen {
+                    return Err(Error::Malformed);
+                }
+                preferred_address_seen = true;
+                r.advance(len);
+                continue;
             }
             let Some(id) = TransportParameterId::of(id)
                 .filter(|id| *id != TransportParameterId::ReservedTransportParameter)
@@ -435,8 +369,9 @@ impl TransportParameters {
             seen |= id.bit();
 
             // The value is read within its length alone, and must fill it.
+            let end = length - r.remaining() + len;
             let mut value = Buf::take(&mut *r, len);
-            params.read_value(id, &mut value)?;
+            params.read_value(id, &mut value, end)?;
             if value.has_remaining() {
                 return Err(Error::Malformed);
             }
@@ -447,8 +382,13 @@ impl TransportParameters {
     }
 
     /// Reads the value of the parameter `id` from `value`, which holds it
-    /// alone.
-    fn read_value(&mut self, id: TransportParameterId, value: &mut impl Buf) -> Result<(), Error> {
+    /// alone and ends at byte `end` of the parameters.
+    fn read_value(
+        &mut self,
+        id: TransportParameterId,
+        value: &mut impl Buf,
+        end: usize,
+    ) -> Result<(), Error> {
         match id {
             TransportParameterId::OriginalDestinationConnectionId => {
                 self.original_dst_cid = Some(read_cid(value)?);
@@ -468,17 +408,14 @@ impl TransportParameters {
                 self.stateless_reset_token = Some(token.into());
             }
             TransportParameterId::DisableActiveMigration => self.disable_active_migration = true,
-            TransportParameterId::PreferredAddress => {
-                self.preferred_address = Some(PreferredAddress::read(value)?);
-            }
-            TransportParameterId::MaxDatagramFrameSize => {
-                self.max_datagram_frame_size = Some(value.get()?);
-            }
             TransportParameterId::GreaseQuicBit => self.grease_quic_bit = true,
-            TransportParameterId::MinAckDelayDraft07 => self.min_ack_delay = Some(value.get()?),
             // The integers, through their one table. The reserved
             // parameter never comes here: `read` skips it as unknown.
-            id => *self.integer(id).ok_or(Error::Malformed)? = value.get()?,
+            id => {
+                *self.integer(id).ok_or(Error::Malformed)? = value
+                    .get()
+                    .map_err(|_: UnexpectedEnd| Error::ShortValue { at: end })?;
+            }
         }
         Ok(())
     }
@@ -497,21 +434,11 @@ impl TransportParameters {
             // https://www.rfc-editor.org/rfc/rfc9000.html#section-4.6-2
             || self.initial_max_streams_bidi.0 > MAX_STREAM_COUNT
             || self.initial_max_streams_uni.0 > MAX_STREAM_COUNT
-            // https://www.ietf.org/archive/id/draft-ietf-quic-ack-frequency-08.html#section-3-4
-            || self.min_ack_delay.is_some_and(|min_ack_delay| {
-                // min_ack_delay uses microseconds, whereas max_ack_delay uses milliseconds
-                min_ack_delay.0 > self.max_ack_delay.0.saturating_mul(1_000)
-            })
             // https://www.rfc-editor.org/rfc/rfc9000.html#section-18.2-8
             || (side.is_server()
                 && (self.original_dst_cid.is_some()
-                    || self.preferred_address.is_some()
                     || self.retry_src_cid.is_some()
                     || self.stateless_reset_token.is_some()))
-            // https://www.rfc-editor.org/rfc/rfc9000.html#section-18.2-4.38.1
-            || self
-                .preferred_address
-                .is_some_and(|x| x.connection_id.is_empty())
         {
             return Err(Error::IllegalValue);
         }
@@ -621,7 +548,6 @@ pub(crate) enum TransportParameterId {
     AckDelayExponent = 0x0A,
     MaxAckDelay = 0x0B,
     DisableActiveMigration = 0x0C,
-    PreferredAddress = 0x0D,
     ActiveConnectionIdLimit = 0x0E,
     InitialSourceConnectionId = 0x0F,
     RetrySourceConnectionId = 0x10,
@@ -629,19 +555,17 @@ pub(crate) enum TransportParameterId {
     // Smallest possible ID of reserved transport parameter https://datatracker.ietf.org/doc/html/rfc9000#section-22.3
     ReservedTransportParameter = 0x1B,
 
-    // https://www.rfc-editor.org/rfc/rfc9221.html#section-3
-    MaxDatagramFrameSize = 0x20,
-
     // https://www.rfc-editor.org/rfc/rfc9287.html#section-3
     GreaseQuicBit = 0x2AB2,
-
-    // https://datatracker.ietf.org/doc/html/draft-ietf-quic-ack-frequency#section-10.1
-    MinAckDelayDraft07 = 0xFF04_DE1B,
 }
+
+/// The identifier of `preferred_address` (RFC 9000 section 18.2), which a
+/// server alone sends and no end of atomos takes.
+const PREFERRED_ADDRESS: u64 = 0x0D;
 
 impl TransportParameterId {
     /// Array with all supported transport parameter IDs
-    const SUPPORTED: [Self; 21] = [
+    const SUPPORTED: [Self; 18] = [
         Self::MaxIdleTimeout,
         Self::MaxUdpPayloadSize,
         Self::InitialMaxData,
@@ -656,13 +580,10 @@ impl TransportParameterId {
         Self::ReservedTransportParameter,
         Self::StatelessResetToken,
         Self::DisableActiveMigration,
-        Self::MaxDatagramFrameSize,
-        Self::PreferredAddress,
         Self::OriginalDestinationConnectionId,
         Self::InitialSourceConnectionId,
         Self::RetrySourceConnectionId,
         Self::GreaseQuicBit,
-        Self::MinAckDelayDraft07,
     ];
 
     /// The parameter the identifier `value` names, where it is one atomos

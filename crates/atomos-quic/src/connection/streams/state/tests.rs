@@ -2203,3 +2203,101 @@ fn the_concurrency_limit_reported_falls_only_as_streams_are_freed() {
     .expect("the stream was not stopped");
     assert_eq!(client.max_concurrent(Dir::Uni), 127);
 }
+
+/// Verifies: REQ-QUIC-3. Technique: state-transition. Oracle: specification.
+///
+/// After quinn's `duplicate_reset_with_used_receive_window` (quinn
+/// 815162be, after 0.11.19): a `RESET_STREAM` repeated, as loss recovery
+/// repeats it until acknowledged (RFC 9000 section 13.3), takes no credit of
+/// the connection's window a second time, though another stream used the
+/// credit the first returned; one of another final size is still a
+/// `FINAL_SIZE_ERROR` (section 4.5).
+#[test]
+fn a_repeated_reset_takes_no_credit_again_after_another_stream_used_the_window() {
+    let mut client = StreamsState::new(
+        Side::Client,
+        128u32.into(),
+        128u32.into(),
+        1024 * 1024,
+        100u32.into(),
+        (1024 * 1024u32).into(),
+    );
+    let reset = |final_offset: u32| frame::ResetStream {
+        id: StreamId::new(Side::Server, Dir::Uni, 0),
+        error_code: 0u32.into(),
+        final_offset: final_offset.into(),
+    };
+    // Reset before any of its data came: its final size counts against the
+    // window, and is credited back at once, as none of it will be read: a
+    // `MAX_DATA` is owed for it.
+    assert_eq!(client.received_reset(reset(60)), Ok(ShouldTransmit(true)));
+    assert_eq!(client.data_recvd, 60);
+    assert_eq!(client.local_max_data, 160);
+
+    // Another stream uses most of the window.
+    assert!(
+        client
+            .received(frame::Stream {
+                id: StreamId::new(Side::Server, Dir::Uni, 1),
+                offset: 0,
+                fin: false,
+                data: Bytes::from_static(&[0; 80]),
+            })
+            .is_ok()
+    );
+    assert_eq!(client.data_recvd, 140);
+
+    assert_eq!(client.received_reset(reset(60)), Ok(ShouldTransmit(false)));
+    assert_eq!(client.data_recvd, 140);
+    assert_eq!(client.local_max_data, 160);
+
+    assert_eq!(
+        client.received_reset(reset(61)).map_err(|error| error.code),
+        Err(TransportErrorCode::FINAL_SIZE_ERROR)
+    );
+}
+
+/// Verifies: REQ-QUIC-3. Technique: state-transition. Oracle: specification.
+///
+/// After quinn's `stop_after_reset_flow_control` (quinn 6c69f9f4, after
+/// 0.11.19): a reset returns the connection's credit up to its final size,
+/// and stopping the stream after it returns none again, so that the window
+/// granted grows by what the peer sent and no more.
+#[test]
+fn stopping_a_reset_stream_returns_no_credit_a_second_time() {
+    let mut client = make(Side::Client);
+    let id = StreamId::new(Side::Server, Dir::Uni, 0);
+    let initial_max = client.local_max_data;
+    assert!(
+        client
+            .received(frame::Stream {
+                id,
+                offset: 0,
+                fin: false,
+                data: Bytes::from_static(&[0; 32]),
+            })
+            .is_ok()
+    );
+    assert!(
+        client
+            .received_reset(frame::ResetStream {
+                id,
+                error_code: 0u32.into(),
+                final_offset: 48u32.into(),
+            })
+            .is_ok()
+    );
+    assert_eq!(client.local_max_data - initial_max, 48);
+
+    let mut pending = Retransmits::default();
+    assert!(
+        RecvStream {
+            id,
+            state: &mut client,
+            pending: &mut pending,
+        }
+        .stop(0u32.into())
+        .is_ok()
+    );
+    assert_eq!(client.local_max_data - initial_max, 48);
+}

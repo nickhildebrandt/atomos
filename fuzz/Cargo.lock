@@ -2698,6 +2698,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-secret",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "bytes",
  "hex",
  "slab",
