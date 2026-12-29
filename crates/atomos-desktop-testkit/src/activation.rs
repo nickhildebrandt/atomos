@@ -52,9 +52,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_activation::{self as activation, ACTIVATABLE, ACTIVATE_ACTION, Request};
+use atomos_arguments::APP_SERVICE_NAME;
 use atomos_desktop_entry::entry::{Flag, List};
 use atomos_desktop_kit::program::Program;
-use atomos_peer::unit::APP_SERVICE_OPTION;
 use atomos_testkit::timeout::Timeout;
 use gtk::gio;
 use gtk::glib;
@@ -561,8 +561,8 @@ pub struct Served {
 }
 
 /// The app `identifier`'s program, at `program`, started as the session
-/// bus starts it by its unit -- a `GApplication` service, [`APP_SERVICE_OPTION`]
-/// -- on a session bus of its own, so that no application of the test's
+/// bus starts it by its unit -- a `GApplication` service,
+/// [`APP_SERVICE`](atomos_arguments::APP_SERVICE) -- on a session bus of its own, so that no application of the test's
 /// process owns its name there, with the test's display, settings and the
 /// environment `prepared` adds; asked `request` with [`TOKEN`] once it owns
 /// its name, as a launcher asks it; then asked to quit. What it showed:
@@ -661,7 +661,7 @@ pub struct Unasked {
 /// session bus of its own, with the environment `prepared` adds -- and
 /// asked nothing once it owns its name: as a service, it shows no window
 /// and ends by itself once unused (GLib's ten seconds), where a program
-/// started without [`APP_SERVICE_OPTION`] activates itself, shows its
+/// started without [`APP_SERVICE`](atomos_arguments::APP_SERVICE) activates itself, shows its
 /// window and runs on. How it ended.
 ///
 /// # Panics
@@ -692,7 +692,7 @@ pub fn started_by_the_bus_unasked(
     }
 }
 
-/// The program at `program` started with [`APP_SERVICE_OPTION`] as the
+/// The program at `program` started with [`APP_SERVICE`](atomos_arguments::APP_SERVICE) as the
 /// session bus starts it by its unit, on a session bus of its own, with the
 /// test's display and settings and the environment `prepared` adds: the
 /// bus, a connection to it, what the program says on its standard error,
@@ -704,7 +704,7 @@ fn started_as_a_service(
     let bus = atomos_testkit::bus::Bus::start("served");
     let mut command = atomos_testkit::run::command(program);
     command
-        .arg(APP_SERVICE_OPTION)
+        .arg(format!("--{APP_SERVICE_NAME}"))
         .env(atomos_testkit::bus::SESSION_BUS, bus.address())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
