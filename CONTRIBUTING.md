@@ -11936,8 +11936,24 @@ container's own among them, and a bound that cannot be read an error that
 starts nothing, never "no bound" -- the
 tests' scope laid in the run's own slice so that its bound holds them;
 each test admitted by the most it held or reserved at once in its last five
-runs, ten gigabytes where it was never measured (round 15's 3.3, Q-288,
-[measurement 0075](docs/measurements/0075-what-each-acceptance-test-holds.md));
+runs (round 15's 3.3, Q-288,
+[measurement 0075](docs/measurements/0075-what-each-acceptance-test-holds.md)),
+and where it was never measured by nothing but what it declares of its
+machines -- what its own programs hold is the working set the room keeps
+back -- never a flat figure (`atomos_ci::admission::need`); **every
+acceptance test declares its machines in its own code** before the first
+starts, from what they are given -- the memory of each and how many run at
+once, by a typed value (`atomos_testkit::qemu::{declared, Machines}`),
+never a figure an earlier run measured -- and the run admits them by that
+declaration, counted whole, and refuses, before it starts, a declaration
+larger than the room, a machine of a test that declared none and one past
+its declaration, naming the test; the histories are the declarations'
+check (`cargo xtask declarations`: below the most a run held, more than a
+quarter above it, never measured); a run whose tests all wait on memory
+only its own would free ends the test admitted last itself, which has no
+verdict, said and counted, and starts once more, fresh, by what it was
+measured at -- a test that ended by its own failure never runs again
+(REQ-CI-490, REQ-CI-641);
 the next
 that fits where the next in order does not — and **admits every machine by
 all it is given and its QEMU's own**: atomos's kernel clears every page as it

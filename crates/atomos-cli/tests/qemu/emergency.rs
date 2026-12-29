@@ -26,7 +26,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, user_network, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, booted_from, described, plain, user_network, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -235,6 +237,8 @@ fn a_machine_whose_file_systems_do_not_mount_says_what_failed_and_invites_no_log
     // the failed unit's description, the version, the boot menu's step --
     // `atomos_init::emergency`, and systemd-sulogin-shell's own (v257.13,
     // `src/sulogin-shell/sulogin-shell.c`, `print_mode`).
+    // The machine with a screen, then the breaker's, once it is let go of.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::Vga));
     let at = workspace();
     let configuration = the_bounded_machine_built(&at);
     laying(&at, &configuration, &a_broken_mount());
@@ -283,6 +287,11 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
     // Technique: scenario. Oracle: decision 0269 point 3 -- no failure
     // leaves the firmware's logo standing: the consoles put on the screen
     // before the mode says anything -- and the brief's words.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::desktop::MEMORY,
+        machine::Display::Vga,
+    ));
     let at = workspace();
     acceptance::desktop::a_desktop_built_laying(&at, "", &a_broken_mount());
     let machine = Machine::start(

@@ -70,13 +70,14 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use atomos_qemu::machine::{Credential, Moment};
+use atomos_qemu::machine::{Credential, Display, Moment};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{self, Machine, Transcript, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, Transcript, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
-use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};
+use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_laying, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 use crate::common::microseconds;
 
@@ -195,6 +196,14 @@ const PATIENCE: u32 = 600;
 
 #[test]
 fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more() {
+    // The pooled machine's shape, which its build's record raises
+    // (`on_what_it_needs`): declared at no less than `atomos test` gives an
+    // image. One at a time: each start's is gone before the next.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let own = pooled_built_laying(&at, &set_aside());
     // The claims that fail without atomos-time ([`UNSTARTED`]), told the
@@ -205,7 +214,7 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
 
     // The first start: no record yet, so nothing made up as the timer
     // starts, and the scrub fired once, at its moment of 1 April.
-    let (mut machine, port, root) = started_at_its_clock(&at, &own, FIRST, &told);
+    let (machine, port, root) = started_at_its_clock(&at, &own, FIRST, &told);
     let fired = as_root(port, &root, &fired());
     eprintln!("the first start, once the scrub fired:\n{fired}");
     let first = TimerState::of(&fired);
@@ -214,11 +223,11 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
         "the timer did not start the scrub once at its moment, and only then, on the first \
          start:\n{fired}"
     );
-    powered_off(&mut machine);
+    powered_off(machine);
 
     // The second: the scrub's moments of May and June passed while the
     // machine was off.
-    let (mut machine, port, root) = restarted(&at, &own, SECOND, &told, MADE_UP);
+    let (machine, port, root) = restarted(&at, &own, SECOND, &told, MADE_UP);
     let said = as_root(port, &root, &readings());
     eprintln!("the second start, after two moments missed:\n{said}");
     let second = TimerState::of(&said);
@@ -249,11 +258,11 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
             && second.mounted < second.started,
         "the timer did not start after the records' mount:\n{said}"
     );
-    powered_off(&mut machine);
+    powered_off(machine);
 
     // The third, an hour after: nothing missed, nothing run, and the last
     // trigger the second start's, kept across the start.
-    let (mut machine, port, root) = restarted(&at, &own, THIRD, &told, TIMERS_STARTED);
+    let (machine, port, root) = restarted(&at, &own, THIRD, &told, TIMERS_STARTED);
     let said = as_root(port, &root, &readings());
     eprintln!("the third start, nothing missed:\n{said}");
     let third = TimerState::of(&said);
@@ -270,7 +279,7 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
         third.next / 1_000_000 >= JULY,
         "the scrub is due before its next moment:\n{said}"
     );
-    powered_off(&mut machine);
+    powered_off(machine);
 }
 
 /// The drop-in the test lays over each unit it sets aside, read after the
@@ -375,8 +384,9 @@ fn restarted(
     (machine, port, root)
 }
 
-/// The machine powered off, as its power button does, and gone.
-fn powered_off(machine: &mut Machine) {
+/// The machine powered off, as its power button does, and gone: dropped,
+/// its memory given back before the next start.
+fn powered_off(mut machine: Machine) {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| {
@@ -385,6 +395,7 @@ fn powered_off(machine: &mut Machine) {
                 tail(&plain(&machine.said()))
             )
         });
+    drop(machine);
 }
 
 /// The daemon's answers in what it `said`, as its transcript holds it, that

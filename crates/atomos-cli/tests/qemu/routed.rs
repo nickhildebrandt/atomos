@@ -7,8 +7,8 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, Transcript, asked, attacked, booted_from, card, deferred, described, enclosing, plain,
-    workspace,
+    self, Machine, Machines, Transcript, asked, attacked, booted_from, card, deferred, described,
+    enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -73,18 +73,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let client_described = machine::Machine {
         memory: atomos_qemu::machine::mebibytes(2048),
         disks: vec![booted_from(&started_from(&client_at))],
-        cards: vec![
-            card(
-                CLIENT_CARDS[0],
-                Some(CLIENT_SLOTS[0]),
-                wire(&router_at, 0, false),
-            ),
-            card(
-                CLIENT_CARDS[1],
-                Some(CLIENT_SLOTS[1]),
-                wire(&router_at, 1, false),
-            ),
-        ],
+        cards: CLIENT_CARDS
+            .into_iter()
+            .zip(CLIENT_SLOTS)
+            .enumerate()
+            .map(|(at, (address, slot))| card(address, Some(slot), wire(&router_at, at, false)))
+            .collect(),
         // Asked again on its line, its cables pulled and put back.
         ports: vec![asked(&client_at)],
         // On the router's wires: started in the test's workspace, which
@@ -96,7 +90,13 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 
     // The world first, standing on its wire before the router asks it: a
     // machine that finds no world as it comes online backs off past the
-    // time its claims are given to settle.
+    // time its claims are given to settle. The three run at once, each as
+    // described: the router at what its build's record asks.
+    let _machines = qemu::declared(
+        Machines::like(1, &world_described)
+            .and(Machines::like(1, &router_described))
+            .and(Machines::like(1, &client_described)),
+    );
     let world = standing(&world_at, &world_described);
     let mut router = Machine::start(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
