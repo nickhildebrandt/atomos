@@ -88,7 +88,6 @@ acknowledge:
     digest: e1feb4749ffac80dc0dc3ed94d54adebe527897f45724461fe89b34ae0e6e1e5
     because: "remove when copying: `atomos init` makes your project's recovery key"
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
