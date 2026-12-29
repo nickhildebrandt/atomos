@@ -111,6 +111,55 @@ atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 > 2026-12-28 in QEMU); what the bound ends is
 > judged by NetworkManager's word then (REQ-UPDATE-247; `docs/modules/updates.md`).
 
+> **Amended 2026-12-29** (block ingressrace; the router's red on develop
+> 921fb0daf43, effect part 2, build24): **a card's entries are its unit's
+> from the card's appearing to its going.** A network's unit on a bond
+> whose cards have units of their own leaves every entry of its network
+> on a card there -- an interface with a device beneath it -- to those
+> units, as it starts and as it stops, and no longer asks which card the
+> bond holds or is taking. The red: `atomos-ingress-card@private-2` judged
+> its card for `private` and `guests` before NetworkManager made the bond;
+> `atomos-ingress@private` started while the bond took that card, its
+> first reads of the card's bond meeting the taking before the card was
+> linked and its next of the card's socket meeting it done, and took the
+> card's entry for `private` away. The program, still on the card for
+> `guests`, passed every untagged frame the card took in for `private`
+> unjudged -- no early drop, no DHCP budget, no storm control; the
+> ruleset held every rule -- for as long as the machine ran, and the
+> boot's assessment failed over it. The kernel takes a card in steps a
+> reader of sysfs sees one by one (Linux 6.12,
+> [measurement 0532](../measurements/0532-a-bond-s-taking-of-a-card-as-sysfs-shows-it.md):
+> `bonding_slave` made, the bond's address given, `lower_<card>` and
+> `master` linked, `perm_hwaddr` written last), and a run reads them one
+> file at a time: no reading of them is whole. A card's device and index
+> stay as the bond takes it, so the rule reads those alone. What it keeps
+> beyond the cards' units' own: where the bond's cards have units, a
+> network's entry on a card its unit judged that is no card with a unit
+> -- a port of the bond made by hand, beside the profiles atomos writes,
+> and let go again -- stays until that card goes; the program then judges
+> the card's frames as the network's, which only drops more, and the
+> ruleset is unchanged. atomos makes no such card: each port's profile
+> it writes finds its card by the address or the slot the machine's
+> binding names (`atomos-settings`, `profiles::bonded`), and so each card
+> of its bonds has a unit. A network's unit is told so by one word
+> beside its attachment, `carded`, in place of the cards' sockets, which
+> it no longer reads. The boot's assessment is ordered after the
+> cards' units as well as the networks': after each card's start queued
+> with it, and not after a start again, which nothing orders (measurement
+> 0532: systemd 257 ends the start's job at the status 75). What stays as
+> written below: the card's run inside the taking that finds no card by
+> its socket, its status 75 and its start again after 200 ms (the window
+> the coordinator ruled on 2026-12-27), until M21.20. **Said plainly, as
+> the coordinator ruled on 2026-12-29:** a card of a bond that appears
+> late -- after its networks' units ran -- and that NetworkManager takes
+> into the bond while its unit's first run looks for it passes its frames
+> for the bond's networks unjudged by the program for a moment, the 200 ms
+> and a run; and the boot's assessment, run inside that moment, finds the
+> card the bond's and the table not naming it there, and fails at a
+> healthy boot -- failing `boot-complete.target`, so that a version on
+> trial falls back over it. Both end with M21.20's attach before the link
+> goes up.
+
 ## Context
 
 CONTRIBUTING §12 says everything has a rate limit, and that one client
@@ -350,11 +399,10 @@ client shapes. It is split by what each part needs:
   serving on the bond's other cards, and nothing of the bond's restarts
   when the card returns; the card is judged by its own unit as it
   appears, before NetworkManager makes it the bond's where the unit's
-  start comes first; and a network's unit, told the sockets of its bond's
-  cards that have units of their own, leaves to those units the entries
-  they keep -- on such a card that no bond holds, and, while one of them
-  is found nowhere, on a card a bond is taking (its `bonding_slave` made,
-  no address of its own kept in it yet) -- and takes every other entry of
+  start comes first; and a network's unit, told `carded` where its bond's
+  cards have units of their own, leaves to those units the entries
+  they keep -- on every card there, whichever bond holds it or is taking
+  it (amended 2026-12-29, above) -- and takes every other entry of
   its network away as it starts and as it stops: a network on a card in no
   bond, or on a bond whose cards the binding does not name, has no card's
   unit beside it and keeps nothing. So a bond made again -- whose
