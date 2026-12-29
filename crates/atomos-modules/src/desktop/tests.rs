@@ -9,11 +9,44 @@ use atomos_modulekit::module::Error;
 use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
 use super::{
-    BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, clipboard_history_unit,
-    entry_of, environment, greeter_session, persons_steps, scans_step, session_manager,
-    shell_units, unit, units,
+    BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, app_unit,
+    clipboard_history_unit, entry_of, environment, greeter_session, persons_steps, scans_step,
+    session_manager, shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
+
+/// Verifies: REQ-PERM-269. Technique: partition. Oracle: specification.
+///
+/// An app is described with its profile, its ID the table's identifier
+/// -- the unit's name, the bus name and the profile's `app` one ID --
+/// and an app with no app's ID is refused before anything of it is
+/// written, naming the app and what an ID is. The table's identifiers
+/// are names in reverse-domain notation, checked as they are compiled,
+/// so the app without one is the one left to refuse.
+#[test]
+fn an_app_is_described_with_its_profile_and_refused_without_an_app_s_id() {
+    static UNNAMED: atomos_programs::Program = atomos_programs::Program {
+        identifier: None,
+        ..atomos_programs::CLOCKS
+    };
+    let Ok(Unit::App { profile, .. }) = app_unit(&atomos_programs::CLOCKS) else {
+        panic!("the Clocks' unit");
+    };
+    assert_eq!(profile.app.as_str(), "de.ts13.atomos.Clocks");
+    assert_eq!(
+        profile,
+        atomos_app_profile::AppProfile::new(profile.app.clone())
+    );
+    let refusal = app_unit(&UNNAMED).expect_err("no app's ID");
+    assert_eq!(
+        refusal.to_string(),
+        "desktop: atomos-clocks is an app of the atomos \
+         Desktop whose identifier in the table of programs names neither its unit nor its \
+         profile: \"\" is no app's ID: two or more elements of ASCII letters, digits, \
+         `_` and `-`, separated by `.`, none empty and none beginning with a digit, and every \
+         name of its unit 255 bytes at most"
+    );
+}
 
 #[test]
 fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() {
@@ -27,7 +60,7 @@ fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() 
     let declared = atomos_config::error::Location { line: 1, column: 1 };
     let scans = scans_step("ada", declared).summary;
     let summaries = |programs: &[&'static atomos_programs::Program]| -> Vec<String> {
-        persons_steps("ada", declared, programs)
+        persons_steps("ada", declared, programs, Vec::new())
             .map(|step| step.summary)
             .collect()
     };
@@ -343,7 +376,7 @@ fn a_desktop_entry_it_writes_is_the_one_writer_s_or_refused() {
 /// an app.
 #[test]
 fn the_session_s_target_starts_the_graphical_session_and_no_app() {
-    let units = units(&atomos_programs::desktop());
+    let units = units(&atomos_programs::desktop()).expect("every app's ID");
     let [session, rest @ ..] = units.as_slice() else {
         panic!("{units:?}");
     };
@@ -361,10 +394,11 @@ fn the_session_s_target_starts_the_graphical_session_and_no_app() {
             .any(|told| told == ["--session-target".to_owned(), session.file()])
     );
     assert_eq!(apps.len(), super::apps(&atomos_programs::desktop()).len());
-    // What the session's units write is each one's file alone: no link
-    // has a target start any of them, so the session starts the
-    // graphical session it binds, and with it the infrastructure's
-    // services alone; each app is started when it is used.
+    // What the session's units write is each one's file and, an app's,
+    // its profile (Q-591) alone: no link has a target start any of them,
+    // so the session starts the graphical session it binds, and with it
+    // the infrastructure's services alone; each app is started when it is
+    // used.
     assert_eq!(
         units
             .iter()
@@ -372,7 +406,18 @@ fn the_session_s_target_starts_the_graphical_session_and_no_app() {
             .collect::<Vec<_>>(),
         units
             .iter()
-            .map(|unit| Place::path(format!("{}/{}", person::DIRECTORY, unit.file())))
+            .flat_map(|unit| {
+                let profile = match unit {
+                    Unit::App { profile, .. } => Some(Place::path(profile.place())),
+                    _ => None,
+                };
+                std::iter::once(Place::path(format!(
+                    "{}/{}",
+                    person::DIRECTORY,
+                    unit.file()
+                )))
+                .chain(profile)
+            })
             .collect::<Vec<_>>()
     );
     assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
@@ -390,7 +435,7 @@ fn the_console_s_host_is_a_unit_of_the_person_s_wherever_the_console_is() {
     let host = &atomos_programs::CONSOLE_HOST;
     assert!(atomos_programs::CONSOLE.needs.contains(&host));
     assert!(atomos_programs::desktop().contains(&host));
-    let units = units(&atomos_programs::desktop());
+    let units = units(&atomos_programs::desktop()).expect("every app's ID");
     let spawn: Vec<&Unit> = units
         .iter()
         .filter(|unit| matches!(unit, Unit::HostSpawn { .. }))

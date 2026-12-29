@@ -348,6 +348,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the KMS plugin and the OTLP agent test it through their messages | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-app-id | yes | no -- one library with no program and no file it reads: its unit tests are its whole surface | yes | yes |
+| atomos-app-profile | yes | yes | yes | yes |
 | atomos-statistics | yes | yes | yes | no -- it reads no text and no bytes: its inputs are numbers, each refused where it is not finite, and its properties and simulations are its tests (decision 0343) |
 | atomos-status | yes | yes | yes | yes |
 | atomos-system-clock | yes | yes | yes | no -- it reads nothing a person or a file hands it: the kernel's timers say a count, and the zone is jiff's to read |

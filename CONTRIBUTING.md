@@ -2244,6 +2244,17 @@ data, its one text and its course halted at any deviation from it -- a
 pure crate of its own, `atomos-rollout`, so that `atomos publish` without a
 Management Server and the executor of `atomos-migrate` with one carry out
 one plan one way, and the updater on the machine links none of it;
+and the owner's Q-591 of 2026-12-20, by which the sandbox and the broker
+read one profile per app, and decision 0323, by which the build writes it
+from the app's one description: its format, its three typed sections --
+the bus, the confinement and the network, each one block fills -- and the
+one reader of it a leaf, `atomos-app-profile`, which the build, the
+sandbox, the bus's launcher and the firewall read alike, in place of a
+reader each block of a section would have written for itself, and the ID
+it is of a leaf on nothing of this project, `atomos-app-id`, taken out of
+`atomos-peer` so that a reader of a profile links no kernel interface for
+one validated string (the coordinator, 2026-12-26, granting the change of
+`atomos-peer`);
 and [decision 0433](docs/decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md),
 which made the wired 802.1X authenticator atomos's own and its codecs and
 machines a crate of their own, `atomos-port-access`, that decides and does
@@ -2499,6 +2510,7 @@ can test.
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-bus-policy` | The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
+| `atomos-portal-interface` | What the portal front end tells every app of a window and what the apps' tests hold it to: the window's controls, the close button alone at the top right in a language written either way, and the way a session's language is written |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
@@ -2609,6 +2621,8 @@ can test.
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-app-id` | An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project |
+| `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
 | `atomos-mime` | The shared MIME database: its cache read and written |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
@@ -3044,9 +3058,13 @@ inherited from the workspace, each by the crate it is:
   writer of a trashed file's record (decision 0342), and on
   `atomos-journal` and `atomos-version`, as every program of atomos does,
   on `atomos-namespace`, whose typed name the name it asks the bus for is
-  (decision 0319), and on `atomos-uri`, the one percent-encoding a trashed
-  file's record says its path in (decision 0366); of the libraries, on
-  `jiff`, the local time that record says (decision 0227). It runs on the target, a user service of
+  (decision 0319), on `atomos-uri`, the one percent-encoding a trashed
+  file's record says its path in (decision 0366),
+  and on `atomos-portal-interface`, the window's controls it tells every
+  app, which the desktop's harness holds drawn by the same definition;
+  of the libraries, on
+  `jiff`, the local time that record says (decision 0227). `atomos-portal-interface` depends on
+  nothing: a pure leaf (§5d rule 4). It runs on the target, a user service of
   the person's in `session.slice`, and links no GLib: it reads dconf's
   databases and the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
@@ -3221,6 +3239,12 @@ inherited from the workspace, each by the crate it is:
   the dynamic DNS client's file and its credential's name, and the place of
   the time service's configuration, each a constant the program and the
   build both link in place of the program's library (§5d rule 4).
+- `atomos-app-id` depends on nothing of this project: an app's ID and its unit's names by
+  systemd's convention (decision 0239), which the reader of a caller's unit,
+  the build that names an app's unit and every reader of an app's profile
+  reach -- the last without the kernel's interface a caller is judged by.
+  Not `atomos-namespace`'s: an app's ID is any app's, another vendor's too,
+  where the namespace is the names atomos coins.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, and `atomos-http-agent`, the policy, bounded read and failures it
   fetches with (decision 0405), on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
@@ -3444,8 +3468,9 @@ inherited from the workspace, each by the crate it is:
   `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
   there (decision 0216), on `atomos-syscall-process`, the error number
   they fail with, and on `atomos-accounts`, the one reader of the account
-  databases (decision 0290), by which it names the account a caller is.
-  It reads the files that say who a process is -- its
+  databases (decision 0290), by which it names the account a caller is,
+  and on `atomos-app-id`, by which a unit a process runs in is read as an
+  app's (decision 0239). It reads the files that say who a process is -- its
   pidfd's information, logind's record of its person and its sessions, the
   processes of a control group, the process's own control group, the
   users its status says it runs as -- and
@@ -3464,10 +3489,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-testd` depends on it too, to place the machine's processes in
   the units that hold them by the same reader, and the System Monitor's
   and the Console's models, which read whose a process is by its reader
-  of the users in a status (§5d rule 28). `atomos-modules` reads its
-  writer of an app's unit's name, `unit::app_unit` -- a pure function --
-  so that the unit the image writes and the name every service reads back
-  to the app are one description (decisions 0227 and 0239).
+  of the users in a status (§5d rule 28).
   `atomos-console-model` and `atomos-console` read its `unit::Unit`, a
   unit as its manager describes it, and its one judgement of whether the
   image installed that unit, `Unit::installed` (R22.35) -- pure, over
@@ -5456,9 +5478,15 @@ inherited from the workspace, each by the crate it is:
   it, and on nothing else of this project: it reads, writes, shows and
   records nothing itself, and every program that makes, shows or reads a
   recovery code -- `atomos-vault` and `atomos-cli` for the project's key
-  today -- asks it. `atomos-search` depends on `atomos-matching`, on
-  `atomos-syscall` for the walk and the changes, on `atomos-uri`, whose
-  `file` URI a result's identifier is (decision 0366), and on
+  today -- asks it. `atomos-app-profile` depends on `atomos-app-id`, whose
+  `AppId` is the one ID a profile is of and read for, and on `atomos-yaml`,
+  which reads it -- two leaves -- and on nothing else of this project: it
+  reads a text it is handed and writes a text, and opens nothing;
+  `atomos-modules` writes each app's profile with its unit, and the
+  sandbox, the bus's launcher and the firewall read it on the machine.
+  `atomos-search` depends on `atomos-matching`, on `atomos-syscall` for
+  the walk and the changes, on `atomos-uri`, whose `file` URI a result's
+  identifier is (decision 0366), and on
   `atomos-search-feed-interface`, the feed's protocol and its client; no
   app depends on it -- an app is a provider the desktop shell asks over
   the session bus (decision 0205). `atomos-search-feed` depends on
@@ -6269,7 +6297,7 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
     cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
+    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: app-profile, cbor, cyclonedx-form, http, https, jinja,
     layout, mime, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-input, terminal-text, uri, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -8515,6 +8543,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
 | The one log of signed acts on whether a subject is admitted (decision 0379), and its crate | the admission `register`, `atomos-register` | `approval list` and `device directory` for its acts, which the register replaced (decision 0379 item 1); the archive manager's marks of half-written files keep their own `register` inside that crate |
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
+| An app's ID and rights as the sandbox, the bus's launcher and the firewall read them (Q-591), `atomos-app-profile` | `app profile`, `AppProfile` -- "profile" alone is a power, a cargo, a cryptography, a tunnel's or a browser's profile | `sandbox.toml`, `sandbox profile` (the build sandbox's word, M12.24) |
 | The files the build makes over the finished image for its programs to read -- by the image's six cache builders (`sandbox::Cache`, one of them) and by atomos (the shared MIME database, the journal's catalogue) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23), of the one type `atomos_status::Deviation`; §11e's prose keeps his verb, "departs". How one of the network's objects differs from what the reconciler held is that object's `departure` (`atomos_network_manager::departure::Departure`), what differs and not a deviation, which `Departed::deviation` alone makes the machine's deviation (the coordinator's ruling of 2026-12-28) | `departure` for the machine's deviation, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
@@ -16783,7 +16812,10 @@ its first line or its magic is the format's name alone --
 `atomos-brake-record`, `atomos-cache` -- one constant its writer writes and
 its reader compares; a table's first line is its column header, naming its
 columns and no version. A text format's reader refuses any other first line
-at line 1 by that name; a binary one takes a file with another magic for none
+at line 1 by that name. A format of ours in YAML writes its name as a comment,
+`# atomos-app-profile`, so that what follows is one YAML table its one
+reader reads (the app profile, 2026-12-26). A binary one takes a file with
+another magic for none
 of its own. A JSON document of ours has no member naming the version of its
 form, and a release's version is never written to decide whether a file is
 read.
