@@ -21,6 +21,26 @@
 //! for one fails at its bound, and one that says no such line was said
 //! holds while it was.
 //!
+//! A run's invocation is lost the same way, by the stream too: a stream
+//! journald takes up only once its run has ended -- the last lines a
+//! program wrote just before it ended, while journald was busy -- keeps its
+//! unit and carries no invocation, or the unit's next run's: the link PID 1
+//! keeps for the unit's run (`/run/systemd/units/invocation:<unit>`) is gone
+//! once the run has ended and names the next run once that has begun. With
+//! journald held, three runs of the journal's retention were read by their
+//! invocation none, by their unit after a cursor every one (measurement
+//! 0523), and the clock's QEMU test that read its retention's run so was
+//! red twice on develop (bac338b08a0). Whether the later lines of a stream
+//! taken up while the run lasted keep its invocation once it has ended was
+//! not measured, and no reader may count on it. A read that selects a run by its
+//! invocation -- `_SYSTEMD_INVOCATION_ID=`, or a line's field looked up by
+//! the name alone -- is the second thing the rule finds, wherever it is,
+//! since no text tells it that a run goes on: a run that ends is read by
+//! its unit after a cursor taken before its start, its lines said by
+//! datagram by its identifier; a run that goes on by its unit and its main
+//! process (`_PID=`), which journald takes from its sender's own
+//! credentials, never from a link a run's end takes away.
+//!
 //! [`RULE`]: in every Rust file of the crates -- their code and their
 //! tests, the fixtures and golden files aside -- and of the fuzz targets, a
 //! string that selects one of [`SHORT_LIVED`]'s units by the unit:
@@ -48,6 +68,17 @@
 //!   before the program is started and reads its writer's lines of no unit
 //!   beside the unit's, as the test daemon's `journal::said_since` does.
 //!
+//! And in the same files a string that selects a run by its invocation
+//! ([`ENDED`]): a literal, of text or of bytes, or a format string written
+//! out as above, that holds `_SYSTEMD_INVOCATION_ID=` where no other
+//! field's name goes on before it (`OBJECT_SYSTEMD_INVOCATION_ID=` is
+//! another field), or is the field's name alone; that holds journalctl's
+//! `--invocation`, which matches that field, as a word of its own or with
+//! its value, or its `-I` as a word after `journalctl`; and such an option
+//! as an element of a list that holds `journalctl` (the power service's
+//! test read its stopped run by `--invocation=`, the reader the rule's
+//! first sweep found beside the five of the field).
+//!
 //! Each finding is at the literal, or the element, and says what the read
 //! cannot see and what to read instead: the identifier the program says its
 //! lines under (`SYSLOG_IDENTIFIER=`), which comes with the datagram, and
@@ -55,8 +86,11 @@
 //! is a finding (fail closed). Attributes are not read: a doc comment, an
 //! expectation's reason.
 //!
-//! What it cannot see, said, which review holds: a unit's name made at run
-//! time (read from a file, joined by `+` or `push_str`), a constant
+//! What it cannot see, said, which review holds: the invocation's field
+//! matched in a read's JSON (a `grep` of `"_SYSTEMD_INVOCATION_ID":`, a
+//! serde field's `rename`, which is an attribute), `-I` joined with other
+//! short options (`-bI`); a unit's name or the invocation's field made at
+//! run time (read from a file, joined by `+` or `push_str`), a constant
 //! re-exported under another path, declared inside a function, or reached
 //! by `crate::`, `self::` or `super::` from a test target's file; a script
 //! outside Rust (a fixture, a shell file); and a program that ends and is
@@ -128,6 +162,56 @@ pub(crate) const SHORT_LIVED: &[ShortLived] = &[
 
 /// What selects a unit in a string: the field, and journalctl's options.
 const SELECTORS: [&str; 4] = ["_SYSTEMD_UNIT=", "--unit=", "--unit ", "-u"];
+
+/// The field journald names a line's run in.
+const INVOCATION: &str = "_SYSTEMD_INVOCATION_ID";
+
+/// journalctl's options that select a run by its invocation, which it
+/// matches as `_SYSTEMD_INVOCATION_ID` (journalctl(1), systemd 257): the
+/// long one, and its short one, which another program's `-I` is too.
+const INVOCATION_OPTIONS: [&str; 2] = ["--invocation", "-I"];
+
+/// Whether `character` bounds an option's word: the text's edge, a space or
+/// a quote around it, or what the shell or a list sets before it.
+fn bounds_a_word(character: Option<char>) -> bool {
+    character.is_none_or(|character| character.is_whitespace() || "\"'([{,".contains(character))
+}
+
+/// Whether `text` selects lines by their run's invocation: the field as
+/// journalctl matches it, `_SYSTEMD_INVOCATION_ID=`, begun where no other
+/// field's name goes on before it (`OBJECT_SYSTEMD_INVOCATION_ID=` is
+/// another field); the field's name alone, a line's field looked up by it;
+/// journalctl's `--invocation`, a word of its own or with its value; and
+/// `-I`, a word of its own after `journalctl` in the same text.
+fn by_invocation(text: &str) -> bool {
+    let field = text == INVOCATION
+        || text.match_indices(INVOCATION).any(|(at, _)| {
+            text[at + INVOCATION.len()..].starts_with('=')
+                && text[..at]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|character| !character.is_ascii_alphanumeric() && character != '_')
+        });
+    field
+        || INVOCATION_OPTIONS.iter().any(|option| {
+            text.match_indices(option).any(|(at, _)| {
+                let after = text[at + option.len()..].chars().next();
+                bounds_a_word(text[..at].chars().next_back())
+                    && (bounds_a_word(after) || (*option == "--invocation" && after == Some('=')))
+                    && (*option == "--invocation" || text[..at].contains("journalctl"))
+            })
+        })
+}
+
+/// What a finding of a selection by the run's invocation says.
+const ENDED: &str = "selects a run's lines by its invocation: a program's last lines on its \
+                     stream, which journald takes up only once the run has ended, carry its unit \
+                     and no invocation or the next run's, and a datagram's carries neither \
+                     (decision 0256 \u{a7}1, measurement 0523); read a run that ends by its \
+                     unit after a cursor taken before its start (_SYSTEMD_UNIT= and \
+                     --after-cursor=), its lines said by datagram by its identifier \
+                     (SYSLOG_IDENTIFIER=), and a run that goes on by its unit and its main \
+                     process (_PID=); journalctl's --invocation and -I select by the same field";
 
 /// The programs whose `-u` or `--unit` names no unit to read: a user to
 /// run as (runuser(1), sudo(8), doas(1), su(1)), whose processes to name
@@ -491,11 +575,16 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `text` at `span`, as selecting: found where it selects a listed unit.
+    /// `text` at `span`, as selecting: found where it selects a listed unit,
+    /// and where it selects a run by its invocation.
     fn judge(&mut self, text: &str, span: proc_macro2::Span) {
         if let Some(program) = selected(text) {
             let (line, column) = syntax::place(span);
             self.found.insert((line, column, message(program)));
+        }
+        if by_invocation(text) {
+            let (line, column) = syntax::place(span);
+            self.found.insert((line, column, ENDED.to_owned()));
         }
     }
 
@@ -517,6 +606,23 @@ impl Reader<'_, '_> {
             {
                 let (line, column) = syntax::place(unit.span());
                 self.found.insert((line, column, message(program)));
+            }
+        }
+        // A list of journalctl's words with an option that selects a run by
+        // its invocation, the option a word of its own ([`ENDED`]).
+        if elements
+            .iter()
+            .filter_map(|element| self.value(element))
+            .any(|word| word.rsplit('/').next() == Some("journalctl"))
+        {
+            for element in &elements {
+                if self
+                    .value(element)
+                    .is_some_and(|word| INVOCATION_OPTIONS.contains(&word.as_str()))
+                {
+                    let (line, column) = syntax::place(element.span());
+                    self.found.insert((line, column, ENDED.to_owned()));
+                }
             }
         }
         // A list of journalctl's words that ends in the option: the unit
@@ -721,12 +827,17 @@ fn read_by_the_rule(path: &str) -> bool {
         && !within.starts_with("tests/golden/")
 }
 
-/// Whether `bytes` may hold a selection the rule finds: an option or the
+/// Whether `bytes` may hold a selection the rule finds: an option or a
 /// field, as the rule reads them.
 fn may_select(bytes: &[u8]) -> bool {
-    [b"_SYSTEMD_UNIT".as_slice(), b"--unit", b"-u"]
-        .iter()
-        .any(|needle| syntax::holds(bytes, needle))
+    [
+        b"_SYSTEMD_UNIT".as_slice(),
+        b"--unit",
+        b"-u",
+        INVOCATION.as_bytes(),
+    ]
+    .iter()
+    .any(|needle| syntax::holds(bytes, needle))
 }
 
 /// Every selection of a listed unit by its unit in the crates and the fuzz
@@ -774,7 +885,9 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}12d",
     holds: "a read of the journal finds a program that ends by the identifier it says its \
-            lines under, never by a unit journald may not have read for them",
+            lines under, never by a unit journald may not have read for them, and a run never \
+            by its invocation, which a stream journald takes up once the run has ended does not \
+            carry",
     // A construction (decision 0279): the identifier, which comes with the
     // datagram, is the way to the lines of a program that ends, and this
     // holds the reads to it.
@@ -859,10 +972,28 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
+        Case {
+            name: "a run selected by its invocation: in a script, a format, a field of bytes, \
+                   a list's word, the field's name alone and journalctl's options",
+            files: &[(
+                "crates/atomos-alpha/src/run.rs",
+                "const RUN: &str = \"--quiet --output=cat \\\"_SYSTEMD_INVOCATION_ID=$run\\\"\";\n\
+                 fn f(run: &str) {\n    \
+                 let one = format!(\"_SYSTEMD_INVOCATION_ID={run}\");\n    \
+                 let two = b\"_SYSTEMD_INVOCATION_ID=0123\";\n    \
+                 let three = entry.get(\"_SYSTEMD_INVOCATION_ID\");\n    \
+                 let four = [\"journalctl\", \"-p\", \"err\", \"_SYSTEMD_INVOCATION_ID=0123\"];\n    \
+                 let five = \"journalctl -b -u x.service --invocation=0123\";\n    \
+                 let six = [\"journalctl\", \"-u\", unit, \"-I\"];\n    \
+                 let seven = \"journalctl -I -o cat\";\n}\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "reads by the identifier, another unit, a unit not selected, a doc comment, a \
-               constant of another value and a fixture",
+               constant of another value, another field of a run, another program's -I and a \
+               fixture",
         files: &[
             (
                 "crates/atomos-alpha/tests/read.rs",
@@ -877,7 +1008,11 @@ pub(crate) const RULE: Rule = Rule {
                  let six = \"--unit=ssh-agent.service -u ssh.socket\";\n    \
                  let seven = format!(\"-u {}\", other());\n    \
                  let eight = [\"sort\", \"-u\"];\n    \
-                 let nine = [\"journalctl\", \"--unit\", unit, \"--boot\"];\n}\n",
+                 let nine = [\"journalctl\", \"--unit\", unit, \"--boot\"];\n    \
+                 let ten = \"OBJECT_SYSTEMD_INVOCATION_ID=0123 INVOCATION_ID=0123 _PID=1\";\n    \
+                 let eleven = \"--output-fields=MESSAGE,_SYSTEMD_INVOCATION_ID,_SYSTEMD_UNIT\";\n    \
+                 let twelve = \"curl -I https://example.org -o x --invocations\";\n    \
+                 let thirteen = [\"grep\", \"-I\", \"x\"];\n}\n",
             ),
             (
                 "crates/atomos-alpha/src/user.rs",
@@ -1022,6 +1157,65 @@ mod tests {
                 (quoted, 5, 17, program("ssh.service")),
             ]
         );
+    }
+
+    #[test]
+    fn a_run_selected_by_its_invocation_is_found_wherever_it_is_said() {
+        let ended = super::ENDED.to_owned();
+        assert_eq!(
+            (RULE.check)(&RULE.breakers[6].tree())
+                .into_iter()
+                .map(|finding| (finding.path, finding.line, finding.column, finding.message))
+                .collect::<Vec<_>>(),
+            [
+                (1, 19),
+                (3, 23),
+                (4, 15),
+                (5, 27),
+                (6, 44),
+                (7, 16),
+                (8, 42),
+                (9, 17)
+            ]
+            .map(|(line, column)| (
+                "crates/atomos-alpha/src/run.rs".to_owned(),
+                line,
+                column,
+                ended.clone()
+            ))
+        );
+    }
+
+    #[test]
+    fn the_field_selects_a_run_where_journalctl_matches_it_or_a_line_is_looked_up_by_it() {
+        for text in [
+            "_SYSTEMD_INVOCATION_ID=0123",
+            "journalctl -p err \"_SYSTEMD_INVOCATION_ID=$run\"",
+            "x _SYSTEMD_INVOCATION_ID=",
+            "_SYSTEMD_INVOCATION_ID",
+            "journalctl -u x.service --invocation=0123",
+            "journalctl --invocation 0123",
+            "--invocation=-1",
+            "journalctl -b -I",
+            "'/usr/bin/journalctl' '-I'",
+        ] {
+            assert!(super::by_invocation(text), "{text}");
+        }
+        for text in [
+            "OBJECT_SYSTEMD_INVOCATION_ID=0123",
+            "X__SYSTEMD_INVOCATION_ID=0123",
+            "INVOCATION_ID=0123",
+            "_SYSTEMD_INVOCATION_IDS=1",
+            "--output-fields=MESSAGE,_SYSTEMD_INVOCATION_ID,_PID",
+            "_SYSTEMD_INVOCATION_ID ",
+            "curl -I https://example.org",
+            "-I",
+            "journalctl -Ib",
+            "journalctl --invocations",
+            "x--invocation=1",
+        ] {
+            assert!(!super::by_invocation(text), "{text}");
+        }
     }
 
     #[test]

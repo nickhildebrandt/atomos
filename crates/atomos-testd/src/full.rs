@@ -416,14 +416,22 @@ fn ended(programs: Programs<'_>, unit: &str, patience: Duration) -> Result<[Stri
 
 /// The room watch of `pool` started once while the pool is full (Q-296),
 /// each program it asks given `patience`: its unit failed, by its act's own
-/// exit ([`FAILED`]), and a line of that run's -- its invocation's, as
-/// systemd names the run that ended (`InvocationID`) -- says at the
-/// journal's warning level how full the pool is. The line is read once,
-/// after `journalctl --sync`, which returns once every line written before
-/// it was asked is in the journal (systemd 257's journalctl(1)): the run's
-/// process wrote its lines before it ended. Or why that is not so.
+/// exit ([`FAILED`]), with a run systemd names (`InvocationID`), and a line
+/// of its unit's after the journal's cursor taken before the start says at
+/// the journal's warning level how full the pool is -- never selected by
+/// the run's invocation, which a stream journald takes up once the run has
+/// ended does not carry (decision 0256 §1, measurement 0523). The line is
+/// read once, after `journalctl --sync`, which returns once every line
+/// written before it was asked is in the journal (systemd 257's
+/// journalctl(1)): the run's process wrote its lines before it ended. Or
+/// why that is not so.
 fn watched(programs: Programs<'_>, pool: &str, patience: Duration) -> Result<(), String> {
     let unit = room_unit(pool);
+    let cursor = journal::cursor(programs.journalctl, patience).map_err(|why| {
+        format!(
+            "its room watch, {unit}, was not started: where the journal ends was not read: {why}"
+        )
+    })?;
     let ran = output_within(&[programs.systemctl, "start", &unit], patience)?;
     if ran.worked {
         return Err(format!("its room watch, {unit}, passed on the full pool"));
@@ -446,14 +454,16 @@ fn watched(programs: Programs<'_>, pool: &str, patience: Duration) -> Result<(),
             crate::answer::shorten(synced.said.trim())
         ));
     }
-    let only = format!("_SYSTEMD_INVOCATION_ID={run}");
+    let selected = format!("--unit={unit}");
+    let after = format!("--after-cursor={cursor}");
     journal::says(
         programs.journalctl,
         &[
             "--quiet",
             "--output=cat",
             "--priority=warning..warning",
-            &only,
+            &selected,
+            &after,
         ],
         &Line::Holding(vec![format!("the pool {pool} is "), "% full".to_owned()]),
         Duration::ZERO,
@@ -671,9 +681,10 @@ mod tests {
 
     impl Standing {
         /// `zpool` ending its `sync` with `synced` and its `wait` with
-        /// `waited`; `systemctl` doing `systemctl`; and `journalctl` ending
-        /// `--sync` with `journal_synced`, and printing `warned` as the
-        /// run's lines at the warning level.
+        /// `waited`; `systemctl` doing `systemctl`; and `journalctl` saying
+        /// its cursor `s=1`, ending each `--sync` but the first with
+        /// `journal_synced` -- the first too where it is 2 or more -- and
+        /// printing `warned` as the unit's lines at the warning level.
         fn new(
             (synced, waited): (u8, u8),
             systemctl: &str,
@@ -705,7 +716,9 @@ mod tests {
             let journalctl = program(
                 "journalctl",
                 &format!(
-                    "case \"$*\" in --sync) echo 'not written' >&2; exit {journal_synced} ;; \
+                    "case \"$*\" in --sync) [ \"$n\" -gt 1 ] || [ {journal_synced} -ge 2 ] || \
+                     exit 0; echo 'not written' >&2; exit {journal_synced} ;; \
+                     *--show-cursor*) echo '-- cursor: s=1' ;; \
                      *) printf '%s\\n' '{warned}' ;; esac"
                 ),
             );
@@ -816,18 +829,21 @@ mod tests {
                 "TESTD full again data"
             ]
         );
-        // The watch started while full; its run and how it ended asked;
-        // its warning read after journald wrote its lines, only that run's
-        // and only at the warning level; the pool synced and its frees
+        // The journal's cursor taken; the watch started while full; its
+        // run and how it ended asked; its warning read after journald wrote
+        // its lines, only its unit's after the cursor and only at the
+        // warning level; the pool synced and its frees
         // waited for before the watch is started again.
         assert_eq!(
             standing.asked(),
             format!(
-                "systemctl start {UNIT}\n\
+                "journalctl --sync\n\
+                 journalctl --quiet --show-cursor --lines=1 --output=cat\n\
+                 systemctl start {UNIT}\n\
                  systemctl show --property=Result,ExecMainStatus,InvocationID {UNIT}\n\
                  journalctl --sync\n\
                  journalctl --quiet --output=cat --priority=warning..warning \
-                 _SYSTEMD_INVOCATION_ID={RUN}1\n\
+                 --unit={UNIT} --after-cursor=s=1\n\
                  zpool sync data\n\
                  zpool wait -t free data\n\
                  systemctl show --property=Result,ExecMainStatus,InvocationID {UNIT}\n\
@@ -870,7 +886,8 @@ mod tests {
         // signal -- or with no run systemd names; failing where how it
         // ended cannot be read; failing with its act's exit and saying
         // nothing of the pool's room at the warning level; failing where the
-        // journal cannot be written to read it.
+        // journal cannot be written to read it; and not started where the
+        // journal's end cannot be read before the start.
         let why =
             a_watch(0, &show_answer("success", "0"), 0, WARNED).expect_err("passed while full");
         assert_eq!(
@@ -930,7 +947,7 @@ mod tests {
             "{why}"
         );
         assert!(
-            why.contains(&format!("_SYSTEMD_INVOCATION_ID={RUN}")),
+            why.contains(&format!("--unit={UNIT} --after-cursor=s=1")),
             "{why}"
         );
         let why = a_watch(1, &show_answer("exit-code", "1"), 1, WARNED).expect_err("not written");
@@ -940,6 +957,14 @@ mod tests {
                 "its room watch, {UNIT}, failed, and the journal was not written to read its \
                  warning: not written"
             )
+        );
+        // Where the journal ends not read before the start: not started.
+        let why = a_watch(1, &show_answer("exit-code", "1"), 2, WARNED).expect_err("no cursor");
+        assert!(
+            why.starts_with(&format!(
+                "its room watch, {UNIT}, was not started: where the journal ends was not read: "
+            )) && why.contains("not written"),
+            "{why}"
         );
         // Said on its line as it ends, and the pool emptied, settled and
         // watched again all the same.
@@ -1128,7 +1153,7 @@ mod tests {
             assert!(
                 standing
                     .asked()
-                    .ends_with(&format!("_SYSTEMD_INVOCATION_ID={RUN}1\n{asked}"))
+                    .ends_with(&format!("--after-cursor=s=1\n{asked}"))
             );
         }
         // A dataset of the daemon's not made: nothing filled, so nothing

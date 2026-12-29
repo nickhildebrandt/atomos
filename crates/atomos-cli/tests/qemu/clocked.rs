@@ -57,7 +57,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atomos_config::expectations::{derive, wire as wired};
+use atomos_config::expectations::{derive, reading, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
@@ -359,21 +359,22 @@ fn kept_for_by_its_unit() -> String {
 /// its whole sandbox, as written -- or as written, where none: its result
 /// and its run's journal lines.
 ///
-/// The run's lines are the unit's (`_SYSTEMD_UNIT=`) after a cursor taken
-/// before its start, its timer stopped so that no other run is among them,
-/// read once `systemctl start` has seen the run end and `journalctl --sync`
-/// has had journald write what it was sent before. Never by the run's
-/// invocation: journald learns `_SYSTEMD_INVOCATION_ID` from the writer's
-/// control group in its `/proc` as it reads the stream's first line, which
-/// a program that ended before journald came to it no longer has, while
-/// the stream's unit is in its header, which systemd writes and journald
-/// takes from a root peer (decision 0256 §1; measurement 0431). Seen on
-/// 2026-12-29 (develop 0812144e646, round 10, under load): the second run's
-/// two lines kept with their unit and process, read by journald 4 ms after
-/// systemd said the unit had ended, with no invocation and no control
-/// group -- and the read by its invocation found nothing. Each line is
-/// written with its process and the invocation journald gave it, where it
-/// gave one, so that a run journald read late shows as such.
+/// The run's lines are its unit's after a cursor taken before the start
+/// ([`reading::run_of`]), its timer stopped so that no other run is among
+/// them, read once journald has read the run's stream -- never by the
+/// run's invocation: the program writes its last lines as it ends, and a
+/// stream journald takes up only once the run has ended carries its unit
+/// and no invocation (decision 0256 §1; with journald held through each
+/// run, none of three runs' lines by their invocation and every one by the
+/// unit,
+/// [measurement 0523](../../../../docs/measurements/0523-a-run-s-invocation-once-it-has-ended.md)).
+/// Seen on 2026-12-29 (develop 0812144e646, round 10, under load): the
+/// second run's two lines kept with their unit and process, read by
+/// journald 4 ms after systemd said the unit had ended, with no invocation
+/// and no control group -- and the read by its invocation found nothing.
+/// Each line is written with its process; not with the invocation
+/// journald gave it, whose field's name alone C-JOURNAL-1 refuses, as it
+/// cannot tell a field shown from one a read selects by.
 fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, String) {
     let unit = format!("{RETENTION}.service");
     let dropped = kept_for_by_its_unit();
@@ -392,14 +393,9 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; journalctl --sync && cursor=$(journalctl --quiet --lines=0 \
-             --show-cursor | sed -n 's/^-- cursor: //p') && [ -n \"$cursor\" ] || {{ echo 'no \
-             cursor of the journal before the run' >&2; exit 1; }}; systemctl start {unit}; \
-             journalctl --sync && {}",
-            entries::command(
-                &format!("--after-cursor=\"$cursor\" _SYSTEMD_UNIT={unit}"),
-                &["_PID", "_SYSTEMD_INVOCATION_ID"]
-            )
+             '^ExecStart=' >&2; cursor=$({}) || exit 1; systemctl start {unit}; {}",
+            reading::cursor(),
+            reading::read(&entries::arguments(&reading::run_of(&unit), &["_PID"])),
         ),
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
