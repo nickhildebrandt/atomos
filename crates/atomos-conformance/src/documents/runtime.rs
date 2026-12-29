@@ -20,7 +20,9 @@
 //!   do about a word the states do not name or why a reading without a
 //!   mark is absent, with vectors -- says what to do at every problem
 //!   state it names, and says
-//!   what it means and what to do where its source cannot be read.
+//!   what it means and what to do where its source cannot be read; and
+//!   every crate a row of the table names as its reader reads the row in
+//!   its code (REQ-OBSERVE-390).
 //!
 //! A use is a path in an expression, or a path among a macro's tokens,
 //! that names the constant where it is declared: from its crate's root
@@ -215,8 +217,9 @@ struct Catalogue {
     module: &'static str,
 }
 
-/// The runtime entries, then the journal's messages.
-const CATALOGUES: [Catalogue; 2] = [
+/// The runtime entries, then the journal's messages, then the rows of the
+/// table of thresholds, whose readers C-WARNINGS-3 follows.
+const CATALOGUES: [Catalogue; 3] = [
     Catalogue {
         file: ENTRIES,
         krate: "atomos_catalogue",
@@ -227,7 +230,15 @@ const CATALOGUES: [Catalogue; 2] = [
         krate: "atomos_journal",
         module: "message",
     },
+    Catalogue {
+        file: ROWS,
+        krate: "atomos_catalogue",
+        module: "rows",
+    },
 ];
+
+/// The place of the rows in [`CATALOGUES`].
+const ROWS_CATALOGUE: usize = 2;
 
 impl Catalogue {
     /// Whether the file at `path` lies in the catalogue's own crate.
@@ -766,7 +777,7 @@ pub(super) const CHECKS: Rule = Rule {
     holds: "every runtime entry has its check: an item of a category of status, a row of the \
             table of thresholds with vectors or a source's states or marks with why, with what is \
             beyond them and with vectors, a remedy at every problem state, what it means and what \
-            to do where it cannot be read",
+            to do where it cannot be read; and every crate a row names as its reader reads it",
     class: Class::Positive,
     set: Set::Docs,
     reach: Reach::Tree,
@@ -869,14 +880,46 @@ pub(super) const CHECKS: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "rows naming readers that read them nowhere, or only in tests",
+            files: &[
+                (STATUS, CATEGORIES),
+                (
+                    ROWS,
+                    "pub static R: Threshold = Threshold { vectors: &[(Q, Fine)], readers: \
+                     &[Reader { name: \"atomos-node\", reads: \"r\" }, Reader { name: \
+                     \"atomos-power\", reads: \"r\" }] };\npub static S: Threshold = Threshold { \
+                     vectors: &[(Q, Fine)], readers: READERS };\npub static T: Threshold = \
+                     Threshold { vectors: &[(Q, Fine)], readers: &[made()] };\n",
+                ),
+                (
+                    ENTRIES,
+                    "pub static A: Entry = Entry { id: \"a\", check: Some(&Check { item: \
+                     \"time\", rule: Rule::Bounds(&rows::R), explanation: \"e\", unreadable: \
+                     \"u\" }) };\n",
+                ),
+                (
+                    "crates/atomos-node/src/lib.rs",
+                    "fn f() { g(&atomos_catalogue::runtime::rows::S); }\n#[cfg(test)]\nmod tests \
+                     {\n    fn t() { h(&atomos_catalogue::runtime::rows::R); }\n}\n",
+                ),
+                ("crates/atomos-power/src/lib.rs", "fn f() {}\n"),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
-        name: "a check by a row, one by states and one by marks",
+        name: "a check by a row a crate reads too, one by states and one by marks",
         files: &[
             (STATUS, CATEGORIES),
             (
                 ROWS,
-                "pub static R: Threshold = Threshold { vectors: &[(Q, Fine)] };\n",
+                "pub static R: Threshold = Threshold { vectors: &[(Q, Fine)], readers: \
+                 &[Reader { name: \"atomos-modules\", reads: \"r\" }] };\n",
+            ),
+            (
+                "crates/atomos-modules/src/storage.rs",
+                "use atomos_catalogue::runtime::rows;\nfn full() -> u8 { rows::R.x }\n",
             ),
             (
                 ENTRIES,
@@ -1045,6 +1088,69 @@ fn judged_by(id: &str, rule: &syn::Expr, rows: &BTreeSet<String>, problems: &mut
     }
 }
 
+/// The readers each row of `rows` names, by the row's constant and line:
+/// each reader's crate as its `name` says it, or none for a reader the
+/// rule cannot read -- not a `Reader { name: "..", .. }` made in place.
+fn readers(rows: &syn::File) -> Vec<(String, usize, Option<String>)> {
+    let mut named = Vec::new();
+    for (constant, row) in statics(rows, "Threshold") {
+        let Some(readers) = row.and_then(|row| field(row, "readers")) else {
+            continue;
+        };
+        let line = syntax::place(constant.span()).0;
+        let syn::Expr::Array(readers) = referenced(readers) else {
+            named.push((constant.to_string(), line, None));
+            continue;
+        };
+        for reader in &readers.elems {
+            let name = made(reader)
+                .and_then(|reader| field(reader, "name"))
+                .and_then(string);
+            named.push((constant.to_string(), line, name));
+        }
+    }
+    named
+}
+
+/// What is wrong with the readers the rows of `rows` name: each crate
+/// named that reads its row nowhere in its code -- outside its tests, as
+/// C-WARNINGS-2 counts a raise -- and each reader the rule cannot read.
+fn unread_rows(tree: &Tree, rows: &syn::File) -> Vec<Finding> {
+    let readers = readers(rows);
+    let followed: BTreeSet<Constant> = readers
+        .iter()
+        .map(|(constant, _, _)| (ROWS_CATALOGUE, constant.clone()))
+        .collect();
+    let read = raises(tree, &followed);
+    readers
+        .into_iter()
+        .filter_map(|(constant, line, name)| {
+            let message = match name {
+                None => format!("{constant} names a reader the rule cannot read"),
+                Some(name) => {
+                    let own = format!("crates/{name}/src/");
+                    let reads =
+                        read.get(&(ROWS_CATALOGUE, constant.clone()))
+                            .is_some_and(|places| {
+                                places.iter().any(|(path, _)| path.starts_with(&own))
+                            });
+                    if reads {
+                        return None;
+                    }
+                    format!("{constant} names {name} its reader, whose code reads it nowhere")
+                }
+            };
+            Some(Finding {
+                path: ROWS.to_owned(),
+                line,
+                column: 0,
+                rule: CHECKS_ID,
+                message,
+            })
+        })
+        .collect()
+}
+
 /// The rule's check: each runtime entry's check whole.
 fn check_checks(tree: &Tree) -> Vec<Finding> {
     let finding = |path: &str, line: usize, message: String| Finding {
@@ -1074,10 +1180,12 @@ fn check_checks(tree: &Tree) -> Vec<Finding> {
             "names no category's word in `Category::word`".to_owned(),
         )];
     }
+    let mut findings = rows
+        .as_deref()
+        .map_or_else(Vec::new, |rows| unread_rows(tree, rows));
     let rows = rows
         .as_deref()
         .map_or_else(BTreeSet::new, rows_with_vectors);
-    let mut findings = Vec::new();
     // An entry made otherwise than in place C-WARNINGS-2 says.
     let in_place = statics(&entries, "Entry")
         .into_iter()
@@ -1124,7 +1232,7 @@ fn check_checks(tree: &Tree) -> Vec<Finding> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{CHECKS, Constant, ENTRIES, MESSAGES, RAISED, STATUS, Uses};
+    use super::{CHECKS, Constant, ENTRIES, MESSAGES, RAISED, ROWS, STATUS, Uses};
     use crate::Rule;
 
     /// What each of RAISED's breakers is found for, in its order: each
@@ -1214,6 +1322,20 @@ mod tests {
             ),
             (ENTRIES, 4, "\"e\" judges by no rule"),
             (ENTRIES, 5, "\"f\" judges by no rule"),
+        ],
+        &[
+            (
+                ROWS,
+                1,
+                "R names atomos-node its reader, whose code reads it nowhere",
+            ),
+            (
+                ROWS,
+                1,
+                "R names atomos-power its reader, whose code reads it nowhere",
+            ),
+            (ROWS, 2, "S names a reader the rule cannot read"),
+            (ROWS, 3, "T names a reader the rule cannot read"),
         ],
     ];
 

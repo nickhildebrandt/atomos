@@ -2,10 +2,11 @@
 
 //! The one table of thresholds (roadmap M7.18, M7.57): each row the one
 //! place its numbers are written, in the quantity's base unit, with where
-//! they come from. A check judges `atomos status`'s item by its row, the
-//! Resource Monitor and `resmon` colour their figures by the same row, and
-//! the fleet's rules are generated from it; a row no check uses colours a
-//! figure alone.
+//! they come from and who reads it. A check judges `atomos status`'s item
+//! by its row, and a crate that reads a row itself -- the storage module's
+//! room watch -- is named in it; a row neither a check nor a crate reads
+//! is not kept (REQ-OBSERVE-390): a figure's colour, a fleet's rule, takes
+//! its row in with the block that reads it.
 //!
 //! The starting rows are the study statusview's: the items of `atomos
 //! status` with a threshold (its report §1, §5.1) and the shared thresholds
@@ -13,13 +14,16 @@
 //! node-exporter rules of awesome-prometheus-alerts (CC BY 4.0). A number
 //! the strand marked as its own estimate is said so in its row's source.
 
-use super::{Action, Bound, Exact, Measure, Threshold, Worse};
+use super::{Action, Bound, Exact, Measure, Reader, Threshold, Worse};
 use crate::status::Verdict::{Fault, Fine, Warning};
 
-/// How much of a pool's capacity is allocated.
-pub static POOL_ALLOCATED: Threshold = Threshold {
-    name: "pool-allocated",
-    quantity: "the share of a pool's capacity that its blocks take",
+/// How much of the room a pool's datasets may fill they take, as its root
+/// dataset says it: what `atomos status` judges a pool's room by, and the
+/// pool's room watch says a full pool at.
+pub static POOL_ROOM_USED: Threshold = Threshold {
+    name: "pool-room-used",
+    quantity: "the share of the room a pool's datasets may fill that they take: its root \
+               dataset's `used` against `used` and `available`",
     measure: Measure::Ratio,
     worse: Worse::Higher,
     notice: None,
@@ -28,59 +32,37 @@ pub static POOL_ALLOCATED: Threshold = Threshold {
         remedy: Action::said(
             "Make room before the pool fills: delete what is no longer needed, older \
                  snapshots first, or give the pool more or larger disks in the project's \
-                 configuration. A fuller pool writes more slowly, as its free space \
-                 fragments.",
+                 configuration. Its datasets have a fifth of their room left, or less.",
         ),
     }),
-    fault: Some(Bound {
-        at: Exact::decimal(9, 1),
-        remedy: Action::said(
-            "Make room now: delete what is no longer needed, older snapshots first, or give \
-                 the pool more or larger disks in the project's configuration. Past nine \
-                 tenths a pool writes slowly, and once full nothing on it can be written, a \
-                 snapshot's removal among the last things that still can.",
-        ),
-    }),
-    window: "now",
-    source: "the study statusview's pool room (report §1.10): a warning at 80 %, a fault at 90 %, \
-             the nine tenths a pool's watch has said since Q-296",
-    vectors: &[
-        (Exact::decimal(79, 2), Fine),
-        (Exact::decimal(8, 1), Warning),
-        (Exact::decimal(899, 3), Warning),
-        (Exact::decimal(9, 1), Fault),
-        (Exact::whole(1), Fault),
-    ],
-};
-
-/// How much of the room a pool's datasets may fill they take, as the
-/// pool's room watch reads it of its root dataset.
-pub static POOL_ROOM_USED: Threshold = Threshold {
-    name: "pool-room-used",
-    quantity: "the share of the room a pool's datasets may fill that they take: its root \
-               dataset's `used` against `used` and `available`",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: None,
     fault: Some(Bound {
         at: Exact::decimal(9, 1),
         remedy: Action::said(
             "Make room now: delete what is no longer needed, older snapshots first, or give \
                  the pool more or larger disks in the project's configuration. The rest of this \
-                 room is all the pool's datasets can still write: what ZFS keeps for itself and \
-                 the datasets' reservations are not in it.",
+                 room is all a dataset without a reservation of its own can still write: what \
+                 ZFS keeps for itself is not in it, and a reservation counts as taken whole.",
         ),
     }),
     window: "now",
     source: "the nine tenths a pool's room watch, `atomos-pool-room-<pool>`, says at since \
-             Q-296; of the root dataset, not of the pool's blocks (`pool-allocated`), whose \
-             share stays below nine tenths on a full pool of a few gibibytes (measurement 0203)",
+             Q-296; the warning at eight tenths the study statusview's for a pool's written \
+             blocks, kept for this room as the share at which a person is to make room before \
+             it is full; of the root dataset, not of the pool's written blocks (`zpool list`'s \
+             `capacity`), whose share stays below nine tenths on a full pool of a few \
+             gibibytes (measurement 0203)",
     vectors: &[
-        (Exact::decimal(899, 3), Fine),
+        (Exact::decimal(799, 3), Fine),
+        (Exact::decimal(8, 1), Warning),
+        (Exact::decimal(899, 3), Warning),
         (Exact::decimal(9, 1), Fault),
         (Exact::whole(1), Fault),
     ],
+    readers: &[Reader {
+        name: "atomos-modules",
+        reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its fault, \
+                said at the journal's warning priority",
+    }],
 };
 
 /// How much of a file system is still available.
@@ -115,6 +97,7 @@ pub static FILE_SYSTEM_AVAILABLE: Threshold = Threshold {
         (Exact::decimal(5, 2), Fault),
         (Exact::whole(0), Fault),
     ],
+    readers: &[],
 };
 
 /// How long a certificate is still valid.
@@ -150,6 +133,7 @@ pub static CERTIFICATE_LEFT: Threshold = Threshold {
         (Exact::whole(7 * 86_400), Fault),
         (Exact::whole(-1), Fault),
     ],
+    readers: &[],
 };
 
 /// How old a backup's last good copy is, in its periods.
@@ -185,6 +169,7 @@ pub static BACKUP_AGE: Threshold = Threshold {
         (Exact::whole(2), Fault),
         (Exact::whole(10), Fault),
     ],
+    readers: &[],
 };
 
 /// How far the clock is from the time it keeps to.
@@ -220,6 +205,7 @@ pub static CLOCK_OFFSET_MAGNITUDE: Threshold = Threshold {
         (Exact::whole(1), Fault),
         (Exact::whole(60), Fault),
     ],
+    readers: &[],
 };
 
 /// How long every task stalled on memory.
@@ -247,8 +233,7 @@ pub static MEMORY_STALL_SHARE: Threshold = Threshold {
     }),
     window: "the average over 60 s",
     source: "the study statusview's health (report §1.5, its prototype's rows): 5 % and 20 % of \
-             `full` stall; the monitor strand's row of `some` (§5.4) is another quantity, \
-             `memory-some-stall-share`",
+             `full` stall; the monitor strand's `some` stall (§5.4) is another quantity",
     vectors: &[
         (Exact::decimal(49, 3), Fine),
         (Exact::decimal(5, 2), Warning),
@@ -256,41 +241,7 @@ pub static MEMORY_STALL_SHARE: Threshold = Threshold {
         (Exact::decimal(2, 1), Fault),
         (Exact::whole(1), Fault),
     ],
-};
-
-/// How long some task stalled on memory: a figure's colour alone.
-pub static MEMORY_SOME_STALL_SHARE: Threshold = Threshold {
-    name: "memory-some-stall-share",
-    quantity: "the share of time in which at least one task that was not idle stalled waiting \
-               for memory (the kernel's pressure stall information, `some`)",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(1, 1),
-        remedy: Action::said(
-            "Some of the machine's work waits for memory: the Resource Monitor shows which \
-                 apps and services hold it.",
-        ),
-    }),
-    fault: Some(Bound {
-        at: Exact::decimal(6, 1),
-        remedy: Action::said(
-            "Some of the machine's work waits for memory most of the time: end or move \
-                 what holds the most, as the Resource Monitor shows it.",
-        ),
-    }),
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4: 10 % its proposal, 60 % its critical \
-             mark after systemd-oomd's default limit (oomd.conf), which oomd holds `full` stall \
-             to, not `some`; a figure's colour alone",
-    vectors: &[
-        (Exact::decimal(99, 3), Fine),
-        (Exact::decimal(1, 1), Warning),
-        (Exact::decimal(599, 3), Warning),
-        (Exact::decimal(6, 1), Fault),
-        (Exact::whole(1), Fault),
-    ],
+    readers: &[],
 };
 
 /// How long every task stalled on input and output.
@@ -316,6 +267,7 @@ pub static IO_STALL_SHARE: Threshold = Threshold {
         (Exact::decimal(1, 1), Warning),
         (Exact::whole(1), Warning),
     ],
+    readers: &[],
 };
 
 /// How much charge a battery the machine runs on has left.
@@ -351,6 +303,7 @@ pub static BATTERY_CHARGE: Threshold = Threshold {
         (Exact::decimal(5, 2), Fault),
         (Exact::whole(0), Fault),
     ],
+    readers: &[],
 };
 
 /// How often a unit restarted in five minutes.
@@ -377,246 +330,20 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
         (Exact::whole(3), Warning),
         (Exact::whole(30), Warning),
     ],
-};
-
-/// How busy the processors are.
-pub static PROCESSOR_BUSY: Threshold = Threshold {
-    name: "processor-busy",
-    quantity: "the share of the processors' time not idle",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(8, 1),
-        remedy: Action::said("The Resource Monitor's apps and processes show what takes the time."),
-    }),
-    fault: None,
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4, after HostHighCpuLoad; a figure's \
-             colour alone, as status judges pressure, not load (report §1.5)",
-    vectors: &[
-        (Exact::decimal(79, 2), Fine),
-        (Exact::decimal(8, 1), Warning),
-        (Exact::whole(1), Warning),
-    ],
-};
-
-/// How long the processors waited for input and output.
-pub static PROCESSOR_IOWAIT: Threshold = Threshold {
-    name: "processor-iowait",
-    quantity: "the share of the processors' time idle while input and output was pending",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(1, 1),
-        remedy: Action::said("The Resource Monitor's disks show which one is slow or busy."),
-    }),
-    fault: None,
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4, after HostCpuHighIowait; a figure's \
-             colour alone",
-    vectors: &[
-        (Exact::decimal(99, 3), Fine),
-        (Exact::decimal(1, 1), Warning),
-        (Exact::decimal(5, 1), Warning),
-    ],
-};
-
-/// How much of the processors' time the hypervisor took.
-pub static PROCESSOR_STEAL: Threshold = Threshold {
-    name: "processor-steal",
-    quantity: "the share of a virtual machine's processor time its hypervisor gave to others",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(1, 1),
-        remedy: Action::said(
-            "The host this machine runs on is too busy: give it fewer guests or more \
-                 processors.",
-        ),
-    }),
-    fault: None,
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4, after HostCpuStealNoisyNeighbor; a \
-             figure's colour alone",
-    vectors: &[
-        (Exact::decimal(99, 3), Fine),
-        (Exact::decimal(1, 1), Warning),
-        (Exact::decimal(5, 1), Warning),
-    ],
-};
-
-/// How much memory is still available.
-pub static MEMORY_AVAILABLE: Threshold = Threshold {
-    name: "memory-available",
-    quantity: "the share of memory available to programs without swapping, the file cache's \
-               shrinkable part counted available",
-    measure: Measure::Ratio,
-    worse: Worse::Lower,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(1, 1),
-        remedy: Action::said("The Resource Monitor's apps and processes show what holds memory."),
-    }),
-    fault: None,
-    window: "now",
-    source: "the study statusview's monitor strand §5.4, after HostOutOfMemory; a figure's \
-             colour alone, as status judges memory pressure",
-    vectors: &[
-        (Exact::decimal(11, 2), Fine),
-        (Exact::decimal(1, 1), Warning),
-        (Exact::whole(0), Warning),
-    ],
-};
-
-/// How much swap is used.
-pub static SWAP_USED: Threshold = Threshold {
-    name: "swap-used",
-    quantity: "the share of swap space in use",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(8, 1),
-        remedy: Action::said("Memory runs short: the Resource Monitor shows what holds it."),
-    }),
-    fault: None,
-    window: "now",
-    source: "the study statusview's monitor strand §5.4, after HostSwapIsFillingUp; a figure's \
-             colour alone",
-    vectors: &[
-        (Exact::decimal(79, 2), Fine),
-        (Exact::decimal(8, 1), Warning),
-        (Exact::whole(1), Warning),
-    ],
-};
-
-/// How long a disk takes to answer.
-pub static DISK_LATENCY: Threshold = Threshold {
-    name: "disk-latency",
-    quantity: "the time a disk takes for one read or write, on average",
-    measure: Measure::Seconds,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(1, 1),
-        remedy: Action::run(
-            "The disk is slow or overloaded: this says its health, and the \
-                 Resource Monitor which apps and services read and write most.",
-            "lshardware disks",
-        ),
-    }),
-    fault: None,
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4, after HostUnusualDiskReadLatency and \
-             HostUnusualDiskWriteLatency; a figure's colour alone",
-    vectors: &[
-        (Exact::decimal(99, 3), Fine),
-        (Exact::decimal(1, 1), Warning),
-        (Exact::whole(1), Warning),
-    ],
-};
-
-/// How busy a disk is.
-pub static DISK_BUSY: Threshold = Threshold {
-    name: "disk-busy",
-    quantity: "the share of time a disk had input or output in progress",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(8, 1),
-        remedy: Action::said(
-            "The Resource Monitor shows which apps and services read and write most.",
-        ),
-    }),
-    fault: None,
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4, after HostUnusualDiskIo; a figure's \
-             colour alone",
-    vectors: &[
-        (Exact::decimal(79, 2), Fine),
-        (Exact::decimal(8, 1), Warning),
-        (Exact::whole(1), Warning),
-    ],
-};
-
-/// How much of a network link's speed is used.
-pub static NETWORK_UTILISATION: Threshold = Threshold {
-    name: "network-utilisation",
-    quantity: "the share of a link's speed used, either way, against the speed the network \
-               declares where it declares one, else the link's own",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(8, 1),
-        remedy: Action::said(
-            "The link is nearly full: the Resource Monitor shows which apps and services \
-                 send and receive most.",
-        ),
-    }),
-    fault: None,
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4, after HostUnusualNetworkThroughputIn \
-             and -Out; a figure's colour alone",
-    vectors: &[
-        (Exact::decimal(79, 2), Fine),
-        (Exact::decimal(8, 1), Warning),
-        (Exact::whole(1), Warning),
-    ],
-};
-
-/// How many of a link's packets fail.
-pub static NETWORK_ERRORS: Threshold = Threshold {
-    name: "network-errors",
-    quantity: "the share of a link's packets received or sent with an error",
-    measure: Measure::Ratio,
-    worse: Worse::Higher,
-    notice: None,
-    warning: Some(Bound {
-        at: Exact::decimal(1, 2),
-        remedy: Action::run(
-            "Look at the cable, the port and the link's speed and duplex at both ends: \
-                 this shows the link's counters.",
-            "lsnetwork",
-        ),
-    }),
-    fault: None,
-    window: "the average over 10 s",
-    source: "the study statusview's monitor strand §5.4, after HostNetworkReceiveErrors and \
-             HostNetworkTransmitErrors; a figure's colour alone",
-    vectors: &[
-        (Exact::decimal(99, 4), Fine),
-        (Exact::decimal(1, 2), Warning),
-        (Exact::whole(1), Warning),
-    ],
+    readers: &[],
 };
 
 /// Every row, in the order of their page.
 pub static THRESHOLDS: &[&Threshold] = &[
-    &POOL_ALLOCATED,
     &POOL_ROOM_USED,
     &FILE_SYSTEM_AVAILABLE,
     &CERTIFICATE_LEFT,
     &BACKUP_AGE,
     &CLOCK_OFFSET_MAGNITUDE,
     &MEMORY_STALL_SHARE,
-    &MEMORY_SOME_STALL_SHARE,
     &IO_STALL_SHARE,
     &BATTERY_CHARGE,
     &UNIT_RESTARTS,
-    &PROCESSOR_BUSY,
-    &PROCESSOR_IOWAIT,
-    &PROCESSOR_STEAL,
-    &MEMORY_AVAILABLE,
-    &SWAP_USED,
-    &DISK_LATENCY,
-    &DISK_BUSY,
-    &NETWORK_UTILISATION,
-    &NETWORK_ERRORS,
 ];
 
 /// The row named `name`.

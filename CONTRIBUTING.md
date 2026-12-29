@@ -8285,7 +8285,12 @@ stands.)*
   one table of thresholds in base units with vectors below, at and above
   each bound, or, where there is no threshold, its source's states or marks
   and why, a remedy at every problem verdict, and what to do where its
-  source cannot be read (C-WARNINGS-3). Its pages under
+  source cannot be read (C-WARNINGS-3). Every row of that table is read,
+  by a check that judges by it or by a crate it names that reads its
+  numbers itself -- C-WARNINGS-3 holds that crate to reading it in its
+  code, and the crate's own test holds the row to naming it; a row
+  nothing reads is not kept, and comes in with the block that reads it
+  (REQ-OBSERVE-390). Its pages under
   [`docs/warnings/runtime/`](docs/warnings/runtime/README.md) are generated
   from it. As Kea checks its messages, every runtime entry and every
   message of the journal's catalogue is raised at exactly one place --
