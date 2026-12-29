@@ -251,9 +251,9 @@ opens, and **the browser** it opens in, offline.
 - **The apps** the image carries -- the Settings and the applications
   chosen --, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (systemd's convention for an
-  app's unit, named by `atomos_peer::unit::app_unit`, which the Console's
+  app's unit, named by `atomos_app_id::app_unit`, which the Console's
   host service admits the Console's own by, and read back by the portal
-  and the permission service through `atomos_peer::unit::app_named`,
+  and the permission service through `atomos_app_id::app_named`,
   decision 0227), wanted by `atomos-desktop.target`, which binds
   `graphical-session.target`. The compositor starts the target itself,
   once it serves and every monitor on has presented its first frame after
@@ -291,6 +291,18 @@ opens, and **the browser** it opens in, offline.
   environment of the launcher's
   ([decision 0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md),
   [decision 0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md)).
+  Beside each app's unit is its profile (Q-591), written from the same
+  description of the app the unit is: `/usr/share/atomos/app-profiles/<identifier>.yaml`,
+  root's and `0644`, which the sandbox, the bus's launcher and the firewall
+  read by the app's ID -- today every section at the closed end, each
+  filled by the block that owns it ([the app profile](../desktop/app-profile.md)).
+  The image's test
+  `every_app_the_desktop_image_carries_has_exactly_one_profile_but_those_named_without_one_yet`
+  holds that every app of atomos's own the image carries with a desktop
+  entry has exactly one, its own by the one reader, and that the directory
+  holds no other. Chromium, which the image carries with its entry, has no
+  profile yet -- its table ID, `chromium`, is no app's ID -- and the test
+  names it so: block 06-browserconfine brings its profile.
   These units, like every unit and drop-in the image lays for a
   person's service manager, are under `/usr/lib/systemd/user`, which only
   the image writes: what an image ships is the vendor's, `/etc` is what a
@@ -1385,5 +1397,7 @@ class with Files, the Calculator and the Console alone.
 - [`kiosk`](kiosk.md) -- the browser installed the same way, and the screen
   given to one page instead of to people
 - [`system-file`](system-file.md) -- which writes `mimeapps.list`
+- [The app profile](../desktop/app-profile.md) -- each app's rights, laid
+  with its unit
 - [`users`](users.md) -- the people the session is for
 - [The `desktop` block](../schema/README.md#a-desktop-session-is-for-the-people-it-names)

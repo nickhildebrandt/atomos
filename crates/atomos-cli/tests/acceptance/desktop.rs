@@ -1494,7 +1494,7 @@ pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String 
 
 /// `names` -- units' names -- as words of a shell's command line, each in
 /// single quotes: an app's unit's name holds `\x2d` for each `-` of its ID
-/// (`atomos_peer::unit::app_unit`), which the shell, unquoted, reads as
+/// (`atomos_app_id::app_unit`), which the shell, unquoted, reads as
 /// `x2d`, and never a single quote.
 pub(crate) fn quoted(names: &[String]) -> String {
     names
@@ -1660,23 +1660,23 @@ pub(crate) fn app_identifiers() -> Vec<&'static str> {
 
 /// The unit of every app of the kit, in the order of the table of programs:
 /// the unit the session bus starts it as when it is opened, named by the
-/// one writer of an app's unit's name (`atomos_peer::unit::app_unit`).
+/// one writer of an app's unit's name (`atomos_app_id::app_unit`).
 pub(crate) fn app_units() -> Vec<String> {
     app_identifiers()
         .into_iter()
-        .map(atomos_peer::unit::app_unit)
+        .map(atomos_app_id::app_unit)
         .collect()
 }
 
 /// Every app of the kit with its unit, in the order of the table of
 /// programs: the unit the session bus starts it as, named by the one writer
-/// of an app's unit's name (`atomos_peer::unit::app_unit`). One list, so
+/// of an app's unit's name (`atomos_app_id::app_unit`). One list, so
 /// that an app is never paired with another's unit.
 pub(crate) fn kit_apps() -> Vec<(&'static atomos_programs::Program, String)> {
     atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
-        .filter_map(|app| Some((app, atomos_peer::unit::app_unit(app.identifier?.word()))))
+        .filter_map(|app| Some((app, atomos_app_id::app_unit(app.identifier?.word()))))
         .collect()
 }
 
@@ -1814,7 +1814,7 @@ pub(crate) fn every_app_draws(
             .identifier
             .unwrap_or_else(|| panic!("{} has no app ID", app.name))
             .word();
-        let unit = atomos_peer::unit::app_unit(identifier);
+        let unit = atomos_app_id::app_unit(identifier);
         let started = Instant::now();
         let since = machine.said().lines().count();
         opened(port, key, &[identifier]);
@@ -2570,8 +2570,8 @@ fn the_compositor_s_cost_names_the_cold_start_or_the_warm_one_started_again() {
 #[test]
 fn a_unit_s_name_reaches_a_command_as_written() {
     let names = [
-        atomos_peer::unit::app_unit("org.example.Sound-Recorder"),
-        atomos_peer::unit::app_unit("org.gnome.Maps"),
+        atomos_app_id::app_unit("org.example.Sound-Recorder"),
+        atomos_app_id::app_unit("org.gnome.Maps"),
     ];
     let said = atomos_testkit::run::command("sh")
         .args(["-c", &format!("printf '%s\\n' {}", quoted(&names))])

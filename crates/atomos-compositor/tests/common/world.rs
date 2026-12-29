@@ -546,7 +546,7 @@ impl<S: Screen> World<S> {
     /// A client of the app `app`, connected as [`World::placed_guest`]
     /// connects one, in the app's own unit (`app-<app>.service`).
     pub(crate) fn app_guest(&mut self, app: &str) -> (Guest, Held) {
-        self.placed_guest(&atomos_peer::unit::app_unit(app))
+        self.placed_guest(&atomos_app_id::app_unit(app))
     }
 
     /// The world's own client made one of the app `app`, as
