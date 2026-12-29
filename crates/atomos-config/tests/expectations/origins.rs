@@ -494,7 +494,11 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
         "reference.atomos.yaml ingress:verdicts",
         "networks.role:117:11",
     ),
-    ("isolation", "apps.atomos.yaml isolation:leak/lan", "networks.network:12:14"),
+    (
+        "isolation",
+        "apps.atomos.yaml isolation:leak/lan",
+        "networks.network:12:14",
+    ),
     (
         "journal",
         "reference.atomos.yaml journal:keep",
