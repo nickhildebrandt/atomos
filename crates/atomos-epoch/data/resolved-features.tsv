@@ -236,6 +236,7 @@ workspace	atomos-portal-interface 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
 workspace	atomos-printd 0.1.0	-
+workspace	atomos-printd-interface 0.1.0	-
 workspace	atomos-program-manifest 0.1.0	-
 workspace	atomos-programs 0.1.0	-
 workspace	atomos-protobuf 0.1.0	-
@@ -245,6 +246,8 @@ workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
 workspace	atomos-quic 0.1.0	-
+workspace	atomos-radius 0.1.0	-
+workspace	atomos-radiusd 0.1.0	-
 workspace	atomos-reactor 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
 workspace	atomos-recipe 0.1.0	-
@@ -288,7 +291,6 @@ workspace	atomos-sound-recorder 0.1.0	-
 workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
-workspace	atomos-suite-report 0.1.0	-
 workspace	atomos-synthetic 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
 workspace	atomos-syscall-process 0.1.0	-
@@ -304,6 +306,7 @@ workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
+workspace	atomos-test-record 0.1.0	-
 workspace	atomos-test-setup 0.1.0	-
 workspace	atomos-test-world 0.1.0	-
 workspace	atomos-testd 0.1.0	-
@@ -723,8 +726,8 @@ workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
 workspace-tests	atomos-crc 0.1.0	-
-workspace-tests	atomos-cryptography 0.1.0	audit,tpm
-workspace-tests	atomos-cryptography 0.1.0	tpm
+workspace-tests	atomos-cryptography 0.1.0	audit,probe,tpm
+workspace-tests	atomos-cryptography 0.1.0	probe,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-cyclonedx-form 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
@@ -886,6 +889,7 @@ workspace-tests	atomos-portal-interface 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
 workspace-tests	atomos-printd 0.1.0	-
+workspace-tests	atomos-printd-interface 0.1.0	-
 workspace-tests	atomos-program-manifest 0.1.0	-
 workspace-tests	atomos-programs 0.1.0	-
 workspace-tests	atomos-protobuf 0.1.0	-
@@ -895,6 +899,8 @@ workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
 workspace-tests	atomos-quic 0.1.0	-
+workspace-tests	atomos-radius 0.1.0	-
+workspace-tests	atomos-radiusd 0.1.0	-
 workspace-tests	atomos-reactor 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-recipe 0.1.0	-
@@ -938,7 +944,6 @@ workspace-tests	atomos-sound-recorder 0.1.0	-
 workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
-workspace-tests	atomos-suite-report 0.1.0	-
 workspace-tests	atomos-synthetic 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
 workspace-tests	atomos-syscall-process 0.1.0	-
@@ -954,6 +959,7 @@ workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
+workspace-tests	atomos-test-record 0.1.0	-
 workspace-tests	atomos-test-setup 0.1.0	-
 workspace-tests	atomos-test-world 0.1.0	-
 workspace-tests	atomos-testd 0.1.0	-
@@ -1424,6 +1430,8 @@ release	atomos-init-interface 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-ip-address 0.1.0	-
+release	atomos-ipp 0.1.0	-
+release	atomos-ipp-simulator 0.1.0	-
 release	atomos-jinja 0.1.0	-
 release	atomos-journal 0.1.0	-
 release	atomos-jpeg 0.1.0	-
@@ -1485,6 +1493,8 @@ release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
 release	atomos-power 0.1.0	-
 release	atomos-pppoe 0.1.0	-
+release	atomos-printd 0.1.0	-
+release	atomos-printd-interface 0.1.0	-
 release	atomos-program-manifest 0.1.0	-
 release	atomos-programs 0.1.0	-
 release	atomos-protobuf 0.1.0	-
@@ -1525,7 +1535,6 @@ release	atomos-signer 0.1.0	-
 release	atomos-sound-recorder 0.1.0	-
 release	atomos-sound-recorder-model 0.1.0	-
 release	atomos-statistics 0.1.0	-
-release	atomos-suite-report 0.1.0	-
 release	atomos-syscall 0.1.0	-
 release	atomos-syscall-process 0.1.0	-
 release	atomos-sysroot 0.1.0	-
@@ -1538,6 +1547,7 @@ release	atomos-systemd-client 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
 release	atomos-test-image 0.1.0	-
+release	atomos-test-record 0.1.0	-
 release	atomos-test-setup 0.1.0	-
 release	atomos-test-world 0.1.0	-
 release	atomos-testd 0.1.0	-
@@ -1940,6 +1950,7 @@ atomos-cli	atomos-pool-members 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
+atomos-cli	atomos-printd-interface 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-protobuf 0.1.0	-
@@ -1969,6 +1980,7 @@ atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
+atomos-cli	atomos-test-record 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
@@ -2206,6 +2218,7 @@ atomos-manual-build	atomos-pool-members 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
+atomos-manual-build	atomos-printd-interface 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-protobuf 0.1.0	-
@@ -2239,6 +2252,7 @@ atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
+atomos-manual-build	atomos-test-record 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-

@@ -7,6 +7,34 @@
     }
   ],
   "definitions": {
+    "Accelerate": {
+      "type": "object",
+      "description": "Which of a pool's work its machine's faster disks take (zfs-tuning §4.2): each key `true`, required, or `false`, never; absent, as the installation's plan decides by the disks it finds.",
+      "properties": {
+        "metadata": {
+          "description": "A special vdev, a mirror on flash with one leg more than the pool survives: its metadata, its small blocks, its databases whole and the intent log. The plan's own on rotational disks wherever flash is assigned, and required for dRAID.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "the installation's plan's, by the disks it finds"
+        },
+        "sync": {
+          "description": "Synchronous writes on flash that keeps what it acknowledged through a power cut: on the special vdev, else a log of their own. The plan's own where log-grade flash and sync-heavy data meet.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "the installation's plan's, by the disks it finds"
+        },
+        "reads": {
+          "description": "A cache of what is read, L2ARC: never the plan's own, as it costs memory and helps only where the ARC's ghost lists show it would hit -- written `true` alone.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: never the plan's own"
+        }
+      },
+      "additionalProperties": false
+    },
     "Acknowledgement": {
       "type": "object",
       "description": "One finding acknowledged.",
@@ -217,6 +245,37 @@
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: where it is mounted; nothing else says it"
+        },
+        "holds": {
+          "description": "What it holds, where that is not files of every kind: a fact of the data, which atomos cannot know, its properties following it. Refused until the profiles per workload are built (M19.20).",
+          "type": "string",
+          "enum": [
+            "media",
+            "archive",
+            "database",
+            "vm",
+            "logs"
+          ],
+          "x-atomos-words": {
+            "media": "Large files read and written whole: video, pictures, music.",
+            "archive": "Written once, read rarely.",
+            "database": "A database's pages, small and written in place.",
+            "vm": "A virtual machine's data.",
+            "logs": "Logs, appended to."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "files of every kind, the general case"
+        },
+        "zfs": {
+          "description": "ZFS's own properties, for a workload atomos has no word for: an allow-list, set on the machine once the profiles per workload are built (M19.20) and refused until then.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Properties"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "ZFS's own, as its workload's profile sets it"
         }
       },
       "required": [
@@ -656,18 +715,14 @@
             "enum": [
               "amd_graphics",
               "intel_graphics",
-              "nvidia_graphics",
               "audio",
-              "wifi",
-              "bluetooth"
+              "wifi"
             ],
             "x-atomos-words": {
               "amd_graphics": "An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.",
               "intel_graphics": "Intel integrated graphics: `i915` or `xe`, its firmware, and the Mesa stack.",
-              "nvidia_graphics": "An NVIDIA card, through the **open-source** driver: `nouveau`, its firmware, and the Mesa stack.",
               "audio": "A sound card: the kernel's own drivers need firmware on most modern machines, and something has to be listening for them.",
-              "wifi": "Wireless networking: the firmware for the chipsets Debian can distribute, and what the backend needs to authenticate with them.",
-              "bluetooth": "Bluetooth: BlueZ, confined, under a policy that pairs only with the person's consent and is visible only when asked; the firmware for the controllers Debian can distribute; and, beside `audio`, PipeWire's Bluetooth plugin and its codecs."
+              "wifi": "Wireless networking: the firmware for the chipsets Debian can distribute, and what the backend needs to authenticate with them."
             },
             "x-atomos-value": "word"
           },
@@ -1017,12 +1072,24 @@
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: how many disks; a wrong count silently changes what the pool keeps (D4)"
         },
-        "mirrored": {
-          "description": "Whether every block is kept twice, on two disks, so that a checksum error is *repaired* from the other copy, not merely found. Defaults to **true**, which is why a single-disk pool has to say `mirrored: false` by name: ZFS can only heal a block from a second good copy, so one disk means errors are found and not fixed. §12 says the safe setting is the default and the weaker one is explicit.",
-          "type": "boolean",
-          "x-atomos-value": "boolean",
+        "survives": {
+          "description": "How many of its disks the pool may lose and keep its data: atomos's standard (decision 0100), the decision table's number for its count of disks and their medium (Q-509: a three-way mirror at three disks, RAIDZ2 from four rotational ones), and written only below it: a weakening, held until acknowledged; the standard itself, or more, is refused (storage design §5.1).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "true, the standard: its disks keep each other's copy"
+          "x-atomos-absent": "the decision table's number for its disks and medium (decision 0100)"
+        },
+        "accelerate": {
+          "description": "Which of the pool's work its machine's faster disks take (zfs-tuning §4.2, §10): each written `true`, required -- the installation refuses a machine without the disks for it -- or `false`, never. Refused until the installation's plan is built.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Accelerate"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "the installation's plan decides by the disks it finds"
         },
         "encrypted": {
           "description": "ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the pool's own derived from the vault (Q-131), loaded as a credential and written nowhere. Off unless asked for. Kept with where it was written, so that a claim about it can point there; read it through `Pool::is_encrypted`.",
@@ -1117,12 +1184,224 @@
           "x-atomos-value": "word",
           "x-atomos-kind": "standard",
           "x-atomos-absent": "CHAP alone, the standard (A-7): the session proves itself by CHAP with MD5; written only as `pap`, which admits PAP beside it where the provider insists, the password in the clear (`pppoe-password-in-the-clear`); `chap` written states nothing, and is turned away (Q-547's answer)"
+        },
+        "renewal": {
+          "description": "When the session is renewed before its provider's deadline (roadmap M21.33, Q-588). Left out, in the span of the day the machine learnt to be its quietest, the standard, and never written. `never` leaves the session to the provider's own cut; a span of the day, `03:00-05:00` in the machine's timezone, across midnight where it ends before it begins, is when a person knows the line is idle.",
+          "type": "string",
+          "x-atomos-value": "renewal",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "learnt, the standard (Q-588): the session is renewed before its provider's deadline, where one was learnt, in the span of the day the machine learnt to be its quietest; written only to depart from it, as `never`, the provider's own cut alone, or a span of the day, `03:00-05:00`; `learnt` written states nothing, and is turned away"
         }
       },
       "required": [
         "username",
         "password"
       ],
+      "additionalProperties": false
+    },
+    "Properties": {
+      "type": "object",
+      "description": "A dataset's `zfs` block: ZFS's own properties, an allow-list (zfsprops(7)).",
+      "properties": {
+        "recordsize": {
+          "description": "The largest block a file's data is written in: a power of two from 512 B to 16 MiB.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+        },
+        "compression": {
+          "description": "How its blocks are compressed: lz4, zstd-1 to zstd-19, or off -- off a weakening, acknowledged.",
+          "type": "string",
+          "enum": [
+            "lz4",
+            "zstd-1",
+            "zstd-2",
+            "zstd-3",
+            "zstd-4",
+            "zstd-5",
+            "zstd-6",
+            "zstd-7",
+            "zstd-8",
+            "zstd-9",
+            "zstd-10",
+            "zstd-11",
+            "zstd-12",
+            "zstd-13",
+            "zstd-14",
+            "zstd-15",
+            "zstd-16",
+            "zstd-17",
+            "zstd-18",
+            "zstd-19",
+            "off"
+          ],
+          "x-atomos-words": {
+            "lz4": "LZ4, which gives up early on what does not compress.",
+            "zstd-1": "Zstandard at level 1.",
+            "zstd-2": "Zstandard at level 2.",
+            "zstd-3": "Zstandard at level 3.",
+            "zstd-4": "Zstandard at level 4.",
+            "zstd-5": "Zstandard at level 5.",
+            "zstd-6": "Zstandard at level 6.",
+            "zstd-7": "Zstandard at level 7.",
+            "zstd-8": "Zstandard at level 8.",
+            "zstd-9": "Zstandard at level 9.",
+            "zstd-10": "Zstandard at level 10.",
+            "zstd-11": "Zstandard at level 11.",
+            "zstd-12": "Zstandard at level 12.",
+            "zstd-13": "Zstandard at level 13.",
+            "zstd-14": "Zstandard at level 14.",
+            "zstd-15": "Zstandard at level 15.",
+            "zstd-16": "Zstandard at level 16.",
+            "zstd-17": "Zstandard at level 17.",
+            "zstd-18": "Zstandard at level 18.",
+            "zstd-19": "Zstandard at level 19.",
+            "off": "Not at all: a weakening, acknowledged."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+        },
+        "primarycache": {
+          "description": "What of it the ARC, the cache in memory, keeps.",
+          "type": "string",
+          "enum": [
+            "all",
+            "metadata",
+            "none"
+          ],
+          "x-atomos-words": {
+            "all": "Its data and its metadata.",
+            "metadata": "Its metadata alone.",
+            "none": "Nothing of it."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+        },
+        "secondarycache": {
+          "description": "What of it the L2ARC, the cache on a disk, keeps.",
+          "type": "string",
+          "enum": [
+            "all",
+            "metadata",
+            "none"
+          ],
+          "x-atomos-words": {
+            "all": "Its data and its metadata.",
+            "metadata": "Its metadata alone.",
+            "none": "Nothing of it."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+        },
+        "logbias": {
+          "description": "How its synchronous writes use a log device.",
+          "type": "string",
+          "enum": [
+            "latency",
+            "throughput"
+          ],
+          "x-atomos-words": {
+            "latency": "On the log, at once.",
+            "throughput": "Straight to the pool, in larger writes."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+        },
+        "special_small_blocks": {
+          "description": "The largest block that goes to the special vdev, up to 16 MiB.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+        },
+        "quota": {
+          "description": "The most it and its descendants may hold.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "no limit: the pool's room"
+        },
+        "refquota": {
+          "description": "The most it may hold itself.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "no limit: the pool's room"
+        },
+        "direct": {
+          "description": "Whether a program's direct I/O passes the ARC by.",
+          "type": "string",
+          "enum": [
+            "standard",
+            "always",
+            "disabled"
+          ],
+          "x-atomos-words": {
+            "standard": "Where a program asks for it.",
+            "always": "For every read and write.",
+            "disabled": "Never."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+        },
+        "copies": {
+          "description": "How many copies of each block it keeps beyond the pool's own redundancy: two or three.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "the pool's own redundancy alone, one copy of each block"
+        },
+        "sync": {
+          "description": "When its writes are committed: `always`, every write as it is made.",
+          "type": "string",
+          "enum": [
+            "standard",
+            "always",
+            "disabled"
+          ],
+          "x-atomos-words": {
+            "standard": "When a program asks: ZFS's own, which needs no line.",
+            "always": "Every write as it is made.",
+            "disabled": "Never: refused, as a program told its write is kept loses it."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "when a program asks: ZFS's own"
+        },
+        "redundant_metadata": {
+          "description": "Which of its metadata is kept twice.",
+          "type": "string",
+          "enum": [
+            "all",
+            "most",
+            "some",
+            "none"
+          ],
+          "x-atomos-words": {
+            "all": "All of it: ZFS's own, which needs no line.",
+            "most": "All but the indirect blocks of files' data.",
+            "some": "The most critical alone.",
+            "none": "None: refused, as one bad block loses whatever it describes."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "all of it: ZFS's own"
+        },
+        "dedup": {
+          "description": "Refused: ZFS's deduplication, which atomos does not offer at all (Q-510).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written, with any value -- atomos offers no deduplication at all (Q-510)"
+        }
+      },
       "additionalProperties": false
     },
     "Route": {
@@ -1280,6 +1559,48 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the dashboard atomos makes for it alone"
+        },
+        "devices": {
+          "description": "The devices it opens, each a word of the one vocabulary it shares with the kiosk (Q-193) -- but `tun`, whose tunnel no service could make.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "gpu",
+              "audio",
+              "microphone",
+              "camera",
+              "serial",
+              "tpm",
+              "kvm",
+              "tun",
+              "gpio"
+            ],
+            "x-atomos-words": {
+              "gpu": "A graphics card's render node: computing and drawing off the screen, never the screen itself.",
+              "audio": "The sound cards, to play sound and set their controls.",
+              "microphone": "The sound cards' capture devices: a microphone, a line in.",
+              "camera": "The cameras and video capture devices.",
+              "serial": "The serial lines: the machine's own, and those of USB adapters.",
+              "tpm": "The TPM, through the kernel's resource manager.",
+              "kvm": "Hardware virtualisation: what a virtual machine runs on.",
+              "tun": "The tunnel device a VPN sends its packets through.",
+              "gpio": "The GPIO controllers: the pins of a board."
+            },
+            "x-atomos-value": "word"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: a `/dev` of its own, with the pseudo devices alone"
+        },
+        "requires": {
+          "description": "The other services of the project's it requires, by their names: it is started after each of them, is not started where one of them fails to start, and is stopped or restarted with one that is on purpose (`Requires=`, `After=`).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
         }
       },
       "required": [
@@ -1347,6 +1668,397 @@
         "user",
         "keys"
       ],
+      "additionalProperties": false
+    },
+    "Step": {
+      "type": "object",
+      "description": "One step of a test's: a check, written as a test is but for the test's own name, machine and steps, or an act -- `restart`, `disturb`, `upgrade` (decision 0277 §3).",
+      "properties": {
+        "restart": {
+          "description": "An act: the unit restarted, as `systemctl restart` restarts it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no unit is restarted"
+        },
+        "disturb": {
+          "description": "An act: one disturbance done to the machine, by the word `atomos test --leave-out` names it by.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no disturbance is done"
+        },
+        "upgrade": {
+          "description": "An act: the machine or workload upgraded to this build -- atomos Migrations' rehearsal (decision 0277 §8), not built yet (roadmap M3.158).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: nothing is upgraded"
+        },
+        "command": {
+          "description": "A program and its arguments, run on the machine with no shell: the test holds where it ends with 0.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-atomos-value": "program",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "file": {
+          "description": "A file that is there -- holding `contains`, where it says.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "directory": {
+          "description": "A directory that is there.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "mount": {
+          "description": "A path something is mounted on.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "unit": {
+          "description": "A unit that is active.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "process": {
+          "description": "A process running, by the name the kernel gives it (`comm`).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "sysctl": {
+          "description": "A kernel setting, by its `sysctl` name, holding `value`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "kernel": {
+          "description": "A kernel module that is loaded.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "user": {
+          "description": "An account the machine knows.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "group": {
+          "description": "A group the machine knows (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "package": {
+          "description": "A package of Debian's installed -- of a `version` beginning so, where it says (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "link": {
+          "description": "A path that is a symbolic link to `target` (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "listening": {
+          "description": "A port something on the machine listens on, `tcp/22` -- asked of the machine itself, whatever the firewall lets through (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "memory": {
+          "description": "Memory the machine has available, at least (Q-256): a size, `256MiB`.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "disk": {
+          "description": "A path on a filesystem with `free` space on it, at least (Q-256).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "port": {
+          "description": "A port of the machine's that answers, `tcp/22`, asked from `from` -- or, beside `route`, the port a route is asked on.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "route": {
+          "description": "A network that what is sent from `from` reaches, through the machine.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "ping": {
+          "description": "A network a host on which answers an echo sent from `from`, through the machine.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "resolves": {
+          "description": "A name the machine's resolver answers with an address, asked from `from` at its address on `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "http": {
+          "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "tls": {
+          "description": "A name the machine serves a certificate for that the world or the instance trusts -- on 443, or on the port after a colon -- asked from `from` at its address on `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "ntp": {
+          "description": "The network at whose address of the machine its clock answers a time request sent from `from`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "dhcp": {
+          "description": "Where an address the machine hands a client on `from` is: a run of addresses, `192.168.10.100-192.168.10.200`, as a network's `dhcp` is written, or `any`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "reachable": {
+          "description": "The ports that answer at the machine's address on `network`, asked from `from` -- of every TCP port, the UDP ones a scanner can tell, and DHCP's, asked as a client asks where `from` is `network` -- and no others: `[tcp/443]`, or `[]` for none.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "encrypted": {
+          "description": "A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "audit": {
+          "description": "What an auditor finds nothing weak in, asked from `from` at `network`: `ssh`, the SSH server, or a TLS server by its name, on 443.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "latency": {
+          "description": "A TCP port of the machine's that answers `within` a time, asked from `from` at its address on `network` (Q-256): the time a connection takes to be made, the middle of five.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "journal": {
+          "description": "A unit whose lines in the journal, since the machine started, are asked of: one holding `contains`, of `message_id`, at `severity` or more severe -- every one of those written, on one line.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "logged_by": {
+          "description": "Refused: the unit whose line after a command a test waited for, which a test's steps say now -- the command, then a `journal` step with `contains` (decision 0277 §2-§3).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3)"
+        },
+        "report": {
+          "description": "Beside `command`: the file on the machine the command writes its suite's report to -- JUnit's XML, CTRF or TAP, read by what the file is, never by its name -- each case of which is a result of its own, `tests:<name>/<case>` (decision 0277 §5, roadmap M3.153).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the command's own outcome is the test's; beside `command`, the file its suite reports to, an absolute path where a program writes, refused beside `holds: false` and `logged_by`"
+        },
+        "contains": {
+          "description": "What a `file`, a page or a line `logged_by` a unit holds: a line, or a part of one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: whatever the answer holds"
+        },
+        "value": {
+          "description": "What a `sysctl` is set to, or what a node `json` selects is.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects"
+        },
+        "method": {
+          "description": "The method a page is asked with (RFC 9110, section 9): `GET` where none is written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "GET: the request curl sends, a page asked for"
+        },
+        "body": {
+          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image (Q-146).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+        },
+        "json": {
+          "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches"
+        },
+        "valid_for": {
+          "description": "How long a `tls` certificate is to stay valid at least, from the moment it is asked: a duration in whole seconds, `30d`.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked"
+        },
+        "message_id": {
+          "description": "The identifier a `journal` line carries in its `MESSAGE_ID` field: 128 bits, as 32 hexadecimal digits in lower case, as systemd's catalogue writes them.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a line with any message identifier; beside `journal`, the one its line carries"
+        },
+        "severity": {
+          "description": "The severity a `journal` line is at, or more severe -- RFC 5424's word, the journal's `PRIORITY` field: one of syslog's names, `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info`, `debug`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a line of any severity; beside `journal`, the least severe its line is of"
+        },
+        "version": {
+          "description": "What a `package`'s version begins with.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: any version installed"
+        },
+        "to": {
+          "description": "Where a `link` points, as it is written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `link`, which needs it, refused without"
+        },
+        "free": {
+          "description": "How much a `disk` has free, at least: a size, `1GiB`.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `disk`, which needs it, refused without"
+        },
+        "within": {
+          "description": "How long a `latency` takes at most: a duration, `5ms`.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `latency`, which needs it, refused without"
+        },
+        "from": {
+          "description": "The network a kind asked from outside is asked from: where the prober stands.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; with a kind asked from outside, which needs it, refused without"
+        },
+        "network": {
+          "description": "The network whose address of the machine a `port`, a name or a page is asked at: `from`, where it names none.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "on `from`"
+        },
+        "address": {
+          "description": "An address a name `resolves` to, among those it is answered with.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: any address it is answered with"
+        },
+        "authenticated": {
+          "description": "Whether the answer to a name `resolves` is to be authenticated: the resolver checked its signatures (DNSSEC) and says so.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "false: any answer, authenticated or not"
+        },
+        "status": {
+          "description": "The status a page is answered with: 200 unless written.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "200"
+        },
+        "holds": {
+          "description": "Whether the claim holds: `false` turns the kind round -- the file not there, the unit not active. Unwritten, it holds.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "true"
+        },
+        "timeout": {
+          "description": "A command's or a page's time limit: `30s`, `2min`.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "tool",
+          "x-atomos-absent": "10s"
+        },
+        "files": {
+          "description": "The files it places on the machine just before it is asked, and removes after it (roadmap M3.151): none unless written.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/TestFile"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the test places no file"
+        }
+      },
       "additionalProperties": false
     },
     "Test": {
@@ -1576,11 +2288,10 @@
           "x-atomos-absent": "none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362)"
         },
         "logged_by": {
-          "description": "Beside `command`: the unit that logs a line with `contains` in it after the command has run, its journal waited for within the test's `timeout` -- as journald reads the unit's line from its stream after the unit has gone on.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains`"
+          "description": "Refused: the unit whose line after a command a test waited for, which a test's steps say now -- the command, then a `journal` step with `contains` (decision 0277 §2-§3).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3)"
         },
         "report": {
           "description": "Beside `command`: the file on the machine the command writes its suite's report to -- JUnit's XML, CTRF or TAP, read by what the file is, never by its name -- each case of which is a result of its own, `tests:<name>/<case>` (decision 0277 §5, roadmap M3.153).",
@@ -1743,6 +2454,19 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: the test places no file"
+        },
+        "steps": {
+          "description": "Its steps, in place of one kind (decision 0277 §3, roadmap M3.152): each a check written as a test is, or an act -- `restart`, `disturb`, `upgrade` --, done one after the other, and each claimed by itself, `tests:<name>/<number>`.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Step"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the test is one check, of the kind it writes"
         }
       },
       "required": [
@@ -1844,6 +2568,15 @@
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: a person's account or a program's, a fact; taken for a person's, an account had the more rights (decision 0100)"
+        },
+        "uid": {
+          "description": "The id the account has (Q-125, amended 2026-12-24): a fact, the number its files on a pool or a mounted home carry, needed where the one its name leads to would be another declared account's too. Two accounts that would share one are refused, naming both, and never given another; once a build gave it, the project's lock list keeps it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "the id its name leads to"
         }
       },
       "required": [
@@ -1933,7 +2666,7 @@
           ],
           "x-atomos-words": {
             "passphrase": "Typed at the console, at every boot.",
-            "tpm": "Released by the TPM, which the installer sealed it to, bound to the boot's measurements. An installation's alone: nothing seals one for a machine no installer prepares.",
+            "tpm": "Released by the TPM, bound to the boot's measurements: sealed once by atomos Setup at installation, for the machine's next start, and opened by the keyring itself (decision 0258 as amended 2026-12-23). On every target, a virtual machine's through its virtual TPM (Q-405).",
             "hypervisor": "The passphrase, handed over by the hypervisor as the credential `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback after another way failed."
           },
           "x-atomos-value": "word",
