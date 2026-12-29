@@ -1205,3 +1205,6 @@ crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(1)	the moved clock's
 crates/atomos-reactor/src/worker.rs	Duration::from_secs(10)	a connection's head bound, whose end on the moved clock ends it
 crates/atomos-reactor/src/worker.rs	Duration::from_nanos(1)	how far short of the head bound the moved clock stands, and the step that reaches it
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(3)	how long the measurement keeps one thread from its loop, past every answer the other threads give
+crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(425)	how long a world took, which the run says beside it
+crates/atomos-cli/src/testing/steps.rs	Duration::from_millis(1500)	when a world began after the first, which the run says beside it
+crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(12)	how long a world took, which the run says beside it

@@ -499,7 +499,26 @@ A breaking run breaks a test of steps in its world, once every step held:
 its last check broken by the machine, asked -- it must fail -- mended, and
 asked again; where the check's kind cannot be broken, the run says so. A
 test of steps sees no other's world, so no order of them changes what any
-of them answers. Each world is booted after the one before it.
+of them answers, and the worlds boot beside each other: as many at once as
+the host has room for, each next one as soon as one ends. The room is
+measured once, before the first world starts. Its processors are those
+`atomos` may run on that no other program kept busy while the main world
+ran -- idle, or spent by the run itself -- by the processors' time the
+kernel counts: on processors other programs keep busy, a world boots too
+slowly to come up before the prober stops waiting for it. Its memory is
+what the host has available, where nothing else admits the run's
+machines; where a CI's broker of the host's memory does, each world's
+boot reserves its machines' memory there and waits until it fits -- for
+the other worlds of its test to end, too, which end without it -- and the
+processors alone size the worlds. A world needs each machine it boots --
+the image, the prober and the project's machines beside them -- with what
+QEMU holds beside each, and their processors; as many worlds at once as
+the room holds, one at the least, never a number fixed beforehand. What
+the worlds share is read and never written: the main world's record, and
+the images made for the test, the same bytes in every world. The run says
+how many it took at once and by what, what came of each in the order of
+the tests, and each world's own time -- when it began after the first,
+and how long it took -- so that a world its neighbours slowed is seen.
 
 ## What a run says
 

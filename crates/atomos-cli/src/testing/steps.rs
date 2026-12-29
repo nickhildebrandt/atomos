@@ -26,11 +26,22 @@
 //!
 //! Each world is the test's alone, booted for it and gone after it, so no
 //! test of steps sees what another did, and the order they are taken in
-//! never matters.
+//! never matters: the worlds boot beside each other, as many at once as the
+//! host has room for ([`admission`]), each next one as soon as one ends.
+//! What the worlds share is read and never written: the main world's record,
+//! there before the first starts, and the image made for a test, which the
+//! main world's boot made and every world takes, the same bytes
+//! ([`kept::MadeOnce`](super::kept::MadeOnce)). Each world boots from disks of its own, laid in
+//! its own directory, and shares no running machine's disk. What came of
+//! them is said in the order of the tests, whichever world ended first, with
+//! each world's own time beside it -- when it began and how long it took --
+//! so that a world its neighbours slowed is seen.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::path::Path;
-use std::time::Duration;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_output::{Outcome, Output, Route};
@@ -38,6 +49,7 @@ use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 use atomos_test_world::steps::{Act, Step, Steps};
 
+use super::admission::{self, Need, Room};
 use super::breaking::{self, A_TEST};
 use super::disturbing::{self, Disturbance, Held};
 use super::qemu::Asked;
@@ -281,18 +293,74 @@ fn unsettled(lost: &[(String, String)]) -> String {
     )
 }
 
-/// Every test of `tests`, each taken by `world_of` -- in a world of its own --
-/// and what came of all of them, together. A test whose world could not be
-/// made or taken fails, saying why, each of its steps not asked, and the
-/// next test is taken: one world's failure is its test's, never every
-/// other test's.
-pub(super) fn each(tests: &[Steps], mut world_of: impl FnMut(&Steps) -> Result<Ran, Error>) -> Ran {
-    let mut all = Ran::default();
-    for test in tests {
-        match world_of(test) {
-            Ok(ran) => {
-                all.said.push_str(&ran.said);
-                all.here.extend(ran.here);
+/// When a world began, from when the first began, and how long it took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Span {
+    pub(super) began: Duration,
+    pub(super) took: Duration,
+}
+
+/// `work` done for each of `items`, `at_once` of them beside each other,
+/// each next one begun as soon as one ends, in their order: what came of
+/// each, in `items`' order whichever ended first, with its [`Span`].
+pub(super) fn beside_each_other<I: Sync, R: Send>(
+    items: &[I],
+    at_once: NonZeroUsize,
+    work: impl Fn(&I) -> R + Sync,
+) -> Vec<(R, Span)> {
+    let first = Instant::now();
+    let next = AtomicUsize::new(0);
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        for _ in 0..at_once.get().min(items.len()) {
+            let (sent, next, work) = (sent.clone(), &next, &work);
+            scope.spawn(move || {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(index) else {
+                        break;
+                    };
+                    let began = first.elapsed();
+                    let came = work(item);
+                    let took = first.elapsed().saturating_sub(began);
+                    // The receiver is this function's, alive until every
+                    // worker is joined: the send cannot fail.
+                    let _ = sent.send((index, came, Span { began, took }));
+                }
+            });
+        }
+    });
+    drop(sent);
+    let mut came: Vec<(usize, R, Span)> = received.into_iter().collect();
+    came.sort_by_key(|(index, _, _)| *index);
+    came.into_iter()
+        .map(|(_, came, span)| (came, span))
+        .collect()
+}
+
+/// Every test of `tests`, each taken by `world_of` -- in a world of its own,
+/// `at_once` of them beside each other -- and what came of all of them,
+/// together, in the order of the tests, with each world's [`Span`]. A test
+/// whose world could not be made or taken fails, saying why, each of its
+/// steps not asked, and the other tests are taken: one world's failure is
+/// its test's, never every other test's.
+pub(super) fn each(
+    tests: &[Steps],
+    at_once: NonZeroUsize,
+    world_of: impl Fn(&Steps) -> Result<(Ran, Option<BrokenClaim>), Error> + Sync,
+) -> (Stepped, Vec<Span>) {
+    let mut all = Stepped::default();
+    let mut spans = Vec::with_capacity(tests.len());
+    for (test, (came, span)) in tests
+        .iter()
+        .zip(beside_each_other(tests, at_once, world_of))
+    {
+        spans.push(span);
+        match came {
+            Ok((ran, broken)) => {
+                all.ran.said.push_str(&ran.said);
+                all.ran.here.extend(ran.here);
+                all.broken.extend(broken);
             }
             Err(error) => {
                 let why = format!(
@@ -300,14 +368,32 @@ pub(super) fn each(tests: &[Steps], mut world_of: impl FnMut(&Steps) -> Result<R
                     atomos_error::said(error.as_ref())
                 );
                 for step in &test.steps {
-                    all.here
+                    all.ran
+                        .here
                         .insert(step.id().to_owned(), Answer::Unasked(why.clone()));
                 }
-                all.here.insert(test.id.clone(), Answer::Failed(why));
+                all.ran.here.insert(test.id.clone(), Answer::Failed(why));
             }
         }
     }
-    all
+    (all, spans)
+}
+
+/// What the run says of each world's time, a line each in the order of
+/// `tests`: when it began, from when the first began, and how long it took.
+pub(super) fn timed(tests: &[Steps], spans: &[Span]) -> Vec<String> {
+    tests
+        .iter()
+        .zip(spans)
+        .map(|(test, span)| {
+            format!(
+                "{}'s world began {} after the first and took {}",
+                test.id,
+                atomos_output::duration(span.began),
+                atomos_output::duration(span.took)
+            )
+        })
+        .collect()
 }
 
 /// What came of every test of steps of an image: their answers, and each
@@ -461,6 +547,17 @@ pub(super) trait Boots {
     /// `--unbroken` that said it.
     fn unbroken(&self) -> &BTreeMap<String, String>;
 
+    /// The room of the host its worlds boot on, now.
+    ///
+    /// # Errors
+    ///
+    /// Where the host's room cannot be measured.
+    fn room(&self) -> Result<Room, Error>;
+
+    /// What one of its worlds needs of the host: the memory and the
+    /// processors of every machine it boots.
+    fn need(&self) -> Need;
+
     /// Its steps, added to `route` before the test's own.
     fn planned(&self, route: &Route) -> Self::Planned;
 
@@ -486,20 +583,30 @@ pub(super) trait Boots {
 /// [`WORLDS`] and held to the main world's record, `main`, where its
 /// machines are the main world's; and, `breaking`, each that held broken
 /// by breaking its last check there -- unless the run leaves it unbroken.
+/// The worlds boot beside each other, as many at once as the host's room
+/// -- measured where there is a test of steps to take, before its world
+/// starts -- holds of what one needs ([`admission::at_once`]); the run says
+/// how many, and each world's time.
 ///
 /// # Errors
 ///
-/// Where the claims file's steps do not read as the build writes them. A
-/// world that could not be booted fails its test alone ([`each`]).
+/// Where the claims file's steps do not read as the build writes them, or
+/// the host's room cannot be measured. A world that could not be booted
+/// fails its test alone ([`each`]).
 pub(super) fn asked(
     output: &Output,
-    (boots, main): (&impl Boots, &Main),
+    (boots, main): (&(impl Boots + Sync), &Main),
     run: &Path,
     (left, breaking): (&BTreeMap<String, String>, bool),
 ) -> Result<Stepped, Error> {
     let tests = tests_of(boots.claims(), boots.display(), left)?;
-    let mut broken = Vec::new();
-    let ran = each(&tests, |test| {
+    if tests.is_empty() {
+        return Ok(Stepped::default());
+    }
+    let (room, need) = (boots.room()?, boots.need());
+    let at_once = admission::at_once(room, need, tests.len());
+    output.note(&admission::said(room, need, (at_once, tests.len())));
+    let (stepped, spans) = each(&tests, at_once, |test| {
         let name = test
             .id
             .strip_prefix(atomos_config::expectations::OPERATORS_TEST)
@@ -507,11 +614,12 @@ pub(super) fn asked(
         let at = run.join(WORLDS).join(name);
         std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
         let breaks = breaking && !boots.unbroken().contains_key(&test.id);
-        let (ran, came) = in_its_world(output, (boots, main, test, &at), breaks)?;
-        broken.extend(came);
-        Ok(ran)
+        in_its_world(output, (boots, main, test, &at), breaks)
     });
-    Ok(Stepped { ran, broken })
+    for line in timed(&tests, &spans) {
+        output.note(&line);
+    }
+    Ok(stepped)
 }
 
 /// `left` made whole for the tests of steps `claims` holds -- `display`'s
@@ -804,9 +912,10 @@ fn marked(line: &str) -> Option<Result<(), String>> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
     use std::collections::{BTreeMap, BTreeSet};
+    use std::num::{NonZeroU32, NonZeroUsize};
     use std::path::{Path, PathBuf};
+    use std::sync::{Condvar, Mutex, PoisonError};
     use std::time::Duration;
 
     use anyhow::{Error, anyhow};
@@ -815,7 +924,8 @@ mod tests {
     use atomos_test_world::steps::{Act, Step, Steps};
     use proptest::prelude::*;
 
-    use super::{Booted, Boots, Doing, Done, Lines, Pair, Ran, World};
+    use super::{Booted, Boots, Doing, Done, Lines, Pair, Ran, Span, World};
+    use crate::testing::admission::{Need, Room, Spent};
     use crate::testing::disturbing::{Disturbance, Held};
     use crate::testing::plan::World as Depends;
     use crate::testing::qemu::Asked;
@@ -1671,14 +1781,29 @@ mod tests {
     /// What boots worlds from disks: each from the directory the run gives
     /// it -- or, `one`, every world from the same disk, as the run never
     /// does -- remembering each directory a world was booted in; the world
-    /// whose directory is named `failing` never boots.
+    /// whose directory is named `failing` never boots. Each world is one
+    /// machine of a gibibyte and a processor, on a host with room for
+    /// `at_once` of them -- for one where it says none.
     #[derive(Default)]
     struct Disks {
         claims: String,
         unbroken: BTreeMap<String, String>,
         one: Option<PathBuf>,
         failing: Option<&'static str>,
-        booted: RefCell<Vec<PathBuf>>,
+        at_once: usize,
+        /// Whether its host's room cannot be read.
+        unmeasured: bool,
+        booted: Mutex<Vec<PathBuf>>,
+    }
+
+    impl Disks {
+        /// Each directory a world was booted in, in the order they were.
+        fn booted(&self) -> Vec<PathBuf> {
+            self.booted
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        }
     }
 
     impl Boots for Disks {
@@ -1696,6 +1821,25 @@ mod tests {
             &self.unbroken
         }
 
+        fn room(&self) -> Result<Room, Error> {
+            if self.unmeasured {
+                return Err(anyhow!("the host's room could not be read"));
+            }
+            let idle = Spent {
+                host: atomos_syscall_process::processor_time::Machine { busy: 0, all: 1 },
+                own: 0,
+            };
+            Ok(Room::of(
+                Some(1 << 40),
+                (Spent::default(), idle),
+                self.at_once.max(1),
+            ))
+        }
+
+        fn need(&self) -> Need {
+            Need::of([(1024, NonZeroU32::MIN)])
+        }
+
         fn planned(&self, _: &Route) {}
 
         fn taken<T>(
@@ -1707,7 +1851,10 @@ mod tests {
             if self.failing.is_some_and(|name| at.ends_with(name)) {
                 return Err(anyhow!("the machine did not start"));
             }
-            self.booted.borrow_mut().push(at.to_owned());
+            self.booted
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(at.to_owned());
             let mut disk = Disk {
                 at: self.one.clone().unwrap_or_else(|| at.to_owned()),
                 said: String::new(),
@@ -1894,6 +2041,7 @@ mod tests {
             let disks = Disks {
                 claims: claims.to_owned(),
                 one: Some(run.path().to_owned()),
+                at_once: 1,
                 ..Disks::default()
             };
             taken_in(&disks, run.path(), false).ran.here
@@ -1907,6 +2055,7 @@ mod tests {
             let run = tempfile::tempdir().expect("a run");
             let disks = Disks {
                 claims: claims.to_owned(),
+                at_once: 2,
                 ..Disks::default()
             };
             taken_in(&disks, run.path(), false).ran.here
@@ -1915,32 +2064,182 @@ mod tests {
     }
 
     /// Requirement decision 0277 §3: a world that could not be taken fails
-    /// its test alone, each of its steps not asked, and the next test is
-    /// still taken. Technique: error guessing; oracle: the test's outcome
-    /// as the record reads it (M3.149).
+    /// its test alone, each of its steps not asked, and the other tests are
+    /// still taken -- one after the other, and beside each other. Technique:
+    /// error guessing, the failing world first and in the middle; oracle:
+    /// the test's outcome as the record reads it (M3.149).
     #[test]
-    fn a_world_that_could_not_be_taken_fails_its_test_and_the_next_is_taken() {
+    fn a_world_that_could_not_be_taken_fails_its_test_and_the_others_are_taken() {
+        for (failing, at_once) in [("t0", 1), ("t0", 3), ("t1", 3)] {
+            let run = tempfile::tempdir().expect("a run");
+            let disks = Disks {
+                claims: claims_of(3, &[], &[0, 1, 2]),
+                failing: Some(failing),
+                at_once,
+                ..Disks::default()
+            };
+            let ran = taken_in(&disks, run.path(), false).ran;
+            let why = "its world could not be taken: the machine did not start".to_owned();
+            let test = format!("tests:{failing}");
+            assert_eq!(ran.here.get(&test), Some(&Answer::Failed(why.clone())));
+            for step in 1..=2 {
+                assert_eq!(
+                    ran.here.get(&format!("{test}/{step}")),
+                    Some(&Answer::Unasked(why.clone()))
+                );
+            }
+            let others: Vec<&str> = ["t0", "t1", "t2"]
+                .into_iter()
+                .filter(|name| *name != failing)
+                .collect();
+            for other in &others {
+                assert_eq!(ran.here.get(&format!("tests:{other}")), Some(&Answer::Held));
+                assert!(
+                    ran.said.contains(&format!("TESTD ok tests:{other}/2")),
+                    "{}",
+                    ran.said
+                );
+            }
+            // Only the worlds that booted were booted, each in its test's
+            // own directory.
+            let booted: BTreeSet<PathBuf> = disks.booted().into_iter().collect();
+            assert_eq!(
+                booted,
+                others
+                    .iter()
+                    .map(|other| run.path().join(super::WORLDS).join(other))
+                    .collect()
+            );
+        }
+    }
+
+    /// Verifies: REQ-TEST-876. Technique: partition -- no test of steps,
+    /// and tests on a host whose room cannot be read. Oracle:
+    /// specification: the host's room is measured where there is a test of
+    /// steps to take, and a room that cannot be measured is the run's
+    /// fault, said, before any world boots -- by the error the room says,
+    /// and the worlds booted.
+    #[test]
+    fn the_room_is_measured_only_for_tests_of_steps_and_a_room_unread_is_said() {
         let run = tempfile::tempdir().expect("a run");
-        let disks = Disks {
-            claims: claims_of(2, &[], &[0, 1]),
-            failing: Some("t0"),
+        let none = Disks {
+            unmeasured: true,
             ..Disks::default()
         };
-        let ran = taken_in(&disks, run.path(), false).ran;
-        let why = "its world could not be taken: the machine did not start".to_owned();
-        assert_eq!(ran.here.get("tests:t0"), Some(&Answer::Failed(why.clone())));
+        let output = atomos_output::Output::new(false);
+        let main = super::Main::new(images(1, Some(2), &[]), ("", ""));
+        let left = BTreeMap::new();
+        let stepped = super::asked(&output, (&none, &main), run.path(), (&left, false));
+        let stepped = stepped.expect("nothing to measure the room for");
+        assert_eq!(stepped.ran, Ran::default());
+        let unread = Disks {
+            claims: claims_of(2, &[], &[0, 1]),
+            unmeasured: true,
+            ..Disks::default()
+        };
+        let refused = super::asked(&output, (&unread, &main), run.path(), (&left, false))
+            .map(|_| ())
+            .map_err(|error| atomos_error::said(error.as_ref()));
+        assert_eq!(refused, Err("the host's room could not be read".to_owned()));
+        assert_eq!(unread.booted(), Vec::<PathBuf>::new());
+    }
+
+    /// What [`beside_each_other`] was seen doing: how many items ran at
+    /// once, the most of that, how many began and how many ended.
+    #[derive(Debug, Default)]
+    struct Seen {
+        running: usize,
+        most: usize,
+        began: usize,
+        ended: usize,
+    }
+
+    /// Verifies: REQ-TEST-876 (rule 3.3, decision 0277 §3): as many worlds
+    /// at once as admitted, never more, each next one as soon as one
+    /// ends, and what came of them in their order whichever ended first.
+    /// Technique: decision table over the items and the count at once --
+    /// fewer items, as many, more -- each item held until the first wave
+    /// has begun, so that the most at once is what the admission allowed,
+    /// and the first item held until every other ended, so that it ends
+    /// last. Oracle: the items' own order and the count admitted.
+    #[test]
+    fn work_runs_as_many_at_once_as_admitted_and_comes_back_in_its_order() {
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        for (count, at_once) in [(5, 1), (5, 2), (5, 5), (3, 8)] {
+            let seen = Mutex::new(Seen::default());
+            let changed = Condvar::new();
+            let wave = usize::min(count, at_once);
+            let wait_until = |done: &dyn Fn(&Seen) -> bool| {
+                let guard = seen.lock().unwrap_or_else(PoisonError::into_inner);
+                let (guard, waited) = changed
+                    .wait_timeout_while(guard, patience, |seen| !done(seen))
+                    .unwrap_or_else(PoisonError::into_inner);
+                assert!(!waited.timed_out(), "{guard:?} after {patience:?}");
+            };
+            let items: Vec<usize> = (0..count).collect();
+            let came = super::beside_each_other(
+                &items,
+                NonZeroUsize::new(at_once).expect("one at least"),
+                |item| {
+                    {
+                        let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
+                        seen.running += 1;
+                        seen.began += 1;
+                        seen.most = seen.most.max(seen.running);
+                        changed.notify_all();
+                    }
+                    wait_until(&|seen| seen.began >= wave);
+                    if *item == 0 && at_once > 1 {
+                        wait_until(&|seen| seen.ended == count - 1);
+                    }
+                    let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
+                    seen.running -= 1;
+                    seen.ended += 1;
+                    changed.notify_all();
+                    item * 10
+                },
+            );
+            let seen = seen.into_inner().unwrap_or_else(PoisonError::into_inner);
+            assert_eq!(seen.most, wave, "{count} items, {at_once} at once");
+            assert_eq!(
+                came.iter().map(|(came, _)| *came).collect::<Vec<_>>(),
+                items.iter().map(|item| item * 10).collect::<Vec<_>>()
+            );
+        }
+        // Nothing to do, nothing done.
         assert_eq!(
-            ran.here.get("tests:t0/1"),
-            Some(&Answer::Unasked(why.clone()))
+            super::beside_each_other(&[] as &[usize], NonZeroUsize::MIN, |_| ()),
+            []
         );
-        assert_eq!(ran.here.get("tests:t0/2"), Some(&Answer::Unasked(why)));
-        assert_eq!(ran.here.get("tests:t1"), Some(&Answer::Held));
-        assert!(ran.said.contains("TESTD ok tests:t1/2"), "{}", ran.said);
-        // Only the world that booted was booted, in its test's own
-        // directory.
+    }
+
+    /// Requirement decision 0277 §3 with the brief worldsbeside: each
+    /// world's own time is said beside it, in the order of the tests, so
+    /// that a world its neighbours slowed is seen. Technique: the one form.
+    /// Oracle: the sentence.
+    #[test]
+    fn each_world_s_time_is_said_in_the_order_of_the_tests() {
+        let tests = [steps(vec![check(1)]), {
+            let mut second = steps(vec![check(1)]);
+            second.id = "tests:u".to_owned();
+            second
+        }];
+        let spans = [
+            Span {
+                began: Duration::ZERO,
+                took: Duration::from_secs(425),
+            },
+            Span {
+                began: Duration::from_millis(1500),
+                took: Duration::from_secs(12),
+            },
+        ];
         assert_eq!(
-            *disks.booted.borrow(),
-            [run.path().join(super::WORLDS).join("t1")]
+            super::timed(&tests, &spans),
+            [
+                "tests:t's world began 0.0 s after the first and took 7 min 05 s",
+                "tests:u's world began 1.5 s after the first and took 12.0 s",
+            ]
         );
     }
 
@@ -1954,6 +2253,7 @@ mod tests {
         let disks = Disks {
             claims: claims_of(2, &[], &[0, 1]),
             unbroken: BTreeMap::from([("tests:t1".to_owned(), "tests:t1".to_owned())]),
+            at_once: 2,
             ..Disks::default()
         };
         let stepped = taken_in(&disks, run.path(), true);
@@ -2007,33 +2307,34 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Isolation by construction (decision 0277 §3): every test of
         /// steps the run takes -- each booted by it in a directory of its
-        /// own -- gives the same verdicts in any order, and holds: no test
-        /// sees another's write. Where every world were booted from one
-        /// disk, it would not
+        /// own -- gives the same verdicts in any order and with any number
+        /// of worlds beside each other, and holds: no test sees another's
+        /// write. Where every world were booted from one disk, it would not
         /// ([`worlds_booted_from_one_disk_make_the_order_matter_and_their_own_disks_do_not`]).
         #[test]
-        fn any_order_of_the_tests_gives_the_same_verdicts(
+        fn any_order_of_the_tests_and_any_number_at_once_gives_the_same_verdicts(
             count in 1_usize..6,
             before in prop::collection::vec(any::<bool>(), 6),
             order in Just((0_usize..6).collect::<Vec<_>>()).prop_shuffle(),
+            at_once in 1_usize..8,
         ) {
-            let taken = |order: &[usize]| {
+            let taken = |order: &[usize], at_once: usize| {
                 let run = tempfile::tempdir().expect("a run");
                 let disks = Disks {
                     claims: claims_of(count, &before, order),
+                    at_once,
                     ..Disks::default()
                 };
                 let here = taken_in(&disks, run.path(), false).ran.here;
                 let booted: BTreeSet<PathBuf> = disks
-                    .booted
-                    .borrow()
+                    .booted()
                     .iter()
                     .filter_map(|at| at.strip_prefix(run.path()).ok().map(Path::to_owned))
                     .collect();
                 (here, booted)
             };
             let in_order: Vec<usize> = (0..6).collect();
-            let ((first, booted), (again, _)) = (taken(&in_order), taken(&order));
+            let ((first, booted), (again, _)) = (taken(&in_order, 1), taken(&order, at_once));
             prop_assert_eq!(&first, &again);
             // Each world booted in its own test's directory.
             prop_assert_eq!(

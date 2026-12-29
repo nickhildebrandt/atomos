@@ -1115,7 +1115,7 @@ entered by the block that adds it.
 | M0.142 | - | in force | R16.3, R22.7, R22.9 |
 | M0.155 | 2026-12-23 | in force | REQ-CI-468, REQ-TEST-86, REQ-TEST-363 |
 | M0.145 | - | in force | REQ-MODULE-127 |
-| M0.146 | - | in force | REQ-TEST-349, REQ-TEST-350, REQ-TEST-852, REQ-TEST-853 |
+| M0.146 | amended 2026-12-26 | in force | REQ-TEST-349, REQ-TEST-350, REQ-TEST-852, REQ-TEST-853 |
 | M0.147 | - | in force | REQ-CI-501 |
 | M0.150 | - | in force | REQ-CI-373, REQ-CI-575, REQ-CI-678, REQ-TEST-351 |
 | M0.151 | - | in force | REQ-DATABASE-120 |
@@ -1130,6 +1130,7 @@ entered by the block that adds it.
 | M0.435 | - | in force | REQ-CI-799, REQ-CI-800, REQ-CI-801 |
 | M0.459 | - | in force | REQ-PERM-289 |
 | M0.465 | - | in force | REQ-CI-612 |
+| M0.491 | - | in force | REQ-TEST-876 |
 | M0.498 | - | in force | REQ-CI-6096 |
 | M0.510 | - | in force | REQ-CI-509, REQ-CI-6098 |
 | M0.555 | - | in force | REQ-CI-6123, REQ-CI-6124, REQ-CI-6125 |

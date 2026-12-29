@@ -10,6 +10,7 @@
 //! lacks to start one, a network a virtual machine cannot be wired to --
 //! refuses before the prober is built, which on a first run takes minutes.
 
+mod admission;
 mod booting;
 mod breaking;
 mod building;
@@ -23,6 +24,7 @@ pub(crate) mod fixtures;
 mod flooding;
 mod handing;
 mod impairment;
+mod kept;
 mod leaving;
 pub(crate) mod measuring;
 mod needed;
@@ -59,6 +61,7 @@ use atomos_secret::SecretBox;
 
 use self::booting::run_beside;
 use self::building::workspace;
+use self::kept::Kept;
 use self::running::tested;
 use crate::assignment::{Assigned, Assignment};
 use crate::build::Afterwards;
@@ -327,6 +330,9 @@ const PROBER: &str = include_str!("../../data/prober.atomos.yaml");
 
 /// The prober's memory: Debian, nmap, and a namespace per wire.
 const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
+
+/// The prober's processors.
+const PROBER_PROCESSORS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN;
 
 /// How long the prober has to stand on its wires once started, the image to
 /// answer its own claims once started -- and besides, the longest one claim
@@ -1114,8 +1120,8 @@ struct Boot<'a> {
     /// The claims answered and not broken in the breaking run, each with the
     /// `--unbroken` that said it.
     unbroken: &'a BTreeMap<String, String>,
-    /// What its test records, where a report is asked for.
-    recorder: &'a record::Recorder<'a>,
+    /// What the run keeps across the image's boots.
+    kept: Kept,
 }
 
 /// A wire's two ends: what the image's card on it is plugged into, and what

@@ -393,11 +393,6 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
     let own =
         crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
     let path = at.join("image.efi");
-    let recorder = crate::testing::record::Recorder::new(
-        None,
-        crate::testing::record::Subject::new("files", (&path, None, None), at),
-        "",
-    );
     let unbroken = std::collections::BTreeMap::new();
     let boot = super::Boot {
         path: &path,
@@ -415,7 +410,10 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
         neighbours: &neighbours,
         found: super::Found::default(),
         unbroken: &unbroken,
-        recorder: &recorder,
+        kept: super::Kept {
+            since: Ok(super::admission::Spent::default()),
+            images: super::kept::MadeOnce::default(),
+        },
     };
     let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let pulled = |boot: &super::Boot<'_>| {

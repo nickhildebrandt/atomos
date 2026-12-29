@@ -579,6 +579,12 @@ pub(in crate::qemu) fn ended_before_its_line(workspace: &std::path::Path, said: 
     having_said(workspace, said, ended_at_once())
 }
 
+/// A machine's reservation where no broker is named: nothing asked.
+fn nothing_reserved() -> atomos_qemu::reservation::Reservation {
+    use atomos_qemu::reservation::{Beside, Reservation};
+    Reservation::taken((0, Beside::Held), None, None).expect("nothing asked")
+}
+
 /// A machine whose QEMU is `guest`, that said `said` on its console -- and
 /// in its daemon's transcript each daemon's line of it, from its `TESTD `
 /// on: the last one, where it has not ended, a record begun.
@@ -611,7 +617,7 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         },
         _held: (
             atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
-            atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),
+            nothing_reserved(),
         ),
         guest,
         serial,
@@ -2867,7 +2873,7 @@ mod quitting {
             journal: directory.path().join(crate::qemu::JOURNAL),
             _held: (
                 Directory::open(directory.path()).expect("its directory"),
-                atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),
+                super::nothing_reserved(),
             ),
         };
         (directory, machine, monitor)

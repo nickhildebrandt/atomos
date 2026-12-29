@@ -29,11 +29,20 @@
 //! `atomos test`, a test run by itself -- nothing is reserved, and the
 //! machines start at once.
 //!
+//! A request says what the test's other reservations do while it waits
+//! ([`Beside`]): the harness's machines are held while the test asks for
+//! the next, so a test that holds some and waits for another may wait on
+//! itself, and the broker refuses it where nothing else will end; each
+//! world of `atomos test`'s steps reserves its boot's machines apart
+//! ([`Beside::Apart`]), and the other worlds end without it, so its
+//! request waits for them, and is never refused for them.
+//!
 //! ## The protocol
 //!
 //! A reservation is one connection to the broker's Unix socket, a stream:
-//! the machine's side writes one line, `reserve <account> <mebibytes>`,
-//! and reads one line back, `granted` once the memory is its, or
+//! the machine's side writes one line, `reserve <account> <mebibytes>`, or
+//! `reserve <account> <mebibytes> apart` ([`Beside::Apart`]), and reads
+//! one line back, `granted` once the memory is its, or
 //! `refused <why>` where it never can be. A granted reservation is held
 //! for as long as the connection is open; closing it -- the
 //! [`Reservation`] dropped, or the process ending however it ends -- gives
@@ -81,6 +90,24 @@ pub const ACCOUNT: &str = "ATOMOS_MEMORY_ACCOUNT";
 /// The word a request starts with.
 pub const RESERVE: &str = "reserve";
 
+/// The word a request ends with where the test's other reservations end
+/// without it ([`Beside::Apart`]).
+pub const APART: &str = "apart";
+
+/// What the test's other reservations do while a request of it waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Beside {
+    /// They may be held until it is granted: the acceptance tests'
+    /// harness holds the machines it started while it starts the next, so
+    /// a test that waits for room only its own machines hold waits on
+    /// itself, and is refused.
+    Held,
+    /// They end without it: each world of `atomos test`'s steps reserves
+    /// its own boot's machines, and holds nothing while it waits, so the
+    /// other worlds' ends free the room it waits for.
+    Apart,
+}
+
 /// The broker's answer to a request it granted.
 pub const GRANTED: &str = "granted";
 
@@ -124,6 +151,24 @@ pub enum Error {
     },
 }
 
+/// What the environment's variable `name` names, read by `variable`: none
+/// where it is unset or set empty.
+fn named(
+    variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+    name: &str,
+) -> Option<std::ffi::OsString> {
+    variable(name).filter(|value| !value.is_empty())
+}
+
+/// Whether the environment's variables, each read by `variable`, name a
+/// broker ([`BROKER`]) -- as [`Reservation::named_by`] reads them: the
+/// memory of the machines its caller starts is then the broker's to admit,
+/// and they wait for it there.
+#[must_use]
+pub fn brokered(variable: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    named(variable, BROKER).is_some()
+}
+
 /// The memory of machines, reserved -- held until this is dropped -- or
 /// none where no broker was named.
 #[derive(Debug)]
@@ -139,24 +184,25 @@ impl Reservation {
     /// own, `std::env::var_os`, as its caller starts machines: once the
     /// broker grants them, which is when they are free; at once and nothing
     /// reserved where no broker is named. One set empty names nothing, and
-    /// an account that is no UTF-8 none.
+    /// an account that is no UTF-8 none. What the test's other
+    /// reservations do while it waits is said by `beside`.
     ///
     /// # Errors
     ///
     /// As [`Reservation::taken`].
     pub fn named_by(
-        mebibytes: u64,
+        (mebibytes, beside): (u64, Beside),
         variable: impl Fn(&str) -> Option<std::ffi::OsString>,
     ) -> Result<Self, Error> {
-        let named = |name: &str| variable(name).filter(|value| !value.is_empty());
         Self::taken(
-            mebibytes,
-            named(BROKER).map(PathBuf::from).as_deref(),
-            named(ACCOUNT).and_then(|account| account.into_string().ok()),
+            (mebibytes, beside),
+            named(&variable, BROKER).map(PathBuf::from).as_deref(),
+            named(&variable, ACCOUNT).and_then(|account| account.into_string().ok()),
         )
     }
 
-    /// `mebibytes` reserved at `broker` under `account`, waited for until
+    /// `mebibytes` reserved at `broker` under `account`, the test's other
+    /// reservations doing as `beside` says while it waits, waited for until
     /// the broker grants them; nothing reserved where `broker` is none.
     ///
     /// # Errors
@@ -166,7 +212,7 @@ impl Reservation {
     /// where it refuses, [`Error::Unanswered`] where it ends without an
     /// answer, and [`Error::Unread`] where it answers what no broker does.
     pub fn taken(
-        mebibytes: u64,
+        (mebibytes, beside): (u64, Beside),
         broker: Option<&Path>,
         account: Option<String>,
     ) -> Result<Self, Error> {
@@ -179,8 +225,12 @@ impl Reservation {
             source,
         };
         let mut stream = UnixStream::connect(broker).map_err(unreachable)?;
+        let mark = match beside {
+            Beside::Held => String::new(),
+            Beside::Apart => format!(" {APART}"),
+        };
         stream
-            .write_all(format!("{RESERVE} {account} {mebibytes}\n").as_bytes())
+            .write_all(format!("{RESERVE} {account} {mebibytes}{mark}\n").as_bytes())
             .map_err(unreachable)?;
         let mut answer = String::new();
         BufReader::new(&stream)
@@ -217,7 +267,7 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::path::Path;
 
-    use super::{Error, GRANTED, Reservation};
+    use super::{Beside, Error, GRANTED, Reservation};
 
     /// A broker at `socket` that answers its first request `answer`, and
     /// then says how long the connection was held: what it read, and
@@ -266,33 +316,52 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-641. Technique: state transition. Oracle:
-    /// specification (the protocol in the module's documentation).
+    /// Verifies: REQ-CI-641. Technique: state transition, and partition
+    /// over what the test's other reservations do. Oracle: specification
+    /// (the protocol in the module's documentation).
     #[test]
     fn a_granted_reservation_is_held_until_it_is_dropped_and_asks_by_its_account() {
         let directory = tempfile::tempdir().expect("a directory");
-        let socket = directory.path().join("broker");
-        let broker = broker(&socket, "granted\n");
-        let reservation =
-            Reservation::taken(16_384, Some(&socket), Some("7".to_owned())).expect("granted");
-        assert!(reservation.held());
-        drop(reservation);
-        let (request, closed) = broker.join().expect("the broker ran");
-        assert_eq!(request, "reserve 7 16384\n");
-        assert!(closed, "the reservation's end is the connection's");
+        for (beside, asked) in [
+            (Beside::Held, "reserve 7 16384\n"),
+            (Beside::Apart, "reserve 7 16384 apart\n"),
+        ] {
+            let socket = directory.path().join(format!("{beside:?}"));
+            let broker = broker(&socket, "granted\n");
+            let reservation =
+                Reservation::taken((16_384, beside), Some(&socket), Some("7".to_owned()))
+                    .expect("granted");
+            assert!(reservation.held());
+            drop(reservation);
+            let (request, closed) = broker.join().expect("the broker ran");
+            assert_eq!(request, asked);
+            assert!(closed, "the reservation's end is the connection's");
+        }
         assert_eq!(GRANTED, "granted");
     }
 
-    /// Verifies: REQ-CI-641. Technique: partition. Oracle:
-    /// specification: no broker named, nothing reserved.
+    /// Verifies: REQ-CI-641. Technique: partition -- unset, set empty, an
+    /// account alone, a broker. Oracle: specification: no broker named,
+    /// nothing reserved, and none said to be named ([`super::brokered`]).
     #[test]
     fn without_a_broker_nothing_is_reserved_and_the_machine_starts_at_once() {
-        let reservation = Reservation::taken(16_384, None, None).expect("nothing to ask");
+        let reservation =
+            Reservation::taken((16_384, Beside::Held), None, None).expect("nothing to ask");
         assert!(!reservation.held());
-        let none = Reservation::named_by(16_384, |_| None).expect("none named");
+        let none = Reservation::named_by((16_384, Beside::Held), |_| None).expect("none named");
         assert!(!none.held());
-        let empty = Reservation::named_by(16_384, |_| Some(OsString::new())).expect("empty");
+        let empty = Reservation::named_by((16_384, Beside::Held), |_| Some(OsString::new()))
+            .expect("empty");
         assert!(!empty.held(), "a variable set empty names no broker");
+        assert!(!super::brokered(|_| None));
+        assert!(!super::brokered(|_| Some(OsString::new())));
+        assert!(
+            !super::brokered(|name| (name == super::ACCOUNT).then(|| OsString::from("3"))),
+            "an account alone names no broker"
+        );
+        assert!(super::brokered(|name| {
+            (name == super::BROKER).then(|| OsString::from("/run/broker"))
+        }));
     }
 
     /// Verifies: REQ-CI-641. Technique: partition. Oracle: specification:
@@ -303,7 +372,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let socket = directory.path().join("broker");
         let broker = broker(&socket, "granted\n");
-        let reservation = Reservation::named_by(17_920, |name| match name {
+        let reservation = Reservation::named_by((17_920, Beside::Apart), |name| match name {
             super::BROKER => Some(socket.clone().into_os_string()),
             super::ACCOUNT => Some(OsString::from("3")),
             _ => None,
@@ -311,8 +380,8 @@ mod tests {
         .expect("granted");
         drop(reservation);
         let (request, _) = broker.join().expect("the broker ran");
-        assert_eq!(request, "reserve 3 17920\n");
-        let unaccounted = Reservation::named_by(17_920, |name| {
+        assert_eq!(request, "reserve 3 17920 apart\n");
+        let unaccounted = Reservation::named_by((17_920, Beside::Apart), |name| {
             (name == super::BROKER).then(|| socket.clone().into_os_string())
         })
         .expect_err("a broker without an account");
@@ -327,7 +396,8 @@ mod tests {
         let asked = |name: &str, answer: &'static str| {
             let socket = directory.path().join(name);
             let broker = broker(&socket, answer);
-            let taken = Reservation::taken(512, Some(&socket), Some("1".to_owned()));
+            let taken =
+                Reservation::taken((512, Beside::Held), Some(&socket), Some("1".to_owned()));
             drop(broker.join());
             taken.map(|_| ())
         };
@@ -358,10 +428,12 @@ mod tests {
     fn a_broker_named_without_an_account_or_out_of_reach_fails_the_start() {
         let directory = tempfile::tempdir().expect("a directory");
         let socket = directory.path().join("nobody");
-        let unaccounted = Reservation::taken(1, Some(&socket), None).expect_err("no account");
+        let unaccounted =
+            Reservation::taken((1, Beside::Held), Some(&socket), None).expect_err("no account");
         assert!(matches!(unaccounted, Error::Unaccounted));
         let unreachable =
-            Reservation::taken(1, Some(&socket), Some("1".to_owned())).expect_err("nobody listens");
+            Reservation::taken((1, Beside::Held), Some(&socket), Some("1".to_owned()))
+                .expect_err("nobody listens");
         assert!(
             atomos_error::said(&unreachable).starts_with(&format!(
                 "the broker of the host's memory at {} could not be asked",

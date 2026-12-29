@@ -36,8 +36,8 @@ use super::telling::{
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
-    MACHINE_STARTED, Neighbour, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring,
-    disturbing, measuring, plan, pulling, qemu, report, steps, switch,
+    MACHINE_STARTED, Neighbour, PROBER_MEMORY, PROBER_PROCESSORS, PROBER_STARTED, PROBING,
+    STANDING, Shadow, Wiring, disturbing, measuring, plan, pulling, qemu, report, steps, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -382,7 +382,7 @@ impl Boot<'_> {
     /// its vault, the access points of the WLANs it joins, the certificates
     /// a version is admitted by, the run's own key's among them, and
     /// whether it breaks what it claims.
-    fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>, Error> {
+    pub(super) fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>, Error> {
         // Not of an image that keeps no package of what the daemon links.
         let carried = keeps_what_testd_links(self.path).map(|()| self.carried)?;
         let passphrases = aired(carried, shadow)?;
@@ -444,28 +444,14 @@ impl Boot<'_> {
         ) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let carried = self.carried;
-        // An image that ships is tested as the image made from it for a test:
-        // its root, its kernel, everything it carries, with the daemon laid
-        // over it (Q-184) -- and the copy of its vault, which is the run's
-        // own and so is not kept, as an image that breaks what it claims is
-        // not. One fitted for a test already is booted as it is.
-        let fitted = match (carried.fitted, self.shadow, breaking) {
-            (true, _, _) => None,
-            (false, None, false) => Some(fitted_for_a_test(
-                self.root,
-                (self.path, &carried.image.uki),
-                self.testd.admitting(self.enrolled.signers()),
-                stand_ins_for(self.setup, None, carried),
-            )?),
-            (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
-        }
-        .map(|uki| self.enrolled.signed(&uki))
-        .transpose()?;
+        let fitted = self.fitted(breaking)?;
         // The disk it starts from, the one it has: the test image's UKI
         // with its system in slot A, or its own disk with the test image's
         // UKI on its ESP -- one fitted for a test already starting its own
         // -- and the disks stood in for its pools listed there (Q-370).
-        let uki = fitted.as_deref().unwrap_or(&carried.image.uki);
+        let uki = fitted
+            .as_deref()
+            .map_or(carried.image.uki.as_slice(), Vec::as_slice);
         let (disk, sector) = carried.disk(at, "image", (self.path, uki))?;
         // And the prober the same way: its test image's UKI with its system
         // in slot A, started by its systemd-boot from a disk laid out around
@@ -614,72 +600,6 @@ fn beside(at: &Path) -> Result<PathBuf, Error> {
 }
 
 impl Boot<'_> {
-    /// The memory of every machine a boot of the image starts, in
-    /// mebibytes: the project's other machines beside it, the image and,
-    /// where one stands beside it, the prober -- each the whole memory it
-    /// is given and what its QEMU holds of its own beside it
-    /// (`atomos_qemu::reservation::needed`).
-    fn planned(&self) -> u64 {
-        self.machines()
-            .iter()
-            .map(|(_, memory, display)| atomos_qemu::reservation::needed(*memory, *display))
-            .fold(0, u64::saturating_add)
-    }
-
-    /// Every machine a boot of the image starts, by name, with the memory
-    /// it is given and the display it shows on: the project's other
-    /// machines beside it, the image and, where one stands beside it, the
-    /// prober.
-    fn machines(&self) -> Vec<(&str, std::num::NonZeroU64, atomos_qemu::machine::Display)> {
-        let image = (
-            self.display,
-            self.memory.unwrap_or(self.carried.memory),
-            atomos_qemu::machine::Display::OF_A_MACHINE,
-        );
-        let prober = self.prober.map(|_| {
-            (
-                "the prober",
-                PROBER_MEMORY,
-                atomos_qemu::machine::Display::None,
-            )
-        });
-        self.neighbours
-            .iter()
-            .map(|neighbour| {
-                (
-                    neighbour.name.as_str(),
-                    neighbour.carried.memory,
-                    atomos_qemu::machine::Display::OF_A_MACHINE,
-                )
-            })
-            .chain([Some(image), prober].into_iter().flatten())
-            .collect()
-    }
-
-    /// The memory of every machine a boot of the image starts
-    /// ([`Boot::planned`]), reserved in one request at the broker of its run
-    /// that `environment` names, where it names one
-    /// (`atomos_qemu::reservation`): granted before the first of them
-    /// starts, so that a test holding the memory of some of its machines
-    /// never waits for the rest, which the test beside it may hold while it
-    /// waits in turn: hold and wait.
-    fn reserved(
-        &self,
-        environment: impl Fn(&str) -> Option<std::ffi::OsString>,
-    ) -> Result<Reservation, Error> {
-        Reservation::named_by(self.planned(), environment).with_context(|| {
-            let named: Vec<String> = self
-                .machines()
-                .iter()
-                .map(|(name, memory, _)| format!("{name} {memory} MiB"))
-                .collect();
-            format!(
-                "reserving the memory of the machines it boots ({}, each with its QEMU's own)",
-                named.join(", ")
-            )
-        })
-    }
-
     /// Each of the project's other machines, started on its cards: as it was
     /// built, its vault opened by its own passphrase, where it opens one --
     /// in `run`, the run's directory its wires and switches are in, its files
@@ -705,21 +625,24 @@ impl Boot<'_> {
             // As its own test boots it: made for a test, which trusts the
             // world the prober signs and certifies -- a router as it ships
             // refuses every name of that world, and its desk gets none.
+            // Made once in the run, as the image is ([`MadeOnce`](super::kept::MadeOnce)).
             let fitted = if carried.fitted {
-                carried.image.uki.clone()
+                Arc::new(carried.image.uki.clone())
             } else {
-                // Where its vault opens at boot, with the stand-in for
-                // atomos Setup that installs it with the key handed beside
-                // it; where it takes updates, with the one that defines
-                // atomos's NV indices.
-                neighbour.enrolled.signed(&fitted_for_a_test(
-                    self.root,
-                    (&neighbour.path, &carried.image.uki),
-                    self.testd
-                        .with(&neighbour.fixtures)
-                        .admitting(neighbour.enrolled.signers()),
-                    stand_ins_for(self.setup, carried.vault, carried),
-                )?)?
+                self.kept.images.taken(Some(&neighbour.name), || {
+                    // Where its vault opens at boot, with the stand-in for
+                    // atomos Setup that installs it with the key handed
+                    // beside it; where it takes updates, with the one that
+                    // defines atomos's NV indices.
+                    neighbour.enrolled.signed(&fitted_for_a_test(
+                        self.root,
+                        (&neighbour.path, &carried.image.uki),
+                        self.testd
+                            .with(&neighbour.fixtures)
+                            .admitting(neighbour.enrolled.signers()),
+                        stand_ins_for(self.setup, carried.vault, carried),
+                    )?)
+                })?
             };
             started.push((
                 neighbour.name.clone(),
@@ -988,7 +911,7 @@ fn machines<'a>(
             // The disk the test laid around the prober's UKI.
             sector: super::building::SECTOR,
             memory: PROBER_MEMORY,
-            processors: std::num::NonZeroU32::MIN,
+            processors: PROBER_PROCESSORS,
             clock: qemu::Clock::Real,
             firmware,
             cards: probers_cards(carried, &wiring)?,
@@ -1218,6 +1141,26 @@ impl super::steps::Boots for Boot<'_> {
 
     fn unbroken(&self) -> &BTreeMap<String, String> {
         self.unbroken
+    }
+
+    fn room(&self) -> Result<super::admission::Room, Error> {
+        let since = self.kept.since.as_ref().map_err(|error| {
+            let error: &Error = error;
+            anyhow!(
+                "the processors' time as the image's test began: {}",
+                atomos_error::said(error.as_ref())
+            )
+        })?;
+        let brokered = atomos_qemu::reservation::brokered(|variable| std::env::var_os(variable));
+        super::admission::Room::of_this_host(*since, brokered)
+    }
+
+    fn need(&self) -> super::admission::Need {
+        super::admission::Need::of(
+            self.machines()
+                .iter()
+                .map(|machine| (machine.reserved(), machine.processors)),
+        )
     }
 
     fn planned(&self, route: &atomos_output::Route) -> Again {
@@ -1553,7 +1496,7 @@ fn provisioned_for<'a>(
 /// way `way`, is given, of `setup`: the one that installs its vault
 /// ([`laid_for`]) and the one that defines atomos's NV indices
 /// ([`provisioned_for`]), each where it needs it.
-fn stand_ins_for<'a>(
+pub(super) fn stand_ins_for<'a>(
     setup: Option<&'a [u8]>,
     way: Option<atomos_config::schema::vault::Unlock>,
     carried: &Carried,
@@ -2195,11 +2138,6 @@ mod tests {
                 .expect("enrolled"),
         };
         let own = crate::testing::enrolling::enrolled(Some(&keys), "gw").expect("enrolled");
-        let recorder = crate::testing::record::Recorder::new(
-            None,
-            crate::testing::record::Subject::new("gw", (&path, None, None), root),
-            "",
-        );
         let unbroken = std::collections::BTreeMap::new();
         let boot = super::Boot {
             path: &path,
@@ -2217,7 +2155,7 @@ mod tests {
             neighbours: &[],
             found: super::super::Found::default(),
             unbroken: &unbroken,
-            recorder: &recorder,
+            kept: super::super::Kept::began(),
         };
         let attacks = "io.systemd.credential:atomos.attacks=asked";
         let unasked = "io.systemd.credential:atomos.unasked=main";
@@ -2673,6 +2611,39 @@ mod tests {
         );
     }
 
+    /// The image `boot` starts from is the one its run made once: taken,
+    /// not made again; the breaking run's never so -- made, of the image
+    /// whose build's record says it keeps what the daemon links -- and what
+    /// was made let go as the breaking run's boot begins (REQ-TEST-876).
+    fn images_made_once(boot: &super::Boot<'_>) {
+        use crate::testing::building::tests::{KEEPING, recorded_keeping};
+        let kept = boot
+            .kept
+            .images
+            .taken(None, || Ok(b"MZ, made once".to_vec()))
+            .expect("kept");
+        let taken = boot.fitted(false).expect("taken").expect("an image");
+        assert!(std::sync::Arc::ptr_eq(&taken, &kept));
+        recorded_keeping(boot.path, &KEEPING, &[]);
+        let made = boot
+            .fitted(true)
+            .expect("the breaking run's image made")
+            .expect("an image");
+        assert!(
+            !std::sync::Arc::ptr_eq(&made, &kept) && made.as_slice() != kept.as_slice(),
+            "the breaking run's image is its own"
+        );
+        let after = boot
+            .kept
+            .images
+            .taken(None, || Ok(b"MZ, made again".to_vec()))
+            .expect("made again");
+        assert!(
+            !std::sync::Arc::ptr_eq(&after, &kept),
+            "let go as the breaking run's boot began"
+        );
+    }
+
     #[test]
     fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_starts() {
         // A machine of the project whose vault is opened at boot -- by its
@@ -2700,14 +2671,12 @@ mod tests {
             fixtures: Vec::new(),
             enrolled: enrolled(),
         }];
-        let image = wired("", "", Vec::new());
+        // The image under test as it ships, not yet fitted: the breaking
+        // run's boot makes its image of it.
+        let mut image = wired("", "", Vec::new());
+        image.image.uki = crate::testing::enrolling::tests::an_image();
         let unbroken = std::collections::BTreeMap::new();
         let own = enrolled();
-        let recorder = crate::testing::record::Recorder::new(
-            None,
-            crate::testing::record::Subject::new("gw", (&path, None, None), run),
-            "",
-        );
         let boot = super::Boot {
             path: &path,
             display: "gw.efi",
@@ -2724,7 +2693,7 @@ mod tests {
             neighbours: &neighbours,
             found: super::super::Found::default(),
             unbroken: &unbroken,
-            recorder: &recorder,
+            kept: super::super::Kept::began(),
         };
         let at = super::beside(run).expect("made");
         let besides = super::Besides {
@@ -2741,6 +2710,49 @@ mod tests {
         assert!(
             !at.join("keeper.vault.credential").exists(),
             "no credential written"
+        );
+        // Its worlds need the image's machine and the keeper's, and their
+        // room is this host's.
+        assert_eq!(
+            super::super::steps::Boots::need(&boot),
+            super::super::admission::Need::of([
+                (
+                    atomos_qemu::reservation::needed(
+                        image.memory,
+                        atomos_qemu::machine::Display::OF_A_MACHINE
+                    ),
+                    image.processors
+                ),
+                (
+                    atomos_qemu::reservation::needed(
+                        neighbours[0].carried.memory,
+                        atomos_qemu::machine::Display::OF_A_MACHINE
+                    ),
+                    neighbours[0].carried.processors
+                ),
+            ])
+        );
+        assert!(super::super::steps::Boots::room(&boot).is_ok());
+        images_made_once(&boot);
+        // Where the processors' time could not be read as the test began,
+        // the room says why, and only the room.
+        let unread = super::Boot {
+            kept: super::super::Kept {
+                since: Err(std::sync::Arc::new(
+                    anyhow::anyhow!("gone").context("reading /proc/stat"),
+                )),
+                images: super::super::kept::MadeOnce::default(),
+            },
+            ..boot
+        };
+        let said = super::super::steps::Boots::room(&unread)
+            .map_err(|error| atomos_error::said(error.as_ref()));
+        assert_eq!(
+            said,
+            Err(
+                "the processors' time as the image's test began: reading /proc/stat: gone"
+                    .to_owned()
+            )
         );
     }
 
@@ -2766,10 +2778,22 @@ mod tests {
         })
     }
 
+    /// A world of the tests of steps `boot` boots needs what the boot
+    /// reserves, and `processors` (roadmap M0.491).
+    fn a_world_needs(boot: &super::Boot<'_>, processors: u32) {
+        let processors = std::num::NonZeroU32::new(processors).expect("more than nought");
+        assert_eq!(
+            super::super::steps::Boots::need(boot),
+            super::super::admission::Need::of([(boot.planned(), processors)])
+        );
+    }
+
     /// Verifies: REQ-CI-641. Technique: partition over the machines a boot
     /// starts. Oracle: specification: `atomos test` reserves the memory of
     /// every machine of a boot in one request before the first starts,
-    /// under the account its run names.
+    /// under the account its run names -- and a world of its tests of steps
+    /// is sized by the same machines, with their processors (roadmap
+    /// M0.491).
     #[test]
     fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -2796,11 +2820,6 @@ mod tests {
         image.memory = atomos_qemu::machine::mebibytes(4096);
         let unbroken = std::collections::BTreeMap::new();
         let own = enrolled();
-        let recorder = crate::testing::record::Recorder::new(
-            None,
-            crate::testing::record::Subject::new("gw", (&path, None, None), run),
-            "",
-        );
         let alone = super::Boot {
             path: &path,
             display: "gw.efi",
@@ -2817,7 +2836,7 @@ mod tests {
             neighbours: &[],
             found: super::super::Found::default(),
             unbroken: &unbroken,
-            recorder: &recorder,
+            kept: super::super::Kept::began(),
         };
         // The image alone, as it carries its memory, and its QEMU's own,
         // its screen's among it: every machine of the project's has one
@@ -2825,6 +2844,7 @@ mod tests {
         let needed = atomos_qemu::reservation::needed;
         let screen = atomos_qemu::machine::Display::OF_A_MACHINE;
         assert_eq!(alone.planned(), needed(image.memory, screen));
+        a_world_needs(&alone, image.processors.get());
         // Beside the prober and a neighbour, the image's memory as the run
         // asks it: all three together.
         let built = tempfile::tempdir().expect("the prober's directory");
@@ -2843,6 +2863,12 @@ mod tests {
             + 3 * atomos_qemu::reservation::OWN
             + 2 * atomos_qemu::reservation::OWN_SHOWN;
         assert_eq!(beside.planned(), all);
+        // A world of its tests of steps beside them needs as much, and the
+        // processors of all three.
+        let processors = neighbours[0].carried.processors.get()
+            + image.processors.get()
+            + super::super::PROBER_PROCESSORS.get();
+        a_world_needs(&beside, processors);
         // Asked of the run's broker once, under its account, and held until
         // the reservation is dropped.
         let environment = |broker: &'static str| {
@@ -2859,7 +2885,7 @@ mod tests {
         drop(reserved);
         assert_eq!(
             granting.join().expect("it ran"),
-            format!("reserve 5 {all}\n")
+            format!("reserve 5 {all} apart\n")
         );
         // A refusal ends the boot before any machine starts, naming each
         // machine and saying why.
@@ -2869,7 +2895,7 @@ mod tests {
             .expect_err("refused");
         assert_eq!(
             refusing.join().expect("it ran"),
-            format!("reserve 5 {all}\n")
+            format!("reserve 5 {all} apart\n")
         );
         assert_eq!(
             atomos_error::said(refused.as_ref()),

@@ -63,7 +63,13 @@
 //!   all of a boot's at once, but a harness's test starts its machines one
 //!   by one, and holds up to three at once (atomos-cli's
 //!   `qemu::routed::a_router_serves_its_network_to_a_machine_on_it`) -- and
-//!   the estimates were too low; the most a refused test asked for is kept
+//!   the estimates were too low. A test waits here only where what it holds
+//!   may be held for what it asks: a request says what the test's other
+//!   reservations do ([`Beside`]), and one whose test's reservations end
+//!   without it -- each world of `atomos test`'s steps asks for its own
+//!   boot's machines, beside the test's other worlds -- waits for them to
+//!   end, and its test is not counted as waiting until it holds none; the
+//!   most a refused test asked for is kept
 //!   for its history, and the next run admits it by that. A request that
 //!   fits both and waits only for what the host has free, or what a group
 //!   shared with other runs has left, is never refused: another run's
@@ -137,12 +143,25 @@ pub enum Refusal {
     },
 }
 
+/// What a test's other reservations do while a request of it waits, as
+/// the request says (`atomos_qemu::reservation::Beside`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Beside {
+    /// They may be held until it is granted: a harness's test holds the
+    /// machines it started while it asks for the next.
+    Held,
+    /// They end without it: each world of `atomos test`'s steps asks for
+    /// its own boot's machines, and holds nothing while it waits.
+    Apart,
+}
+
 /// A machine's request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Request {
     ticket: Ticket,
     account: Account,
     mebibytes: u64,
+    beside: Beside,
 }
 
 /// The memory a run of acceptance tests holds, against its room.
@@ -188,11 +207,19 @@ impl Ledger {
             .fold(0, u64::saturating_add)
     }
 
-    /// Whether `account` has a request waiting.
+    /// Whether `account` waits: a request of it waits that its other
+    /// reservations may be held for ([`Beside::Held`]), or one of a test
+    /// that holds none. A test whose requests each wait apart
+    /// ([`Beside::Apart`]) while it holds reservations does not: those end
+    /// without them, and free the room they wait for.
     fn waits(&self, account: Account) -> bool {
+        let holds = self
+            .held
+            .get(&account)
+            .is_some_and(|held| held.reserved > 0);
         self.waiting
             .iter()
-            .any(|request| request.account == account)
+            .any(|request| request.account == account && (request.beside == Beside::Held || !holds))
     }
 
     /// Whether every running test waits: then none will end to free room.
@@ -250,15 +277,21 @@ impl Ledger {
         );
     }
 
-    /// A machine of `account` asks for `mebibytes` under `ticket`: it waits
-    /// until [`Ledger::granted`] grants it. Refused at once, and nothing
-    /// asked, where no test of `account` runs or it asks for more than the
-    /// room.
+    /// A machine of `account` asks for `mebibytes` under `ticket`, its
+    /// test's other reservations doing as `beside` says while it waits: it
+    /// waits until [`Ledger::granted`] grants it. Refused at once, and
+    /// nothing asked, where no test of `account` runs or it asks for more
+    /// than the room.
     ///
     /// # Errors
     ///
     /// [`Refusal::Unrun`] and [`Refusal::Larger`].
-    pub fn ask(&mut self, account: Account, ticket: Ticket, mebibytes: u64) -> Result<(), Refusal> {
+    pub fn ask(
+        &mut self,
+        account: Account,
+        ticket: Ticket,
+        (mebibytes, beside): (u64, Beside),
+    ) -> Result<(), Refusal> {
         if !self.held.contains_key(&account) {
             return Err(Refusal::Unrun);
         }
@@ -269,6 +302,7 @@ impl Ledger {
             ticket,
             account,
             mebibytes,
+            beside,
         });
         Ok(())
     }
@@ -497,6 +531,7 @@ mod tests {
 
     use proptest::prelude::*;
 
+    use super::Beside::{Apart, Held};
     use super::{Free, Ledger, Refusal, Ticket};
 
     /// A gibibyte, in mebibytes.
@@ -564,7 +599,7 @@ mod tests {
             ledger.admit(account, 10 * GIB);
         }
         for (account, ticket) in (0..21).zip(0..) {
-            assert_eq!(ledger.ask(account, ticket, boot), Ok(()));
+            assert_eq!(ledger.ask(account, ticket, (boot, Held)), Ok(()));
         }
         let granted = ledger.granted(&plenty());
         assert!(reserved(&ledger) <= room, "{} of {room}", reserved(&ledger));
@@ -606,7 +641,7 @@ mod tests {
         }
         let tests = running(&ledger);
         for (account, ticket) in (0..tests).zip(0..) {
-            assert_eq!(ledger.ask(account, ticket, asked(given)), Ok(()));
+            assert_eq!(ledger.ask(account, ticket, (asked(given), Held)), Ok(()));
         }
         let (mut most, mut ended) = (0, 0);
         while running(&ledger) > 0 {
@@ -652,7 +687,7 @@ mod tests {
             ledger.admit(account, GIB);
         }
         for (account, ticket) in (0..4).zip(0..) {
-            assert_eq!(ledger.ask(account, ticket, 16 * GIB), Ok(()));
+            assert_eq!(ledger.ask(account, ticket, (16 * GIB, Held)), Ok(()));
         }
         assert_eq!(ledger.granted(&plenty()), vec![0, 1], "two fit in forty");
         assert_eq!(reserved(&ledger), 32 * GIB);
@@ -679,12 +714,12 @@ mod tests {
         ledger.admit(0, 2 * GIB);
         ledger.admit(1, 2 * GIB);
         assert_eq!(
-            ledger.ask(1, 10, 8 * GIB + 1),
+            ledger.ask(1, 10, (8 * GIB + 1, Held)),
             Err(Refusal::Larger { room: 8 * GIB })
         );
         assert!(ledger.waiting().is_empty(), "nothing waits for it");
         assert!(ledger.admits(4 * GIB), "and no test waits behind it");
-        assert_eq!(ledger.ask(1, 11, 8 * GIB), Ok(()));
+        assert_eq!(ledger.ask(1, 11, (8 * GIB, Held)), Ok(()));
         assert_eq!(
             ledger.granted(&plenty()),
             NONE,
@@ -706,10 +741,10 @@ mod tests {
         ledger.admit(0, 64 * GIB);
         assert_eq!(ledger.counted_all(), 8 * GIB);
         assert!(!ledger.admits(1), "nothing beside it");
-        assert_eq!(ledger.ask(0, 1, 8 * GIB), Ok(()));
+        assert_eq!(ledger.ask(0, 1, (8 * GIB, Held)), Ok(()));
         assert_eq!(ledger.granted(&plenty()), vec![1]);
         assert_eq!(ledger.counted_all(), 8 * GIB);
-        assert_eq!(ledger.ask(0, 2, 1), Ok(()));
+        assert_eq!(ledger.ask(0, 2, (1, Held)), Ok(()));
         assert_eq!(ledger.granted(&plenty()), NONE, "the room is full");
         assert!(ledger.stuck(), "and only it could free it");
         assert_eq!(ledger.refused(), vec![2]);
@@ -725,7 +760,7 @@ mod tests {
         let mut ledger = Ledger::new(100 * GIB);
         ledger.admit(0, GIB);
         ledger.admit(1, GIB);
-        assert_eq!(ledger.ask(0, 1, 16 * GIB), Ok(()));
+        assert_eq!(ledger.ask(0, 1, (16 * GIB, Held)), Ok(()));
         // Another run's machines hold all but ten gibibytes.
         assert_eq!(ledger.granted(&host(10 * GIB, &[(0, 0), (1, 0)])), NONE);
         assert!(!ledger.stuck(), "the room holds it: only the host is short");
@@ -734,7 +769,7 @@ mod tests {
         assert_eq!(ledger.granted(&host(40 * GIB, &[(0, 0), (1, 0)])), vec![1]);
         // Test 0's machine has touched none of its memory yet: the host's
         // thirty free do not show it, and twenty more do not fit beside it.
-        assert_eq!(ledger.ask(1, 2, 20 * GIB), Ok(()));
+        assert_eq!(ledger.ask(1, 2, (20 * GIB, Held)), Ok(()));
         assert_eq!(
             ledger.granted(&host(30 * GIB, &[(0, 0), (1, 0)])),
             NONE,
@@ -755,9 +790,9 @@ mod tests {
         // host's free memory shows -- its machine still counts whole.
         ledger.admit(2, GIB);
         let touched = [(0, 16 * GIB + 300), (1, 20 * GIB)];
-        assert_eq!(ledger.ask(2, 3, 16 * GIB), Ok(()));
+        assert_eq!(ledger.ask(2, 3, (16 * GIB, Held)), Ok(()));
         assert_eq!(ledger.granted(&host(30 * GIB, &touched)), vec![3]);
-        assert_eq!(ledger.ask(2, 4, 4 * GIB), Ok(()));
+        assert_eq!(ledger.ask(2, 4, (4 * GIB, Held)), Ok(()));
         assert_eq!(
             ledger.granted(&host(20 * GIB - 1, &touched)),
             NONE,
@@ -766,7 +801,7 @@ mod tests {
         assert_eq!(ledger.granted(&host(20 * GIB, &touched)), vec![4]);
         // A machine that holds more than it reserved -- its QEMU past its
         // own -- leaves nothing untouched, and never less than nought.
-        assert_eq!(ledger.ask(1, 5, GIB), Ok(()));
+        assert_eq!(ledger.ask(1, 5, (GIB, Held)), Ok(()));
         let past = [(0, 17 * GIB), (1, 21 * GIB), (2, 20 * GIB)];
         assert_eq!(ledger.granted(&host(GIB - 1, &past)), NONE);
         assert_eq!(ledger.granted(&host(GIB, &past)), vec![5]);
@@ -782,11 +817,11 @@ mod tests {
         let mut ledger = Ledger::new(60 * GIB);
         ledger.admit(0, GIB);
         ledger.admit(1, GIB);
-        assert_eq!(ledger.ask(0, 1, 16 * GIB), Ok(()));
-        assert_eq!(ledger.ask(1, 2, 16 * GIB), Ok(()));
+        assert_eq!(ledger.ask(0, 1, (16 * GIB, Held)), Ok(()));
+        assert_eq!(ledger.ask(1, 2, (16 * GIB, Held)), Ok(()));
         assert_eq!(ledger.granted(&host(60 * GIB, &[])), vec![1, 2]);
-        assert_eq!(ledger.ask(0, 3, 2 * GIB), Ok(()));
-        assert_eq!(ledger.ask(1, 4, 2 * GIB), Ok(()));
+        assert_eq!(ledger.ask(0, 3, (2 * GIB, Held)), Ok(()));
+        assert_eq!(ledger.ask(1, 4, (2 * GIB, Held)), Ok(()));
         // Their machines hold all of it: 28 GiB free.
         let held = [(0, 16 * GIB), (1, 16 * GIB)];
         assert_eq!(ledger.granted(&host(28 * GIB, &held)), vec![3, 4]);
@@ -805,14 +840,14 @@ mod tests {
         ledger.admit(1, 1);
         ledger.admit(2, 11);
         ledger.admit(3, 45);
-        assert_eq!(ledger.ask(1, 5, 38), Ok(()));
+        assert_eq!(ledger.ask(1, 5, (38, Held)), Ok(()));
         assert_eq!(
             ledger.granted(&plenty()),
             NONE,
             "63 and 38 are more than 100"
         );
         // Test 0 waits for a mebibyte: counted at six, it leaves 38 free.
-        assert_eq!(ledger.ask(0, 6, 1), Ok(()));
+        assert_eq!(ledger.ask(0, 6, (1, Held)), Ok(()));
         assert_eq!(ledger.granted(&plenty()), vec![5]);
         assert_eq!(ledger.counted_all(), 100);
         ledger.release(6);
@@ -835,8 +870,8 @@ mod tests {
         let mut ledger = Ledger::new(40 * GIB);
         ledger.admit(0, GIB);
         ledger.admit(1, GIB);
-        assert_eq!(ledger.ask(0, 1, 16 * GIB), Ok(()));
-        assert_eq!(ledger.ask(1, 2, 16 * GIB), Ok(()));
+        assert_eq!(ledger.ask(0, 1, (16 * GIB, Held)), Ok(()));
+        assert_eq!(ledger.ask(1, 2, (16 * GIB, Held)), Ok(()));
         let resident = [(0, 17 * GIB), (1, 17 * GIB)];
         assert_eq!(
             ledger.granted(&host(100 * GIB, &[(0, GIB), (1, GIB)])),
@@ -844,8 +879,8 @@ mod tests {
         );
         // Each holds its machine and a gibibyte of its own, and asks for
         // seven more: the room holds them, the slice's six left do not.
-        assert_eq!(ledger.ask(0, 3, 7 * GIB), Ok(()));
-        assert_eq!(ledger.ask(1, 4, 7 * GIB), Ok(()));
+        assert_eq!(ledger.ask(0, 3, (7 * GIB, Held)), Ok(()));
+        assert_eq!(ledger.ask(1, 4, (7 * GIB, Held)), Ok(()));
         let short = Free {
             mebibytes: 6 * GIB,
             own: Some(6 * GIB),
@@ -855,7 +890,7 @@ mod tests {
         assert!(ledger.stuck(), "only the run's own machines could free it");
         assert_eq!(ledger.refused(), vec![4], "the test admitted last");
         // The same with the host short and the slice not.
-        assert_eq!(ledger.ask(1, 5, 7 * GIB), Ok(()));
+        assert_eq!(ledger.ask(1, 5, (7 * GIB, Held)), Ok(()));
         let host_short = Free {
             own: Some(30 * GIB),
             ..short
@@ -876,9 +911,9 @@ mod tests {
         let mut ledger = Ledger::new(100);
         ledger.admit(0, 10);
         ledger.admit(1, 10);
-        ledger.ask(0, 1, 60).expect("asked");
+        ledger.ask(0, 1, (60, Held)).expect("asked");
         assert_eq!(ledger.granted(&plenty()), vec![1]);
-        ledger.ask(1, 2, 60).expect("asked");
+        ledger.ask(1, 2, (60, Held)).expect("asked");
         assert_eq!(
             ledger.granted(&plenty()),
             NONE,
@@ -907,11 +942,11 @@ mod tests {
         let mut ledger = Ledger::new(100);
         ledger.admit(0, 10);
         ledger.admit(1, 10);
-        ledger.ask(0, 1, 50).expect("asked");
-        ledger.ask(1, 2, 40).expect("asked");
+        ledger.ask(0, 1, (50, Held)).expect("asked");
+        ledger.ask(1, 2, (40, Held)).expect("asked");
         assert_eq!(ledger.granted(&plenty()), vec![1, 2]);
-        ledger.ask(0, 3, 30).expect("asked");
-        ledger.ask(1, 4, 30).expect("asked");
+        ledger.ask(0, 3, (30, Held)).expect("asked");
+        ledger.ask(1, 4, (30, Held)).expect("asked");
         assert_eq!(ledger.granted(&plenty()), NONE);
         assert!(ledger.stuck());
         assert_eq!(ledger.waiting(), vec![3, 4]);
@@ -932,15 +967,15 @@ mod tests {
         let mut ledger = Ledger::new(100);
         ledger.admit(0, 10);
         ledger.admit(1, 50);
-        ledger.ask(0, 1, 40).expect("asked");
+        ledger.ask(0, 1, (40, Held)).expect("asked");
         assert_eq!(ledger.granted(&plenty()), vec![1]);
-        ledger.ask(0, 2, 20).expect("asked");
+        ledger.ask(0, 2, (20, Held)).expect("asked");
         assert_eq!(
             ledger.granted(&plenty()),
             NONE,
             "sixty beside fifty is more than the room"
         );
-        ledger.ask(1, 3, 20).expect("asked");
+        ledger.ask(1, 3, (20, Held)).expect("asked");
         assert_eq!(
             ledger.counted_all(),
             70,
@@ -974,7 +1009,7 @@ mod tests {
         let (mut planes, mut probers) = (BTreeMap::new(), BTreeMap::new());
         let mut fresh = Vec::new();
         for (account, ticket) in (0..21).zip(0..) {
-            assert_eq!(ledger.ask(account, ticket, 16 * GIB), Ok(()));
+            assert_eq!(ledger.ask(account, ticket, (16 * GIB, Held)), Ok(()));
             planes.insert(ticket, account);
             fresh.extend(ledger.granted(&plenty()));
         }
@@ -985,7 +1020,7 @@ mod tests {
             assert!(reserved(&ledger) <= room, "{} of {room}", reserved(&ledger));
             let ticket = fresh.pop().expect("a machine granted while tests run");
             if let Some(account) = planes.remove(&ticket) {
-                assert_eq!(ledger.ask(account, next, GIB), Ok(()));
+                assert_eq!(ledger.ask(account, next, (GIB, Held)), Ok(()));
                 probers.insert(next, account);
                 next += 1;
             } else {
@@ -997,6 +1032,159 @@ mod tests {
         assert_eq!(ended, 21);
     }
 
+    /// A world of [`worlds_run`]: not yet asked, its request waiting, its
+    /// machines granted, or ended -- by its ticket.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum World {
+        Unasked,
+        Waiting(Ticket),
+        Granted(Ticket),
+        Ended,
+    }
+
+    /// Every order in which the worlds of one test of steps, each asking
+    /// apart for its machines of the mebibytes `worlds` says, can ask and
+    /// end -- in a slice of `slice` mebibytes that is the run's room and
+    /// its own group's bound, the test admitted at `estimate`, every
+    /// machine granted holding what it reserved -- each order held to the
+    /// run: the run never stuck, no request refused, nothing past the
+    /// slice, and every world run in the end. How many orders there were.
+    fn worlds_run(worlds: &[u64], slice: u64, estimate: u64) -> usize {
+        let mut ledger = Ledger::new(slice);
+        assert!(ledger.admits(estimate));
+        ledger.admit(0, estimate);
+        let state = vec![World::Unasked; worlds.len()];
+        orders(worlds, (ledger, state, 0), slice)
+    }
+
+    /// The orders on from `ledger`, the worlds as `state` says, the next
+    /// ticket `next` ([`worlds_run`]).
+    fn orders(
+        worlds: &[u64],
+        (ledger, state, next): (Ledger, Vec<World>, Ticket),
+        slice: u64,
+    ) -> usize {
+        let mut ran = 0;
+        for (world, now) in state.iter().enumerate() {
+            let (mut ledger, mut state) = (ledger.clone(), state.clone());
+            match *now {
+                World::Unasked => {
+                    assert_eq!(ledger.ask(0, next, (worlds[world], Apart)), Ok(()));
+                    state[world] = World::Waiting(next);
+                }
+                World::Granted(ticket) => {
+                    ledger.release(ticket);
+                    state[world] = World::Ended;
+                }
+                World::Waiting(_) | World::Ended => continue,
+            }
+            let holding = reserved(&ledger);
+            let left = slice.saturating_sub(holding);
+            let free = Free {
+                mebibytes: left,
+                own: Some(left),
+                resident: [(0, holding)].into_iter().collect(),
+            };
+            for ticket in ledger.granted(&free) {
+                let world = state
+                    .iter()
+                    .position(|world| *world == World::Waiting(ticket))
+                    .expect("a world's request");
+                state[world] = World::Granted(ticket);
+            }
+            assert!(reserved(&ledger) <= slice, "{state:?}");
+            assert!(!ledger.stuck(), "stuck: {state:?} {ledger:?}");
+            assert!(!ledger.waits_on_others(), "{state:?}");
+            assert_eq!(ledger.refused(), NONE, "{state:?}");
+            ran += orders(worlds, (ledger, state, next + 1), slice);
+        }
+        if ran == 0 {
+            // Nothing more can happen: every world has run.
+            assert!(
+                state.iter().all(|world| *world == World::Ended),
+                "worlds left that never ran: {state:?}"
+            );
+            assert_eq!(ledger.waiting(), NONE);
+            return 1;
+        }
+        ran
+    }
+
+    /// Verifies: REQ-CI-641, REQ-TEST-876. Technique: model -- every order
+    /// of the requests and ends of two to four worlds of one test, in
+    /// slices that hold one fewer of them down to one, of worlds alike and
+    /// unlike, the test admitted at a world and at the slice. Oracle:
+    /// specification: worlds asking apart wait for each other's ends, and
+    /// every one runs; none is refused, and the run is never stuck.
+    #[test]
+    fn every_order_of_worlds_asking_apart_in_a_slice_too_small_for_all_runs_every_world() {
+        let world = 17 * GIB;
+        // Two worlds one at a time: each asks first, and the other asks
+        // while it runs or after it ended -- four orders, each walked.
+        assert_eq!(worlds_run(&[world, world], world + GIB, world), 4);
+        for worlds in 2..=4_u64 {
+            let alike = vec![world; usize::try_from(worlds).expect("a few")];
+            for held in 1..worlds {
+                let slice = held * world + GIB;
+                worlds_run(&alike, slice, world);
+                worlds_run(&alike, slice, slice);
+            }
+        }
+        // Worlds unlike: one the slice holds only alone, one beside a
+        // small one.
+        worlds_run(&[30 * GIB, 4 * GIB, 17 * GIB], 32 * GIB, 4 * GIB);
+        worlds_run(&[4 * GIB, 30 * GIB, 4 * GIB, 26 * GIB], 32 * GIB, 32 * GIB);
+    }
+
+    /// Verifies: REQ-CI-641. Technique: state transition. Oracle:
+    /// specification: a test that holds a machine and asks for another
+    /// its own holds the room of, saying it holds it meanwhile, truly waits
+    /// on itself and is refused; asking apart, it waits for its own end,
+    /// and is granted then; holding nothing, a test asking apart waits as
+    /// any does, and the one that holds is refused.
+    #[test]
+    fn a_test_that_truly_waits_on_itself_is_refused_and_one_asking_apart_waits_for_its_end() {
+        let slice = 20 * GIB;
+        let full = Free {
+            mebibytes: 3 * GIB,
+            own: Some(3 * GIB),
+            resident: [(0, 17 * GIB)].into_iter().collect(),
+        };
+        let mut ledger = Ledger::new(slice);
+        ledger.admit(0, GIB);
+        assert_eq!(ledger.ask(0, 1, (17 * GIB, Apart)), Ok(()));
+        assert_eq!(ledger.granted(&plenty()), vec![1]);
+        // Held for: it waits on itself.
+        let mut held = ledger.clone();
+        assert_eq!(held.ask(0, 2, (17 * GIB, Held)), Ok(()));
+        assert_eq!(held.granted(&full), NONE);
+        assert!(held.stuck(), "nothing but its own end frees room");
+        assert_eq!(held.refused(), vec![2]);
+        // Apart: it waits for its other world, and is granted at its end.
+        assert_eq!(ledger.ask(0, 2, (17 * GIB, Apart)), Ok(()));
+        assert_eq!(ledger.granted(&full), NONE);
+        assert!(!ledger.stuck(), "its other world ends without it");
+        assert!(!ledger.waits_on_others());
+        assert_eq!(ledger.refused(), NONE);
+        ledger.release(1);
+        assert_eq!(ledger.granted(&plenty()), vec![2]);
+        // Two tests: one holds a machine and asks for another, held for;
+        // the other holds nothing and asks apart. Both wait, nothing fits:
+        // the one that holds is refused, the other granted after.
+        let mut two = Ledger::new(slice);
+        two.admit(0, GIB);
+        two.admit(1, GIB);
+        assert_eq!(two.ask(0, 1, (17 * GIB, Held)), Ok(()));
+        assert_eq!(two.granted(&plenty()), vec![1]);
+        assert_eq!(two.ask(0, 2, (17 * GIB, Held)), Ok(()));
+        assert_eq!(two.ask(1, 3, (17 * GIB, Apart)), Ok(()));
+        assert_eq!(two.granted(&full), NONE);
+        assert!(two.stuck());
+        assert_eq!(two.refused(), vec![2]);
+        two.end(0);
+        assert_eq!(two.granted(&plenty()), vec![3]);
+    }
+
     /// Verifies: REQ-CI-641. Technique: state transition. Oracle:
     /// specification: a request given up waits no more, and one of a test
     /// that ended is never granted.
@@ -1005,16 +1193,16 @@ mod tests {
         let mut ledger = Ledger::new(100);
         ledger.admit(0, 90);
         ledger.admit(1, 10);
-        ledger.ask(1, 1, 50).expect("asked");
+        ledger.ask(1, 1, (50, Held)).expect("asked");
         assert_eq!(ledger.granted(&plenty()), NONE);
         ledger.release(1);
         assert!(ledger.admits(0), "nothing waits");
-        assert_eq!(ledger.ask(1, 2, 50), Ok(()));
+        assert_eq!(ledger.ask(1, 2, (50, Held)), Ok(()));
         ledger.end(1);
         assert_eq!(ledger.granted(&plenty()), NONE);
         assert!(ledger.admits(10));
         assert_eq!(
-            ledger.ask(7, 3, 5),
+            ledger.ask(7, 3, (5, Held)),
             Err(Refusal::Unrun),
             "no test of that account runs"
         );
@@ -1026,7 +1214,9 @@ mod tests {
     #[derive(Debug, Clone)]
     enum Step {
         Admit(u64),
-        Ask(usize, u64),
+        /// A machine of the test of the account asks, its other
+        /// reservations held for it or ending without it.
+        Ask(usize, u64, bool),
         /// A ticket's machine ended, or its request was given up: granted
         /// or waiting, or no ticket at all.
         Release(u64),
@@ -1044,7 +1234,8 @@ mod tests {
     fn step() -> impl Strategy<Value = Step> {
         prop_oneof![
             (1..128_u64).prop_map(Step::Admit),
-            (0..8_usize, 1..128_u64).prop_map(|(account, mebibytes)| Step::Ask(account, mebibytes)),
+            (0..8_usize, 1..128_u64, any::<bool>())
+                .prop_map(|(account, mebibytes, apart)| Step::Ask(account, mebibytes, apart)),
             (0..32_u64).prop_map(Step::Release),
             (0..8_usize).prop_map(Step::GiveUp),
             Just(Step::Look),
@@ -1080,7 +1271,7 @@ mod tests {
                         accounts += 1;
                     }
                 }
-                Step::Ask(account, mebibytes) => {
+                Step::Ask(account, mebibytes, apart) => {
                     let expected = if !ledger.held.contains_key(&account) {
                         Err(Refusal::Unrun)
                     } else if mebibytes > room {
@@ -1088,7 +1279,8 @@ mod tests {
                     } else {
                         Ok(())
                     };
-                    prop_assert_eq!(ledger.ask(account, tickets, mebibytes), expected);
+                    let beside = if apart { Apart } else { Held };
+                    prop_assert_eq!(ledger.ask(account, tickets, (mebibytes, beside)), expected);
                     tickets += 1;
                 }
                 Step::Release(ticket) => ledger.release(ticket),
@@ -1174,12 +1366,12 @@ mod tests {
             End(0),
             Admit(60),
             Admit(40),
-            Ask(3, 1),
+            Ask(3, 1, false),
             Admit(40),
-            Ask(1, 41),
-            Ask(2, 38),
-            Ask(2, 1),
-            Ask(1, 1),
+            Ask(1, 41, false),
+            Ask(2, 38, false),
+            Ask(2, 1, false),
+            Ask(1, 1, false),
             Look,
             Admit(1),
             Look,
@@ -1201,8 +1393,8 @@ mod tests {
         let steps = vec![
             Admit(1),
             Host(0, false),
-            Ask(0, 43),
-            Ask(0, 43),
+            Ask(0, 43, false),
+            Ask(0, 43, false),
             Host(85, true),
         ];
         ran(steps).expect("the run held to the ledger's invariants");
@@ -1218,12 +1410,12 @@ mod tests {
     fn memory_held_past_a_reservation_touches_no_later_grant_and_its_request_waits_no_longer() {
         let mut ledger = Ledger::new(100);
         ledger.admit(0, 1);
-        assert_eq!(ledger.ask(0, 1, 16), Ok(()));
+        assert_eq!(ledger.ask(0, 1, (16, Held)), Ok(()));
         assert_eq!(ledger.granted(&host(100, &[])), vec![1]);
         // Its machine holds its sixteen and one of QEMU's own past them; two
         // more machines ask for ten each, and the host has nineteen free.
-        assert_eq!(ledger.ask(0, 2, 10), Ok(()));
-        assert_eq!(ledger.ask(0, 3, 10), Ok(()));
+        assert_eq!(ledger.ask(0, 2, (10, Held)), Ok(()));
+        assert_eq!(ledger.ask(0, 3, (10, Held)), Ok(()));
         assert_eq!(
             ledger.granted(&host(19, &[(0, 17)])),
             vec![2],
