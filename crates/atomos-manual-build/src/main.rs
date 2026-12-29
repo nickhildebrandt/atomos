@@ -35,6 +35,7 @@
 #![forbid(unsafe_code)]
 
 mod compliance;
+mod corpora;
 mod desktop;
 mod generated;
 mod manual;
@@ -118,6 +119,14 @@ enum WorkspaceTask {
         /// What to do with it.
         #[command(subcommand)]
         what: WaylandTask,
+    },
+    /// The pinned corpora the tests read, laid before them: every public
+    /// test collection `crates/atomos-suites/data/suites.tsv` pins
+    /// (decision 0442).
+    Corpora {
+        /// What to do with them.
+        #[command(subcommand)]
+        what: CorporaTask,
     },
     /// The PDF engine's corpus, `crates/atomos-pdf-lab/data/corpus.tsv`
     /// (decision 0254 section 8).
@@ -209,6 +218,30 @@ enum WaylandTask {
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
+}
+
+/// What can be done with the pinned corpora.
+#[derive(Debug, Subcommand)]
+enum CorporaTask {
+    /// Lay every file the table pins in the store, each fetched by its
+    /// SHA-256 where the store lacks it, and say the store's place.
+    Lay {
+        /// The store's directory. Defaults to `corpora` in atomos's own
+        /// directory of this user's cache: one store a host keeps across
+        /// checkouts.
+        #[arg(long)]
+        into: Option<PathBuf>,
+        /// The longest the lay may take, in seconds: the deadline of the
+        /// job that lays it, which the lay ends before, saying where it
+        /// stood. Defaults to an hour.
+        #[arg(long)]
+        within: Option<u64>,
+        /// A file fetched already -- the upstream watch's archive of a
+        /// newer version -- kept in its place before the lay, so that it
+        /// is not fetched again; it must be one the table pins.
+        #[arg(long)]
+        taken: Option<PathBuf>,
+    },
 }
 
 /// What can be done with the PDF engine's corpus.
@@ -367,6 +400,9 @@ enum Error {
     /// The generated files'.
     #[error(transparent)]
     Generated(#[from] generated::Error),
+    /// The pinned corpora's.
+    #[error(transparent)]
+    Corpora(#[from] corpora::Error),
     /// The PDF corpus's.
     #[error(transparent)]
     PdfLab(#[from] pdf_lab::Error),
@@ -619,6 +655,15 @@ fn run(
             output,
             download,
         ),
+        WorkspaceTask::Corpora { what } => {
+            // One store a host keeps across checkouts (decision 0442):
+            // atomos's own directory in this user's cache.
+            let cache = atomos_directories::Directories::of_this_process()
+                .atomos(atomos_directories::Base::Cache)
+                .ok();
+            corpora::task(what, &corpora::Corpora::pinned()?, cache.as_deref(), output)
+                .map_err(Error::from)
+        }
         WorkspaceTask::PdfLab { what } => {
             pdf_lab::task(what, lab, (&plain(&source.join("..")), target), output)
                 .map_err(Error::from)

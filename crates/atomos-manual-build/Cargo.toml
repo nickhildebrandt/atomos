@@ -53,6 +53,9 @@ atomos-compliance = { workspace = true }
 # What each part of a machine adds to what its image needs of the hardware,
 # which the manual's requirements page ends with (Q-318).
 atomos-config = { workspace = true }
+# The pinned corpora the tests read, laid before them (decision 0442):
+# the store, and the table of public test collections it lays.
+atomos-corpora = { workspace = true }
 # The digest a laid-out environment is named by: the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }
@@ -117,6 +120,7 @@ atomos-roadmap = { workspace = true }
 # The S3 operations' code generated from AWS's pinned model (roadmap
 # M23.1, decision 0348).
 atomos-s3-generator = { workspace = true }
+atomos-suites = { workspace = true }
 # A laid-out tree moved into its name, the one way
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }

@@ -165,9 +165,14 @@ grammar or a diagram, which run nothing. Counted per file at 0.43.0:
   Sun's, OASIS's and IBM's grant no redistribution in another form than
   their own. The repository keeps the Edinburgh cases alone, their bytes
   as published and their directories' notices with them, in
-  `tests/fixtures/xmlconf/eduni.tar.gz` -- the test every gate runs --
-  and a measurement reads the whole release, downloaded and held to its
-  SHA-256 (measurement 0490 records its run).
+  `tests/fixtures/xmlconf/eduni.tar.gz` -- the test every gate runs.
+- `tests/w3c_suite.rs`: the whole of that release, every case of every
+  catalogue `xmlconf.xml` includes, read from the store the stage lays
+  (atomos-suites' row `w3c-xml`, held to the same SHA-256; decision
+  0442), never kept in the repository; measurement 0490 recorded its
+  first run.
+- `tests/xmlconf/`: the cases' catalogues read and each case judged, shared
+  by the two.
 - `tests/measured.rs`: the reader's throughput and its count of
   instructions, the same file run in a tree of the reader before it
   (measurement 0490).

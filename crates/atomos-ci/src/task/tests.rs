@@ -124,6 +124,40 @@ fn the_harness_alone_is_handed_its_words_before_a_display_is_made() {
     assert_eq!(words(&[]), None);
 }
 
+/// Verifies: REQ-CI-6180. Technique: partition. Oracle: decision 0442 --
+/// the crates the table's rows judge, each a line; the rest of `corpora`
+/// is the workspace's, handed on.
+#[test]
+fn corpora_readers_are_the_driver_s_own() {
+    let (output, kept) = Output::kept(false);
+    assert_eq!(
+        super::dispatch(
+            ["xtask", "corpora", "readers"]
+                .map(super::OsString::from)
+                .to_vec(),
+            &output
+        ),
+        std::process::ExitCode::SUCCESS
+    );
+    let answered = kept.answered();
+    let lines: Vec<&str> = answered.lines().collect();
+    let table = atomos_suites::Suites::pinned().expect("the table");
+    assert_eq!(lines, table.readers().into_iter().collect::<Vec<_>>());
+    assert!(lines.contains(&"atomos-xml"), "{answered}");
+    assert!(answered.ends_with('\n'), "{answered}");
+    let (refusing, refused) = Output::kept(false);
+    assert_eq!(
+        super::corpora_readers("w3c-xml\n", &refusing),
+        std::process::ExitCode::FAILURE
+    );
+    assert!(
+        refused.status().starts_with("error: "),
+        "{}",
+        refused.status()
+    );
+    assert_eq!(refused.answered(), "");
+}
+
 /// Verifies: REQ-CI-6115. Technique: error guessing -- the harness's task
 /// handed a display. Oracle: CONTRIBUTING §6b -- the task that makes its
 /// own display is the entry's alone, so a display handed it shows it as no

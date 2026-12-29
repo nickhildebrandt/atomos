@@ -135,8 +135,8 @@
 //!   by `atomos-sysroot-check`, the program on the sysroot's own crate
 //!   ([`crate::sysroot`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin` and
-//!   `rust ...` -- handed to `atomos-manual-build`, which links the product
+//!   `wayland ...`, `corpora ...`, `pdf-lab ...`, `compliance ...`,
+//!   `sysroot lay|pin` and `rust ...` -- handed to `atomos-manual-build`, which links the product
 //!   the driver does not.
 
 use std::ffi::OsString;
@@ -310,8 +310,9 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "parts" => crate::partition::main(rest, output),
         "binding" => crate::binding::task(rest, output),
         "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new(".")), output),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "sysroot" | "rust" => manual(&arguments, output),
+        "corpora" if rest == ["readers"] => corpora_readers(atomos_suites::TABLE, output),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "corpora" | "pdf-lab"
+        | "compliance" | "sysroot" | "rust" => manual(&arguments, output),
         "help" | "--help" | "-h" => {
             output.answer(&usage());
             ExitCode::SUCCESS
@@ -471,10 +472,13 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    written down for the cache epochs (derive --check holds it),\n\
     \x20                    and the release set, written or held to the programs' table\n\
     \x20 sysroot check      whether the sysroot is its pins (atomos-sysroot-check)\n\
-    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
-    \x20 compliance ..., sysroot lay|pin, rust ...\n\
+    \x20 corpora readers    the crates whose tests read the pinned public test\n\
+    \x20                    collections, one a line (decision 0442)\n\
+    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., corpora ...,\n\
+    \x20 pdf-lab ..., compliance ..., sysroot lay|pin, rust ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages, the Wayland protocols' code, the PDF corpus,\n\
+    \x20                    packages, the Wayland protocols' code, the pinned corpora\n\
+    \x20                    the tests read, the PDF corpus,\n\
     \x20                    the Grundschutz++ catalogue's pin, the sysroot laid or\n\
     \x20                    pinned and a release of Rust's verified by its signed\n\
     \x20                    manifest (atomos-manual-build)\n\
@@ -940,6 +944,30 @@ fn noted() -> Arc<AtomicI32> {
         }
     });
     interrupted
+}
+
+/// `corpora readers`: the crates whose tests read the pinned public test
+/// collections, one a line, as `table` names them -- the table the driver
+/// is built with (atomos-suites; decision 0442), so that the stage asks it
+/// without a build of the product; laying them is the workspace's
+/// (`corpora lay`). A table out of its form fails, saying why.
+fn corpora_readers(table: &str, output: &Output) -> ExitCode {
+    match atomos_suites::Suites::read(table) {
+        Ok(suites) => {
+            output.answer(
+                &suites
+                    .readers()
+                    .into_iter()
+                    .fold(String::new(), |mut said, krate| {
+                        said.push_str(krate);
+                        said.push('\n');
+                        said
+                    }),
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(output, &atomos_error::said(&error)),
+    }
 }
 
 /// The failure of the driver itself said, and its status.
@@ -2394,8 +2422,8 @@ pub fn drivers(root: &Path, check: bool, output: &Output) -> Result<bool, crate:
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...`, `pdf-lab ...`, `compliance ...` and `sysroot lay|pin`,
-/// handed to their program in the product's own debug profile, beside the
+/// `wayland ...`, `corpora ...`, `pdf-lab ...`, `compliance ...` and
+/// `sysroot lay|pin`, handed to their program in the product's own debug profile, beside the
 /// crates it links.
 fn manual(arguments: &[String], output: &Output) -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();

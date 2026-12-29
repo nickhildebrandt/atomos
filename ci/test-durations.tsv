@@ -1078,6 +1078,20 @@ crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(60)	how long before t
 crates/atomos-ci/src/schedule.rs	Duration::from_hours(1)	how long before the check the last run of the budgets step ended, as the daily job says it
 crates/atomos-xtask/tests/schedule.rs	Duration::from_secs(1)	a second: the step's runs in the record each end at a second of their own, and a run takes it
 crates/atomos-ci/src/history.rs	Duration::from_secs(1)	a second, the unit a row's end is written in, either side of the epoch
+crates/atomos-corpora/src/store.rs	Duration::from_nanos(1)	the shortest period of the lay's notes, the subject: a period of zero is taken as one nanosecond, and the next note is reckoned past many such periods at once
+crates/atomos-corpora/src/store.rs	Duration::from_secs(1)	a moment of a lay's clock, the subject: where a lay whose fetchers ended stood
+crates/atomos-corpora/src/store.rs	Duration::from_secs(119)	a moment of a lay's clock just before its second note's period ends, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(120)	a moment of a lay's clock when its second note's period ends, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(150)	a lay's bound, the subject: the notes stop at it
+crates/atomos-corpora/src/store.rs	Duration::from_secs(30)	the wait a lay's notes reckon from the second period's end to the bound, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(3600)	a lay's bound of an hour, the subject: the notes reckoned beneath it
+crates/atomos-corpora/src/store.rs	Duration::from_secs(59)	a moment of a lay's clock just before its first note's period ends, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(60)	the period of a lay's notes, and a lay's bound in the definition of its progress, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(600)	a moment of a lay's clock many periods past its last note, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(61)	a moment of a lay's clock just past its first note's period, the subject
+crates/atomos-corpora/tests/laid.rs	Duration::from_millis(200)	the period of a slow lay's notes, the subject: said several times over two seconds
+crates/atomos-manual-build/src/corpora.rs	Duration::from_millis(500)	the period of a slow lay's notes, the subject: said where it stands while ten bytes come at five a second
+crates/atomos-manual-build/src/corpora.rs	Duration::from_mins(1)	the period of a lay's notes, the subject: the minute a person waits between them
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(3)	the wait a Status's retryAfterSeconds asks for, read as it is written
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(7)	the wait a Retry-After header of seven seconds asks for, read as it is written
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(2)	the wait a refusal's Retry-After header asks for, said with the refusal

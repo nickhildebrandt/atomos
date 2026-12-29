@@ -363,6 +363,7 @@ dependencies = [
  "atomos-programs",
  "atomos-secret-patterns",
  "atomos-statistics",
+ "atomos-suites",
  "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-test-world",
@@ -1242,6 +1243,7 @@ dependencies = [
  "atomos-signer",
  "atomos-sound-recorder-model",
  "atomos-status",
+ "atomos-suites",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-sysroot",
@@ -2863,6 +2865,16 @@ dependencies = [
  "atomos-terminal-text",
  "jiff",
  "serde",
+]
+
+[[package]]
+name = "atomos-suites"
+version = "0.1.0"
+dependencies = [
+ "atomos-tsv",
+ "atomos-uri",
+ "hex",
+ "thiserror",
 ]
 
 [[package]]

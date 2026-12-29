@@ -1919,6 +1919,8 @@ can test.
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
+| `atomos-suites` | The public test collections atomos is held to (decision 0442), a row each of one table: publisher, terms and whether the files may be committed, the version pinned, its archive's URL, SHA-256 and size, how its newest version is found and the tests of ours it judges; read by the store that lays them, the tests that read them and the upstream watch that proposes each newer version; never shipped |
+| `atomos-corpora` | The pinned corpora the tests read (decision 0442): one store that keeps each file by its SHA-256, laid before the tests by `cargo xtask corpora lay` through the workspace's one fetch scheduler within a bound its bytes give, saying where it stands while it is slow; and the store as laid, read by a test offline and held to its pin -- a file not laid naming the lay, a damaged one its place; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
 | `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
@@ -3238,6 +3240,17 @@ inherited from the workspace, each by the crate it is:
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
   it (decision 0254 section 8).
+- `atomos-suites` depends on `atomos-tsv` alone, the one reader of its
+  table: a leaf, so that the CI's driver -- the upstream watch, which reads
+  each collection's newest version -- reads the table by the same reader
+  as the tests and the store, and still links nothing of the product
+  (decision 0442, [0200](docs/decisions/0200-the-ci-in-rust.md)).
+- `atomos-corpora` depends on `atomos-oci`, whose one fetch scheduler lays
+  every pinned file, on `atomos-cryptography`, whose SHA-256 holds each
+  file to its pin where a test reads it, and on `atomos-suites`, whose
+  table pins the public collections. It is never shipped: the tests that
+  read a collection and the workspace's tasks (`atomos-manual-build`)
+  depend on it (decision 0442).
 - `atomos-pdf-font` depends on nothing of this project but
   `atomos-budget`, which holds the font programs a document reads in its
   one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
@@ -5800,7 +5813,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     sources of the lists of compromised passwords, fetched where its cache
     lacks them and each held to its SHA-256; a source it cannot have fails
     it, never a skip -- a list whose sources are gone is no list a release
-    can show to be what it says. One that must
+    can show to be what it says. **A test of a public test collection**
+    ([decision 0442](docs/decisions/0442-public-test-collections-pinned-laid-and-watched.md))
+    is behind `network` and fetches nothing: it reads the collection's
+    archive at the version `atomos-suites`' table pins from the store the
+    stage lays before its tests (`cargo xtask corpora lay`, which says
+    the store's place, handed to the test as `ATOMOS_CORPORA`), through
+    `atomos_corpora::laid`, held to the pin; a store not named or not laid
+    fails it, naming the lay -- never a fetch, never a skip. One that must
     reach a crate's private items — atomos-syscall's `kms` tests make the
     buffers they scan out through its `raw` module — is a module of the
     file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
@@ -7093,6 +7113,13 @@ review: a trait reached through an alias or another crate's re-export.
       generated from its case names at a pinned upstream commit records
       each case the same way. The suite is read, never run as a standing
       gate (the owner, 2026-12-18; the roadmap's dropped table, A-3).
+      *Amended 2026-12-29* ([decision 0442](docs/decisions/0442-public-test-collections-pinned-laid-and-watched.md);
+      the owner, D-20261229-1109): a public collection of cases that
+      judges the format, protocol or algorithm the crate implements is a
+      row of `atomos-suites`' table and run against it, always (rule 33);
+      whether that reaches a harness that drives a whole program of a
+      kind, as wlcs drives a compositor, is the owner's question, and
+      until he answers such a harness stays read.
     - **An adopted program has a name of its own** (Nick, 2026-12-23
       04:26, D-20261223-0426; the names, 06:59, D-20261223-0659-2): fish,
       adopted, is aosh, the atomos Shell; Microsoft Edit is texed; bottom

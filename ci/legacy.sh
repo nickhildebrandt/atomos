@@ -225,6 +225,15 @@ in_list() {
     return 1
 }
 
+# The target directory of the workspace at REPO_ROOT as cargo states it --
+# the configuration may have put it anywhere -- in one reading for every
+# task this script hands it to, so that the task writes where the stage
+# reads. Fails where cargo cannot say it.
+target_directory() {
+    (cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>/dev/null) \
+        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])'
+}
+
 
 # The repository's own sources: tracked files, plus new ones that are not
 # ignored. Asking git rather than walking the tree is the point -- a build
@@ -2252,8 +2261,7 @@ check_manual() {
     # put it anywhere -- given to the task as CARGO_TARGET_DIR, so that it
     # writes where this stage reads, whatever cargo's layout below it.
     local target
-    if ! target="$(cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
-        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"; then
+    if ! target="$(target_directory)"; then
         fail "the manual: cargo metadata names no target directory (§8a)"
         return
     fi
@@ -4199,9 +4207,7 @@ ORACLE_ENVIRONMENT=""
 oracle_environment() {
     [ -n "$ORACLE_ENVIRONMENT" ] && return 0
     local target laid
-    target="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
-        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')" \
-        || return 1
+    target="$(target_directory)" || return 1
     laid="$(cd "$REPO_ROOT" && env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask oracles lay)" \
         && [ -d "$laid" ] || return 1
     ORACLE_ENVIRONMENT="$laid"
@@ -4380,6 +4386,19 @@ stage_affected() {
 # Debian's archive or the registry is out of reach, each step is a skip by
 # name, as the acceptance tests' are. Fails, saying why, where the driver
 # cannot say the targets.
+#
+# A crate whose tests read the pinned public test collections (decision
+# 0442) fetches nothing itself: the stage lays the store first
+# (corpora_laid), and the crate's step is handed its place and runs in a
+# network of its own, as every other test does, so that a read past the
+# laid store fails where it is made -- every target of that crate's step,
+# since they are built and run together. Which crates read it is the
+# driver's (`cargo xtask corpora readers`, from atomos-suites' table);
+# where it cannot say them, the suite fails as where it cannot say the
+# targets. Such a step is never skipped for a host out of reach: its tests
+# ask no network, and a store that cannot be laid fails the reading
+# crate's step by name, the lay saying why -- never a skip (decision
+# 0442).
 network_steps() {
     local listing words target
     if ! listing="$("$ATOMOS_CI_DRIVER" suites network "$@")"; then
@@ -4393,19 +4412,56 @@ network_steps() {
         reachable=0
         break
     done
+    local readers=() listed
+    if ! listed="$("$ATOMOS_CI_DRIVER" corpora readers)"; then
+        fail "the crates whose tests read the public test collections could not be read; the driver said why above"
+        action "cargo xtask corpora readers says why"
+        return 1
+    fi
+    [ -z "$listed" ] || mapfile -t readers <<<"$listed"
     while IFS=$'\t' read -r -a words; do
         [ ${#words[@]} -ge 3 ] || continue
-        if [ "$reachable" -eq 0 ]; then
+        if [ "$reachable" -eq 0 ] && ! in_list "${words[0]}" "${readers[@]}"; then
             skip "${words[0]}'s tests over the network: $host is not reachable from here"
             continue
         fi
-        local selected=()
+        local selected=() network=(--machine-network) laid=()
         for target in "${words[@]:2}"; do
             selected+=(--test "$target")
         done
-        test_step_record --machine-network 1 "${words[0]}'s tests over the network" "they ran no test" \
-            cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
+        if in_list "${words[0]}" "${readers[@]}"; then
+            if ! corpora_laid; then
+                fail "${words[0]}'s tests over the network: the public test collections they read could not be laid -- a publisher's outage where the lay names one, not the tree's"
+                action "run \`cargo xtask corpora lay\` and read what it says: a source it names is out of reach or no longer serves the file pinned"
+                continue
+            fi
+            network=()
+            laid=(env "ATOMOS_CORPORA=$CORPORA")
+        fi
+        test_step_record "${network[@]}" 1 "${words[0]}'s tests over the network" "they ran no test" \
+            "${laid[@]}" cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
     done <<<"$listing"
+}
+
+# The store of the public test collections atomos-suites' table pins,
+# laid once a run before the first step that reads it, on the machine's
+# network: one store a host keeps across checkouts (decision 0442) --
+# `corpora` in atomos's own directory of the user's cache -- each file
+# fetched once by its SHA-256, so that a publisher's outage reaches only a
+# file the store lacks, within the lay's own bound (an hour), which it
+# says where it stands while it is slow; the store's place kept in
+# CORPORA. The task is built in the target directory as cargo states it.
+# Fails where it cannot be laid: a file its publisher does not give as
+# pinned -- the source's outage, which the lay names -- or the lay past
+# its bound, which it says.
+CORPORA=""
+corpora_laid() {
+    [ -n "$CORPORA" ] && return 0
+    local target laid
+    target="$(target_directory)" || return 1
+    laid="$(cd "$REPO_ROOT" && env CARGO_TARGET_DIR="$target" timeout 3900 nice -n 19 cargo xtask corpora lay --within 3600)" \
+        && [ -d "$laid" ] || return 1
+    CORPORA="$laid"
 }
 
 # The steps of the feature-gated suite (§10, "A feature that gates tests
