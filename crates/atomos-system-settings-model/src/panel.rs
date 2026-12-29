@@ -208,6 +208,18 @@ pub(crate) mod messages {
     pub(crate) const ABOUT_KEYWORDS: Message = Message::new(
         "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;",
     );
+    /// Appearance's name. Its page's model is
+    /// [`crate::appearance`]; the panel joins [`super::ALL`] with its
+    /// page's view, on the desktop's own interface library (decision
+    /// 0340's table: a page is listed once it is built).
+    pub(crate) const APPEARANCE: Message = Message::new("Appearance");
+    /// Appearance's description: upstream's, whose "UI colors" are light
+    /// and dark here.
+    pub(crate) const APPEARANCE_COMMENT: Message =
+        Message::new("Change your background image or the UI colors");
+    /// Appearance's keywords.
+    pub(crate) const APPEARANCE_KEYWORDS: Message =
+        Message::new("Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;");
 }
 
 impl Panel {
