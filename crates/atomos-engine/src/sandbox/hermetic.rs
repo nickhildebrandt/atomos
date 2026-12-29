@@ -515,6 +515,7 @@ pub(super) fn described(mut file: std::fs::File, answered: &[SystemCall]) -> Res
 /// them, to ask once the programs have run whether it failed.
 pub(super) fn confine_answering(
     recipe: bool,
+    writable: &[std::path::PathBuf],
 ) -> Result<
     (
         Vec<SystemCall>,
@@ -540,7 +541,7 @@ pub(super) fn confine_answering(
     // A listener where calls are answered, and none where none are
     // (`atomos_confinement::program::confine`): handed to what answers
     // them, which is there exactly then.
-    let listener = super::action::confine(&answered)?;
+    let listener = super::action::confine(&answered, writable)?;
     if let Some((answering, listener)) = answering.as_ref().zip(listener) {
         answering
             .listen(listener)

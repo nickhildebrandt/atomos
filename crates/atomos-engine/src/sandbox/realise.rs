@@ -660,7 +660,7 @@ impl super::Sandbox {
                         order: Some(&order),
                         jobserver: Some(realisation.pool.path()),
                     },
-                    &[],
+                    (&[], &[]),
                     // A recipe's sandbox: no upper layer, so no room.
                     (&BTreeMap::new(), None),
                 )

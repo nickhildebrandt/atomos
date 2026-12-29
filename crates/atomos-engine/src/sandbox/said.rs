@@ -75,6 +75,119 @@ pub(super) fn recipe_said(
     lines
 }
 
+/// What a sandbox says, read as it says it: what its programs say, each line
+/// to the log and the last of them kept for an error, and what it says itself.
+pub(super) struct Said {
+    programs: std::thread::JoinHandle<std::collections::VecDeque<String>>,
+    own: std::thread::JoinHandle<(Vec<String>, Option<super::AtStep>)>,
+}
+
+/// What a sandbox said, once it has ended.
+#[derive(Debug, Default)]
+pub(super) struct Heard {
+    /// The last lines its programs said.
+    pub(super) programs: std::collections::VecDeque<String>,
+    /// What it said itself that was not a notice: why it failed.
+    pub(super) own: Vec<String>,
+    /// The step of the set-up a part of it failed at, and what the kernel
+    /// answered, where one said so ([`super::probe::record`]): the first,
+    /// which is the deepest part's.
+    pub(super) failed: Option<super::AtStep>,
+}
+
+impl Said {
+    /// Start reading what the sandbox's process writes: its programs on its
+    /// standard output, itself on its standard error.
+    pub(super) fn listen(child: &mut std::process::Child) -> Self {
+        let programs = child.stdout.take();
+        let own = child.stderr.take();
+        Self {
+            programs: std::thread::spawn(atomos_journal::event::inherited(move || {
+                logged(programs)
+            })),
+            own: std::thread::spawn(atomos_journal::event::inherited(move || {
+                let mut said = Vec::new();
+                let mut failed = None;
+                for line in lines(own) {
+                    let line = String::from_utf8_lossy(&line);
+                    if let Some(step) = super::probe::recorded(&line) {
+                        failed = failed.or(Some(step));
+                    } else if let Some(notice) = super::notice_of(&line) {
+                        // What the inside left out of the tree, which a
+                        // person watching sees under the step.
+                        atomos_journal::event!(
+                            Info,
+                            &atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT,
+                            "{}",
+                            String::from_utf8_lossy(&notice)
+                        );
+                    } else if said.len() < super::LAST {
+                        // How the command line says an error, which is said
+                        // again here as part of the build's.
+                        said.push(line.strip_prefix("error: ").unwrap_or(&line).to_owned());
+                    }
+                }
+                (said, failed)
+            })),
+        }
+    }
+
+    /// Everything said, once the process has ended. A reader that stopped
+    /// early kept nothing, and there is nothing else to do about it.
+    pub(super) fn heard(self) -> Heard {
+        let (own, failed) = self.own.join().unwrap_or_default();
+        Heard {
+            programs: self.programs.join().unwrap_or_default(),
+            own,
+            failed,
+        }
+    }
+}
+
+impl Heard {
+    /// The set-up failed, `why`: at the step a part of the sandbox said it
+    /// failed at, where one did, and at `unsaid` where none did.
+    ///
+    /// The record is believed only where no program can have written it:
+    /// the programs write to the other channel, and a run calls this only
+    /// where the set-up failed before a program started, or the sandbox's
+    /// own process ended without a word of its own. A record a program
+    /// forged otherwise is a line of the set-up's said, never a step.
+    pub(super) fn located(&self, unsaid: super::Step, why: String) -> super::Error {
+        let (step, errno) = self.failed.unwrap_or((unsaid, None));
+        super::Error::SetUp { step, errno, why }
+    }
+
+    /// The last the programs said, as the end of an error -- or nothing, for
+    /// programs that said nothing.
+    pub(super) fn programs(&self) -> String {
+        if self.programs.is_empty() {
+            return String::new();
+        }
+        let lines: Vec<&str> = self.programs.iter().map(String::as_str).collect();
+        format!(
+            "; the last the programs said:\n    {}",
+            lines.join("\n    ")
+        )
+    }
+
+    /// What the sandbox said of why it failed, as part of an error: once
+    /// each, though each of its processes passes on the one below's.
+    pub(super) fn own(&self) -> String {
+        let mut said: Vec<&str> = self
+            .own
+            .iter()
+            .map(String::as_str)
+            .filter(|line| !line.is_empty())
+            .collect();
+        said.dedup();
+        if said.is_empty() {
+            return String::new();
+        }
+        format!("; it said: {}", said.join("; "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
