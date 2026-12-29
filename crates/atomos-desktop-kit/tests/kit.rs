@@ -14,6 +14,8 @@ mod decoders;
 mod language;
 #[path = "kit/library.rs"]
 mod library;
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/pictures.rs"]
 mod pictures;
 #[path = "common/shortcut_rows.rs"]
@@ -82,6 +84,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// The program whose app the test shuts down: its schema keeps nothing.
@@ -109,6 +112,7 @@ static TERMINAL: Program = Program {
     identifier: atomos_namespace::name!("KitTest", "Terminal"),
     close: "win.close-tab",
     keyboard: Keyboard::Terminal,
+    command_line: &line::LINE,
     ..PROGRAM
 };
 

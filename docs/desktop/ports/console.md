@@ -81,10 +81,18 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   indirect process of the shell's unit counts, not only the shell's direct
   children, and the indicator is one, in upstream's icon order: another
   machine, a container, root's rights (item 8 fixed).
-- **The command line.** `-e` with a single word that holds shell syntax
-  runs through `/bin/sh -c`; a word without is run as a program, found by
-  the shell's `exec` on the person's own `PATH` in the session the shell
-  runs in, rather than looked up by the app in its sandbox.
+- **The command line.** Its tree is declared in the model, in
+  `atomos-arguments`' model, GNU's `getopt_long` (D-20261223-0659-4): the
+  program reads by it once the own application library takes the
+  hand-over to the first instance (uiapplication1); until then GLib reads
+  it, after upstream's pre-filter, as before. In the tree upstream's
+  options keep their names and letters, the command is the operands in
+  POSIX's order (`atomos-console vim -R FILE`, or after `--`), and `-e`
+  and `-v` are refused (section 6.1). `-e` is dropped (D1, decided
+  2026-12-27): the run-time pre-filter no longer takes it either, and
+  GLib refuses it. A command's program is run as it is named, found
+  by the shell's `exec` on the person's own `PATH` in the session the
+  shell runs in, rather than looked up by the app in its sandbox.
 - **Opened by a launcher.** The Console is D-Bus activatable, as
   upstream's entry is (decision 0239): a launcher's `Open` opens a tab in
   each folder handed, the first in a new window and the rest beside it
@@ -197,7 +205,7 @@ reader a `read`/`parse` with a fuzz target):
 | src/kgx-drop-target.c:145-231 | `text/uri-list` reading and shell quoting | `drop` | fuzzed; item 12 |
 | src/kgx-settings.c:111-125, 604-628, kgx-settings.h:54-68 | zoom steps and bounds | `zoom` | integer tenths (item 28) |
 | src/kgx-tab.c:190-249 | smart case and escaping of the search text, the narrowing rule | `search` | |
-| src/kgx-utils.c:27-147 | `-e`, `--`, `--command` extraction | `arguments` | item 16 |
+| src/kgx-utils.c:27-147 | `-e`, `--`, `--command` extraction | `command_line` (`filter`; the tree, `Opening`) | the filter until uiapplication1; the tree reads the command as operands (section 6.1); item 16 |
 | src/kgx-livery*.c (425+357), kgx-palette.c (430), kgx-colour-utils.c (66), rgba.h (49) | built-in palettes, custom liveries, colour parsing | `livery` (`palette`, `builtin`, `custom`) | items 22-27 |
 | src/kgx-settings.c:276-282 | scrollback resolution | `settings` | item 29 |
 
@@ -708,6 +716,15 @@ behaviour contract, e.g.:
 | `kgx sl` | `kgx sl` | none |
 | `kgx --commandbutnot` | `kgx --commandbutnot` | none |
 
+The port's `filter` takes the rows above as its tests' rows until the own
+application library takes the hand-over (uiapplication1). Its tree has
+no filter: it reads the command as its operands (section 6.1), and its
+model's tests read the rows above so: `kgx sl`
+runs `sl`, `--commandbutnot` is refused as an option the tree does not
+take, and a row with `-e` is refused. Upstream's `-e` rows no longer hold
+for the port: `-e` is dropped (D1), the pre-filter leaves it among GLib's
+words, and GLib refuses it ("Unknown option -e", status 1).
+
 ### 2.14 Spawning and environment
 
 `kgx_depot_spawn` (`src/kgx-depot.c:302-377`):
@@ -1142,6 +1159,80 @@ Options (`src/kgx-application.c:475-577`):
   (`:105-123`).
 - The caller's environment is not used (item 18).
 
+### 6.1 The port's command line
+
+The Console's command line is declared as its tree in the model
+(`atomos_console_model::command_line::COMMAND_LINE`), in
+`atomos-arguments`' model, GNU's `getopt_long` exactly (the owner,
+2026-12-23, D-20261223-0659-4). It is what the program will read by
+before GLib sees a word once the own application library takes the
+hand-over to the first instance (brief 05-uiapplication1); until then
+GLib reads the command line as before -- GOption's options, after
+upstream's pre-filter (`command_line::filter`, section 2.13), handed to
+the first instance by `HANDLES_COMMAND_LINE`. What follows is what the
+tree says. `--help` is written from the tree, in English as every
+atomos command line's (CLI-074), and a refusal is said in glibc's and
+coreutils' words with the usage status 2.
+
+Its usage line is `atomos-console [OPTION]... [COMMAND] [ARGUMENT]...`:
+
+| Option or operand | Argument | Meaning |
+|---|---|---|
+| `--tab` | none | a tab in the window last used rather than a new window |
+| `--working-directory` | `DIRECTORY`, a path | the directory the terminal starts in |
+| `-T`, `--title` | `TITLE`, text | the terminal's initial title |
+| `--command` | `LINE`, text | the command line run through `/bin/sh -c` |
+| `COMMAND` | optional | the program run rather than the shell |
+| `ARGUMENT` | any number | its words |
+| `--help`, `--version` | none | the reader's own |
+
+- **Order.** The root reads in POSIX's order (`Order::RequireOrder`), as
+  GNU's programs that run a command read theirs (`env`, `nice`,
+  `timeout`, `nohup`: getopt's leading `+`): the first operand ends the
+  Console's options, so `atomos-console vim -R /etc/hosts` runs
+  `vim -R /etc/hosts`; `--` ends them as well. The help's description
+  says so.
+- **The command.** The operands are a program and its words, run as they
+  stand, as `env` runs them; never through the shell. A command line for
+  the shell is `--command=LINE`, run as `/bin/sh -c LINE` (upstream's
+  `SHELL`), the last one counting; its value is in its word or the next,
+  as getopt reads a required argument (item 16 fixed). `--command` with a
+  command's words is refused, upstream's "Cannot use both --command and
+  positional parameters", as GNU's "extra operand" of the first word.
+- **What a start asks** is a plain value of the model, an `Opening`
+  (`command_line::launch`): in a tab of the window last used or a new
+  window, the directory (a relative `--working-directory` resolved
+  against the start's own current directory, as GIO's command line gives
+  it today), the title, and the command, empty for the person's shell.
+  It is to be handed to the Console's one instance as the parameter of
+  an action of the app's, whose name the own application library gives
+  (uiapplication1), so that a second start still opens
+  in the first; `HANDLES_COMMAND_LINE` then goes, and `HANDLES_OPEN`
+  stays for the folders a launcher hands over. A start without a word
+  asks for a new window, as the command line does today (the bus's
+  `Activate` alone shows the window open).
+- **Changed, and why:**
+  - the version is GNU's `--version` only: upstream's `-v` is refused, as
+    in every program of atomos;
+  - `-e` is refused as a letter the tree does not take ("invalid option
+    -- 'e'"): "every word after it is the command" is a reading getopt
+    has not, and the GNU way is `--` or the first operand; with it goes
+    its rule that a single word holding the shell's syntax runs through
+    `/bin/sh -c` (`-e "ls -al /"`), which is `--command` now. A departure
+    from upstream, decided: D1 (section 12), and the run-time pre-filter
+    and GOption's letter dropped it in the same change;
+  - refusals end with 2, the usage status (CLI-050), rather than GLib's
+    and upstream's 1, and are said in GNU's words with the pointer to
+    `--help`; `--command` without its value is getopt's own refusal;
+  - `--command=` with an empty value runs an empty line, which the shell
+    takes; upstream refused it as missing;
+  - a title, a command line and a command's word are read as UTF-8 and
+    refused where they are none (the host's service takes them as
+    strings; the old filter replaced such bytes); a directory is any
+    bytes;
+  - GLib's own options (`--gapplication-service`, `--help-all`) are not
+    in the tree.
+
 ## 7. Tests
 
 Upstream has 24 GLib test programs, run by meson with TAP, an in-memory
@@ -1183,7 +1274,7 @@ time, the close and paste dialogs, the command line beyond the filter,
 preferences, the font picker. `test-utils.c`'s percentage test does not
 check the parsed value on success (`tests/test-utils.c:566-578`).
 
-The port's tests take upstream's tables as rows (filter, remote,
+The port's tests take upstream's tables as rows (the command line's, remote,
 playbox, subtitle, theme and scrollback resolution, non-local URIs) and
 add: every link pattern against positive and negative rows (including the
 `webcal`/`git` cases fixed by item 1), resolution and its fuzz target,
@@ -1399,7 +1490,9 @@ running count; gaps are intentional.
 
 16. **F** `--command VALUE` (space-separated) fails with "Missing argument
     for --command", although GOption normally accepts it; after that error
-    the loop also continues (`src/kgx-utils.c:100-116`).
+    the loop also continues (`src/kgx-utils.c:100-116`). Fixed in the
+    tree, which the program reads by from uiapplication1 on: getopt takes
+    a required argument in its word or the next (section 6.1).
 18. **F** `G_APPLICATION_SEND_ENVIRONMENT` is set but the caller's
     environment is never passed to the new tab: a second `kgx` started with
     `FOO=1` gives a shell without it (`src/main.c:34-37`,
@@ -1491,3 +1584,20 @@ running count; gaps are intentional.
     return its status, as GNOME Terminal's `--wait`).
 11. **Search** (item 61): type-to-search, case and regex options.
 12. **Size overlay** (item 35).
+13. **D1: upstream's `-e`.** Upstream reads `-e` as "every word after it
+    is the command", and a single word after it with the shell's syntax as
+    a command line for `/bin/sh -c`; getopt has no such reading, and the
+    port's tree refuses `-e` (section 6.1). The GNU way to give a command
+    is `--` or the first operand (`atomos-console -- vim FILE`,
+    `atomos-console vim FILE`), and a command line is `--command=LINE`.
+    Keeping `-e` as upstream reads it would mean a word the reader does
+    not read as getopt does. A third way getopt does read: `-e` as
+    `--command`'s letter, which the port's help shows today -- `-e LINE`,
+    one word run through `/bin/sh -c` -- which keeps `-e "ls -al /"` but
+    refuses `-e vim FILE` as an extra operand. Recommendation: drop; `--`.
+    Who might miss it: a program that starts a terminal by
+    `x-terminal-emulator`'s or xterm's `-e` convention; nothing in atomos
+    does. **Decided 2026-12-27** (the coordinator, on desktopgrammar's
+    review): dropped. The tree refuses it, the pre-filter no longer takes
+    it, and `--command` has no letter in GLib's parser, so GLib refuses
+    `-e` too.
