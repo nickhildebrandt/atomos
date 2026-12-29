@@ -30,6 +30,56 @@
 //! delegated, so none of them can make a group of its own beneath it).
 //! The session, not the unit, is what such a process is.
 
+/// The object of logind's that is its caller's own session, whichever it
+/// is: logind finds it from the caller's control group, which the kernel
+/// keeps, and no process of a person's leaves one session's scope for
+/// another's (`org.freedesktop.login1(5)`, "self"; the scope is root's and
+/// not delegated). Never `auto`, which is the person's graphical session
+/// to a caller in none -- an app's unit, a service of the person's own. The
+/// one object a session's control is asked on (decision 0365, amended
+/// 2026-12-28): the system bus lets `TakeControl` reach logind on it
+/// alone, and the compositor asks there.
+pub const OWN_SESSION: &str = "/org/freedesktop/login1/session/self";
+
+/// The system bus's policy of a session's control (decision 0365, amended
+/// 2026-12-28; roadmap M22.109), a file of `/etc/dbus-1/system.d/` read
+/// after logind's own, which lets everyone send it: logind's `TakeControl`
+/// reaches logind on [`OWN_SESSION`] alone, so that a process takes control
+/// of the session it is in and of no other. logind itself lets any process
+/// of a session's person take control of a session nobody controls, and at
+/// a restart of a session's compositor the session is a new one that nobody
+/// controls until the compositor asks: a program of the person's that
+/// watched for it asked first (measured on a desktop machine, 0.4 s after
+/// it killed the compositor, and was given the card after it). The
+/// compositor runs in its session's scope, which holds what its session's
+/// unit started alone. Every other method of a session's control
+/// (`ReleaseControl`, `TakeDevice`, `SetType`, ...) logind answers its
+/// controller alone.
+///
+/// Said here, beside the object it names, so that the image's `bus` module
+/// writes it and the tests' system buses judge by it, the one text. No
+/// document type: `dbus-daemon` reads none, and it would be a host's
+/// address in an image that never fetches it.
+#[must_use]
+pub fn control_policy() -> String {
+    const LOGIND: &str = "org.freedesktop.login1";
+    const SESSION: &str = "org.freedesktop.login1.Session";
+    const TAKE_CONTROL: &str = "TakeControl";
+    format!(
+        "<?xml version=\"1.0\"?>\n\
+         <!-- Written by atomos: a session's control is taken by a process in that session \
+         alone (decision 0365). -->\n\
+         <busconfig>\n  \
+         <policy context=\"default\">\n    \
+         <deny send_destination=\"{LOGIND}\" send_interface=\"{SESSION}\" \
+         send_member=\"{TAKE_CONTROL}\"/>\n    \
+         <allow send_destination=\"{LOGIND}\" send_interface=\"{SESSION}\" \
+         send_member=\"{TAKE_CONTROL}\" send_path=\"{OWN_SESSION}\"/>\n  \
+         </policy>\n\
+         </busconfig>"
+    )
+}
+
 /// How far a session is, as `sd_session_get_state(3)` names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {

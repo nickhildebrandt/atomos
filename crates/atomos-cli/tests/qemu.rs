@@ -103,6 +103,10 @@ mod measured_workloads;
 // no read (M22.827).
 #[path = "qemu/unseen.rs"]
 mod unseen;
+// A person's seat at her compositor's restart, its own alone (decision
+// 0365).
+#[path = "qemu/desktop_seat.rs"]
+mod desktop_seat;
 // The starts of her places unit a desktop session's shell test fails on
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
