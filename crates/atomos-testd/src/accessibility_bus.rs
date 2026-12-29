@@ -305,7 +305,7 @@ mod tests {
     use atomos_dbus::connection::{Connection, Error};
     use atomos_dbus::message::{Flags, Message};
     use atomos_dbus::value::Value;
-    use atomos_testkit::dbus_daemon::DbusDaemon;
+    use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
 
     use super::{NAME, Told, answer, held, hold_at, read, show, who};
@@ -413,7 +413,7 @@ mod tests {
     /// taken from it, it says so and how many it was asked.
     #[test]
     fn the_holder_says_each_call_it_is_asked_and_who_asked_it() {
-        let bus = DbusDaemon::session("accessibility-bus");
+        let bus = Bus::start("accessibility-bus");
         let address = bus.address().to_owned();
         let (lines, said) = mpsc::channel();
         let holder = std::thread::spawn(move || {
@@ -488,7 +488,7 @@ mod tests {
     /// of says why.
     #[test]
     fn a_holder_that_cannot_hold_reach_or_say_fails_and_says_why() {
-        let bus = DbusDaemon::session("accessibility-bus-taken");
+        let bus = Bus::start("accessibility-bus-taken");
         let mut owner = bus.connect();
         assert_eq!(
             owner.request_name(NAME, 4, Timeout::Answer.duration()).ok(),
@@ -562,7 +562,7 @@ mod tests {
     /// and could not say is the call's, and it tries no other after it.
     #[test]
     fn a_holder_that_cannot_say_a_call_fails_and_says_why() {
-        let bus = DbusDaemon::session("accessibility-bus-unheard");
+        let bus = Bus::start("accessibility-bus-unheard");
         let address = bus.address().to_owned();
         let (told, heard) = mpsc::channel();
         let holder = std::thread::spawn(move || {
@@ -619,13 +619,13 @@ mod tests {
     /// seconds.
     #[test]
     fn the_verb_holds_the_name_on_the_bus_its_environment_names() {
-        use atomos_dbus::address::{Bus, of};
+        use atomos_dbus::address::{Bus as Which, of};
         let exit = |code: std::process::ExitCode| format!("{code:?}");
-        let bus = DbusDaemon::session("accessibility-bus-named");
+        let bus = Bus::start("accessibility-bus-named");
         let address = std::ffi::OsString::from(bus.address());
         let named = |name: &str| (name == "DBUS_SESSION_BUS_ADDRESS").then(|| address.clone());
         let mut out = Vec::new();
-        let held = hold_at(&["1".to_owned()], of(Bus::Session, named), &mut out);
+        let held = hold_at(&["1".to_owned()], of(Which::Session, named), &mut out);
         let said = String::from_utf8(out).expect("text");
         assert_eq!(exit(held), exit(std::process::ExitCode::SUCCESS), "{said}");
         assert!(
@@ -636,9 +636,9 @@ mod tests {
         for (words, environment) in [(["1"], false), (["an hour"], true)] {
             let words = words.map(ToOwned::to_owned);
             let address = if environment {
-                of(Bus::Session, named)
+                of(Which::Session, named)
             } else {
-                of(Bus::Session, |_| None)
+                of(Which::Session, |_| None)
             };
             assert_eq!(
                 exit(hold_at(&words, address, &mut out)),
@@ -659,7 +659,7 @@ mod tests {
     /// told nothing does; each line holds the texts the call was given.
     #[test]
     fn a_holder_told_enabled_says_accessibility_is_on_and_nothing_more() {
-        let bus = DbusDaemon::session("accessibility-bus-enabled");
+        let bus = Bus::start("accessibility-bus-enabled");
         let address = bus.address().to_owned();
         let (lines, said) = mpsc::channel();
         let holder = std::thread::spawn(move || {
