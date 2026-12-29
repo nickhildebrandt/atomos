@@ -132,11 +132,31 @@ pub fn parts_judged(opened: &[(&Read, &Opening)], verdict: &mut Verdict) {
         }
     }
     divisions_judged(first_run, &parted, count, verdict);
+    counts_judged(&parted, verdict);
     // A strict run fails on any skip, as each part would have.
     if first.strict && !verdict.skips.is_empty() {
         verdict
             .reds
             .push("the parts ran strict, and a strict run fails on what it skipped".to_owned());
+    }
+}
+
+/// Each step that must find tests judged over every part's count of it
+/// ([`crate::partition::Counted`]): one whose parts together found no
+/// test is a red, as the step run whole fails on finding none -- each part
+/// alone only notes that its share found none.
+fn counts_judged(parted: &[(&Read, &Opening, (usize, usize))], verdict: &mut Verdict) {
+    let mut found: BTreeMap<&(String, String), u64> = BTreeMap::new();
+    for (run, _, _) in parted {
+        for (step, tests) in &run.counted {
+            *found.entry(step).or_default() += tests;
+        }
+    }
+    for ((job, step), _) in found.into_iter().filter(|(_, tests)| *tests == 0) {
+        verdict.reds.push(format!(
+            "{job}: {step} found no test in any part: a step that must find tests is judged over \
+             every part's"
+        ));
     }
 }
 
@@ -446,6 +466,64 @@ mod tests {
                 "whole: its events name no part: a run of the whole stage, or of none",
                 "no run names a part"
             ]
+        );
+    }
+
+    /// Part `part`'s run, its share of the step `s` having found `tests`.
+    fn counting(part: usize, tests: &str) -> Evidence {
+        run(
+            &format!("run{part}"),
+            &[
+                opening(part, 2, "c1"),
+                STARTED.to_owned(),
+                division(part),
+                ran(part),
+                format!(
+                    r#"{{"event":"counted","job":"effect/legacy","step":"s","found":{tests}}}"#
+                ),
+                ended("passed"),
+            ],
+        )
+    }
+
+    // Requirement: REQ-CI-6165, a step that must find tests and found none
+    // in any part is a red, as it is run whole, while a part whose share
+    // found none beside a part that found some is none. Technique:
+    // partition over the parts' counts -- none in each, some in one, one
+    // part silent -- and a line that counts no step. Oracle: the rule's
+    // words, and the reader's.
+    #[test]
+    fn a_step_none_of_whose_parts_found_a_test_is_a_red() {
+        let empty = verdict_of(&[counting(1, "0"), counting(2, "0")]);
+        assert_eq!(
+            reds(&empty),
+            [
+                "effect/legacy: s found no test in any part: a step that must find tests is judged \
+              over every part's"
+            ]
+        );
+        assert_eq!(empty.status(), 1);
+        let found = verdict_of(&[counting(1, "0"), counting(2, "3")]);
+        assert_eq!(reds(&found), Vec::<&str>::new());
+        let silent = verdict_of(&[counting(1, "0"), passed(2)]);
+        assert_eq!(silent.reds.len(), 1, "{:?}", silent.reds);
+        let formless = verdict_of(&[
+            run(
+                "run1",
+                &[
+                    opening(1, 2, "c1"),
+                    STARTED.to_owned(),
+                    division(1),
+                    ran(1),
+                    r#"{"event":"counted","job":"effect/legacy","found":0}"#.to_owned(),
+                    ended("passed"),
+                ],
+            ),
+            passed(2),
+        ]);
+        assert_eq!(
+            reds(&formless),
+            ["run1: line 5 counts the tests of no step"]
         );
     }
 

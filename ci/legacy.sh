@@ -523,6 +523,11 @@ BREAKERS=(
     "check_test_steps|breaker_test_steps_nested|-|a batch of test steps begun inside an open one was not refused"
     "check_test_steps|breaker_test_steps_network_shared|-|did not run in a network of its own"
     "check_test_steps|breaker_test_steps_network_left_out|-|a step recorded on the machine's network ran elsewhere"
+    "check_test_steps|breaker_test_steps_parts_unarchived|-|could not take the step \"parted\" from the archive the first part wrote"
+    "check_test_steps|breaker_test_steps_parts_misnamed|-|a step the archive names otherwise was taken from it"
+    "check_test_steps|breaker_test_steps_parts_uncounted|-|the parts did not say how many tests each share of the step \"parted empty\" found"
+    "check_coverage_kept|breaker_coverage_kept_passes_dropped|-|a part's pass of the tests ci/obsolete.tsv leaves out was not kept, listed by its row"
+    "check_coverage_kept|breaker_coverage_kept_earlier_kept|-|what an earlier measure kept in the run's directory was kept beside the part's own"
     "check_side_by_side|breaker_side_by_side_apart|-|said a check's failure apart from the notes around it"
     "check_side_by_side|breaker_side_by_side_clobbered|-|the planted checks were counted as counted 3 1 1, not 2 findings and 2 skips"
     "check_side_by_side|breaker_side_by_side_left_running|-|an interrupt of the stage left a check's process running"
@@ -1864,6 +1869,7 @@ stage_contract() {
         check_modules_leave_the_record \
         check_test_steps \
         check_left_out_handed \
+        check_coverage_kept \
         check_side_by_side \
         check_readme \
         check_breaker_list \
@@ -2850,7 +2856,32 @@ test_step_said() {
         return 0
     fi
     status="$(cat -- "$TEST_STEPS/$step.status")"
+    # A step the first part archived for the parts (archive writing) is
+    # built, and run by the parts: said, never a pass.
+    if [ "$status" -eq 0 ] && [ -f "$TEST_STEPS/$step.archived" ]; then
+        note "$what: built, its programs archived as $(cat -- "$TEST_STEPS/$step.archived") for the parts to run"
+        return 0
+    fi
+    # In a run of a part, the runner said how many of the step's programs
+    # are the part's, of how many (atomos_ci::programs::schedule::Share): a
+    # step none of whose programs is the part's ran nothing here, and the
+    # other parts ran it -- said, never a skip nor a step that found nothing.
+    local mine="" all=""
+    [ ! -f "$TEST_STEPS/$step.parted" ] || read -r mine all <"$TEST_STEPS/$step.parted"
     total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
+    # A step that must find tests, run in parts: each part says how many
+    # its share found, and the verdict over the parts sums them
+    # (atomos_ci::partition::Counted) -- a step none of whose parts found
+    # a test fails there, as it fails run whole.
+    if [ -n "$mine" ] && [ "$status" -eq 0 ] && [ "$nothing_fails" -eq 1 ] \
+        && ! test_step_counted "$total" "$what"; then
+        fail "$what: how many tests part ${ATOMOS_CI_PART:-}'s share found could not be said for the verdict over the parts"
+        return 1
+    fi
+    if [ -n "$mine" ] && [ "$status" -eq 0 ] && [ "$mine" -eq 0 ]; then
+        note "$what: none of its $all program(s) is part ${ATOMOS_CI_PART:-}'s"
+        return 0
+    fi
     # A registry limits anonymous callers, and a run that gates nine commits
     # in a row meets that limit: the step of the network's suite that met it
     # is the registry's quota, said as a skip, never the block's failure. It
@@ -2870,6 +2901,15 @@ test_step_said() {
     while IFS= read -r reason; do
         skip "$what: $reason"
     done < <(sed -n 's/^skipped: //p' "$log")
+    # A part that held some of the step's programs, none of which ran a
+    # test -- a program without tests, a filter its programs do not hold --
+    # found nothing of its own: the other parts' programs ran the step's
+    # tests, and the verdict over the parts judges a step that must find
+    # tests over every part's count of it (above).
+    if [ "$total" -eq 0 ] && [ -n "$mine" ] && [ "$mine" -lt "$all" ]; then
+        note "$what: part ${ATOMOS_CI_PART:-}'s $mine of its $all program(s) ran no test; the other parts' ran the rest"
+        return 0
+    fi
     if [ "$total" -eq 0 ] && [ "$nothing_fails" -eq 1 ]; then
         fail "$what: $nothing"
         return 1
@@ -2878,8 +2918,17 @@ test_step_said() {
         skip "$what: $nothing"
         return 0
     fi
-    note "$what passed ($total tests $(cat -- "$TEST_STEPS/$step.said"))"
+    local share=""
+    [ -z "$mine" ] || share=", part ${ATOMOS_CI_PART:-}'s $mine of its $all programs"
+    note "$what passed ($total tests $(cat -- "$TEST_STEPS/$step.said")$share)"
     return 0
+}
+
+# That a part's share of the step $2 found $1 tests, written among the
+# job's divisions for the verdict over the parts (`cargo xtask parts
+# counted`, atomos_ci::partition::Counted). Fails where it cannot be.
+test_step_counted() {
+    "$ATOMOS_CI_DRIVER" parts counted "$1" "$2"
 }
 
 # Every step that runs cargo's tests is built first, bounded by nothing but
@@ -2933,6 +2982,25 @@ MACHINE_BOUND="$PIPELINE_ROOT/ci/machine-bound.tsv"
 TEST_STEPS=""
 HOST_TRIPLE=""
 TEST_STEP_ASIDE=""
+# How many batches of steps the stage has run together (test_steps_run):
+# each batch's division of its programs among the parts is named by the
+# stage and its number, `<stage>/<batch>`, the same on every part, which
+# records and runs the same batches (decision 0424 point 2). Counted in a
+# file of the stage's own (TEST_BATCH_FILE, made by run_stage), which the
+# subshells a stage runs its measurements in count on too.
+TEST_BATCHES=0
+TEST_BATCH_FILE=""
+# The set of steps begun last (test_steps_begin), counted as the batches
+# are, in a file of the stage's own (TEST_SET_FILE): an archive keeps a
+# stage's batches by their set, `<stage>/<set>-<batch>`, and a part that
+# takes the archive runs a set's batches where it finishes the set.
+TEST_SET=0
+TEST_SET_FILE=""
+# Paths beside the steps' own files that a batch archived carries
+# (test_steps_archive): a measurement's links to its programs.
+TEST_STEPS_ALSO=()
+# The stage run_stage runs.
+STAGE_NAME=""
 TEST_STEP_NAMES=()
 TEST_STEP_NOTHING_FAILS=()
 TEST_STEP_NOTHINGS=()
@@ -2953,6 +3021,99 @@ test_steps_begin() {
     TEST_STEP_NOTHING_FAILS=()
     TEST_STEP_NOTHINGS=()
     TEST_STEP_PREFIXES=()
+    # Counted where an archive is written or taken alone: the job that
+    # writes it and the jobs that take it begin the same sets, whatever
+    # each runs whole beside them (unparted).
+    if archive_writing || archive_taking; then
+        if [ -n "$TEST_SET_FILE" ] && [ -f "$TEST_SET_FILE" ]; then
+            TEST_SET="$(cat -- "$TEST_SET_FILE")"
+        fi
+        TEST_SET=$((TEST_SET + 1))
+        [ -z "$TEST_SET_FILE" ] || printf '%s\n' "$TEST_SET" >"$TEST_SET_FILE"
+    fi
+}
+
+# Whether this job writes the archive of a run of parts' test programs
+# (ATOMOS_CI_ARCHIVED, the first part's archive jobs): every step recorded
+# and built, every batch archived, and no program run (decision 0424 point
+# 2, atomos_ci::programs::archive).
+archive_writing() { [ -n "${ATOMOS_CI_ARCHIVED:-}" ]; }
+
+# Whether this job takes the archive (ATOMOS_CI_ARCHIVE, every part's test
+# jobs): no step built, each step's recording and build taken from the
+# archive, and each set's batches run as the archive holds them.
+archive_taking() { [ -n "${ATOMOS_CI_ARCHIVE:-}" ]; }
+
+# Whether this job is of no part, or of a run's first part: what a stage
+# runs whole beside its divided tests -- a check of its own machinery, the
+# tests no step records -- runs there alone (decision 0424 point 2).
+part_first() { [ -z "${ATOMOS_CI_PART:-}" ] || [ "${ATOMOS_CI_PART%%/*}" = 1 ]; }
+
+# $@ run as no part of a run: its steps built and run here, whole, neither
+# divided nor archived nor taken from an archive -- a check's fixture, a
+# pass of its own.
+unparted() { ATOMOS_CI_PART="" ATOMOS_CI_ARCHIVE="" ATOMOS_CI_ARCHIVED="" "$@"; }
+
+# The directory of the current set's steps in the archive at $1.
+archive_set() {
+    printf '%s/%s/sets/%s' "$1" "$STAGE_NAME" "$TEST_SET"
+}
+
+# What the set's steps recorded so far came to -- each step's status, log,
+# skip and network, until a batch archives it, and their names, a line each
+# -- kept in the archive
+# being written, which the parts that take it read their steps' builds
+# from (test_step_taken). Fails, saying so, where it cannot be written.
+test_steps_archived_set() {
+    local set step file
+    set="$(archive_set "$ATOMOS_CI_ARCHIVED")"
+    mkdir -p -- "$set" || { fail "the archive's set $set could not be made"; return 1; }
+    printf '%s\n' "${TEST_STEP_NAMES[@]}" >"$set/names" || return 1
+    for ((step = 0; step < ${#TEST_STEP_NAMES[@]}; step++)); do
+        # Kept as the step was recorded and built, again at every batch
+        # until a batch archives it -- a step put aside is built again
+        # later -- and then no more: an archived step's status is written
+        # again after (test_steps_archive).
+        [ ! -f "$TEST_STEPS/$step.archived" ] || continue
+        for file in log skipped network status; do
+            rm -f -- "$set/$step.$file"
+            [ ! -f "$TEST_STEPS/$step.$file" ] || cp -- "$TEST_STEPS/$step.$file" "$set/$step.$file" || return 1
+        done
+    done
+}
+
+# The step $1 just begun, taken from the archive's set as the first part
+# recorded it (test_steps_archived_set): its status, its build's log and
+# its skip -- no cargo started, nothing built. A step the archive's set does
+# not name so -- the parts recorded other steps -- fails, saying both names.
+test_step_taken() {
+    local step="$1" set archived file
+    set="$(archive_set "$ATOMOS_CI_ARCHIVE")"
+    if [ ! -f "$ATOMOS_CI_ARCHIVE/key" ] || [ ! -f "$set/names" ]; then
+        printf 'the step could not be taken from the archive %s: it is not there, or holds no set %s of the stage -- a part after the first starts once the first part'"'"'s archive jobs have ended and their archive lies at that path\n' \
+            "$ATOMOS_CI_ARCHIVE" "$TEST_SET" >"$TEST_STEPS/$step.log"
+        printf '1\n' >"$TEST_STEPS/$step.status"
+        return
+    fi
+    archived="$(sed -n "$((step + 1))p" "$set/names")"
+    if test_step_misnamed "$step" "$archived"; then
+        printf 'the step could not be taken from the archive %s: it names its step %s "%s", where this part recorded "%s" -- the part that wrote it recorded other steps, as a machine that reaches what this one does not records a step this one skips\n' \
+            "$ATOMOS_CI_ARCHIVE" "$step" "$archived" "${TEST_STEP_NAMES[step]}" >"$TEST_STEPS/$step.log"
+        printf '1\n' >"$TEST_STEPS/$step.status"
+        return
+    fi
+    for file in status log skipped; do
+        rm -f -- "$TEST_STEPS/$step.$file"
+        [ ! -f "$set/$step.$file" ] || cp -- "$set/$step.$file" "$TEST_STEPS/$step.$file"
+    done
+    : >"$TEST_STEPS/$step.recorded"
+    printf '%s\n' "$step" >"$TEST_STEPS/$step.source"
+}
+
+# Whether the step $1 is not the one the archive's set names $2 in its
+# place: the part that wrote it recorded other steps.
+test_step_misnamed() {
+    [ "$2" != "${TEST_STEP_NAMES[$1]}" ]
 }
 
 test_steps_end() {
@@ -3085,6 +3246,12 @@ test_step_record() {
         printf '%s\0' "${handed[@]:1}" >"$TEST_STEPS/$step.handed"
     else
         : >"$TEST_STEPS/$step.handed"
+    fi
+    # A part that takes the archive records nothing: the first part's
+    # record and build of the step are taken (decision 0424 point 2).
+    if archive_taking; then
+        test_step_taken "$step"
+        return
     fi
     test_step_again "$step" "${TEST_STEP_PREFIXES[$prefix]:-}" && return
     : >"$TEST_STEPS/$step.recorded"
@@ -3251,7 +3418,9 @@ check_test_steps() {
     ask_breakers check_test_steps || return
     local root said
     root="$(mktemp -d)" || { fail "the test steps: mktemp failed"; return; }
-    said="$(planted_test_steps "$root" 2>&1)"
+    # Planted steps run whole, whatever part a run is: their verdict is the
+    # runner's over every program they plant.
+    said="$(unparted planted_test_steps "$root" 2>&1)"
     rm -rf -- "$root"
     said_by_planted_cases "the test steps" "check_test_steps's planted steps" 0 "$said" \
         "test_step_record and test_steps_run hold every step to the programs cargo starts; mend them, not the case"
@@ -3597,8 +3766,121 @@ was still in /planted/stuck; 2 of its 3 program(s) not started" "$TEST_STEPS/0.l
         fi
     fi
 
+    # A run of two parts: the first part's archive job records and builds
+    # the steps and archives them, running none; each part takes them from
+    # the archive and runs its share of their programs, the shares together
+    # every program; each part says how many tests its share of a step that
+    # must find tests found, and a step none of whose parts found one is
+    # left to the verdict over the parts; a step the archive names
+    # otherwise is refused, saying both names.
+    if planted_case parts; then
+        planted_parts "$root" || wrong=1
+    fi
+
     [ "$wrong" -eq 1 ] \
         || printf 'NOTE\tthe planted steps were refused, taken again, run apart and kept as they must be\n'
+}
+
+# check_test_steps's planted run of two parts (its case `parts`), laid in
+# `root` beside the other cases' programs: says each FAIL, and fails where
+# one was said.
+planted_parts() {
+    local root="$1" archive="$1/archive" wrong=0 part step said mine all built counted word
+    local -a names=("parted" "parted empty" "parted alone") mines=(0 0 0) alls=() sayings=()
+    printf '#!/bin/sh\nprintf "test result: ok. 0 passed; 0 failed\\n"\n' >"$root/empty"
+    chmod +x "$root/empty"
+    cp -- "$root/empty" "$root/empty-too"
+    # The stage's own counts of sets and batches are no planted run's.
+    STAGE_NAME=planted TEST_SET_FILE="" TEST_BATCH_FILE=""
+    export ATOMOS_CI_TREE=planted
+    planted_parts_set() {
+        test_steps_begin
+        test_step_record 1 "${names[0]}" "found no test" cargo test plain "$root/program" "$root/other"
+        test_step_record 1 "${names[1]}" "found no test" cargo test plain "$root/empty" "$root/empty-too"
+        test_step_record 1 "${names[2]}" "found no test" cargo test plain "$root/program"
+    }
+    TEST_SET=0
+    rm -rf -- "$archive"
+    : >"$PLANTED_CALLS"
+    ATOMOS_CI_ARCHIVED="$archive" planted_parts_set
+    ATOMOS_CI_ARCHIVED="$archive" test_steps_run
+    for step in 0 1 2; do
+        said="$(ATOMOS_CI_ARCHIVED="$archive" test_step_said "$step" 2>&1)"
+        if [ "$(cat -- "$TEST_STEPS/$step.status")" -ne 0 ] || grep -q '^planted:' "$TEST_STEPS/$step.log" \
+            || [[ "$said" != *"built, its programs archived as planted/1-"* ]]; then
+            printf 'FAIL\tthe archive job of a run of parts ran the step "%s", or did not archive it: %s\n' \
+                "${names[step]}" "$(tr '\n' ' ' <<<"$said")"
+            wrong=1
+        fi
+    done
+    test_steps_end
+    built="$(grep -c . "$PLANTED_CALLS")"
+    for part in 1/2 2/2; do
+        TEST_SET=0
+        : >"$root/division-${part%/*}"
+        export ATOMOS_CI_ARCHIVE="$archive" ATOMOS_CI_PART="$part" ATOMOS_CI_DIVISION="$root/division-${part%/*}"
+        planted_parts_set
+        test_steps_run
+        if [ "$(grep -c . "$PLANTED_CALLS")" -ne "$built" ]; then
+            printf 'FAIL\tpart %s built steps the archive holds built: cargo was asked %s time(s), not %s\n' \
+                "$part" "$(grep -c . "$PLANTED_CALLS")" "$built"
+            wrong=1
+        fi
+        for step in 0 1 2; do
+            if [ "$(cat -- "$TEST_STEPS/$step.status")" -ne 0 ] || [ ! -f "$TEST_STEPS/$step.parted" ]; then
+                printf 'FAIL\tpart %s could not take the step "%s" from the archive the first part wrote, or ran it whole: %s\n' \
+                    "$part" "${names[step]}" "$(tr '\n' ' ' <"$TEST_STEPS/$step.log")"
+                wrong=1
+                continue
+            fi
+            read -r mine all <"$TEST_STEPS/$step.parted"
+            mines[step]=$((mines[step] + mine))
+            alls[step]="$all"
+            sayings+=("$(test_step_said "$step" 2>&1)")
+        done
+        test_steps_end
+        unset ATOMOS_CI_ARCHIVE ATOMOS_CI_PART ATOMOS_CI_DIVISION
+    done
+    for step in 0 1 2; do
+        if [ "${mines[step]}" != "${alls[step]:-}" ]; then
+            printf 'FAIL\tthe parts'"'"' shares of the step "%s" are not its every program: %s of %s\n' \
+                "${names[step]}" "${mines[step]}" "${alls[step]:-none}"
+            wrong=1
+        fi
+    done
+    local -a want=("${names[0]} 2 2" "${names[1]} 2 0" "${names[2]} 2 1")
+    for step in 0 1 2; do
+        # Each part's count of the step, a line each: how many lines, and
+        # how many tests in all.
+        counted="$(cat -- "$root/division-1" "$root/division-2" \
+            | grep -F "\"event\":\"counted\",\"step\":\"${names[step]}\"," \
+            | sed -n 's/.*"found":\([0-9]*\).*/\1/p' | awk '{ n++; sum += $1 } END { print n + 0, sum + 0 }')"
+        if [ "${names[step]} $counted" != "${want[step]}" ]; then
+            printf 'FAIL\tthe parts did not say how many tests each share of the step "%s" found: %s, not %s\n' \
+                "${names[step]}" "$counted" "${want[step]#"${names[step]} "}"
+            wrong=1
+        fi
+    done
+    for word in "is part " "ran no test; the other parts' ran the rest" "passed (1 tests"; do
+        if [[ "${sayings[*]}" != *"$word"* ]]; then
+            printf 'FAIL\tno part said of its share "%s": %s\n' "$word" "$(tr '\n' ' ' <<<"${sayings[*]}")"
+            wrong=1
+        fi
+    done
+    # A part that recorded another step than the archive names in its place.
+    TEST_SET=0
+    export ATOMOS_CI_ARCHIVE="$archive" ATOMOS_CI_PART=1/2 ATOMOS_CI_DIVISION="$root/division-1"
+    test_steps_begin
+    test_step_record 1 "${names[0]}" "found no test" cargo test plain "$root/program" "$root/other"
+    test_step_record 1 "renamed" "found no test" cargo test plain "$root/empty" "$root/empty-too"
+    if [ "$(cat -- "$TEST_STEPS/1.status")" -eq 0 ] \
+        || ! grep -qF "names its step 1 \"${names[1]}\", where this part recorded \"renamed\"" "$TEST_STEPS/1.log"; then
+        printf 'FAIL\ta step the archive names otherwise was taken from it: %s\n' "$(tr '\n' ' ' <"$TEST_STEPS/1.log")"
+        wrong=1
+    fi
+    test_steps_end
+    unset ATOMOS_CI_ARCHIVE ATOMOS_CI_PART ATOMOS_CI_DIVISION ATOMOS_CI_TREE
+    return "$wrong"
 }
 
 # Whether check_test_steps runs its planted case $1: every case, but where
@@ -3761,6 +4043,21 @@ breaker_test_steps_network_left_out() {
     test_step_network() { printf 'own\n'; }
     check_test_steps
 }
+breaker_test_steps_parts_unarchived() {
+    TEST_STEPS_CASES=parts
+    test_steps_archived_set() { :; }
+    check_test_steps
+}
+breaker_test_steps_parts_misnamed() {
+    TEST_STEPS_CASES=parts
+    test_step_misnamed() { return 1; }
+    check_test_steps
+}
+breaker_test_steps_parts_uncounted() {
+    TEST_STEPS_CASES=parts
+    test_step_counted() { :; }
+    check_test_steps
+}
 breaker_test_steps_nested() {
     TEST_STEPS_CASES=nested
     test_steps_begin() {
@@ -3810,6 +4107,9 @@ test_steps_stale() {
 # (the driver's runner refuses to start one).
 test_steps_clash() {
     local step="$1" waiting=() stale=() sources=() earlier source
+    # A part that takes the archive runs the set's batches as the first
+    # part archived them, where it finishes the set.
+    if archive_taking; then return 0; fi
     mapfile -t waiting < <(test_steps_waiting "$step")
     [ ${#waiting[@]} -gt 0 ] || return 0
     mapfile -t stale < <(test_steps_stale "${waiting[@]}")
@@ -3843,17 +4143,39 @@ test_steps_clash() {
     fi
 }
 
+# The number of the batch of steps about to run together, in TEST_BATCHES:
+# one more than the stage's last, counted in TEST_BATCH_FILE where the stage
+# made one, and in the variable alone where none was made (a check's
+# breakers, asked outside a stage).
+test_batch_next() {
+    if [ -n "$TEST_BATCH_FILE" ] && [ -f "$TEST_BATCH_FILE" ]; then
+        TEST_BATCHES="$(cat -- "$TEST_BATCH_FILE")"
+    fi
+    TEST_BATCHES=$((TEST_BATCHES + 1))
+    if [ -n "$TEST_BATCH_FILE" ]; then
+        printf '%s\n' "$TEST_BATCHES" >"$TEST_BATCH_FILE"
+    fi
+}
+
 # Every step recorded and built, run together by the driver's runner: each
 # step's status 0, 101 where a test failed, 124 where a program of it ran
 # past its deadline, or the steps together past the sum of theirs, in which
 # case its log's last line says so (past_deadline); a step whose build failed
 # keeps the build's. Each step's time is kept.
 test_steps_run() {
-    local listed="$TEST_STEPS/steps" commit step=0 deadline name backstop=0 status=0
-    commit="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || printf -- -)"
+    local listed="$TEST_STEPS/steps" step=0 deadline name backstop=0
     : >"$listed"
+    test_batch_next
+    # Each step's time kept under its name, and in a run of a part under
+    # its name and the part's (`L1-L2 tests 1/2`): a part's steps run the
+    # part's share of their programs, whose time is never the whole step's,
+    # and their deadlines are drawn from the part's own runs.
+    local -a TEST_STEP_KEPT=()
+    for name in "${TEST_STEP_NAMES[@]}"; do
+        TEST_STEP_KEPT+=("$name${ATOMOS_CI_PART:+ $ATOMOS_CI_PART}")
+    done
     local -a running=()
-    local -A waiting=()
+    local -A waiting=() deadlines=()
     for step in $(test_steps_waiting "${#TEST_STEP_NAMES[@]}"); do
         [ "$step" = "$TEST_STEP_ASIDE" ] || waiting[$step]=1
     done
@@ -3863,11 +4185,18 @@ test_steps_run() {
             printf '%s\t%s\t%s\t%s\n' "$step" "$deadline" "$TEST_STEPS/$step.recorded" \
                 "$(test_step_network "$step")" >>"$listed"
             running+=("$step")
+            deadlines[$step]="$deadline"
             backstop=$((backstop + deadline))
         fi
         step=$((step + 1))
-    done < <(deadlines_of "$STEP_TIMES" "$STEP_FLOOR" "$STEP_UNMEASURED" "ok hung" "${TEST_STEP_NAMES[@]}")
-    local jobs
+    done < <(deadlines_of "$STEP_TIMES" "$STEP_FLOOR" "$STEP_UNMEASURED" "ok hung" "${TEST_STEP_KEPT[@]}")
+    if archive_writing; then
+        test_steps_archive "$listed" "${running[@]}"
+        return
+    fi
+    # The count of programs at once, asked only where a step is listed: a
+    # set whose every step was refused runs nothing, and says so.
+    local jobs=""
     if [ -s "$listed" ] && ! jobs="$(test_programs_jobs)"; then
         for step in "${running[@]}"; do
             printf '%s\n' "$jobs" >>"$TEST_STEPS/$step.log"
@@ -3875,6 +4204,82 @@ test_steps_run() {
         done
         return
     fi
+    if ! archive_taking; then
+        test_steps_ran "$STAGE_NAME/$TEST_SET-$TEST_BATCHES" "$listed" "$backstop" "$jobs" "${running[@]}"
+        return
+    fi
+    # A part that takes the archive runs the set's batches as the first part
+    # archived them, in their order, each its share of their programs: a
+    # waiting step no batch of the archive runs is unreported, said so.
+    local batches batch batched
+    local -A reached=()
+    if ! batches="$("$TEST_PROGRAMS" programs batches "$ATOMOS_CI_ARCHIVE" "$STAGE_NAME" "$TEST_SET" 2>&1)"; then
+        for step in "${running[@]}"; do
+            printf '\nthe archive %s could not be read: %s\n' "$ATOMOS_CI_ARCHIVE" "$batches" >>"$TEST_STEPS/$step.log"
+            step_status_of unreported >"$TEST_STEPS/$step.status"
+        done
+        return
+    fi
+    while read -r batch; do
+        [ -n "$batch" ] || continue
+        local -a ours=()
+        backstop=0
+        for step in $(cut -f1 -- "$ATOMOS_CI_ARCHIVE/$batch/steps"); do
+            [ -n "${deadlines[$step]:-}" ] || continue
+            ours+=("$step")
+            reached[$step]=1
+            backstop=$((backstop + deadlines[$step]))
+        done
+        # Each step as the stage recorded it, its deadline its own: the
+        # runner lays the batch out and takes its steps' recordings from
+        # the archive (atomos_ci::programs::archive::laid).
+        batched="$TEST_STEPS/steps.$TEST_SET-${batch##*-}"
+        grep -E "^($(IFS='|'; printf '%s' "${ours[*]:-x}"))"$'\t' -- "$listed" >"$batched"
+        test_steps_ran "$batch" "$batched" "$backstop" "$jobs" "${ours[@]}"
+    done <<<"$batches"
+    for step in "${running[@]}"; do
+        [ -z "${reached[$step]:-}" ] || continue
+        printf '\nthe archive %s holds no batch that runs this step\n' "$ATOMOS_CI_ARCHIVE" >>"$TEST_STEPS/$step.log"
+        step_status_of unreported >"$TEST_STEPS/$step.status"
+    done
+}
+
+# The steps of the listing $1, a batch archived for the parts (archive
+# writing): the set's steps kept as they were recorded and built
+# (test_steps_archived_set), and the batch's programs and every file they
+# read written into the archive (`cargo xtask programs archived`) under
+# `<stage>/<set>-<batch>` -- none of them run here: each step said archived,
+# or failed with what the archive said where it could not be written.
+test_steps_archive() {
+    local listed="$1" batch="$STAGE_NAME/$TEST_SET-$TEST_BATCHES" said step status=0
+    shift
+    if ! test_steps_archived_set; then
+        said="the steps of the set could not be kept in the archive $ATOMOS_CI_ARCHIVED"
+        status=1
+    elif [ -s "$listed" ] && ! said="$("$TEST_PROGRAMS" programs archived "$ATOMOS_CI_ARCHIVED" "$batch" \
+            "${TEST_STEPS_ALSO[@]}" <"$listed" 2>&1)"; then
+        status=1
+    fi
+    for step in "$@"; do
+        if [ "$status" -ne 0 ]; then
+            printf '\nthe batch %s could not be archived: %s\n' "$batch" "$said" >>"$TEST_STEPS/$step.log"
+        else
+            printf '%s\n' "$batch" >"$TEST_STEPS/$step.archived"
+        fi
+        printf '%s\n' "$status" >"$TEST_STEPS/$step.status"
+        : >"$TEST_STEPS/$step.done"
+    done
+}
+
+# The steps $5.. listed in $2 run by the driver's runner as the batch $1,
+# divided among the parts by its name, bounded by $3 s together, $4
+# programs at once, and what each came to said: its status, its log, its
+# time kept.
+test_steps_ran() {
+    local division="$1" listed="$2" backstop="$3" jobs="$4" commit step status=0
+    shift 4
+    local -a running=("$@")
+    commit="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || printf -- -)"
     if [ -s "$listed" ]; then
         # timeout leads a process group of its own, which it ends whole at the
         # backstop, and which an interrupt reaches through
@@ -3886,6 +4291,7 @@ test_steps_run() {
             --floor "$STEP_FLOOR" --ceiling "$STEP_UNMEASURED" --history "$(machine_program_times)" \
             --times "$PROGRAM_TIMES" --tier "$TIER" --commit "$commit" --results "$TEST_STEPS" \
             --machine-bound "$MACHINE_BOUND" --jobserver environment \
+            --division "$division" --divided-by "$PIPELINE_ROOT/ci/test-times.tsv" \
             <"$listed" 2>"$TEST_STEPS/runner.said" &
         local scheduler=$!
         interrupts_end_group "$scheduler"
@@ -3929,7 +4335,7 @@ test_steps_run() {
                         >>"$TEST_STEPS/$step.log"
                 fi ;;
         esac
-        keep_time "$STEP_TIMES" "$took" "$result" "${TEST_STEP_NAMES[step]}"
+        keep_time "$STEP_TIMES" "$took" "$result" "${TEST_STEP_KEPT[step]}"
         printf 'in %s program(s), %s s together, the slowest %s s\n' "$programs" "$took" "$slowest" \
             >"$TEST_STEPS/$step.said"
     done
@@ -4841,14 +5247,21 @@ coverage_measure() {
         # report reads them: what a test reaches is measured, and the same
         # whether the build was warm or cold.
         export LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw"
-        cargo test --workspace --tests --no-run --message-format=json-render-diagnostics \
-            >"$run/messages.json" || exit
-        coverage_linked "$run" "$run/messages.json" || exit
-        for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
-            cargo test -p "${oracle%%$'\x1f'*}" --tests --no-run \
-                --message-format=json-render-diagnostics >"$run/oracle.json" || exit
-            coverage_linked "$run" "$run/oracle.json" || exit
-        done
+        # A part that takes the archive builds nothing: the programs, and
+        # their links in the run's directory the report reads, are laid out
+        # from it as its steps run (test_steps_run), where the first part's
+        # archive job linked them (TEST_STEPS_ALSO).
+        if ! archive_taking; then
+            cargo test --workspace --tests --no-run --message-format=json-render-diagnostics \
+                >"$run/messages.json" || exit
+            coverage_linked "$run" "$run/messages.json" || exit
+            for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
+                cargo test -p "${oracle%%$'\x1f'*}" --tests --no-run \
+                    --message-format=json-render-diagnostics >"$run/oracle.json" || exit
+                coverage_linked "$run" "$run/oracle.json" || exit
+            done
+        fi
+        TEST_STEPS_ALSO=("$run/debug" "$run/programs")
         # `%m`, the program's module signature, tells a torn profile's
         # program (coverage_settle).
         export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
@@ -5067,7 +5480,7 @@ publish = false
 [workspace]
 EOF
     coverage_breaker_source retired >"$fixture/src/lib.rs"
-    if ! coverage_measure "the coverage breaker's tests" "$fixture" "$build" "$run" >"$said" 2>&1; then
+    if ! unparted coverage_measure "the coverage breaker's tests" "$fixture" "$build" "$run" >"$said" 2>&1; then
         coverage_run_failed "$said" "the coverage breaker's crate could not be measured"
         return 1
     fi
@@ -5080,7 +5493,7 @@ EOF
         return 1
     fi
     coverage_breaker_source >"$fixture/src/lib.rs"
-    if ! coverage_measure "the coverage breaker's tests" "$fixture" "$build" "$run" >"$said" 2>&1 \
+    if ! unparted coverage_measure "the coverage breaker's tests" "$fixture" "$build" "$run" >"$said" 2>&1 \
         || ! coverage_report "$fixture" "$run" "$lcov" "$build" >>"$said" 2>&1; then
         coverage_run_failed "$said" "the coverage breaker's crate could not be measured"
         return 1
@@ -5491,6 +5904,96 @@ coverage_left_out_passes() {
     done < <(coverage_left_out_rows)
 }
 
+# What a part's share of the coverage measured kept below the run's
+# directory, for the landing's verdict to judge over every part's (decision
+# 0424 point 2): the export $1 as coverage/measured.lcov, and each pass of
+# the list $2 -- `<row>\t<export>` a line -- as coverage/<n>.lcov, listed
+# in coverage/left-out.tsv as `<row>\t<n>.lcov` (atomos_ci::landing::MEASURED).
+# Fails, saying so, where the run names no directory or a file cannot be
+# written.
+coverage_kept() {
+    local kept="${ATOMOS_CI_RUN:-}/coverage" row export number=0
+    if [ -z "${ATOMOS_CI_RUN:-}" ]; then
+        fail "coverage: part ${ATOMOS_CI_PART:-}'s measure has no run's directory to be kept in (ATOMOS_CI_RUN), and the landing's verdict judges it there (§7)"
+        return 1
+    fi
+    if ! { rm -rf -- "$kept" && mkdir -p -- "$kept" && cp -- "$1" "$kept/measured.lcov" && : >"$kept/left-out.tsv"; }; then
+        fail "coverage: part ${ATOMOS_CI_PART:-}'s measure could not be kept in $kept (§7)"
+        return 1
+    fi
+    while IFS=$'\t' read -r row export; do
+        [ -n "$row" ] || continue
+        number=$((number + 1))
+        if ! { cp -- "$export" "$kept/$number.lcov" && printf '%s\t%s\n' "$row" "$number.lcov" >>"$kept/left-out.tsv"; }; then
+            fail "coverage: part ${ATOMOS_CI_PART:-}'s pass of the tests $row leaves out could not be kept in $kept (§7)"
+            return 1
+        fi
+    done <"$2"
+    note "coverage: part ${ATOMOS_CI_PART:-}'s measure kept in $kept; the landing's verdict judges the change's lines over every part's together"
+}
+
+# What a part keeps of its coverage for the landing's verdict
+# (coverage_kept), held to a planted measure and a planted pass of the
+# tests ci/obsolete.tsv leaves out: both kept below the run's directory,
+# the pass listed by its row, what an earlier measure kept there gone; and
+# a run that names no directory fails, saying so.
+check_coverage_kept() {
+    ask_breakers check_coverage_kept || return
+    local root said
+    root="$(mktemp -d)" || { fail "the coverage kept: mktemp failed"; return; }
+    said="$(planted_coverage_kept "$root" 2>&1)"
+    rm -rf -- "$root"
+    said_by_planted_cases "the coverage kept" "check_coverage_kept's planted measure" 0 "$said" \
+        "coverage_kept keeps each part's measure for the landing's verdict; mend it, not the case"
+}
+
+# check_coverage_kept's planted measure, laid in `root`: says each FAIL,
+# and a NOTE where none was said.
+planted_coverage_kept() {
+    local root="$1" wrong=0 said
+    printf 'SF:/planted/a.rs\nDA:1,1\nend_of_record\n' >"$root/measured.lcov"
+    printf 'SF:/planted/b.rs\nDA:2,1\nend_of_record\n' >"$root/left.lcov"
+    printf 'test a/lib/a/old\t%s\n' "$root/left.lcov" >"$root/passes"
+    mkdir -p -- "$root/run/coverage" && printf 'an earlier measure\n' >"$root/run/coverage/9.lcov"
+    said="$(ATOMOS_CI_RUN="$root/run" ATOMOS_CI_PART=2/3 coverage_kept "$root/measured.lcov" "$root/passes" 2>&1)"
+    if ! cmp -s -- "$root/measured.lcov" "$root/run/coverage/measured.lcov" \
+        || [[ "$said" != *"part 2/3's measure kept in $root/run/coverage"* ]]; then
+        printf 'FAIL\ta part'"'"'s measure was not kept in its run'"'"'s directory: %s\n' "$(tr '\n' ' ' <<<"$said")"
+        wrong=1
+    fi
+    if ! cmp -s -- "$root/left.lcov" "$root/run/coverage/1.lcov" \
+        || [ "$(cat -- "$root/run/coverage/left-out.tsv" 2>/dev/null)" != $'test a/lib/a/old\t1.lcov' ]; then
+        printf 'FAIL\ta part'"'"'s pass of the tests ci/obsolete.tsv leaves out was not kept, listed by its row\n'
+        wrong=1
+    fi
+    if [ -e "$root/run/coverage/9.lcov" ]; then
+        printf 'FAIL\twhat an earlier measure kept in the run'"'"'s directory was kept beside the part'"'"'s own\n'
+        wrong=1
+    fi
+    if said="$(ATOMOS_CI_RUN="" ATOMOS_CI_PART=2/3 coverage_kept "$root/measured.lcov" "$root/passes" 2>&1)" \
+        || [[ "$said" != *"has no run's directory to be kept in"* ]]; then
+        printf 'FAIL\ta part'"'"'s measure in a run that names no directory did not fail, saying so: %s\n' \
+            "$(tr '\n' ' ' <<<"$said")"
+        wrong=1
+    fi
+    [ "$wrong" -eq 1 ] || printf 'NOTE\ta part'"'"'s measure and its passes are kept for the landing'"'"'s verdict as they must be\n'
+}
+breaker_coverage_kept_passes_dropped() {
+    coverage_kept() {
+        rm -rf -- "${ATOMOS_CI_RUN:?}/coverage" && mkdir -p -- "$ATOMOS_CI_RUN/coverage" \
+            && cp -- "$1" "$ATOMOS_CI_RUN/coverage/measured.lcov" && : >"$ATOMOS_CI_RUN/coverage/left-out.tsv" \
+            && note "coverage: part ${ATOMOS_CI_PART:-}'s measure kept in $ATOMOS_CI_RUN/coverage"
+    }
+    check_coverage_kept
+}
+breaker_coverage_kept_earlier_kept() {
+    rm() {
+        [ "$1" = -rf ] && [[ "${3:-}" == */coverage ]] && return 0
+        command rm "$@"
+    }
+    check_coverage_kept
+}
+
 # The files coverage_left_out_passes made for its list of passes $1, each
 # by its name, and the list: removed.
 coverage_left_out_clean() {
@@ -5536,7 +6039,12 @@ stage_coverage() {
     # wrote -- never what an earlier build left in the build directory. The
     # breaker goes first, and a measurement that could read such a program
     # is not taken.
-    coverage_breaker || return
+    # The breaker measures a fixture of its own, built and run whole: in
+    # the first part alone of a run of parts, never in the job that writes
+    # the archive, and never from an archive.
+    if part_first && ! archive_writing; then
+        unparted coverage_breaker || return
+    fi
     check_sockets_out_of_reach || return
     # The oracle groups measured beside the fixed tests, resolved after the
     # breaker, whose fixture's measurement runs none (COVERAGE_ORACLES).
@@ -5563,7 +6071,19 @@ stage_coverage() {
         rm -f "$measured" "$lcov"
         return
     fi
-    if ! coverage_measure_features "coverage's feature-gated tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >>"$measured" 2>&1; then
+    # The archive job of the first part of a run of parts builds the
+    # measurement's programs and archives them, and measures nothing
+    # (decision 0424 point 2): each part measures its share from it.
+    if archive_writing; then
+        cat -- "$measured"
+        rm -f "$measured" "$lcov"
+        note "coverage: the measurement's programs built and archived in $ATOMOS_CI_ARCHIVED for the parts, which measure their shares"
+        return
+    fi
+    # The feature-gated tests, which no step of the archive records,
+    # measured in the first part alone, whole, built there: their bounded
+    # runs are steps of a set of their own, which no archive holds.
+    if part_first && ! unparted coverage_measure_features "coverage's feature-gated tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >>"$measured" 2>&1; then
         coverage_run_failed "$measured" "coverage run of the feature-gated tests failed"
         rm -f "$measured" "$lcov"
         return
@@ -5588,7 +6108,11 @@ stage_coverage() {
     # The tests ci/obsolete.tsv leaves out, each row's in a pass of its own
     # (CONTRIBUTING §9): what only they reached is no gap while the row
     # lives, and is said by it.
-    if ! coverage_left_out_passes "$build" "$lcov" "$lcov.passes"; then
+    if ! { if part_first; then
+               unparted coverage_left_out_passes "$build" "$lcov" "$lcov.passes"
+           else
+               : >"$lcov.passes" && : >"$lcov.passes.made"
+           fi; }; then
         rm -f "$measured" "$lcov"
         coverage_left_out_clean "$lcov.passes"
         return
@@ -5623,6 +6147,18 @@ stage_coverage() {
             return
         fi
     done <"$run/programs"
+
+    # In a part of the tier's whole run, its share of the tests measured
+    # what its share reached, and no part's measure alone holds the lines
+    # another's programs reached: kept in the run's directory, and judged
+    # over every part's together by the landing's verdict (decision 0424
+    # point 2, atomos_ci::landing).
+    if [ -n "${ATOMOS_CI_PART:-}" ]; then
+        coverage_kept "$lcov" "$lcov.passes"
+        rm -f "$lcov" "$lcov.machines"
+        coverage_left_out_clean "$lcov.passes"
+        return
+    fi
 
     # One rule (the owner's decision of 2026-12-05): every line of every
     # crate's own source covered, an item marked #[cfg(test)] aside. Three
@@ -6530,7 +7066,7 @@ acceptance_tests() {
     # the part's share.
     if [ -n "${ATOMOS_CI_PART:-}" ]; then
         if ! listing="$(printf '%s\n' "${tests[@]}" | "$ATOMOS_CI_DRIVER" parts select \
-            "$ATOMOS_CI_PART" "$crate/$name" "$REPO_ROOT/ci/effect-times.tsv")"; then
+            "$ATOMOS_CI_PART" "$crate/$name" "$REPO_ROOT/ci/test-times.tsv")"; then
             fail "$what: its tests could not be divided into parts; the driver said why above"
             return 1
         fi
@@ -7187,8 +7723,15 @@ run_stage() {
     FINDINGS=0
     STAGE_SKIPS=0
     SKIP_REASONS=()
+    STAGE_NAME="$stage"
+    TEST_BATCH_FILE="$(mktemp)" && printf '0\n' >"$TEST_BATCH_FILE" || TEST_BATCH_FILE=""
+    TEST_SET_FILE="$(mktemp)" && printf '0\n' >"$TEST_SET_FILE" || TEST_SET_FILE=""
     printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
     "stage_$stage" "$@"
+    [ -z "$TEST_BATCH_FILE" ] || rm -f -- "$TEST_BATCH_FILE"
+    [ -z "$TEST_SET_FILE" ] || rm -f -- "$TEST_SET_FILE"
+    TEST_BATCH_FILE=""
+    TEST_SET_FILE=""
     took="$(seconds_since "$began")"
     if [ "$STAGE_SKIPS" -gt 0 ]; then
         for reason in "${SKIP_REASONS[@]}"; do SKIPPED_STAGES+=("$reason"); done

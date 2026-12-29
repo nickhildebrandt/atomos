@@ -99,9 +99,75 @@ pub struct Asked {
     pub stages: Vec<Stage>,
     /// The arguments the one stage named was given: `commit <file>`.
     pub arguments: Vec<String>,
-    /// `--part <index>/<count>`: the effect stage, named alone, run as one
-    /// part of it ([`crate::partition`]).
+    /// `--part <index>/<count>`: the effect stage, named alone, or the
+    /// feature tier's whole run, run as one part of it
+    /// ([`crate::partition`]).
     pub part: Option<Part>,
+    /// `--archive <directory>`: the archive of the tier's test programs a
+    /// part after the first takes, which the first part's run wrote
+    /// ([`ARCHIVE`], [`crate::programs::archive`]).
+    pub archive: Option<std::path::PathBuf>,
+}
+
+/// Whether `stage` divides its tests among the parts of a run of parts
+/// (decision 0424 point 2): the stages that run test programs or
+/// acceptance tests -- affected, mechanism, coverage, flakes and effect.
+/// Every other job of a tier's run of parts runs whole in its first part,
+/// and its other parts run these alone ([`plan`]).
+#[must_use]
+pub const fn divides(stage: Stage) -> bool {
+    matches!(
+        stage,
+        Stage::Affected | Stage::Mechanism | Stage::Coverage | Stage::Flakes | Stage::Effect
+    )
+}
+
+/// The name of the job of a stage that builds its test programs once for
+/// every part of a tier's run of parts and archives them, which the first
+/// part runs before the stage's own ([`archives`],
+/// [`crate::programs::archive`]): `affected/archive`.
+pub const ARCHIVE: &str = "archive";
+
+/// Whether `stage`'s test programs are built once for the parts of a
+/// tier's run of parts, archived by the first part's job [`ARCHIVE`] and
+/// taken from the archive by every part's (decision 0424 point 2): the
+/// stages whose cargo builds test programs -- affected, mechanism,
+/// coverage and flakes. The effect stage boots machines from the release
+/// build, which no archive holds.
+#[must_use]
+pub const fn archives(stage: Stage) -> bool {
+    matches!(
+        stage,
+        Stage::Affected | Stage::Mechanism | Stage::Coverage | Stage::Flakes
+    )
+}
+
+/// The jobs of `planned`, a whole run's job ids (`<stage>/<name>`), that
+/// part `index` of a tier's run of parts runs: every one in the first, each
+/// stage that archives its test programs ([`archives`]) led by its
+/// [`ARCHIVE`] job, and the jobs of the stages that divide their tests
+/// ([`divides`]) in the others.
+#[must_use]
+pub fn of_part(planned: &[String], index: usize) -> Vec<String> {
+    let stage_of = |id: &String| {
+        id.split_once('/')
+            .and_then(|(stage, _)| stage.parse::<Stage>().ok())
+    };
+    let mut jobs: Vec<String> = Vec::new();
+    let mut led: Vec<Stage> = Vec::new();
+    for id in planned {
+        let stage = stage_of(id);
+        if index == 1 {
+            if let Some(stage) = stage.filter(|stage| archives(*stage) && !led.contains(stage)) {
+                led.push(stage);
+                jobs.push(format!("{stage}/{ARCHIVE}"));
+            }
+            jobs.push(id.clone());
+        } else if stage.is_some_and(divides) {
+            jobs.push(id.clone());
+        }
+    }
+    jobs
 }
 
 /// What the coverage job of [`gaps_written`]'s plan is handed by the driver
@@ -227,10 +293,12 @@ pub fn own(id: &str, handed: &[String]) -> Option<Work> {
     };
     // A job of one tier alone -- the toolchain's currency, the release
     // tier's -- is found in the tier that plans it.
+    // A stage's archive job does its first job's work ([`archive_job`]).
+    let archived = name == ARCHIVE && archives(stage);
     Tier::ALL
         .into_iter()
         .flat_map(|tier| jobs_of(stage, tier, &machine, handed.to_vec(), ""))
-        .find(|job| job.name == name && job.work.is_own())
+        .find(|job| (archived || job.name == name) && job.work.is_own())
         .map(|job| job.work)
 }
 
@@ -518,8 +586,13 @@ pub struct Plan {
     pub inputs: Inputs,
     /// Whether the jobs not started yet still run once one has failed.
     pub keep_going: bool,
-    /// The part of the effect stage it runs, where it runs one.
+    /// The part of the effect stage, or of the tier, it runs, where it
+    /// runs one.
     pub part: Option<Part>,
+    /// The archive of the tier's test programs a part after the first
+    /// takes ([`Asked::archive`]); none in any other run, whose first part
+    /// writes its own below the run's directory.
+    pub archive: Option<std::path::PathBuf>,
 }
 
 /// What a stage of the shell script needs of the machine in `tier`.
@@ -1019,6 +1092,18 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         }
         (named, Vec::new())
     };
+    // A part of the tier's whole run after the first runs the jobs that
+    // divide their tests alone; the first runs every job.
+    let stages: Vec<Stage> = match asked.part {
+        Some(part) if whole && part.index() > 1 => {
+            stages.into_iter().filter(|stage| divides(*stage)).collect()
+        }
+        _ => stages,
+    };
+    // The first part of the tier's whole run builds each archiving stage's
+    // test programs once, for every part, before the stage's own job runs
+    // its share of them (decision 0424 point 2).
+    let archiving = whole && asked.part.is_some_and(|part| part.index() == 1);
     let mut jobs = Vec::new();
     for (index, stage) in stages.iter().enumerate() {
         let why = if whole {
@@ -1031,7 +1116,11 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         } else {
             Vec::new()
         };
-        jobs.extend(jobs_of(*stage, tier, machine, arguments, &why));
+        let own = jobs_of(*stage, tier, machine, arguments, &why);
+        if archiving && archives(*stage) {
+            jobs.extend(own.first().map(archive_job));
+        }
+        jobs.extend(own);
     }
     Plan {
         tier,
@@ -1044,6 +1133,24 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         inputs,
         keep_going: asked.keep_going,
         part: asked.part,
+        archive: asked.archive.clone(),
+    }
+}
+
+/// The [`ARCHIVE`] job of the stage whose first job is `job`: the same
+/// work in the same build directory -- which holds the stage's own job
+/// back until it has ended -- told to build every program and archive it,
+/// running none ([`crate::programs::archive::WRITTEN`]).
+fn archive_job(job: &Job) -> Job {
+    Job {
+        name: ARCHIVE,
+        need: Need {
+            tests: Tests::None,
+            ..job.need
+        },
+        why: "its test programs built once and archived for every part (decision 0424 point 2)"
+            .to_owned(),
+        ..job.clone()
     }
 }
 
@@ -1100,10 +1207,20 @@ impl Plan {
         if let Some(part) = self.part {
             let _ = writeln!(
                 said,
-                "part {} of {} of the effect stage's tests, divided by {}",
+                "part {} of {} of {}, divided by {}{}",
                 part.index(),
                 part.count(),
-                crate::partition::TIMES
+                if self.whole {
+                    "the tier's tests and test programs"
+                } else {
+                    "the effect stage's tests"
+                },
+                crate::partition::TIMES,
+                if self.whole && part.index() == 1 {
+                    "; every other job of the tier in this part"
+                } else {
+                    ""
+                }
             );
         }
         let _ = writeln!(
@@ -1220,9 +1337,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, CLIPPY_FUZZ, CLIPPY_PRODUCT, COVERAGE, FLAKES, GIB, Job, Need, OWN, Set, TARGET,
-        TESTS, Tests, Work, deps, gaps_written, gibibytes, jobs_of, listed, need_of, own, plan,
-        rules_need, rules_threads,
+        ARCHIVE, Asked, CLIPPY_FUZZ, CLIPPY_PRODUCT, COVERAGE, FLAKES, GIB, Job, Need, OWN, Plan,
+        Set, TARGET, TESTS, Tests, Work, archives, deps, divides, gaps_written, gibibytes, jobs_of,
+        listed, need_of, of_part, own, plan, rules_need, rules_threads,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1424,6 +1541,7 @@ mod tests {
             stages: vec![Stage::Commit, Stage::Deps],
             arguments: vec!["message".to_owned()],
             part: None,
+            archive: None,
         };
         let planned = plan(&asked, &machine(8, 16), Inputs::default());
         assert_eq!(
@@ -2039,7 +2157,7 @@ mod tests {
         assert_eq!(planned.part, Some(part));
         assert!(
             planned.said().contains(
-                "\npart 2 of 3 of the effect stage's tests, divided by ci/effect-times.tsv\n"
+                "\npart 2 of 3 of the effect stage's tests, divided by ci/test-times.tsv\n"
             ),
             "{}",
             planned.said()
@@ -2203,5 +2321,82 @@ mod tests {
         let mut whole = crate::allotment::Allotment::new(64, 128 * GIB);
         whole.take(&need(Stage::Affected));
         assert!(!whole.fits(&need_of(Stage::Flakes, Tier::Release, &large)));
+    }
+
+    // Requirement: REQ-CI-6165 and REQ-CI-6166, the first part of the
+    // feature tier's whole run runs every job of the tier, each stage
+    // whose test programs are archived led by its archive job in the same
+    // build directory, running no test; a later part the jobs that divide
+    // their tests alone; and the jobs of each are what the verdict expects
+    // of the part (`of_part`). Technique: partition, the first part, a
+    // later one and the whole. Oracle: the tier's own plan.
+    #[test]
+    fn the_parts_of_the_tier_run_its_jobs_the_first_archiving_their_programs() {
+        let machine = machine(64, 256);
+        let asked = |part: Option<(usize, usize)>| Asked {
+            tier: Some(Tier::Feature),
+            part: part
+                .map(|(index, count)| crate::partition::Part::new(index, count).expect("a part")),
+            ..Asked::default()
+        };
+        let ids = |plan: &Plan| plan.jobs.iter().map(Job::id).collect::<Vec<_>>();
+        let whole = ids(&plan(&asked(None), &machine, Inputs::default()));
+        let first = plan(&asked(Some((1, 3))), &machine, Inputs::default());
+        let later = plan(&asked(Some((2, 3))), &machine, Inputs::default());
+        assert_eq!(ids(&first), of_part(&whole, 1));
+        assert_eq!(ids(&later), of_part(&whole, 2));
+        assert!(
+            !whole.iter().any(|id| id.ends_with("/archive")),
+            "{whole:?}"
+        );
+        let archived: Vec<&Job> = first
+            .jobs
+            .iter()
+            .filter(|job| job.name == ARCHIVE)
+            .collect();
+        assert_eq!(
+            archived.iter().map(|job| job.stage).collect::<Vec<_>>(),
+            whole
+                .iter()
+                .filter_map(|id| id.split_once('/').and_then(|(stage, _)| stage.parse().ok()))
+                .filter(|stage| archives(*stage))
+                .fold(Vec::new(), |mut stages: Vec<Stage>, stage| {
+                    if !stages.contains(&stage) {
+                        stages.push(stage);
+                    }
+                    stages
+                })
+        );
+        assert_ne!(archived.len(), 0);
+        for job in archived {
+            let position = first
+                .jobs
+                .iter()
+                .position(|other| other == job)
+                .expect("planned");
+            let next = &first.jobs[position + 1];
+            assert_eq!((next.stage, &next.work), (job.stage, &job.work));
+            assert_eq!(job.need.build, next.need.build);
+            assert_eq!(job.need.tests, Tests::None);
+        }
+        assert!(
+            later
+                .jobs
+                .iter()
+                .all(|job| divides(job.stage) && job.name != ARCHIVE)
+        );
+        assert!(
+            first
+                .said()
+                .contains("; every other job of the tier in this part")
+        );
+        assert!(
+            later
+                .said()
+                .contains("\npart 2 of 3 of the tier's tests and test programs")
+        );
+        // The archive job of a stage of the driver's own is the stage's work.
+        assert_eq!(own("flakes/archive", &[]), Some(Work::Flakes));
+        assert_eq!(own("lint/archive", &[]), None);
     }
 }

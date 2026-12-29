@@ -45,7 +45,7 @@
 pub mod lcov;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -913,6 +913,92 @@ fn answered(judged: Result<Vec<Said>, Error>, output: &Output) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The lines of the change judged covered over what the parts of the
+/// tier's whole run measured together, `measures` (decision 0424 point 2,
+/// [`crate::landing::Measures`]), in the checkout at `root`, which must
+/// hold the parts' tree, `tree`: the exports joined as the machines' are
+/// joined to the host's -- each marks the lines its part reached of the
+/// lines every part measured alike -- the left-out tests' passes of every
+/// part beside them, the change's lines against the parts' base. What the
+/// judge said, a line each.
+///
+/// # Errors
+///
+/// A checkout of another tree, an export whose path a list cannot hold, or
+/// a judging that could not judge, each said.
+pub fn judged_together(
+    root: &Path,
+    tree: &str,
+    measures: &crate::landing::Measures,
+) -> Result<Vec<String>, Together> {
+    let held = repository::working_tree(root, &atomos_directories::Directories::of_this_process())
+        .map_err(Together::Unnamed)?;
+    if held != tree {
+        return Err(Together::Tree {
+            root: root.to_owned(),
+            held,
+            tree: tree.to_owned(),
+        });
+    }
+    let mut exports = Vec::new();
+    for export in &measures.exports {
+        let path = export.display().to_string();
+        if path.contains(':') {
+            return Err(Together::Colon(path));
+        }
+        exports.push(path);
+    }
+    let scratch = tempfile::tempdir().map_err(Together::Listed)?;
+    let list = scratch.path().join("left-out.tsv");
+    let mut written = String::new();
+    for (row, export) in &measures.left_out {
+        let _ = writeln!(written, "{row}\t{}", export.display());
+    }
+    std::fs::write(&list, written).map_err(Together::Listed)?;
+    let list = list.display().to_string();
+    let variable = |name: &str| match name {
+        SCOPE => Some("change".to_owned()),
+        crate::base::VARIABLE => Some(measures.base.clone()),
+        LEFT_OUT => Some(list.clone()),
+        _ => None,
+    };
+    judged_here(&exports.join(":"), "host", root, &variable)
+        .map(|said| said.iter().map(ToString::to_string).collect())
+        .map_err(Together::Judged)
+}
+
+/// Why the parts' measures could not be judged together
+/// ([`judged_together`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Together {
+    /// The checkout's working tree could not be named.
+    #[error("the checkout's tree could not be named")]
+    Unnamed(#[source] repository::Error),
+    /// The checkout holds another tree than the parts ran.
+    #[error(
+        "the checkout at {} holds the tree {held}, not {tree}: the parts' coverage is judged in \
+         the checkout of the tree they ran",
+        root.display()
+    )]
+    Tree {
+        /// The checkout.
+        root: std::path::PathBuf,
+        /// The tree it holds.
+        held: String,
+        /// The parts' tree.
+        tree: String,
+    },
+    /// An export's path holds the separator of the exports.
+    #[error("{0} holds a `:`, which separates the exports the judge is handed")]
+    Colon(String),
+    /// The list of the left-out passes could not be written.
+    #[error("the list of the left-out tests' passes could not be written")]
+    Listed(#[source] std::io::Error),
+    /// The judging could not judge.
+    #[error(transparent)]
+    Judged(Error),
 }
 
 /// The judging of `main` in the repository `here` is in, every variable
