@@ -780,6 +780,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/coherence/kiosk.rs | critical | REQ-PERM-19 | refuses a kiosk as root |
 | crates/atomos-config/src/coherence/users.rs | critical | REQ-PERM-2; REQ-PERM-4; REQ-PERM-36 | refuses an account named like one every image has or atomos makes |
 | crates/atomos-config/src/coherence/vault.rs | critical | REQ-VAULT-16; REQ-VAULT-260; REQ-VAULT-273; REQ-CONFIG-459 | a vault block nothing refers to is refused, and what needs a vault says how it opens; it implements critical requirements |
+| crates/atomos-config/src/conflicts.rs | critical | [0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md); REQ-RESOURCE-73; REQ-RESOURCE-74; REQ-RESOURCE-75 | every finding of the judgement between the person and atomos said in 0154's kinds, and the stand-down of atomos's file held until acknowledged; a finding said as a lesser kind lets a contradiction or a displacement of atomos's component build unacknowledged |
 | crates/atomos-config/src/country.rs | major | [0100](../decisions/0100-no-implicit-choices.md) | the regulatory domain a wireless card is told; a fault is a refused channel |
 | crates/atomos-config/src/coverage/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the surface a configuration declares and how its tests reach it; a fault is a wrong report |
 | crates/atomos-config/src/debian.rs | major | [0044](../decisions/0044-one-debian-trixie.md) | the one Debian built on, another refused |

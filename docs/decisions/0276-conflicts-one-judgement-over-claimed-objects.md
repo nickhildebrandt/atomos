@@ -98,6 +98,45 @@ run-time claims come with their modules' declarations (M3.166), whose test
 reads the catalogue, and a person's packages are gone (0300). Measured on a
 full image's claims: [measurement 0439](../measurements/0439-the-judgement-over-a-full-image-s-claims.md).
 
+**Amended 2026-12-29 (roadmap M3.169, block conflictfindings), as built:**
+point 6's outcomes are said in 0154's kinds by one function,
+`atomos_config::conflicts::Conflict::warning`, for every finding between
+the person and atomos: a contradiction as the refused `contradiction`
+entry, so that one no check of `validate` words still stops the command
+-- and every check of `validate` that is a query over the judgement (a
+port taken, a copy covered at boot or over a file a block generates, two
+copies to one file) refuses by the finding's one `Conflict` too: its
+problem the conflict's text and why-path, its help the check's remedy and
+the ways out, so that one root cause has one text whichever command says
+it; a displacement as
+[`conflict-displacement`](../warnings/conflict-displacement.md) and an
+unknown as [`conflict-unknown`](../warnings/conflict-unknown.md), held until
+acknowledged, each about the object the addition claims in decision 0275's spelling, so that two additions are two findings;
+a dormant conflict as the note [`conflict-dormant`](../warnings/conflict-dormant.md)
+(CD-F2 (a)). Each says what befalls whom, its why-path -- each holder with
+the field and line that make it, and the object it claims; no command of
+its own (D-20261227-1912-7) -- and point 8's ways out. Its facts are its
+outcome, both holders and every pair of objects, never a line, and the one
+acknowledgement of 0154 is bound to their digest (CD-F4 (a); unsigned in
+the file until the project's ledger holds acts). A finding between two of
+the person's own blocks stays the configuration's coherence -- two nested
+datasets meet, and are no conflict -- and one between two of atomos's own
+its defect. The person's stand-down of atomos's file, `replaces_atomos`
+(Q-099, CD-F1 (a)), is now a displacement the build says, held until
+acknowledged; and a filesystem the file mounts -- an entry of `mounts`, a
+pool's dataset -- below one the kernel mounts fresh at every boot (`/tmp`,
+`/run`) takes effect over atomos's there, a displacement `validate` holds
+from the file alone, about the mount's path (a mount at the very path a
+contradiction): the build's run keeps each file a step took over from a
+module, whether the step ran or came from the cache, and judges it by the
+one judgement -- on the locked core a contradiction. The build's record
+carries the claims and the conflicts (`conflicts`) and each held finding's
+digest beside its acknowledgement (Consequences). The stand-down of a
+running component is the switch that stops it -- a project network's
+`without:` and its `dhcp` run (M3.172) -- once atomos's run-time claims are
+declared (M3.166); until then a service on a port atomos's program answers
+on stays refused.
+
 **Open: proposed additions to the locked core (conflictalgebra,
 2026-12-26), the coordinator's to decide under the delegation of point 9;**
 the brief's first candidates, none in point 9's list: (1) PID 1 and
