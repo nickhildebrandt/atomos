@@ -77,6 +77,10 @@ mod hermetic;
 #[path = "sandbox/action.rs"]
 mod action;
 
+/// What each cache builder may write, held by the kernel.
+#[path = "sandbox/walls.rs"]
+mod walls;
+
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
@@ -141,6 +145,19 @@ const TESTS: &[common::Named] = &[
     (
         "the cache builders see the tree at the times it ships with, and no other grant does",
         at_the_times_it_ships_with,
+    ),
+    (
+        "each cache builder writes its own cache and the kernel refuses it the rest of the tree",
+        walls::each_cache_builder_writes_its_own_cache_alone,
+    ),
+    (
+        "a cache builder refused beyond its cache stops the build, named",
+        walls::a_builder_refused_beyond_its_cache_stops_the_build_named,
+    ),
+    (
+        "a cache builder past the step's limit is ended, named by its command line, and none \
+         after it runs",
+        walls::a_builder_past_its_limit_is_ended_named_and_none_after_it_runs,
     ),
     ("what the program did comes back", comes_back),
     (
