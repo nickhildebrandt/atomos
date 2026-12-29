@@ -89,7 +89,13 @@ fn taken<S>(
     socket: &str,
     pause: impl FnMut(Duration),
 ) {
-    atomos_journal::accepting::serve(connections, socket, drop, pause, crate::say);
+    atomos_journal::accepting::serve(
+        connections,
+        socket,
+        drop,
+        pause,
+        &mut atomos_journal::Process,
+    );
 }
 
 /// How many packets `namespace`'s wire has received, as the kernel counts

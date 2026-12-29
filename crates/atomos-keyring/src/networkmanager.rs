@@ -45,8 +45,8 @@ use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, PEER, UNKNOWN_METHOD};
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_vault::Vault;
 
@@ -346,7 +346,7 @@ struct Unanswered(#[source] Error);
 /// `address` -- the system bus where none is named -- with `systemd` told,
 /// each time NetworkManager took the keyring, the unit's status after
 /// `open`, what it said before; and, once it ended, why: told `systemd`
-/// after `open`, and said once through `say` at [`Priority::Error`], with
+/// after `open`, and said once in `journal` at [`Priority::Error`], with
 /// what answers NetworkManager again.
 ///
 /// Asked once: an end is a fault to be warned of, not mended by the keyring
@@ -358,7 +358,7 @@ pub fn agent(
     table: Table,
     open: &str,
     systemd: &mut dyn Supervisor,
-    say: &mut dyn FnMut(Priority, &str),
+    journal: &mut dyn Journal,
 ) {
     let Err(ended) = answer(address, vault, table, &mut || {
         systemd.tell(&format!(
@@ -367,7 +367,7 @@ pub fn agent(
     });
     let unanswered = atomos_error::said(&Unanswered(ended));
     systemd.tell(&format!("STATUS={open}; {unanswered}"));
-    say(
+    journal.say(
         Priority::Error,
         &format!(
             "{unanswered}; the keyring does not ask the bus again, and a restart of the \

@@ -595,8 +595,8 @@ fn answer(
     // configuration says -- short only in the long run (Q-266).
     let now = std::time::SystemTime::now();
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods);
-    for (priority, line) in said {
-        say!(priority, "{line}");
+    for line in &said {
+        atomos_keyring::said(line);
     }
     let watching = issued.watched();
     let vault = Arc::new(vault);
@@ -707,7 +707,7 @@ fn hold(
             table,
             open,
             systemd,
-            &mut |priority, line: &str| atomos_keyring::say(priority, line),
+            &mut atomos_keyring::journal(),
         );
     }
     loop {

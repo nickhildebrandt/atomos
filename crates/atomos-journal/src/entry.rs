@@ -11,7 +11,11 @@
 //! from whoever called it, and a program's `say` that is itself
 //! `#[track_caller]` hands its own caller's on, so that `CODE_FILE` and
 //! `CODE_LINE` name the line that said it, not the function every line goes
-//! through.
+//! through. A function handed on as a value loses it -- a `#[track_caller]`
+//! function called through `FnMut` or a pointer names the standard
+//! library's line or its own -- so a line is handed on as what keeps its
+//! place: an [`Entry`], a [`Deferred`] line said later, or a journal whose
+//! [`say`](crate::Journal::say) is called where the line is said.
 //!
 //! The list of fields an entry is said with is the datagram's alone
 //! ([`Entry::native`]): a test reads what a program said from a
@@ -239,6 +243,55 @@ impl<'a> Entry<'a> {
     }
 }
 
+/// A line made now and said later, with the place that made it: a part
+/// that gathers what it has to say while it works -- a session's lines
+/// between two turns of its loop, a reader's refusals -- and hands them to
+/// the one that says them. Made by [`Deferred::new`], `#[track_caller]`,
+/// so that the place is the line that made it, and said by its
+/// [`entry`](Deferred::entry), which keeps that place: a line kept as a
+/// priority and a text alone would be said from the loop that says them
+/// all, one line of the source, whose share ([`crate::limit`]) the loudest
+/// of them would spend for every other (decision 0256 §3, amended
+/// 2026-12-28).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deferred {
+    /// How much it matters.
+    pub priority: Priority,
+    /// What it says.
+    pub text: String,
+    /// The line of the source that made it.
+    pub location: &'static Location<'static>,
+}
+
+impl Deferred {
+    /// `text` at `priority`, made where this is called from.
+    #[must_use]
+    #[track_caller]
+    pub fn new(priority: Priority, text: impl Into<String>) -> Self {
+        Self {
+            priority,
+            text: text.into(),
+            location: Location::caller(),
+        }
+    }
+
+    /// The entry it is said as: its priority and text, from the place that
+    /// made it.
+    #[must_use]
+    pub fn entry(&self) -> Entry<'_> {
+        Entry {
+            location: self.location,
+            ..Entry::new(self.priority, &self.text)
+        }
+    }
+
+    /// Its priority and text, as a test compares them.
+    #[must_use]
+    pub fn parts(&self) -> (Priority, &str) {
+        (self.priority, &self.text)
+    }
+}
+
 /// Appends `name` and `value` to `datagram` as the native protocol takes a
 /// field.
 fn field(datagram: &mut Vec<u8>, name: &str, value: &str) {
@@ -269,7 +322,7 @@ fn cut(value: &str) -> Cow<'_, str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, FieldName, LONGEST_VALUE, cut, is_field_name};
+    use super::{Deferred, Entry, FieldName, LONGEST_VALUE, cut, is_field_name};
     use crate::Priority;
     use crate::message::ENTRIES_LEFT_OUT;
 
@@ -391,6 +444,27 @@ mod tests {
                 "MESSAGE"
             ]
         );
+    }
+
+    /// A line said later is said from the place that made it, not from the
+    /// place that says it (oracle: `line!()` at each; decision 0256 §3,
+    /// amended 2026-12-28), with its priority and text.
+    #[test]
+    fn a_deferred_line_is_said_from_the_place_that_made_it() {
+        let made = Deferred::new(Priority::Warning, "the peer is away");
+        let line = line!() - 1;
+        let entry = made.entry();
+        assert_eq!(entry.location.line(), line);
+        assert_eq!(entry.location.file(), file!());
+        assert_eq!(entry.priority, Priority::Warning);
+        assert_eq!(entry.message, "the peer is away");
+        assert_eq!(
+            (entry.identity, entry.fields.len(), entry.audit),
+            (None, 0, false)
+        );
+        assert_eq!(made.parts(), (Priority::Warning, "the peer is away"));
+        // The same text from another line is another line's.
+        assert_ne!(made, Deferred::new(Priority::Warning, "the peer is away"));
     }
 
     #[test]

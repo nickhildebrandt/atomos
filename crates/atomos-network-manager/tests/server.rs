@@ -948,7 +948,7 @@ fn a_one_way_call_is_never_answered() {
     assert!(asked[0].oneway);
     assert!(silent(&mut client));
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Notice,
             "a call of tester was refused: org.varlink.service.MethodNotFound \
@@ -958,7 +958,7 @@ fn a_one_way_call_is_never_answered() {
     );
     // Said once: a round after it says nothing of it again.
     socket.turn();
-    assert_eq!(socket.server.notes(), [], "said once");
+    assert_eq!(notes(&mut socket.server), [], "said once");
     // Its caller does not wait: the next call is answered.
     let reply = socket.ask(
         &mut client,
@@ -981,7 +981,7 @@ fn a_one_way_call_is_never_answered() {
     socket.turn();
     assert!(silent(&mut client));
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Notice,
             "a call of tester was refused: org.varlink.service.InvalidParameter (more)".to_owned()
@@ -1004,6 +1004,16 @@ fn a_one_way_call_is_never_answered() {
     assert_eq!(streams.len(), SUBSCRIPTIONS);
 }
 
+/// What `server` noted for the journal since it was last asked, each line
+/// as its priority and its text.
+fn notes(server: &mut Server) -> Vec<(Priority, String)> {
+    server
+        .notes()
+        .into_iter()
+        .map(|line| (line.priority, line.text))
+        .collect()
+}
+
 /// The notes of `socket` after a round, once `stream` sent `bytes`.
 fn ended_by(bytes: &[u8]) -> Vec<(Priority, String)> {
     let mut socket = Socket::of(EVERYTHING);
@@ -1011,7 +1021,7 @@ fn ended_by(bytes: &[u8]) -> Vec<(Priority, String)> {
     stream.write_all(bytes).expect("sent");
     socket.turn();
     assert_eq!(socket.watched(), [PollFlags::IN], "the connection is ended");
-    socket.server.notes()
+    notes(&mut socket.server)
 }
 
 #[test]
@@ -1040,7 +1050,7 @@ fn a_connection_that_breaks_the_protocol_is_ended_and_said() {
         .expect("sent");
     socket.turn();
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Notice,
             "the connection of tester was ended: descriptors came where none are taken".to_owned()
@@ -1057,11 +1067,11 @@ fn an_account_of_the_table_holds_so_many_connections_at_most() {
     let mut socket = Socket::of(ANYONE);
     let mut held: Vec<Client> = (0..PER_ACCOUNT).map(|_| socket.client()).collect();
     socket.turn();
-    assert_eq!(socket.server.notes(), []);
+    assert_eq!(notes(&mut socket.server), []);
     let mut late = socket.client();
     socket.turn();
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Warning,
             format!("a connection of tester was ended at once: it holds {PER_ACCOUNT} already")
@@ -1078,7 +1088,7 @@ fn an_account_of_the_table_holds_so_many_connections_at_most() {
         &ours("Configured", json!({ "networks": ["lan"] })),
     );
     assert_eq!(reply.error, None);
-    assert_eq!(socket.server.notes(), []);
+    assert_eq!(notes(&mut socket.server), []);
 }
 
 #[test]
@@ -1088,11 +1098,11 @@ fn the_uids_without_a_row_hold_so_many_connections_together_at_most() {
     let uid = atomos_syscall::process::geteuid().as_raw();
     let mut held: Vec<Client> = (0..CONNECTIONS).map(|_| socket.client()).collect();
     socket.turn();
-    assert_eq!(socket.server.notes(), []);
+    assert_eq!(notes(&mut socket.server), []);
     let mut late = socket.client();
     socket.turn();
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Warning,
             format!("a connection of uid {uid} was ended at once: it holds {CONNECTIONS} already")
@@ -1130,7 +1140,7 @@ fn a_caller_that_hangs_up_is_forgotten_and_its_answer_goes_nowhere() {
         .server
         .answer(1, Reply::new(fields(json!({ "generation": 2 }))));
     socket.turn();
-    assert_eq!(socket.server.notes(), [], "a hang-up is no fault");
+    assert_eq!(notes(&mut socket.server), [], "a hang-up is no fault");
 }
 
 #[test]
@@ -1157,7 +1167,7 @@ fn a_connection_whose_socket_fails_is_ended_and_said() {
         socket.server.flush();
     }
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Notice,
             "the connection of tester was ended: the connection's socket failed: Broken pipe \
@@ -1327,7 +1337,7 @@ fn a_connection_that_cannot_be_taken_is_said() {
     socket.server.serve(&socket.model, &socket.plan);
     setrlimit(Resource::Nofile, before).expect("restored");
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Error,
             "a connection could not be taken: Too many open files (os error 24)".to_owned()
@@ -1607,7 +1617,7 @@ fn a_caller_that_asks_and_never_reads_is_ended_before_it_is_held_without_bound()
         socket.turn();
     }
     assert_eq!(
-        socket.server.notes(),
+        notes(&mut socket.server),
         [(
             Priority::Notice,
             format!(

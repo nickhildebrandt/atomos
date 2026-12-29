@@ -40,6 +40,7 @@ use common::keyboard::de;
 use common::logind::{
     Keeping, LogindStandIn, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
+use common::said::Parts as _;
 use common::world::{
     Window, World, covers, cursor_drawn, drawn, heard_by, id, location, stepped_headless,
 };
@@ -876,7 +877,7 @@ fn control_alt_delete_is_no_binding_and_reaches_the_client() {
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
     assert!(!world.session.is_stopping());
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     let heard = keyboard(&mut world);
     assert!(
         heard.contains(&"key 111 pressed".to_owned())
@@ -892,7 +893,7 @@ fn control_alt_f2_without_a_seat_says_so() {
     world.key(KEY_LEFTCTRL, true);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_F2);
-    assert!(world.session.take_said().contains(&(
+    assert!(world.session.take_said().parts().contains(&(
         Priority::Info,
         "no switch to virtual terminal 2: the session has no seat".to_owned()
     )));
@@ -1509,6 +1510,7 @@ fn said_lines(world: &mut World) -> Vec<String> {
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .map(|(_, line)| line)
         .filter(|line| line.starts_with("a popup's grab"))
@@ -1840,7 +1842,7 @@ fn the_devices_found_when_the_seat_is_taken_are_read_at_once() {
     let (mut world, _seated) = seated_on(seat_with(&bus, devices));
     assert_eq!(played.borrow().calls, ["read", "set touchpad"]);
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Info,
             "the input device touchpad is found".to_owned()
@@ -2030,7 +2032,7 @@ fn caps_lock_without_a_seat_locks_and_lights_no_device() {
         keyboard(&mut world).contains(&"modifiers 0 0 2 0".to_owned()),
         "Caps Lock locked"
     );
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
 }
 
 #[test]
@@ -2110,6 +2112,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
         while !world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(|(_, line)| line == said)
         {
@@ -2168,6 +2171,7 @@ fn a_key_typed_before_a_switch_of_the_terminal_or_a_sleep_is_not_handed_on_after
                 if world
                     .session
                     .take_said()
+                    .parts()
                     .iter()
                     .any(|(_, line)| line.ends_with(&format!("{said} were not handed on")))
                 {
@@ -2188,7 +2192,7 @@ fn a_key_typed_before_a_switch_of_the_terminal_or_a_sleep_is_not_handed_on_after
         tap_at(&mut world, typed_us, KEY_A);
         assert_eq!(keyboard(&mut world), Vec::<String>::new(), "{said}");
         assert_eq!(
-            world.session.take_said(),
+            world.session.take_said().parts(),
             [(
                 Priority::Info,
                 format!("2 input event(s) made before {said} were not handed on")
@@ -2231,7 +2235,7 @@ fn a_key_typed_before_a_switch_of_the_terminal_or_a_sleep_is_not_handed_on_after
         ["key 30 pressed", "key 30 released"],
         "after the wake"
     );
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
 }
 
 #[test]
@@ -2298,9 +2302,9 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
         "{:?}",
         stand_in.calls()
     );
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     world.tap(KEY_F4);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
@@ -2311,7 +2315,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
     // asked.
     let asked = stand_in.calls().len();
     world.tap(KEY_F2);
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     assert_eq!(stand_in.calls().len(), asked, "{:?}", stand_in.calls());
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
@@ -2329,7 +2333,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
         event_loop
             .dispatch(Some(Duration::ZERO), &mut world.session)
             .expect("a turn");
-        let said = world.session.take_said();
+        let said = world.session.take_said().parts();
         if !said.is_empty() {
             break said;
         }
@@ -2383,7 +2387,7 @@ fn a_session_without_a_seat_has_no_seat_to_watch_or_read() {
         .read_devices(world.now_us())
         .expect("no devices to read");
     assert!(world.session.is_in_front());
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
 }
 
 #[test]

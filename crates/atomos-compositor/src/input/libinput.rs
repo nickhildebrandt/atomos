@@ -37,7 +37,7 @@ use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 
-use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::seat::{AxisFrame, AxisValue, Gesture, GestureUpdate};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use input::event::gesture::{
@@ -206,7 +206,7 @@ pub fn lights(leds: Leds) -> Led {
 /// The devices of the seat, read through libinput.
 pub struct Context {
     libinput: Libinput,
-    said: Vec<(Priority, String)>,
+    said: Vec<Deferred>,
     keyboards: Vec<input::Device>,
     leds: Leds,
 }
@@ -293,11 +293,7 @@ impl AsFd for Context {
 }
 
 impl Source for Context {
-    fn read(
-        &mut self,
-        events: &mut Vec<Event>,
-        said: &mut Vec<(Priority, String)>,
-    ) -> Result<(), Error> {
+    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Deferred>) -> Result<(), Error> {
         let dispatched = self.libinput.dispatch().map_err(Error::Read);
         while let Some(event) = self.libinput.next() {
             match event {

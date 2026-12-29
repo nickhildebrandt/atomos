@@ -381,7 +381,7 @@ fn tightening_is_published_and_waited_for_before_anything_comes_up() {
         bench.passed += due - now;
         let advanced = bench.advance(None, Some(CauseKind::Kernel));
         assert_eq!(advanced.said.len(), 1, "{:?}", advanced.said);
-        waits.push(advanced.said[0].clone());
+        waits.push(advanced.said[0].text.clone());
         assert!(!bench.holds("203.0.113.10/24"));
     }
     assert_eq!(
@@ -543,7 +543,7 @@ fn loosening_comes_last_and_its_call_waits_for_the_firewall_s_writer() {
     bench.passed += BARRIER;
     let advanced = bench.advance(None, None);
     assert_eq!(
-        advanced.said,
+        common::texts(&advanced.said),
         [format!(
             "the firewall's writer has not acknowledged generation {loosened} within 5s: the \
              firewall stays tighter than intended until it does"

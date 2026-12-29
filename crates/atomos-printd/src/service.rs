@@ -862,6 +862,7 @@ impl Service {
 
     /// A job's outcome, where one ended, said on the journal, and the
     /// workers told.
+    #[track_caller]
     fn announced(&self, line: Option<String>) {
         if let Some(line) = line {
             self.say(Priority::Notice, line);

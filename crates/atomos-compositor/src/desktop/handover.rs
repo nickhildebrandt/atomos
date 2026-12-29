@@ -49,6 +49,7 @@
 
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_motion::Curve;
 use atomos_wayland::geometry::{Logical, Point};
 
@@ -565,7 +566,7 @@ impl Desktop {
         self.changed = Changed::Places;
         if !awaits_a_client {
             screen.handover.reveal(duration_us);
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 String::from(
                     "no client of the compositor's own to wait for: the screen is revealed from \
@@ -594,7 +595,8 @@ impl Desktop {
         let mut duration_us = self.animated(PASSAGE_US);
         if duration_us > 0 && !self.handover.handover.is_concealed() {
             let judged = self.handover.pace.judged(duration_us, None);
-            self.said.push((Priority::Info, judged.said(duration_us)));
+            self.said
+                .push(Deferred::new(Priority::Info, judged.said(duration_us)));
             if let Judged::AtOnce(_) = judged {
                 duration_us = 0;
             }
@@ -667,12 +669,12 @@ impl Desktop {
         let screen = &mut self.handover;
         if let Some(passed) = screen.handover.set_frame_time(frame, &screen.pace) {
             if let Some(basis) = passed.cut {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Info,
                     Judged::AtOnce(basis).said(self.handover.handover.passage_us),
                 ));
             }
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 format!(
                     "the content was {} over {} ms in {} frames",
@@ -702,7 +704,7 @@ impl Desktop {
             return false;
         }
         self.changed = Changed::Places;
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             format!(
                 "no client drew within {} ms of the first frame: the screen is revealed as \
@@ -738,7 +740,7 @@ impl Desktop {
                 Ok(texture) => screen.texture = Some(texture),
                 Err(error) => {
                     screen.logo = None;
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "the firmware's logo could not be uploaded: {}",
@@ -751,7 +753,7 @@ impl Desktop {
         if self.handover.handover.is_waiting() && self.shows_a_surface() {
             let duration_us = self.animated(PASSAGE_US);
             self.handover.handover.reveal(duration_us);
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 String::from("a client's surface is drawn: the screen is revealed"),
             ));

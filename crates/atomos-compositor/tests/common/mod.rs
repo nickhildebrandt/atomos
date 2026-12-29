@@ -21,6 +21,7 @@ pub(crate) mod logind;
 pub(crate) mod manager;
 pub(crate) mod program;
 pub(crate) mod returns;
+pub(crate) mod said;
 pub(crate) mod screen;
 pub(crate) mod shell;
 pub(crate) mod transfer;

@@ -170,27 +170,31 @@ impl Hosted {
 
     /// What the service has to say, said.
     fn said(&mut self, journal: &mut dyn atomos_journal::Journal) {
-        for (priority, note) in self.service.notes() {
-            say(journal, priority, format_args!("Bluetooth: {note}"));
+        for note in self.service.notes() {
+            crate::program::say_deferred(journal, "Bluetooth: ", &note);
         }
     }
 }
 
-/// Whether `outcome` failed, said to `journal` after `what` where it did.
+/// Whether `outcome` failed, said to `journal` after `what` where it did,
+/// from the line that asks.
+#[track_caller]
 fn failed(
     journal: &mut dyn atomos_journal::Journal,
     what: &str,
     outcome: Result<(), atomos_bluetooth::client::Error>,
 ) -> bool {
-    outcome
-        .map_err(|error| {
+    match outcome {
+        Ok(()) => false,
+        Err(error) => {
             say(
                 journal,
                 Priority::Warning,
                 format_args!("Bluetooth: {what}{}", said(&error)),
             );
-        })
-        .is_err()
+            true
+        }
+    }
 }
 
 /// A socket bound at `path`, in its directory made the person's alone: a

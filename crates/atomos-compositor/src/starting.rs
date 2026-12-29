@@ -71,7 +71,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
 use atomos_dbus::specified::{NAME_HAS_NO_OWNER, NO_REPLY, SERVICE_UNKNOWN};
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Priority};
 use atomos_systemd_client::Call;
 use atomos_systemd_client::manager::{self, Job, Mode};
 
@@ -187,7 +187,7 @@ fn held<T>(asked: Result<T, atomos_systemd_client::Error>) -> Result<bool, Error
 /// Asks the person's service manager on the bus at `address` to start
 /// `target`, waiting for the manager where nobody holds its name -- from
 /// the first time it was found missing, `bound` at the most -- unless
-/// `interlock` was closed first; every line said through `say`. Returns
+/// `interlock` was closed first; every line said to `journal`. Returns
 /// once the manager answered, the end closed the start, or the start
 /// failed.
 pub fn start(
@@ -195,20 +195,20 @@ pub fn start(
     target: &str,
     interlock: &Interlock,
     bound: Duration,
-    mut say: impl FnMut(Priority, &str),
+    journal: &mut dyn Journal,
 ) {
-    match started(address, target, interlock, bound, &mut say) {
-        Ok(Started::Asked) => say(
+    match started(address, target, interlock, bound, journal) {
+        Ok(Started::Asked) => journal.say(
             Priority::Info,
             &format!(
                 "the person's graphical session starts: {target} starts in their service manager"
             ),
         ),
-        Ok(Started::Closed) => say(
+        Ok(Started::Closed) => journal.say(
             Priority::Info,
             &format!("the person's graphical session ends before {target} was started"),
         ),
-        Err(error) => say(
+        Err(error) => journal.say(
             Priority::Error,
             &format!(
                 "the person's graphical session could not be started, and \
@@ -222,13 +222,13 @@ pub fn start(
 
 /// The start of `target` asked of the manager on the bus at `address`,
 /// once it holds its name, within `bound` of the first time it did not,
-/// unless `interlock` is closed; the wait said through `say`.
+/// unless `interlock` is closed; the wait said to `journal`.
 fn started(
     address: &str,
     target: &str,
     interlock: &Interlock,
     bound: Duration,
-    say: &mut impl FnMut(Priority, &str),
+    journal: &mut dyn Journal,
 ) -> Result<Started, Error> {
     let mut connection = Connection::open(address, REPLY_TIMEOUT)?;
     connection.add_match(&manager::owner_changed()?, REPLY_TIMEOUT)?;
@@ -245,7 +245,7 @@ fn started(
             }
         }
         let since = *waiting.get_or_insert_with(|| {
-            say(
+            journal.say(
                 Priority::Notice,
                 &format!(
                     "the person's service manager is not on the session's bus: {target} starts \
@@ -277,37 +277,38 @@ fn started(
 /// compositor's first frame ([`Session::once_shown`]), on a thread of its
 /// own, unless `interlock` is closed first, waiting for the manager
 /// [`MANAGER_COMES`] at the most, where `session` is its session's display
-/// server; says [`NESTED`] where it is not. Every line said through `say`.
-pub fn begin<S: Screen>(
+/// server; says [`NESTED`] where it is not. Every line said to `journal`,
+/// which the thread takes a copy of: the process's journal
+/// ([`atomos_journal::Process`]), or a test's.
+pub fn begin<S: Screen, J: Journal + Clone + Send + 'static>(
     session: &mut Session<S>,
     (address, target): (String, String),
     interlock: Interlock,
-    mut say: impl FnMut(Priority, &str) + Clone + Send + 'static,
+    mut journal: J,
 ) {
     if !session.is_display_server() {
-        say(Priority::Info, NESTED);
+        journal.say(Priority::Info, NESTED);
         return;
     }
     session.once_shown(move || {
-        let asking = say.clone();
+        let mut asking = journal.clone();
         spawned(
             std::thread::Builder::new()
                 .name(String::from("starting"))
-                .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, asking)),
-            say,
+                .spawn(move || {
+                    start(&address, &target, &interlock, MANAGER_COMES, &mut asking);
+                }),
+            &mut journal,
         );
     });
 }
 
-/// Says that the session's start was not asked where its `thread` could
-/// not be started: none of its services runs, and the compositor serves
-/// on.
-fn spawned(
-    thread: Result<std::thread::JoinHandle<()>, std::io::Error>,
-    mut say: impl FnMut(Priority, &str),
-) {
+/// Says to `journal` that the session's start was not asked where its
+/// `thread` could not be started: none of its services runs, and the
+/// compositor serves on.
+fn spawned(thread: Result<std::thread::JoinHandle<()>, std::io::Error>, journal: &mut dyn Journal) {
     if let Err(error) = thread {
-        say(
+        journal.say(
             Priority::Error,
             &format!(
                 "the person's graphical session could not be started, and \
@@ -322,7 +323,7 @@ fn spawned(
 #[cfg(test)]
 mod tests {
     use atomos_dbus::connection;
-    use atomos_journal::Priority;
+    use atomos_journal::{Priority, Recording};
 
     use super::{Error, Interlock, held, spawned, start_call, unheld};
 
@@ -387,15 +388,13 @@ mod tests {
 
     #[test]
     fn a_start_whose_thread_could_not_be_started_is_said() {
-        let mut said = Vec::new();
-        spawned(
-            Err(std::io::Error::from_raw_os_error(11)),
-            |priority, line: &str| said.push((priority, line.to_owned())),
-        );
+        let mut journal = Recording::default();
+        spawned(Err(std::io::Error::from_raw_os_error(11)), &mut journal);
+        let said = &journal.entries;
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].0, Priority::Error);
+        assert_eq!(said[0].priority, Priority::Error);
         assert!(
-            said[0].1.starts_with(
+            said[0].text.starts_with(
                 "the person's graphical session could not be started, and \
                  none of its services runs: \
                  its start could not be asked on a thread of its own: "
@@ -403,12 +402,9 @@ mod tests {
             "{said:?}"
         );
         // A thread started says nothing here: its start says what it asked.
-        let mut quiet = Vec::new();
-        spawned(
-            std::thread::Builder::new().spawn(|| ()),
-            |priority, line: &str| quiet.push((priority, line.to_owned())),
-        );
-        assert_eq!(quiet, Vec::<(Priority, String)>::new());
+        let mut quiet = Recording::default();
+        spawned(std::thread::Builder::new().spawn(|| ()), &mut quiet);
+        assert_eq!(quiet.entries, Vec::new());
     }
 
     #[test]

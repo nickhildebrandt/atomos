@@ -81,9 +81,7 @@ fn serve_from<S>(
     answer: impl FnMut(S),
     pause: impl FnMut(Duration),
 ) {
-    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
-        crate::say(priority, line);
-    });
+    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, &mut crate::journal());
 }
 
 /// What `stream` is answered: kept, or refused and why.

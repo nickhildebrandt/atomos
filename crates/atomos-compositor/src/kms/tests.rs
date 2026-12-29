@@ -21,19 +21,18 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
             "Mesa Intel(R) Graphics (ADL GT2)",
             false,
             Path::new("/dev/dri/renderD128")
-        ),
+        )
+        .parts(),
         (
             Priority::Info,
             "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
-                .to_owned()
         )
     );
     assert_eq!(
-        drawn_with("softpipe", true, Path::new("/dev/dri/card1")),
+        drawn_with("softpipe", true, Path::new("/dev/dri/card1")).parts(),
         (
             Priority::Warning,
             "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
-                .to_owned()
         )
     );
 }
@@ -645,6 +644,7 @@ pub(crate) mod card {
 /// heads of the tests' card.
 mod mode_set {
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_syscall::drm::Flip;
 
     use super::card::{screen, set};
@@ -687,20 +687,24 @@ mod mode_set {
         assert_eq!(shown.time_us, 10_789_601, "the first frame's flip");
         let line = (
             Priority::Info,
-            String::from(
-                "Virtual-1 flipped to its first frame since its mode set 601 ms after the \
-                 mode set's commit returned, which took 190 ms",
-            ),
+            "Virtual-1 flipped to its first frame since its mode set 601 ms after the mode \
+             set's commit returned, which took 190 ms",
         );
         assert_eq!(
-            &kms.said[before.len()..],
-            std::slice::from_ref(&line),
+            kms.said[before.len()..]
+                .iter()
+                .map(Deferred::parts)
+                .collect::<Vec<_>>(),
+            [line],
             "said once"
         );
         let _later = kms.page_flipped(0, &flip(4, 10, 806_268));
         let _other = kms.page_flipped(1, &flip(5, 10, 806_268));
         assert_eq!(
-            kms.said[before.len()..],
+            kms.said[before.len()..]
+                .iter()
+                .map(Deferred::parts)
+                .collect::<Vec<_>>(),
             [line],
             "a later flip, and a head whose mode set was not timed"
         );

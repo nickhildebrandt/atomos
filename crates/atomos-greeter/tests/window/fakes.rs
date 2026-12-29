@@ -21,7 +21,7 @@ use atomos_greeter::greeter::Greeter;
 use atomos_greeter::program;
 use atomos_greeter::window::{Journal, Window};
 use atomos_greeter_model::conversation::Finish;
-use atomos_journal::Priority;
+use atomos_journal::{Priority, Recording};
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
 use atomos_login::server::{self, Daemon as Served};
@@ -39,23 +39,31 @@ pub(crate) const INTERFACE: &str = "de.ts13.atomos.Login";
 
 /// What the journal was told, in order.
 #[derive(Clone, Default)]
-pub(crate) struct Said(Rc<RefCell<Vec<(Priority, String)>>>);
+pub(crate) struct Said(Rc<RefCell<Recording>>);
 
 impl Said {
     /// The journal that records here.
     pub(crate) fn journal(&self) -> Journal {
-        let lines = self.0.clone();
-        Rc::new(move |priority, text| lines.borrow_mut().push((priority, text.to_owned())))
+        self.0.clone()
     }
 
-    /// Every line said.
+    /// Every line said: its priority and its text.
     pub(crate) fn lines(&self) -> Vec<(Priority, String)> {
-        self.0.borrow().clone()
+        self.0
+            .borrow()
+            .entries
+            .iter()
+            .map(|entry| (entry.priority, entry.text.clone()))
+            .collect()
     }
 
     /// Whether a line said holds `part`.
     pub(crate) fn holds(&self, part: &str) -> bool {
-        self.0.borrow().iter().any(|(_, line)| line.contains(part))
+        self.0
+            .borrow()
+            .entries
+            .iter()
+            .any(|entry| entry.text.contains(part))
     }
 }
 

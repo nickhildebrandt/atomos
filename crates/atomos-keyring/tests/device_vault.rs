@@ -1484,6 +1484,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // device vault, across a boot, and given then, said as critical; the
     // internal CA's are issued all the same, and the other way round.
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_vault::authority::{ENTRY, Root};
 
     let now = std::time::SystemTime::now();
@@ -1532,16 +1533,16 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let mut kept = open(&vault);
     let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(
-        said,
+        said.iter().map(Deferred::parts).collect::<Vec<_>>(),
         [(
             Priority::Info,
-            "issued the internal CA's servers' intermediate for this boot".to_owned()
+            "issued the internal CA's servers' intermediate for this boot"
         )]
     );
     assert!(!first.holds_a_kept_one() && first.watched());
-    let loud = |said: Vec<(Priority, String)>| -> Vec<(Priority, String)> {
+    let loud = |said: Vec<Deferred>| -> Vec<Deferred> {
         said.into_iter()
-            .filter(|(priority, _)| *priority != Priority::Info)
+            .filter(|line| line.priority != Priority::Info)
             .collect()
     };
     for entry in [&certificate, &key, &anchor] {
@@ -1566,12 +1567,12 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     let said = loud(said);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Critical);
+    assert_eq!(said[0].priority, Priority::Critical);
     assert!(
-        said[0].1.starts_with(
+        said[0].text.starts_with(
             "atomos-kea@lan.service is given the certificate for its router pair kept from when \
              it was last issued"
-        ) && said[0].1.contains("pair_gw"),
+        ) && said[0].text.contains("pair_gw"),
         "{said:?}"
     );
     assert!(second.holds_a_kept_one());
@@ -1675,8 +1676,8 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     .expect("made");
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Error);
-    assert!(said[0].1.contains(ENTRY), "{said:?}");
+    assert_eq!(said[0].priority, Priority::Error);
+    assert!(said[0].text.contains(ENTRY), "{said:?}");
     assert!(issued.get(&certificate).is_some() && issued.get(&nts).is_none());
     assert!(!issued.holds_a_kept_one());
     assert!(fresh.holds(&issue::kept_as(&certificate)));
@@ -1721,9 +1722,9 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     std::fs::remove_dir_all(&pool).expect("gone");
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(said[0].priority, Priority::Warning);
     assert!(
-        said[0].1.starts_with(
+        said[0].text.starts_with(
             "atomos-kea@lan.service's certificate for its router pair was issued and could not \
              be kept"
         ),
@@ -1774,8 +1775,8 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, Periods::Short);
     let critical: Vec<&String> = said
         .iter()
-        .filter(|(priority, _)| *priority == Priority::Critical)
-        .map(|(_, line)| line)
+        .filter(|line| line.priority == Priority::Critical)
+        .map(|line| &line.text)
         .collect();
     assert_eq!(critical.len(), 1, "{said:?}");
     assert!(

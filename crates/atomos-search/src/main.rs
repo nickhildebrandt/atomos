@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Named, Priority, Process};
 use atomos_search::follower;
 use atomos_search::index::{Index, OwnGroup};
 use atomos_search::names::Names;
@@ -57,17 +57,28 @@ const OPENING: Duration = Duration::from_secs(5);
 /// home is no faster (measurement 0151); fewer where the machine has fewer.
 const WALKERS: usize = 4;
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the program writes a line (§5d rule 27).
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// Says `text` to the journal at `priority`, as the program's line, from
+/// the line that calls it: through the process's journal, which keeps the
+/// stream (`main` keeps it first), so that the line reaches standard error,
+/// which journald reads, as `<N>atomos-search: ...`, held to its line's
+/// share of the journal (§5d rule 27, decision 0256).
+#[track_caller]
 fn say(priority: Priority, text: &str) {
-    eprintln!("{priority}atomos-search: {text}");
+    journal().say(priority, text);
+}
+
+/// The program's journal, as the parts it hands one say through it
+/// ([`follower`]): each entry said as the program's, from the place that
+/// made it.
+const fn journal() -> Named<Process> {
+    Named {
+        name: "atomos-search: ",
+        journal: Process,
+    }
 }
 
 fn main() -> ExitCode {
+    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
@@ -160,7 +171,7 @@ fn served() -> Result<(), Error> {
         source,
     })?;
     let asked = client::requested(Path::new(atomos_search_feed_interface::SOCKET), &opened);
-    let (home, source) = follower::followed(opened, asked, OwnGroup::new, &say);
+    let (home, source) = follower::followed(opened, asked, OwnGroup::new, &mut journal());
     let kept = home_path.join(KEPT);
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
@@ -192,7 +203,7 @@ fn served() -> Result<(), Error> {
                 &catching_up,
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut journal(),
             );
             // Where it cannot be told, the bus's end ends the service.
             let _ = serving::stopped(&ended);

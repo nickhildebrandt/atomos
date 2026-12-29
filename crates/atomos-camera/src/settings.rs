@@ -87,8 +87,10 @@ pub fn step(settings: &gio::Settings, kind: Of) -> Step {
     Step::chosen(&settings.string(quality_key(kind))).unwrap_or(Step::recommended(kind))
 }
 
-/// Says in the journal a setting the settings refused to write: the
-/// choice is kept until the window closes, and not after.
+/// Says in the journal, from the line that calls it, a setting the
+/// settings refused to write: the choice is kept until the window closes,
+/// and not after.
+#[track_caller]
 pub fn written(result: Result<(), glib::BoolError>) {
     if let Some(said) = unwritten(result.err().as_ref()) {
         atomos_desktop_kit::journal::say(atomos_journal::Priority::Warning, &said);

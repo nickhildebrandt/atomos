@@ -27,6 +27,7 @@
 //! (`docs/desktop/ports/compositor.md`).
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::shell::{self as protocol, ShellHandler, ShellState, Switching, Untold};
 use atomos_wayland_protocols::WireString;
@@ -531,7 +532,7 @@ impl Desktop {
                     .untold_said
                     .contains(&(client.clone(), untold))
             {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Warning,
                     format!("window {window} is not told to the desktop shell: {untold}"),
                 ));
@@ -791,15 +792,22 @@ mod tests {
                 ),
             )]
         };
+        let taken = |desktop: &mut Desktop| -> Vec<(Priority, String)> {
+            desktop
+                .take_said()
+                .into_iter()
+                .map(|line| (line.priority, line.text))
+                .collect()
+        };
         desktop.tell_changes(vec![change(past, &flooding, "One")]);
-        assert_eq!(desktop.take_said(), said(past));
+        assert_eq!(taken(&mut desktop), said(past));
         desktop.tell_changes(vec![
             change(past, &flooding, "Two"),
             change(past + 1, &flooding, "One"),
         ]);
-        assert_eq!(desktop.take_said(), []);
+        assert_eq!(taken(&mut desktop), []);
         desktop.tell_changes(vec![change(past + 2, &second, "One")]);
-        assert_eq!(desktop.take_said(), said(past + 2));
+        assert_eq!(taken(&mut desktop), said(past + 2));
         // The first client's windows closed, the refused ones first, so that
         // none is told in a place a told one frees.
         let closed: Vec<ShellChange> = [past, past + 1]
@@ -808,7 +816,7 @@ mod tests {
             .map(|window| ShellChange::WindowClosed(WindowNumber(window)))
             .collect();
         desktop.tell_changes(closed);
-        assert_eq!(desktop.take_said(), []);
+        assert_eq!(taken(&mut desktop), []);
         assert_eq!(desktop.management.untold_said, [(second, Untold::Client)]);
         let again = 3 * per_client;
         desktop.tell_changes(
@@ -816,7 +824,7 @@ mod tests {
                 .map(|window| change(window, &flooding, "Again"))
                 .collect(),
         );
-        assert_eq!(desktop.take_said(), said(again + per_client));
+        assert_eq!(taken(&mut desktop), said(again + per_client));
     }
 
     #[test]

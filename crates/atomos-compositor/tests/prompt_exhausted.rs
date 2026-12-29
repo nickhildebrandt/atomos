@@ -20,6 +20,7 @@ use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 
+use common::said::Parts as _;
 use common::world::World;
 
 /// The session's name, as logind would name it.
@@ -90,7 +91,7 @@ fn a_question_whose_end_cannot_be_received_is_refused_alone() {
     world.session.read_questions();
     setrlimit(Resource::Nofile, before).expect("restored");
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Warning,
             "refused a connection of the question q1: its end could not be received, the \
@@ -108,7 +109,7 @@ fn a_question_whose_end_cannot_be_received_is_refused_alone() {
     assert!(world.session.questions_descriptor().is_some());
     let _served = opened(&mut daemon, "q2");
     world.session.read_questions();
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     assert!(
         calls(&mut daemon)
             .iter()

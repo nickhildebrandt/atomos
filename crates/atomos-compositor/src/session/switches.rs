@@ -12,6 +12,7 @@
 //! frame costs the test of a flag.
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::clients;
 
 use super::{Screen, Session};
@@ -37,10 +38,11 @@ impl<S: Screen> Session<S> {
     /// asked for a frame: the frame's own line follows when it is drawn.
     pub(super) fn diagnose_ends(&mut self, ended: &[clients::Ended], pictures_gone: usize) {
         for client in ended {
-            self.said.push((Priority::Debug, client.to_string()));
+            self.said
+                .push(Deferred::new(Priority::Debug, client.to_string()));
         }
         if pictures_gone > 0 {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Debug,
                 format!("{pictures_gone} surface(s) showing a picture destroyed"),
             ));
@@ -53,7 +55,7 @@ impl<S: Screen> Session<S> {
         self.switched.checking = on;
         self.screen.set_checking(on);
         let now = if on { "on" } else { "off" };
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Notice,
             format!("the check of every frame against it drawn whole is {now}"),
         ));
@@ -63,7 +65,7 @@ impl<S: Screen> Session<S> {
     /// drawn: its time, `took_us`, and what `painted` says of it -- the
     /// pixels damaged and drawn, and the elements.
     pub(super) fn diagnose_frame(&mut self, index: usize, took_us: i64, painted: &Painted) {
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Debug,
             format!(
                 "a frame of {} drawn in {took_us} us: {} pixel(s) damaged, {} drawn, {} element(s)",
@@ -90,7 +92,7 @@ impl<S: Screen> Session<S> {
             self.frames_on_their_way_unreported();
         }
         if let Some(lines) = self.frames.set_detail(on.then(Clocks::of_the_machine)) {
-            self.said.push((Priority::Debug, lines));
+            self.said.push(Deferred::new(Priority::Debug, lines));
         }
         self.switched.diagnosing = on;
         self.set_attributing(on);
@@ -99,7 +101,8 @@ impl<S: Screen> Session<S> {
         } else {
             "each frame's record and each client's end are no longer said"
         };
-        self.said.push((Priority::Notice, now.to_owned()));
+        self.said
+            .push(Deferred::new(Priority::Notice, now.to_owned()));
     }
 
     /// Whether the compositor's debug detail is on: each frame's record and

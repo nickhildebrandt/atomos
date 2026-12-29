@@ -472,6 +472,28 @@ pub static SENSORS_WITHIN_LIMITS: Message = Message {
     remedy: "Nothing.",
 };
 
+/// A line of a program's source said its share of the interval, and
+/// what it says until the interval ends is left out and counted:
+/// [`crate::limit`]. Said once an interval, at the first entry left out,
+/// so that the journal holds that the line is being left out even where
+/// the program ends before its count is said.
+pub static SHARE_REACHED: Message = Message {
+    id: 0x3b6b_3984_c5b7_b94b_e430_bea9_057a_9e6a,
+    name: "share-reached",
+    subject: "A line of the program's source said its share",
+    explanation: "One line of the program's source said as many entries \
+                  within the interval as the journal takes from it. What it \
+                  says until the interval ends is left out and counted; the \
+                  entry names the line and how long the interval still \
+                  runs, and the count follows as entries-left-out once the \
+                  interval is over or the program ends in order. A program \
+                  that is killed before then says no count. Every other \
+                  line of the program goes on being heard.",
+    remedy: "Read the entries of the same program just before this one: the \
+             first of the run says what failed. Mend that cause; the entries \
+             stop by themselves.",
+};
+
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
@@ -492,6 +514,7 @@ pub static MESSAGES: &[&Message] = &[
     &SENSOR_PAST_LIMIT,
     &SENSOR_WITHIN_LIMIT,
     &SENSORS_WITHIN_LIMITS,
+    &SHARE_REACHED,
     &UNIT_MEMORY_PEAK,
 ];
 

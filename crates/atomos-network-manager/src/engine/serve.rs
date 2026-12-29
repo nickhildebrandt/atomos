@@ -55,7 +55,8 @@ pub const UNSENT: usize = 256 * 1024;
 pub const FRAMES_A_TURN: usize = 2 * MOST;
 
 /// Says `text` to `journal` at `priority`, as an engine: the one place an
-/// engine writes a line (§5d rule 27).
+/// engine writes a line (§5d rule 27), from the line that calls it.
+#[track_caller]
 pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: &str) {
     journal.record(&atomos_journal::entry::Entry::new(
         priority,
@@ -173,7 +174,8 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
 
 /// The engine confined by `list` and run: from here on, a layer that
 /// cannot be laid ends the engine (`layers::confine`), so it never reads its
-/// link unconfined.
+/// link unconfined. `serving` is said from the line that calls it.
+#[track_caller]
 fn confined(
     list: &AllowList,
     serving: &str,

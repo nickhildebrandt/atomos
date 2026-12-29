@@ -19,6 +19,7 @@
 
 use atomos_graphics::{Format, Renderer, Size, Texture};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 
 /// The side of the button's picture, in pixels: the disc, and room for
 /// its shadow below it.
@@ -173,7 +174,7 @@ pub(super) enum CloseButton {
 impl CloseButton {
     /// Uploads the pictures where they are not yet, once; a refusal is said
     /// in `said`, once, and the button is not drawn.
-    pub(super) fn upload(&mut self, renderer: &mut Renderer, said: &mut Vec<(Priority, String)>) {
+    pub(super) fn upload(&mut self, renderer: &mut Renderer, said: &mut Vec<Deferred>) {
         self.upload_pictures(renderer, CLOSE_SIDE, close_button, said);
     }
 
@@ -184,7 +185,7 @@ impl CloseButton {
         renderer: &mut Renderer,
         width: u32,
         picture: impl Fn(bool) -> Vec<u8>,
-        said: &mut Vec<(Priority, String)>,
+        said: &mut Vec<Deferred>,
     ) {
         if !matches!(self, Self::Waiting) {
             return;
@@ -202,7 +203,7 @@ impl CloseButton {
             Ok(textures) => *self = Self::Uploaded(Box::new(textures)),
             Err(error) => {
                 *self = Self::Refused;
-                said.push((
+                said.push(Deferred::new(
                     Priority::Warning,
                     format!(
                         "the overview's close button could not be uploaded, and is not drawn: {}",
@@ -310,9 +311,9 @@ mod tests {
         let mut refused = CloseButton::default();
         refused.upload_pictures(&mut renderer, 2, |_| vec![0; 3], &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
+        assert_eq!(said[0].priority, Priority::Warning);
         assert!(
-            said[0].1.starts_with(
+            said[0].text.starts_with(
                 "the overview's close button could not be uploaded, and is not drawn: "
             ),
             "{said:?}"

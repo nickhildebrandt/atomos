@@ -49,6 +49,7 @@ use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, Say, seat, seat_with};
+use common::said::Parts as _;
 use common::world::{Told, Window, World, background, id, last_configure, near, pixel};
 
 /// The Super key, which a window is dragged by.
@@ -1014,7 +1015,7 @@ fn a_monitor_unplugged_takes_its_output_and_brings_its_windows_onto_the_primary(
     // The window, on no monitor now, is centred on the primary.
     assert_eq!(first_window(&world).location, Point::new(140, 105));
     assert!(world.session.clock_of("RIGHT-1").is_none());
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.contains(&(Priority::Notice, String::from("the monitors are LEFT-1"))),
         "{said:?}"
@@ -1119,6 +1120,7 @@ fn a_frame_on_its_way_as_its_monitor_goes_is_never_taken_for_a_frame_of_the_moni
     let records: Vec<atomos_compositor_interface::frame_record::Record> = world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, _)| *priority == Priority::Debug)
         .flat_map(|(_, line)| {
@@ -1228,7 +1230,7 @@ fn a_screen_without_hot_plug_says_none_and_a_failure_is_said_whole() {
     world
         .session
         .say_failure("the monitors could not be read", &failure);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(
         said.last(),
         Some(&(
@@ -1315,6 +1317,7 @@ fn a_screen_of_one_head_that_cannot_be_plugged_reads_nothing_anew() {
     assert!(
         !session
             .take_said()
+            .parts()
             .iter()
             .any(|(_, line)| line.starts_with("the monitors are")),
     );
@@ -1383,7 +1386,7 @@ fn away_and_back(world: &mut World<Pair>, stand_in: &LogindStandIn) -> Vec<(Prio
                 .session
                 .read_logind(world.now_us())
                 .expect("logind read");
-            let lines = world.session.take_said();
+            let lines = world.session.take_said().parts();
             let done = lines.iter().any(|(_, line)| line == said);
             heard.extend(lines);
             if done {
@@ -1764,7 +1767,7 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
     world.session.take_said();
     world.tap(KEY_A);
     assert!(!world.session.is_blanked());
-    assert!(world.session.take_said().contains(&(
+    assert!(world.session.take_said().parts().contains(&(
         Priority::Info,
         "the screen is on again: input woke it".to_owned()
     )));

@@ -1196,7 +1196,7 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
         !heard.said.is_empty() && !heard.facts.is_empty()
     });
     assert!(
-        ended.said[0].1.starts_with("the engine of a0 ended"),
+        ended.said[0].text.starts_with("the engine of a0 ended"),
         "{ended:?}"
     );
     assert!(

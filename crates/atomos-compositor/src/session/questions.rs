@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::access::ClientAccess;
 use wayland_server::backend::ClientId;
 
@@ -61,7 +62,7 @@ impl<S: Screen> Session<S> {
             }
             Err(error) => {
                 self.questions = Some(questions);
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Warning,
                     format!(
                         "the protected dialog's questions are given up: {}",
@@ -96,7 +97,7 @@ impl<S: Screen> Session<S> {
                     Err(refusal) => {
                         drop(end);
                         questions.tell_refused(&cookie);
-                        self.said.push((
+                        self.said.push(Deferred::new(
                             Priority::Warning,
                             format!(
                                 "refused a connection of the question {cookie}: {}",
@@ -127,7 +128,7 @@ impl<S: Screen> Session<S> {
                 // The compositor could open no more descriptors: this
                 // question is lost, the daemon is heard on (R21-11).
                 questions.tell_refused(&cookie);
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Warning,
                     format!(
                         "refused a connection of the question {cookie}: its end could not be \
@@ -189,7 +190,7 @@ impl<S: Screen> Session<S> {
         let clients = &self.clients;
         questions.tell_presence(&presence, |client| clients.peer_pidfd(client)?.ok());
         if let Err(error) = questions.flush() {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 format!(
                     "the protected dialog's questions are given up: {}",

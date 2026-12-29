@@ -922,8 +922,9 @@ fn listing_ended(result: Result<(), glib::Error>) -> bool {
     }
 }
 
-/// Journals what a cache's move or deletion could not do; a cache that is
-/// not there has nothing to tidy.
+/// Journals what a cache's move or deletion could not do, from the line
+/// that calls it; a cache that is not there has nothing to tidy.
+#[track_caller]
 fn tidied(what: &str, result: Result<(), Error>) {
     match result {
         Err(Error::Cache(error)) if error.kind() == std::io::ErrorKind::NotFound => {}

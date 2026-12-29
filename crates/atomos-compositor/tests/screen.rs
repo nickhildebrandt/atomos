@@ -35,6 +35,7 @@ use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
 };
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::clients::connections::REFUSALS_SAID_EVERY;
 use atomos_wayland::quota;
@@ -48,6 +49,7 @@ use common::keyboard::us;
 use common::logind::{
     Calls, Keeping, LogindStandIn, Say, Switch, said_by_logind, seat, seat_with, system_bus,
 };
+use common::said::Parts as _;
 use common::screen::headless;
 use common::world::{
     Feedback, Window, World, background, covers, cursor_drawn, last_configure, near,
@@ -874,6 +876,7 @@ fn records_said<S: Screen>(
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, line)| *priority == Priority::Debug && a_record(line))
         .map(|(_, line)| {
@@ -888,6 +891,7 @@ fn said_but_the_diagnosis<S: Screen>(world: &mut World<S>) -> Vec<(Priority, Str
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, line)| *priority != Priority::Debug || a_record(line))
         .collect()
@@ -1070,7 +1074,7 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     assert!(!world.session.is_debug_detailed());
     assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
     world.session.set_debug_detail(true);
-    assert_eq!(world.session.take_said(), detail_switched_on());
+    assert_eq!(world.session.take_said().parts(), detail_switched_on());
     // Two frames, each drawn at once and flipped: the first as it was
     // drawn, the second twelve refreshes later; the blank's counter past
     // 32 bits, whose low 32 bits DRM's events give.
@@ -1219,15 +1223,15 @@ fn what_the_socket_brings_is_served_or_said() {
     });
     session.accept(Accepted::Refused {
         pause: Duration::from_millis(10),
-        said: Some((Priority::Error, String::from("refused"))),
+        said: Some(Deferred::new(Priority::Error, "refused")),
     });
-    session.accept(Accepted::Resumed((Priority::Info, String::from("again"))));
+    session.accept(Accepted::Resumed(Deferred::new(Priority::Info, "again")));
     let (client, server) = UnixStream::pair().expect("a socket pair");
     session.accept(Accepted::Client {
         stream: server,
         process: None,
     });
-    let said = session.take_said();
+    let said = session.take_said().parts();
     // The file's peer cannot be told by the kernel: it is judged a public
     // client, and said so, before the display refuses to watch it.
     assert_eq!(said.len(), 4, "{said:?}");
@@ -1274,7 +1278,7 @@ fn a_process_past_its_connections_is_refused_and_said_once_in_a_while() {
             process: None,
         });
     }
-    let said = session.take_said();
+    let said = session.take_said().parts();
     let pid = std::process::id();
     assert_eq!(
         said,
@@ -1290,10 +1294,10 @@ fn a_process_past_its_connections_is_refused_and_said_once_in_a_while() {
     // The second refusal, unsaid within the interval, is said by the first
     // turn after it, though no refusal follows.
     session.say_refusals_overdue(Instant::now());
-    assert_eq!(session.take_said(), []);
+    assert_eq!(session.take_said().parts(), []);
     session.say_refusals_overdue(Instant::now() + REFUSALS_SAID_EVERY);
     assert_eq!(
-        session.take_said(),
+        session.take_said().parts(),
         [(
             Priority::Warning,
             "clients could not be served: 1 more were refused since the last refusal said (1 \
@@ -1359,7 +1363,12 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
             session
                 .read_logind(now_us().expect("the clock"))
                 .expect("logind read");
-            if session.take_said().iter().any(|(_, line)| line == said) {
+            if session
+                .take_said()
+                .parts()
+                .iter()
+                .any(|(_, line)| line == said)
+            {
                 break;
             }
             assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
@@ -1391,7 +1400,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // The frame records on: a frame dropped is not theirs, nothing was
     // drawn or committed of it.
     world.session.set_debug_detail(true);
-    assert_eq!(world.session.take_said(), detail_switched_on());
+    assert_eq!(world.session.take_said().parts(), detail_switched_on());
     // logind took DRM's master for another session, and has not said so
     // yet: a client's frame is refused.
     world.session.screen().master = false;
@@ -1413,7 +1422,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     assert_eq!(world.session.screen().told, [false]);
     assert_eq!(world.session.screen().renders, renders);
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Notice,
             "a frame was dropped: the screen is another session's now".to_owned()
@@ -1422,7 +1431,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // Switched off, the records keep nothing to say: the dropped frame was
     // never recorded.
     world.session.set_debug_detail(false);
-    assert_eq!(world.session.take_said(), detail_switched_off());
+    assert_eq!(world.session.take_said().parts(), detail_switched_off());
     // Nothing is drawn, nor answered, until the session is back.
     world.pump();
     assert_eq!(world.told.done.len(), frames);
@@ -1467,7 +1476,7 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
         ["read", "set keyboard", "suspend", "read"]
     );
     assert_eq!(
-        session.take_said(),
+        session.take_said().parts(),
         [
             (
                 Priority::Info,
@@ -1560,7 +1569,7 @@ fn a_screen_that_draws_no_check_says_none_with_the_check_on() {
     assert!(session.is_checking());
     assert_eq!(session.screen().check(0), Check::Off);
     assert_eq!(
-        session.take_said(),
+        session.take_said().parts(),
         [(
             Priority::Notice,
             "the check of every frame against it drawn whole is on".to_owned()
@@ -2163,7 +2172,7 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
             "the changed frame never checked"
         );
     }
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     let differs = said
         .iter()
         .find(|(priority, line)| {
@@ -2212,7 +2221,7 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
     world.session.set_checking(false);
     assert!(!world.session.is_checking());
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Notice,
             "the check of every frame against it drawn whole is off".to_owned()
@@ -2239,7 +2248,7 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
     world.tap(KEY_F4);
     assert_eq!(world.session.screen().told, Vec::<bool>::new());
     assert_eq!(world.session.screen().invalidated, invalidated);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
@@ -2307,7 +2316,7 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
     assert_eq!(world.session.screen().told, Vec::<bool>::new());
     assert_eq!(world.session.screen().invalidated, invalidated);
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Warning,
             "no switch to virtual terminal 3: the session has no virtual terminal to switch from"
@@ -2367,7 +2376,7 @@ fn a_switch_logind_accepts_but_never_makes_is_asked_of_logind_and_drawn_again_in
     assert_eq!(asked_after_the_switch(&stand_in), [ASKED_ACTIVE]);
     assert!(world.session.is_in_front());
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Warning,
             "logind accepted a switch of the virtual terminal, and 2000 ms later it says the \
@@ -2445,7 +2454,7 @@ fn a_switch_logind_made_but_has_not_said_is_asked_of_logind_and_the_session_leav
         "the devices let go once"
     );
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [
             (
                 Priority::Warning,
@@ -2501,7 +2510,7 @@ fn a_logind_that_does_not_answer_in_time_is_asked_again_and_nothing_is_drawn_mea
     assert!(world.session.is_in_front(), "nothing followed on a guess");
     assert_eq!(world.session.screen().told, [false]);
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Warning,
             "logind accepted a switch of the virtual terminal, had not said within 2000 ms that \
@@ -2528,7 +2537,7 @@ fn a_logind_that_does_not_answer_in_time_is_asked_again_and_nothing_is_drawn_mea
         [ASKED_ACTIVE, ASKED_ACTIVE]
     );
     assert!(world.session.is_in_front(), "nothing followed on a guess");
-    assert_eq!(world.session.take_said(), Vec::new(), "said once");
+    assert_eq!(world.session.take_said().parts(), Vec::new(), "said once");
     let unanswered_us = world.now_us();
     world
         .session
@@ -2541,7 +2550,7 @@ fn a_logind_that_does_not_answer_in_time_is_asked_again_and_nothing_is_drawn_mea
     assert!(!world.session.is_in_front());
     assert_eq!(world.session.screen().told, [false, false]);
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [
             (
                 Priority::Notice,
@@ -2816,7 +2825,7 @@ fn a_frame_held_whose_device_is_another_session_s_at_its_point_is_dropped() {
         .advance(clock.now())
         .expect("the session goes on");
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Notice,
             String::from("a frame was dropped: the screen is another session's now")

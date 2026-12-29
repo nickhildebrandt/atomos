@@ -65,6 +65,7 @@ pub mod plan;
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, CursorBuffer, Offscreen, Rect, Size};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
@@ -762,13 +763,15 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
                 )
             }
         };
-        self.said.push((Priority::Info, line));
+        self.said.push(Deferred::new(Priority::Info, line));
     }
 
     /// The planes given up for the rest of the session, `what` failed
     /// with `error`, which is said the first time: the pointer is drawn
     /// into the frames, and each plane is turned off with its head's next
-    /// commit, none waiting for a point before the latch.
+    /// commit, none waiting for a point before the latch. Said from the
+    /// line that calls it.
+    #[track_caller]
     pub(super) fn give_up_cursor(&mut self, what: &str, error: &dyn std::error::Error) {
         for running in &mut self.heads {
             if let Some(cursor) = &mut running.cursor {
@@ -778,7 +781,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
         if std::mem::replace(&mut self.pointer.given_up, true) {
             return;
         }
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             format!(
                 "the pointer is drawn into the frames, not on the cursor plane: {what}: {}",
@@ -789,6 +792,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
 
     /// [`Kms::give_up_cursor`], with `cursor`, carried out of its head
     /// for a commit, given up too.
+    #[track_caller]
     fn give_up_carried(
         &mut self,
         cursor: &mut Plane<C>,
@@ -1284,9 +1288,12 @@ mod tests {
         on.iter().all(|&on| on)
     }
 
-    /// The lines the screen said, and what each was.
+    /// The lines the screen said, each its priority and text.
     fn said(kms: &Screen) -> Vec<(Priority, String)> {
-        kms.said.clone()
+        kms.said
+            .iter()
+            .map(|line| (line.priority, line.text.clone()))
+            .collect()
     }
 
     /// How each commit the card was asked was made.

@@ -62,6 +62,7 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 
 /// The name the record is stored under.
@@ -130,7 +131,7 @@ impl Start {
 pub struct Handed {
     start: Start,
     file: Option<File>,
-    said: Option<(Priority, String)>,
+    said: Option<Deferred>,
 }
 
 impl Handed {
@@ -162,10 +163,8 @@ impl Handed {
     /// could not be taken, none of them the record -- by the compositor at
     /// its start, whatever it serves.
     #[must_use]
-    pub fn said(&self) -> Option<(Priority, &str)> {
-        self.said
-            .as_ref()
-            .map(|(priority, line)| (*priority, line.as_str()))
+    pub const fn said(&self) -> Option<&Deferred> {
+        self.said.as_ref()
     }
 }
 
@@ -198,7 +197,10 @@ pub fn handed(
             Err(Unkept::Taken(refused))
         }
         Err(refused) => Ok(Handed {
-            said: Some((Priority::Warning, atomos_error::said(&refused))),
+            said: Some(Deferred::new(
+                Priority::Warning,
+                atomos_error::said(&refused),
+            )),
             ..Handed::default()
         }),
     }
@@ -236,7 +238,7 @@ pub struct Record {
     /// How the compositor starts.
     start: Start,
     /// What was said since the last [`Record::take_said`].
-    said: Vec<(Priority, String)>,
+    said: Vec<Deferred>,
 }
 
 impl Record {
@@ -281,9 +283,10 @@ impl Record {
         Ok(record)
     }
 
-    /// Says that nothing is kept, and why.
+    /// Says that nothing is kept, and why, from the line that calls it.
+    #[track_caller]
     fn unkept(&mut self, why: &str) {
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Notice,
             format!("the lock is not kept across a restart: {why}"),
         ));
@@ -303,7 +306,7 @@ impl Record {
         };
         let byte = if locked { LOCKED } else { UNLOCKED };
         if let Err(error) = file.write_all_at(&[byte], 0) {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Error,
                 format!(
                     "the lock's record could not be written ({}): {}",
@@ -315,7 +318,7 @@ impl Record {
     }
 
     /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+    pub fn take_said(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.said)
     }
 }
@@ -447,7 +450,7 @@ mod tests {
         let handed = super::handed(Err(not_taken(&["other"]))).expect("a first start");
         assert_eq!(handed.start(), Start::First);
         assert!(handed.file.is_none());
-        let (priority, line) = handed.said().expect("said");
+        let (priority, line) = handed.said().expect("said").parts();
         assert_eq!(priority, atomos_journal::Priority::Warning);
         assert!(
             line.starts_with("the descriptors systemd handed in could not be taken: "),

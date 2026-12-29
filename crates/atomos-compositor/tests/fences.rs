@@ -27,6 +27,7 @@ use atomos_syscall_process::Errno;
 
 use common::clock::{START_US, Stepped};
 use common::keyboard::us;
+use common::said::Parts as _;
 use common::screen::headless_on;
 
 /// A screen whose frames a slow GPU draws: each frame drawn is committed
@@ -390,6 +391,7 @@ fn flip_with(session: &mut Session<SlowGpu>, now: &Stepped, at: i64, drawing: Dr
 fn warnings(session: &mut Session<SlowGpu>) -> Vec<String> {
     session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, _)| *priority == Priority::Warning)
         .map(|(_, line)| line)
@@ -523,6 +525,7 @@ fn a_frame_s_wait_for_its_flip_is_counted_from_its_commit() {
 fn said_at(session: &mut Session<SlowGpu>, priority: Priority) -> Vec<String> {
     session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(said, _)| *said == priority)
         .map(|(_, line)| line)

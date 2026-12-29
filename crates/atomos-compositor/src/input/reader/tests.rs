@@ -17,6 +17,7 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Instant;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
@@ -185,18 +186,14 @@ impl AsFd for Typed {
 }
 
 impl Source for Typed {
-    fn read(
-        &mut self,
-        events: &mut Vec<Event>,
-        said: &mut Vec<(Priority, String)>,
-    ) -> Result<(), Error> {
+    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Deferred>) -> Result<(), Error> {
         assert!(
             !self.asked.panicking.load(Ordering::SeqCst),
             "the source failed in itself, as a test asked"
         );
         events.extend(self.kernel.take());
         if self.asked.failing.load(Ordering::SeqCst) {
-            said.push((
+            said.push(Deferred::new(
                 Priority::Info,
                 String::from("the last line before the fault"),
             ));
@@ -337,6 +334,16 @@ fn read_some(reader: &mut Reader<Desk>) -> Vec<Event> {
     }
 }
 
+/// What `reader` said since the last call, taken: each line's priority and
+/// text.
+fn lines_said(reader: &mut Reader<Desk>) -> Vec<(Priority, String)> {
+    reader
+        .take_said()
+        .into_iter()
+        .map(|line| (line.priority, line.text))
+        .collect()
+}
+
 /// The fault the reader says, nothing read before it.
 fn read_fault(reader: &mut Reader<Desk>) -> Error {
     loop {
@@ -378,7 +385,7 @@ fn keys_typed_while_the_loop_takes_nothing_wait_for_it_whole_and_in_order() {
         taken.extend(read_ready(&mut reader).expect("the events"));
     }
     assert_eq!(taken, (0..TYPED).map(change).collect::<Vec<_>>());
-    assert_eq!(reader.take_said(), []);
+    assert_eq!(lines_said(&mut reader), []);
 }
 
 #[test]
@@ -411,7 +418,7 @@ fn every_device_is_opened_by_the_loop_from_the_start_through_a_resume_to_the_sto
         ]
     );
     assert_eq!(
-        reader.take_said(),
+        lines_said(&mut reader),
         [(
             Priority::Warning,
             String::from(
@@ -451,7 +458,7 @@ fn a_device_the_thread_opens_as_it_stops_is_refused_and_one_not_given_back_is_sa
     );
     reader.suspend();
     assert_eq!(
-        reader.take_said(),
+        lines_said(&mut reader),
         [(
             Priority::Warning,
             String::from(
@@ -522,7 +529,7 @@ fn past_the_queue_s_bound_what_was_dropped_is_said() {
     let events = reader.events(1280, 800).expect("the events");
     assert_eq!(events.len(), QUEUED_MOST);
     assert_eq!(
-        reader.take_said(),
+        lines_said(&mut reader),
         [(
             Priority::Warning,
             String::from(
@@ -547,7 +554,7 @@ fn a_read_that_fails_ends_the_reading_with_its_error_and_what_came_before_it_is_
         atomos_error::said(&error),
         "libinput's events could not be read: the device went away"
     );
-    assert!(reader.take_said().contains(&(
+    assert!(lines_said(&mut reader).contains(&(
         Priority::Info,
         String::from("the last line before the fault")
     )));
@@ -558,7 +565,7 @@ fn a_read_that_fails_ends_the_reading_with_its_error_and_what_came_before_it_is_
     );
     reader.suspend();
     assert_eq!(
-        reader.take_said(),
+        lines_said(&mut reader),
         [(
             Priority::Warning,
             String::from(
@@ -640,7 +647,7 @@ fn a_thread_that_does_not_answer_within_its_bound_is_said_and_its_late_answer_le
     // an answer taken by its order alone, returns before.
     reader.suspend();
     assert_eq!(reader.events(1280, 800).expect("the events"), [LET_GO]);
-    assert_eq!(reader.take_said(), []);
+    assert_eq!(lines_said(&mut reader), []);
     // A late answer read by the loop's read, a failure, is said.
     assert!(reader.resume().is_err());
     release
@@ -654,7 +661,7 @@ fn a_thread_that_does_not_answer_within_its_bound_is_said_and_its_late_answer_le
         ),
     );
     let mut events = Vec::new();
-    while !reader.take_said().contains(&late) {
+    while !lines_said(&mut reader).contains(&late) {
         events.extend(read_ready(&mut reader).expect("the events"));
     }
     assert_eq!(events, []);

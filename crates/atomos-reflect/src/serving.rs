@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutAction, Timer};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrAny, SocketType, sockopt};
@@ -242,7 +243,9 @@ struct State {
     table: Table,
     limiters: HashMap<String, Limiter>,
     counts: Counts,
-    lines: Vec<(Priority, String)>,
+    /// The lines a callback made, said by the loop between two of its
+    /// turns.
+    lines: Vec<Deferred>,
     ticks: u64,
     watchdog: Option<Duration>,
     told: Vec<&'static str>,
@@ -641,7 +644,7 @@ impl State {
                     .cloned()
             });
         if let Some(name) = changed {
-            self.lines.push((
+            self.lines.push(Deferred::new(
                 Priority::Notice,
                 format!(
                     "the card of the network {name} appeared, vanished or was numbered anew: the \
@@ -657,7 +660,7 @@ impl State {
         if !counts.any() {
             return;
         }
-        self.lines.push((
+        self.lines.push(Deferred::new(
             Priority::Info,
             format!(
                 "since last said: {} heard, {} sent, {} not sent, {} withheld as not allowed, {} \
@@ -674,8 +677,8 @@ impl State {
     }
 
     fn flush(&mut self, journal: &mut dyn Write) {
-        for (priority, line) in self.lines.drain(..) {
-            say(journal, priority, line);
+        for line in self.lines.drain(..) {
+            say(journal, line.priority, line.text);
         }
     }
 }
@@ -887,7 +890,7 @@ mod tests {
             assert!(reflecting.state.restart);
             assert!(
                 reflecting.state.lines[0]
-                    .1
+                    .text
                     .contains("the card of the network lo appeared, vanished or was numbered anew")
             );
             let (_ping, never) = make_ping().expect("a ping");
@@ -1019,7 +1022,7 @@ mod tests {
                     .state
                     .lines
                     .iter()
-                    .any(|(_, line)| line.starts_with("since last said: 1 heard")),
+                    .any(|line| line.text.starts_with("since last said: 1 heard")),
                 "{:?}",
                 reflecting.state.lines
             );

@@ -86,7 +86,7 @@ use atomos_compositor::input::keyboard::{self, Keyboard};
 use atomos_compositor::input::{capabilities, layout};
 use atomos_compositor::interfaces;
 use atomos_compositor::interfaces::callers::Callers;
-use atomos_compositor::journal::say;
+use atomos_compositor::journal::{said, say};
 use atomos_compositor::kiosk::{self, KIOSK_SOCKET, Kiosk};
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::lock_record::{self, Record};
@@ -253,6 +253,17 @@ enum Error {
 }
 
 fn main() -> ExitCode {
+    let status = ended();
+    // What the journal left out of a loud line in the interval that runs is
+    // said before the process is gone (decision 0256 §3, amended
+    // 2026-12-28): train U's session ended inside its interval and lost the
+    // count.
+    atomos_journal::flush();
+    status
+}
+
+/// The program, run to its end: its status, every step of the end said.
+fn ended() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
@@ -300,8 +311,7 @@ fn drawn_as_found(path: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     told("READY=1", "ready");
-    let (priority, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
-    say(priority, &line);
+    said(&drawing::let_go(found, watch, Path::new(drawing::CARD)));
     ExitCode::SUCCESS
 }
 
@@ -310,17 +320,18 @@ fn drawn_as_found(path: &Path) -> ExitCode {
 /// build -- the compositor catches it and ends that client alone
 /// (`atomos_wayland::clients`); built to abort, as the workspace's
 /// `release` profile is, the process ends with every client.
-const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
-    (
-        Priority::Info,
-        "a failure in one client's request ends that client alone: built to unwind",
-    )
+const ISOLATION: &str = if cfg!(panic = "unwind") {
+    "a failure in one client's request ends that client alone: built to unwind"
 } else {
-    (
-        Priority::Warning,
-        "a failure in one client's request ends the compositor: built to abort, not with the \
-         release-compositor profile",
-    )
+    "a failure in one client's request ends the compositor: built to abort, not with the \
+     release-compositor profile"
+};
+
+/// How much [`ISOLATION`] matters: a build that aborts is warned of.
+const ISOLATION_PRIORITY: Priority = if cfg!(panic = "unwind") {
+    Priority::Info
+} else {
+    Priority::Warning
 };
 
 /// Runs the compositor as it was asked, to its end.
@@ -338,7 +349,7 @@ fn run() -> Result<(), Error> {
         console::refuse_console_switches()?;
         say(Priority::Info, console::REFUSED);
     }
-    say(ISOLATION.0, ISOLATION.1);
+    say(ISOLATION_PRIORITY, ISOLATION);
     // Undumpable before the lock's record is taken back or made: no other
     // process of the person's opens it anew through this process's
     // `/proc/<pid>/fd`, or changes its mode there, nor reads this process's
@@ -354,8 +365,8 @@ fn run() -> Result<(), Error> {
     ))?;
     // Whatever is served: a kiosk and a greeter keep no record, but what
     // they were handed and could not take is said all the same.
-    if let Some((priority, line)) = handed.said() {
-        say(priority, line);
+    if let Some(line) = handed.said() {
+        said(line);
     }
     let profile = asked.profile;
     // Before the screen is taken: a desktop's lock's record kept, or the
@@ -406,9 +417,9 @@ fn run() -> Result<(), Error> {
                 drawing::decided(&path, drawing::AWAITED, uevents.as_ref());
             let told = std::env::var(drawing::MESA_VARIABLE).ok();
             if matches!(serving.profile, Profile::Desktop)
-                && let Some((priority, line)) = drawing.differs_from(told.as_deref())
+                && let Some(line) = drawing.differs_from(told.as_deref())
             {
-                say(priority, &line);
+                said(&line);
             }
             let seat = Seat::new(Logind::connect(None)?)?;
             let (card, number) = seat.take_device(&path)?;
@@ -425,12 +436,12 @@ fn run() -> Result<(), Error> {
 
 /// The machine's keyboard, what was said of it said.
 fn machine_keyboard() -> Result<Keyboard, Error> {
-    let (keyboard, said) = Keyboard::machine(
+    let (keyboard, lines) = Keyboard::machine(
         std::fs::read_to_string(layout::PATH),
         capabilities::of_devices(Path::new(capabilities::DEVICES)),
     )?;
-    for (priority, line) in said {
-        say(priority, &line);
+    for line in &lines {
+        said(line);
     }
     Ok(keyboard)
 }
@@ -510,8 +521,7 @@ fn serve<S: session::Screen + 'static>(
     if let Some(record) = record {
         keep_lock(&mut session, record);
     }
-    let (priority, line) = session.serve_dmabuf();
-    say(priority, &line);
+    said(&session.serve_dmabuf());
     // The screen is taken through the handover frame (decision 0269), which
     // waits for the shell or the greeter -- each started by its unit once
     // the compositor serves, and the frame's deadline holding where none
@@ -554,12 +564,16 @@ fn serve<S: session::Screen + 'static>(
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
     if let (Some(address), Some(target)) = (bus.clone(), session_target) {
-        starting::begin(&mut session, (address, target), start.clone(), say);
+        starting::begin(
+            &mut session,
+            (address, target),
+            start.clone(),
+            atomos_journal::Process,
+        );
     }
     session::serve(
         &mut session,
         &mut event_loop,
-        say,
         &mut atomos_journal::Process,
         &mut atomos_journal::notify::Systemd::of_the_process(),
     )?;
@@ -573,7 +587,6 @@ fn serve<S: session::Screen + 'static>(
         &mut event_loop,
         listening,
         (bus.as_deref(), &start),
-        say,
         &mut atomos_journal::Process,
     )?;
     Ok(())
@@ -583,8 +596,8 @@ fn serve<S: session::Screen + 'static>(
 /// where the record says the session was left locked; says what was read
 /// of the record, and how the session starts.
 fn keep_lock<S: session::Screen + 'static>(session: &mut Session<S>, mut record: Record) {
-    for (priority, line) in record.take_said() {
-        say(priority, &line);
+    for line in record.take_said() {
+        said(&line);
     }
     let start = record.start();
     say(
@@ -649,7 +662,9 @@ const NO_INTERFACE_FOR_A_GREETER: &str =
     "the privileged interfaces are not served: a greeter's compositor answers its greeter alone";
 
 /// Tells systemd `state`, where `NOTIFY_SOCKET` names where; says that it
-/// could not be told the compositor is `what`, where it could not.
+/// could not be told the compositor is `what`, where it could not, from the
+/// line that calls it.
+#[track_caller]
 fn told(state: &str, what: &str) {
     let socket = std::env::var("NOTIFY_SOCKET").ok();
     if let Err(error) = atomos_journal::notify::notify(socket.as_deref(), state) {
@@ -740,7 +755,7 @@ fn serve_interfaces<S: session::Screen + 'static>(
         );
         return Ok(());
     };
-    interfaces::start(handle, address, Callers::machine(), say)?;
+    interfaces::start(handle, address, Callers::machine(), atomos_journal::Process)?;
     Ok(())
 }
 

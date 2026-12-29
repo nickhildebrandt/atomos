@@ -17,7 +17,7 @@ use atomos_cryptography::password::Cost;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
-use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
@@ -41,9 +41,9 @@ fn systemd_s_bus(topic: &str) -> Bus {
 }
 
 /// What the watch says, each line as the keyring writes it to the journal.
-fn lines(said: Vec<(Priority, String)>) -> Vec<String> {
+fn lines(said: Vec<Deferred>) -> Vec<String> {
     said.into_iter()
-        .map(|(priority, text)| format!("{priority}atomos-keyring: {text}"))
+        .map(|line| format!("{}atomos-keyring: {}", line.priority, line.text))
         .collect()
 }
 

@@ -63,6 +63,7 @@ use std::time::{Duration, Instant};
 
 use atomos_graphics::{Display, Renderer};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::time::{ClockId, Timespec};
@@ -253,10 +254,10 @@ impl Software {
     /// What the compositor says of it before it draws on its card's own
     /// open, where it says something: a warning where a GPU's node failed.
     #[must_use]
-    pub fn said(&self) -> Option<(Priority, String)> {
+    pub fn said(&self) -> Option<Deferred> {
         match self {
             Self::NoGpu | Self::NoRenderNode => None,
-            Self::Unopened { node, error } => Some((
+            Self::Unopened { node, error } => Some(Deferred::new(
                 Priority::Warning,
                 format!(
                     "cannot open {}, so draws on the card's own open: {}",
@@ -264,7 +265,7 @@ impl Software {
                     atomos_error::said(error)
                 ),
             )),
-            Self::NoDriver { node } => Some((
+            Self::NoDriver { node } => Some(Deferred::new(
                 Priority::Info,
                 format!(
                     "{} has no driver of Mesa's, only the software rasteriser, which draws on \
@@ -272,7 +273,7 @@ impl Software {
                     node.display()
                 ),
             )),
-            Self::Refused { node, error } => Some((
+            Self::Refused { node, error } => Some(Deferred::new(
                 Priority::Warning,
                 format!(
                     "cannot draw on {}, so draws on the card's own open: {}",
@@ -376,7 +377,7 @@ impl Drawing {
     /// `told` -- [`MESA_VARIABLE`], as `atomos-drawing.service` set it --
     /// says where its own answer is not that one: a warning naming both.
     #[must_use]
-    pub fn differs_from(&self, told: Option<&str>) -> Option<(Priority, String)> {
+    pub fn differs_from(&self, told: Option<&str>) -> Option<Deferred> {
         let software = matches!(self, Self::Software(_));
         let told_software = told.is_some();
         (software != told_software).then(|| {
@@ -385,7 +386,7 @@ impl Drawing {
             } else {
                 ("software", "on the GPU")
             };
-            (
+            Deferred::new(
                 Priority::Warning,
                 format!(
                     "atomos-drawing.service found the machine drawing with {unit}, so the \
@@ -561,13 +562,10 @@ pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
 /// it; and what it says of that -- a warning where the opens could not be
 /// watched, and it let go at once.
 #[must_use]
-pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> (Priority, String) {
+pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Deferred {
     let Found { held, .. } = found;
     let Some(held) = held else {
-        return (
-            Priority::Info,
-            "holds no render node, as it opened none".to_owned(),
-        );
+        return Deferred::new(Priority::Info, "holds no render node, as it opened none");
     };
     let name = card
         .file_name()
@@ -576,14 +574,14 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> (Prio
     let watched = watch.and_then(|watch| until_opened(&watch, name));
     drop(held);
     match watched {
-        Ok(()) => (
+        Ok(()) => Deferred::new(
             Priority::Info,
             format!(
                 "lets go of the render node: {} is open, the compositor's",
                 card.display()
             ),
         ),
-        Err(error) => (
+        Err(error) => Deferred::new(
             Priority::Warning,
             format!(
                 "lets go of the render node before the compositor has the card, as its opens \
@@ -649,6 +647,7 @@ mod tests {
 
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
 
     use super::{
         AWAITED, BOOT_SETTLED, Drawing, FIRMWARE_FRAMEBUFFERS, SOFTWARE, Seen, Software, found,
@@ -933,7 +932,11 @@ mod tests {
     fn a_compositor_whose_answer_is_not_the_file_s_says_both() {
         let software = Drawing::Software(Software::NoRenderNode);
         assert_eq!(software.differs_from(Some("softpipe")), None);
-        let (priority, line) = software.differs_from(None).expect("a warning");
+        let Deferred {
+            priority,
+            text: line,
+            ..
+        } = software.differs_from(None).expect("a warning");
         assert_eq!(priority, Priority::Warning);
         assert!(
             line.contains("with the GPU") && line.contains("draws in software"),
@@ -948,7 +951,7 @@ mod tests {
         )
         .drawing;
         assert_eq!(gpu.differs_from(None), None);
-        let (_, line) = gpu.differs_from(Some("softpipe")).expect("a warning");
+        let line = gpu.differs_from(Some("softpipe")).expect("a warning").text;
         assert!(
             line.contains("with software") && line.contains("draws on the GPU"),
             "{line}"
@@ -1006,13 +1009,13 @@ mod tests {
         assert_eq!(said[0], None);
         assert_eq!(said[1], None);
         assert!(
-            matches!(&said[2], Some((Priority::Warning, line)) if line.starts_with("cannot open /dev/dri/renderD128"))
+            matches!(&said[2], Some(Deferred { priority: Priority::Warning, text: line, .. }) if line.starts_with("cannot open /dev/dri/renderD128"))
         );
         assert!(
-            matches!(&said[3], Some((Priority::Info, line)) if line.contains("no driver of Mesa's"))
+            matches!(&said[3], Some(Deferred { priority: Priority::Info, text: line, .. }) if line.contains("no driver of Mesa's"))
         );
         assert!(
-            matches!(&said[4], Some((Priority::Warning, line)) if line.starts_with("cannot draw on /dev/dri/renderD128"))
+            matches!(&said[4], Some(Deferred { priority: Priority::Warning, text: line, .. }) if line.starts_with("cannot draw on /dev/dri/renderD128"))
         );
         let words: Vec<String> = reasons.iter().map(ToString::to_string).collect();
         assert_eq!(
@@ -1124,11 +1127,8 @@ mod tests {
             held: None,
         };
         assert_eq!(
-            super::let_go(unheld, Err(Errno::NOENT), &card),
-            (
-                Priority::Info,
-                "holds no render node, as it opened none".to_owned()
-            )
+            super::let_go(unheld, Err(Errno::NOENT), &card).parts(),
+            (Priority::Info, "holds no render node, as it opened none")
         );
         let holding = || super::Found {
             drawing: Drawing::Software(Software::NoRenderNode),
@@ -1136,11 +1136,19 @@ mod tests {
         };
         let watch = watched(nodes.path()).expect("watched");
         let kept = File::open(&card).expect("the compositor's");
-        let (priority, line) = super::let_go(holding(), Ok(watch), &card);
+        let Deferred {
+            priority,
+            text: line,
+            ..
+        } = super::let_go(holding(), Ok(watch), &card);
         assert_eq!(priority, Priority::Info);
         assert!(line.ends_with("card0 is open, the compositor's"), "{line}");
         drop(kept);
-        let (priority, warned) = super::let_go(holding(), Err(Errno::NOENT), &card);
+        let Deferred {
+            priority,
+            text: warned,
+            ..
+        } = super::let_go(holding(), Err(Errno::NOENT), &card);
         assert_eq!(priority, Priority::Warning);
         assert!(
             warned.starts_with("lets go of the render node before "),

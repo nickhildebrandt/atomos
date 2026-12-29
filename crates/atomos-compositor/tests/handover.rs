@@ -30,6 +30,7 @@ use common::clock::Stepped;
 use common::desktop::frame;
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, Say, seat};
+use common::said::Parts as _;
 use common::world::{HEIGHT, WIDTH, World, stepped_headless};
 
 /// The frames a screen drew, each as RGBA rows from the top.
@@ -233,6 +234,7 @@ fn in_front(world: &mut World<Recording>, stand_in: &LogindStandIn, active: bool
         if world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(|(_, line)| line == said)
         {
@@ -311,7 +313,7 @@ fn the_first_frame_is_the_firmware_s_and_the_content_fades_in_through_it_without
     // A client draws a white window over the screen's centre: from the
     // next frame on, the content is revealed.
     let _window = world.shown(100, 80, 0xffff_ffff);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.contains(&(
             Priority::Info,
@@ -326,7 +328,7 @@ fn the_first_frame_is_the_firmware_s_and_the_content_fades_in_through_it_without
     );
     // The session says how the fade went on its screen: a frame at least
     // between the first, covered, and the last, shown.
-    let revealed = frames_said_of_the_passage(&world.session.take_said(), "revealed");
+    let revealed = frames_said_of_the_passage(&world.session.take_said().parts(), "revealed");
     assert_eq!(revealed, Some(passage_frames()));
     let frames = frames.borrow();
     // The logo fades out as the content fades in, a frame at a time: its
@@ -397,7 +399,7 @@ fn a_compositor_that_awaits_no_client_reveals_from_its_first_frame() {
         (PASSAGE_US..PASSAGE_US + 3 * REFRESH_US).contains(&waited_us),
         "waited {waited_us} us"
     );
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.contains(&(
             Priority::Info,
@@ -457,7 +459,7 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
     let said = loop {
         world.pump();
         world.session.give_up_screen();
-        let said = world.session.take_said();
+        let said = world.session.take_said().parts();
         if said.iter().any(|(_, line)| line.contains("handover frame")) {
             break said;
         }
@@ -505,7 +507,7 @@ fn asked_to_stop_the_session_conceals_its_content_and_leaves_the_firmware_s_fram
         (PASSAGE_US..STOP_BOUND_US).contains(&stopped),
         "{stopped} us to conceal"
     );
-    let concealed = frames_said_of_the_passage(&world.session.take_said(), "concealed");
+    let concealed = frames_said_of_the_passage(&world.session.take_said().parts(), "concealed");
     assert_eq!(concealed, Some(passage_frames()));
     // Concealed, it draws no more: a frame a client asks for now would be
     // the same picture, and drawing it would hold the screen it gives up.
@@ -576,7 +578,7 @@ fn without_a_logo_the_handover_frame_is_black_and_a_screen_nobody_draws_on_is_re
         (deadline + PASSAGE_US..deadline + PASSAGE_US + 2 * REFRESH_US).contains(&revealed_us),
         "revealed at {revealed_us}, the deadline {deadline}"
     );
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.contains(&(
             Priority::Warning,
@@ -614,7 +616,7 @@ fn the_compositor_s_own_colours_reveal_nothing_while_no_client_drew() {
         .handover_frame()
         .map(|cover| cover.coverage);
     assert_eq!(coverage, Some(1.0), "still covered");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         !said
             .iter()
@@ -714,7 +716,7 @@ fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_
         world.session.deadline()
     );
     assert_eq!(frames.borrow().len(), drawn, "no frame drawn away");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.contains(&(
             Priority::Warning,
@@ -825,7 +827,7 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
         let first = desktop.frame_time_us() + 1_000_000;
         desktop.set_frame_time(frame(first), area);
         let coverage = desktop.handover_frame().map_or(0.0, |cover| cover.coverage);
-        let said = desktop.take_said();
+        let said = desktop.take_said().parts();
         let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
         if at_once {
             // The next frame is the handover frame alone: the passage
@@ -848,7 +850,7 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
             assert!(!desktop.is_concealed());
             desktop.set_frame_time(frame(first + PASSAGE_US), area);
             assert!(desktop.is_concealed());
-            let said = desktop.take_said();
+            let said = desktop.take_said().parts();
             assert_eq!(
                 said.iter()
                     .map(|(_, line)| line.as_str())
@@ -883,7 +885,7 @@ fn under_reduced_motion_the_concealing_is_drawn_at_once_with_no_reason_of_the_pa
     let area = the_screen();
     desktop.set_frame_time(frame(desktop.frame_time_us() + 1_000_000), area);
     assert!(desktop.is_concealed());
-    let said = desktop.take_said();
+    let said = desktop.take_said().parts();
     assert_eq!(
         said.iter()
             .map(|(_, line)| line.as_str())
@@ -941,6 +943,7 @@ fn said_unconcealed<S: Screen>(world: &mut World<S>) -> bool {
     world
         .session
         .take_said()
+        .parts()
         .iter()
         .any(|(priority, line)| *priority == Priority::Warning && *line == wanted)
 }
@@ -951,6 +954,7 @@ fn left_on_the_screen<S: Screen>(world: &mut World<S>) -> usize {
     world
         .session
         .take_said()
+        .parts()
         .iter()
         .filter(|(_, line)| line == "the handover frame is left on the screen for its next holder")
         .count()
@@ -983,7 +987,7 @@ fn taken_from(firmware: Option<&std::path::Path>) -> (Vec<(Priority, String)>, b
     world
         .session
         .take_screen_from(firmware, true, world.now_us());
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     (said, world.session.desktop().handover_frame().is_some())
 }
 
@@ -1058,7 +1062,7 @@ fn only_a_session_that_awaits_its_own_client_awaits_its_bar() {
 fn a_screen_nobody_handed_over_is_not_taken() {
     let mut world = World::new(60_000);
     world.session.take_screen_from(None, true, world.now_us());
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     assert!(world.session.desktop().handover_frame().is_none());
 }
 
@@ -1073,7 +1077,7 @@ fn a_logo_the_renderer_refuses_is_said_and_the_handover_frame_is_black() {
         "the first frame",
     );
     assert!(all_black(&frames.borrow()[0]), "the first frame is black");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.iter()
             .any(|(priority, line)| *priority == Priority::Warning
@@ -1122,6 +1126,7 @@ fn a_stop_whose_frames_draw_slowly_is_concealed_within_the_bound() {
         let said: Vec<String> = world
             .session
             .take_said()
+            .parts()
             .into_iter()
             .map(|(_, line)| line)
             .collect();

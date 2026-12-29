@@ -1027,10 +1027,10 @@ fn a_listener_that_cannot_accept_is_said() {
     server.serve(&mut policy, &state, &Seat::at(Path::new("/nonexistent")));
     let notes = server.notes();
     assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].0, atomos_journal::Priority::Error);
+    assert_eq!(notes[0].priority, atomos_journal::Priority::Error);
     assert!(
         notes[0]
-            .1
+            .text
             .starts_with("a connection could not be accepted: "),
         "{notes:?}"
     );

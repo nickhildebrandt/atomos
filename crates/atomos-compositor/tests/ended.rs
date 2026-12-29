@@ -27,6 +27,7 @@ use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 
+use common::said::Parts as _;
 use common::world::{World, drawn};
 
 const BTN_LEFT: u32 = 0x110;
@@ -294,7 +295,7 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
             let _window = world.shown(100, 80, GREEN);
         });
         idle(&mut world);
-        let switched = world.session.take_said();
+        let switched = world.session.take_said().parts();
         let now = if on {
             "said at debug priority"
         } else {
@@ -311,6 +312,7 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
         let debug: Vec<String> = world
             .session
             .take_said()
+            .parts()
             .into_iter()
             .filter(|(priority, _)| *priority == Priority::Debug)
             .map(|(_, line)| line)

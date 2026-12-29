@@ -27,6 +27,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::desktop::active;
 use common::globals;
+use common::said::Parts as _;
 use common::world::{Feedback, World, at_scale, background, drawn, id, near, pixel};
 
 const KEY_A: u32 = 30;
@@ -512,7 +513,7 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
     let refused = "is given up, as the loop refused it: the kernel refused the event loop's \
                    epoll_ctl: No space left on device (os error 28)";
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [
             (
                 Priority::Warning,

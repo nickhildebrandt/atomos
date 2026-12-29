@@ -85,6 +85,7 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::Waiting as Blocking;
@@ -390,6 +391,12 @@ pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: 
     ));
 }
 
+/// Says `line`, made earlier and kept until now, to `journal` as [`say`]
+/// does, from the line that made it.
+pub fn say_deferred(journal: &mut dyn atomos_journal::Journal, line: &Deferred) {
+    atomos_journal::named(journal, "atomos-power: ", &line.entry());
+}
+
 /// The profile kept at `file`; none where none is, or what is there names
 /// none, said.
 fn remembered(file: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Profile> {
@@ -561,9 +568,9 @@ fn seconds(length: Duration) -> String {
 
 /// What the journal is told of the empty battery's `turn`, the machine
 /// read as `supply` and an empty battery held `hold`.
-fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priority, String)> {
+fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<Deferred> {
     match turn {
-        critical::Turn::Held => Some((
+        critical::Turn::Held => Some(Deferred::new(
             Priority::Critical,
             format!(
                 "{supply}: the battery is empty, and the machine is powered off in {} unless \
@@ -571,7 +578,7 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priorit
                 seconds(hold)
             ),
         )),
-        critical::Turn::Woke => Some((
+        critical::Turn::Woke => Some(Deferred::new(
             Priority::Critical,
             format!(
                 "{supply}: awake again, the battery still empty, and the machine is powered off \
@@ -579,11 +586,11 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priorit
                 seconds(hold)
             ),
         )),
-        critical::Turn::CalledOff { asked: false } => Some((
+        critical::Turn::CalledOff { asked: false } => Some(Deferred::new(
             Priority::Notice,
             format!("{supply}: the power-off is called off"),
         )),
-        critical::Turn::CalledOff { asked: true } => Some((
+        critical::Turn::CalledOff { asked: true } => Some(Deferred::new(
             Priority::Notice,
             format!(
                 "{supply}: the power-off is called off and asked no more; one systemd has begun \
@@ -710,9 +717,9 @@ impl<'a> Service<'a> {
     /// it is another than the last.
     fn emptied(&mut self, supply: Supply, now: Moment, journal: &mut dyn atomos_journal::Journal) {
         let turn = self.critical.read(supply, now);
-        if let Some((priority, text)) = told(turn, supply, self.critical.hold()) {
+        if let Some(line) = told(turn, supply, self.critical.hold()) {
             self.answered = None;
-            say(journal, priority, text);
+            say_deferred(journal, &line);
         }
         if !self.critical.due(now) {
             return;
@@ -724,12 +731,12 @@ impl<'a> Service<'a> {
                 format!("{supply}, the battery empty: the machine is powered off now"),
             );
         }
-        let (priority, answer) = match poweroff::power_off(&self.places.manager, poweroff::ANSWER) {
-            Ok(job) => (
+        let answer = match poweroff::power_off(&self.places.manager, poweroff::ANSWER) {
+            Ok(job) => Deferred::new(
                 Priority::Info,
                 format!("systemd took the power-off as {job}"),
             ),
-            Err(error) => (
+            Err(error) => Deferred::new(
                 Priority::Critical,
                 format!(
                     "the machine could not be powered off, and is asked again in {} while the \
@@ -740,9 +747,9 @@ impl<'a> Service<'a> {
             ),
         };
         self.critical.asked(moment());
-        if self.answered.as_ref() != Some(&answer) {
-            say(journal, priority, &answer);
-            self.answered = Some(answer);
+        if self.answered.as_ref() != Some(&answer.text) {
+            say_deferred(journal, &answer);
+            self.answered = Some(answer.text);
         }
     }
 
@@ -952,8 +959,8 @@ pub fn serve(
         service.chose |= server.serve(&mut service.policy, &state, &seat).chose;
         service.enforce(journal);
         server.publish(&service.state());
-        for (priority, note) in server.notes() {
-            say(journal, priority, note);
+        for note in server.notes() {
+            say_deferred(journal, &note);
         }
         // A hold whose connection failed as its replies were sent ends,
         // and the next round decides again at once.
@@ -993,6 +1000,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard, Refusal};
 
     use super::{Error, Kernel, of_a_supply, told};
@@ -1041,12 +1049,11 @@ mod tests {
             }),
         };
         assert_eq!(
-            told(Turn::Woke, empty, HOLD),
+            told(Turn::Woke, empty, HOLD).as_ref().map(Deferred::parts),
             Some((
                 Priority::Critical,
                 "on battery, the battery at 1 %: awake again, the battery still empty, and the \
                  machine is powered off in 20 s unless power is connected"
-                    .to_owned()
             ))
         );
         assert_eq!(told(Turn::None, empty, HOLD), None);

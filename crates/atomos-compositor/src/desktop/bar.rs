@@ -18,6 +18,7 @@
 //! where it comes back.
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use wayland_server::backend::ObjectId;
 
 use super::Desktop;
@@ -63,7 +64,7 @@ impl Desktop {
         if self.bar.awaited_until.is_none_or(|until| until > now_us) {
             return false;
         }
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             format!(
                 "no top bar was shown within {} ms: the windows are placed without its room",

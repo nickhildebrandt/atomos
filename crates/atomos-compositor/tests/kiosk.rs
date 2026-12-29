@@ -32,6 +32,7 @@ use common::clock::Stepped;
 use common::desktop::{held as record, server_id};
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
+use common::said::Parts as _;
 use common::world::{
     FULLSCREEN, HEIGHT, Told, WIDTH, Window, World, heard, id, keys, last_configure,
     pressed_together, states_of, stepped_headless,
@@ -319,7 +320,7 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
         "{:?}",
         stand_in.calls()
     );
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.contains(&(
             Priority::Warning,
@@ -543,7 +544,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     world.tap(KEY_A);
     assert_eq!(keys(&mut world), Vec::<String>::new());
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Info,
             "the screen is on again: input woke it".to_owned()
@@ -581,7 +582,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     assert_eq!(keys(&mut world), [format!("key {KEY_A} released")]);
     assert!(!world.session.is_blanked());
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Info,
             "the screen is on again: input woke it".to_owned()
@@ -641,6 +642,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
         !world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(|(_, line)| line.contains("first frame")),
     );
@@ -657,6 +659,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
     let started = Instant::now();
     while !session
         .take_said()
+        .parts()
         .iter()
         .any(|(_, line)| line.starts_with("the kiosk's program left"))
     {
@@ -703,7 +706,7 @@ fn a_kiosk_client_that_cannot_be_served_is_said() {
         stream: UnixStream::from(file),
         process: None,
     });
-    let said = session.take_said();
+    let said = session.take_said().parts();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
@@ -748,13 +751,13 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
     session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
     let first = connected(&mut session);
     assert_eq!(
-        session.take_said(),
+        session.take_said().parts(),
         [(Priority::Info, "the kiosk's program connected".to_owned())]
     );
     // A second while the first is connected: closed at once, and said.
     let second = connected(&mut session);
     assert_eq!(
-        session.take_said(),
+        session.take_said().parts(),
         [(
             Priority::Warning,
             "refused a second client of the kiosk, while one is connected".to_owned()
@@ -770,7 +773,7 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
         session
             .dispatch_clients(session.now_us().expect("the clock"))
             .expect("the clients read");
-        said = session.take_said();
+        said = session.take_said().parts();
         assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
     }
     assert_eq!(
@@ -783,7 +786,7 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
     // The next is served, and held open.
     let third = connected(&mut session);
     assert_eq!(
-        session.take_said(),
+        session.take_said().parts(),
         [(Priority::Info, "the kiosk's program connected".to_owned())]
     );
     session
@@ -805,6 +808,7 @@ fn a_client_that_left_before_the_next_connects_is_said_to_have_left_first() {
     let _second = connected(&mut session);
     let said: Vec<String> = session
         .take_said()
+        .parts()
         .into_iter()
         .map(|(_, line)| line)
         .collect();

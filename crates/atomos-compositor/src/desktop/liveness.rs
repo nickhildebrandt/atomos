@@ -68,6 +68,7 @@ use std::hash::Hash;
 
 use atomos_graphics::Colour;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::process::pidfd_send_signal;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -309,7 +310,7 @@ impl Desktop {
             match kind_of(&handle) {
                 Kind::Part(role) => {
                     let ended = self.end_client(&handle);
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         ended.priority(Priority::Warning),
                         format!(
                             "the desktop shell's {} did not answer a ping within {bound_ms} ms: {}",
@@ -319,7 +320,7 @@ impl Desktop {
                     ));
                 }
                 Kind::Privileged(role) => {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "the {} did not answer a ping within {bound_ms} ms; it is asked \
@@ -329,7 +330,7 @@ impl Desktop {
                     ));
                     self.unanswered.liveness.retain(|its| *its != client);
                 }
-                Kind::Application if self.is_kiosk() => self.said.push((
+                Kind::Application if self.is_kiosk() => self.said.push(Deferred::new(
                     Priority::Warning,
                     format!(
                         "{named} did not answer a ping within {bound_ms} ms; a kiosk shows its \
@@ -337,7 +338,7 @@ impl Desktop {
                     ),
                 )),
                 Kind::Application => {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "{named} did not answer a ping within {bound_ms} ms: \
@@ -357,7 +358,7 @@ impl Desktop {
         let answer = self.unanswered.liveness.answered(client, now_us);
         if let Some(Answer::Late(after_us)) = answer {
             let named = self.named_client(client);
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Notice,
                 format!(
                     "{named} answers again, {} ms after its ping",
@@ -501,7 +502,7 @@ impl Desktop {
         };
         // Unanswered, as the dialog's window's client is: asked again.
         let _asked = self.unanswered.liveness.wait(&client, now_us);
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Info,
             format!("the person waits for {named}: it is asked again"),
         ));
@@ -521,7 +522,7 @@ impl Desktop {
             return;
         };
         let ended = self.end_client(&handle);
-        self.said.push((
+        self.said.push(Deferred::new(
             ended.priority(Priority::Notice),
             format!("the person ended {named}: {}", ended.said()),
         ));

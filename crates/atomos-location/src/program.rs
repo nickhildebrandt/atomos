@@ -690,16 +690,16 @@ fn accepted(
     loop {
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, line)) = accepting.backoff.accepted(SOCKET) {
-                    say(journal, priority, line);
+                if let Some(line) = accepting.backoff.accepted(SOCKET) {
+                    say(journal, line.priority, line.text);
                 }
                 stream
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return,
             Err(error) => {
                 let (pause, line) = accepting.backoff.failed(SOCKET, &error);
-                if let Some((priority, line)) = line {
-                    say(journal, priority, line);
+                if let Some(line) = line {
+                    say(journal, line.priority, line.text);
                 }
                 #[expect(
                     clippy::disallowed_methods,

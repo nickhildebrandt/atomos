@@ -113,6 +113,7 @@ use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
 };
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_monitor::{Candidate, edid};
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
@@ -804,7 +805,7 @@ pub struct Kms<C: Card = File, S: Surface = GbmTarget> {
     /// new, so a flip's event names its own commit and a head's serial
     /// says it was kept.
     numbered: u64,
-    said: Vec<(Priority, String)>,
+    said: Vec<Deferred>,
     /// The pointer's image for the cursor planes, and its moves measured.
     pointer: cursor::Pointer,
     number: DeviceNumber,
@@ -895,14 +896,15 @@ impl Kms {
     fn read_and_plan(&mut self) -> Result<bool, Error> {
         let (inventory, objects, notes) = self.read()?;
         for note in notes {
-            self.said.push((Priority::Warning, note));
+            self.said.push(Deferred::new(Priority::Warning, note));
         }
         let (heads, unshown) = plan::plan(&inventory);
         for why in unshown {
-            self.said.push((Priority::Warning, why.to_string()));
+            self.said
+                .push(Deferred::new(Priority::Warning, why.to_string()));
         }
         if heads.is_empty() {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 String::from("no monitor can be shown; the last ones are kept"),
             ));
@@ -966,7 +968,7 @@ impl Kms {
                 }
                 (Carried::New(serial), Some(target)) => {
                     let head = described(serial);
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Info,
                         plan::introduction(&head, connector.built_in),
                     ));
@@ -1085,7 +1087,7 @@ impl Kms {
             running.mode_set_us = mode_set_us;
         }
         for (index, error) in given_up {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 format!(
                     "{} is not shown: {}",
@@ -1280,7 +1282,7 @@ impl<C: Card, S: Surface> Kms<C, S> {
     /// ([`Running::shown_since_its_mode_set`]).
     fn page_flipped(&mut self, index: usize, flip: &Flip) -> session::Flip {
         if let Some(line) = self.heads[index].shown_since_its_mode_set(flip.time_us()) {
-            self.said.push((Priority::Info, line));
+            self.said.push(Deferred::new(Priority::Info, line));
         }
         let mut done = self.heads[index]
             .flipping
@@ -1739,7 +1741,7 @@ impl Screen for Kms {
         Ok(self.read_and_plan()?)
     }
 
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
+    fn take_said(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.said)
     }
 
@@ -1937,9 +1939,9 @@ const IN_SOFTWARE: &str = ", in software";
 /// The line that names the renderer `name` drawing on the DRM node
 /// `node`, a software rasteriser where `software`: a warning then, as every
 /// frame costs the processor.
-fn drawn_with(name: &str, software: bool, node: &Path) -> (Priority, String) {
+fn drawn_with(name: &str, software: bool, node: &Path) -> Deferred {
     if software {
-        (
+        Deferred::new(
             Priority::Warning,
             format!(
                 "{DRAWS_WITH}{name} on {}{IN_SOFTWARE}: every frame costs the processor",
@@ -1947,7 +1949,7 @@ fn drawn_with(name: &str, software: bool, node: &Path) -> (Priority, String) {
             ),
         )
     } else {
-        (
+        Deferred::new(
             Priority::Info,
             format!("{DRAWS_WITH}{name} on {}{ON_THE_GPU}", node.display()),
         )

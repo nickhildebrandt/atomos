@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_json::{Map, Value, json};
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed};
@@ -112,9 +113,9 @@ fn sent(engines: &mut Engines, engine: &mut Connection, bytes: &[u8], now: Insta
 /// The warning `heard` said, its one line.
 fn warned(heard: &Heard) -> &str {
     assert_eq!(heard.said.len(), 1, "{heard:?}");
-    let (priority, words) = &heard.said[0];
-    assert_eq!(*priority, Priority::Warning, "{words}");
-    words
+    let line = &heard.said[0];
+    assert_eq!(line.priority, Priority::Warning, "{}", line.text);
+    &line.text
 }
 
 /// Verifies: REQ-NET-809. Technique: state-transition. Oracle: specification.
@@ -281,11 +282,8 @@ fn an_engine_that_ends_again_is_started_after_waits_that_double_to_their_bound()
     called(&mut engine);
     let serves = sent(&mut engines, &mut engine, &engine_reply(&[]), now);
     assert_eq!(
-        serves.said,
-        [(
-            Priority::Notice,
-            "the engine of lan_a serves again".to_owned()
-        )]
+        serves.said.iter().map(Deferred::parts).collect::<Vec<_>>(),
+        [(Priority::Notice, "the engine of lan_a serves again")]
     );
     assert_eq!(
         sent(&mut engines, &mut engine, &engine_reply(&[]), now),

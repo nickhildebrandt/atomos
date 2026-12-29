@@ -55,6 +55,7 @@ use wayland_server::Resource as _;
 
 use super::clock::Stepped;
 use super::keyboard::us;
+use super::said::Parts as _;
 
 /// The screen's size in the tests.
 pub(crate) const WIDTH: u32 = 320;
@@ -554,7 +555,7 @@ impl<S: Screen> World<S> {
             .any(|(_, line): &(Priority, String)| wanted(line))
         {
             self.pump();
-            said.extend(self.session.take_said());
+            said.extend(self.session.take_said().parts());
             assert!(
                 started.elapsed() < Timeout::Answer.duration(),
                 "never said {what}: {said:?}"

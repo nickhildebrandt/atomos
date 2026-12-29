@@ -233,15 +233,15 @@ pub fn serve(
         }
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, line)) = backoff.accepted(socket) {
-                    service.say(priority, line);
+                if let Some(line) = backoff.accepted(socket) {
+                    service.say(line.priority, line.text);
                 }
                 stream
             }
             Err(error) => {
                 let (pause, line) = backoff.failed(socket, &error);
-                if let Some((priority, line)) = line {
-                    service.say(priority, line);
+                if let Some(line) = line {
+                    service.say(line.priority, line.text);
                 }
                 #[expect(
                     clippy::disallowed_methods,

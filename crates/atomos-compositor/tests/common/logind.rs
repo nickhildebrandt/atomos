@@ -28,6 +28,7 @@ use atomos_testkit::logind::{
 use atomos_testkit::timeout::Timeout;
 
 use super::devices::FakeDevices;
+use super::said::Parts as _;
 
 /// A bus of the test's own, gone when the test is: atomos-testkit's,
 /// listening once it is started.
@@ -576,7 +577,7 @@ pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<(Priori
         session
             .read_logind(session.now_us().expect("the clock"))
             .expect("logind read");
-        let said = session.take_said();
+        let said = session.take_said().parts();
         if !said.is_empty() {
             return said;
         }
@@ -598,7 +599,7 @@ pub(crate) fn said_by_logind_until<S: Screen>(
         session
             .read_logind(session.now_us().expect("the clock"))
             .expect("logind read");
-        said.extend(session.take_said());
+        said.extend(session.take_said().parts());
         if said.iter().any(|(_, line)| line == wanted) {
             return said;
         }

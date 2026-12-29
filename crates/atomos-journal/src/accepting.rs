@@ -19,6 +19,8 @@
 use std::time::Duration;
 
 use crate::Priority;
+use crate::entry::Deferred;
+use crate::system::Journal;
 
 /// How long the first failure in a row waits.
 pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
@@ -42,12 +44,10 @@ pub struct Backoff {
 impl Backoff {
     /// The failure `error` to accept on `socket`: how long to wait before
     /// accepting again, and the line to say -- where this failure is one of
-    /// a run's that are said.
-    pub fn failed(
-        &mut self,
-        socket: &str,
-        error: &std::io::Error,
-    ) -> (Duration, Option<(Priority, String)>) {
+    /// a run's that are said -- made at the place that calls it, each
+    /// serving loop's its own share of the journal.
+    #[track_caller]
+    pub fn failed(&mut self, socket: &str, error: &std::io::Error) -> (Duration, Option<Deferred>) {
         self.failed = self.failed.saturating_add(1);
         let doublings = self.failed - 1;
         let pause = FIRST_PAUSE
@@ -61,8 +61,10 @@ impl Backoff {
         } else {
             Priority::Warning
         };
-        let said = self.failed.is_power_of_two().then(|| {
-            (
+        // Made here, not in a closure: a closure has a place of its own,
+        // which the attribute does not reach.
+        let said = if self.failed.is_power_of_two() {
+            Some(Deferred::new(
                 priority,
                 format!(
                     "{socket}: a connection could not be accepted, {} time(s) in a row: {}; \
@@ -71,47 +73,55 @@ impl Backoff {
                     atomos_error::said(&error),
                     pause.as_millis()
                 ),
-            )
-        });
+            ))
+        } else {
+            None
+        };
         (pause, said)
     }
 
     /// A connection accepted on `socket`: the line that says a run of
-    /// failures ended, where there was one.
-    pub fn accepted(&mut self, socket: &str) -> Option<(Priority, String)> {
+    /// failures ended, where there was one, made at the place that calls it.
+    #[track_caller]
+    pub fn accepted(&mut self, socket: &str) -> Option<Deferred> {
         let failed = std::mem::take(&mut self.failed);
-        (failed > 0).then(|| {
-            (
+        if failed > 0 {
+            Some(Deferred::new(
                 Priority::Info,
                 format!("{socket}: accepting again, after {failed} failure(s) in a row"),
-            )
-        })
+            ))
+        } else {
+            None
+        }
     }
 }
 
 /// Each of `connections` answered by `answer`, in turn, for as long as they
 /// come: one that could not be accepted waited for by `pause`, as
-/// [`Backoff`] has it, and said by `say`.
+/// [`Backoff`] has it, and said in `journal` -- from the line that calls
+/// it, so that each serving loop of a process spends a share of its own
+/// (decision 0256 §3, amended 2026-12-28), a loop that flaps never another's.
+#[track_caller]
 pub fn serve<S>(
     connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     socket: &str,
     mut answer: impl FnMut(S),
     mut pause: impl FnMut(Duration),
-    mut say: impl FnMut(Priority, &str),
+    journal: &mut dyn Journal,
 ) {
     let mut backoff = Backoff::default();
     for connection in connections {
         match connection {
             Ok(stream) => {
-                if let Some((priority, line)) = backoff.accepted(socket) {
-                    say(priority, &line);
+                if let Some(line) = backoff.accepted(socket) {
+                    journal.record(&line.entry());
                 }
                 answer(stream);
             }
             Err(error) => {
                 let (waited, said) = backoff.failed(socket, &error);
-                if let Some((priority, line)) = said {
-                    say(priority, &line);
+                if let Some(line) = said {
+                    journal.record(&line.entry());
                 }
                 pause(waited);
             }
@@ -124,7 +134,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{Backoff, FIRST_PAUSE, LONGEST_PAUSE, serve};
-    use crate::Priority;
+    use crate::{Priority, Recording};
 
     /// What a process out of descriptors is told.
     fn out_of_descriptors() -> std::io::Error {
@@ -152,15 +162,32 @@ mod tests {
     #[test]
     fn a_run_is_said_at_each_doubling_and_its_end_once() {
         let mut backoff = Backoff::default();
-        let said: Vec<u32> = (1..=20)
-            .filter(|_| backoff.failed("keep", &out_of_descriptors()).1.is_some())
-            .collect();
+        let mut said = Vec::new();
+        for _ in 1..=20 {
+            said.extend(backoff.failed("keep", &out_of_descriptors()).1);
+        }
+        let failing = line!() - 2;
         // Five lines for twenty failures: the first, second, fourth, eighth
-        // and sixteenth.
+        // and sixteenth -- each from the line that asked.
         assert_eq!(said.len(), 5);
-        let (priority, line) = backoff.accepted("keep").expect("the run's end said");
-        assert_eq!(priority, Priority::Info);
-        assert_eq!(line, "keep: accepting again, after 20 failure(s) in a row");
+        assert!(
+            said.iter().all(|line| line.location.line() == failing),
+            "{said:?}"
+        );
+        let ended = backoff.accepted("keep").expect("the run's end said");
+        let accepting = line!() - 1;
+        assert_eq!(
+            ended.parts(),
+            (
+                Priority::Info,
+                "keep: accepting again, after 20 failure(s) in a row"
+            )
+        );
+        // Said from the place that asked, not from inside the backoff.
+        assert_eq!(
+            (ended.location.file(), ended.location.line()),
+            (file!(), accepting)
+        );
         // Nothing to say of a connection after another.
         assert_eq!(backoff.accepted("keep"), None);
     }
@@ -169,10 +196,10 @@ mod tests {
     fn wanting_a_descriptor_is_an_error_and_anything_else_a_warning() {
         let mut backoff = Backoff::default();
         let (_, said) = backoff.failed("/run/atomos-keyring/keep", &out_of_descriptors());
-        let (priority, line) = said.expect("the first is said");
-        assert_eq!(priority, Priority::Error);
+        let said = said.expect("the first is said");
+        assert_eq!(said.priority, Priority::Error);
         assert_eq!(
-            line,
+            said.text,
             format!(
                 "/run/atomos-keyring/keep: a connection could not be accepted, 1 time(s) in a \
                  row: {}; asked again in 10 ms",
@@ -182,19 +209,21 @@ mod tests {
         for code in [23, 12, 105] {
             let (_, said) =
                 Backoff::default().failed("keep", &std::io::Error::from_raw_os_error(code));
-            assert_eq!(said.map(|(priority, _)| priority), Some(Priority::Error));
+            assert_eq!(said.map(|line| line.priority), Some(Priority::Error));
         }
         let aborted = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
         let (_, said) = Backoff::default().failed("keep", &aborted);
-        assert_eq!(said.map(|(priority, _)| priority), Some(Priority::Warning));
+        assert_eq!(said.map(|line| line.priority), Some(Priority::Warning));
     }
 
     #[test]
     fn a_loop_waits_out_its_failures_says_them_and_answers_the_next() {
-        // Three failures, a connection, a failure again, a connection: each
-        // answered, each failure waited for -- the second run from the first
-        // pause again -- and said, the first run's end too.
+        // A connection, three failures, a connection, a failure again, a
+        // connection: each answered, each failure waited for -- the second
+        // run from the first pause again -- and said, the first run's end
+        // too; the first connection ends no run and says nothing.
         let connections = vec![
+            Ok(0),
             Err(out_of_descriptors()),
             Err(out_of_descriptors()),
             Err(out_of_descriptors()),
@@ -202,17 +231,20 @@ mod tests {
             Err(out_of_descriptors()),
             Ok(2),
         ];
-        let (mut answered, mut paused, mut said) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut answered, mut paused, mut recording) =
+            (Vec::new(), Vec::new(), Recording::default());
+        let looped = line!() + 1;
         serve(
             connections,
             "keep",
             |stream| answered.push(stream),
             |pause: Duration| paused.push(pause.as_millis()),
-            |priority, line: &str| said.push((priority, line.to_owned())),
+            &mut recording,
         );
-        assert_eq!(answered, [1, 2]);
+        assert_eq!(answered, [0, 1, 2]);
         assert_eq!(paused, [10, 20, 40, 10]);
-        let priorities: Vec<Priority> = said.iter().map(|(priority, _)| *priority).collect();
+        let said = recording.entries;
+        let priorities: Vec<Priority> = said.iter().map(|entry| entry.priority).collect();
         assert_eq!(
             priorities,
             [
@@ -225,8 +257,27 @@ mod tests {
             ]
         );
         assert!(
-            said[2].1.ends_with("after 3 failure(s) in a row"),
+            said[2].text.ends_with("after 3 failure(s) in a row"),
             "{said:?}"
         );
+        // Every line of the loop from the line that runs it: the loop's
+        // own share, whichever socket of the process flaps.
+        assert!(
+            said.iter().all(|entry| entry.line == Some(looped)),
+            "{said:?}"
+        );
+        // A second loop of the process says from its own line.
+        let mut other = Recording::default();
+        let second = line!() + 1;
+        serve(
+            vec![Err::<u8, _>(out_of_descriptors())],
+            "give",
+            drop,
+            drop,
+            &mut other,
+        );
+        assert_eq!(other.entries.len(), 1);
+        assert_eq!(other.entries[0].line, Some(second));
+        assert_ne!(second, looped);
     }
 }

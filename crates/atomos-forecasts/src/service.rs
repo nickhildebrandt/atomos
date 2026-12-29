@@ -728,7 +728,9 @@ impl Service {
         seconds
     }
 
-    /// No request for `seconds` after MET answered `status`, kept and said.
+    /// No request for `seconds` after MET answered `status`, kept and said
+    /// from the line that calls it.
+    #[track_caller]
     fn backed_off(&self, status: u16, seconds: i64, now: i64) {
         let _ = self.changed(now, |state| {
             state.backoff = Some(Backoff {

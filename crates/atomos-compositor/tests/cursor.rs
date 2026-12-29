@@ -34,6 +34,7 @@ use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_mana
 use atomos_wayland_protocols::role::ShellRole;
 
 use common::keyboard::us;
+use common::said::Parts as _;
 use common::world::{HEIGHT, WIDTH, World, id, pixel, whole};
 
 /// The windows' colours, ARGB, and as the screen reads them back, RGBA.
@@ -441,7 +442,7 @@ fn a_move_the_device_fails_is_said_and_the_session_goes_on() {
     let _said = world.session.take_said();
     world.session.screen().committing = Committing::Failing;
     settle(&mut world);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.iter()
             .any(|(_, line)| line == "the pointer could not be moved: the display's file descriptor failed: the card is gone"),

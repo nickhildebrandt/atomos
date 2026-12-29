@@ -190,7 +190,7 @@ fn a_checkpoint_confirmed_writes_what_changed_under_it() {
         ]
     );
     assert_eq!(
-        advanced.told,
+        common::texts(&advanced.told),
         ["the checkpoint 1 is confirmed, and what changed under it is kept"]
     );
     assert!(advanced.retained);
@@ -219,12 +219,12 @@ fn a_checkpoint_not_confirmed_in_time_is_rolled_back_to_what_the_directory_keeps
     assert_eq!(bench.transactions.due(now, wall), Some(now + ROLLBACK));
     bench.passed = ROLLBACK.saturating_sub(FIRST_ROLLBACK);
     let advanced = bench.advance(None);
-    assert_eq!(advanced.told, [] as [String; 0]);
+    assert_eq!(common::texts(&advanced.told), [] as [String; 0]);
     assert!(bench.transactions.checkpoint().is_some());
     bench.passed = ROLLBACK;
     let advanced = bench.advance(None);
     assert_eq!(
-        advanced.told,
+        common::texts(&advanced.told),
         ["the checkpoint 1 is rolled back: it was not confirmed within its time"]
     );
     assert_eq!(advanced.stored, [] as [Stored; 0]);
@@ -266,7 +266,10 @@ fn a_checkpoint_asked_to_roll_back_drops_what_waits_under_it() {
     assert_eq!(under, Some(number));
     bench.admit(3, Asking::RollBack(number));
     let advanced = bench.advance(None);
-    assert_eq!(advanced.told, ["the checkpoint 1 is rolled back: asked"]);
+    assert_eq!(
+        common::texts(&advanced.told),
+        ["the checkpoint 1 is rolled back: asked"]
+    );
     assert_eq!(advanced.stored, [] as [Stored; 0]);
     assert!(bench.transactions.admitted().profiles.joined().is_empty());
     assert_eq!(bench.kept(), bench.directory);
@@ -341,7 +344,7 @@ fn a_checkpoint_of_no_change_is_answered_and_expires() {
     );
     bench.passed = ROLLBACK;
     assert_eq!(
-        bench.advance(None).told,
+        common::texts(&bench.advance(None).told),
         [format!(
             "the checkpoint {number} is rolled back: it was not confirmed within its time"
         )]
@@ -535,7 +538,7 @@ fn a_radio_left_while_associated_is_joined_by_no_wired_profile() {
         .for_each(|link| link.carrier = true);
     bench.admit(2, profiles(vec![Change::Leave(name("wlp2s0"))], None));
     let advanced = bench.advance(Some(CauseKind::Kernel));
-    assert_eq!(advanced.told, [] as [String; 0]);
+    assert_eq!(common::texts(&advanced.told), [] as [String; 0]);
     let layer = &bench.transactions.admitted().profiles;
     assert_eq!(layer.joined_on(&name("wlp2s0")), None);
     assert_eq!(
@@ -664,7 +667,7 @@ fn a_card_with_a_carrier_is_brought_up_and_joined_by_itself() {
         .for_each(|link| link.carrier = true);
     let advanced = bench.advance(Some(CauseKind::Kernel));
     assert_eq!(
-        advanced.told,
+        common::texts(&advanced.told),
         [
             "the card enx0 has a carrier, and the profile \"enx0\" of everyone is joined on it by \
           itself"

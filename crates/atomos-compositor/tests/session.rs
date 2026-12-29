@@ -15,6 +15,7 @@ use wayland_client::protocol::{wl_compositor, wl_surface};
 
 use common::desktop::{held, server_id};
 use common::keyboard::us;
+use common::said::Parts as _;
 use common::world::{
     Feedback, Guest, HEIGHT, WIDTH, Window, World, background, drawn, frames, location, near,
     passed, pixel, stepped_headless,
@@ -620,7 +621,7 @@ fn a_buffer_of_another_size_is_drawn_whole_whatever_was_damaged() {
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
     world.until(|told| told.done.len() == 2, "the second frame");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
     // The window is centred: (145, 105) to (175, 135); all of it is new.
     for (x, y) in [(145, 105), (160, 120), (174, 134)] {
@@ -858,7 +859,7 @@ fn a_buffer_of_a_surface_no_frame_shows_is_neither_read_nor_released() {
     // Shown nowhere, nobody sees it: its callback waits.
     assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     assert_eq!(world.told.released, 0, "kept, never read");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
     // Destroyed, it goes back to its client.
     bare.destroy();
@@ -873,7 +874,7 @@ fn rows_padded_past_a_page_or_textures_past_the_budget_are_refused_unread() {
     window.surface.attach(Some(&padded), 0, 0);
     window.surface.damage_buffer(0, 0, 4, 4);
     passed(&mut world, &window.surface);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(
         said,
         [(
@@ -891,7 +892,7 @@ fn rows_padded_past_a_page_or_textures_past_the_budget_are_refused_unread() {
     passed(&mut world, &window.surface);
     // Its pixels never shown, nobody sees it: both callbacks wait.
     assert_eq!(world.session.desktop().unexposed_callbacks(), 2);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0]
@@ -920,7 +921,7 @@ fn after_a_refused_buffer_the_next_is_read_whole_whatever_its_damage() {
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
     world.until(|told| told.done.len() == 2, "the refused frame");
-    assert_eq!(world.session.take_said().len(), 1);
+    assert_eq!(world.session.take_said().parts().len(), 1);
     // Green again, readable, damaged in one pixel: drawn whole.
     let green = world.buffer(20, 20, 0xff00_ff00);
     window.surface.attach(Some(&green), 0, 0);
@@ -1091,7 +1092,7 @@ fn a_buffer_that_cannot_be_read_or_drawn_is_said_and_keeps_the_old_pixels() {
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
     world.until(|told| told.done.len() == 2, "the refused frame");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.iter().any(|(_, line)| line.starts_with(
             "a surface's buffer was not shown: its size, 65536x1, is larger than the largest texture, "
@@ -1107,7 +1108,7 @@ fn a_buffer_that_cannot_be_read_or_drawn_is_said_and_keeps_the_old_pixels() {
         window.surface.commit();
         world.until(|told| told.done.len() == frame, "a refused frame");
     }
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
     // A pool shrunk under its buffer: the read comes short, the client is
     // ended with wl_shm.invalid_fd.
@@ -1118,7 +1119,7 @@ fn a_buffer_that_cannot_be_read_or_drawn_is_said_and_keeps_the_old_pixels() {
     window.surface.damage_buffer(0, 0, 20, 20);
     window.surface.commit();
     world.until(|told| told.ended, "the client ended");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.iter()
             .any(|(_, line)| line.contains("its client shrank it")),
@@ -1224,6 +1225,7 @@ fn the_processor_time_each_frame_s_record_costs() {
     let said: usize = world
         .session
         .take_said()
+        .parts()
         .iter()
         .map(|(_, line)| line.lines().count())
         .sum();

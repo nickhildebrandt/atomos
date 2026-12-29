@@ -7,6 +7,7 @@ use std::path::Path;
 
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 
 use super::{Drawing, Drawn, Drew, FrameRecord, Head, Output, Target, laid_out};
 use crate::frame_record::Clocks;
@@ -124,12 +125,11 @@ fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
         ["LEFT-1"]
     );
     assert_eq!(
-        untold,
+        untold.iter().map(Deferred::parts).collect::<Vec<_>>(),
         [(
             Priority::Warning,
             "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
              at byte 2, which no Wayland string can carry"
-                .to_owned()
         )]
     );
 }

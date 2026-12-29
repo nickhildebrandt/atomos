@@ -89,6 +89,7 @@ use std::sync::Arc;
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::clients::connections::Holder;
@@ -480,7 +481,7 @@ pub struct Desktop {
     /// them ([`Self::is_damaged`]), and their presentation feedback waits
     /// with them.
     reads_waiting: HashSet<ObjectId>,
-    said: Vec<(Priority, String)>,
+    said: Vec<Deferred>,
     /// The windows by their surfaces, most recently focused first: Mutter's
     /// MRU list.
     recent: Vec<ObjectId>,
@@ -675,7 +676,7 @@ impl Desktop {
         let mut said = Vec::new();
         let image = cursor
             .map_err(|error| {
-                said.push((
+                said.push(Deferred::new(
                     Priority::Warning,
                     format!(
                         "the pointer has no image of its own: {}",
@@ -793,17 +794,17 @@ impl Desktop {
         &mut self,
         display: &DisplayHandle,
         importer: Result<Importer, atomos_graphics::Error>,
-    ) -> (Priority, String) {
+    ) -> Deferred {
         let served = self.dmabuf_served(display, importer);
         match served {
-            Ok((version, rows, device)) => (
+            Ok((version, rows, device)) => Deferred::new(
                 Priority::Info,
                 format!(
                     "DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version {version}): {rows} formats and modifiers, {}",
                     sampled_on(device)
                 ),
             ),
-            Err(why) => (
+            Err(why) => Deferred::new(
                 Priority::Warning,
                 format!(
                     "DMA-BUF buffers are not served, so clients draw in software into shared memory: {}",
@@ -1276,7 +1277,7 @@ impl Desktop {
     }
 
     /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+    pub fn take_said(&mut self) -> Vec<Deferred> {
         let mut said = mem::take(&mut self.said);
         said.append(&mut self.lock.take_said());
         said
@@ -1410,7 +1411,8 @@ impl Desktop {
                     Err(why) => {
                         let line = format!("a surface's buffer was not shown: {why}");
                         if content.refused.as_ref() != Some(&line) {
-                            self.said.push((Priority::Warning, line.clone()));
+                            self.said
+                                .push(Deferred::new(Priority::Warning, line.clone()));
                         }
                         content.refused = Some(line);
                         buffer.release();
@@ -2709,7 +2711,7 @@ impl DmabufHandler for Desktop {
                     .get_data::<ClientAccess>()
                     .is_some_and(ClientAccess::first_dmabuf_refusal)
                 {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "a client's DMA-BUF buffer was refused: {}",
@@ -2820,12 +2822,10 @@ mod tests {
             }),
         );
         assert_eq!(
-            said,
+            said.parts(),
             (
                 Priority::Warning,
-                String::from(
-                    "DMA-BUF buffers are not served, so clients draw in software into shared memory: the EGL display lacks EGL_EXT_image_dma_buf_import_modifiers"
-                )
+                "DMA-BUF buffers are not served, so clients draw in software into shared memory: the EGL display lacks EGL_EXT_image_dma_buf_import_modifiers"
             )
         );
         assert!(desktop.dmabuf.is_none());

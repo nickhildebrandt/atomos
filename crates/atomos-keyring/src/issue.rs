@@ -23,6 +23,7 @@ use std::fmt::Write as _;
 use std::time::SystemTime;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
@@ -173,21 +174,22 @@ pub fn issued(
 /// CA's, where it does not issue, given to nobody while each pair member's
 /// certificate is issued all the same -- and kept in `kept` once it is, or,
 /// where it is not, the one kept the last time given in its place. What
-/// there is to say, each line for the journal with its priority: critical
-/// where a member is given a kept certificate or none.
+/// there is to say, each line for the journal with its priority and the
+/// place that made it: critical where a member is given a kept certificate
+/// or none.
 pub fn issued_or_kept(
     table: &Table,
     vault: &Vault,
     kept: &mut Kept,
     now: SystemTime,
     periods: Periods,
-) -> (Issued, Vec<(Priority, String)>) {
+) -> (Issued, Vec<Deferred>) {
     let lasts = periods.lasts();
     let mut issued = Issued::default();
     let mut said = Vec::new();
     match rooted(table, vault, now, lasts, &mut issued) {
-        Err(error) => said.push((Priority::Error, atomos_error::said(&error))),
-        Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push((
+        Err(error) => said.push(Deferred::new(Priority::Error, atomos_error::said(&error))),
+        Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push(Deferred::new(
             Priority::Info,
             "issued the internal CA's servers' intermediate for this boot".to_owned(),
         )),
@@ -198,7 +200,7 @@ pub fn issued_or_kept(
         match member(&peer, vault, now, lasts, &mut issued) {
             Ok(()) => {
                 if let Err(failure) = keep_member(&peer, &issued, kept) {
-                    said.push((
+                    said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "{unit}'s certificate for its router pair was issued and could not \
@@ -211,7 +213,7 @@ pub fn issued_or_kept(
             }
             Err(error) => {
                 let why = atomos_error::said(&error);
-                said.push((
+                said.push(Deferred::new(
                     Priority::Critical,
                     given_kept(&peer, unit, kept, &mut issued, &why),
                 ));

@@ -57,6 +57,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_peer::unit::{Placement, session_part, session_program};
 use atomos_peer::{Caller, Refusal};
 use atomos_wayland::access::Access;
@@ -135,10 +136,10 @@ pub fn access(
     uid: u32,
     served: Served,
     processes: &Path,
-) -> (Option<Access>, Option<(Priority, String)>) {
+) -> (Option<Access>, Option<Deferred>) {
     let judged = granted(stream, uid, served, processes);
     let said = match (&judged, served) {
-        (Ok(Some((role, pid))), _) => Some((
+        (Ok(Some((role, pid))), _) => Some(Deferred::new(
             Priority::Info,
             format!(
                 "{} is served, process {pid} of its unit {}",
@@ -147,15 +148,15 @@ pub fn access(
             ),
         )),
         (Ok(None) | Err(Refusal::Gone), Served::Desktop) => None,
-        (Err(refusal), Served::Desktop) => Some((
+        (Err(refusal), Served::Desktop) => Some(Deferred::new(
             Priority::Warning,
             format!(
                 "a client is served as a public one, as its unit could not be told: {}",
                 atomos_error::said(refusal)
             ),
         )),
-        (Ok(None), Served::Greeter) => Some((Priority::Notice, GREETER_ALONE.to_owned())),
-        (Err(refusal), Served::Greeter) => Some((
+        (Ok(None), Served::Greeter) => Some(Deferred::new(Priority::Notice, GREETER_ALONE)),
+        (Err(refusal), Served::Greeter) => Some(Deferred::new(
             Priority::Notice,
             format!(
                 "{GREETER_ALONE}, and the unit of this one could not be told: {}",
@@ -412,7 +413,8 @@ mod tests {
 
     /// The access the test's own process is given on a socket pair, its
     /// `cgroup` file `group` under a directory of the test's own, judged
-    /// for user `uid` by a compositor that serves `served`.
+    /// for user `uid` by a compositor that serves `served`, and the line
+    /// said of it, its priority and text.
     fn judged(
         group: Option<&str>,
         uid: u32,
@@ -429,7 +431,8 @@ mod tests {
         }
         let (near, _far) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        access(&near, uid, served, processes.path())
+        let (access, said) = access(&near, uid, served, processes.path());
+        (access, said.map(|line| (line.priority, line.text)))
     }
 
     #[test]

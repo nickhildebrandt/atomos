@@ -4,10 +4,12 @@
 //! (§5d rule 27): through atomos-journal's journal of the process, which
 //! speaks journald's native protocol where the compositor's standard error
 //! is journald's (decision 0256). The compositor's one place that writes
-//! them.
+//! them: a line said now by [`say`], one a part made earlier -- the
+//! session's between two turns, the lock's record's -- by [`said`], from
+//! the place that made it.
 
 use atomos_journal::Priority;
-use atomos_journal::entry::Entry;
+use atomos_journal::entry::{Deferred, Entry};
 use atomos_journal::message::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
 
 /// Says `text` to the journal at `priority`, through the process's journal
@@ -16,6 +18,14 @@ use atomos_journal::message::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
 #[track_caller]
 pub fn say(priority: Priority, text: &str) {
     atomos_journal::say(priority, text);
+}
+
+/// Says `line`, made earlier, through the process's journal, from the line
+/// of the source that made it (decision 0256): a part that gathers its
+/// lines hands them over as made, and each spends its own share of the
+/// journal's limit.
+pub fn said(line: &Deferred) {
+    atomos_journal::record(&line.entry());
 }
 
 /// Says that the session took the input device `name`, the kernel's
@@ -46,8 +56,9 @@ fn taken_to(name: &str, system_name: &str, record: &mut dyn FnMut(&Entry<'_>)) {
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
 
-    use super::{say, taken, taken_to};
+    use super::{said, say, taken, taken_to};
 
     #[test]
     fn a_line_is_said_through_the_process_s_journal() {
@@ -55,6 +66,7 @@ mod tests {
         // it is said on the test's standard error, which the runner keeps,
         // and nothing fails.
         say(Priority::Info, "the compositor serves");
+        said(&Deferred::new(Priority::Info, "the compositor served"));
     }
 
     /// A device taken is said as the catalogue's entry, which the hardware

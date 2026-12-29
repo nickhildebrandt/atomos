@@ -50,6 +50,7 @@
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
 use atomos_wayland::geometry::{Logical, Point};
@@ -133,7 +134,7 @@ impl DataDeviceHandler for Desktop {
             .implicit
             .as_ref()
             .is_some_and(|grabbed| root_of(grabbed) == root_of(origin));
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Info,
             format!(
                 "a drag was refused: it named the serial {}, the last press of a button was {pressed}, \
@@ -151,7 +152,8 @@ impl DataDeviceHandler for Desktop {
     }
 
     fn drag_started(&mut self) {
-        self.said.push((Priority::Info, "a drag began".to_owned()));
+        self.said
+            .push(Deferred::new(Priority::Info, "a drag began".to_owned()));
         self.pointer.implicit = None;
         self.pointer.focus = None;
         self.pointer.drag_icon_offset = Point::default();
@@ -161,8 +163,10 @@ impl DataDeviceHandler for Desktop {
     }
 
     fn drag_ended(&mut self) {
-        self.said
-            .push((Priority::Info, "a drag ended: its source went".to_owned()));
+        self.said.push(Deferred::new(
+            Priority::Info,
+            "a drag ended: its source went".to_owned(),
+        ));
         // The buttons still held were the drag's: their releases reach no
         // client.
         self.pointer.swallowed.clone_from(&self.pointer.buttons);
@@ -180,7 +184,7 @@ impl Desktop {
             Dropped::Refused => "cancelled, its target took no type or no action",
         };
         self.said
-            .push((Priority::Info, format!("a drag was {how}")));
+            .push(Deferred::new(Priority::Info, format!("a drag was {how}")));
     }
 
     /// The drag's icon and where its corner goes, where a drag shows one:

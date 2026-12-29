@@ -297,7 +297,10 @@ impl Window {
 
     /// Says a failure: to the journal whole, after `what`, and to the
     /// person as a toast of `message` (the rulebook, R13.2). The one
-    /// boundary of the window.
+    /// boundary of the window, which says the failure from the line that
+    /// calls it, each failure its own share of the journal (decision 0256
+    /// §3, amended 2026-12-28).
+    #[track_caller]
     pub fn fail(&self, message: Message, what: &str, error: &dyn std::error::Error) {
         journal::failed(Priority::Error, what, error);
         let toast = adw::Toast::builder()

@@ -577,9 +577,10 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
 }
 
 /// A line for the journal, through the process's journal (decision 0256),
-/// from the line that calls it: what a server the prober runs itself as
-/// could not accept, as [`atomos_journal::accepting`] says it, and what
-/// placing a test's files did ([`fixtures`]).
+/// from the line that calls it: what placing a test's files did
+/// ([`fixtures`]), and an announcement that ended. What a server the prober
+/// runs itself as could not accept is said by [`atomos_journal::accepting`]
+/// to the process's journal itself, from its own places.
 #[track_caller]
 fn say(priority: atomos_journal::Priority, line: &str) {
     atomos_journal::say(priority, line);

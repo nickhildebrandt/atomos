@@ -105,9 +105,7 @@ fn serve_from<S>(
     answer: impl FnMut(S),
     pause: impl FnMut(std::time::Duration),
 ) {
-    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
-        crate::say(priority, line);
-    });
+    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, &mut crate::journal());
 }
 
 /// The unit and the credential it asks for, in the name systemd gives its end

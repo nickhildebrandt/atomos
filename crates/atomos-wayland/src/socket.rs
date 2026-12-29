@@ -24,8 +24,8 @@ use std::time::Duration;
 use atomos_event_loop::{
     EventSource, Generic, Poll, PostAction, TimeoutAction, Timer, Token, TokenFactory,
 };
-use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::net::sockopt::socket_peerpidfd;
 use wayland_server::ListeningSocket;
 
@@ -49,16 +49,17 @@ pub enum Accepted {
         process: Option<OwnedFd>,
     },
     /// Connections are accepted again after a run of failures: the line
-    /// that says so.
-    Resumed((Priority, String)),
+    /// that says so, made where the socket accepted.
+    Resumed(Deferred),
     /// A connection could not be accepted; the socket waits `pause` before
     /// it asks again, and `said` is the line to say, where this failure is
     /// one of those a run of them says.
     Refused {
         /// How long the socket waits.
         pause: Duration,
-        /// The line, where there is one.
-        said: Option<(Priority, String)>,
+        /// The line, where there is one, made where the socket failed to
+        /// accept.
+        said: Option<Deferred>,
     },
 }
 

@@ -36,6 +36,7 @@ use common::returns::{
     dark_until_suspended_and_lit, darkening_session, lit, shown_full, told_suspended,
     withheld_until_it_draws,
 };
+use common::said::Parts as _;
 use common::world::{
     World, background, heard, interfaces, keys, last_configure, pressed_together, stepped_headless,
 };
@@ -108,7 +109,7 @@ fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread()
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     let said = loop {
         session::turn(&mut event_loop, &mut session, Timeout::Answer.duration()).expect("a turn");
-        let said = session.take_said();
+        let said = session.take_said().parts();
         if said.iter().any(|(_, line)| line == GREETER_ALONE) {
             break said;
         }
@@ -233,7 +234,7 @@ fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_
         ["SwitchTo 2"],
         "logind was asked {:?}; the session said {:?}",
         logind.calls(),
-        world.session.take_said()
+        world.session.take_said().parts()
     );
 }
 

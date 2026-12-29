@@ -372,7 +372,7 @@ fn conversing(
             });
         },
         pause,
-        crate::say,
+        &mut atomos_journal::Process,
     );
 }
 

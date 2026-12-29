@@ -1808,16 +1808,10 @@ fn read_frame(
     pad: &gstreamer::Pad,
     reasons: &Mutex<Reasons>,
 ) {
-    let say = |unread: &Unread| {
-        reasons
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .say(unread);
-    };
     let codes = match codes_of(buffer, pad.current_caps()) {
         Ok(codes) => codes,
         Err(unread) => {
-            say(&unread);
+            said(reasons, &unread);
             return;
         }
     };
@@ -1836,9 +1830,19 @@ fn read_frame(
                         .build(),
                 );
             }
-            Err(unread) => say(&unread),
+            Err(unread) => said(reasons, &unread),
         }
     }
+}
+
+/// Says `unread` to `reasons` ([`Reasons::say`]), from the line that calls
+/// it: a frame not read and a code not read each from its own.
+#[track_caller]
+fn said(reasons: &Mutex<Reasons>, unread: &Unread) {
+    reasons
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .say(unread);
 }
 
 /// Every QR code found in `buffer`, a frame under `caps`, each read or why

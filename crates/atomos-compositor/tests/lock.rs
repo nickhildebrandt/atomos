@@ -31,6 +31,7 @@ use common::lock::{lock_client, lock_screen, unlock};
 use common::returns::{
     dark_until_suspended_and_lit, darkening_session, shown_full, withheld_until_it_draws,
 };
+use common::said::Parts as _;
 use common::world::{World, background, drawn, heard_by, id, near, passed, surface_location};
 
 const KEY_ESC: u32 = 1;
@@ -147,7 +148,7 @@ fn a_key_typed_for_a_window_before_the_lock_never_reaches_the_lock_screen() {
         !heard.iter().any(|line| line.starts_with("key ")),
         "{heard:?}"
     );
-    assert!(world.session.take_said().contains(&(
+    assert!(world.session.take_said().parts().contains(&(
         Priority::Info,
         String::from("2 input event(s) made before the session locked were not handed on")
     )));
@@ -197,7 +198,7 @@ fn a_key_typed_into_the_lock_screen_before_the_unlock_never_reaches_the_window()
             .any(|line| line.starts_with("key ")),
         "the window heard a key typed into the lock screen"
     );
-    assert!(world.session.take_said().contains(&(
+    assert!(world.session.take_said().parts().contains(&(
         Priority::Info,
         String::from("2 input event(s) made before the session unlocked were not handed on")
     )));
@@ -284,7 +285,7 @@ fn while_locked_no_binding_but_the_virtual_terminals_is_taken() {
     world.tap(KEY_F2);
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
-    assert!(world.session.take_said().contains(&(
+    assert!(world.session.take_said().parts().contains(&(
         Priority::Info,
         "no switch to virtual terminal 2: the session has no seat".to_owned()
     )));
@@ -724,7 +725,7 @@ fn where_nothing_is_kept_that_is_said_and_the_session_starts_unlocked() {
     ] {
         let mut record = Record::kept(socket, store, Handed::default()).expect("kept");
         assert_eq!(
-            record.take_said(),
+            record.take_said().parts(),
             [(
                 Priority::Notice,
                 format!("the lock is not kept across a restart: {why}")
@@ -734,7 +735,7 @@ fn where_nothing_is_kept_that_is_said_and_the_session_starts_unlocked() {
         // Nothing to write: the session locks and unlocks all the same.
         record.record(true);
         record.record(false);
-        assert_eq!(record.take_said(), []);
+        assert_eq!(record.take_said().parts(), []);
         let world = World::kept(record);
         assert!(!world.session.desktop().is_locked());
     }
@@ -752,7 +753,7 @@ fn a_record_is_stored_on_a_socket_in_the_abstract_namespace_too() {
     .expect("a socket to tell");
     let mut record =
         Record::kept(Some(&format!("@{name}")), Some("1"), Handed::default()).expect("kept");
-    assert_eq!(record.take_said(), []);
+    assert_eq!(record.take_said().parts(), []);
     let mut buffer = [0; 256];
     let received = atomos_syscall::net::recvmsg(&systemd, &mut buffer, RecvFlags::DONTWAIT)
         .expect("the record told");
@@ -808,10 +809,10 @@ fn a_record_that_cannot_be_written_is_said() {
     std::fs::write(&path, [UNLOCKED]).expect("written");
     let mut record =
         Record::kept(None, None, Handed::read(File::open(&path).expect("opened"))).expect("kept");
-    assert_eq!(record.take_said(), []);
+    assert_eq!(record.take_said().parts(), []);
     for (locked, said) in [(true, "locked"), (false, "unlocked")] {
         record.record(locked);
-        let lines = record.take_said();
+        let lines = record.take_said().parts();
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert_eq!(lines[0].0, Priority::Error);
         assert!(

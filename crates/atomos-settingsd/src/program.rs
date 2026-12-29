@@ -93,6 +93,7 @@ use atomos_dbus::specified::BUS;
 use atomos_directories::Directories;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
@@ -1421,6 +1422,14 @@ fn read_level(root: &Path, panel: &Backlight) -> Option<u32> {
     std::fs::read_to_string(backlight::level_file(root, panel))
         .ok()
         .and_then(|text| backlight::read(&text).ok())
+}
+
+/// Says `line`, made earlier by a part of the daemon, as the daemon's
+/// entry with `what` before it, from the place that made it (decision 0256
+/// §3, amended 2026-12-28): each spends its own share of the journal's
+/// limit.
+pub fn say_deferred(journal: &mut dyn atomos_journal::Journal, what: &str, line: &Deferred) {
+    atomos_journal::named(journal, &format!("atomos-settingsd: {what}"), &line.entry());
 }
 
 /// Says `text` to the journal at `priority`, as the daemon's entry, from

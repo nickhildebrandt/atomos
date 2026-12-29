@@ -172,10 +172,6 @@ impl Inner {
     /// What the connection heard, given to the model as a reply read for
     /// the call awaited, or as the connection lost.
     fn heard(self: &Rc<Self>, heard: Heard) {
-        let refused = |why: &str| {
-            (self.journal)(Priority::Error, why);
-            Event::Lost
-        };
         // A reply read, which the model may still take for the daemon's
         // fault: what it was, said if it does.
         let mut read = None;
@@ -198,21 +194,29 @@ impl Inner {
                         ));
                         Event::Replied(reply)
                     }
-                    Some((_, Err(unreadable))) => refused(&format!(
+                    Some((_, Err(unreadable))) => self.refused(&format!(
                         "the login daemon's reply is refused: {}",
                         atomos_error::said(&unreadable)
                     )),
-                    None => refused("the login daemon replied where no call was made"),
+                    None => self.refused("the login daemon replied where no call was made"),
                 }
             }
-            Heard::Lost(error) => refused(&atomos_error::said(&error)),
+            Heard::Lost(error) => self.refused(&atomos_error::said(&error)),
         };
         let was = self.model.borrow().unavailable();
         self.on(event);
         let now = self.model.borrow().unavailable();
         if let Some(read) = read.filter(|_| now && !was) {
-            (self.journal)(Priority::Error, &read);
+            self.journal.borrow_mut().say(Priority::Error, &read);
         }
+    }
+
+    /// What the connection heard refused for `why`, said in the journal
+    /// from the line that calls it: the connection lost.
+    #[track_caller]
+    fn refused(&self, why: &str) -> Event {
+        self.journal.borrow_mut().say(Priority::Error, why);
+        Event::Lost
     }
 
     /// `reaction` carried out: its call made, its screen shown, the time it

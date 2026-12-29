@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
+use atomos_journal::{Journal, Priority};
 use atomos_signer::admission::Admissions;
 use atomos_signer::protocol::{Answer, Operation, Request};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -46,15 +47,6 @@ pub struct Signer {
     machine: Machine,
 }
 
-/// What a connection came to, as the journal is told it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Served {
-    /// How much it matters.
-    pub priority: Priority,
-    /// What was asked, by whom, and what came of it.
-    pub line: String,
-}
-
 impl Signer {
     /// A signer on `listener`, admitting `admissions`, reading who asks under
     /// `processes`, doing it on `machine`.
@@ -73,8 +65,8 @@ impl Signer {
         }
     }
 
-    /// Connections answered one after another, each said to `journal`, until
-    /// none came for `idle`.
+    /// Connections answered one after another, each said in `journal`,
+    /// until none came for `idle`.
     ///
     /// # Errors
     ///
@@ -84,11 +76,7 @@ impl Signer {
         reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
-    pub fn serve(
-        &self,
-        idle: Duration,
-        journal: &mut dyn FnMut(Served),
-    ) -> Result<(), std::io::Error> {
+    pub fn serve(&self, idle: Duration, journal: &mut dyn Journal) -> Result<(), std::io::Error> {
         self.serve_from(
             idle,
             || self.listener.accept().map(|(stream, _)| stream),
@@ -104,16 +92,16 @@ impl Signer {
         idle: Duration,
         mut accept: impl FnMut() -> Result<UnixStream, std::io::Error>,
         mut pause: impl FnMut(Duration),
-        journal: &mut dyn FnMut(Served),
+        journal: &mut dyn Journal,
     ) -> Result<(), std::io::Error> {
         let mut backoff = atomos_journal::accepting::Backoff::default();
         while self.called_within(idle)? {
             match accept() {
                 Ok(stream) => {
-                    if let Some((priority, line)) = backoff.accepted(atomos_signer::SOCKET) {
-                        journal(Served { priority, line });
+                    if let Some(line) = backoff.accepted(atomos_signer::SOCKET) {
+                        journal.record(&line.entry());
                     }
-                    journal(self.answered(stream));
+                    journal.record(&self.answered(stream).entry());
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
@@ -121,8 +109,8 @@ impl Signer {
                 }
                 Err(error) => {
                     let (waited, said) = backoff.failed(atomos_signer::SOCKET, &error);
-                    if let Some((priority, line)) = said {
-                        journal(Served { priority, line });
+                    if let Some(line) = said {
+                        journal.record(&line.entry());
                     }
                     pause(waited.min(idle));
                 }
@@ -157,9 +145,11 @@ impl Signer {
         Ok(count > 0)
     }
 
-    /// One connection: judged, read, done, answered.
+    /// One connection: judged, read, done, answered; what it came to, as
+    /// the journal is told it -- what was asked, by whom, and what came of
+    /// it --, made where its end is decided.
     #[must_use]
-    pub fn answered(&self, stream: UnixStream) -> Served {
+    pub fn answered(&self, stream: UnixStream) -> Deferred {
         let judged =
             atomos_peer::Caller::of(&stream).and_then(|caller| caller.system_unit(&self.processes));
         let (pid, unit) = match judged {
@@ -171,13 +161,13 @@ impl Signer {
                     .map(|placement| placement.unit.clone()),
             ),
             Err(refusal) => {
-                return Served {
-                    priority: Priority::Warning,
-                    line: format!(
+                return Deferred::new(
+                    Priority::Warning,
+                    format!(
                         "a caller who could not be told was refused: {}",
                         atomos_error::said(&refusal)
                     ),
-                };
+                );
             }
         };
         let caller = match &unit {
@@ -197,20 +187,14 @@ impl Signer {
         if !admitted_to_any {
             let line = format!("{caller} is not admitted to any operation: refused, unread");
             answered_unread(&mut connection, &Answer::Refused(line.clone()));
-            return Served {
-                priority: Priority::Warning,
-                line,
-            };
+            return Deferred::new(Priority::Warning, line);
         }
         let request = match read(&mut connection) {
             Ok(request) => request,
             Err(error) => {
                 let line = format!("{caller} sent no request: {}", atomos_error::said(&error));
                 answer(&mut connection, &Answer::Refused(line.clone()));
-                return Served {
-                    priority: Priority::Warning,
-                    line,
-                };
+                return Deferred::new(Priority::Warning, line);
             }
         };
         let operation = request.operation();
@@ -221,26 +205,23 @@ impl Signer {
             let line =
                 format!("{caller} asked for {operation}, and is not admitted to it: refused");
             answer(&mut connection, &Answer::Refused(line.clone()));
-            return Served {
-                priority: Priority::Warning,
-                line,
-            };
+            return Deferred::new(Priority::Warning, line);
         }
         let (served, said) = match self.machine.done(&request) {
             Ok(done) => (
-                Served {
-                    priority: Priority::Info,
-                    line: format!("{caller} asked for {operation}: done"),
-                },
+                Deferred::new(
+                    Priority::Info,
+                    format!("{caller} asked for {operation}: done"),
+                ),
                 done,
             ),
             Err(refusal) => {
                 let why = atomos_error::said(&refusal);
                 (
-                    Served {
-                        priority: Priority::Warning,
-                        line: format!("{caller} asked for {operation}: refused, {why}"),
-                    },
+                    Deferred::new(
+                        Priority::Warning,
+                        format!("{caller} asked for {operation}: refused, {why}"),
+                    ),
                     Answer::Refused(why),
                 )
             }
@@ -324,9 +305,10 @@ pub fn admissions(path: &Path) -> Result<Admissions, Error> {
 mod tests {
     use std::time::Duration;
 
+    use atomos_journal::Recording;
     use atomos_signer::protocol::Operation;
 
-    use super::{Error, Machine, Served, Signer, admissions};
+    use super::{Error, Machine, Signer, admissions};
 
     /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
     #[test]
@@ -383,7 +365,7 @@ mod tests {
             std::io::Error::from_raw_os_error(24),
         ]);
         let mut paused = Vec::new();
-        let mut said = Vec::new();
+        let mut journal = Recording::default();
         signer
             .serve_from(
                 Duration::from_millis(100),
@@ -393,9 +375,14 @@ mod tests {
                         .map_or_else(|| signer.listener.accept().map(|(stream, _)| stream), Err)
                 },
                 |pause| paused.push(pause),
-                &mut |served| said.push(served.line),
+                &mut journal,
             )
             .expect("served");
+        let said: Vec<String> = journal
+            .entries
+            .into_iter()
+            .map(|entry| entry.text)
+            .collect();
         assert_eq!(paused.len(), 3, "each failure waited out: {paused:?}");
         assert!(
             said.iter().any(|line| line
@@ -424,7 +411,7 @@ mod tests {
                 Duration::from_millis(100),
                 || Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)),
                 drop::<Duration>,
-                &mut drop::<Served>,
+                &mut Recording::default(),
             )
             .expect_err("ended");
         assert_eq!(invalid.kind(), std::io::ErrorKind::InvalidInput);
@@ -436,7 +423,7 @@ mod tests {
         )
         .expect("a socket");
         let shut = signer(unlistened.into(), directory.path())
-            .serve(Duration::from_millis(100), &mut drop::<Served>)
+            .serve(Duration::from_millis(100), &mut Recording::default())
             .expect_err("ended");
         assert_eq!(shut.kind(), std::io::ErrorKind::BrokenPipe);
         assert_eq!(shut.to_string(), "it was shut down");

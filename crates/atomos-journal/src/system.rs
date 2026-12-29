@@ -32,8 +32,8 @@ use std::time::Instant;
 
 use crate::Priority;
 use crate::entry::{Entry, FieldName};
-use crate::limit::{LeftOut, Limiter};
-use crate::message::ENTRIES_LEFT_OUT;
+use crate::limit::{LeftOut, Limiter, Verdict};
+use crate::message::{ENTRIES_LEFT_OUT, SHARE_REACHED};
 
 /// The socket journald takes native entries on.
 pub const SOCKET: &str = "/run/systemd/journal/socket";
@@ -45,6 +45,15 @@ const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
 pub trait Journal {
     /// Says `entry`.
     fn record(&mut self, entry: &Entry<'_>);
+
+    /// Says `text` at `priority`, from the line that calls it -- through a
+    /// `&mut dyn Journal` too, whose call hands the caller's place on. The
+    /// way a part handed a journal says a line; a function value that took
+    /// the priority and the text would say every line from its own.
+    #[track_caller]
+    fn say(&mut self, priority: Priority, text: &str) {
+        self.record(&Entry::new(priority, text));
+    }
 }
 
 /// A stream takes an entry as text: [`Entry::text`], handed over whole by
@@ -188,19 +197,54 @@ impl Journal for System {
 impl System {
     /// Says `entry` as said at `now`: first what lines left out in an
     /// interval that is over, then the entry, if its line has not said its
-    /// share. An audit record is said whole, and counts toward no share.
+    /// share -- or, the first time in the interval that it has, that the
+    /// line reached it. An audit record is said whole, and counts toward no
+    /// share.
     fn record_at(&mut self, entry: &Entry<'_>, now: Instant) {
         if entry.audit {
             self.write(entry);
             return;
         }
-        let (admitted, ended) = self.limiter.admit(entry.location, now);
+        let (verdict, ended) = self.limiter.admit(entry.location, now);
         for left_out in ended {
             self.write_left_out(&left_out);
         }
-        if admitted {
-            self.write(entry);
+        match verdict {
+            Verdict::Said => self.write(entry),
+            Verdict::Reached { remaining } => self.write_reached(entry, remaining),
+            Verdict::LeftOut => {}
         }
+    }
+
+    /// Says, at `now`, the count of every line's entries left out in the
+    /// interval that runs: what a program says as it ends in order.
+    fn flush_at(&mut self, now: Instant) {
+        for left_out in self.limiter.flush(now) {
+            self.write_left_out(&left_out);
+        }
+    }
+
+    /// Says, at the line that said `entry`, that the line reached its share
+    /// and what it says for the `remaining` of the interval is left out.
+    fn write_reached(&mut self, entry: &Entry<'_>, remaining: std::time::Duration) {
+        let text = format!(
+            "{}:{} said the {} entries a line says in {} s; what it says in the {} s left of \
+             them is left out and counted",
+            entry.location.file(),
+            entry.location.line(),
+            crate::limit::BURST,
+            crate::limit::INTERVAL.as_secs(),
+            // Whole seconds, a part of one counted as one: never "0 s".
+            remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0),
+        );
+        self.write(&Entry {
+            priority: Priority::Warning,
+            message: &text,
+            identity: Some(&SHARE_REACHED),
+            fields: &[],
+            location: entry.location,
+            audit: false,
+        });
     }
 
     /// Says what `left_out` counts, at the line that said too much.
@@ -330,6 +374,52 @@ impl Journal for Process {
     }
 }
 
+/// A journal that begins every entry's message with a program's `name` --
+/// `atomos-keyring: ` -- as journald's console and a person reading a stream
+/// see it, and says it to `journal` from the place the entry carries
+/// (decision 0256 §3, amended 2026-12-28): the one way a program names its
+/// lines, its parts handed it as they are handed any journal.
+#[derive(Debug, Clone, Copy)]
+pub struct Named<J> {
+    /// What begins every message, the program's name and `: `.
+    pub name: &'static str,
+    /// Where the named entries go: [`Process`], or a test's.
+    pub journal: J,
+}
+
+impl<J: Journal> Journal for Named<J> {
+    fn record(&mut self, entry: &Entry<'_>) {
+        named(&mut self.journal, self.name, entry);
+    }
+}
+
+/// Says `entry` to `journal` with `name` before its message, everything
+/// else of it kept -- its place too: what [`Named`] says, for a part that
+/// is handed a `&mut dyn Journal` and says a line made earlier
+/// ([`Deferred::entry`](crate::entry::Deferred::entry)) as its program's.
+pub fn named(journal: &mut dyn Journal, name: &str, entry: &Entry<'_>) {
+    let message = format!("{name}{}", entry.message);
+    journal.record(&Entry {
+        message: &message,
+        ..*entry
+    });
+}
+
+/// Says what the process's journal holds back: the count of every line's
+/// entries left out in the interval that runs, as
+/// [`ENTRIES_LEFT_OUT`], for as long as it ran (decision 0256 §3, amended
+/// 2026-12-28). Called by the ending a program goes through when it ends in
+/// order, so that no count is lost with the interval; nothing where nothing
+/// was left out, or the process said nothing.
+pub fn flush() {
+    if let Some(journal) = PROCESS.get() {
+        journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .flush_at(Instant::now());
+    }
+}
+
 /// Says `entry` in the process's journal.
 pub fn record(entry: &Entry<'_>) {
     process()
@@ -354,11 +444,11 @@ mod tests {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Instant;
 
-    use super::{Journal, System, native, stream_is_the_journal};
-    use crate::Priority;
-    use crate::entry::{Entry, FieldName};
+    use super::{Journal, Named, System, native, stream_is_the_journal};
+    use crate::entry::{Deferred, Entry, FieldName};
     use crate::limit::{BURST, INTERVAL};
-    use crate::message::ENTRIES_LEFT_OUT;
+    use crate::message::{ENTRIES_LEFT_OUT, SHARE_REACHED};
+    use crate::{Priority, Recording};
 
     /// A socket in `directory` that takes datagrams, as journald's does.
     fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, std::path::PathBuf) {
@@ -435,7 +525,8 @@ mod tests {
             said += received(&socket).len();
         }
         let location = looping.unwrap_or_else(|| panic!("the loop ran"));
-        assert_eq!(said, usize::try_from(BURST).unwrap_or(0));
+        // Its share, and once that it reached it.
+        assert_eq!(said, usize::try_from(BURST + 1).unwrap_or(0));
         journal.record_at(&Entry::new(Priority::Info, "later"), start + INTERVAL * 2);
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 2);
@@ -450,6 +541,179 @@ mod tests {
             BURST
         )));
         assert!(datagrams[1].ends_with("MESSAGE=later\n"));
+    }
+
+    /// The first entry past a line's share is said in its place as
+    /// `share-reached`, at the line, with how long the interval still runs;
+    /// the next is left out without a word (oracle: decision 0256 §3,
+    /// amended 2026-12-28, the datagrams journald takes).
+    #[test]
+    fn the_first_entry_past_a_line_s_share_says_that_the_line_reached_it() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let mut journal = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let start = Instant::now();
+        let mut said = Vec::new();
+        let mut looping = None;
+        for at in 0..BURST + 2 {
+            let entry = Entry::new(Priority::Debug, "a frame's record");
+            looping = Some(entry.location);
+            // The share said at the interval's start, the rest a third
+            // into it.
+            let now = if at < BURST {
+                start
+            } else {
+                start + INTERVAL / 3
+            };
+            journal.record_at(&entry, now);
+            said.extend(received(&socket));
+        }
+        let location = looping.unwrap_or_else(|| panic!("the loop ran"));
+        assert_eq!(said.len(), usize::try_from(BURST + 1).unwrap_or(0));
+        let reached = &said[said.len() - 1];
+        assert!(reached.contains(&format!("MESSAGE_ID={}\n", SHARE_REACHED.id())));
+        assert!(reached.contains("PRIORITY=4\n"));
+        assert!(reached.contains(&format!("CODE_LINE={}\n", location.line())));
+        assert!(reached.ends_with(&format!(
+            "MESSAGE={}:{} said the {BURST} entries a line says in 30 s; what it says in the 20 s \
+             left of them is left out and counted\n",
+            location.file(),
+            location.line(),
+        )));
+    }
+
+    /// The interval's last part of a second is said as one second left, not
+    /// as none (boundary: the share spent 29.5 s into the interval).
+    #[test]
+    fn the_last_part_of_a_second_is_said_as_one_second_left() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let mut journal = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let start = Instant::now();
+        let mut said = Vec::new();
+        for at in 0..=BURST {
+            let now = if at == 0 {
+                start
+            } else {
+                start + INTERVAL / 60 * 59
+            };
+            journal.record_at(&Entry::new(Priority::Info, "late"), now);
+            said.extend(received(&socket));
+        }
+        let reached = &said[said.len() - 1];
+        assert!(
+            reached.contains("what it says in the 1 s left of them"),
+            "{reached}"
+        );
+    }
+
+    /// An ending inside the interval: the count of what was left out so
+    /// far, at the line, for as long as the interval ran (boundary: an end
+    /// a third into it), and nothing more at a second end.
+    #[test]
+    fn a_flush_inside_the_interval_says_the_count_for_as_long_as_it_ran() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let mut journal = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let start = Instant::now();
+        let mut looping = None;
+        for _ in 0..BURST + 4 {
+            let entry = Entry::new(Priority::Debug, "a frame's record");
+            looping = Some(entry.location);
+            journal.record_at(&entry, start);
+            let _ = received(&socket);
+        }
+        let location = looping.unwrap_or_else(|| panic!("the loop ran"));
+        journal.flush_at(start + INTERVAL / 3);
+        let datagrams = received(&socket);
+        assert_eq!(datagrams.len(), 1);
+        assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
+        assert!(datagrams[0].contains("ATOMOS_LEFT_OUT=4\n"));
+        assert!(datagrams[0].ends_with(&format!(
+            "MESSAGE=4 entries of {}:{} were left out in 10 s, beyond the {BURST} a line says\n",
+            location.file(),
+            location.line(),
+        )));
+        journal.flush_at(start + INTERVAL / 2);
+        assert_eq!(received(&socket).len(), 0);
+    }
+
+    /// Two places say through one helper, which hands its caller's place
+    /// on (`#[track_caller]`) -- once as a generic function over the
+    /// journal, once through a `&mut dyn Journal` -- and one of them is
+    /// loud: the other's line is said, each its own share (oracle: decision
+    /// 0256 §3, amended 2026-12-28; train U's lost "stopping" line).
+    #[test]
+    fn two_places_through_one_helper_each_say_their_own_share() {
+        #[track_caller]
+        fn handed(journal: &mut dyn Journal, text: &str) {
+            journal.say(Priority::Info, text);
+        }
+        #[track_caller]
+        fn over<J: Journal>(journal: &mut J, text: &str) {
+            journal.say(Priority::Info, text);
+        }
+        // Through the `dyn` helper.
+        let stream = Kept::default();
+        let mut journal = System::over(None, "atomos-test".to_owned(), Box::new(stream.clone()));
+        for _ in 0..BURST + 10 {
+            handed(&mut journal, "loud");
+        }
+        handed(&mut journal, "quiet");
+        // Through the generic helper.
+        let generic = Kept::default();
+        let mut second = System::over(None, "atomos-test".to_owned(), Box::new(generic.clone()));
+        for _ in 0..BURST + 10 {
+            over(&mut second, "loud");
+        }
+        over(&mut second, "quiet");
+        for text in [stream.text(), generic.text()] {
+            assert!(
+                text.ends_with("<6>quiet\n"),
+                "{}",
+                &text[text.len() - 300..]
+            );
+            assert_eq!(
+                text.matches("<6>loud\n").count(),
+                usize::try_from(BURST).unwrap_or(0)
+            );
+            assert_eq!(text.matches("[share-reached]").count(), 1);
+        }
+    }
+
+    /// A named journal begins each message with the program's name and
+    /// keeps everything else of the entry -- its priority, its fields and
+    /// the place that made it, a deferred line's too (oracle: decision 0256
+    /// §3, amended 2026-12-28; `sd-daemon(3)`'s `<N>` prefix).
+    #[test]
+    fn a_named_journal_says_the_name_first_and_keeps_the_place() {
+        let mut named = Named {
+            name: "atomos-test: ",
+            journal: Recording::default(),
+        };
+        let made = Deferred::new(Priority::Warning, "made earlier");
+        named.say(Priority::Info, "said now");
+        let here = std::panic::Location::caller().line() - 1;
+        named.record(&made.entry());
+        let fields = [(FieldName::new("ATOMOS_X"), "1")];
+        named.record(&Entry::new(Priority::Notice, "a field").with(&fields));
+        let said = &named.journal.entries;
+        assert_eq!(
+            said.iter()
+                .map(|entry| (entry.priority, entry.text.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (Priority::Info, "atomos-test: said now"),
+                (Priority::Warning, "atomos-test: made earlier"),
+                (Priority::Notice, "atomos-test: a field"),
+            ]
+        );
+        assert_eq!(said[0].line, Some(here));
+        assert_eq!(said[1].line, Some(made.location.line()));
+        assert_eq!(said[2].fields, [("ATOMOS_X".to_owned(), "1".to_owned())]);
     }
 
     /// An audit record passes every limit (boundary: three past a line's

@@ -36,6 +36,7 @@
 //! not yet: no grab outlives the window it was asked over.
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{PopupSurface, Positioner};
@@ -263,7 +264,7 @@ impl Desktop {
                 )
             }
         };
-        self.said.push((Priority::Info, line));
+        self.said.push(Deferred::new(Priority::Info, line));
     }
 
     /// Dismisses every popup holding a grab, the topmost first.

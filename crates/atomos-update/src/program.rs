@@ -39,7 +39,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Deferred, Entry, FieldName};
 use atomos_journal::message::UNIT_MEMORY_PEAK;
 use atomos_journal::{Journal, Priority};
 use atomos_ledger::anchor::{self, Anchor as _};
@@ -92,7 +92,7 @@ pub struct Context {
     /// how the wait ended as the check says it ([`waited_said`]):
     /// [`wait_for_the_clock`] on a machine. The clock is read anew after it
     /// ([`Context::clocks`]), never taken from it.
-    pub wait_for_the_clock: fn(Duration) -> (Priority, String),
+    pub wait_for_the_clock: fn(Duration) -> Deferred,
 }
 
 /// What the unit the process runs in held at most until now, read on the
@@ -423,6 +423,17 @@ pub(crate) fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-update: {text}"));
 }
 
+/// Says `line`, a line a part made to be said later, as [`say`] says one,
+/// from the place that made it ([`Deferred::entry`]): its share of the
+/// journal its own, never the one of the line that says it.
+fn say_deferred(line: &Deferred) {
+    atomos_journal::named(
+        &mut atomos_journal::Process,
+        "atomos-update: ",
+        &line.entry(),
+    );
+}
+
 /// What the machine's hardware says of `version` as it is written
 /// (decision 0099): why its record was not read, at the highest priority,
 /// and each dimension in which it falls short of what `version`
@@ -623,8 +634,8 @@ fn trial(machine: &Machine) -> u8 {
 /// and nobody told would be no minimum.
 fn marked_good(machine: &Machine) -> u8 {
     let (status, said) = marked_good_read(machine);
-    if let Some((priority, line)) = said {
-        say(priority, line);
+    if let Some(line) = said {
+        say_deferred(&line);
     }
     status
 }
@@ -633,7 +644,7 @@ fn marked_good(machine: &Machine) -> u8 {
 /// says it, and the file this boot was counted in, read and judged
 /// ([`marked_good_judged`]): what [`marked_good`] ends with and says, and
 /// what [`floor_outstanding`] asks without saying it.
-fn marked_good_read(machine: &Machine) -> (u8, Option<(Priority, String)>) {
+fn marked_good_read(machine: &Machine) -> (u8, Option<Deferred>) {
     let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
     marked_good_judged(
         machine
@@ -658,7 +669,7 @@ fn marked_good_judged(
         ),
         String,
     >,
-) -> (u8, Option<(Priority, String)>) {
+) -> (u8, Option<Deferred>) {
     use atomos_init::esp::trial::Trial;
     let why = match read {
         Ok((Trial::Good | Trial::Uncounted, _)) => return (0, None),
@@ -672,7 +683,7 @@ fn marked_good_judged(
     };
     (
         255,
-        Some((
+        Some(Deferred::new(
             Priority::Alert,
             format!(
                 "{why}: whether the version that runs is marked good is not known, so the \
@@ -702,19 +713,19 @@ impl std::fmt::Display for Unsensed<'_> {
 /// half a limit or more, a warning -- what every administrator reading the
 /// machine sees.
 fn passed_the_brake(version: &str, braked: &crate::braked::Passed) {
-    for (priority, line) in passed_said(version, braked) {
-        say(priority, line);
+    for line in passed_said(version, braked) {
+        say_deferred(&line);
     }
 }
 
 /// What a pass says of the ledger and the clocks, whatever was decided.
-fn kept_said(kept: &crate::braked::Kept) -> Vec<(Priority, String)> {
+fn kept_said(kept: &crate::braked::Kept) -> Vec<Deferred> {
     let mut said = Vec::new();
     if let Some(why) = &kept.unread {
-        said.push((Priority::Critical, Unread(why).to_string()));
+        said.push(Deferred::new(Priority::Critical, Unread(why).to_string()));
     }
     for cause in &kept.epochs {
-        said.push((
+        said.push(Deferred::new(
             Priority::Critical,
             format!(
                 "the velocity brake begins an epoch: {} -- every act is held for an approval \
@@ -725,10 +736,10 @@ fn kept_said(kept: &crate::braked::Kept) -> Vec<(Priority, String)> {
         ));
     }
     if let Some(why) = &kept.unsensed {
-        said.push((Priority::Warning, Unsensed(why).to_string()));
+        said.push(Deferred::new(Priority::Warning, Unsensed(why).to_string()));
     }
     if let Some(why) = &kept.unanchored {
-        said.push((
+        said.push(Deferred::new(
             Priority::Warning,
             format!(
                 "{why}: the velocity brake's ledger is not held to its anchor in the TPM at \
@@ -740,10 +751,10 @@ fn kept_said(kept: &crate::braked::Kept) -> Vec<(Priority, String)> {
 }
 
 /// The lines [`passed_the_brake`] says, each with its priority.
-fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<(Priority, String)> {
+fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<Deferred> {
     let mut said = kept_said(&braked.kept);
     if let Some(by) = &braked.approvers {
-        said.push((
+        said.push(Deferred::new(
             Priority::Warning,
             format!(
                 "{version} passes the velocity brake approved by {}: its acts are recorded as \
@@ -752,7 +763,7 @@ fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<(Priority, 
             ),
         ));
         if by.recovery {
-            said.push((
+            said.push(Deferred::new(
                 Priority::Critical,
                 format!(
                     "the recovery key approved {version}: every use of it is said, as it gives \
@@ -763,7 +774,7 @@ fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<(Priority, 
     }
     for judgement in &braked.judgements {
         if judgement.stage == atomos_brake::decision::Stage::Alerted {
-            said.push((
+            said.push(Deferred::new(
                 Priority::Warning,
                 format!(
                     "{version} reaches half a limit of the velocity brake -- {judgement}: it is \
@@ -780,17 +791,13 @@ fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<(Priority, 
 /// `signer`: which acts past which limit or wanting which consent, and how
 /// it is released -- at every push of it, until an approval names it.
 fn blocked_by_the_brake(version: &str, signer: &str, blocked: &crate::braked::Blocked) {
-    for (priority, line) in blocked_said(version, signer, blocked) {
-        say(priority, line);
+    for line in blocked_said(version, signer, blocked) {
+        say_deferred(&line);
     }
 }
 
 /// The lines [`blocked_by_the_brake`] says, each with its priority.
-fn blocked_said(
-    version: &str,
-    signer: &str,
-    blocked: &crate::braked::Blocked,
-) -> Vec<(Priority, String)> {
+fn blocked_said(version: &str, signer: &str, blocked: &crate::braked::Blocked) -> Vec<Deferred> {
     let mut said = kept_said(&blocked.kept);
     let statement = hex::encode(blocked.statement);
     let counts: Vec<String> = blocked.judgements.iter().map(ToString::to_string).collect();
@@ -807,7 +814,7 @@ fn blocked_said(
              the signer nor one the signer added in the last day -- or with the recovery key"
         }
     };
-    said.push((
+    said.push(Deferred::new(
         Priority::Critical,
         format!(
             "{version}, signed by {signer}, is not written: the velocity brake holds its acts -- \
@@ -817,7 +824,7 @@ fn blocked_said(
         ),
     ));
     if let Some(why) = &blocked.unapproved {
-        said.push((
+        said.push(Deferred::new(
             Priority::Warning,
             format!("the approval offered for {version} does not release it: {why}"),
         ));
@@ -1129,9 +1136,9 @@ fn day_of_the_wall(clocks: &Clocks) -> Day {
 /// [`Context::wait_for_the_clock`] on a machine: the one wait for the clock
 /// ([`atomos_time_record::waiting::on_the_machine`]), which `atomos-time
 /// wait` waits by too, `within` at most, answering how it ended as the
-/// program says its lines ([`waited_said`]).
+/// program says its lines ([`waited_said`]), made here.
 #[must_use]
-pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
+pub fn wait_for_the_clock(within: Duration) -> Deferred {
     waited_said(&atomos_time_record::waiting::on_the_machine(within))
 }
 
@@ -1140,15 +1147,18 @@ pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
 /// ([`atomos_time_record::waiting::Waited::warning`]): a warning where the
 /// clock is not synchronised, information where it is, and an error, every
 /// cause said, where the wait failed -- the clock then taken as not set.
+/// Made where this is called from: the wait's line is its caller's.
 #[must_use]
+#[track_caller]
 pub fn waited_said(
     waited: &Result<atomos_time_record::waiting::Waited, atomos_time_record::waiting::Error>,
-) -> (Priority, String) {
-    match waited {
+) -> Deferred {
+    let (priority, text) = match waited {
         Ok(waited) if waited.warning() => (Priority::Warning, waited.to_string()),
         Ok(waited) => (Priority::Info, waited.to_string()),
         Err(error) => (Priority::Error, atomos_error::said(error)),
-    }
+    };
+    Deferred::new(priority, text)
 }
 
 /// Whether something can set the machine's clock, as the word `clock` a
@@ -1226,8 +1236,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
     let mut verdict = judged(clock_by(context, day_of_the_wall));
     if settable && matches!(verdict, Err(crate::floor::Error::Unsynchronised { .. })) {
         let patience = Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
-        let (priority, said) = (context.wait_for_the_clock)(patience);
-        say(priority, said);
+        say_deferred(&(context.wait_for_the_clock)(patience));
         verdict = judged(clock_by(context, day_of_the_wall));
     }
     match verdict {
@@ -1529,6 +1538,7 @@ fn connection() -> Result<std::os::unix::net::UnixStream, std::io::Error> {
 /// What a writer said once it wrote: what the machine's hardware and the
 /// velocity brake said of the version, what it left untidy, and the
 /// version it wrote and where.
+#[track_caller]
 fn said_written(written: &written::Written) {
     said_hardware(&written.version, &written.hardware);
     for untidy in &written.untidy {
@@ -1844,6 +1854,7 @@ mod tests {
     use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
     use atomos_brake::ledger::Cause;
     use atomos_brake::limits::{Scope, Window};
+    use atomos_journal::entry::Deferred;
     use atomos_journal::{Priority, Recording};
 
     use super::{
@@ -2010,14 +2021,14 @@ mod tests {
         };
         let said = passed_said("20261216T0100Z", &alerted);
         assert_eq!(
-            said.iter()
-                .map(|(priority, _)| *priority)
-                .collect::<Vec<_>>(),
+            said.iter().map(|line| line.priority).collect::<Vec<_>>(),
             [Priority::Warning, Priority::Warning, Priority::Warning]
         );
-        assert!(said[1].1.starts_with("no anchor: "), "{said:?}");
+        assert!(said[1].text.starts_with("no anchor: "), "{said:?}");
         assert!(
-            said[2].1.starts_with("20261216T0100Z reaches half a limit"),
+            said[2]
+                .text
+                .starts_with("20261216T0100Z reaches half a limit"),
             "{said:?}"
         );
         // Approved by the recovery key: said at the highest priority.
@@ -2030,12 +2041,12 @@ mod tests {
             ..Passed::default()
         };
         let said = passed_said("20261216T0100Z", &recovered);
-        assert_eq!(said[0].0, Priority::Warning);
+        assert_eq!(said[0].priority, Priority::Warning);
         assert!(
-            said[0].1.contains("approved by the recovery key:"),
+            said[0].text.contains("approved by the recovery key:"),
             "{said:?}"
         );
-        assert_eq!(said[1].0, Priority::Critical);
+        assert_eq!(said[1].priority, Priority::Critical);
         // By four eyes: one line, no use of the recovery key to say.
         let approved = Passed {
             approvers: Some(Approvers {
@@ -2047,7 +2058,10 @@ mod tests {
         };
         let said = passed_said("20261216T0100Z", &approved);
         assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
+        assert!(
+            said[0].text.contains("approved by nick and anna:"),
+            "{said:?}"
+        );
     }
 
     #[test]
@@ -2062,15 +2076,18 @@ mod tests {
         };
         let said = blocked_said("20261216T0100Z", "nick", &blocked);
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].0, Priority::Critical);
+        assert_eq!(said[0].priority, Priority::Critical);
         assert!(
             said[0]
-                .1
+                .text
                 .contains(&format!("`atomos approve {}`", "ab".repeat(32))),
             "{said:?}"
         );
-        assert!(said[0].1.contains("and it is blocked."), "{said:?}");
-        assert!(said[0].1.contains("neither the signer nor one"), "{said:?}");
+        assert!(said[0].text.contains("and it is blocked."), "{said:?}");
+        assert!(
+            said[0].text.contains("neither the signer nor one"),
+            "{said:?}"
+        );
         let again = Blocked {
             before: true,
             wants: Consent::Recovery,
@@ -2083,26 +2100,27 @@ mod tests {
             ..blocked
         };
         let said = blocked_said("20261216T0100Z", "nick", &again);
-        assert!(said[0].1.contains("did not read"), "{said:?}");
+        assert!(said[0].text.contains("did not read"), "{said:?}");
         assert!(
-            said[1].1.starts_with("the velocity brake begins an epoch"),
+            said[1]
+                .text
+                .starts_with("the velocity brake begins an epoch"),
             "{said:?}"
         );
         assert!(
-            said[2].1.contains("stays blocked until approved"),
+            said[2].text.contains("stays blocked until approved"),
             "{said:?}"
         );
         assert!(
-            said[2].1.contains("signed with the recovery key;"),
+            said[2].text.contains("signed with the recovery key;"),
             "{said:?}"
         );
         assert_eq!(
-            said[3],
+            said[3].parts(),
             (
                 Priority::Warning,
                 "the approval offered for 20261216T0100Z does not release it: signed by a \
                  stranger"
-                    .to_owned()
             )
         );
     }
@@ -2177,8 +2195,11 @@ mod tests {
         }
         let unknown = " whether the version that runs is marked good is not known, so the \
                        minimum is not raised";
+        let parts = |(status, said): (u8, Option<Deferred>)| {
+            (status, said.map(|line| (line.priority, line.text)))
+        };
         assert_eq!(
-            marked_good_judged(Ok((Trial::Renamed, Some(counted)))),
+            parts(marked_good_judged(Ok((Trial::Renamed, Some(counted))))),
             (
                 255,
                 Some((
@@ -2192,7 +2213,7 @@ mod tests {
             )
         );
         assert_eq!(
-            marked_good_judged(Err("reading the variable".to_owned())),
+            parts(marked_good_judged(Err("reading the variable".to_owned()))),
             (
                 255,
                 Some((Priority::Alert, format!("reading the variable:{unknown}")))

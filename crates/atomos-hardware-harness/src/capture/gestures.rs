@@ -977,14 +977,23 @@ mod tests {
         let captured = captured_through(&machine, &seconds(1), &axes());
         assert_eq!(captured.unmet, None);
         let mut received = vec![0; 4096];
+        // Each step as the journal module makes it, but for the line that
+        // said it, which is the capture's own, not this test's.
+        let placeless = |entry: &[u8]| -> Vec<Vec<u8>> {
+            entry
+                .split(|byte| *byte == b'\n')
+                .filter(|field| !field.starts_with(b"CODE_LINE="))
+                .map(<[u8]>::to_vec)
+                .collect()
+        };
         for step in [
             "the gestures' recording started, for 1 seconds",
             "the gestures' recording ended",
         ] {
             let length = journal.recv(&mut received).expect("received");
             assert_eq!(
-                &received[..length],
-                crate::journal::step_entry(step).as_slice()
+                placeless(&received[..length]),
+                placeless(&crate::journal::step_entry(step))
             );
         }
         assert!(

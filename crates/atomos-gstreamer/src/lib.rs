@@ -83,7 +83,7 @@ pub fn start() -> Start {
             reason = "the one start of GStreamer, first in a program's main (ci/owners.tsv)"
         )]
         let init = gstreamer::init;
-        started_by(init, atomos_journal::say)
+        started_by(init, &mut atomos_journal::Process)
     });
     Start { _made: () }
 }
@@ -106,16 +106,16 @@ pub fn started() -> Result<(), glib::Error> {
 }
 
 /// What a start by `init` ends in: where it started, the types
-/// [`registered`] names are registered; where it did not, `say` -- the
-/// journal's, in a program -- is told why, once, as an error.
+/// [`registered`] names are registered; where it did not, `journal` --
+/// the process's, in a program -- is told why, once, as an error.
 fn started_by(
     init: impl FnOnce() -> Result<(), glib::Error>,
-    say: impl FnOnce(atomos_journal::Priority, &str),
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<(), glib::Error> {
     let started = init();
     match &started {
         Ok(()) => registered(),
-        Err(error) => say(atomos_journal::Priority::Error, &failure(error)),
+        Err(error) => journal.say(atomos_journal::Priority::Error, &failure(error)),
     }
     started
 }
@@ -139,23 +139,25 @@ fn registered() {
 #[cfg(test)]
 mod tests {
     /// Verifies: R12.4. Technique: fault injection -- a start that fails,
-    /// given in place of `gst_init`, and the journal's sayer in place of
-    /// the journal. Oracle: specification -- it ends in its error, is said
+    /// given in place of `gst_init`, and a recording in place of the
+    /// journal. Oracle: specification -- it ends in its error, is said
     /// once, as an error, with the error whole, and registers nothing; the
     /// start that succeeds is the integration test's, in a process of its
     /// own.
     #[test]
     fn a_failed_start_ends_in_its_error_and_is_said() {
         let refused = glib::Error::new(gstreamer::CoreError::Failed, "a test refuses");
-        let said = std::cell::RefCell::new(Vec::new());
-        let ended = super::started_by(
-            || Err(refused.clone()),
-            |priority, line| said.borrow_mut().push((priority, line.to_owned())),
-        )
-        .err()
-        .unwrap_or_else(|| panic!("a refused start is said to have started"));
+        let mut journal = atomos_journal::Recording::default();
+        let ended = super::started_by(|| Err(refused.clone()), &mut journal)
+            .err()
+            .unwrap_or_else(|| panic!("a refused start is said to have started"));
+        let said: Vec<_> = journal
+            .entries
+            .into_iter()
+            .map(|entry| (entry.priority, entry.text))
+            .collect();
         assert_eq!(
-            said.into_inner(),
+            said,
             [(
                 atomos_journal::Priority::Error,
                 "GStreamer could not start: a test refuses".to_owned()

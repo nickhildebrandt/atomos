@@ -28,6 +28,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_journal::entry::Deferred;
 use atomos_journal::notify::Supervisor;
 use atomos_json::{Map, Value};
 use atomos_netlink::OperationalState;
@@ -1100,4 +1101,10 @@ pub(crate) fn switch_port_gone(chassis: u8) -> Value {
         "portSubtype": "interfaceName",
         "portIdentifier": "73777037",
     }})
+}
+
+/// The texts of `lines` said later, in order: what a test compares of a
+/// transaction's lines, whose places are the transaction's.
+pub(crate) fn texts(lines: &[Deferred]) -> Vec<&str> {
+    lines.iter().map(|line| line.text.as_str()).collect()
 }

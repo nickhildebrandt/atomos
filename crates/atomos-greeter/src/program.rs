@@ -23,7 +23,7 @@
 //! most, and is failed then -- what follows is the login wiring's (DQ-18,
 //! `docs/desktop/login.md`); 70 (`EX_SOFTWARE`) where GTK cannot start.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -136,7 +136,7 @@ impl std::fmt::Debug for Settings {
 pub fn machine() -> Settings {
     Settings {
         within: REPLY_WITHIN,
-        journal: Rc::new(journal::say),
+        journal: Rc::new(RefCell::new(atomos_journal::Process)),
         now: clock::system(),
         bus: Box::pin(gio::bus_get_future(gio::BusType::System)),
         fullscreen: true,
@@ -241,7 +241,7 @@ pub fn serve(
         async move {
             match bus.await {
                 Ok(bus) => window.offer_power(&bus, &journal),
-                Err(error) => journal(
+                Err(error) => journal.borrow_mut().say(
                     Priority::Notice,
                     &format!(
                         "the power menu offers nothing: the system bus cannot be reached: {}",

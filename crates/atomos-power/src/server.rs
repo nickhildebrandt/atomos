@@ -32,6 +32,7 @@ use std::os::unix::net::UnixListener;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_json::Map;
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
@@ -141,7 +142,7 @@ struct Round<'a> {
     served: Served,
     /// The holds a choice ended, by their calls.
     ended: Vec<u64>,
-    notes: &'a mut Vec<(Priority, String)>,
+    notes: &'a mut Vec<Deferred>,
 }
 
 /// What came on connection `id`, read, and each call it may make now
@@ -161,7 +162,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
             };
             match interface::called(&call) {
                 Ok(incoming) => dispatch(id, caller, incoming, round),
-                Err(failure) if call.oneway => round.notes.push((
+                Err(failure) if call.oneway => round.notes.push(Deferred::new(
                     Priority::Notice,
                     format!(
                         "a call of uid {} was refused: {}",
@@ -280,7 +281,7 @@ pub struct Server {
     /// The state last sent to the subscribers.
     published: Option<State>,
     /// What happened that the journal is to hear.
-    notes: Vec<(Priority, String)>,
+    notes: Vec<Deferred>,
 }
 
 impl Server {
@@ -341,7 +342,7 @@ impl Server {
     }
 
     /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+    pub fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 
@@ -411,7 +412,8 @@ impl Server {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
+                    self.notes
+                        .push(Deferred::new(Priority::Error, said(&error)));
                     return;
                 }
             };
@@ -422,7 +424,7 @@ impl Server {
                 .filter(|caller| caller.user == user)
                 .count();
             if own >= PER_USER || (self.callers.len() >= CONNECTIONS && !seat.permits(uid)) {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Warning,
                     format!(
                         "a connection of uid {uid} was ended at once: {} are held, {own} of them its user's",
@@ -510,7 +512,7 @@ impl Server {
             // waits for it, as far as its socket takes it now.
             let _ = caller.connection.flush();
             if let Some(Some(why)) = ended.get(&id) {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Notice,
                     format!("a connection of uid {} was ended: {why}", caller.user.uid()),
                 ));

@@ -58,6 +58,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_event_loop::{EventLoop, Received, RegistrationToken};
+use atomos_journal::entry::Deferred;
 use atomos_journal::{Journal, Priority};
 use atomos_systemd_client::manager::{self, Mode};
 
@@ -108,7 +109,7 @@ enum Answer {
 
 /// The manager's answer once it came, with the line that says it: taken by
 /// the wait.
-type Told = Rc<RefCell<Option<(Answer, (Priority, String))>>>;
+type Told = Rc<RefCell<Option<(Answer, Deferred)>>>;
 
 /// What the wait does next.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,7 +117,7 @@ enum Next {
     /// The loop turns on.
     Turn,
     /// The wait is over, the line said where there is one.
-    End(Option<(Priority, String)>),
+    End(Option<Deferred>),
 }
 
 /// Asks the person's service manager on the bus at `address` to end the
@@ -135,8 +136,8 @@ pub fn ask(address: &str) -> Result<(), Error> {
 /// Ends `session`, turned by `event_loop`, as the module says: its
 /// `listening` socket removed, its graphical session asked to end through
 /// the session's bus at `bus` where there is one, once `start` is closed,
-/// and its clients waited for; every line said through `say`, but the debug
-/// detail, which `journal` takes ([`Session::say_said`]).
+/// and its clients waited for; every line said to `journal`
+/// ([`Session::say_said`]).
 ///
 /// # Errors
 ///
@@ -147,7 +148,6 @@ pub fn end<S: Screen + 'static>(
     event_loop: &mut EventLoop<Session<S>>,
     listening: RegistrationToken,
     (bus, start): (Option<&str>, &Interlock),
-    mut say: impl FnMut(Priority, &str),
     journal: &mut dyn Journal,
 ) -> Result<(), session::Error> {
     event_loop.handle().remove(listening)?;
@@ -155,7 +155,7 @@ pub fn end<S: Screen + 'static>(
         return Ok(());
     };
     if !session.is_display_server() {
-        say(Priority::Info, NESTED);
+        journal.say(Priority::Info, NESTED);
         return Ok(());
     }
     let told = asked(event_loop, address.to_owned(), start.clone())?;
@@ -163,9 +163,9 @@ pub fn end<S: Screen + 'static>(
     let asked_us = now_us()?;
     let mut answer = None;
     loop {
-        session.say_said(&mut say, journal);
-        if let Some((state, (priority, line))) = told.borrow_mut().take() {
-            say(priority, &line);
+        session.say_said(journal);
+        if let Some((state, line)) = told.borrow_mut().take() {
+            journal.record(&line.entry());
             answer = Some(state);
         }
         let waited_us = now_us()?.saturating_sub(asked_us);
@@ -176,8 +176,8 @@ pub fn end<S: Screen + 'static>(
                 session::turn(event_loop, session, rest)?;
             }
             Next::End(line) => {
-                if let Some((priority, line)) = line {
-                    say(priority, &line);
+                if let Some(line) = line {
+                    journal.record(&line.entry());
                 }
                 return Ok(());
             }
@@ -193,7 +193,7 @@ fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -
     let took = waited_us / 1000;
     if answer.is_some() && left == 0 {
         return Next::End((connected > 0).then(|| {
-            (
+            Deferred::new(
                 Priority::Info,
                 format!("its {connected} client(s) left within {took} ms"),
             )
@@ -205,7 +205,7 @@ fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -
     if u128::try_from(waited_us).unwrap_or(0) < ENDING.as_micros() {
         return Next::Turn;
     }
-    Next::End(Some((
+    Next::End(Some(Deferred::new(
         Priority::Notice,
         if answer.is_none() {
             format!(
@@ -256,11 +256,11 @@ fn asked<S: Screen + 'static>(
 
 /// What the manager's answer `asked` means for the wait, and the line that
 /// says it.
-fn answered_as(asked: Result<(), Error>) -> (Answer, (Priority, String)) {
+fn answered_as(asked: Result<(), Error>) -> (Answer, Deferred) {
     match asked {
         Ok(()) => (
             Answer::Ending,
-            (
+            Deferred::new(
                 Priority::Info,
                 format!(
                     "the person's graphical session ends: {TARGET} stops in their service manager"
@@ -269,7 +269,7 @@ fn answered_as(asked: Result<(), Error>) -> (Answer, (Priority, String)) {
         ),
         Err(error) => (
             Answer::Refused,
-            (
+            Deferred::new(
                 Priority::Notice,
                 format!(
                     "the person's graphical session could not be asked to end, and its clients \
@@ -288,18 +288,25 @@ mod tests {
 
     use super::{Answer, ENDING, Error, Next, answered_as, next};
 
+    /// The line the wait ends with, `next`'s: its priority and text.
+    fn ending_line(next: Next) -> (Priority, String) {
+        match next {
+            Next::End(Some(line)) => (line.priority, line.text),
+            other => panic!("the wait ends with a line: {other:?}"),
+        }
+    }
+
     #[test]
     fn an_answer_ends_the_session_or_says_why_it_cannot() {
+        let (answer, line) = answered_as(Ok(()));
         assert_eq!(
-            answered_as(Ok(())),
+            (answer, line.parts()),
             (
                 Answer::Ending,
                 (
                     Priority::Info,
-                    String::from(
-                        "the person's graphical session ends: graphical-session.target stops in \
-                         their service manager"
-                    )
+                    "the person's graphical session ends: graphical-session.target stops in their \
+                     service manager"
                 )
             )
         );
@@ -309,10 +316,10 @@ mod tests {
                 text: String::from("no manager"),
             },
         ));
-        let (answer, (priority, line)) = answered_as(Err(refused));
-        assert_eq!((answer, priority), (Answer::Refused, Priority::Notice));
+        let (answer, line) = answered_as(Err(refused));
+        assert_eq!((answer, line.priority), (Answer::Refused, Priority::Notice));
         assert_eq!(
-            line,
+            line.text,
             "the person's graphical session could not be asked to end, and its clients end with \
              the compositor: the person's service manager did not stop graphical-session.target: \
              the call was refused as org.freedesktop.DBus.Error.ServiceUnknown: no \
@@ -320,7 +327,7 @@ mod tests {
         );
         let unreached = Error::Bus(connection::Error::Closed);
         assert_eq!(
-            answered_as(Err(unreached)).1.1,
+            answered_as(Err(unreached)).1.text,
             "the person's graphical session could not be asked to end, and its clients end with \
              the compositor: the session's bus could not be reached: the bus closed the connection"
         );
@@ -331,11 +338,11 @@ mod tests {
         let bound = i64::try_from(ENDING.as_micros()).expect("micros");
         // Answered, and every client gone: said, with how long it took.
         assert_eq!(
-            next(Some(Answer::Ending), 6, 0, 312_400),
-            Next::End(Some((
+            ending_line(next(Some(Answer::Ending), 6, 0, 312_400)),
+            (
                 Priority::Info,
                 String::from("its 6 client(s) left within 312 ms")
-            )))
+            )
         );
         // No client to wait for: nothing said.
         assert_eq!(next(Some(Answer::Ending), 0, 0, 10), Next::End(None));
@@ -344,31 +351,31 @@ mod tests {
         // A refusal, and every client gone of its own: how long they took is
         // said all the same, after the line that said the refusal.
         assert_eq!(
-            next(Some(Answer::Refused), 2, 0, 4_000),
-            Next::End(Some((
+            ending_line(next(Some(Answer::Refused), 2, 0, 4_000)),
+            (
                 Priority::Info,
                 String::from("its 2 client(s) left within 4 ms")
-            )))
+            )
         );
         // Every client gone, but no answer yet; or an answer, and clients
         // still there: the loop turns on, up to the bound.
         assert_eq!(next(None, 1, 0, 10), Next::Turn);
         assert_eq!(next(Some(Answer::Ending), 3, 1, bound - 1), Next::Turn);
         assert_eq!(
-            next(Some(Answer::Ending), 3, 1, bound),
-            Next::End(Some((
+            ending_line(next(Some(Answer::Ending), 3, 1, bound)),
+            (
                 Priority::Notice,
                 String::from(
                     "1 of its 3 client(s) still connected after 5 s end with the compositor"
                 )
-            )))
+            )
         );
         assert_eq!(
-            next(None, 3, 0, bound),
-            Next::End(Some((
+            ending_line(next(None, 3, 0, bound)),
+            (
                 Priority::Notice,
                 String::from("the person's service manager did not answer within 5 s")
-            )))
+            )
         );
     }
 }

@@ -316,6 +316,7 @@ impl Journal {
     /// `text` said at its `kind`'s priority where no line of the kind was
     /// said in the last [`SAID_EVERY`], with the count of those passed over
     /// since; else counted.
+    #[track_caller]
     pub fn flood(&self, kind: Kind, text: impl Display) {
         let now = Instant::now();
         let passed_over = {

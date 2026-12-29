@@ -34,6 +34,7 @@ use common::desktop::{active, held, server_id};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
+use common::said::Parts as _;
 use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
 use costly::with_costly_screen;
 
@@ -2033,6 +2034,7 @@ fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() 
     let said: Vec<(atomos_journal::Priority, String)> = world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, line)| {
             // The frame records, not the diagnosis said beside them.

@@ -13,6 +13,7 @@
 use std::io;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::seat::Modifiers;
 use xkbcommon::xkb;
 
@@ -151,28 +152,30 @@ impl Keyboard {
     pub fn machine(
         read: Result<String, io::Error>,
         devices: Result<Vec<Keys>, io::Error>,
-    ) -> Result<(Self, Vec<(Priority, String)>), Error> {
+    ) -> Result<(Self, Vec<Deferred>), Error> {
         let (layout, why) = layout::chosen(read);
         let (devices, unlisted) = match devices {
             Ok(devices) => (devices, None),
             Err(error) => (
                 Vec::new(),
-                Some(format!(
-                    "the input devices' keys could not be read from {}: {}, so the compose key is Menu",
-                    capabilities::DEVICES,
-                    atomos_error::said(&error)
+                Some(Deferred::new(
+                    Priority::Warning,
+                    format!(
+                        "the input devices' keys could not be read from {}: {}, so the compose key is Menu",
+                        capabilities::DEVICES,
+                        atomos_error::said(&error)
+                    ),
                 )),
             ),
         };
         let compose = ComposeKey::for_keyboards(&devices);
         let (keyboard, fallen) = Self::or_default(&layout.with_compose_key(compose), compose)?;
-        let mut said: Vec<(Priority, String)> = why
-            .into_iter()
-            .chain(unlisted)
-            .chain(fallen)
-            .map(|line| (Priority::Warning, line))
-            .collect();
-        said.push((
+        // Each warning from a place of its own, its own share of the journal.
+        let mut said: Vec<Deferred> = Vec::new();
+        said.extend(why.map(|line| Deferred::new(Priority::Warning, line)));
+        said.extend(unlisted);
+        said.extend(fallen.map(|line| Deferred::new(Priority::Warning, line)));
+        said.push(Deferred::new(
             Priority::Info,
             format!("the keyboard's layout is {}", keyboard.layout),
         ));
@@ -272,6 +275,7 @@ fn keycode(code: u32) -> xkb::Keycode {
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use xkbcommon::xkb;
 
     use super::{Error, Held, Keyboard, Leds, keycode};
@@ -321,28 +325,28 @@ mod tests {
             Keyboard::machine(Ok(String::from("XKBLAYOUT=\"de\"\n")), Ok(Vec::new())).expect("de");
         assert_eq!(german.layout().layout, "de");
         assert_eq!(
-            said,
+            said.iter().map(Deferred::parts).collect::<Vec<_>>(),
             [(
                 Priority::Info,
-                String::from("the keyboard's layout is de on pc105, options compose:menu")
+                "the keyboard's layout is de on pc105, options compose:menu"
             )]
         );
         let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
         let (american, said) = Keyboard::machine(Err(missing), Ok(Vec::new())).expect("us");
         assert_eq!(american.layout().layout, "us");
         assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
+        assert_eq!(said[0].priority, Priority::Warning);
         assert!(
             said[0]
-                .1
+                .text
                 .starts_with("/etc/default/keyboard gave no layout, so the keyboard is us"),
             "{said:?}"
         );
         assert_eq!(
-            said[1],
+            said[1].parts(),
             (
                 Priority::Info,
-                String::from("the keyboard's layout is us on pc105, options compose:menu")
+                "the keyboard's layout is us on pc105, options compose:menu"
             )
         );
     }
@@ -355,10 +359,10 @@ mod tests {
         let (keyboard, said) = Keyboard::machine(german(), Ok(vec![without])).expect("de");
         assert_eq!(keyboard.layout().options, "compose:rctrl");
         assert_eq!(
-            said,
+            said.iter().map(Deferred::parts).collect::<Vec<_>>(),
             [(
                 Priority::Info,
-                String::from("the keyboard's layout is de on pc105, options compose:rctrl")
+                "the keyboard's layout is de on pc105, options compose:rctrl"
             )]
         );
         // The machine's own compose key comes first.
@@ -373,12 +377,12 @@ mod tests {
         let (keyboard, said) = Keyboard::machine(german(), Err(refused)).expect("de");
         assert_eq!(keyboard.layout().options, "compose:menu");
         assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
+        assert_eq!(said[0].priority, Priority::Warning);
         assert!(
             said[0]
-                .1
+                .text
                 .starts_with("the input devices' keys could not be read from /sys/class/input: ")
-                && said[0].1.ends_with(", so the compose key is Menu"),
+                && said[0].text.ends_with(", so the compose key is Menu"),
             "{said:?}"
         );
     }

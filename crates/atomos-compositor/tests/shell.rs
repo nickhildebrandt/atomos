@@ -31,6 +31,7 @@ use wayland_server::Resource as _;
 
 use common::desktop::{active, held};
 use common::globals;
+use common::said::Parts as _;
 use common::world::{Guest, Window, World, background, told_shell};
 
 /// The kernel's key numbers the test presses.
@@ -248,7 +249,7 @@ fn without_a_bar_a_held_window_is_placed_at_the_wait_s_end() {
         held(&world, &application).location,
         Some(Point::new(110, 80))
     );
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(
         said.contains(&(
             atomos_journal::Priority::Warning,
@@ -1205,7 +1206,7 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
             },
             "every window shown",
         );
-        let said = world.session.take_said();
+        let said = world.session.take_said().parts();
         assert!(!world.told.ended, "{said:?}");
         windows
     });
@@ -1226,7 +1227,7 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
             assert!(
                 flushed.is_ok(),
                 "chunk {chunk}: {flushed:?} {:?}",
-                world.session.take_said()
+                world.session.take_said().parts()
             );
             world.pump();
         }

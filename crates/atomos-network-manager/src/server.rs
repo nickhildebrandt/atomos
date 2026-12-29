@@ -32,6 +32,7 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_json::{Map, Value, json};
 use atomos_network_plan::{InterfaceName, Plan};
 use atomos_syscall::event::PollFlags;
@@ -177,7 +178,7 @@ pub struct Server {
     /// The latest generation each uid was sent since the start.
     seen: BTreeMap<u32, u64>,
     /// What happened that the journal is to hear.
-    notes: Vec<(Priority, String)>,
+    notes: Vec<Deferred>,
 }
 
 /// The service interface's answer of the Network Manager's.
@@ -391,7 +392,7 @@ struct Round<'a> {
     firewall: bool,
     connections: Vec<Value>,
     acknowledged: &'a mut Option<u64>,
-    notes: &'a mut Vec<(Priority, String)>,
+    notes: &'a mut Vec<Deferred>,
     asked: Vec<Asked>,
 }
 
@@ -413,7 +414,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
             match control::called(&call) {
                 Ok(incoming) => dispatch(id, caller, incoming, round),
                 Err(failure) if call.oneway => {
-                    round.notes.push((
+                    round.notes.push(Deferred::new(
                         Priority::Notice,
                         format!("a call of {} was refused: {}", caller.who, said(&failure)),
                     ));
@@ -592,7 +593,7 @@ impl Server {
     }
 
     /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+    pub fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 
@@ -643,7 +644,8 @@ impl Server {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
+                    self.notes
+                        .push(Deferred::new(Priority::Error, said(&error)));
                     return;
                 }
             };
@@ -656,7 +658,7 @@ impl Server {
                 .map(|caller| (caller.user.uid(), caller.listed))
                 .collect();
             if let Some(most) = full(&held, (uid, listed)) {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Warning,
                     format!("a connection of {who} was ended at once: it holds {most} already"),
                 ));
@@ -777,7 +779,7 @@ impl Server {
         self.callers = kept;
         for (id, caller) in gone {
             if let Some(Some(why)) = ended.get(&id) {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Notice,
                     format!("the connection of {} was ended: {why}", caller.who),
                 ));

@@ -68,6 +68,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::names::ObjectPath;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_json::{Map, Value, json};
 use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::PollFlags;
@@ -147,7 +148,7 @@ pub struct Service {
     /// pairing ends: the client says them once, as [`Event::Shown`].
     shown: Option<Notice>,
     /// What happened that the journal is to hear.
-    notes: Vec<(Priority, String)>,
+    notes: Vec<Deferred>,
 }
 
 /// One connection.
@@ -258,7 +259,7 @@ impl Service {
     pub fn lock(&mut self, locked: bool, bluetooth: &mut Bluetooth) -> Result<(), client::Error> {
         let newly = locked && !self.locked;
         if locked != self.locked {
-            self.notes.push((
+            self.notes.push(Deferred::new(
                 Priority::Info,
                 if locked {
                     "the session is held as locked: nothing pairs"
@@ -276,7 +277,7 @@ impl Service {
     }
 
     /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+    pub fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 
@@ -376,7 +377,8 @@ impl Service {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
+                    self.notes
+                        .push(Deferred::new(Priority::Error, said(&error)));
                     return;
                 }
             };
@@ -385,7 +387,7 @@ impl Service {
                 Ok(_) if self.callers.len() == CONNECTIONS => Rejection::Full,
                 Ok((pairs, unplaced)) => {
                     if let Some(refusal) = unplaced {
-                        self.notes.push((
+                        self.notes.push(Deferred::new(
                             Priority::Notice,
                             format!(
                                 "a caller's unit could not be read, and it may not pair: {}",
@@ -406,7 +408,7 @@ impl Service {
                     continue;
                 }
             };
-            self.notes.push((
+            self.notes.push(Deferred::new(
                 Priority::Warning,
                 format!("a connection was ended at once: {}", said(&rejection)),
             ));
@@ -446,7 +448,7 @@ impl Service {
                 _ => continue,
             };
             if let Err(error) = outcome {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Notice,
                     format!(
                         "the search on {adapter} could not be {verb}: {}",
@@ -463,8 +465,10 @@ impl Service {
         for (id, why) in ended {
             self.callers.remove(id);
             if let Some(why) = why {
-                self.notes
-                    .push((Priority::Notice, format!("a connection was ended: {why}")));
+                self.notes.push(Deferred::new(
+                    Priority::Notice,
+                    format!("a connection was ended: {why}"),
+                ));
             }
         }
     }

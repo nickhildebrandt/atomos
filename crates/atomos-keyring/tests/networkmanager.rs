@@ -32,8 +32,8 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Priority, Recording};
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{Kept, Place};
 use atomos_keyring::give::{self, Giver};
@@ -986,16 +986,20 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     let agent = {
         let vault = Arc::clone(&vault);
         std::thread::spawn(move || {
-            let mut said = Vec::new();
+            let mut recording = Recording::default();
             networkmanager::agent(
                 Some(&address),
                 vault,
                 secrets_table(),
                 "The vault is open, 3 entries",
                 &mut Told(told),
-                &mut |priority, line| said.push((priority, line.to_owned())),
+                &mut recording,
             );
-            said
+            recording
+                .entries
+                .into_iter()
+                .map(|entry| (entry.priority, entry.text))
+                .collect::<Vec<_>>()
         })
     };
     watching.asked(NETWORK_MANAGER);

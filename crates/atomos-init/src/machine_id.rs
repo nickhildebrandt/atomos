@@ -26,6 +26,7 @@ use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::search::Search;
 use atomos_init::slot;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::tree::Tree;
 use atomos_kernel_modules::{Name, aliases, dependencies, soft};
@@ -833,10 +834,12 @@ pub(crate) fn slot_holding(
     }
 }
 
-/// Each line of the search for the system said to the journal.
-fn say_each(lines: Vec<(atomos_journal::Priority, String)>) {
-    for (priority, line) in lines {
-        crate::say(priority, &format!("atomos-init: {line}\n"));
+/// Each line of the search for the system said to the journal, by its
+/// priority and text: the kernel's log keeps no place, so each line's goes
+/// unused.
+fn say_each(lines: Vec<Deferred>) {
+    for line in lines {
+        crate::say(line.priority, &format!("atomos-init: {}\n", line.text));
     }
 }
 
@@ -1070,7 +1073,7 @@ impl Modules {
     /// dm-verity takes its table, and what `atomos-init` says of them:
     /// [`atomos_init::verity::load_implementations`] over these modules'
     /// aliases.
-    pub(crate) fn load_implementations(&self, hash: &str) -> (Priority, String) {
+    pub(crate) fn load_implementations(&self, hash: &str) -> Deferred {
         atomos_init::verity::load_implementations(hash, self.tree.aliases(), |module| {
             self.load(module).map_err(|unloaded| unloaded.why)
         })
@@ -1117,7 +1120,8 @@ mod tests {
     use atomos_init::esp::shared::Shared;
 
     use super::{
-        Error, Kernel, Modules, Priority, each_forgotten, esp, read_or_make, read_variable, repairs,
+        Deferred, Error, Kernel, Modules, Priority, each_forgotten, esp, read_or_make,
+        read_variable, repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -1361,7 +1365,11 @@ mod tests {
         )
         .expect("modules.alias");
         let modules = Modules::of(directory).expect("read");
-        let (priority, said) = modules.load_implementations(atomos_init::verity::HASH);
+        let Deferred {
+            priority,
+            text: said,
+            ..
+        } = modules.load_implementations(atomos_init::verity::HASH);
         assert_eq!(priority, Priority::Warning);
         assert!(
             said.ends_with(&format!(

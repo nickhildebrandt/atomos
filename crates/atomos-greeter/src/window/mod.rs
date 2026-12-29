@@ -37,6 +37,7 @@
 
 mod imp;
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -86,8 +87,12 @@ impl std::fmt::Debug for Handlers {
     }
 }
 
-/// Where the greeter says what happened: the journal on a machine.
-pub type Journal = Rc<dyn Fn(Priority, &str)>;
+/// Where the greeter says what happened: the process's journal on a
+/// machine, a recording in a test -- one journal the greeter, the window
+/// and the power menu's handlers share, each saying through it from its
+/// own line, so that each line keeps its place and its share of the
+/// journal's limit (decision 0256).
+pub type Journal = Rc<RefCell<dyn atomos_journal::Journal>>;
 
 /// The window's action group's name.
 pub const GROUP: &str = "greeter";
@@ -289,7 +294,7 @@ impl Window {
                         journal,
                         async move {
                             if let Err(error) = power::done(&bus, act).await {
-                                journal(
+                                journal.borrow_mut().say(
                                     Priority::Error,
                                     &format!(
                                         "logind did not {}: {}",

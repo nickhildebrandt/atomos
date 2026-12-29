@@ -38,6 +38,7 @@ use std::time::{Duration, SystemTime};
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_systemd_client::Error;
 use atomos_systemd_client::manager::{self, Mode};
 use atomos_vault::Vault;
@@ -122,8 +123,9 @@ impl Watch {
     }
 
     /// Looks once, at `now`: what there is to say, each line for the journal
-    /// with its priority -- nothing where all is well.
-    pub fn look(&mut self, now: SystemTime) -> Vec<(Priority, String)> {
+    /// with its priority and the place that made it -- nothing where all is
+    /// well.
+    pub fn look(&mut self, now: SystemTime) -> Vec<Deferred> {
         let (validity, kept_one, ending) = {
             let issued = self.issued.read().unwrap_or_else(PoisonError::into_inner);
             (
@@ -137,7 +139,7 @@ impl Watch {
             .ok()
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
-        let mut said: Vec<(Priority, String)> = validity
+        let mut said: Vec<Deferred> = validity
             .and_then(|validity| {
                 root(
                     validity.root_ends,
@@ -145,7 +147,7 @@ impl Watch {
                     ending.as_deref().unwrap_or(atomos_vault::authority::ENTRY),
                 )
             })
-            .map(|line| (Priority::Critical, line))
+            .map(|line| Deferred::new(Priority::Critical, line))
             .into_iter()
             .collect();
         let because = if kept_one {
@@ -158,7 +160,7 @@ impl Watch {
         }
         for (unit, serving) in std::mem::take(&mut self.unrestarted) {
             match restart(self.bus.as_deref(), &unit) {
-                Ok(()) => said.push((
+                Ok(()) => said.push(Deferred::new(
                     Priority::Notice,
                     format!(
                         "asked systemd to restart {unit}, which takes the new intermediate as it \
@@ -166,7 +168,7 @@ impl Watch {
                     ),
                 )),
                 Err(error) => {
-                    said.push((
+                    said.push(Deferred::new(
                         Priority::Critical,
                         format!(
                             "{unit} was not restarted to take the new intermediate ({}): it \
@@ -188,14 +190,15 @@ impl Watch {
     /// Issues again, at `now`, as the one given `because`: given from then
     /// on, each pair member's kept in the device vault, and the units
     /// given any of it to be restarted -- or, where it does not issue, the
-    /// one given kept, said as critical. What there is to say.
+    /// one given kept, said as critical. What there is to say, each line
+    /// with the place that made it.
     fn issued_again(
         &mut self,
         now: SystemTime,
         because: &str,
         kept_one: bool,
         validity: Option<Validity>,
-    ) -> Vec<(Priority, String)> {
+    ) -> Vec<Deferred> {
         let mut said = Vec::new();
         match issue::issued(&self.table, &self.vault, now, self.periods) {
             Ok(again) => {
@@ -206,7 +209,7 @@ impl Watch {
                         &mut kept.lock().unwrap_or_else(PoisonError::into_inner),
                     )
                 {
-                    said.push((
+                    said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "a router pair member's certificate was issued again and could not \
@@ -222,7 +225,7 @@ impl Watch {
                 } else {
                     "the internal CA's servers' intermediate"
                 };
-                said.push((
+                said.push(Deferred::new(
                     Priority::Notice,
                     format!("issued {what} again, as the one before {because}"),
                 ));
@@ -231,7 +234,7 @@ impl Watch {
                         .insert(unit.to_owned(), validity.map(|validity| validity.ends));
                 }
             }
-            Err(why) => said.push((
+            Err(why) => said.push(Deferred::new(
                 Priority::Critical,
                 if kept_one {
                     format!(
@@ -255,8 +258,8 @@ impl Watch {
 /// it sees in the journal.
 pub fn keep(mut watch: Watch) -> ! {
     loop {
-        for (priority, line) in watch.look(SystemTime::now()) {
-            crate::say(priority, line);
+        for line in watch.look(SystemTime::now()) {
+            crate::said(&line);
         }
         #[expect(
             clippy::disallowed_methods,

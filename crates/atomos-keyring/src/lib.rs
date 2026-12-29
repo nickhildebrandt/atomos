@@ -18,7 +18,8 @@
 
 #![forbid(unsafe_code)]
 
-use atomos_journal::Priority;
+use atomos_journal::entry::{Deferred, Entry};
+use atomos_journal::{Journal, Named, Priority, Process};
 
 /// Where the image carries the vault: the file beside the configuration, as
 /// it was written, every entry sealed.
@@ -57,12 +58,29 @@ pub mod sealed;
 pub mod secrets;
 pub mod watch;
 
-/// Says `text` to the journal at `priority`, through the process's
-/// journal (decision 0256), from the line that calls it: the one place the
-/// keyring writes a line (§5d rule 27).
+/// The keyring's journal: the process's (decision 0256), each entry begun
+/// with the keyring's name, `atomos-keyring: ` -- the one place the keyring writes
+/// a line (§5d rule 27), which [`say()`], [`audit`] and [`said`] write
+/// through, and which a part that is handed a journal is handed.
+#[must_use]
+pub const fn journal() -> Named<Process> {
+    Named {
+        name: SAID_BY,
+        journal: Process,
+    }
+}
+
+/// Says `text` to the journal at `priority`, through the keyring's journal
+/// ([`journal()`]), from the line that calls it.
 #[track_caller]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::say(priority, &format!("{SAID_BY}{text}"));
+    journal().say(priority, &text.to_string());
+}
+
+/// Says `line`, made earlier and kept, through the keyring's journal
+/// ([`journal()`]), from the line that made it.
+pub fn said(line: &Deferred) {
+    journal().record(&line.entry());
 }
 
 /// Says `record` at info as an audit record (decision 0256 §3), from the
@@ -70,9 +88,7 @@ pub fn say(priority: Priority, text: impl std::fmt::Display) {
 /// a unit asks for, never left out for its number.
 #[track_caller]
 pub fn audit(record: impl std::fmt::Display) {
-    atomos_journal::record(
-        &atomos_journal::entry::Entry::new(Priority::Info, &format!("{SAID_BY}{record}")).audited(),
-    );
+    journal().record(&Entry::new(Priority::Info, &record.to_string()).audited());
 }
 
 /// Says at the keyring's start which periods it keeps (Q-266): the

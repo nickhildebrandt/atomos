@@ -74,6 +74,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::notify::Supervisor;
 use atomos_json::{Map, Value};
 use atomos_network_plan::{OrderedPlan, Plan};
@@ -230,6 +231,12 @@ pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: 
     ));
 }
 
+/// Says `line`, made earlier and kept until now, to `journal` as [`say()`]
+/// does, from the line that made it.
+pub fn say_deferred(journal: &mut dyn atomos_journal::Journal, line: &Deferred) {
+    atomos_journal::named(journal, "atomos-network-manager: ", &line.entry());
+}
+
 /// What the last passes said, so that each state is said once, when it
 /// starts.
 #[derive(Debug, Default)]
@@ -303,12 +310,12 @@ impl Said {
             .iter()
             .map(|card| {
                 if !over {
-                    (
+                    Deferred::new(
                         Priority::Info,
                         format!("waiting for udev to name the card {}", card.name),
                     )
                 } else if card.served {
-                    (
+                    Deferred::new(
                         Priority::Critical,
                         format!(
                             "the card {} is not there, and a network the machine serves is \
@@ -317,7 +324,7 @@ impl Said {
                         ),
                     )
                 } else {
-                    (
+                    Deferred::new(
                         Priority::Notice,
                         format!("not there: the card {}", card.name),
                     )
@@ -326,11 +333,11 @@ impl Said {
             .collect::<Vec<_>>();
         let words = said
             .iter()
-            .map(|(_, words)| words.clone())
+            .map(|line| line.text.clone())
             .collect::<BTreeSet<_>>();
-        for (priority, line) in &said {
-            if !self.missing.contains(line) {
-                say(journal, *priority, line);
+        for line in &said {
+            if !self.missing.contains(&line.text) {
+                say_deferred(journal, line);
             }
         }
         self.missing = words;
@@ -497,8 +504,8 @@ fn hosted(
     transactions: &mut Transactions,
     journal: &mut dyn atomos_journal::Journal,
 ) {
-    for (priority, words) in heard.said {
-        say(journal, priority, words);
+    for line in &heard.said {
+        say_deferred(journal, line);
     }
     transactions.told(heard.facts);
 }
@@ -579,11 +586,8 @@ impl Looping {
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Option<Pass> {
-        for words in &advanced.said {
-            say(journal, Priority::Warning, words);
-        }
-        for words in &advanced.told {
-            say(journal, Priority::Notice, words);
+        for line in advanced.said.iter().chain(&advanced.told) {
+            say_deferred(journal, line);
         }
         // Written before a call is answered: what a person was told is
         // kept is what the directory holds.
@@ -780,8 +784,8 @@ pub fn run(
         looping.steered = !steered.facts.is_empty();
         hosted(steered, transactions, journal);
         around.server.flush();
-        for (priority, words) in around.server.notes() {
-            say(journal, priority, words);
+        for line in around.server.notes() {
+            say_deferred(journal, &line);
         }
         round += 1;
         if rounds.is_some_and(|rounds| round >= rounds) {

@@ -140,6 +140,7 @@ impl UsbScanners {
     }
 
     /// `text` said on the journal at `priority`.
+    #[track_caller]
     fn say(&self, priority: Priority, text: impl std::fmt::Display) {
         crate::serving::say(&mut **locked(&self.journal), priority, text);
     }

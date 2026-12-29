@@ -33,6 +33,7 @@ use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 use common::devices::FakeDevices;
 use common::input_method::{Deactivated, J, JAPANESE, Running, Told, started};
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind, seat_with, system_bus};
+use common::said::Parts as _;
 use common::world::{Guest, World, id};
 
 /// The longest a test waits for the input method's thread.
@@ -597,7 +598,7 @@ fn a_virtual_keyboard_of_another_keymap_types_nothing_and_one_that_goes_lets_its
     hand.handed(&other, b"xkb_keymap { another };\0");
     other.key(1, 30, KeyState::Pressed.into());
     hand.typed(31, true);
-    let said = hand.world.session.take_said();
+    let said = hand.world.session.take_said().parts();
     assert!(
         said.contains(&(
             Priority::Warning,

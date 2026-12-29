@@ -263,6 +263,7 @@ pub fn say(
 /// What an answer says, said to the journal before the answer is sent: a
 /// change that could not be kept as an error, and every secret handed out
 /// or kept.
+#[track_caller]
 fn said_of(outcome: &Outcome, journal: &mut dyn atomos_journal::Journal) {
     if let Some(failed) = &outcome.failed {
         say(journal, Priority::Error, failed);

@@ -30,12 +30,15 @@ pub struct Recorded {
     /// entry's place names its line ([`Entry::location`]), so a recording
     /// keeps one for every entry said.
     pub line: Option<u32>,
+    /// The file of the source that said it, beside [`Recorded::line`]: the
+    /// two the journal counts a line's share by, with its column.
+    pub file: Option<&'static str>,
 }
 
 impl From<&Entry<'_>> for Recorded {
     /// `entry`, as a recording keeps it: its priority, its message, its
-    /// text, its fields of its own and its line -- not its file, nor
-    /// whether it is an audit record, which no test reads from a recording.
+    /// text, its fields of its own and its file and line -- not whether it
+    /// is an audit record, which no test reads from a recording.
     fn from(entry: &Entry<'_>) -> Self {
         Self {
             priority: entry.priority,
@@ -47,6 +50,7 @@ impl From<&Entry<'_>> for Recorded {
                 .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
                 .collect(),
             line: Some(entry.location.line()),
+            file: Some(entry.location.file()),
         }
     }
 }
@@ -148,6 +152,7 @@ mod tests {
                 text: "3".to_owned(),
                 fields: vec![("UNIT".to_owned(), "a.service".to_owned())],
                 line: Some(first),
+                file: Some(file!()),
             }
         );
         assert_eq!(left_out[1].text, "4");
@@ -190,6 +195,7 @@ mod tests {
                 text: "5".to_owned(),
                 fields: Vec::new(),
                 line: Some(line),
+                file: Some(file!()),
             }))
         );
         drop(heard);

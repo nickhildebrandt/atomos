@@ -76,6 +76,7 @@ mod gtk;
 mod hardening;
 mod helpers;
 mod inventory;
+mod journal_places;
 mod journal_readers;
 mod language;
 mod lengths;
@@ -591,6 +592,7 @@ pub const RULES: &[Rule] = &[
     helpers::WRITTEN_ONCE,
     helpers::RECORD,
     helpers::VERIFIER,
+    journal_places::RULE,
     digests::RULE,
     hardening::BASELINE,
     hardening::UNIT_WRITERS,
@@ -949,6 +951,7 @@ mod tests {
         "C-HELPERS-3",
         "C-HELPERS-4",
         "C-HELPERS-5",
+        "C-HELPERS-6",
         "C-DIGEST-1",
         "C-HARDENING-1",
         "C-HARDENING-2",

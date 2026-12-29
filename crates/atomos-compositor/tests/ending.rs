@@ -28,7 +28,7 @@ use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
 use atomos_display_scale::Scale;
 use atomos_event_loop::{EventLoop, RegistrationToken};
-use atomos_journal::Priority;
+use atomos_journal::{Priority, Recording};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::ListeningSocketSource;
 
@@ -120,36 +120,36 @@ fn a_paired_client(serving: &mut Serving) -> UnixStream {
 }
 
 /// `serving` ended on `bus`: what it said of its end -- the lines after
-/// the session's own, from the first of the graphical session on -- and how
-/// long it took.
+/// the session's own, from the first of the graphical session on, each its
+/// priority and text -- and how long it took.
 fn the_end_said(serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, std::time::Duration) {
-    the_end_said_beside(serving, bus, &mut Vec::new())
+    let (journal, took) = the_end_recorded(serving, bus);
+    let mut said: Vec<(Priority, String)> = journal
+        .entries
+        .into_iter()
+        .map(|entry| (entry.priority, entry.text))
+        .collect();
+    let first = said
+        .iter()
+        .position(|(_, line)| line.contains("graphical session"))
+        .unwrap_or_else(|| panic!("nothing said of the graphical session: {said:?}"));
+    (said.split_off(first), took)
 }
 
-/// [`the_end_said`], the debug detail written to `journal` as the
-/// compositor's journal takes it.
-fn the_end_said_beside(
-    mut serving: Serving,
-    bus: &Bus,
-    journal: &mut Vec<u8>,
-) -> (Vec<(Priority, String)>, std::time::Duration) {
-    let mut said = Vec::new();
+/// `serving` ended on `bus`: every entry it said to its journal, the
+/// session's own among them, and how long it took.
+fn the_end_recorded(mut serving: Serving, bus: &Bus) -> (Recording, std::time::Duration) {
+    let mut journal = Recording::default();
     let started = Instant::now();
     ending::end(
         &mut serving.session,
         &mut serving.event_loop,
         serving.listening,
         (Some(bus.address()), &starting::Interlock::new()),
-        |priority, line| said.push((priority, line.to_owned())),
-        journal,
+        &mut journal,
     )
     .expect("the end");
-    let took = started.elapsed();
-    let first = said
-        .iter()
-        .position(|(_, line)| line.contains("graphical session"))
-        .unwrap_or_else(|| panic!("nothing said of the graphical session: {said:?}"));
-    (said.split_off(first), took)
+    (journal, started.elapsed())
 }
 
 /// The manager's first call, once it came.
@@ -211,15 +211,18 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
     );
 }
 
-/// Requirement: decision 0256 -- the journal's limit is a line of the
-/// source's, so the debug detail of a busy session, said at a line of its
-/// own, never spends the share of the end's steps a person and a test
-/// read. Technique: the end of a session with its debug detail on, whose
-/// client its manager stops. Oracle: the client's end in the journal at
-/// debug priority, and none among the lines `say` takes.
+/// Requirement: decision 0256 (amended 2026-12-28) -- the journal's
+/// limit is a line of the source's, and every line the session kept is
+/// said from the line that made it, so the debug detail of a busy session
+/// never spends the share of the end's steps a person and a test read.
+/// Technique: the end of a session with its debug detail on, whose client
+/// its manager stops. Oracle: the client's end in the journal at debug
+/// priority, from a line of the source no step of the end is said from.
 #[test]
-fn the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say() {
-    if !in_its_child("the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say") {
+fn the_debug_detail_of_the_end_is_said_from_its_own_lines_never_from_those_of_its_steps() {
+    if !in_its_child(
+        "the_debug_detail_of_the_end_is_said_from_its_own_lines_never_from_those_of_its_steps",
+    ) {
         return;
     }
     let mut serving = a_display_server();
@@ -228,25 +231,31 @@ fn the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say() {
     let client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, socket, client);
-    let mut journal = Vec::new();
-    let (said, _took) = the_end_said_beside(serving, &bus, &mut journal);
+    let (journal, _took) = the_end_recorded(serving, &bus);
     first_asked(&asked);
-    let journal = String::from_utf8(journal).expect("the journal's text");
-    assert!(journal.contains("ended its connection"), "{journal}");
-    let debug = Priority::Debug.to_string();
+    let ended = journal
+        .entries
+        .iter()
+        .find(|entry| entry.text.contains("ended its connection"))
+        .unwrap_or_else(|| panic!("the client's end is not said: {journal:?}"));
+    assert_eq!(ended.priority, Priority::Debug, "{ended:?}");
+    let steps: Vec<_> = journal
+        .entries
+        .iter()
+        .filter(|entry| entry.priority != Priority::Debug)
+        .collect();
     assert!(
-        journal.lines().all(|line| line.starts_with(&debug)),
-        "{journal}"
+        steps
+            .iter()
+            .any(|entry| entry.text.starts_with("its 1 client(s) left within ")),
+        "{steps:?}"
     );
+    assert!(ended.line.is_some(), "{ended:?}");
     assert!(
-        said.iter()
-            .all(|(priority, _)| *priority != Priority::Debug),
-        "{said:?}"
-    );
-    assert!(
-        said.iter()
-            .any(|(_, line)| line.starts_with("its 1 client(s) left within ")),
-        "{said:?}"
+        steps
+            .iter()
+            .all(|entry| (entry.file, entry.line) != (ended.file, ended.line)),
+        "the client's end {ended:?} is said from a step's line: {steps:?}"
     );
 }
 

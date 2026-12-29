@@ -26,6 +26,7 @@ use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base;
 
+use common::said::Parts as _;
 use common::world::{Guest, Window, World, heard_by, location, stepped_headless, told_shell};
 
 /// The key the person presses: `KEY_A`.
@@ -131,6 +132,7 @@ fn liveness_said(world: &mut World) -> Vec<(Priority, String)> {
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(_, line)| {
             line.contains("ping") || line.contains("the person") || line.contains("answers again")
@@ -558,6 +560,7 @@ fn parts_said(world: &mut World) -> Vec<(Priority, String)> {
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(_, line)| line.starts_with("the desktop shell's "))
         .collect()
@@ -786,7 +789,7 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
         reached(world, due);
     });
     assert_eq!(
-        world.session.take_said(),
+        world.session.take_said().parts(),
         [(
             Priority::Warning,
             "the greeter did not answer a ping within 5000 ms; it is asked again at its next \

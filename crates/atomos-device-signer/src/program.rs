@@ -12,29 +12,29 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Priority};
 
 use crate::operations::Machine;
 use crate::serving::{self, Signer};
 
 /// The program run: the admissions at `admissions` read, `socket` taken as
 /// the listening socket systemd handed on, and connections answered on
-/// `machine` until none came for `idle`; each line for the journal handed
-/// to `say`. Its exit status: 0 where it ended for want of callers, 1
+/// `machine` until none came for `idle`; each line for the journal said
+/// in `journal`. Its exit status: 0 where it ended for want of callers, 1
 /// where it could not start or wait.
 pub fn run(
     admissions: &Path,
     socket: Result<OwnedFd, std::io::Error>,
     machine: Machine,
     idle: Duration,
-    say: &mut dyn FnMut(Priority, String),
+    journal: &mut dyn Journal,
 ) -> u8 {
     let admissions = match serving::admissions(admissions) {
         Ok(admissions) => admissions,
         Err(error) => {
-            say(
+            journal.say(
                 Priority::Error,
-                format!("its admissions could not be read: {}", said(&error)),
+                &format!("its admissions could not be read: {}", said(&error)),
             );
             return 1;
         }
@@ -42,20 +42,20 @@ pub fn run(
     let listener = match socket {
         Ok(socket) => UnixListener::from(socket),
         Err(error) => {
-            say(
+            journal.say(
                 Priority::Error,
-                format!("systemd's socket is not there: {}", said(&error)),
+                &format!("systemd's socket is not there: {}", said(&error)),
             );
             return 1;
         }
     };
     let signer = Signer::new(listener, admissions, PathBuf::from("/proc"), machine);
-    match signer.serve(idle, &mut |served| say(served.priority, served.line)) {
+    match signer.serve(idle, journal) {
         Ok(()) => 0,
         Err(error) => {
-            say(
+            journal.say(
                 Priority::Error,
-                format!("its socket could not be waited on: {}", said(&error)),
+                &format!("its socket could not be waited on: {}", said(&error)),
             );
             1
         }
@@ -68,7 +68,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use atomos_journal::Priority;
+    use atomos_journal::{Priority, Recording};
 
     use super::run;
     use crate::operations::Machine;
@@ -90,14 +90,19 @@ mod tests {
         idle: Duration,
     ) -> (u8, Vec<(Priority, String)>) {
         let directory = tempfile::tempdir().expect("a directory");
-        let mut said = Vec::new();
+        let mut journal = Recording::default();
         let status = run(
             admissions,
             socket,
             machine(directory.path()),
             idle,
-            &mut |priority, line| said.push((priority, line)),
+            &mut journal,
         );
+        let said = journal
+            .entries
+            .into_iter()
+            .map(|entry| (entry.priority, entry.text))
+            .collect();
         (status, said)
     }
 

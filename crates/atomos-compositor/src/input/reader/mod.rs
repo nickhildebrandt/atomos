@@ -63,6 +63,7 @@ use std::thread;
 use std::time::Duration;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::io::retry_on_intr;
 
@@ -118,11 +119,7 @@ pub trait Source: AsFd {
     /// # Errors
     ///
     /// When the devices' events cannot be read.
-    fn read(
-        &mut self,
-        events: &mut Vec<Event>,
-        said: &mut Vec<(Priority, String)>,
-    ) -> Result<(), Error>;
+    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Deferred>) -> Result<(), Error>;
 
     /// Lets every device go; what that releases waits to be read.
     fn suspend(&mut self);
@@ -198,7 +195,7 @@ enum Command {
 #[derive(Debug, Default)]
 struct Shared {
     queue: Queue,
-    said: Vec<(Priority, String)>,
+    said: Vec<Deferred>,
     /// Why the thread stopped reading, where it failed.
     failed: Option<Error>,
 }
@@ -251,7 +248,7 @@ pub struct Reader<K: Keeper> {
     requests: mpsc::Receiver<Request>,
     ready: Doorbell,
     shared: Arc<Mutex<Shared>>,
-    said: Vec<(Priority, String)>,
+    said: Vec<Deferred>,
     /// The answers still to come to asks no wait took them for: the next
     /// as many answers are theirs, the thread answering in order.
     late: usize,
@@ -350,8 +347,10 @@ impl<K: Keeper> Reader<K> {
                     .keeper
                     .take(&path)
                     .map_err(|error| {
-                        self.said
-                            .push((Priority::Warning, super::libinput::refused(&path, &error)));
+                        self.said.push(Deferred::new(
+                            Priority::Warning,
+                            super::libinput::refused(&path, &error),
+                        ));
                     })
                     .ok();
                 // A thread that stopped waiting takes no answer.
@@ -359,7 +358,7 @@ impl<K: Keeper> Reader<K> {
             }
             Request::Release(device) => {
                 if let Err(error) = self.keeper.give_back(device) {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "the input device {}:{} could not be given back: {}",
@@ -373,7 +372,7 @@ impl<K: Keeper> Reader<K> {
             Request::Done(answer) => {
                 self.late = self.late.saturating_sub(1);
                 if let Err(error) = answer {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         format!(
                             "the thread that reads the input devices failed in what it \
@@ -429,7 +428,7 @@ impl<K: Keeper> Devices for Reader<K> {
         };
         self.said.append(&mut said);
         if let Some(line) = overflow.said() {
-            self.said.push((Priority::Warning, line));
+            self.said.push(Deferred::new(Priority::Warning, line));
         }
         if let Some(error) = failed {
             return Err(error);
@@ -451,7 +450,7 @@ impl<K: Keeper> Devices for Reader<K> {
     fn suspend(&mut self) {
         self.ask(Command::Suspend);
         if let Err(error) = self.wait() {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 format!(
                     "the input devices could not be let go: {}",
@@ -474,7 +473,7 @@ impl<K: Keeper> Devices for Reader<K> {
         self.ready.0.as_fd().try_clone_to_owned()
     }
 
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
+    fn take_said(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.said)
     }
 }

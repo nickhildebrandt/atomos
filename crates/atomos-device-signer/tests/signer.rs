@@ -17,7 +17,8 @@ use std::sync::mpsc;
 
 use atomos_cryptography::public_key::{Curve as KeyCurve, ecdsa_verified};
 use atomos_device_signer::operations::Machine;
-use atomos_device_signer::serving::{Served, Signer};
+use atomos_device_signer::serving::Signer;
+use atomos_journal::{Recorded, Sending};
 use atomos_signer::admission::{Admission, Admissions};
 use atomos_signer::client::ask;
 use atomos_signer::message;
@@ -39,7 +40,7 @@ struct Fixture {
     _refusing: Option<std::os::fd::OwnedFd>,
     socket: PathBuf,
     processes: PathBuf,
-    served: mpsc::Receiver<Served>,
+    served: mpsc::Receiver<Recorded>,
 }
 
 impl Fixture {
@@ -120,9 +121,7 @@ impl Fixture {
             signer
                 .serve(
                     atomos_testkit::timeout::Timeout::Answer.duration(),
-                    &mut |line| {
-                        let _gone = said.send(line);
-                    },
+                    &mut Sending(said),
                 )
                 .expect("served");
         });
@@ -147,7 +146,7 @@ impl Fixture {
     }
 
     /// `request` asked, its answer, and what the signer said of it.
-    fn asked(&self, request: &Request) -> (Answer, Served) {
+    fn asked(&self, request: &Request) -> (Answer, Recorded) {
         let answer = ask(&self.socket, request).expect("answered");
         let served = self
             .served
@@ -190,10 +189,10 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
     assert_eq!(public.curve, Curve::P384);
     assert!(
         served
-            .line
+            .text
             .starts_with(&format!("{CALLER} (process {})", std::process::id()))
             && served
-                .line
+                .text
                 .ends_with("asked for journal-anchor.create: done"),
         "{served:?}"
     );
@@ -226,7 +225,7 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
     );
     assert!(
         served
-            .line
+            .text
             .ends_with("asked for journal-anchor.sign-boot-start: done"),
         "{served:?}"
     );
@@ -246,7 +245,7 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
         why.contains("this boot is 5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"),
         "{why}"
     );
-    assert!(served.line.contains("refused"), "{served:?}");
+    assert!(served.text.contains("refused"), "{served:?}");
 }
 
 /// Verifies: REQ-TPM-9. Technique: partition. Oracle: specification.
@@ -272,10 +271,10 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
     );
     assert!(
         served
-            .line
+            .text
             .starts_with(&format!("{CALLER} (process {})", std::process::id()))
             && served
-                .line
+                .text
                 .contains("asked for journal-anchor.create: refused, "),
         "{served:?}"
     );
@@ -287,7 +286,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
             panic!("refused: {answer:?}");
         };
         assert!(why.contains(named) && why.contains("not admitted"), "{why}");
-        assert_eq!(why, served.line);
+        assert_eq!(why, served.text);
     };
     let check = Request::CheckJournalAnchor { kept: vec![0; 4] };
     refused(
@@ -323,7 +322,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
         .expect("said");
     assert!(
         served
-            .line
+            .text
             .starts_with("a caller who could not be told was refused: "),
         "{served:?}"
     );
@@ -362,7 +361,7 @@ fn a_record_that_is_no_request_is_refused_as_none_and_said() {
         .served
         .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
         .expect("said");
-    assert_eq!(served.line, why);
+    assert_eq!(served.text, why);
 }
 
 /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
@@ -406,5 +405,5 @@ fn a_caller_admitted_to_nothing_is_refused_before_its_request_is_read() {
         .served
         .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
         .expect("said");
-    assert_eq!(served.line, why);
+    assert_eq!(served.text, why);
 }

@@ -51,12 +51,13 @@ use std::os::unix::net::UnixListener;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, PoisonError, RwLock, mpsc};
+use std::sync::{Arc, RwLock, mpsc};
 use std::time::Duration;
 
 use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::{Recorded, Sending};
 use atomos_mounts::Mount;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search::follower::{self, CatchingUp, Source};
@@ -477,17 +478,11 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
         serve(connection, table, Scope::Directory)
     });
 
-    let (said, heard) = mpsc::channel::<String>();
-    let said = Mutex::new(said);
-    let say = move |_: atomos_journal::Priority, text: &str| {
-        let _ = said
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .send(text.to_owned());
-    };
+    let (said, heard) = mpsc::channel::<Recorded>();
+    let mut journal = Sending(said);
     let home = opened(Path::new(SCRATCH));
     let asked = requested(Path::new(SCRATCH_SOCKET), &home);
-    let (home, source) = follower::followed(home, asked, OwnGroup::new, &say);
+    let (home, source) = follower::followed(home, asked, OwnGroup::new, &mut journal);
     assert!(matches!(source, Some(Source::Relayed(_))), "{source:?}");
     assert_eq!(
         next_said(&heard),
@@ -518,7 +513,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
                 &catching_up,
                 &kept,
                 Duration::ZERO,
-                &say,
+                &mut journal,
             )
         });
         let serving = scope.spawn(|| {
@@ -559,7 +554,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
 /// running: the walk kept, then a file made, renamed and removed in the
 /// dataset, each found through the provider as it is now, once the index
 /// caught up with it.
-fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
+fn changes_found(heard: &mpsc::Receiver<Recorded>, bus: &Bus) {
     assert!(next_said(heard).starts_with("walked: "));
     assert!(next_said(heard).starts_with("kept the index at "));
     let mut shell = bus.connect();
@@ -584,8 +579,8 @@ fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
 }
 
 /// The next line the follower said, within the bound.
-fn next_said(heard: &mpsc::Receiver<String>) -> String {
-    heard.recv_timeout(BOUND).expect("a line said")
+fn next_said(heard: &mpsc::Receiver<Recorded>) -> String {
+    heard.recv_timeout(BOUND).expect("a line said").text
 }
 
 /// The provider's results for `term`, asked as the shell asks.

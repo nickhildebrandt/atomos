@@ -35,6 +35,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::desktop::active;
 use common::lock::{lock_client, lock_screen, unlock};
+use common::said::Parts as _;
 use common::transfer::{pipe, read_all, write_and_close};
 use common::world::{Guest, World, drawn, heard_by, id};
 
@@ -137,7 +138,7 @@ fn host_heard(world: &mut World) -> Vec<String> {
 /// Whether the session said each of `lines` since it was last asked;
 /// every line said taken.
 fn said(world: &mut World, lines: &[&str]) -> bool {
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     let found = lines
         .iter()
         .all(|line| said.iter().any(|(_, held)| held == line));
@@ -564,7 +565,7 @@ fn a_drag_for_a_press_let_go_is_refused_and_one_let_go_over_nothing_or_left_away
     let let_go = world.told.pressed.expect("the press's serial");
     drag_for(&mut world, &host, &origin, let_go);
     assert_eq!(host_heard(&mut world), ["cancelled"], "a press let go");
-    let refused = world.session.take_said();
+    let refused = world.session.take_said().parts();
     assert!(
         refused.iter().any(|(_, line)| line.starts_with(&format!(
             "a drag was refused: it named the serial {let_go}, the last press of a button was \
@@ -764,7 +765,7 @@ fn a_drag_holds_every_button_ends_with_its_source_and_is_never_granted_for_a_key
     let key = world.told.pressed.expect("the key's serial");
     drag_for(&mut world, &host, &origin, key);
     assert_eq!(host_heard(&mut world), ["cancelled"], "a key's press");
-    let refused = world.session.take_said();
+    let refused = world.session.take_said().parts();
     assert!(
         refused.iter().any(|(_, line)| line.starts_with(&format!(
             "a drag was refused: it named the serial {key}, the last press of a button was none"
@@ -939,7 +940,7 @@ fn while_locked_no_request_sets_a_selection_the_lock_is_offered_none_and_starts_
         ["cancelled"],
         "the lock screen's drag"
     );
-    let refused = world.session.take_said();
+    let refused = world.session.take_said().parts();
     assert!(
         refused.iter().any(|(_, line)| *line
             == format!(
