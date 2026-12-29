@@ -882,11 +882,23 @@ fn parted(tools: &[Tool], stages: &[Stage], host: &Host) -> (Vec<Missing>, Vec<M
         .partition(|lacked| !matches!(lacked.tool.kind, Kind::Device | Kind::Memory))
 }
 
+/// What a setup leaves ([`setup`]): what a setup can give that this
+/// machine still lacks, and the installer that failed, where one did.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Left {
+    /// The rows still lacking, the devices apart, in the list's order.
+    pub lacking: Vec<Missing>,
+    /// The installer that ended with a status other than 0, and its status,
+    /// said: what it did beyond the rows -- the slots, the devices' access,
+    /// the kernel's settings -- no second look at the rows can see.
+    pub failed: Option<String>,
+}
+
 /// `cargo xtask setup`: what this machine lacks of the rows of the list
-/// one of `stages` needs installed -- or, `check`, only said. Whether
-/// nothing a setup can give is lacking at the end: a device the machine
-/// does not offer -- KVM on a machine that boots no virtual machine -- is
-/// said, and the stages that need it refuse to start where they are asked.
+/// one of `stages` needs installed -- or, `check`, only said. What is left
+/// at the end ([`Left`]): a device the machine does not offer -- KVM on a
+/// machine that boots no virtual machine -- is said, and the stages that
+/// need it refuse to start where they are asked.
 /// The machine is looked at through `look`, before and again after; the
 /// installers, `sudo` and `cargo`, are the ones it finds along its `PATH`,
 /// started by their whole path, and `ci/host-setup.sh` is handed the names
@@ -902,7 +914,7 @@ pub fn setup(
     stages: &[Stage],
     output: &Output,
     look: &dyn Fn() -> Host,
-) -> Result<bool, Error> {
+) -> Result<Left, Error> {
     let tools = read_file(&root.join(LIST))?;
     let host = look();
     let (lacked, offered) = parted(&tools, stages, &host);
@@ -916,14 +928,17 @@ pub fn setup(
         output.note(&format!(
             "this machine has everything of {LIST} a setup can give"
         ));
-        return Ok(true);
+        return Ok(Left::default());
     }
     output.note(&listed(
         &format!("this machine lacks {} thing(s):", lacked.len()),
         &lacked,
     ));
     if check {
-        return Ok(false);
+        return Ok(Left {
+            lacking: lacked,
+            failed: None,
+        });
     }
     let found = |program: &'static str| host.find(program).ok_or(Error::Uninstalled { program });
     let mut steps: Vec<Program> = Vec::new();
@@ -971,25 +986,47 @@ pub fn setup(
         output.note(&format!("running {}", step.said()));
         let exit = step.run_in_place()?;
         if !exit.success() {
-            output.error(&format!(
-                "{} ended with status {}",
-                step.said(),
-                exit.status()
-            ));
-            return Ok(false);
+            // Said in the setup's closing lines, with what is still lacking.
+            return Ok(Left {
+                lacking: parted(&tools, stages, &look()).0,
+                failed: Some(format!(
+                    "{} ended with status {}",
+                    step.said(),
+                    exit.status()
+                )),
+            });
         }
     }
     let (left, _) = parted(&tools, stages, &look());
     if left.is_empty() {
         output.note("this machine now has everything a setup can give");
-        Ok(true)
     } else {
-        output.error(&listed(
+        output.note(&listed(
             "the setup ran, and this machine still lacks:",
             &left,
         ));
-        Ok(false)
     }
+    Ok(Left {
+        lacking: left,
+        failed: None,
+    })
+}
+
+/// Each of `missing` by its kind, name and version, in one line: what a
+/// setup's closing error names.
+#[must_use]
+pub fn named(missing: &[Missing]) -> String {
+    missing
+        .iter()
+        .map(|lacked| {
+            let tool = &lacked.tool;
+            match &tool.version {
+                Some(version) => format!("{} {} {version}", tool.kind.word(), tool.name),
+                None => format!("{} {}", tool.kind.word(), tool.name),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `docs/host-tools.md`, written from the list.
@@ -1011,7 +1048,9 @@ pub fn page(tools: &[Tool]) -> String {
          the one part that needs it, and the programs cargo installs as the person, \
          at the versions pinned below; and it writes the fold's merge drivers into \
          the repository's configuration ([the CI](ci.md#folding-a-batch)). `cargo xtask \
-         setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` \
+         setup --check` only says what is missing, and fails naming in its last lines \
+         what fails it -- the drivers only where `--for` names no stage, since Git runs \
+         them where it merges in the checkout, which no stage does. `--for` names the stages or groups to set up for -- `--for package` \
          what building and packaging atomos needs, as the README does -- and none, \
          every stage. Every run of `cargo xtask ci` looks first at what its stages need, \
          and starts no job on a machine that lacks any of it. A device, or memory, only the \
@@ -1074,8 +1113,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Error, Host, Kind, Linked, Malformed, Tool, installed, lacking, linking, missing, page,
-        read, read_file, said_missing, setup,
+        Error, Host, Kind, Left, Linked, Malformed, Tool, installed, lacking, linking, missing,
+        named, page, read, read_file, said_missing, setup,
     };
     use crate::model::Stage;
 
@@ -1206,15 +1245,23 @@ mod tests {
                     device\t/nonexistent/kvm\t-\teffect\tmachines\n";
         let (output, _kept) = atomos_output::Output::kept(false);
         let (directory, look) = checkout(list, 0);
-        assert!(
-            !setup(directory.path(), true, &Stage::ALL, &output, &look).expect("looked"),
-            "only said"
+        assert_eq!(
+            named(
+                &setup(directory.path(), true, &Stage::ALL, &output, &look)
+                    .expect("looked")
+                    .lacking
+            ),
+            "package git, cargo cargo-deny 0.20.2",
+            "only said, the device not among what a setup gives"
         );
         assert!(
             !directory.path().join("asked").exists(),
             "nothing installed by --check"
         );
-        assert!(setup(directory.path(), false, &Stage::ALL, &output, &look).expect("set up"));
+        assert_eq!(
+            setup(directory.path(), false, &Stage::ALL, &output, &look).expect("set up"),
+            Left::default()
+        );
         assert!(
             directory.path().join("asked").exists(),
             "the root's part ran"
@@ -1223,23 +1270,58 @@ mod tests {
             directory.path().join("bin/cargo-deny").exists(),
             "cargo installed its tool"
         );
-        assert!(
+        assert_eq!(
             setup(directory.path(), false, &Stage::ALL, &output, &look).expect("again"),
+            Left::default(),
             "nothing left, KVM said only"
         );
         // Only a cargo tool lacking: no root asked for.
         let (directory, look) = checkout("cargo\tcargo-deny\t0.20.2\tdeps\tlicences\n", 0);
-        assert!(setup(directory.path(), false, &Stage::ALL, &output, &look).expect("set up"));
+        assert_eq!(
+            setup(directory.path(), false, &Stage::ALL, &output, &look).expect("set up"),
+            Left::default()
+        );
         assert!(
             !directory.path().join("asked").exists(),
             "root not asked for a cargo tool"
         );
-        // An installer that fails stops the setup.
+        // An installer that fails stops the setup, which looks again: Git,
+        // which the root's script installed before it failed, is had; the
+        // cargo tool, whose installer never ran, is still lacking.
         let (directory, look) = checkout(list, 1);
-        assert!(!setup(directory.path(), false, &Stage::ALL, &output, &look).expect("ran"));
+        let left = setup(directory.path(), false, &Stage::ALL, &output, &look).expect("ran");
+        assert_eq!(named(&left.lacking), "cargo cargo-deny 0.20.2");
+        let root = directory.path().display();
+        assert_eq!(
+            left.failed,
+            Some(format!(
+                "{root}/bin/sudo bash {root}/ci/host-setup.sh git /nonexistent/kvm ended with \
+                 status 1"
+            ))
+        );
+        assert!(
+            !directory.path().join("bin/cargo-deny").exists(),
+            "no installer after the failed one"
+        );
+        // An installer that fails having given every row -- a step of the
+        // root's script beyond the rows failed -- still fails the setup.
+        let (directory, look) = checkout("package\tgit\t-\tall\tthe tree\n", 1);
+        let left = setup(directory.path(), false, &Stage::ALL, &output, &look).expect("ran");
+        let root = directory.path().display();
+        assert_eq!(
+            left,
+            Left {
+                lacking: Vec::new(),
+                failed: Some(format!(
+                    "{root}/bin/sudo bash {root}/ci/host-setup.sh git ended with status 1"
+                )),
+            }
+        );
         // One that ends well, and gives nothing: still lacking.
         let (directory, look) = checkout("package\tvim\t-\tall\tan editor\n", 0);
-        assert!(!setup(directory.path(), false, &Stage::ALL, &output, &look).expect("ran"));
+        let left = setup(directory.path(), false, &Stage::ALL, &output, &look).expect("ran");
+        assert_eq!(left.failed, None);
+        assert_eq!(named(&left.lacking), "package vim");
         // No sudo to be found, or no list.
         let bare = || Host::default();
         assert_eq!(
@@ -1306,7 +1388,14 @@ mod tests {
         let (output, _kept) = atomos_output::Output::kept(false);
         let (directory, look) = checkout(list, 0);
         // dpkg-dev stays lacking in this fixture, which installs Git alone.
-        assert!(!setup(directory.path(), false, &[Stage::Package], &output, &look).expect("ran"));
+        assert_eq!(
+            named(
+                &setup(directory.path(), false, &[Stage::Package], &output, &look)
+                    .expect("ran")
+                    .lacking
+            ),
+            "package dpkg-dev"
+        );
         let asked = std::fs::read_to_string(directory.path().join("asked")).expect("asked");
         assert_eq!(
             asked, "git\ndpkg-dev\n/nonexistent/vhost-net\n",
@@ -1345,7 +1434,7 @@ mod tests {
             "{}",
             lacked[0].found
         );
-        assert!(
+        assert_eq!(
             setup(
                 directory.path(),
                 false,
@@ -1353,7 +1442,8 @@ mod tests {
                 &output,
                 &look
             )
-            .expect("set up")
+            .expect("set up"),
+            Left::default()
         );
         assert!(!directory.path().join("asked").exists(), "no root's part");
         assert!(

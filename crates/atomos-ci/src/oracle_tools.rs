@@ -664,8 +664,22 @@ pub fn undeclared(
 /// What a run whose oracle groups need `undeclared` says, before any job.
 #[must_use]
 pub fn said(undeclared: &[Undeclared]) -> String {
+    headed(undeclared, ", so the run starts no job")
+}
+
+/// What a setup says of `undeclared`, each with why and the groups that
+/// need it, before its closing lines name them.
+#[must_use]
+pub fn noted(undeclared: &[Undeclared]) -> String {
+    headed(undeclared, "")
+}
+
+/// A heading -- how many of `undeclared` there are, and `then` -- and a
+/// line under it for each: what it is, why it is not declared, the groups
+/// that need it.
+fn headed(undeclared: &[Undeclared], then: &str) -> String {
     let mut said = format!(
-        "{} thing(s) the oracle groups of {} run are not declared in {}, so the run starts no job:",
+        "{} thing(s) the oracle groups of {} run are not declared in {}{then}:",
         undeclared.len(),
         groups::ORACLES,
         crate::tools::LIST,
