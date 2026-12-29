@@ -26,6 +26,8 @@
 //!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
+use std::num::NonZeroUsize;
+
 /// The size of a data block and of a hash block: the page size, which is what
 /// dm-verity reads in and what `veritysetup` chooses.
 pub const BLOCK: usize = 4096;
@@ -250,7 +252,7 @@ pub fn write(image: &[u8], salt: [u8; SALT]) -> Result<Written, Error> {
         });
     }
     let data_blocks = (image.len() / BLOCK) as u64;
-    let (levels, root) = tree(image, &salt);
+    let (levels, root) = tree(image, &salt, cores());
     let hash_blocks = levels
         .iter()
         .map(|level| level.len() / BLOCK)
@@ -289,7 +291,7 @@ pub fn write(image: &[u8], salt: [u8; SALT]) -> Result<Written, Error> {
 /// the tree holds it to -- or the image's first block, where the tree itself
 /// was changed.
 pub fn verify(image: &[u8], partition: &[u8], verity: &Verity) -> Result<(), Mismatch> {
-    let (levels, root) = tree(image, &verity.salt);
+    let (levels, root) = tree(image, &verity.salt, cores());
     let mut at = BLOCK;
     let mut written = Vec::with_capacity(levels.len());
     for level in levels.iter().rev() {
@@ -347,14 +349,21 @@ fn digest_with(
     hasher.finish_reset()
 }
 
+/// How many threads the tree and the parity are made on: every core this
+/// process may run on, one where that cannot be said.
+fn cores() -> NonZeroUsize {
+    std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN)
+}
+
 /// Every level of the tree over `image`, the one over the image first, each
-/// padded to whole blocks; and the root digest.
+/// padded to whole blocks; and the root digest -- hashed on `threads`
+/// threads, and the same bytes on any number of them.
 ///
 /// One level of digests a block per 128 blocks below it, until one block
 /// holds them all -- the number of levels the kernel works out
 /// (`verity_ctr`): none for an image of one block, whose root is that
 /// block's own digest.
-fn tree(image: &[u8], salt: &[u8]) -> (Vec<Vec<u8>>, [u8; DIGEST]) {
+fn tree(image: &[u8], salt: &[u8], threads: NonZeroUsize) -> (Vec<Vec<u8>>, [u8; DIGEST]) {
     let mut levels: Vec<Vec<u8>> = Vec::new();
     loop {
         let below = levels.last().map_or(image, Vec::as_slice);
@@ -362,20 +371,20 @@ fn tree(image: &[u8], salt: &[u8]) -> (Vec<Vec<u8>>, [u8; DIGEST]) {
             let root = digest(salt, below);
             return (levels, root);
         }
-        let next = level(below, salt);
+        let next = level(below, salt, threads);
         levels.push(next);
     }
 }
 
 /// One level of the tree: the digest of each block of `below`, a block of
-/// them per 128, the last block padded with zeros. Hashed on every core, a
-/// share of the blocks each.
-fn level(below: &[u8], salt: &[u8]) -> Vec<u8> {
+/// them per 128, the last block padded with zeros. Hashed by range: each of
+/// `threads` threads takes a run of whole hash blocks and the blocks of
+/// `below` they hold the digests of, so that no two threads write one hash
+/// block and every digest lands where the serial order puts it.
+fn level(below: &[u8], salt: &[u8], threads: NonZeroUsize) -> Vec<u8> {
     let blocks = below.len() / BLOCK;
     let mut level = vec![0u8; blocks.div_ceil(PER_BLOCK) * BLOCK];
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    // Shares of whole hash blocks, so that no two threads write one.
-    let share = blocks.div_ceil(PER_BLOCK).div_ceil(cores).max(1) * PER_BLOCK;
+    let share = blocks.div_ceil(PER_BLOCK).div_ceil(threads.get()).max(1) * PER_BLOCK;
     std::thread::scope(|scope| {
         for (digests, blocks) in level
             .chunks_mut(share * DIGEST)
@@ -443,8 +452,7 @@ fn parity(image: &[u8], tree: &[u8]) -> Vec<u8> {
         }
     };
     let mut parity = vec![0u8; rounds * ROOTS * BLOCK];
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let share = rounds.div_ceil(cores).max(1);
+    let share = rounds.div_ceil(cores().get()).max(1);
     std::thread::scope(|scope| {
         for (first, out) in parity.chunks_mut(share * ROOTS * BLOCK).enumerate() {
             let (field, block) = (&field, &block);
@@ -638,7 +646,7 @@ mod tests {
     fn a_level_holds_each_block_s_own_digest_though_its_blocks_share_a_state() {
         let data = image(300);
         let salt = [3; 32];
-        let level = super::level(&data, &salt);
+        let level = super::level(&data, &salt, std::num::NonZeroUsize::MIN);
         for (index, block) in data.chunks(BLOCK).enumerate() {
             let at = index * super::DIGEST;
             assert_eq!(
@@ -699,6 +707,101 @@ mod tests {
         assert!(!written.verity.tops(&top[..BLOCK - 1]));
         let other = write(&image(3), [0xab; 32]).expect("whole blocks");
         assert!(!other.verity.tops(top));
+    }
+
+    /// The tree hashed by block range on many threads is the tree dm-verity's
+    /// format defines, hashed one block after another (roadmap M15.109).
+    mod parallel {
+        use std::num::NonZeroUsize;
+
+        use proptest::prelude::*;
+
+        use super::super::{BLOCK, DIGEST, PER_BLOCK, cores, digest, tree};
+
+        /// The oracle: the tree as the kernel's documentation of dm-verity
+        /// defines it (`verity.rst`, "Hash Tree"), one block at a time and
+        /// on one thread -- each level the salted digest of every block
+        /// below it in order, its last block padded with zeros, until one
+        /// block is left, whose salted digest is the root.
+        fn by_the_format(image: &[u8], salt: &[u8]) -> (Vec<Vec<u8>>, [u8; DIGEST]) {
+            let mut levels: Vec<Vec<u8>> = Vec::new();
+            let mut below = image.to_vec();
+            while below.len() > BLOCK {
+                let mut level = Vec::new();
+                for block in below.chunks(BLOCK) {
+                    level.extend_from_slice(&digest(salt, block));
+                }
+                level.resize(level.len().next_multiple_of(BLOCK), 0);
+                levels.push(level.clone());
+                below = level;
+            }
+            (levels, digest(salt, &below))
+        }
+
+        /// `blocks` blocks of bytes drawn from `seed` by the one seeded
+        /// stream: every block another, so that a digest written to another
+        /// block's place changes the tree.
+        fn drawn(blocks: usize, seed: u64) -> Vec<u8> {
+            let mut stream = atomos_cryptography::random::Seeded::new(seed);
+            let mut image = Vec::with_capacity(blocks * BLOCK);
+            while image.len() < blocks * BLOCK {
+                image.extend_from_slice(&stream.draw().to_le_bytes());
+            }
+            image
+        }
+
+        fn threads(count: usize) -> NonZeroUsize {
+            NonZeroUsize::new(count).expect("a count of at least one")
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+            /// Property, partitioned at the hash block's 128 digests: any
+            /// image, salt and number of threads -- fewer threads than hash
+            /// blocks, as many, and more -- gives every level and the root
+            /// the format gives.
+            #[test]
+            fn any_image_on_any_number_of_threads_is_the_format_s_tree(
+                blocks in 1usize..=(3 * PER_BLOCK + 2),
+                seed in any::<u64>(),
+                salt in any::<[u8; 32]>(),
+                count in 1usize..=70,
+            ) {
+                let image = drawn(blocks, seed);
+                prop_assert_eq!(
+                    tree(&image, &salt, threads(count)),
+                    by_the_format(&image, &salt)
+                );
+            }
+        }
+
+        /// Boundary, at the hash block's 128 digests: one block (no level),
+        /// 128 (one level of one hash block), 129 (two hash blocks and a
+        /// level above them), 128 x 128 (two levels) and one block past it,
+        /// the least image with three levels -- each on one thread, on a
+        /// count that shares no hash block evenly, and on every core.
+        #[test]
+        fn images_at_the_hash_block_s_bounds_are_the_format_s_tree_on_any_number_of_threads() {
+            let salt = [0x3c; 32];
+            for (blocks, levels) in [
+                (1, 0),
+                (PER_BLOCK, 1),
+                (PER_BLOCK + 1, 2),
+                (PER_BLOCK * PER_BLOCK, 2),
+                (PER_BLOCK * PER_BLOCK + 1, 3),
+            ] {
+                let image = drawn(blocks, 0x5eed);
+                let expected = by_the_format(&image, &salt);
+                assert_eq!(expected.0.len(), levels, "{blocks} blocks");
+                for count in [threads(1), threads(13), cores()] {
+                    assert_eq!(
+                        tree(&image, &salt, count),
+                        expected,
+                        "{blocks} blocks on {count} threads"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
