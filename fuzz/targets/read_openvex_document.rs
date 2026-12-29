@@ -8,12 +8,13 @@
 //! document is handed over by a supplier or a tool: the reading ends in a
 //! document or in a message, never in a panic. And as a document attached
 //! to a subject is read (roadmap M4.105): told apart by its content, and
-//! read as its format's one reader reads it, CycloneDX's or OpenVEX's.
+//! read as its format's one reader reads it, CycloneDX's, OpenVEX's or
+//! SARIF's.
 //!
 //! Checksums: none.
 
 use atomos_security_documents::evidence::Writer;
-use atomos_security_documents::{attachment, cyclonedx, openvex};
+use atomos_security_documents::{attachment, cyclonedx, openvex, sarif};
 
 /// One run: the document, read, and what each of its statements names;
 /// and the same bytes read as a subject's document.
@@ -76,6 +77,11 @@ fn attached(data: &[u8]) {
                 .as_ref(),
             Some(&*document),
             "an attached document read otherwise than by CycloneDX's reader"
+        ),
+        Ok(attachment::Document::Sarif(document)) => assert_eq!(
+            sarif::read(data).ok().as_ref(),
+            Some(&*document),
+            "an attached document read otherwise than by SARIF's reader"
         ),
         Err(_) => {}
     }

@@ -15,7 +15,8 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::record::{
     every_file_is_the_one_the_record_names, the_build_said_what_it_built,
-    the_record_is_of_this_build, the_sbom_is_the_records,
+    the_findings_report_holds_what_the_record_keeps, the_record_is_of_this_build,
+    the_sbom_is_the_records,
 };
 use crate::common::released;
 
@@ -483,7 +484,12 @@ fn admits_an_administrator(source: &Path) -> bool {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
-    let out = answering(build, typed)
+    // Every finding it says written for code scanning as well (roadmap
+    // M4.106), as a CI asks: the report of a build that went through.
+    let report = at.join("findings.sarif");
+    let mut asked = std::ffi::OsString::from("sarif=");
+    asked.push(&report);
+    let out = answering(build.args(["--report".as_ref(), asked.as_os_str()]), typed)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
@@ -511,6 +517,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);
     let source = keyed_in_its_project(at, configuration);
+    let findings = the_findings_report_holds_what_the_record_keeps(&report, &record, &source);
     the_build_said_what_it_built(&said, &bytes, (&record, a_member_of_a_cluster(&source)));
     the_boot_image_holds_no_shell(&bytes);
     let machine = a_virtual_machine(&source);
@@ -524,6 +531,25 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     if its_vault_opens(&source).is_some_and(|way| way != atomos_config::schema::vault::Unlock::Tpm)
     {
         assert!(said.contains("warning[unbuilt-tpm-staging]:"), "{said}");
+        // Said of the machine and at no line of it: at its file's first,
+        // a warning, as the command labels it.
+        let staging = findings
+            .iter()
+            .find(|result| result["ruleId"] == "unbuilt-tpm-staging")
+            .unwrap_or_else(|| panic!("unbuilt-tpm-staging in the report: {findings:?}"));
+        let location = &staging["locations"][0]["physicalLocation"];
+        let machine_file = source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("the machine's file's name");
+        assert!(
+            location["artifactLocation"]["uri"]
+                .as_str()
+                .is_some_and(|uri| uri.ends_with(&format!("/{machine_file}"))),
+            "{staging}"
+        );
+        assert_eq!(location["region"]["startLine"], 1, "{staging}");
+        assert_eq!(staging["level"], "warning", "{staging}");
         let kept: atomos_json::Value = atomos_json::from_str(&record).expect("the record reads");
         assert!(
             kept["warnings"].as_array().is_some_and(|warnings| warnings

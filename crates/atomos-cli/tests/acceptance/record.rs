@@ -1033,6 +1033,68 @@ fn clocked(value: &atomos_json::Value, path: &str, fields: &mut Vec<String>) {
     }
 }
 
+/// The report of the findings (`--report sarif=`, roadmap M4.106) a
+/// build of the machine whose file is `source` wrote at `report`, which went
+/// through: a run that ended as asked, its category the command's and the
+/// machine's, and every finding the build's `record` keeps a result of its
+/// entry at a line of the machine's file or its project's (decision 0281,
+/// R9). Answers its results.
+pub(crate) fn the_findings_report_holds_what_the_record_keeps(
+    report: &Path,
+    record: &str,
+    source: &Path,
+) -> Vec<atomos_json::Value> {
+    let log: atomos_json::Value = atomos_json::from_slice(
+        &std::fs::read(report).expect("the report of the findings is written"),
+    )
+    .expect("the report is JSON");
+    let run = &log["runs"][0];
+    assert_eq!(log["version"], "2.1.0", "{log}");
+    assert_eq!(run["invocations"][0]["executionSuccessful"], true, "{log}");
+    assert!(
+        run["automationDetails"]["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("atomos build/") && id.len() > "atomos build/".len()),
+        "the category names the machine built: {log}"
+    );
+    let results = run["results"]
+        .as_array()
+        .expect("a list of results: the build judged its machine")
+        .clone();
+    let files: Vec<String> = [
+        source.file_name(),
+        Some(std::ffi::OsStr::new(atomos_config::project::FILE)),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|name| format!("/{}", name.to_string_lossy()))
+    .collect();
+    for result in &results {
+        let location = &result["locations"][0]["physicalLocation"];
+        assert!(
+            location["artifactLocation"]["uri"]
+                .as_str()
+                .is_some_and(|uri| files.iter().any(|file| uri.ends_with(file.as_str()))),
+            "at the machine's file or its project's: {result}"
+        );
+        assert!(
+            location["region"]["startLine"]
+                .as_u64()
+                .is_some_and(|line| line >= 1),
+            "at a line: {result}"
+        );
+    }
+    let manifest: atomos_json::Value = atomos_json::from_str(record).expect("the record is JSON");
+    for kept in manifest["warnings"].as_array().into_iter().flatten() {
+        assert!(
+            results.iter().any(|result| result["ruleId"] == kept["id"]),
+            "{} is kept by the record and written in the report: {log}",
+            kept["id"]
+        );
+    }
+    results
+}
+
 /// The record a build writes beside the image (§13) is about that image and
 /// what is in it, rather than about some build.
 pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {

@@ -63,6 +63,13 @@ pub struct Image {
     /// (decision 0281, R7).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub supplied: Vec<crate::supplied::Unheld>,
+    /// Each run of a scanner's log attached to a copy of it, with what it
+    /// leaves open: a finding of its own of each run and copy,
+    /// `scanner-results-open` where they bear on security or correctness
+    /// and `scanner-results-noted` where they bear on neither (decision
+    /// 0281, R7; roadmap M4.107).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub analysed: Vec<crate::supplied::Analysed>,
     /// How far each browser it carries is behind its maker's newest
     /// release (roadmap M4.257): one fact a browser, none where it carries
     /// none.
@@ -325,6 +332,7 @@ mod tests {
                         why: "no feed".to_owned(),
                     }],
                     supplied: Vec::new(),
+                    analysed: Vec::new(),
                     browsers: Vec::new(),
                 },
                 Image {
@@ -337,6 +345,7 @@ mod tests {
                     maintenance: Vec::new(),
                     unassessed: Vec::new(),
                     supplied: Vec::new(),
+                    analysed: Vec::new(),
                     browsers: Vec::new(),
                 },
             ],

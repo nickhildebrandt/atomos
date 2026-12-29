@@ -291,8 +291,9 @@ fn under_its_own(
 /// `cache` and signed with its own `keys` -- of what the test was given,
 /// only where atomos's programs are, of which its configuration asks for
 /// the init and the time service every image carries, and how much the
-/// cache may keep. Never the project's keys, nor its settings: the prober
-/// is no machine of the project ([`own_keys`]).
+/// cache may keep. Never the project's keys, nor its settings, nor are its
+/// findings the command's: the prober is no machine of the project
+/// ([`own_keys`]).
 fn prober_where<'a>(
     building: &Where<'a>,
     named: &'a PathBuf,
@@ -305,6 +306,7 @@ fn prober_where<'a>(
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
+        findings: None,
     }
 }
 
@@ -1780,6 +1782,7 @@ pub(super) mod tests {
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
+            findings: None,
         };
         let prober = super::prober_where(&building, &named, &cache, &keys);
         assert_eq!(
@@ -1861,6 +1864,7 @@ pub(super) mod tests {
                     measured: crate::testing::measuring::Measured::default(),
                     uki: std::path::PathBuf::from("prober.efi"),
                     warnings: Vec::new(),
+                    files: crate::sarif::Files::default(),
                     vault: None,
                     class: None,
                     lock: None,

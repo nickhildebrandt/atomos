@@ -314,6 +314,7 @@ atomos validate
     --expectations
     --plan
     --settings <FILE>...
+    --report <FORMAT=FILE>...
 
 atomos vault
 
