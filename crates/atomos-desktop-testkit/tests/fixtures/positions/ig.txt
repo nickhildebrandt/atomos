@@ -1,0 +1,35 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ig`:
+# 30 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	Abagharịnwughị aha ihenhọrọ ahụ.
+360,890	Aha
+360,890	Dìfọ́ọ̀ltụ̀ iwu nhazi
+360,890	Dìfọ́ọ̀ltụ̀ nsomebefaịlụ onyenlereanya
+360,890	Ebemkpofuozi
+360,890	Gbanwe nhazi na windo ndị ọfụụ
+360,890	Ghewe _ebemkpofuozi oghe
+360,890	Gosi _faịlụ ndị ezoro ezo
+360,890	Họrọ _Ha niile
+360,890	Igaghị akpụganwu nsomebefaịlụ n'ime onwe ya.
+360,890	Igaghị edebatanwu nsomebefaịlụ n'ime onwe ya.
+360,890	Ìkwèsị̀rị̀ ike na ịchọrọ imepe faịlụ niile ndị a?
+360,890	Kp_ụga n'ebemkpofuozi
+360,890	Ndehie mgbe a na-akpụgharị.
+360,890	Ndehie mgbe a na-edebata.
+360,890	Ndehie mgbe a na-ehicha.
+360,890	Ngosi ndesịta
+360,890	Ngosi ndịna
+360,890	Nke a ga-emepe %d windo dị iche iche.
+360,890	Nsomebefaịlụ keụlọ nọ n'ime ebensinweta nsomebefaịlụ.
+360,890	Onye Sylvester <sylvester@wazobialinux.com
+360,890	Wepụ
+360,890	_Azụ
+360,890	_Hichaa
+360,890	_Mechie
+360,890	_Mepee
+360,890	_Nnyemaka
+360,890	_Nweghachi
+360,890	Ụhara
+360,890	Ụhara inyogo mbawanye maka tọ́mbnéèlị̀n

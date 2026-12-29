@@ -1,0 +1,21 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `sd`:
+# 16 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800	Launchpad Contributions:\n  Abdul-Rahim Nizamani https://launchpad.net/~ghaffari
+360,800	Le_gal
+360,800	_Letter
+360,800	_مدد
+360,800	_مرضي مطابق
+360,800	_ڪوبه نه
+360,800	اسڪين ڪرڻ ۾ ناڪامي
+360,800	اڳيون
+360,800	روڪيو
+360,800	فائل سانڍڻ ۾ ناڪامي
+360,800	نڪرڻ کان پهرين دستاويز سانڍيو؟
+360,800	هاڻوڪو دستاويز سانڍيو؟
+360,800	پاڻمرادو

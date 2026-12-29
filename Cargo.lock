@@ -1337,6 +1337,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-activation",
  "atomos-arguments",
+ "atomos-cryptography",
+ "atomos-debian",
  "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-display-scale",
@@ -1353,6 +1355,7 @@ dependencies = [
  "atomos-version",
  "atomos-xml",
  "gtk4",
+ "hex",
  "libadwaita",
  "proptest",
  "tempfile",
