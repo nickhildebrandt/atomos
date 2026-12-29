@@ -5,8 +5,9 @@
 //! switcher and the close dialog, as a person and a screen reader meet
 //! them; what apps provide them, from fakes on the test's bus; the quick
 //! settings, against fakes of their owners there; the protocol's client
-//! against the compositor's own server; and the command line through the
-//! built binary.
+//! against the compositor's own server; the command line through the
+//! built binary; and the dock's progress from two apps of the kit, each a
+//! process of its own on the test's bus, and from forgers beside them.
 //!
 //! The apps are the fixture's desktop entries (`tests/fixtures/data`), the
 //! machine's own hidden by the harness; the clock stands at Tuesday, 5
@@ -37,6 +38,8 @@ mod close_dialog;
 mod command_line;
 #[path = "window/conformance.rs"]
 mod conformance;
+#[path = "window/dock_progress.rs"]
+mod dock_progress;
 #[path = "window/keep_awake.rs"]
 mod keep_awake;
 #[path = "window/launching.rs"]
@@ -57,6 +60,14 @@ mod switcher;
 mod translations;
 
 fn main() -> ExitCode {
+    // Started under the peer's name, this program is an app or a forger of
+    // the dock's test.
+    if std::env::current_exe().is_ok_and(|path| {
+        path.file_name()
+            .is_some_and(|name| name == dock_progress::PEER)
+    }) {
+        dock_progress::peer();
+    }
     let mut tests = Vec::new();
     tests.extend(switcher::switcher_tests());
     tests.extend(close_dialog::close_dialog_tests());
@@ -70,6 +81,7 @@ fn main() -> ExitCode {
     tests.extend(providers::providers_tests());
     tests.extend(quick_settings::quick_settings_tests());
     tests.extend(keep_awake::keep_awake_tests());
+    tests.extend(dock_progress::dock_progress_tests());
     Harness::new(tests)
         .language(|directory| {
             atomos_desktop_kit::translation::bind_or_warn(
