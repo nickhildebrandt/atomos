@@ -618,6 +618,8 @@ fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
         processors: 64,
         kept: Vec::new(),
         left_out: Vec::new(),
+        placed: Vec::new(),
+        told: atomos_ci::admission::Told::new(),
     };
     let (mut reading, mut writing) = std::io::pipe().expect("a pipe");
     writing.write_all(b"+").expect("one token");
@@ -696,6 +698,8 @@ fn a_program_never_measured_waits_for_the_one_before_it_to_settle() {
         processors: 64,
         kept: Vec::new(),
         left_out: Vec::new(),
+        placed: Vec::new(),
+        told: atomos_ci::admission::Told::new(),
     };
     let never = Pending {
         need: 1.0,
@@ -953,7 +957,12 @@ fn a_program_of_the_rounds_reads_the_sysroot_cargo_s_configuration_names() {
         told: atomos_ci::admission::Told::new(),
     };
     let mut said = Vec::new();
-    let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
+    let ran = rounds(
+        &setting,
+        &mut |line| said.push(line.to_owned()),
+        &mut Admission::default(),
+    )
+    .expect("ran");
     assert_eq!((ran.whole, ran.failures.len()), (1, 0), "{said:#?}");
     assert_eq!(
         std::fs::read_to_string(&seen).expect("the program wrote what it read"),

@@ -2716,6 +2716,7 @@ exit 0
             directory: directory.path().to_owned(),
             krate: "atomos-a".to_owned(),
             target: "test/a".to_owned(),
+            tests: None,
         };
         let handed = [(
             crate::admission::LIBRARY_PATH,
