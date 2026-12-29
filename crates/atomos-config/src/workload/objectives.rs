@@ -78,16 +78,18 @@ use crate::schema::workloads::{Access, ProtectionNeed, Workload};
 /// ready, and the period of the controller's look, 5 s --
 /// kube-controller-manager's defaults, which atomos's k3s (v1.37.4,
 /// decision 0148) keeps -- and the 30 s a replaceable workload tolerates a
-/// machine not ready or unreachable (the owner's decision of 2026-12-20,
-/// roadmap M5.12; M11.20's "about 85 s after the loss"). The recovery
+/// machine not ready or unreachable ([`super::disruption::NODE_LOSS_TOLERATION`],
+/// the owner's decision of 2026-12-20, roadmap M5.12; M11.20's "about 85 s
+/// after the loss"). The recovery
 /// time derived from a tolerable downtime is that downtime less this: the
 /// recovery begins only once the loss is acted on (BSI 200-4; research
 /// `continuity-model.md` §1). A person's response, where the recovery
 /// needs one, is block B's to take off as well.
-pub const DETECTION: NonZeroU64 = match NonZeroU64::new(50_000 + 5_000 + 30_000) {
-    Some(milliseconds) => milliseconds,
-    None => panic!("a lost machine goes unnoticed for some time"),
-};
+pub const DETECTION: NonZeroU64 =
+    match NonZeroU64::new(50_000 + 5_000 + super::disruption::NODE_LOSS_TOLERATION * 1_000) {
+        Some(milliseconds) => milliseconds,
+        None => panic!("a lost machine goes unnoticed for some time"),
+    };
 
 /// The longest tolerable downtime whose availability need is very high,
 /// exclusive: less than one hour (BSI 200-2 §8.2.1).
