@@ -104,7 +104,7 @@ const START: Absolute = Absolute {
 type Check = fn() -> Result<(), Failed>;
 
 /// The trials, each named for the function it runs.
-const CHECKS: [(&str, Check); 22] = [
+const CHECKS: [(&str, Check); 23] = [
     (
         "a_confined_helper_does_its_work_with_the_calls_its_list_allows",
         a_confined_helper_does_its_work_with_the_calls_its_list_allows,
@@ -113,6 +113,10 @@ const CHECKS: [(&str, Check); 22] = [
     (
         "landlock_refuses_a_path_and_without_it_the_path_opens",
         landlock_refuses_a_path_and_without_it_the_path_opens,
+    ),
+    (
+        "a_kernel_without_landlock_is_refused_by_the_layer_and_confines_nothing_less",
+        a_kernel_without_landlock_is_refused_by_the_layer_and_confines_nothing_less,
     ),
     (
         "landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens",
@@ -226,7 +230,8 @@ fn main() -> ExitCode {
 
 /// The probe's work: `arguments` are the layers -- `all`, `traced` (all of
 /// them, the list every call), `none`, `threaded` (all of them, by a probe
-/// with a second thread), or some of `limits`, `privileges`, `access`,
+/// with a second thread), or some of `limits`, `privileges`,
+/// `landlock-absent` (a kernel without Landlock, by a filter), `access`,
 /// `calls` and `executing` (the list and what a program it executes needs)
 /// -- what to do, and what that needs. Never returns: it waits on its
 /// channel until it is ended.
@@ -429,6 +434,14 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             if named.contains(&"privileges") {
                 forbid_privileges()?;
             }
+            // A kernel built without Landlock, as an older one is: its one
+            // call answered `ENOSYS`, every other call let run. Laid after
+            // `no_new_privs`, which a filter of an unprivileged process
+            // needs, and before the domain.
+            if named.contains(&"landlock-absent") {
+                atomos_syscall::seccomp::seccomp_set_mode_filter(&without_landlock())
+                    .map_err(layers::Error::Filter)?;
+            }
             if named.contains(&"access") {
                 restrict_access(&[])?;
             }
@@ -448,6 +461,19 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             Ok(())
         }
     }
+}
+
+/// A filter that answers `landlock_create_ruleset` as a kernel without
+/// Landlock does, `ENOSYS`, and lets every other call run.
+fn without_landlock() -> [atomos_syscall::seccomp::Instruction; 4] {
+    use atomos_syscall::seccomp::{Action, Instruction};
+    let landlock: SystemCall = "landlock_create_ruleset".parse().expect("a call of x86-64");
+    [
+        Instruction::load_system_call(),
+        Instruction::jump_if_equal(landlock.number(), 0, 1),
+        Instruction::give(Action::Unsupported),
+        Instruction::give(Action::Allow),
+    ]
 }
 
 /// The probe's list, and what executing a program needs: the standard
@@ -889,6 +915,28 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
             })
         },
     );
+    Ok(())
+}
+
+/// Verifies: REQ-PERM-123. Technique: fault injection, a kernel without
+/// Landlock, as one built without it answers its call (`ENOSYS`, by a
+/// filter in the probe alone). Oracle: the layer's refusal as the probe
+/// says it, with a control on this kernel.
+fn a_kernel_without_landlock_is_refused_by_the_layer_and_confines_nothing_less()
+-> Result<(), Failed> {
+    let (said, _) = run(&["privileges,landlock-absent,access", "open"], &[]);
+    let expected = "layer the kernel has no Landlock to confine by";
+    if !said
+        .as_deref()
+        .is_some_and(|said| said.starts_with(expected))
+    {
+        return Err(format!("a kernel without Landlock: {said:?}, not {expected:?}").into());
+    }
+    // The control: this kernel's Landlock, which refuses the path.
+    let (said, _) = run(&["privileges,access", "open"], &[]);
+    if said.as_deref() != Some(refused(EACCES).as_str()) {
+        return Err(format!("the control said {said:?}").into());
+    }
     Ok(())
 }
 
