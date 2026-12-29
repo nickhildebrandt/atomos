@@ -692,9 +692,11 @@ nothing, unlike an early key that does not load, which halts the machine
 (decision 0152 §7).
 
 The alarm is the journal's catalogue's `dataset-missing`
-([journal](journal.md)) at the error level, the pool and the dataset in its
-fields `ATOMOS_POOL` and `ATOMOS_DATASET` -- the entry the health alert, a
-dashboard and a test find it by, never by its words. The pool's acts run as
+([journal](journal.md)) at the error level, the pool and the dataset named
+in its text. Its unit's program ends by itself, so it says the entry by its
+stream (decision 0256 as amended 2026-12-26): `[dataset-missing]` before the
+text, no field beside it; the health alert, a dashboard and a test find it
+by its unit and its priority. The pool's acts run as
 root and reach no socket (§12b), so a unit of the pool's without root says
 it: `atomos-pool-lost-<pool>.service`, `atomos-pools lost <pool>`, a user
 of the moment with local sockets alone, started at every start once the

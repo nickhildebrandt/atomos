@@ -41,8 +41,9 @@ const LOST_SRV: [(&str, &str); 4] = [
 /// What the machine reached through `port` as root by `root`'s key says of
 /// the dataset `data/srv` its pool lost, as an administrator and the
 /// machine's own checks read it: the catalogue's `dataset-missing` at the
-/// error level, found by its fields -- its identifier, the pool and the
-/// dataset -- as the pool's unit without root says it; the import's fact of
+/// error level, said by the stream of the pool's unit without root, whose
+/// program ends by itself (decision 0256 as amended 2026-12-26), its name
+/// before its text, the pool and the dataset named in it; the import's fact of
 /// it, which systemd's assertion reads; ZFS's list of the pool's datasets
 /// without it; its mount held and never failed, so that systemd's check of
 /// a boot's assessment, which counts the failed units, passes; and a service
@@ -54,8 +55,7 @@ fn lost_and_held(port: u16, root: &Path) -> Result<(), String> {
         port,
         root,
         &format!(
-            "journalctl -b -o cat MESSAGE_ID={} PRIORITY=3 ATOMOS_POOL=data \
-             ATOMOS_DATASET=data/srv _SYSTEMD_UNIT=atomos-pool-lost-data.service; \
+            "journalctl -b -o cat PRIORITY=3 _SYSTEMD_UNIT=atomos-pool-lost-data.service; \
              echo HELD; cat {}; \
              echo LISTED; zfs list -H -o name -r data; \
              echo MOUNT; systemctl show -p ActiveState -p Result srv.mount; \
@@ -68,7 +68,6 @@ fn lost_and_held(port: u16, root: &Path) -> Result<(), String> {
              rm -f /run/atomos-test-keeper-ran; \
              systemctl reset-failed atomos-test-keeper.service 2>/dev/null; \
              findmnt --noheadings --output SOURCE --mountpoint /srv || true",
-            atomos_journal::message::pools::DATASET_MISSING.id(),
             atomos_pools_model::datasets::held::path("data/srv"),
         ),
     );
@@ -84,7 +83,7 @@ fn lost_and_held(port: u16, root: &Path) -> Result<(), String> {
     let mut wrong = Vec::new();
     if journal.lines().filter(|line| *line == entry).count() != 1 {
         wrong.push(format!(
-            "the pool's unit said no one dataset-missing of data/srv with its fields: {entry:?}"
+            "the pool's unit said no one dataset-missing of data/srv by its stream: {entry:?}"
         ));
     }
     if fact != "lost\n" {

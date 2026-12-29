@@ -17,8 +17,8 @@
 //!   over, while a mount that fails for any other reason fails it still;
 //! - the pool's unit that says what it lost ([`said`]), a user of the
 //!   moment, which says each lost dataset as the journal's catalogue's
-//!   `dataset-missing`, the pool and the dataset in fields of their own: what
-//!   an act of root's cannot, whose unit reaches no socket (§12b).
+//!   `dataset-missing`, the pool and the dataset named in its text: what an
+//!   act of root's cannot, whose unit reaches no socket (§12b).
 //!
 //! A fact is one line, `lost` or `below <dataset>` -- the dataset the pool
 //! lost that the held one would have been made in --, read by

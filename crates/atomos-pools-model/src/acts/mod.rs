@@ -27,8 +27,7 @@
 //! - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool>
 //!   <full>`: a pool looked after ([`upkeep`]);
 //! - `lost <pool>`: each dataset the pool's acts found lost said as the
-//!   journal's catalogue's `dataset-missing`, with its fields, by a unit
-//!   without root ([`crate::datasets::held::said`]).
+//!   journal's catalogue's `dataset-missing`, by a unit without root ([`crate::datasets::held::said`]).
 //!
 //! Each act's first word is its verb, and the claim's question,
 //! `recorded <pool> <internal|external>` ([`crate::Asked`]), has a verb no
@@ -38,7 +37,6 @@
 pub mod import;
 pub mod upkeep;
 
-use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::pools::{
     DATASET_MISSING, POOL_ACT_FAILED, POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER,
@@ -46,12 +44,6 @@ use atomos_journal::message::pools::{
 };
 use atomos_journal::{Priority, Said};
 use atomos_zfs_model::encryption::Encryption;
-
-/// The field of an entry that names the pool it is of.
-const POOL: FieldName = FieldName::new("ATOMOS_POOL");
-
-/// The field of an entry that names the dataset it is of, as ZFS names it.
-const DATASET: FieldName = FieldName::new("ATOMOS_DATASET");
 
 /// An act a unit asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,7 +100,7 @@ pub enum Act {
         /// How full it may get, in per cent, before it is said.
         full: u64,
     },
-    /// Each dataset the pool's acts found lost, said with its fields.
+    /// Each dataset the pool's acts found lost, said as `dataset-missing`.
     Lost(String),
 }
 
@@ -270,17 +262,16 @@ impl Told {
     /// The dataset `name` of the pool `pool`, recorded as made or found, said not
     /// there at the error level ([`crate::datasets::missing`]): an instance
     /// of the journal's catalogue's `dataset-missing`, the pool and the
-    /// dataset in fields of its own -- `ATOMOS_POOL`, `ATOMOS_DATASET` --
-    /// by which a reader finds it. Said by the pool's unit that says what it
-    /// lost ([`crate::datasets::held::said`]), which reaches the journal's
-    /// socket, as an act of root's does not (§12b); that unit does not fail
-    /// for it.
+    /// dataset named in its text. Said by the pool's unit that says what it
+    /// lost ([`crate::datasets::held::said`]), whose program ends by itself
+    /// and so says it by its stream, where no field of its own goes
+    /// (decision 0256 as amended 2026-12-26); that unit does not fail for
+    /// it.
     #[track_caller]
     pub fn missing(&mut self, pool: &str, name: &str) {
         let line = crate::datasets::missing(pool, name);
         if let Some(heard) = &mut self.heard {
-            let fields = [(POOL, pool), (DATASET, name)];
-            heard.record(&Entry::new(Priority::Error, &DATASET_MISSING, &line).with(&fields));
+            heard.say(Priority::Error, &DATASET_MISSING, &line);
         }
         self.lines.push((Priority::Error, &DATASET_MISSING, line));
     }

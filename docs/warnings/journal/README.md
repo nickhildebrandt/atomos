@@ -6224,7 +6224,7 @@ Read the pool's other entries; report it as a fault of atomos where the pool is 
 
 ### What it says
 
-The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that ATOMOS_DATASET was made or found on the pool ATOMOS_POOL, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
+The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that the dataset the entry names was made or found on its pool, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
 
 ### What to do
 
