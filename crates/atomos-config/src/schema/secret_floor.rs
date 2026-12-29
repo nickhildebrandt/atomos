@@ -94,6 +94,8 @@ pub enum SecretField {
     WorkloadsEnvironmentSecret,
     /// A file of the vault's a workload is given.
     WorkloadsSecretFiles,
+    /// A credential a service is handed (Q-128, decision 0033).
+    ServicesCredentialsSecret,
 }
 
 impl SecretField {
@@ -118,6 +120,7 @@ impl SecretField {
         Self::WorkloadsEnvironmentSecretFile,
         Self::WorkloadsEnvironmentSecret,
         Self::WorkloadsSecretFiles,
+        Self::ServicesCredentialsSecret,
     ];
 
     /// The field's path, as the file writes it.
@@ -143,6 +146,7 @@ impl SecretField {
             Self::WorkloadsEnvironmentSecretFile => "workloads.environment.secret_file",
             Self::WorkloadsEnvironmentSecret => "workloads.environment.secret",
             Self::WorkloadsSecretFiles => "workloads.secret_files",
+            Self::ServicesCredentialsSecret => "services.credentials.secret",
         }
     }
 }
@@ -171,7 +175,8 @@ impl SecretField {
             | Self::SitesCluster
             | Self::WorkloadsEnvironmentSecretFile
             | Self::WorkloadsEnvironmentSecret
-            | Self::WorkloadsSecretFiles => None,
+            | Self::WorkloadsSecretFiles
+            | Self::ServicesCredentialsSecret => None,
         }
     }
 }
@@ -384,7 +389,7 @@ mod tests {
         }
         assert_eq!(
             SecretField::ALL.last(),
-            Some(&SecretField::WorkloadsSecretFiles)
+            Some(&SecretField::ServicesCredentialsSecret)
         );
         // The floors there are, as the cryptography standard of 2026-12-13
         // sets them for a secret a configuration refers to (5.2): SAE's

@@ -69,8 +69,8 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Directories, Enforcement, GroupAccess, Kind, Network, ProgramManifest, Recovery,
-    Restart, User,
+    AddressFamily, Capability, Directories, Enforcement, GroupAccess, Kind, Network,
+    ProgramManifest, Recovery, Restart, User,
 };
 
 use crate::apt::{self, Request};
@@ -209,7 +209,7 @@ pub fn unit() -> systemd::Service {
         // A /dev of its own, with the pseudo devices alone: it is granted
         // none.
         private_devices: true,
-        netlink: true,
+        families: vec![AddressFamily::Netlink],
         restart: Restart::Recovering(RECOVERY),
         reload: vec![atomos_programs::UNBOUND_RELOAD.path.to_owned()],
         directories: Directories {
@@ -512,7 +512,7 @@ pub fn front_unit(listener: &Listener) -> systemd::Service {
         // inodes, its interfaces, addresses and routes, and the uevents
         // anybody may hear -- changing any, or closing a socket
         // (`SOCK_DESTROY`), wants `CAP_NET_ADMIN`, which it does not hold.
-        netlink: true,
+        families: vec![AddressFamily::Netlink],
         credentials: [certificate, key]
             .map(|name| {
                 (
