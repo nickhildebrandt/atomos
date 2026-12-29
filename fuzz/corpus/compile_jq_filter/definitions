@@ -1,0 +1,1 @@
+def f(g; $x): g + $x; reduce .[] as [$a, $b] (0; . + f($a; $b)) // empty
