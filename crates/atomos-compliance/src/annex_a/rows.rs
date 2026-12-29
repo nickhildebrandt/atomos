@@ -565,10 +565,10 @@ pub const ROWS: [Row; 93] = [
         "Documented operating procedures",
         Standing::Implemented(Carrying {
             how: "The manual explains every feature with its principles, every command has a page \
-                and a manual page generated from the grammar, and the manual's transcripts are \
-                run as tests.",
+                and a manual page generated from the grammar, every program on a machine answers \
+                --help, and the manual's transcripts are run as tests.",
             decisions: &[Decision(70), Decision(71), Decision(87), Decision(285)],
-            claims: &[Claim("manuals:readable")],
+            claims: &[Claim("help:answered/")],
         }),
     ),
     row(

@@ -85,7 +85,7 @@ build:
         conditional: COND_SCRIPTS
       - disable: doc
         verified_in: ["configure.ac:532-538"]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: COND_DOC
       - disable: microlzma
         verified_in: ["configure.ac:301-315"]

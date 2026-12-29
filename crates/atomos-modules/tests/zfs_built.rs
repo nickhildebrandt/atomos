@@ -375,6 +375,14 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
             "{path} is not dpkg's"
         );
     }
+    // Its manual pages are the package's, and dpkg leaves them out of the
+    // image as every package's (D-20261227-2253-5).
+    for page in [
+        "/usr/share/man/man8/zpool.8",
+        "/usr/share/man/man7/zfsprops.7",
+    ] {
+        assert!(!image.exists(page), "{page} is in the image");
+    }
     // What the package leaves out, by the one list it is made by: no path
     // dpkg lists is one of them -- the Python diagnostics, make install's
     // unsigned modules, the initramfs generators' hooks, the PAM profile --
@@ -403,7 +411,7 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
 /// What OpenZFS keeps while it runs, where the build placed it
 /// (`--runstatedir`): in `/run/zfs-zed`, the runtime directory systemd
 /// makes for `zed` -- its process ID and its state compiled into `zed`, the
-/// list its script stages, and the paths its manual page names.
+/// list its script stages.
 fn run_state_where_zed_s_unit_makes_room(image: &Rootfs) {
     let holds = |path: &str, needle: &str| {
         let bytes = image.read(path).unwrap_or_else(|| panic!("{path}"));
@@ -420,7 +428,6 @@ fn run_state_where_zed_s_unit_makes_room(image: &Rootfs) {
         "/usr/libexec/zfs/zed.d/history_event-zfs-list-cacher.sh",
         "FSLIST_TMP=\"/run/zfs-zed/zfs-list.cache@",
     );
-    holds("/usr/share/man/man8/zed.8", ".It Pa /run/zfs-zed/zed.pid");
 }
 
 /// The packages whose lists of files end in `/<library>`.

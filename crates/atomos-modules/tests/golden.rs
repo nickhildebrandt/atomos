@@ -949,7 +949,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "kernel",
         "it installs packages: the kernel, the stub, the microcode",
     ),
-    ("manuals", "it installs the manual's reader"),
     ("bus", "it installs the system bus"),
     (
         "nss",
@@ -1005,7 +1004,9 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
 
 /// The plan each machine of the examples the project's layout was tried on
 /// builds (decision 0282, amended 2026-12-25, L7): the studio, the office,
-/// the lobby and the company, each step's module and summary in the order
+/// the lobby, the company and the laptop with the atomos Desktop -- the one
+/// image kind of the examples that is a desktop's -- each step's module and
+/// summary in the order
 /// it runs, held to its golden copy `plans/<project>-<machine>.txt` -- one
 /// directory deep, as every case is -- a step a change of layout adds,
 /// drops or moves is a reviewed diff. The keys are left out: they hang on
@@ -1014,7 +1015,7 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
 /// Verifies: S-FILE-1. Technique: scenario. Oracle: approved.
 #[test]
 fn the_examples_plans_are_held_to_their_goldens() {
-    for project in ["company", "lobby", "office", "studio"] {
+    for project in ["company", "laptop-desktop", "lobby", "office", "studio"] {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples")
             .join(project);

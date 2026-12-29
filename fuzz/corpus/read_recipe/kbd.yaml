@@ -283,6 +283,6 @@ outputs:
       reason: {row: M24.21}
     - path: /usr/share/unimaps
       reason: {row: M24.21}
-    # The manual pages are on the web only (D-20261223-0309).
+    # No image carries a manual page (D-20261227-2253-5).
     - path: /usr/share/man
-      reason: {decision: D-20261223-0309}
+      reason: {decision: D-20261227-2253-5}

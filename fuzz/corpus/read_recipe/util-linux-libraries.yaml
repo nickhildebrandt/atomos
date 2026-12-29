@@ -120,11 +120,11 @@ build:
         conditional: HAVE_CRYPTSETUP
       - disable: asciidoc
         verified_in: [configure.ac:909-913]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: ENABLE_ASCIIDOC
       - disable: poman
         verified_in: [configure.ac:936-940]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: ENABLE_POMAN
       - disable: bash-completion
         verified_in: [configure.ac:2856-2857]

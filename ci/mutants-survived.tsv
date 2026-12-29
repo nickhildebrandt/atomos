@@ -1080,7 +1080,6 @@ crates/atomos-modules/src/locale.rs	replace <impl Module for Locale>::installs_p
 crates/atomos-modules/src/locale.rs	replace <impl Module for Locale>::replaceable -> &'static[&'static str] with Vec::leak(Vec::new())	1	78:9	2026-12-12	4352db76
 crates/atomos-modules/src/locale.rs	replace <impl Module for Locale>::replaceable -> &'static[&'static str] with Vec::leak(vec![""])	1	78:9	2026-12-12	4352db76
 crates/atomos-modules/src/locale.rs	replace <impl Module for Locale>::replaceable -> &'static[&'static str] with Vec::leak(vec!["xyzzy"])	1	78:9	2026-12-12	4352db76
-crates/atomos-modules/src/manuals.rs	replace <impl Module for Manuals>::installs_packages -> bool with true	1	73:9	2026-12-12	4352db76
 crates/atomos-modules/src/memory.rs	replace <impl Module for Memory>::installs_packages -> bool with true	1	194:9	2026-12-12	4352db76
 crates/atomos-modules/src/networkmanager.rs	replace <impl Module for NetworkManager>::installs_packages -> bool with true	1	332:9	2026-12-12	4352db76
 crates/atomos-modules/src/networkmanager.rs	replace <impl Module for NetworkManager>::steps -> Result<Vec<Step>, Error> with Ok(vec![])	1	340:9	2026-12-12	4352db76

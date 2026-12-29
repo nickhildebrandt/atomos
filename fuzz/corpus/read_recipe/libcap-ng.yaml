@@ -42,7 +42,7 @@
 # programs pscap, netcap, filecap (utils/Makefile.am:35), their bash
 # completions and cap-audit's, although cap-audit is not built
 # (utils/Makefile.am:37-38,59-66; no bash on the standard image,
-# D-20261223-0254), the manual pages (D-20261223-0309), the autoconf macro
+# D-20261223-0254), the manual pages (D-20261227-2253-5), the autoconf macro
 # cap-ng.m4 (m4/Makefile.am:25-26), and libdrop_ambient.so.0, an LD_PRELOAD
 # helper built wherever the headers declare PR_CAP_AMBIENT
 # (configure.ac:371,383-386; src/Makefile.am:33-35) -- no consumer is

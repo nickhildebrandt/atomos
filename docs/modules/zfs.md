@@ -125,8 +125,10 @@ is. Today no stack names the module (the profile is left out, below).
 **Everything OpenZFS has but the Python diagnostics** (the owner,
 2026-12-20): the programs and libraries, the units, their presets, the
 mount generator and `modules-load.d/zfs.conf`, the `udev` rules, `zed`'s
-scripts, the manual pages -- `man zpool` and `man zfsprops` answer on every
-pool machine (Q-055: manual pages stay) -- the `zpool status -c` and
+scripts, the manual pages, which dpkg leaves out of every image as every
+package's (D-20261227-2253-5: `--help` alone; the package keeps them, and
+its build test holds them out of the image) -- the
+`zpool status -c` and
 `zpool iostat -c` scripts of `zpool.d`, which `zpool` runs from
 `/etc/zfs/zpool.d`, links into `/usr/libexec/zfs/zpool.d`, the feature sets
 `zpool create -o compatibility=` reads from
@@ -135,11 +137,10 @@ test suite with `ztest` and `raidz_test`, the headers, `/usr/src` and the
 libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
 completions, `/etc/default/zfs` and the example configurations.
 
-The pages, the feature sets and the scripts are each claimed on the running
-machine (`storage:manual`, `storage:compatibility`, `storage:status_scripts`;
-[storage](storage.md)): a person at the console reads `man zpool`, makes a
-pool another machine of an older OpenZFS can import, and asks
-`zpool status -c` for what it knows of each disk.
+The feature sets and the scripts are each claimed on the running machine
+(`storage:compatibility`, `storage:status_scripts`; [storage](storage.md)):
+an administrator makes a pool another machine of an older OpenZFS can
+import, and asks `zpool status -c` for what it knows of each disk.
 
 The presets, the generator and `modules-load.d` change nothing a machine
 does: a preset is read only by `systemctl preset`, which no build and no
@@ -220,7 +221,7 @@ is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 | `zfs::tests` (unit) | L1 | One step on a machine with a pool, none without; the result built once and kept, or installed from the store without a build; every refusal says what it was doing; the package ships the signed, compressed modules and what it should, and leaves out what it should; without a db key the modules unsigned, and the package says so; the recipe's commands, its run state in `zed`'s runtime directory among them; the key the same for the same inputs and another for any other (property) |
 | `deb::tests` (unit) | L1 | The package's `control` paragraph, its tar headers, its `ar` layout, the same bytes twice |
 | `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart by the key that signed it |
-| `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; `zed`, its script and its manual page name `/run/zfs-zed`; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
+| `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; `zed` and its script name `/run/zfs-zed`; its manual pages are the package's and not in the image; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
 | `a_machine_with_a_pool_loads_the_openzfs_its_build_signed` (QEMU) | L4 | Under Secure Boot with only the firmware's keys, `modprobe zfs` loads it, its signer is the db certificate, nothing is tainted as unsigned, and `zpool version` names the same release for the programs and the module |
 
 ## Pitfalls

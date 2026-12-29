@@ -283,23 +283,28 @@ fn how_a_package_is_installed_is_this_projects_decision() {
         dpkg.contains("\npath-exclude /usr/share/dbus-1/system.d/wpa_supplicant.conf\n"),
         "{dpkg}"
     );
-    // Only the manual pages of a program left out with it (decision 0325),
-    // each by its name.
+    // No manual: every manual page and info manual by its directory -- the
+    // info manuals' directory itself with them, which base-files' script
+    // writes an index into where it is -- and every package's documentation
+    // but its copyright file, included after the documentation's exclusion
+    // so that it is the last filter matching it (D-20261227-2253-5).
+    let filters: Vec<&str> = dpkg
+        .lines()
+        .filter(|line| line.starts_with("path-"))
+        .collect();
+    let at = |line: &str| filters.iter().position(|filter| *filter == line);
+    for line in [
+        "path-exclude /usr/share/man/*",
+        "path-exclude /usr/share/info",
+        "path-exclude /usr/share/info/*",
+        "path-exclude /usr/share/doc/*",
+        "path-include /usr/share/doc/*/copyright",
+    ] {
+        assert!(at(line).is_some(), "{line}\n{dpkg}");
+    }
     assert!(
-        dpkg.lines()
-            .filter_map(|line| line.strip_prefix("path-exclude /usr/share/man/"))
-            .all(|page| {
-                page.starts_with("*/")
-                    && page
-                        .rsplit_once('.')
-                        .is_some_and(|(_, compressed)| compressed == "gz")
-                    && !page.contains("*.")
-            }),
-        "the manual pages stay: an atomos machine is one where `man nft` works\n{dpkg}"
-    );
-    assert!(
-        !dpkg.contains("path-exclude /usr/share/doc/*"),
-        "and so does the documentation\n{dpkg}"
+        at("path-exclude /usr/share/doc/*") < at("path-include /usr/share/doc/*/copyright"),
+        "{dpkg}"
     );
 
     let apt = String::from_utf8(
@@ -819,11 +824,14 @@ fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
 struct Laying;
 
 /// What the essential package ships, and whether a root keeps it.
-const SHIPPED: [(&str, bool); 6] = [
+const SHIPPED: [(&str, bool); 9] = [
     ("usr/share/locale/de/LC_MESSAGES/coreutils.mo", true),
     ("usr/share/omf/coreutils/coreutils-C.emf", false),
     ("usr/share/lintian/overrides/coreutils", false),
-    ("usr/share/man/man1/ls.1.gz", true),
+    ("usr/share/man/man1/ls.1.gz", false),
+    ("usr/share/man/de/man1/ls.1.gz", false),
+    ("usr/share/info/coreutils.info.gz", false),
+    ("usr/share/doc/coreutils/changelog.Debian.gz", false),
     ("usr/share/doc/coreutils/copyright", true),
     ("usr/bin/ls", true),
 ];
@@ -852,6 +860,12 @@ impl Packages for Laying {
             "usr/share/omf/coreutils",
             "usr/share/omf",
             "usr/share/lintian/overrides",
+            "usr/share/man/man1",
+            "usr/share/man/de/man1",
+            "usr/share/man/de",
+            "usr/share/man",
+            "usr/share/doc/coreutils",
+            "usr/share/doc",
         ] {
             laid.push(directory.to_owned());
         }
@@ -879,9 +893,10 @@ impl Sandbox for Laying {
 
 #[test]
 fn what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either() {
-    // Q-055: dpkg's filters keep lintian's overrides and the help of
-    // desktops no image has out of every package it unpacks, and
-    // translations, documentation and manual pages in. The
+    // Q-055: dpkg's filters keep lintian's overrides, the help of desktops
+    // no image has, and every manual page, info manual and documentation but
+    // the copyright file (D-20261227-2253-5) out of every package it
+    // unpacks, and translations in. The
     // extractor lays the essential packages before dpkg runs, and dpkg leaves
     // a file that is there as it is -- so what its filters exclude is left
     // out as it is laid.
@@ -908,6 +923,16 @@ fn what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either() {
     assert!(
         image.exists("/usr/share/locale/de/LC_MESSAGES"),
         "one a kept file is in stays"
+    );
+    // A package's directory of the documentation stays, as dpkg keeps it
+    // for the inclusion of its licence; the manual pages' go once emptied.
+    assert!(
+        image.exists("/usr/share/doc/coreutils"),
+        "the licence's directory stays"
+    );
+    assert!(
+        !image.exists("/usr/share/man/man1") && !image.exists("/usr/share/man/de"),
+        "the manual pages' directories go"
     );
 }
 

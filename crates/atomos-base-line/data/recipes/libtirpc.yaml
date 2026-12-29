@@ -13,8 +13,8 @@
 # own switch, held to the result configure logs for libtool's check
 # ("checking whether to build static libraries... no").
 # FORMAT GAP: the manual pages are installed with no switch to leave them
-# out (man/Makefile.am:1-25), and the documentation is on the web only
-# (D-20261223-0309). The format has no part for "installed by the release,
+# out (man/Makefile.am:1-25), and no image carries a manual page
+# (D-20261227-2253-5). The format has no part for "installed by the release,
 # shipped by none": they are listed under development so that the install
 # is held to them and no image ships them.
 # Licence: COPYING is BSD-3-Clause; des_impl.c, the one LGPL-2.1-or-later

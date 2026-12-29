@@ -93,7 +93,7 @@ build:
         reason: {decision: "0261"}
       - disable: docs
         verified_in: [Configure:468]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
       - disable: ec2m
         verified_in: [Configure:474]
         reason: {decision: D-20261223-0206}

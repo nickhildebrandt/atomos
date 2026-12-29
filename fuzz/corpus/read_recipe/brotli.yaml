@@ -13,7 +13,7 @@
 # tools off no test is defined anyway.
 # The release installs four man pages of the C headers unconditionally
 # (CMakeLists.txt:390-391): no switch leaves them out; declared development
-# (D-20261223-0309 puts the documentation on the web).
+# (D-20261227-2253-5: no manual page on an image, --help alone).
 name: brotli
 version: 1.2.1
 tag: v1.2.1

@@ -251,14 +251,14 @@ build:
         verified_in: ["m4/curl-confopts.m4:198-236,383"]
         reason: {row: M24.18}
         conditional: DOING_CURL_SYMBOL_HIDING
-      # No documentation (on the web only).
+      # No documentation: --help alone (D-20261227-2253-5).
       - disable: docs
         verified_in: ["configure.ac:1155-1173,4269"]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: BUILD_DOCS
       - disable: manual
         verified_in: ["configure.ac:1132-1146,4280"]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: USE_MANUAL
       # No static archive, held to libtool's logged answer.
       - disable: static

@@ -149,7 +149,7 @@ outputs:
     - file: /usr/bin/pcre2-config
       mode: "0755"
     # Documentation, installed unconditionally; never shipped
-    # (D-20261223-0309).
+    # (D-20261227-2253-5).
     - directory: /usr/share/doc/pcre2
     - file: /usr/share/man/man1/pcre2-config.1
       mode: "0644"
