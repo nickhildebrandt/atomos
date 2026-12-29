@@ -413,6 +413,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-failed-closed`](#login-failed-closed) | `atomos-login` | An attempt to log in failed closed |
 | [`login-password-compromised`](#login-password-compromised) | `atomos-login` | A person's password is on the list of compromised passwords |
 | [`login-session-started`](#login-session-started) | `atomos-login` | A person's session is started |
+| [`login-step-missing`](#login-step-missing) | `atomos-login` | An authentication given up: PAM's next step did not come |
 | [`login-session-not-started`](#login-session-not-started) | `atomos-login` | A person's session could not be started |
 | [`isolation-leak`](#isolation-leak) | `atomos-node` | A device reaches this machine directly on a network kept apart |
 | [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
@@ -5741,6 +5742,18 @@ The greeter asked for the session of the person it authenticated, and systemd to
 ### What to do
 
 Nothing.
+
+## login-step-missing
+
+**An authentication given up: PAM's next step did not come.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0277780a78686501289d2e7878831140`
+
+### What it says
+
+The login daemon waits a bounded time for each step of a PAM transaction -- a prompt, a message or the verdict -- and fails closed where none comes, so that a module that hangs never holds a person or the daemon. The entry names the account and the caller, and the bound, or says that the transaction's thread was gone.
+
+### What to do
+
+Read the entries of the PAM modules of the stack just before this one: a module that waits on a network, a device or a service that is not there takes this long. Mend that module's cause; the authentication is not retried by itself.
 
 ## login-session-not-started
 

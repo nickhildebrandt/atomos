@@ -2776,6 +2776,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/qemu/ | critical | CONTRIBUTING §7; REQ-VM-2 | boots a machine and keeps what it said; it asserts nothing; it implements critical requirements |
 | crates/atomos-testkit/src/read_only.rs | minor | M0.505; CONTRIBUTING §7 | a tree of directories a test makes read-only, every one of them, and gives its modes back |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
+| crates/atomos-testkit/src/repository.rs | minor | CONTRIBUTING §5d rule 50 | the one way a test makes a Git repository, its housekeeping off |
 | crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
 | crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |

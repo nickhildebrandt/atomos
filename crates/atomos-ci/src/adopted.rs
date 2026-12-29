@@ -2167,7 +2167,7 @@ mod tests {
         fn a_commit_holds_only_in_the_history_up_to_head_and_changing_the_crate() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();
-            git(root, &["init", "-q", "-b", "main"]);
+            atomos_testkit::repository::made(root, &["-b", "main"]);
             std::fs::create_dir_all(root.join("crates/atomos-a")).expect("made");
             std::fs::write(root.join("crates/atomos-a/lib.rs"), "a").expect("written");
             git(root, &["add", "."]);

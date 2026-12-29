@@ -8,7 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
@@ -27,6 +27,10 @@ use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
 
+/// A bound for PAM's next step that a module held by the test outlasts,
+/// so that the daemon gives the transaction up.
+pub(crate) const STEP_OUTLASTED: Duration = Duration::from_millis(500);
+
 /// The accounts: two persons, the greeter's, and a service's.
 pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
                           atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
@@ -39,8 +43,17 @@ pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
 /// one argument, spaces and all (pam.conf(5)); no file is written to run.
 const CHECKER: &str = "/bin/sh -c [test \"$(tr -d '\\000')\" = right]";
 
-/// A module that takes three seconds, longer than a test's daemon waits.
+/// A module that takes three seconds, longer than a test's daemon waits:
+/// for a test that waits for its end by the daemon's count of transactions
+/// running.
 const SLEEPER: &str = "/bin/sleep 3";
+
+/// A module that takes as long as the test holds it, longer than a test's
+/// daemon waits: the shell, its output the bed's named pipe `held`, run as
+/// `cat` of the bed's named pipe `go`. Opening a named pipe waits for its
+/// other end (fifo(7)), so the module ends only as [`Bed::let_go`] lets it,
+/// and `held` is read to its end only as the module has ended.
+const HOLDER: &str = "/bin/sh -c [exec cat GO >HELD]";
 
 /// A password on the list of compromised passwords the release ships.
 pub(crate) const LISTED: &str = "password1234";
@@ -103,11 +116,12 @@ pub(crate) struct Bed {
 
 /// What a bed is made with.
 pub(crate) struct Made {
-    /// The stack, in which `CHECKER`, `SLEEPER` and `ATTEMPTS` -- the
-    /// attempts' file -- stand for theirs.
+    /// The stack, in which `CHECKER`, `SLEEPER`, `HOLDER` and `ATTEMPTS`
+    /// -- the attempts' file -- stand for theirs.
     pub(crate) stack: &'static str,
     pub(crate) step_within: Duration,
     pub(crate) answer_within: Duration,
+    pub(crate) silent_within: Duration,
     pub(crate) refuse: bool,
     pub(crate) attempts_in_missing_directory: bool,
 }
@@ -118,6 +132,7 @@ impl Default for Made {
             stack: CHECKED,
             step_within: Timeout::Answer.duration(),
             answer_within: Timeout::Answer.duration(),
+            silent_within: Timeout::Answer.duration(),
             refuse: false,
             attempts_in_missing_directory: false,
         }
@@ -135,11 +150,27 @@ impl Bed {
         std::fs::write(root.join("passwd"), PASSWD).expect("the accounts");
         let pam = root.join("pam.d");
         std::fs::create_dir(&pam).expect("the stacks");
+        for pipe in ["go", "held"] {
+            atomos_syscall::fs::mknodat(
+                atomos_syscall::fs::CWD,
+                root.join(pipe),
+                atomos_syscall::fs::FileType::Fifo,
+                atomos_syscall::fs::Mode::from_raw_mode(0o600),
+                0,
+            )
+            .expect("the holder's pipe");
+        }
         std::fs::write(
             pam.join("atomos-login"),
             made.stack
                 .replace("CHECKER", CHECKER)
                 .replace("SLEEPER", SLEEPER)
+                .replace(
+                    "HOLDER",
+                    &HOLDER
+                        .replace("GO", &root.join("go").to_string_lossy())
+                        .replace("HELD", &root.join("held").to_string_lossy()),
+                )
                 .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
         )
         .expect("the stack");
@@ -165,6 +196,7 @@ impl Bed {
             clock: || NOW,
             answer_within: made.answer_within,
             step_within: made.step_within,
+            silent_within: made.silent_within,
             identify: Box::new(move |_, _, _| {
                 taken
                     .lock()
@@ -208,6 +240,25 @@ impl Bed {
     pub(crate) fn connected(&self, caller: Caller) -> UnixStream {
         self.callers.lock().expect("not poisoned").push_back(caller);
         UnixStream::connect(&self.socket).expect("connected")
+    }
+
+    /// The held module let go and its end waited for: `held` opened, which
+    /// waits for the module to have begun, `go` opened and closed, which
+    /// ends its `cat`, and `held` read to its end, which comes as the
+    /// module's process is gone (pipe(7)) -- so that no module outlives
+    /// the test that began it.
+    pub(crate) fn let_go(&self) {
+        let root = self.directory.path();
+        let mut held = std::fs::File::open(root.join("held")).expect("the module begun");
+        drop(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(root.join("go"))
+                .expect("the module let go"),
+        );
+        let mut said = Vec::new();
+        held.read_to_end(&mut said).expect("the module ended");
+        assert_eq!(said, b"", "the module says nothing");
     }
 
     /// The attempts' file.

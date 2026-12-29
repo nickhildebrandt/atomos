@@ -459,15 +459,16 @@ fn dhcp_client_filter() -> Result<Filter, String> {
     ])
 }
 
-/// What the socket hears next, `what` by name, waited for within an
-/// answer's bound: the wire hands a frame on within its send, or very
-/// soon. Nothing heard is said with `what`.
-fn heard(socket: &OwnedFd, what: &str) -> Result<Vec<u8>, String> {
+/// What the socket on the card `card` hears next, `what` by name, waited
+/// for within an answer's bound: the wire hands a frame on within its
+/// send, or very soon. Nothing heard is said with which frame was not
+/// heard on which card.
+fn heard(socket: &OwnedFd, card: &str, what: &str) -> Result<Vec<u8>, String> {
     let mut ready = [PollFd::new(socket, PollFlags::IN)];
     let within = Timespec::from(Timeout::Answer.duration());
     let polled = poll(&mut ready, Some(&within));
     check(polled == Ok(1), || {
-        format!("nothing heard of {what}: {polled:?}")
+        format!("nothing heard of {what} on {card}: {polled:?}")
     })?;
     let mut frame = vec![0_u8; 2048];
     let (put, _) = recv(socket, &mut frame, RecvFlags::DONTWAIT)
@@ -531,7 +532,7 @@ fn one_card_heard() -> Result<(), String> {
         let peer = on(protocol, "a1", &everything)?;
         let put = send(socket, sent);
         check(put == Ok(sent.len()), || format!("sent {put:?}"))?;
-        let arrived = heard(&peer, what)?;
+        let arrived = heard(&peer, "a1", what)?;
         check(&arrived == sent, || {
             format!("the frame did not leave whole by a0: {arrived:?}")
         })?;
@@ -567,7 +568,7 @@ fn one_card_heard() -> Result<(), String> {
         let witness = on(protocol, "b0", &everything)?;
         let put = send(&elsewhere, sent);
         check(put == Ok(sent.len()), || format!("sent {put:?}"))?;
-        let arrived = heard(&witness, what)?;
+        let arrived = heard(&witness, "b0", what)?;
         check(&arrived == sent, || format!("b0 heard {arrived:?}"))?;
     }
     // RFC 826's reply and RFC 2516 5.2's PADO, arriving at a0.
@@ -580,7 +581,7 @@ fn one_card_heard() -> Result<(), String> {
         let peer = on(protocol, "a1", &everything)?;
         let put = send(&peer, sent);
         check(put == Ok(sent.len()), || format!("sent {put:?}"))?;
-        let arrived = heard(socket, what)?;
+        let arrived = heard(socket, "a0", what)?;
         check(&arrived == sent, || {
             format!("a0's socket heard another frame first: {arrived:?}")
         })?;
@@ -590,7 +591,7 @@ fn one_card_heard() -> Result<(), String> {
         let put = send(&server, sent);
         check(put == Ok(sent.len()), || format!("sent {put:?}"))?;
     }
-    let arrived = heard(&client, "the DHCPOFFER")?;
+    let arrived = heard(&client, "a0", "the DHCPOFFER")?;
     check(arrived == offer, || {
         format!("the client heard another frame before the offer: {arrived:?}")
     })?;
@@ -725,7 +726,7 @@ fn whole_name_bound() -> Result<(), String> {
         .map_err(|error| format!("bound by its whole name: {}", said(&error)))?;
     sendto(&bound, b"bound", &everyone)
         .map_err(|error| format!("sent by the card: {}", said(&error)))?;
-    let arrived = heard(&witness, "the broadcast")?;
+    let arrived = heard(&witness, "peer", "the broadcast")?;
     check(arrived.ends_with(b"bound"), || {
         format!("the peer heard {arrived:?}")
     })?;

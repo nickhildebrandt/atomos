@@ -64,6 +64,12 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(120);
 /// failure is two seconds; a module that takes this long fails closed.
 const STEP_WITHIN: Duration = Duration::from_secs(30);
 
+/// How long a connection may say nothing while an authentication is under
+/// way: longer than a person is given to answer and PAM to judge it, 150 s
+/// (REQ-LOGIN-49).
+const SILENT_WITHIN: Duration =
+    Duration::from_secs(ANSWER_WITHIN.as_secs() + STEP_WITHIN.as_secs());
+
 /// How long `verify` waits for each of the daemon's replies: longer than
 /// the daemon waits for PAM's step, so that the daemon's own verdict --
 /// `Unavailable` where the step did not come -- is the one said, never a
@@ -226,6 +232,7 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         clock: now,
         answer_within: ANSWER_WITHIN,
         step_within: STEP_WITHIN,
+        silent_within: SILENT_WITHIN,
         identify: Box::new(move |stream, people, greeter| {
             server::identified(
                 stream,
