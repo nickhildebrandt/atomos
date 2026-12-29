@@ -7,8 +7,9 @@
 //! itself. A judge of the daemon's lines takes the transcript
 //! ([`Transcript`]): never the console, on which the kernel printed into
 //! a summary once (`0 unjudged[   32.244018] clocksource: ...`, 2026-12-29).
+//! And what its journal holds of its stops: nothing failed in one.
 
-use atomos_testkit::qemu::{Said, Transcript};
+use atomos_testkit::qemu::{Machine, Said, Transcript};
 
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel; in a measured run it mounts the machine's share first and
@@ -477,9 +478,11 @@ const FAILED_ONCE: &str = "TESTD ok nss:installed [nss:-]\t\ttook=2\n\
 /// settings, as an installation is, whose wiring is the installer's -- and
 /// binds the network's address before it is there rather than refusing to
 /// start (Q-091); and each network's Kea that is there, which starts and
-/// serves it.
-pub(crate) fn nothing_failed_to_start(said: &str) {
-    nothing_failed(said, &Transcript::default(), &[]);
+/// serves it. Read on its console `said` for its starts, and from the
+/// journal `machine` handed its harness ([`Machine::journal`]) for its
+/// stops ([`nothing_failed_in_its_stops`]).
+pub(crate) fn nothing_failed_to_start(said: &str, machine: &Machine) {
+    nothing_failed(said, &Transcript::default(), machine, &[]);
 }
 
 /// [`nothing_failed_to_start`], on a machine whose test declared the claims
@@ -490,19 +493,105 @@ pub(crate) fn nothing_failed_to_start(said: &str) {
 /// where the claims are, as the daemon's own unit's is. An instance whose
 /// claim gave no verdict, or one the test did not declare, is a unit that
 /// failed.
-pub(crate) fn nothing_failed_to_start_but(said: &Said, declared: &[(&str, &str)]) {
-    nothing_failed(said, said.transcript(), declared);
+pub(crate) fn nothing_failed_to_start_but(
+    said: &Said,
+    machine: &Machine,
+    declared: &[(&str, &str)],
+) {
+    nothing_failed(said, said.transcript(), machine, declared);
 }
 
 /// [`nothing_failed_to_start_but`] of the console `said`, the instances of
-/// the claims `declared` as the daemon's `transcript` names them.
-fn nothing_failed(said: &str, transcript: &Transcript, declared: &[(&str, &str)]) {
+/// the claims `declared` as the daemon's `transcript` names them, and the
+/// stops of `machine`.
+fn nothing_failed(
+    said: &str,
+    transcript: &Transcript,
+    machine: &Machine,
+    declared: &[(&str, &str)],
+) {
     let failures = failed_to_start(said, transcript, declared);
     assert!(
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
     no_generator_failed(said);
+    nothing_failed_in_its_stops(machine);
+}
+
+/// Every stop of `machine` up to now is judged as its start is
+/// (`atomos_testkit::stops`): each the journal it handed out holds was read
+/// whole -- the journal's hand-over listened before it began -- no unit
+/// failed after it began, and no start queued before it was made in it;
+/// and its own part of the journal ([`Machine::own_journal`]) holds every
+/// stop its console shows ended
+/// (`atomos_testkit::stops::every_stop_handed_over`): a journal cut before
+/// a start's end is said cut. A unit the stop cut short -- ended by its
+/// own signal, or its start under way as the stop began -- failed, which is true and right: the
+/// judgement says it apart (`Stop::cut_short`), on the test's own output,
+/// each with the time it had been starting where its start was under way,
+/// so that a slow one of atomos's own is seen, and it is no finding.
+///
+/// A test that stops its machine at its end calls this once the machine has
+/// stopped ([`powered_off_and_judged`]), so that the last stop is judged too. The
+/// journal judged is the workspace's: QEMU appends every machine started in
+/// it to one file, so the stops of every machine started there before are
+/// judged with this one's; its own part alone is counted against its
+/// console.
+///
+/// A restart no stop of systemd's makes -- `atomos-init`'s, in the
+/// initramfs, of a version on trial that fails -- shows the kernel's line
+/// with no stop in the journal, so a test whose machine restarts so does
+/// not call this ([`powered_off_at_once_after_restarts_of_its_own`]).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn nothing_failed_in_its_stops(machine: &Machine) {
+    let said = machine.said();
+    if let Err(unhanded) =
+        atomos_testkit::stops::every_stop_handed_over(&machine.own_journal(), &said)
+    {
+        panic!(
+            "its own journal is cut: {}\n{}",
+            atomos_error::said(&unhanded),
+            tail(&said)
+        );
+    }
+    let stops = atomos_testkit::stops::stops(&machine.journal());
+    for stop in &stops {
+        if !stop.cut_short.is_empty() {
+            println!(
+                "the stop of boot {} into {} cut short, failed as they should be: {}",
+                stop.boot,
+                stop.target,
+                stop.cut_short
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+        assert!(
+            stop.read_whole,
+            "the stop of boot {} into {} is not in the journal whole: its hand-over \
+             ({}) did not listen before it began",
+            stop.boot,
+            stop.target,
+            atomos_test_world::JOURNAL_HANDED
+        );
+        assert!(
+            stop.found.is_empty(),
+            "the stop of boot {} into {}: {}",
+            stop.boot,
+            stop.target,
+            stop.found
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+    }
 }
 
 /// The drop-in a claim asked in a transient instance of a unit writes for
@@ -897,8 +986,20 @@ pub(crate) fn tail(said: &str) -> String {
 /// `machine` shut down by its power button, as a person ends a day, and
 /// what it said: its stop held up by nothing it started, never by a limit
 /// of systemd's left to run out for a signal it could not deliver
-/// (measurement 0358).
-pub(crate) fn powered_off_at_once(machine: &mut atomos_testkit::qemu::Machine) -> String {
+/// (measurement 0358), and judged as every stop before it
+/// ([`nothing_failed_in_its_stops`]).
+pub(crate) fn powered_off_at_once(machine: &mut Machine) -> String {
+    let said = powered_off_at_once_after_restarts_of_its_own(machine);
+    nothing_failed_in_its_stops(machine);
+    said
+}
+
+/// [`powered_off_at_once`] of a machine that also restarted by no stop of
+/// systemd's -- `atomos-init`'s, of a version on trial that failed --,
+/// whose console shows more stops ended than its journal can hold: its
+/// stops not judged here ([`nothing_failed_in_its_stops`]), but with the
+/// next machine's of its workspace, whose journal file it shares.
+pub(crate) fn powered_off_at_once_after_restarts_of_its_own(machine: &mut Machine) -> String {
     let said = atomos_testkit::qemu::plain(
         &machine
             .power_off(atomos_testkit::timeout::Timeout::Boot.duration())
@@ -907,4 +1008,15 @@ pub(crate) fn powered_off_at_once(machine: &mut atomos_testkit::qemu::Machine) -
     atomos_testkit::timed::stopped_within(&said, atomos_testkit::timed::POWERING_OFF)
         .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
     said
+}
+
+/// `machine` shut down by its power button, within a boot's time, and
+/// that last stop judged as every stop before it
+/// ([`nothing_failed_in_its_stops`]): how a test that judged its machine
+/// ends it.
+pub(crate) fn powered_off_and_judged(machine: &mut Machine) {
+    machine
+        .power_off(atomos_testkit::timeout::Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    nothing_failed_in_its_stops(machine);
 }
