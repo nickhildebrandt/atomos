@@ -42,6 +42,7 @@ use atomos_files_model::listing;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
+use atomos_layout::MINIMUM_SIZE;
 use glib::translate::IntoGlib;
 
 use super::{
@@ -1201,7 +1202,10 @@ fn sidebar_places() {
     assert_eq!(sidebar.selected(), gtk::INVALID_LIST_POSITION);
     // Narrow, the sidebar lies over the content, and gives it back once a
     // place was chosen.
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     let split: adw::OverlaySplitView = part(&window, "split_view");
     assert!(split.is_collapsed());
     split.set_show_sidebar(true);

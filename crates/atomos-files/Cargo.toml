@@ -94,6 +94,8 @@ atomos-desktop-testkit = { workspace = true }
 # it is started under the thumbnailer's name, confined as the thumbnailer
 # confines itself: the thumbnails the windows draw are the helper's.
 atomos-files-thumbnailer = { workspace = true }
+# The desktop's smallest size (R23.7), which the window is held to.
+atomos-layout = { workspace = true }
 # The person's search service's names of Files -- its identifier and the
 # actions it asks Files for -- held to Files's own (decision 0205 point 8):
 # a library without GLib, a development dependency alone.

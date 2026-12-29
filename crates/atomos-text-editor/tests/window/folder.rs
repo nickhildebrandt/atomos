@@ -27,6 +27,7 @@ use atomos_desktop_testkit::wait::until_telling;
 use atomos_desktop_testkit::{layout, picture, translations};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_text_editor::application;
 use atomos_text_editor::folder_pane::FolderPane;
@@ -813,7 +814,10 @@ fn narrow_folder() {
     place(root.path(), "notes.txt", "notes\n");
     let (window, pane) = folder_opened(root.path());
     until_rows(&pane, "the tree read", &["notes.txt"]);
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     let utility = window.folder_utility_pane();
     assert_eq!(utility.presentation(), Presentation::Sheet);
     assert!(!utility.open(), "hidden as the window narrowed");
