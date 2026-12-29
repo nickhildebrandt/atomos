@@ -326,3 +326,28 @@ raise of the minimum (`atomos-update-raise.service`) still runs
 namespace of its own, and was killed by `SIGKILL` at the power-off
 (`Control process exited, code=killed, status=9/KILL`) -- a stop the
 mend still decides.
+
+## Amended 2026-12-29: a stop's cut-short units judged by systemd's own evidence
+
+**What changed.** The acceptance tests judge every stop of a machine from
+its journal (roadmap M0.605, `atomos_testkit::stops`): after the stop's
+first entry no unit may fail. A unit of root's stopped in its own PID
+namespace, as this measurement found, and a oneshot whose start is under
+way, are ended by the stop's own `SIGTERM` or `SIGKILL` and left failed with
+the result `signal`; a mount still mounting as the stop begins leaves the
+stop's job of it failed. Each is true -- the unit did not do its work, which
+its next start does -- and this measurement's decision stands: never made a
+success.
+
+**The coordinator's ruling** (2026-12-29, the shutdownjudged review, fix
+round 1): such a failure is said apart, and is no finding, by one generic
+rule that rests on systemd's own evidence -- a job of the stop stops the
+unit, and the unit's process exit names the stop's signal and its result
+`signal`, or its start was under way as the stop began and its stop job
+failed -- not by the claims naming each unit. A unit of atomos's own cut
+short so is printed with the time its start had been under way, from its
+job's start to its failure by journald's times since the boot, so that a
+slow one is seen; no verdict is made on it. Every unit cut short in its
+start is printed so, whatever its name, so that none of atomos's own is
+missed -- the mount of a pool's dataset is atomos's and named by its
+path.

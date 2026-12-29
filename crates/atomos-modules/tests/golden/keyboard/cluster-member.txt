@@ -7,6 +7,14 @@ XKBVARIANT=""
 XKBOPTIONS=""
 BACKSPACE="guess"
 KEYMAP=us
+== /etc/systemd/system/console-setup.service.d/15-atomos-stopped.conf  file, 0644, 0:0
+# Written by atomos: that the machine's stop stops console-setup.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Stopped by the machine's stop, its start cancelled where it is still to come
+# (keyboard; docs/boot/testd.md, "Its stops").
+[Unit]
+Conflicts=shutdown.target
+Before=shutdown.target
 == /etc/systemd/system/console-setup.service.d/20-atomos-cached.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of console-setup.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -17,6 +25,14 @@ KEYMAP=us
 [Service]
 ExecStart=
 ExecStart=/etc/console-setup/cached_setup_font.sh
+== /etc/systemd/system/keyboard-setup.service.d/15-atomos-stopped.conf  file, 0644, 0:0
+# Written by atomos: that the machine's stop stops keyboard-setup.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Stopped by the machine's stop, its start cancelled where it is still to come
+# (keyboard; docs/boot/testd.md, "Its stops").
+[Unit]
+Conflicts=shutdown.target
+Before=shutdown.target
 == /etc/systemd/system/multi-user.target.wants/console-setup.service  link to /usr/lib/systemd/system/console-setup.service, 0777, 0:0
 == /etc/systemd/system/sysinit.target.wants/keyboard-setup.service  link to /usr/lib/systemd/system/keyboard-setup.service, 0777, 0:0
 == /etc/vconsole.conf  link to default/keyboard, 0777, 0:0

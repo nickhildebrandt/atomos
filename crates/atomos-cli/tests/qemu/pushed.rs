@@ -186,7 +186,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
     held_with_the_updater(booted, &UPDATED);
-    broke_as_it_should(booted, &[]);
+    broke_as_it_should(booted, &machine, &[]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let (first, then) = (
@@ -305,7 +305,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     assert!(said.contains(&starting(&barrier)), "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
     held_with_the_updater(booted, &UPDATED);
-    broke_as_it_should(booted, &[]);
+    broke_as_it_should(booted, &machine, &[]);
     let (published, publication) = again.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
@@ -597,7 +597,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     let (_, receivers) = each_instance_said_what_it_held(&machine);
     assert!(receivers >= 2, "{receivers} receivers for two publications");
     held_with_the_updater(&said, &["updates:slot"]);
-    broke_as_it_should(&said, &[]);
+    broke_as_it_should(&said, &machine, &[]);
 }
 
 #[test]
@@ -772,5 +772,5 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         );
     }
     held_with_the_updater(&said, &["updates:slot"]);
-    broke_as_it_should(&said, &[]);
+    broke_as_it_should(&said, &machine, &[]);
 }

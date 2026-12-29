@@ -312,13 +312,26 @@ const THE_CONSOLE_S: (&str, u32, Fitting) = (
     Fitting::JournalOnTheConsole,
 );
 
+/// The hand-over of the journal to the harness every test image has, in
+/// the layer: journald's drop-in, the socket, the unit that copies onto the
+/// port, the rule that starts the socket and the test's slices.
+const THE_HAND_OVER_S: [&str; 6] = [
+    "atomos/test/etc/systemd/journald.conf.d/50-atomos-test-journal.conf",
+    "atomos/test/etc/systemd/system/atomos-test-journal.socket",
+    "atomos/test/etc/systemd/system/atomos-test-journal@.service",
+    "atomos/test/etc/udev/rules.d/90-atomos-test-journal.rules",
+    "atomos/test/etc/systemd/system/atomos.slice",
+    "atomos/test/etc/systemd/system/atomos-test.slice",
+];
+
 /// The daemon's part of every test image's layer (Q-184): the program,
 /// the claims, the networks, the world and the breakers it reads, the
 /// drop-in it holds a stopped unit with, and its unit and the link that
-/// starts it, and the unit that hands the journal to the harness on its
-/// port with the rule that starts it -- in the order the archive holds
-/// them.
-const THE_DAEMON_S: [(&str, u32, Fitting); 10] = [
+/// starts it, and the hand-over of the journal to the harness on its port
+/// -- journald's drop-in, the socket, the unit that copies onto the port,
+/// the rule that starts the socket and the test's slices -- in the order
+/// the archive holds them.
+const THE_DAEMON_S: [(&str, u32, Fitting); 14] = [
     (
         "atomos/test/usr/lib/atomos/atomos-testd",
         0o100_755,
@@ -360,12 +373,32 @@ const THE_DAEMON_S: [(&str, u32, Fitting); 10] = [
         Fitting::Daemon,
     ),
     (
-        "atomos/test/etc/systemd/system/atomos-test-journal.service",
+        "atomos/test/etc/systemd/journald.conf.d/50-atomos-test-journal.conf",
+        0o100_644,
+        Fitting::Daemon,
+    ),
+    (
+        "atomos/test/etc/systemd/system/atomos-test-journal.socket",
+        0o100_644,
+        Fitting::Daemon,
+    ),
+    (
+        "atomos/test/etc/systemd/system/atomos-test-journal@.service",
         0o100_644,
         Fitting::Daemon,
     ),
     (
         "atomos/test/etc/udev/rules.d/90-atomos-test-journal.rules",
+        0o100_644,
+        Fitting::Daemon,
+    ),
+    (
+        "atomos/test/etc/systemd/system/atomos.slice",
+        0o100_644,
+        Fitting::Daemon,
+    ),
+    (
+        "atomos/test/etc/systemd/system/atomos-test.slice",
         0o100_644,
         Fitting::Daemon,
     ),
@@ -712,20 +745,15 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
                 0o120_777
             ),
             (
-                "atomos/test/etc/systemd/system/atomos-test-journal.service",
-                0o100_644
-            ),
-            (
-                "atomos/test/etc/udev/rules.d/90-atomos-test-journal.rules",
-                0o100_644
-            ),
-            (
                 "atomos/test/etc/unbound/atomos.d/90-atomos-test-world.conf",
                 0o100_644
             ),
             ("atomos/test/usr/lib/atomos/test-parts", 0o100_644),
             ("atomos/cmdline", 0o100_644),
         ])
+        .into_iter()
+        .chain(THE_HAND_OVER_S.map(|path| (path, 0o100_644)))
+        .collect::<BTreeSet<(&str, u32)>>()
     );
     let bytes_at = |path: &str| {
         entries.iter().find(|(at, _, _)| at == path).map_or_else(
@@ -1569,7 +1597,14 @@ fn every_service_of_root_s_the_test_lays_runs_in_a_pid_namespace_of_its_own_or_s
         held.push(unit.to_owned());
     }
     held.sort();
-    assert_eq!(held, ["atomos-test-radios.service", "atomos-testd.service"]);
+    assert_eq!(
+        held,
+        [
+            "atomos-test-journal@.service",
+            "atomos-test-radios.service",
+            "atomos-testd.service"
+        ]
+    );
 }
 
 /// Verifies: REQ-TESTIMAGE-7. Technique: exhaustive. Oracle: invariant.
@@ -1600,7 +1635,7 @@ fn every_service_the_test_lays_runs_in_the_test_s_own_slice() {
     assert_eq!(
         placed,
         [
-            "atomos-test-journal.service",
+            "atomos-test-journal@.service",
             "atomos-test-radios.service",
             "atomos-testd.service"
         ]
@@ -1610,11 +1645,14 @@ fn every_service_the_test_lays_runs_in_the_test_s_own_slice() {
 /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_machine_hands_its_journal_to_its_harness_on_the_port_it_is_given() {
-    // Technique: the layer read as the machine reads it -- the rule udev
-    // applies to the port's device, and the unit it starts. Oracle:
-    // docs/boot/testd.md, "Its journal, as it is written": started by the
-    // port's appearance alone, journald's every entry of the boot from its
-    // first, in the export format, written onto the port.
+    // Technique: the layer read as the machine reads it -- journald's
+    // drop-in, the rule udev applies to the port's device, the socket it
+    // starts and the unit an instance of which copies journald's connection
+    // onto the port. Oracle: docs/boot/testd.md, "Its journal, as it is
+    // written": journald forwards every entry, in its export format, to a
+    // socket that listens only where the port is, started by the port's
+    // appearance alone; neither the socket, the copier nor the test's
+    // slices are stopped by a stop of the machine.
     let laid = aired_layer(&AIRED);
     let file = |path: &str| {
         let name = format!("{}{path}", deliver::TEST_LAYER);
@@ -1626,41 +1664,76 @@ fn a_test_machine_hands_its_journal_to_its_harness_on_the_port_it_is_given() {
                 |(_, content)| String::from_utf8(content).expect("text"),
             )
     };
+    let has = |text: &str, lines: &[&str]| {
+        for line in lines {
+            assert!(text.lines().any(|said| said == *line), "{line}:\n{text}");
+        }
+    };
+    has(
+        &file("/etc/systemd/journald.conf.d/50-atomos-test-journal.conf"),
+        &[
+            "[Journal]",
+            "ForwardToSocket=/run/atomos-test-journal.socket",
+        ],
+    );
     let rule = file("/etc/udev/rules.d/90-atomos-test-journal.rules");
-    assert!(
-        rule.lines().any(|line| line
-            == "SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"de.ts13.atomos.journal\", \
-                TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"atomos-test-journal.service\""),
-        "{rule}"
+    has(
+        &rule,
+        &[
+            "SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"de.ts13.atomos.journal\", \
+           TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"atomos-test-journal.socket\"",
+        ],
+    );
+    assert_eq!(
+        atomos_test_world::JOURNAL_HANDED,
+        "atomos-test-journal.socket"
     );
     assert_eq!(
         atomos_test_image::layer::JOURNAL_DEVICE,
         "/dev/virtio-ports/de.ts13.atomos.journal"
     );
-    let unit = file("/etc/systemd/system/atomos-test-journal.service");
-    for line in [
-        "DefaultDependencies=no",
-        "BindsTo=dev-virtio\\x2dports-de.ts13.atomos.journal.device",
-        "After=dev-virtio\\x2dports-de.ts13.atomos.journal.device systemd-journald.service \
-         systemd-tmpfiles-setup.service systemd-journal-flush.service",
-        "Before=atomos-testd.service",
-        "DynamicUser=yes",
-        "PrivateTmp=disconnected",
-        "SupplementaryGroups=systemd-journal",
-        "DeviceAllow=/dev/virtio-ports/de.ts13.atomos.journal w",
-        "DevicePolicy=closed",
-        "ProtectProc=invisible",
-        "StandardOutput=file:/dev/virtio-ports/de.ts13.atomos.journal",
-        "ExecStart=/usr/bin/journalctl _BOOT_ID=%b --follow --no-tail --output=export",
-    ] {
-        assert!(unit.lines().any(|said| said == line), "{line}:\n{unit}");
+    has(
+        &file("/etc/systemd/system/atomos-test-journal.socket"),
+        &[
+            "DefaultDependencies=no",
+            "BindsTo=dev-virtio\\x2dports-de.ts13.atomos.journal.device",
+            "After=dev-virtio\\x2dports-de.ts13.atomos.journal.device",
+            "ListenStream=/run/atomos-test-journal.socket",
+            "SocketMode=0600",
+            "Accept=yes",
+            "MaxConnections=1",
+        ],
+    );
+    has(
+        &file("/etc/systemd/system/atomos-test-journal@.service"),
+        &[
+            "DefaultDependencies=no",
+            "Slice=atomos-test.slice",
+            "PrivatePIDs=yes",
+            "KillSignal=SIGKILL",
+            "PrivateTmp=disconnected",
+            "DeviceAllow=/dev/virtio-ports/de.ts13.atomos.journal w",
+            "DevicePolicy=closed",
+            "OOMScoreAdjust=-1000",
+            "StandardInput=socket",
+            "StandardOutput=file:/dev/virtio-ports/de.ts13.atomos.journal",
+            "ExecStart=@/usr/bin/cat @atomos-test-journal",
+        ],
+    );
+    for slice in ["atomos.slice", "atomos-test.slice"] {
+        has(
+            &file(&format!("/etc/systemd/system/{slice}")),
+            &["[Unit]", "DefaultDependencies=no"],
+        );
     }
-    // Nothing wants it but the rule: no machine without the port starts it.
+    // No target's link wants the socket: the rule starts it as the port
+    // appears, and Setup's stand-in, which asks for it by its own
+    // `Wants=`, waits for it to listen.
     assert!(
         entries_of(&laid)
             .iter()
             .all(|(name, _)| !name.contains(".wants/atomos-test-journal")),
-        "only the port's device wants it"
+        "no target's link wants it"
     );
 }
 
@@ -2378,8 +2451,8 @@ fn of_a_test_s_layer_s_units_only_setup_s_stand_in_and_the_journal_s_have_a_moun
     // points' are in the machine's namespace, where the share is open to
     // them, and atomos Setup's stand-in, in a PID namespace of its own,
     // runs none of atomos's programs (atomos_engine::measured), nor does
-    // the unit that hands the journal to the harness, journalctl as a user
-    // of the moment. Every unit
+    // the unit that copies the journal onto the harness's port, `cat` in a
+    // PID namespace of its own. Every unit
     // of a layer with every part -- the stand-in, a WLAN's access points,
     // the writers told to speak -- read as systemd reads it.
     let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
@@ -2419,7 +2492,7 @@ fn of_a_test_s_layer_s_units_only_setup_s_stand_in_and_the_journal_s_have_a_moun
     assert_eq!(
         atomos_engine::measured::in_a_mount_namespace(&units),
         BTreeSet::from([
-            "atomos-test-journal.service".to_owned(),
+            "atomos-test-journal@.service".to_owned(),
             "atomos-test-setup.service".to_owned()
         ])
     );

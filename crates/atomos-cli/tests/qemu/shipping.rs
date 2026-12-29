@@ -123,7 +123,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     ));
     let booted_after = booting.elapsed();
     it_handed_over(&said);
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     for claim in [
         "hardening:confined/atomos-node-journal.service",
         "hardening:running/atomos-node-journal.service",
