@@ -5,10 +5,11 @@
 //! A disk says long before it fails that it is failing: the sectors it moved
 //! aside, the reads it retried, the self-test it did not pass. Nobody asks it
 //! on a machine nobody sits at, so this module does, on every image:
-//! **`smartd` watches every disk that answers SMART**, runs a short self-test
-//! on each every week and a long one every month, and says in the journal
-//! what it found -- a disk whose health fails, at the journal's critical
-//! level.
+//! **`smartd` watches every disk that answers SMART** and says in the
+//! journal what it found -- a disk whose health fails, at the journal's
+//! critical level. It reads alone: no disk is given a self-test until the
+//! disks atomos holds whole are given theirs by a program of atomos's own
+//! (roadmap M7.92, open).
 //!
 //! ## What this module decides, and no configuration can
 //!
@@ -18,11 +19,19 @@
 //! - **A machine with no disk to watch keeps `smartd` waiting**, rather than
 //!   failing its unit: a machine of network-attached storage alone is not
 //!   broken.
+//! - **A disk is only read** (the brief smartownonly, found on the test
+//!   laptop, where the one disk `smartd` found was another system's `NVMe`
+//!   disk: the line before scheduled a self-test for it every Sunday,
+//!   smartmontools 7.4 left `NVMe` disks untested, and 7.5 would have run
+//!   it): `smartd` watches every disk and is given no directive that starts
+//!   a self-test or changes a setting -- its directives a closed list
+//!   ([`Directive`]) of what reads; `smartd` 7.4 itself still enables SMART
+//!   on each ATA disk it takes in, which no directive turns off
+//!   (`docs/modules/health.md`, pitfalls). No disk is given a self-test
+//!   meanwhile: the self-tests of the disks atomos holds whole are roadmap
+//!   M7.92's open part.
 //! - **A sleeping disk is left asleep**: a check that would wake one is put
-//!   off, and a self-test is run when it is awake.
-//! - **The long self-test is in the middle of the month**, away from the
-//!   pools' scrub at its turn ([`storage`](crate::storage)): each reads a
-//!   whole disk, and two at once would each take twice as long.
+//!   off.
 //! - **Nothing is mailed**: there is no mail on the machine, and the journal
 //!   is where everything it says goes.
 //! - **The temperatures, the fans and the memory's errors are watched** by
@@ -82,12 +91,50 @@ const PACKAGE: &str = "smartmontools";
 /// Its unit, as Debian names it; `smartd.service` is an alias of it.
 pub const UNIT: &str = "smartmontools.service";
 
-/// What `smartd` watches, and how: every disk it finds, all of SMART asked
-/// (`-a`), the disk's own collection of its figures and their keeping on
-/// (`-o on -S on`), a sleeping disk not woken and that not said (`-n
-/// standby,q`), and a short self-test every Sunday at three, a long one on
-/// the fifteenth at four (`-s`). No `-m`: nothing is mailed.
-const WATCHED: &str = "DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)\n";
+/// What `smartd` is told of every disk it finds (smartd.conf(5)): a
+/// closed list of what reads a disk and changes nothing on it. A
+/// self-test (`-s`), the disk's off-line data collection and its
+/// attributes' saving (`-o`, `-S`) and its settings (`-e`) change a disk's
+/// state, and none is among them, so no configuration can tell `smartd` to
+/// change a disk -- which may be another system's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Directive {
+    /// `-a`: all of SMART asked -- its health, its attributes, its error
+    /// and self-test logs.
+    All,
+    /// `-n standby,q`: a disk in standby is not woken to be asked, and
+    /// that is not said each time.
+    NotWhenAsleep,
+}
+
+impl Directive {
+    /// Every directive `smartd` may be told.
+    pub const ALL: [Self; 2] = [Self::All, Self::NotWhenAsleep];
+
+    /// How smartd.conf(5) writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::All => "-a",
+            Self::NotWhenAsleep => "-n standby,q",
+        }
+    }
+}
+
+/// What `smartd` watches, and how: every disk it finds, all of SMART asked,
+/// a sleeping disk not woken. No `-m`: nothing is mailed.
+pub const WATCHED: [Directive; 2] = [Directive::All, Directive::NotWhenAsleep];
+
+/// smartd.conf's one line: `DEVICESCAN` and [`WATCHED`].
+#[must_use]
+pub fn watched_line() -> String {
+    WATCHED
+        .iter()
+        .fold("DEVICESCAN".to_owned(), |line, directive| {
+            format!("{line} {}", directive.word())
+        })
+        + "\n"
+}
 
 /// Where `smartd` reads what it is started with.
 const OPTIONS: &str = "/etc/default/smartmontools";
@@ -189,8 +236,8 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
         build.image,
         &SystemFile {
             path: "/etc/smartd.conf".to_owned(),
-            contents: WATCHED.to_owned(),
-            because: "what smartd watches, and when each disk tests itself".to_owned(),
+            contents: watched_line(),
+            because: "what smartd watches: every disk, read alone".to_owned(),
         },
     )?;
     systemfile::install(
@@ -286,4 +333,40 @@ fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
          which nothing asks for",
     );
     systemd::install(build.image, ID, &service)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Directive, WATCHED, watched_line};
+
+    // Requirement: no configuration gives `smartd` a directive that changes
+    // a disk (roadmap M7.92): `-s` (a self-test), `-o` (off-line data
+    // collection), `-S` (attribute autosave), `-e` (a setting). Technique:
+    // exhaustive over the closed list of directives. Oracle: smartd.conf(5),
+    // which names the directives that send a disk more than a read.
+    #[test]
+    fn no_directive_changes_a_disk() {
+        for directive in Directive::ALL {
+            let word = directive.word();
+            for changes in ["-s", "-o", "-S", "-e"] {
+                assert!(
+                    !word.split_whitespace().any(|part| part == changes),
+                    "{directive:?} is {word}"
+                );
+            }
+        }
+        assert_eq!(watched_line(), "DEVICESCAN -a -n standby,q\n");
+        assert_eq!(WATCHED, Directive::ALL);
+    }
+
+    // Requirement: the line the module writes is the one the image's claim
+    // holds `/etc/smartd.conf` to. Technique: equality with the claims' own
+    // constant. Oracle: atomos-config's claims.
+    #[test]
+    fn the_module_writes_what_its_claims_ask() {
+        assert_eq!(
+            watched_line(),
+            format!("{}\n", atomos_config::expectations::SMARTD_WATCHES)
+        );
+    }
 }
