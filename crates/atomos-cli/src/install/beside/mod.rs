@@ -183,7 +183,9 @@ impl Machine {
 }
 
 /// Everything about installing the machine `place` describes beside the
-/// systems on `at` that can be known before it is built.
+/// systems on `at` that can be known before it is built; each refusal of
+/// another machine's file of its project that told it nothing said on
+/// `output` as the project is read.
 ///
 /// # Errors
 ///
@@ -197,7 +199,7 @@ pub(super) fn prepared(
     place: &reading::Place,
     asked: &Where<'_>,
     (at, files): (&Path, Option<atomos_image::sector::Size>),
-    (yes, machine_here): (bool, &Machine),
+    (yes, machine_here, output): (bool, &Machine, &Output),
 ) -> Result<Prepared, Error> {
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!(
@@ -209,7 +211,7 @@ pub(super) fn prepared(
         .settings
         .context("an installation is of one machine: --settings names its file")?;
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
-    let (config, _) = reading::assembled(project, name)?;
+    let config = reading::assembled(project, name, output)?.machine.config;
     super::sealed_by_setup_alone(name, &config)?;
     poolless(&config, at)?;
     // Admitted as every disk is, under the policy of a disk shared with
@@ -1168,7 +1170,7 @@ pub(crate) mod tests {
             place,
             &asked(settings),
             (disk, None),
-            (true, &no_firmware()),
+            (true, &no_firmware(), &Output::new(false)),
         )
         .expect("prepared")
     }
@@ -1236,7 +1238,7 @@ pub(crate) mod tests {
             &place,
             &asked(&settings),
             (&disk, Some(large)),
-            (true, &no_firmware()),
+            (true, &no_firmware(), &Output::new(false)),
         )
         .expect("prepared");
         // A disk that is a file is another machine's: its hardware selection
@@ -2256,10 +2258,11 @@ pub(crate) mod tests {
         );
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
+        let here = (true, &no_firmware(), &Output::new(false));
         let refused = |place: &reading::Place, asked: &Where<'_>| {
             format!(
                 "{:#}",
-                prepared(place, asked, (&disk, None), (true, &no_firmware())).expect_err("refused")
+                prepared(place, asked, (&disk, None), here).expect_err("refused")
             )
         };
         let pool = refused(&place, &asked(&settings));
@@ -2327,7 +2330,7 @@ pub(crate) mod tests {
                 &place,
                 &asked(&settings),
                 (&fixed, None),
-                (true, &no_firmware())
+                (true, &no_firmware(), &Output::new(false))
             )
             .expect_err("read-only")
         );
@@ -2341,7 +2344,7 @@ pub(crate) mod tests {
                 &place,
                 &asked(&settings),
                 (&missing, None),
-                (true, &no_firmware())
+                (true, &no_firmware(), &Output::new(false))
             )
             .expect_err("no disk")
             .to_string()
@@ -2364,7 +2367,7 @@ pub(crate) mod tests {
                     &place,
                     &asked(&settings),
                     (&disk, None),
-                    (true, &no_firmware())
+                    (true, &no_firmware(), &Output::new(false))
                 )
                 .expect_err("refused")
             )
@@ -2428,7 +2431,7 @@ pub(crate) mod tests {
             &place,
             &asked(&settings),
             (&disk, None),
-            (true, &no_firmware()),
+            (true, &no_firmware(), &Output::new(false)),
         )
         .expect("prepared");
     }

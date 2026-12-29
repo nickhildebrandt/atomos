@@ -85,7 +85,7 @@ pub(crate) fn ordered(
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!("a restore is of a machine of a project: name the machine's file");
     };
-    let (config, _) = reading::assembled(project, name)?;
+    let config = reading::assembled(project, name, output)?.machine.config;
     let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
         anyhow::bail!(
             "{name} is backed up by no hub, so there is nothing to restore it from: a pool that \

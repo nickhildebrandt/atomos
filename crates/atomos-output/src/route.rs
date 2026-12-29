@@ -197,6 +197,13 @@ impl Route {
         Self { output, shared }
     }
 
+    /// The output the route is drawn on: where what is found as a step
+    /// runs -- a finding, a diagnostic -- is said, above the steps.
+    #[must_use]
+    pub fn output(&self) -> &Output {
+        &self.output
+    }
+
     /// Put a step on the route, its name escaped; answers its place,
     /// counting from nought.
     ///
@@ -554,6 +561,31 @@ mod tests {
             );
             assert!(*took <= state.started.elapsed());
         }
+    }
+
+    #[test]
+    fn what_a_step_finds_is_said_on_its_route_s_output_above_the_steps() {
+        // Technique: state -- a step running, a note said through the
+        // route. Oracle: the screen, the note between the title and the
+        // step that found it.
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(false, false, false, &Sink::Kept(Arc::clone(&kept)));
+        let route = output.route("Read gw");
+        let step = route.add("Check schema and coherence");
+        route.plan();
+        route.begin(step);
+        route.output().note("the file of desk is refused");
+        route.end(step, Ended::Done);
+        let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        assert!(shown[0].starts_with("Read gw"), "{shown:?}");
+        assert!(
+            shown[1].ends_with("note: the file of desk is refused"),
+            "{shown:?}"
+        );
+        assert!(
+            shown[2].contains("[1/1] Check schema and coherence"),
+            "{shown:?}"
+        );
     }
 
     #[test]

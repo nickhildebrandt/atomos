@@ -366,7 +366,7 @@ fn ready(
     let (display, mut read) = reading::checked(place, route, &reading)?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
-    crate::module::needs_met_in(read.resolution.as_deref())??;
+    crate::module::needs_met_in(read.resolution.as_deref(), std::slice::from_ref(place))??;
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -2383,6 +2383,7 @@ mod tests {
             project: std::path::PathBuf::from("office/atomos.project.yaml"),
             name: "gw".to_owned(),
             file: std::path::PathBuf::from("office/machines/gw.atomos.yaml"),
+            whole: false,
         };
         let made = Made::of(
             (&config, &place),

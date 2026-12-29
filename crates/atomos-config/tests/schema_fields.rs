@@ -565,8 +565,10 @@ fn a_step_s_field_is_claimed_where_the_test_s_field_is() {
 // --- The walk --------------------------------------------------------------
 
 /// Read on its own, before the rest of the file it is a list of can be
-/// read: the variables, which both files reach as `variables`.
-const ALONE: &[&str] = &["Declarations"];
+/// read: the variables, which both files reach as `variables`; and what a
+/// refused machine's file tells the project's others, its `networks` and
+/// `pools` (`project::told::Facing`), which a machine's file reaches.
+const ALONE: &[&str] = &["Declarations", "Facing"];
 
 /// Verifies: REQ-CI-62. Technique: partition. Oracle: specification.
 /// The walk all four checks hold to reaches every block: every struct

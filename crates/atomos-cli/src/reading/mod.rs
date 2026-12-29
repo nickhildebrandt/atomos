@@ -14,6 +14,8 @@
 //! known in every machine's file (decision 0282). What is checked, planned and
 //! built is that, so there is nothing left to look up anywhere behind it.
 
+mod one;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +23,10 @@ use anyhow::{Context as _, Error};
 use atomos_config::inputs;
 use atomos_config::warnings::{Said, Warning};
 use atomos_output::{Output, Route, Summary};
+
+use self::one::Unfilled;
+
+pub(crate) use one::{Asked, Elsewhere, assembled, elsewhere};
 
 /// The four steps of reading a configuration, put on a route before they run.
 pub(crate) struct Reading {
@@ -70,6 +76,9 @@ pub(crate) struct Read {
     /// a build judges what the project's machines need of each other by,
     /// so that the check and the image are of one reading (§14b).
     pub(crate) resolution: Option<Box<Resolution>>,
+    /// Each refusal of another machine's file of the project that told it
+    /// nothing, said as a warning ([`Read::noted`]).
+    pub(crate) refused: Vec<Elsewhere>,
 }
 
 /// What the secrets a configuration names come to.
@@ -105,6 +114,11 @@ pub(crate) enum Place {
         name: String,
         /// The machine's own file.
         file: PathBuf,
+        /// Whether the command is about every machine of the project: each
+        /// machine's file is then its own to refuse, and a refusal of
+        /// another's is never a warning of this one's
+        /// ([`Resolution::machine_of_every`]).
+        whole: bool,
     },
 }
 
@@ -200,6 +214,7 @@ impl Keys {
             project: project.to_owned(),
             name: name.to_owned(),
             file: PathBuf::new(),
+            whole: false,
         }
         .bound_by()
     }
@@ -469,6 +484,7 @@ fn of_the_project(
             project: project.to_owned(),
             name: entry.name.value.to_string(),
             file: directory.join(entry.file()),
+            whole: matches!(only, Only::Every),
         })
         .collect();
     let listed = |each: fn(&atomos_config::project::Entry) -> String| {
@@ -591,16 +607,6 @@ fn no_project_here() -> String {
     )
 }
 
-/// One machine of a project, assembled, as [`every_machine`] assembles it.
-/// With every entry of the vault any machine of the project refers to.
-pub(crate) fn assembled(
-    project: &Path,
-    name: &str,
-) -> Result<(atomos_config::schema::Config, BTreeSet<String>), Error> {
-    let (machine, referred) = resolution(project)?.machine(name)?;
-    Ok((machine.config, referred))
-}
-
 /// The project whose file is at `project`, as the cache names it: every
 /// link followed, or where it would be where it is not there.
 pub(crate) fn project_named(project: &Path) -> PathBuf {
@@ -709,16 +715,24 @@ struct Written {
     display: String,
     /// What it holds.
     source: String,
-    /// Its own variables, filled.
-    variables: atomos_engine::variables::Resolved,
+    /// Its own variables, filled: none where the file's text or its
+    /// declarations are refused, which reading it says again
+    /// ([`Resolution::image_file`]), or one of them cannot be filled
+    /// (`unfilled`) -- one machine's refusal among the project's, which a
+    /// command about another may say as a warning.
+    variables: Option<atomos_engine::variables::Resolved>,
+    /// The variable of its own that could not be filled, where one could
+    /// not.
+    unfilled: Option<Unfilled>,
 }
 
 /// What a command's reading step gathers of the place it reads.
 enum Gathered<'p> {
     /// A file of its own, as it is written, its own variables resolved.
     Alone(String, atomos_engine::variables::Resolved),
-    /// A machine of a project: the project resolved, and the machine's name.
-    Machine(Box<Resolution>, &'p str),
+    /// A machine of a project: the project resolved, the machine's name,
+    /// and whether the command is about every machine of it.
+    Machine(Box<Resolution>, &'p str, bool),
 }
 
 /// One machine of a project as a command has it once assembled.
@@ -780,14 +794,29 @@ impl Resolution {
             let display = file.display().to_string();
             let source = hand_written(&file)?;
             // A file's variables are read and run beside that file, as a lone
-            // file's are: a machine's file may lie below the project's.
-            let variables = resolved(&file, &display, &source, Some((project, &named)))?;
+            // file's are: a machine's file may lie below the project's. A
+            // text or declarations refused, or a variable that cannot be
+            // filled, are the file's refusal, said as it is read -- but in a
+            // build from a record, which holds every file of the project to
+            // it, where any difference stops the reading here.
+            let (variables, unfilled) =
+                match resolved(&file, &display, &source, Some((project, &named))) {
+                    Ok(variables) => (Some(variables), None),
+                    Err(refused) if refused.is::<atomos_config::error::Error>() => (None, None),
+                    Err(refused) => {
+                        let unresolved =
+                            refused.downcast::<atomos_engine::variables::Unresolved>()?;
+                        anyhow::ensure!(TAKEN.get().is_none(), unresolved);
+                        (None, Some(Unfilled::of(&unresolved)))
+                    }
+                };
             machines.push(files.len());
             files.push(Written {
                 file: named,
                 display,
                 source,
                 variables,
+                unfilled,
             });
         }
         Ok(Self {
@@ -814,28 +843,45 @@ impl Resolution {
             .map(|(_, _, machine)| machine.used.clone())
             .collect();
         let assembled = atomos_config::project::assemble_every(&self.project, &self.display, read)?;
-        // A machine's inputs are the project's variables its configuration
-        // holds -- those the project's file uses, and those its own file
-        // does -- and its own: one only another machine uses is none of its.
         Ok(assembled
             .into_iter()
             .zip(self.written())
             .zip(used)
-            .map(|(((entry, _, config), written), used)| Machine {
-                name: entry.name.value.to_string(),
-                config,
-                variables: self
-                    .variables
-                    .how
-                    .iter()
-                    .filter(|filled| {
-                        self.project.used.contains(&filled.name) || used.contains(&filled.name)
-                    })
-                    .chain(&written.variables.how)
-                    .cloned()
-                    .collect(),
-            })
+            .map(|(((entry, _, config), written), used)| self.made(entry, config, &used, written))
             .collect())
+    }
+
+    /// The machine of `entry`, assembled as `config` from its file
+    /// `written`, which uses the variables `used`: its inputs are the
+    /// project's variables its configuration holds -- those the project's
+    /// file uses, and those its own file does -- and its own, and one only
+    /// another machine uses is none of its.
+    fn made(
+        &self,
+        entry: &atomos_config::project::Entry,
+        config: atomos_config::schema::Config,
+        used: &BTreeSet<String>,
+        written: &Written,
+    ) -> Machine {
+        Machine {
+            name: entry.name.value.to_string(),
+            config,
+            variables: self
+                .variables
+                .how
+                .iter()
+                .filter(|filled| {
+                    self.project.used.contains(&filled.name) || used.contains(&filled.name)
+                })
+                .chain(
+                    written
+                        .variables
+                        .iter()
+                        .flat_map(|variables| &variables.how),
+                )
+                .cloned()
+                .collect(),
+        }
     }
 
     /// Every machine, assembled as [`Resolution::assembled`] assembles it,
@@ -870,8 +916,8 @@ impl Resolution {
         let machines = self.files.iter().flat_map(|written| {
             written
                 .variables
-                .how
                 .iter()
+                .flat_map(|variables| &variables.how)
                 .map(|filled| atomos_engine::variables::written(&written.file, filled))
         });
         project.chain(machines).collect()
@@ -896,18 +942,12 @@ impl Resolution {
     > {
         let mut read = Vec::with_capacity(self.machines.len());
         let mut refused = Vec::new();
-        for (entry, written) in self.project.machines.iter().zip(self.written()) {
-            let scope = atomos_config::substitution::Scope {
-                own: Some(&written.variables.values),
-                project: Some(atomos_config::substitution::Inherited {
-                    file: &self.display,
-                    declared: &self.project.variables,
-                    values: &self.variables.values,
-                }),
-            };
+        for ((index, entry), written) in
+            self.project.machines.iter().enumerate().zip(self.written())
+        {
             // Every file's refusals, each file read whatever another's says:
             // what a person mends in one pass (D-20261225-0413-6).
-            match atomos_config::project::image_with(&written.display, &written.source, &scope) {
+            match self.image_file(index) {
                 Ok(machine) => read.push((entry, written.display.clone(), machine)),
                 Err(error) => refused.push(error),
             }
@@ -916,31 +956,6 @@ impl Resolution {
             return Err(refused.into());
         }
         Ok(read)
-    }
-
-    /// The machine called `name`, assembled as [`Resolution::assembled`]
-    /// assembles every one, with every entry of the vault any machine of
-    /// the project refers to.
-    ///
-    /// # Errors
-    ///
-    /// As [`Resolution::assembled`], and the project has no machine called
-    /// so, or it is a member of a router pair whose addresses nothing holds
-    /// yet.
-    pub(crate) fn machine(&self, name: &str) -> Result<(Machine, BTreeSet<String>), Error> {
-        let assembled = self.assembled()?;
-        let referred = assembled
-            .iter()
-            .flat_map(|machine| machine.config.references())
-            .map(|reference| reference.entry.into_owned())
-            .collect();
-        let machine = assembled
-            .into_iter()
-            .find(|machine| machine.name == name)
-            .with_context(|| format!("{} has no machine called {name:?}", self.display))?;
-        // A member of a router pair waits for what holds the pair's addresses.
-        atomos_config::project::awaiting_vrrp(&self.display, &machine.config)?;
-        Ok((machine, referred))
     }
 }
 
@@ -1055,20 +1070,33 @@ pub(crate) fn checked(
             let variables = resolved(path, &display, &source, None)?;
             Ok(Gathered::Alone(source, variables))
         }
-        Place::Machine { project, name, .. } => {
-            resolution(project).map(|resolution| Gathered::Machine(Box::new(resolution), name))
-        }
+        Place::Machine {
+            project,
+            name,
+            whole,
+            ..
+        } => resolution(project)
+            .map(|resolution| Gathered::Machine(Box::new(resolution), name, *whole)),
     })?;
 
     // Three parts, in order: syntax and coherence, then the inputs. The last is
     // the only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let (config, referred, variables) = route.run(reading.check, || {
-        let (config, referred, variables) = match &read {
-            Gathered::Machine(resolution, name) => {
-                let (machine, referred) = resolution.machine(name)?;
-                (machine.config, Some(referred), machine.variables)
+    let (config, referred, variables, refused) = route.run(reading.check, || {
+        let (config, referred, variables, refused) = match &read {
+            Gathered::Machine(resolution, name, whole) => {
+                let asked = if *whole {
+                    resolution.machine_of_every(name)?
+                } else {
+                    resolution.machine(name)?
+                };
+                (
+                    asked.machine.config,
+                    Some(asked.referred),
+                    asked.machine.variables,
+                    asked.refused,
+                )
             }
             Gathered::Alone(source, variables) => (
                 atomos_config::project::alone_with(
@@ -1082,9 +1110,12 @@ pub(crate) fn checked(
                 )?,
                 None,
                 variables.how.clone(),
+                Vec::new(),
             ),
         };
-        Ok::<_, anyhow::Error>((sound(&display, config)?, referred, variables))
+        // Said as it is read, whatever the command goes on to do.
+        elsewhere(route.output(), &config, &refused);
+        Ok::<_, anyhow::Error>((sound(&display, config)?, referred, variables, refused))
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path, place.project())
@@ -1100,7 +1131,7 @@ pub(crate) fn checked(
     // What the record of a build of it names: every variable filled, of
     // every file read -- a file of no project's by its own name.
     let (recorded, resolution) = match read {
-        Gathered::Machine(resolution, _) => (resolution.recorded(), Some(resolution)),
+        Gathered::Machine(resolution, ..) => (resolution.recorded(), Some(resolution)),
         Gathered::Alone(_, variables) => {
             let file = path
                 .file_name()
@@ -1123,6 +1154,7 @@ pub(crate) fn checked(
             lagging: Vec::new(),
             recorded,
             resolution,
+            refused,
         },
     ))
 }
@@ -1296,17 +1328,21 @@ impl Read {
     pub(crate) fn warnings(&self) -> Vec<Said> {
         let raised = atomos_config::warnings::of_the_configuration(&self.config)
             .into_iter()
-            .chain((!self.unused.is_empty()).then(|| {
-                atomos_config::warnings::Warning::new(
-                    &atomos_config::warnings::VAULT_ENTRY_UNUSED,
-                    format!(
-                        "the project's vault holds {} that no machine of the project refers \
+            // Where a machine's file is refused, what it refers to is not
+            // known: what no other refers to is said with its refusal.
+            .chain(
+                (!self.unused.is_empty() && self.refused.is_empty()).then(|| {
+                    atomos_config::warnings::Warning::new(
+                        &atomos_config::warnings::VAULT_ENTRY_UNUSED,
+                        format!(
+                            "the project's vault holds {} that no machine of the project refers \
                          to: a secret kept for nothing is one more to lose, and the next to \
                          refer to one by that name gets whatever it is",
-                        self.unused.join(", ")
-                    ),
-                )
-            }))
+                            self.unused.join(", ")
+                        ),
+                    )
+                }),
+            )
             .chain(self.lagging.iter().cloned())
             .collect();
         atomos_config::warnings::said(&self.config, raised, None)
@@ -1316,6 +1352,17 @@ impl Read {
     /// summary nor wrong: said after the summary, as information of the
     /// catalogue.
     pub(crate) fn noted(&self, output: &Output) {
+        // An entry no machine read refers to, which a refused file may.
+        if !self.refused.is_empty() && !self.unused.is_empty() {
+            output.finding(
+                &atomos_config::warnings::ANOTHER_MACHINE_REFUSED,
+                &format!(
+                    "the project's vault holds {}, which no machine read refers to: a refused \
+                     file may",
+                    self.unused.join(", ")
+                ),
+            );
+        }
         if let Secrets::NoVault { made_by, .. } = &self.secrets {
             output.finding(
                 &atomos_config::warnings::NO_VAULT_TO_CHECK_AGAINST,
@@ -1634,7 +1681,9 @@ pub(crate) fn settings_read(
     .map_err(|refused| anyhow::anyhow!(atomos_error::said(&refused)))
 }
 
-/// Of `places`, the machines `machines` names -- each, where it names any.
+/// Of `places`, the machines `machines` names -- each, where it names any:
+/// then a command about those machines alone, each judged by the facts it
+/// is told of the others ([`Resolution::machine`]).
 ///
 /// # Errors
 ///
@@ -1663,7 +1712,20 @@ pub(crate) fn chosen(places: Vec<Place>, machines: &[String]) -> Result<Vec<Plac
     }
     Ok(places
         .into_iter()
-        .filter(|place| named(place).is_some_and(|name| machines.contains(&name)))
+        .filter_map(|place| match place {
+            Place::Machine {
+                project,
+                name,
+                file,
+                ..
+            } if machines.contains(&name) => Some(Place::Machine {
+                project,
+                name,
+                file,
+                whole: false,
+            }),
+            _ => None,
+        })
         .collect())
 }
 
@@ -1978,6 +2040,7 @@ mod tests {
             project: PathBuf::from("atomos.project.yaml"),
             name: "gw".to_owned(),
             file: PathBuf::from("gateway.atomos.yaml"),
+            whole: false,
         };
         assert_eq!(machine.name(), Some("gw"));
         assert_eq!(Place::File(PathBuf::from("gw.img")).name(), None);
@@ -2324,6 +2387,7 @@ domian: x
             project,
             name: "a".to_owned(),
             file: at.join("a.atomos.yaml"),
+            whole: false,
         };
         let route = atomos_output::Output::new(false).route("Read a machine of a project");
         let reading = Reading::on(&route);
@@ -2413,6 +2477,7 @@ domian: x
             project,
             name: "gw".to_owned(),
             file: PathBuf::from("gw.atomos.yaml"),
+            whole: false,
         };
         // Its file through a link, and its name as the file says it.
         assert_eq!(
@@ -2465,6 +2530,7 @@ domian: x
             project: PathBuf::from("office/atomos.project.yaml"),
             name: "gw01".to_owned(),
             file: PathBuf::from("office/gw01.atomos.yaml"),
+            whole: false,
         };
         assert_eq!(machine.keys(), Path::new("office/atomos.project.keys/gw01"));
         assert_eq!(
@@ -2661,7 +2727,10 @@ domian: x
         std::fs::create_dir_all(&shared).expect("another");
         let file = "wireguard-ber-ham-gw-hamburg.pub";
         let linked = |keys: &[&Path]| {
-            let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+            let mut config = assembled(&project, "gw-berlin", &atomos_output::Output::new(false))
+                .expect("assembled")
+                .machine
+                .config;
             linking("gw-berlin", &mut config, keys, Absent::Refused)
                 .map(|()| config.links[0].peer.key.clone())
         };
@@ -2675,7 +2744,10 @@ domian: x
         // For a run of the recipes alone: a key made for the run, a new one
         // each time.
         let made = || {
-            let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+            let mut config = assembled(&project, "gw-berlin", &atomos_output::Output::new(false))
+                .expect("assembled")
+                .machine
+                .config;
             linking(
                 "gw-berlin",
                 &mut config,
@@ -2757,7 +2829,10 @@ domian: x
         std::fs::create_dir_all(&keys).expect("a keys directory");
         let order = keys.join("restore.order");
         let restored = |name: &str| {
-            let (mut config, _) = assembled(&project, name).expect("assembled");
+            let mut config = assembled(&project, name, &atomos_output::Output::new(false))
+                .expect("assembled")
+                .machine
+                .config;
             restoring(name, &mut config, &keys).map(|()| config.backup)
         };
         // None written: nothing carried.
@@ -2811,7 +2886,10 @@ domian: x
         let key =
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
         let backed = |name: &str| {
-            let (mut config, _) = assembled(&project, name).expect("assembled");
+            let mut config = assembled(&project, name, &atomos_output::Output::new(false))
+                .expect("assembled")
+                .machine
+                .config;
             backing_up(name, &mut config, &[&keys], Absent::Refused).map(|()| config.backup)
         };
         // In none of the places it is looked for: the command that makes it.
@@ -2823,7 +2901,10 @@ domian: x
         );
         // For a run of the recipes alone: each half made for the run, as the
         // build writes one, without its comment.
-        let (mut config, _) = assembled(&project, "files").expect("assembled");
+        let mut config = assembled(&project, "files", &atomos_output::Output::new(false))
+            .expect("assembled")
+            .machine
+            .config;
         backing_up(
             "files",
             &mut config,
@@ -2874,7 +2955,10 @@ domian: x
             (Some(key), Some(key))
         );
         // A machine of no backup is told nothing.
-        let (mut config, _) = assembled(&project, "files").expect("assembled");
+        let mut config = assembled(&project, "files", &atomos_output::Output::new(false))
+            .expect("assembled")
+            .machine
+            .config;
         config.backup = None;
         backing_up("files", &mut config, &[&keys], Absent::Refused).expect("nothing to read");
         // And a place that cannot be read is said, not passed over.

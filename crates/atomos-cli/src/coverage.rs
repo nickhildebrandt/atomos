@@ -371,6 +371,7 @@ mod tests {
             project: "atomos.project.yaml".into(),
             name: name.to_owned(),
             file: format!("{name}.atomos.yaml").into(),
+            whole: false,
         };
         let places = || vec![machine("gw"), machine("nas"), Place::File("gw.efi".into())];
         assert_eq!(chosen(places(), &[]).expect("every one").len(), 3);

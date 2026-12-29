@@ -464,6 +464,7 @@ mod tests {
             project: PathBuf::from("atomos.project.yaml"),
             name: name.to_owned(),
             file: PathBuf::from(format!("{name}.atomos.yaml")),
+            whole: false,
         }
     }
 

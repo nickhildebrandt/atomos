@@ -99,17 +99,27 @@ pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
 /// knows, its successor among its block's keys, and nothing says it was
 /// ever another (decision 0082).
 pub(crate) fn parser_help(error: &atomos_yaml::Error) -> Option<String> {
-    let atomos_yaml::Kind::UnknownField { field, expected } = error.kind() else {
+    if !matches!(error.kind(), atomos_yaml::Kind::UnknownField { .. }) {
         return error.kind().help();
+    }
+    let near = meant(error);
+    (!near.is_empty()).then(|| format!("did you mean {}?", atomos_yaml::near::either(&near)))
+}
+
+/// The keys of its block the reader takes a key nobody knows for -- those
+/// [`parser_help`] suggests: none for any other refusal, and none for a key
+/// of another home or one a removed key's note explains.
+pub(crate) fn meant(error: &atomos_yaml::Error) -> Vec<&'static str> {
+    let atomos_yaml::Kind::UnknownField { field, expected } = error.kind() else {
+        return Vec::new();
     };
     if crate::layout::elsewhere(field).is_some()
         || crate::schema::removed::meant(field, expected).is_some()
         || crate::schema::operator_tests::not_a_test_s(field, expected).is_some()
     {
-        return None;
+        return Vec::new();
     }
-    let near = atomos_yaml::near::nearest(field, offered(expected));
-    (!near.is_empty()).then(|| format!("did you mean {}?", atomos_yaml::near::either(&near)))
+    atomos_yaml::near::nearest(field, offered(expected))
 }
 
 /// The keys a block offers: those it takes, but a removed one's.

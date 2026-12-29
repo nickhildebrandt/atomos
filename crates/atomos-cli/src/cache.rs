@@ -942,6 +942,7 @@ mod tests {
             project: root.join("gone/atomos.project.yaml"),
             name: "gw".to_owned(),
             file: root.join("gone/gw.atomos.yaml"),
+            whole: false,
         }];
         let begun = std::cell::Cell::new(false);
         let build = |_: &Commanding| {

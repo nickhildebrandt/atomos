@@ -94,8 +94,12 @@ pub(crate) fn command(
     let installed = match beside {
         Some(disk) => {
             let machine = self::beside::Machine::this(*for_another_machine);
-            let prepared =
-                self::beside::prepared(place, &asked, (disk, *sector_size), (yes, &machine))?;
+            let prepared = self::beside::prepared(
+                place,
+                &asked,
+                (disk, *sector_size),
+                (yes, &machine, output),
+            )?;
             let built = match given {
                 Some(uki) => uki,
                 None => image(place, &asked, yes, output)?,
@@ -212,7 +216,7 @@ pub(crate) fn install(
             place.file().display()
         );
     };
-    let (config, _) = reading::assembled(project, name)?;
+    let config = reading::assembled(project, name, output)?.machine.config;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
     if config.target.value == atomos_config::schema::Target::Vm {

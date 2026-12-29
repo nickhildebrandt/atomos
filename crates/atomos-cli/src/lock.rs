@@ -690,6 +690,7 @@ mod tests {
             project: at.join("atomos.project.yaml"),
             name: "gw".to_owned(),
             file: at.join("gw.atomos.yaml"),
+            whole: false,
         }
     }
 

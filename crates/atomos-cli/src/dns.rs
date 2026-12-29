@@ -875,6 +875,7 @@ mod tests {
             project: directory.join("atomos.project.yaml"),
             name: "gw01".to_owned(),
             file: directory.join("gw01.atomos.yaml"),
+            whole: false,
         }
     }
 
@@ -1574,7 +1575,10 @@ mod tests {
             .collect();
         assert_eq!(scope, ["gw01"]);
         let project = Path::new(OFFICE).join("atomos.project.yaml");
-        let (router, _) = crate::reading::assembled(&project, "gw01").expect("the router");
+        let router = crate::reading::assembled(&project, "gw01", &Output::new(false))
+            .expect("the router")
+            .machine
+            .config;
         // Every network it serves, its administrators' among them: the
         // comment offers each, and the person keeps those the name is for.
         assert_eq!(served(&router), ["private", "admin"]);
@@ -1582,7 +1586,10 @@ mod tests {
             served_addresses(&router),
             [address(ROUTER), address("192.168.11.1")]
         );
-        let (server, _) = crate::reading::assembled(&project, "files").expect("the server");
+        let server = crate::reading::assembled(&project, "files", &Output::new(false))
+            .expect("the server")
+            .machine
+            .config;
         assert_eq!(served(&server), Vec::<String>::new());
         assert_eq!(served_addresses(&server), Vec::<Ipv4Addr>::new());
     }

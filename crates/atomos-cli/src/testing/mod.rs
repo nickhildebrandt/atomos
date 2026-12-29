@@ -1625,6 +1625,7 @@ mod tests {
             project: "office/atomos.project.yaml".into(),
             name: "gw".to_owned(),
             file: "office/gw.atomos.yaml".into(),
+            whole: false,
         };
         let declared = Declared::at(&machine);
         assert_eq!(declared.file, Some(Path::new("office/gw.atomos.yaml")));
@@ -1685,6 +1686,7 @@ mod tests {
                 project: "office/atomos.project.yaml".into(),
                 name: "dmz".to_owned(),
                 file: "office/dmz.atomos.yaml".into(),
+                whole: false,
             },
         ];
         let errors = |tested: anyhow::Result<()>, recorded: bool| {

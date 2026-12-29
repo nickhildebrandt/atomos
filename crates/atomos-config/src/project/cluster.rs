@@ -52,6 +52,7 @@
 //!
 //! [decision 0148]: ../../../../docs/decisions/0148-k3s-the-cluster-of-a-site.md
 
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_brake::kept::Kept;
@@ -548,7 +549,9 @@ fn voters(path: &str, block: &Spanned<Block>) -> Result<(), Error> {
 
 /// Each member of each site's cluster told of it, once every machine of the
 /// project is assembled: its network, every member's address on it and its
-/// own -- and each member held to what a member keeps.
+/// own -- and each member held to what a member keeps. A cluster one of
+/// whose members' files is refused, by its name in `refused`, is told to
+/// none of them ([`super::assemble_without`]).
 ///
 /// # Errors
 ///
@@ -561,10 +564,17 @@ pub(super) fn clustered(
     project: &Project,
     path: &str,
     machines: &mut [(&Entry, String, Config)],
+    refused: &BTreeSet<String>,
 ) -> Result<(), Error> {
     let (objects, entries) = given(project, path)?;
     for site in &project.sites {
-        let Some(block) = &site.cluster else {
+        let Some(block) = site.cluster.as_ref().filter(|block| {
+            !block
+                .value
+                .machines
+                .iter()
+                .any(|named| refused.contains(&named.value))
+        }) else {
             continue;
         };
         let mut members = Vec::with_capacity(block.value.machines.len());
@@ -574,7 +584,7 @@ pub(super) fn clustered(
                 .find(|(entry, _, _)| entry.name.value == named.value)
                 .map(|(_, _, config)| config)
                 .ok_or_else(|| {
-                    refused(
+                    super::refused(
                         path,
                         at(named),
                         "sites.cluster.machines",

@@ -2007,6 +2007,7 @@ mod tests {
             project: project.clone(),
             name: "gw".to_owned(),
             file,
+            whole: false,
         };
         assert_eq!(
             made_by(&machine).expect("said"),
