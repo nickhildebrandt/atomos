@@ -743,9 +743,9 @@ fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breake
 /// then the unit is started again without waiting for it: it stops as ever
 /// -- the network's entries and statement taken away, its Kea, bound to it,
 /// stopped first -- and stays in its start, attaching nothing, its Kea's
-/// start waiting behind it. Its drop-in is laid as the breakers' are
-/// ([`super::unit_files::DropIn`]), the one way a unit's section is laid
-/// over a machine under test.
+/// start waiting behind it. Its drop-in is laid as the breakers' are, by
+/// the unit files' `DropIn`, the one way a unit's section is laid over a
+/// machine under test.
 #[must_use]
 pub fn holding_back(interface: &str) -> String {
     let unit = atomos_ingress_definition::units::instance(interface);
