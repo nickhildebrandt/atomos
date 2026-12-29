@@ -199,7 +199,7 @@ fn warm(
     let entries = entries(&shared.join(SHARED))?;
     let written = shared.join(WRITTEN);
     std::fs::write(&written, listed(&entries)?).map_err(|error| unmade(&written, error))?;
-    kept(history, tier, seconds)?;
+    kept(history, NAME, tier, seconds).map_err(Error::Unkept)?;
     output.note(&format!(
         "recipes: {} projects in {seconds:.1} s, {} entries in the store; the time written \
          down, never judged: a run that builds a recipe and one that finds them all kept take \
@@ -296,23 +296,34 @@ fn built(atomos: &Path, project: &Path, shared: &Path) -> (String, Result<(), Er
     (text, Ok(()))
 }
 
-/// The run of `seconds` written down in `history` under `tier`, as every
-/// run of the stages is.
-fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
+/// The run of `seconds` of the job `name` written down in `history` under
+/// `tier`, as every run of the stages is: a job of the driver's own that a
+/// stage runs before its tests, its time shown and never judged -- this
+/// one's, and the PDF corpus's lay ([`crate::pdf_corpus`]).
+///
+/// # Errors
+///
+/// The history could not be written.
+pub(crate) fn kept(
+    history: &Path,
+    name: &str,
+    tier: &str,
+    seconds: f64,
+) -> Result<(), history::Error> {
     let row = Row {
         when: history::when(std::time::SystemTime::now()),
         tier: tier.to_owned(),
         tree: crate::inputs::handed(std::env::var(crate::inputs::TREE).ok()),
         seconds,
         result: "ok".to_owned(),
-        name: NAME.to_owned(),
+        name: name.to_owned(),
         // Counted with the job that built them, the processor's time of
         // the stage that asked: a row of the clock's alone.
         processor: None,
         work: None,
         load: None,
     };
-    history::append(history, &row).map_err(Error::Unkept)
+    history::append(history, &row)
 }
 
 /// The store in `shared` held to the entries [`warm`] wrote down: one more,

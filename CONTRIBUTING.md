@@ -1979,7 +1979,7 @@ can test.
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
-| `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped |
+| `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256 -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
 | `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
@@ -3379,7 +3379,8 @@ inherited from the workspace, each by the crate it is:
   out of the ZIP or tar archive that holds it, on `atomos-archive`, for a
   tar member's kind and a ZIP entry's, on `atomos-archive-decoder`, which
   unpacks a tar archive packed with gzip, on `atomos-cryptography`, whose
-  SHA-256 pins each file, and on `atomos-error`. It is never shipped: the
+  SHA-256 pins each file, on `atomos-output`, by which a corpus gate says
+  where the file it is reading is named, and on `atomos-error`. It is never shipped: the
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
   it (decision 0254 section 8).
@@ -6073,7 +6074,16 @@ again to write it (`atomos_syscall_process::file::openat2`,
     and no capability -- so that a test that reaches past the machine fails in
     the gate that adds it, every time. The steps of the tests behind
     `network` alone run on the machine's network, recorded so by
-    `ci/legacy.sh`; a test that needs the machine itself -- its other
+    `ci/legacy.sh` -- but for a test that reads a pinned corpus, which
+    fetches nothing itself: the stage lays the corpus before it, each file
+    held to its SHA-256 (the PDF engine's corpus gates, the parse-level
+    gate and the interpretation gate, which read it by the lab's one
+    reading of the laid store, `atomos_pdf_lab::gate`, laid by the driver's
+    job `cargo xtask pdf-corpus lay` within a deadline of its own, decision
+    0254 section 8), names its place to
+    the test, and runs the test's step in a network of its own, so that
+    a gate's verdict never waits on a host and a read past the laid store
+    fails where it is made; a test that needs the machine itself -- its other
     users, its set-user-ID programs, its own cards -- is listed in
     `ci/machine-bound.tsv` with why, and runs there alone where a step
     asks for it. **What a test sends, serves or sets beside its oracle is
@@ -11252,8 +11262,8 @@ than after a QEMU boot, and the tiers that run each:
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
-| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
-| `mechanism` | every L1--L2 test, every target over the network among them; and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
+| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |
+| `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |

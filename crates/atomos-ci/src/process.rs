@@ -643,6 +643,30 @@ impl Program {
         Started::new(self.said(), child, began)
     }
 
+    /// Started in a group of its own, as [`Program::start`] starts it, its
+    /// standard input and output closed and its standard error the
+    /// caller's: a program whose notes reach whoever reads the caller's
+    /// errors as it says them -- the PDF corpus's lay, a slow one's each
+    /// minute ([`crate::pdf_corpus`]) -- and whose answer the caller knows
+    /// already.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Start`] where it could not be started, or no thread could be
+    /// made to watch its end -- then it is ended and reaped at once.
+    pub fn start_saying_to_the_caller(&self) -> Result<Started, Error> {
+        let mut command = self.command();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .process_group(0);
+        // Before it starts, so that the time it ran is no less than its own.
+        let began = Instant::now();
+        let child = self.spawned(&mut command)?;
+        Started::new(self.said(), child, began)
+    }
+
     /// Run to its end, in a group of its own, its standard input closed
     /// after what [`Program::input`] gave it, what it says kept -- and ended
     /// at `within`.
@@ -1394,6 +1418,36 @@ mod tests {
                 .expect("ran");
             assert_eq!(String::from_utf8_lossy(&said.output), "1.100.1 0");
         }
+    }
+
+    #[test]
+    fn a_program_saying_to_the_caller_runs_in_a_group_of_its_own_to_its_deadline() {
+        // Technique: example, a program that ends with a code of its own
+        // and one that outlives its deadline. Oracle: the method's
+        // definition -- it leads a group of its own, its exit is as it
+        // ended, and past its deadline it is ended and named.
+        let ended = Program::new("/bin/sh")
+            .args(["-c", "exit 3"])
+            .start_saying_to_the_caller()
+            .expect("started")
+            .finished(Timeout::Start.duration(), None)
+            .expect("ended");
+        assert_eq!(ended, Exit::Code(3));
+        let mut sleeping = Program::new("/bin/sh")
+            .args(["-c", "exec sleep 600"])
+            .start_saying_to_the_caller()
+            .expect("started");
+        let pid = sleeping.pid();
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("its stat");
+        let after = &stat[stat.rfind(')').expect("its name's end") + 1..];
+        let group: u32 = after
+            .split_whitespace()
+            .nth(2)
+            .and_then(|group| group.parse().ok())
+            .expect("its group");
+        assert_eq!(group, pid, "{stat}");
+        let overran = sleeping.finished(Duration::ZERO, None);
+        assert!(matches!(overran, Err(Error::Overran { .. })), "{overran:?}");
     }
 
     #[test]

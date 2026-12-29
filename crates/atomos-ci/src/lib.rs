@@ -51,7 +51,10 @@
 //! leaves out by it ([`obsolete`]), and in stage 3 the lists of compromised
 //! passwords built again from their pinned sources ([`password_lists`]),
 //! each the driver's own program started again for it, `cargo xtask job
-//! <stage>/<name>` ([`task`]), so that every job is a program. Every job
+//! <stage>/<name>` ([`task`]), so that every job is a program. Before the
+//! tests that need them the stages ask the driver for the acceptance
+//! tests' recipes ([`recipes`]) and for the PDF engine's corpus, laid
+//! within a deadline of its own ([`pdf_corpus`]). Every job
 //! that compares the tree with the change's base has it from one resolver,
 //! a commit and what it is or the reason there is none, which the driver
 //! asks once, says, and hands to its jobs ([`base`]). Every test target is
@@ -162,6 +165,7 @@ pub mod oracle_tools;
 pub mod orphans;
 pub mod partition;
 pub mod password_lists;
+pub mod pdf_corpus;
 pub mod plan;
 pub mod process;
 pub mod processor_time;

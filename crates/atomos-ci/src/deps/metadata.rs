@@ -264,6 +264,9 @@ pub struct Members {
     pub workspace_members: Vec<String>,
     /// The workspace's directory, as an absolute path.
     pub workspace_root: String,
+    /// The directory Cargo builds into, as an absolute path, wherever the
+    /// configuration put it.
+    pub target_directory: String,
 }
 
 impl Members {
@@ -561,11 +564,13 @@ mod tests {
             ],
             "workspace_members": ["a 1", "b 1"],
             "workspace_root": "/r",
+            "target_directory": "/r/target",
             "resolve": null,
             "version": 1
         }"#;
         let members = super::read_members(said).expect("its form");
         assert_eq!(members.workspace_root, "/r");
+        assert_eq!(members.target_directory, "/r/target");
         let names: Vec<&str> = members
             .members()
             .map(|package| package.name.as_str())

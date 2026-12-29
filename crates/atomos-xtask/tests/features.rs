@@ -270,7 +270,7 @@ fn answer(root: &str, manifest: &str, targets: &str) -> String {
         "{{\"packages\":[{{\"id\":\"a 0.1.0\",\"name\":\"a\",\"version\":\"0.1.0\",\
          \"source\":null,\"manifest_path\":\"{manifest}\",\"targets\":[{targets}]}}],\
          \"workspace_members\":[\"a 0.1.0\"],\"workspace_root\":\"{root}\",\
-         \"resolve\":null}}"
+         \"target_directory\":\"{root}/target\",\"resolve\":null}}"
     )
 }
 
