@@ -33,6 +33,7 @@
 //!   set has room: what a property that holds "below the ceilings" asks.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::rules::{
     self, AddressKind, Base, Chain, ChainKind, Field, Hook, Interval, Key, Match, Meter, Policy,
@@ -232,8 +233,10 @@ pub struct Outcome {
 /// accepted it, a chain's each.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Trail {
-    /// What it assumed, in order.
-    pub assumed: Vec<Assumption>,
+    /// What it assumed, in order: shared by every class its path was split
+    /// into, and made anew only where one of them is asked something more,
+    /// as a path is split far more often than it assumes.
+    pub assumed: Rc<[Assumption]>,
     /// The rules that accepted it, in the order of the chains it met; a
     /// chain whose policy let it through adds none.
     pub accepted_by: Vec<Place>,
@@ -1110,8 +1113,15 @@ impl Evaluation {
                         Some(_) => fails.push((class, assumed.clone())),
                         None => {
                             for (answer, into) in [(true, &mut *holds), (false, &mut *fails)] {
-                                let mut more = assumed.clone();
-                                more.assumed.push(answered(question, answer));
+                                let more = Trail {
+                                    assumed: assumed
+                                        .assumed
+                                        .iter()
+                                        .cloned()
+                                        .chain([answered(question, answer)])
+                                        .collect(),
+                                    accepted_by: assumed.accepted_by.clone(),
+                                };
                                 into.push((class.clone(), more));
                             }
                         }
