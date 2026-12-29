@@ -91,14 +91,9 @@ pub mod handover;
 use std::fmt;
 use std::os::fd::AsFd as _;
 
-use atomos_syscall_process::memory::{self, SecretArray, SecretText};
+use atomos_syscall_process::memory::{self, LONGEST_HANDED, SecretArray, SecretText, Unhanded};
 
 pub use buffer::Buffer;
-/// The longest secret handed over ([`handover`]) and why a file handed
-/// over was not taken: the secret memory's own, re-exported so that a
-/// program that hands a secret over names atomos-secret alone, never the
-/// system-call crate beneath it.
-pub use memory::{LONGEST_HANDED, Unhanded};
 /// The trait a buffer is wiped in place with (`buffer.zeroize()`):
 /// zeroize's own, re-exported because this crate is the one that depends on
 /// zeroize (decision 0156; `deny.toml`), so that no other crate names its
