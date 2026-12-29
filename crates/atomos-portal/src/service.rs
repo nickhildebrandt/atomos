@@ -61,6 +61,7 @@ use atomos_journal::message::portal::{
     PORTAL_TRASH_CALLER_UNKNOWN,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_portal_interface::Direction;
 
 use crate::call::{self, Call, Method, PATH};
 use crate::dconf::{self, Databases};
@@ -130,6 +131,9 @@ pub struct Places {
     pub schemas: PathBuf,
     /// The desktops `XDG_CURRENT_DESKTOP` names, in order.
     pub desktops: Vec<String>,
+    /// The way the session's language is written, which side of a header
+    /// bar is its right.
+    pub direction: Direction,
     /// `$XDG_DATA_HOME`, whose `Trash` is the person's.
     pub data: PathBuf,
     /// The processes' files, `/proc`.
@@ -560,5 +564,5 @@ fn taken(
     }
     *before = now;
     let desktops: Vec<&str> = places.desktops.iter().map(String::as_str).collect();
-    Snapshot::of(schemas, &databases, &desktops)
+    Snapshot::of(schemas, &databases, &desktops, places.direction)
 }

@@ -14,6 +14,7 @@ use atomos_namespace::ReverseDomainName;
 use atomos_portal::call::PATH;
 use atomos_portal::dconf;
 use atomos_portal::service::{NAME, Places, Portal};
+use atomos_portal_interface::Direction;
 
 use super::bus::{Bus, PATIENCE};
 
@@ -81,6 +82,7 @@ pub(crate) fn places(home: &Path) -> Places {
         },
         schemas: fixture("schemas/gschemas.compiled"),
         desktops: vec!["atomos".to_owned()],
+        direction: Direction::LeftToRight,
         data: home.join(".local/share"),
         processes: running_in(home, HOST),
     }

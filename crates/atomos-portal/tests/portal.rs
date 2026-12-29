@@ -26,6 +26,7 @@ use atomos_portal::call::PATH;
 use atomos_portal::dconf::{self, Databases};
 use atomos_portal::service::{DCONF, INTROSPECTION, NAME, Portal};
 use atomos_portal::{handle, request, schemas, session};
+use atomos_portal_interface::Direction;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -279,10 +280,10 @@ fn the_person_s_settings_are_read_as_gsettings_reads_them() {
         read_one(&mut client, interface, "enable-animations"),
         Value::Boolean(true)
     );
-    // Defaults: the schema's, and the one for the desktop named.
+    // Defaults: the one for the desktop named, and the schema's.
     assert_eq!(
         read_one(&mut client, interface, "gtk-theme"),
-        Value::from("Adwaita")
+        Value::from("Adwaita-dark")
     );
     assert_eq!(
         read_one(&mut client, interface, "clock-format"),
@@ -291,14 +292,6 @@ fn the_person_s_settings_are_read_as_gsettings_reads_them() {
     assert_eq!(
         read_one(&mut client, interface, "toolkit-accessibility"),
         strings(&[])
-    );
-    assert_eq!(
-        read_one(
-            &mut client,
-            "org.gnome.desktop.wm.preferences",
-            "button-layout"
-        ),
-        Value::from("appmenu:minimize,close")
     );
     bus.stop();
     portal.join().expect("the portal ended");
@@ -311,7 +304,8 @@ fn the_appearance_is_derived_and_a_toolkit_s_question_answered_whole() {
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let interface = "org.gnome.desktop.interface";
-    // The appearance, derived: dark, purple, the buttons placed.
+    // The appearance, derived: dark, purple, the close button alone at the
+    // end, the desktop's.
     let appearance = "org.freedesktop.appearance";
     assert_eq!(
         read_one(&mut client, appearance, "color-scheme"),
@@ -335,7 +329,7 @@ fn the_appearance_is_derived_and_a_toolkit_s_question_answered_whole() {
     );
     assert_eq!(
         read_one(&mut client, appearance, "button-placement"),
-        Value::Struct(vec![strings(&["appmenu"]), strings(&["minimize", "close"])])
+        Value::Struct(vec![strings(&[]), strings(&["close"])])
     );
     // `Read`, the old method, answers in two variants.
     let read = call(SETTINGS, "Read", vec![appearance.into(), "contrast".into()]);
@@ -576,6 +570,142 @@ fn a_holder_that_came_behind_a_flood_is_heeded_once_the_portal_asks_again() {
     assert!(said.contains(LET_GO), "{said}");
 }
 
+/// In an Arabic and in a Hebrew session, whose languages GTK writes right to
+/// left and whose header bars it lays out from the right, the close button
+/// leads (`close:`): there it stands at the window's top right, as it
+/// trails at the top right in a language written left to right -- the
+/// vendor's default for the desktop named (`appmenu:minimize,close`)
+/// reaching no app in either.
+///
+/// Verifies: R21.7, R23.1 (D-20261223-0742, "the close button always top
+/// right"). Technique: partition (Arabic, Hebrew). Oracle: specification.
+#[test]
+fn in_an_arabic_or_hebrew_session_the_close_button_leads_at_the_right() {
+    for locale in ["ar_EG.UTF-8", "he_IL.UTF-8"] {
+        let mut bus = Bus::start("portal");
+        let home = directory();
+        let mut places = places(home.path());
+        places.direction = Direction::of_locale(locale);
+        let portal = serving(&bus, places);
+        let mut client = bus.connect();
+        assert_eq!(
+            read_one(
+                &mut client,
+                "org.gnome.desktop.wm.preferences",
+                "button-layout"
+            ),
+            Value::from("close:"),
+            "{locale}"
+        );
+        assert_eq!(
+            read_one(
+                &mut client,
+                "org.freedesktop.appearance",
+                "button-placement"
+            ),
+            Value::Struct(vec![strings(&["close"]), strings(&[])]),
+            "{locale}"
+        );
+        bus.stop();
+        portal.join().expect("the portal ended");
+    }
+}
+
+/// The window's controls are the desktop's, whatever is set: the default
+/// the vendor gives the desktop named (`appmenu:minimize,close`) reaches
+/// no app, and the person's own write of another layout, told by dconf,
+/// is said to none and read back as the desktop's.
+///
+/// Verifies: R21.7, R23.1 (D-20261223-0742). Technique: partition (a
+/// vendor's default for the desktop, the person's value), state
+/// transition (a write told). Oracle: specification.
+#[test]
+fn the_window_s_controls_are_the_desktop_s_whatever_is_set() {
+    let mut bus = Bus::start("portal");
+    let home = directory();
+    let places = places(home.path());
+    let database = places.dconf.config.join("dconf/user");
+    let mut dconf = dconf_service(&bus);
+    let portal = serving(&bus, places);
+    let mut client = bus.connect();
+    let windows = "org.gnome.desktop.wm.preferences";
+    let appearance = "org.freedesktop.appearance";
+    let placement = Value::Struct(vec![strings(&[]), strings(&["close"])]);
+    assert_eq!(
+        read_one(&mut client, windows, "button-layout"),
+        Value::from(":close")
+    );
+    assert_eq!(
+        read_one(&mut client, appearance, "button-placement"),
+        placement
+    );
+    let changed = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(SETTINGS.word())
+        .and_then(|rule| rule.member("SettingChanged"))
+        .expect("a rule");
+    client.add_match(&changed, PATIENCE).expect("matched");
+    // The person chose the light scheme and put the close button first,
+    // then the others: dconf's service wrote both, and said so.
+    std::fs::copy(fixture("changed.db"), &database).expect("written");
+    dconf
+        .send(
+            &notice_of(
+                "/org/gnome/desktop/",
+                &["interface/color-scheme", "wm/preferences/button-layout"],
+            ),
+            PATIENCE,
+        )
+        .expect("sent");
+    // Everything said before the answer to a call made after the notice:
+    // the scheme, twice, the write read; the buttons, never.
+    let version = call(
+        PROPERTIES,
+        "Get",
+        vec![SETTINGS.word().into(), "version".into()],
+    );
+    let mut said = Vec::new();
+    while said.len() < 2 {
+        let message = client
+            .receive(Timeout::Answer.duration())
+            .expect("received")
+            .expect("a signal in time");
+        if message
+            .member()
+            .is_some_and(|member| **member == *"SettingChanged")
+        {
+            said.push(message.body().expect("a body")[..2].to_vec());
+        }
+    }
+    assert_eq!(
+        answer(&mut client, &version),
+        Value::Variant(Box::new(Value::Uint32(2)))
+    );
+    while let Some(message) = client.receive(std::time::Duration::ZERO).expect("received") {
+        said.push(message.body().expect("a body")[..2].to_vec());
+    }
+    assert_eq!(
+        said,
+        [
+            vec![Value::from(appearance), Value::from("color-scheme")],
+            vec![
+                Value::from("org.gnome.desktop.interface"),
+                Value::from("color-scheme")
+            ],
+        ]
+    );
+    assert_eq!(
+        read_one(&mut client, windows, "button-layout"),
+        Value::from(":close")
+    );
+    assert_eq!(
+        read_one(&mut client, appearance, "button-placement"),
+        placement
+    );
+    bus.stop();
+    portal.join().expect("the portal ended");
+}
+
 #[test]
 fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
     let mut bus = Bus::start("portal");
@@ -692,18 +822,18 @@ fn a_write_before_the_portal_follows_dconf_is_read_once_it_does() {
 
 /// dconf's notice that it wrote the person's color scheme.
 fn notice() -> Message {
+    notice_of("/org/gnome/desktop/interface/color-scheme", &[""])
+}
+
+/// dconf's notice of a write of the keys `changes` under `prefix`, as its
+/// service says it of the person's database.
+fn notice_of(prefix: &str, changes: &[&str]) -> Message {
     Message::signal(
         "/ca/desrt/dconf/Writer/user",
         ReverseDomainName::standard(Standard::Dconf, "ca.desrt.dconf.Writer"),
         "Notify",
     )
-    .and_then(|notice| {
-        notice.with_body(vec![
-            "/org/gnome/desktop/interface/color-scheme".into(),
-            strings(&[""]),
-            "".into(),
-        ])
-    })
+    .and_then(|notice| notice.with_body(vec![prefix.into(), strings(changes), "".into()]))
     .expect("a notice")
 }
 
