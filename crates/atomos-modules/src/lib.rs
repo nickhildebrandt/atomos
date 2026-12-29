@@ -192,6 +192,26 @@ mod tests {
         );
     }
 
+    /// Requirement: every module's recipe the recipe list's `module`
+    /// entries may name is registered with a module of the registry that
+    /// builds from source in the build facility -- the module an image has
+    /// on it for the recipe's libraries to be there
+    /// (`RecipeList::unprovided`, the brief moduleperimage).
+    /// Technique: exhaustive, over the line's registrations. Oracle: the
+    /// registry.
+    #[test]
+    fn every_module_s_recipe_is_registered_with_a_module_that_builds_it() {
+        let registry = super::registry().expect("the modules");
+        let recipes = atomos_base_line::module_recipes().expect("the modules' recipes");
+        assert_ne!(recipes.len(), 0);
+        for recipe in recipes {
+            let module = registry
+                .named(recipe.module)
+                .unwrap_or_else(|| panic!("{}: no module {}", recipe.name, recipe.module));
+            assert!(module.builds_from_source(), "{}", recipe.module);
+        }
+    }
+
     /// Verifies: REQ-CI-65. Technique: exhaustive. Oracle: specification.
     /// Every registered module's epoch and whether it installs are the
     /// generated table's: worked out from its sources, never written.
