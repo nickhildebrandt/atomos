@@ -131,10 +131,14 @@ impl Said {
 /// line with the fields that tell their message and `fields` beside them.
 #[must_use]
 pub(crate) fn command(selection: &str, fields: &[&str]) -> String {
-    format!(
-        "journalctl -q --no-pager --all {} {selection}",
-        json_options(fields)
-    )
+    format!("journalctl {}", arguments(selection, fields))
+}
+
+/// [`command`]'s arguments, for a reader that runs journalctl by the test
+/// daemon (`atomos_config::expectations::reading::read`).
+#[must_use]
+pub(crate) fn arguments(selection: &str, fields: &[&str]) -> String {
+    format!("-q --no-pager --all {} {selection}", json_options(fields))
 }
 
 /// journalctl's options that write each entry as one JSON object a line,

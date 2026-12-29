@@ -135,6 +135,14 @@ fn refused(
     // came before: the machine is left with its card and its unit's runs.
     // The refusal made once the unit stopped: the link its stop took away,
     // not refused.
+    // Where the journal ends once the unit stopped, its stop's lines
+    // written: what the refused run says is read after it, by the unit and
+    // the lines of no unit that may be its own -- never by the run's
+    // invocation. The unit stays active after its program (`RemainAfterExit=`),
+    // and its stream's lines keep their invocation while it does
+    // (measurement 0523), but its program runs as its own user, whose
+    // stream's lines journald can leave with no unit and no invocation at
+    // all (measurement 0431).
     let laid = within(pace, || Ok(units.card(socket).is_none().then_some(())))
         .map_err(|why| format!("the card {socket} did not go: {why}"))
         .and_then(|()| {
@@ -145,23 +153,30 @@ fn refused(
             units
                 .refusing(true)
                 .map_err(|why| format!("the kernel was not made to refuse {unit}'s run: {why}"))
+        })
+        .and_then(|()| {
+            units.cursor().map_err(|why| {
+                format!("where the journal ends before {unit}'s refused run was not read: {why}")
+            })
         });
     let rescanned = units
         .rescan()
         .map_err(|why| format!("the buses were not looked through again: {why}"));
-    let seen = laid
-        .and(rescanned)
-        .and_then(|()| refusal_seen(socket, &unit, first.as_deref(), (kernel, units), pace));
+    let seen = laid.and_then(|cursor| {
+        rescanned?;
+        refusal_seen(socket, &unit, first.as_deref(), (kernel, units), pace)
+            .map(|ended| (ended, cursor))
+    });
     let taken = units
         .refusing(false)
         .map_err(|why| format!("the kernel's refusal of {unit}'s run was not taken away: {why}"));
-    let ended = seen.and_then(|ended| taken.map(|()| ended))?;
+    let (ended, cursor) = seen.and_then(|seen| taken.map(|()| seen))?;
     if units.ended(&unit)?.map(|now| now.invocation) != Some(ended.invocation.clone()) {
         return Err(format!(
             "{unit} was run again after the kernel refused its run, which is its done"
         ));
     }
-    let said = units.erred(&ended.invocation)?;
+    let said = units.erred(&unit, &cursor)?;
     if said.len() == 1 {
         Ok(())
     } else {
@@ -616,6 +631,12 @@ mod tests {
         }
     }
 
+    /// The cursor the refused run is read after: the journal's end once the
+    /// card was taken off and the kernel made to refuse its unit's run, the
+    /// stand-in's two acts before it -- never after the buses were looked
+    /// through again, which starts the run.
+    const MARKED: &str = "s=2";
+
     /// [`machine`], the card's unit's run `a` done before the card goes,
     /// `b` with `status` once it is back, and `b` said once at the error
     /// level.
@@ -626,7 +647,7 @@ mod tests {
                 Looks::of([Ok(Some(run("a", 0))), Ok(None), Ok(Some(run("b", status)))]),
             )]),
             erred: BTreeMap::from([(
-                "b".to_owned(),
+                format!("{UNIT} after {MARKED}"),
                 Ok(vec![
                     "the ingress program does not judge the card".to_owned(),
                 ]),
@@ -813,12 +834,47 @@ mod tests {
             format!("{UNIT} was run again after the kernel refused its run, which is its done")
         );
         let mut twice = refused_machine(3);
-        twice.erred = BTreeMap::from([("b".to_owned(), Ok(vec!["x".to_owned(), "y".to_owned()]))]);
+        twice.erred = BTreeMap::from([(
+            format!("{UNIT} after {MARKED}"),
+            Ok(vec!["x".to_owned(), "y".to_owned()]),
+        )]);
         assert_eq!(
             failed(twice, &mut refusing(), &PATIENT),
             format!(
                 "{UNIT}'s run the kernel refused said so 2 times at the error level, where once: \
                  [\"x\", \"y\"]"
+            )
+        );
+        // Where the journal ends not read before the refused run: nothing
+        // it said could be told from a run before it; the buses looked
+        // through and the refusal taken away all the same.
+        let mut unmarked = refused_machine(3);
+        unmarked.refusing = Some("cursor");
+        assert_eq!(
+            refusal_asked(&mut unmarked, &mut refusing(), &PATIENT),
+            format!("where the journal ends before {UNIT}'s refused run was not read: no journal")
+        );
+        assert_eq!(
+            unmarked.asked,
+            [
+                "unplug eth1".to_owned(),
+                "refuse".to_owned(),
+                "rescan".to_owned(),
+                "accept".to_owned(),
+            ]
+        );
+        // What the refused run said is read after that cursor, by its unit.
+        let mut elsewhere = refused_machine(3);
+        elsewhere.erred = BTreeMap::from([(
+            format!("{UNIT} after another"),
+            Ok(vec![
+                "the ingress program does not judge the card".to_owned(),
+            ]),
+        )]);
+        assert_eq!(
+            failed(elsewhere, &mut refusing(), &PATIENT),
+            format!(
+                "{UNIT}'s run the kernel refused said so 0 times at the error level, where once: []"
             )
         );
         // The refusal not taken away.
@@ -1002,8 +1058,8 @@ mod tests {
             self.machine.stopped(unit)
         }
 
-        fn erred(&mut self, invocation: &str) -> Result<Vec<String>, String> {
-            self.machine.erred(invocation)
+        fn erred(&mut self, unit: &str, cursor: &str) -> Result<Vec<String>, String> {
+            self.machine.erred(unit, cursor)
         }
 
         fn card(&mut self, socket: &str) -> Option<(String, u32)> {
