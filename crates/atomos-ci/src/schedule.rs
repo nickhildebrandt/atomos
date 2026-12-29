@@ -291,10 +291,10 @@ pub const TECHNOLOGY_CHOICES: Job = Job {
 pub const UPSTREAM_WATCH: Job = Job {
     name: "upstream-watch",
     title: "Upstream watch",
-    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
+    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); beside them each condition `ci/watched-conditions.tsv` declares -- a roadmap row's work that waits for what a browser ships, read from chromestatus.com, Mozilla's Bugzilla and its product details -- a work item once a browser ships it; a source it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: 24 },
-    needs: "the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
+    needs: "the network to crates.io, the upstreams' Git hosts, chromestatus.com, bugzilla.mozilla.org and product-details.mozilla.org; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
     place: Place::RouterVm,
 };
 
@@ -2338,6 +2338,11 @@ mod tests {
         std::fs::create_dir_all(root.join("fuzz")).expect("made");
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(root.join("ci/generated.tsv"), "").expect("written");
+        std::fs::write(
+            root.join(crate::watch::conditions::LIST),
+            "# kind: data\n# columns:\trow\tsource\twork\twhy\n",
+        )
+        .expect("written");
         for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
             std::fs::write(root.join(lock), "version = 4\n").expect("written");
         }
