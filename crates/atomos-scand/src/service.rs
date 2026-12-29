@@ -1448,17 +1448,27 @@ mod tests {
         let id = "uuid:s";
         for (error, refusal) in [
             (
-                Error::Unreachable(atomos_http_agent::Failure::Unconnected),
+                Error::Unreachable(atomos_http_agent::Failure::Unconnected {
+                    at: "192.0.2.1:443".to_owned(),
+                    cause: std::io::ErrorKind::ConnectionRefused.into(),
+                }),
                 Refusal::Unreachable(id.to_owned()),
             ),
             (
-                Error::Unread(Unread::CutShort),
+                Error::Unread(Unread::CutShort {
+                    at: "192.0.2.1:443".to_owned(),
+                    came: atomos_http_agent::Came {
+                        bytes: 2,
+                        of: Some(4),
+                    },
+                }),
                 Refusal::Unreachable(id.to_owned()),
             ),
             (
-                Error::Unread(Unread::Broken(atomos_http_agent::Failure::Connection(
-                    std::io::ErrorKind::NotConnected.into(),
-                ))),
+                Error::Unread(Unread::Broken(atomos_http_agent::Failure::Connection {
+                    at: "192.0.2.1:443".to_owned(),
+                    cause: std::io::ErrorKind::NotConnected.into(),
+                })),
                 Refusal::Disconnected(id.to_owned()),
             ),
             (
@@ -1477,16 +1487,19 @@ mod tests {
         // its cause, so that a network lost is told from a refusal.
         assert_eq!(
             journal.said(),
-            "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: no connection \
-             could be made\n\
+            "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: no connection to \
+             192.0.2.1:443 could be made: connection refused\n\
              <6>atomos-scand: scanner uuid:s: the scanner's answer could not be read whole \
-             within its bound: the answer was cut short\n"
+             within its bound: the answer of 192.0.2.1:443 was cut short: 2 bytes of 4 came\n"
         );
         let unreached = journal.said().len();
         for error in [
             Error::Answered { status: 500 },
             Error::Malformed(atomos_escl::Malformed::Location),
-            Error::Unread(Unread::Oversized { most: 1 }),
+            Error::Unread(Unread::Oversized {
+                at: "192.0.2.1:443".to_owned(),
+                most: 1,
+            }),
         ] {
             assert_eq!(
                 service.refusal(id, &error),

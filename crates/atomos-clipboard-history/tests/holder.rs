@@ -695,7 +695,7 @@ fn the_program_serves_until_its_seat_goes() {
         let (told, said) = mpsc::channel::<usize>();
         let serving = std::thread::spawn(move || {
             let _told = told;
-            let Err(refused) = served(&[], move || Connection::from_socket(socket));
+            let Err(refused) = served(&[], move || Ok(socket));
             assert!(
                 matches!(refused, Refused::Holder(Error::Finished)),
                 "{refused:?}"

@@ -820,6 +820,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-testkit",
  "atomos-version",
  "atomos-wayland",

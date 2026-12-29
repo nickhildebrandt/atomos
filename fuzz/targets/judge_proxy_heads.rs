@@ -86,7 +86,7 @@ fn exercise(data: &[u8]) {
         }
         Err(refused) => {
             assert!(
-                matches!(refused, Unforwarded::Method { .. } | Unforwarded::Lineless),
+                matches!(refused, Unforwarded::Method { .. } | Unforwarded::Lineless { .. }),
                 "{head:?}"
             );
             assert!(!betrays(&refused.to_string(), head), "{head:?}");

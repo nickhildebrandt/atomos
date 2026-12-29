@@ -402,7 +402,7 @@ fn an_answer_that_is_no_ipp_another_request_s_or_cut_off_is_said_by_what_it_is()
             cut: true,
             ..Faults::default()
         }),
-        Error::Unread(Unread::CutShort | Unread::Broken(Failure::Other(_)))
+        Error::Unread(Unread::CutShort { .. } | Unread::Broken(Failure::Malformed { .. }))
     ));
     assert_eq!(LONGEST_ANSWER, 4 * 1024 * 1024);
 }
@@ -427,17 +427,18 @@ fn an_answer_as_long_as_the_longest_is_read_and_one_byte_longer_is_refused() {
         |error| {
             matches!(
                 error,
-                Error::Unread(Unread::Oversized { most }) if *most == LONGEST_ANSWER
+                Error::Unread(Unread::Oversized { most, .. }) if *most == LONGEST_ANSWER
             )
         },
     );
     assert_eq!(described.name, "Office");
     assert_eq!(
         atomos_error::said(&Error::Unread(Unread::Oversized {
+            at: "192.0.2.1:631".to_owned(),
             most: LONGEST_ANSWER
         })),
-        "the printer's answer could not be read whole within its bound: the answer is longer \
-         than the 4194304 bytes it may be"
+        "the printer's answer could not be read whole within its bound: the answer of \
+         192.0.2.1:631 is longer than the 4194304 bytes it may be"
     );
 }
 

@@ -200,14 +200,18 @@ fn failed(error: &client::Error) -> Failed {
             Failed::Wait(Wait::Busy, why)
         }
         client::Error::Unreachable(_)
-        | client::Error::Unread(Unread::Late { .. } | Unread::CutShort | Unread::Broken(_)) => {
-            match printers::refused(error) {
-                Standing::KeyChanged { .. } => {
-                    Failed::Abort(printers::refused(error).hindrance().unwrap_or(why))
-                }
-                _ => Failed::Wait(Wait::Unreachable, why),
+        | client::Error::Unread(
+            Unread::Late(_)
+            | Unread::CutShort { .. }
+            | Unread::Stalled { .. }
+            | Unread::Broken(_)
+            | Unread::Untaken(_),
+        ) => match printers::refused(error) {
+            Standing::KeyChanged { .. } => {
+                Failed::Abort(printers::refused(error).hindrance().unwrap_or(why))
             }
-        }
+            _ => Failed::Wait(Wait::Unreachable, why),
+        },
         _ => Failed::Abort(why),
     }
 }

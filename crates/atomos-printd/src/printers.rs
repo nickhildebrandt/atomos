@@ -291,7 +291,13 @@ mod tests {
         ));
         // An error of no device's refusal is the printer's being out of
         // reach, said.
-        let standing = refused(&Error::Unread(Unread::CutShort));
+        let standing = refused(&Error::Unread(Unread::CutShort {
+            at: "192.0.2.1:631".to_owned(),
+            came: atomos_http_agent::Came {
+                bytes: 2,
+                of: Some(4),
+            },
+        }));
         assert!(
             matches!(&standing, Standing::Unreachable(_)),
             "{standing:?}"

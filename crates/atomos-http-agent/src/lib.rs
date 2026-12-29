@@ -80,8 +80,11 @@
 //! struct Nowhere;
 //!
 //! impl Connect for Nowhere {
-//!     fn connect(&self, _: &Address, _: &Times) -> Result<Connection, Failure> {
-//!         Err(Failure::Unconnected)
+//!     fn connect(&self, address: &Address, _: &Times) -> Result<Connection, Failure> {
+//!         Err(Failure::Unconnected {
+//!             at: address.authority(),
+//!             cause: std::io::ErrorKind::NetworkUnreachable.into(),
+//!         })
 //!     }
 //! }
 //!
@@ -90,7 +93,11 @@
 //! let asked = client
 //!     .get("https://registry.test/v2/")
 //!     .call(Bound::new(1 << 20, Duration::from_secs(5)));
-//! assert!(matches!(asked, Err(Failure::Unconnected)));
+//! let failed = asked.expect_err("nowhere reached");
+//! assert_eq!(
+//!     atomos_error::said(&failed),
+//!     "no connection to registry.test:443 could be made: network unreachable"
+//! );
 //! ```
 
 #![forbid(unsafe_code)]
@@ -107,8 +114,8 @@ pub use agent::{
     Bounded, Connect, Connection, Forward, Servers, StoodStill, Stream, Times, passed, tunnelled,
 };
 pub use body::{Answer, Bound, Content, Incoming, Reading, Unread, Unsucceeded, succeeded};
-pub use client::{Address, Bodied, Bodiless, Client, Request};
-pub use failure::{Failure, Incomplete, Step};
+pub use client::{Address, Bodied, Bodiless, Client, Request, Unaddressed};
+pub use failure::{Came, Failure, Given, Incomplete, Late, Step};
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN};
 pub use retry::{http_date, imf_fixdate, retry_after};
 
@@ -132,6 +139,9 @@ pub fn stood_still(error: &(dyn std::error::Error + 'static)) -> Option<std::tim
     while let Some(now) = cause {
         if let Some(stood) = now.downcast_ref::<StoodStill>() {
             return Some(stood.after);
+        }
+        if let Some(Unread::Stalled { still, .. }) = now.downcast_ref::<Unread>() {
+            return Some(still.after);
         }
         // What an I/O error wraps is no `source()` of its own: it is
         // stepped into by hand.
@@ -236,8 +246,9 @@ mod tests {
 
     impl Connect for Loopback {
         fn connect(&self, address: &Address, _: &Times) -> Result<Connection, Failure> {
-            let stream =
-                TcpStream::connect(("127.0.0.1", address.port())).map_err(Failure::Connection)?;
+            let (at, port) = (address.authority(), address.port());
+            let connected = TcpStream::connect(("127.0.0.1", port));
+            let stream = connected.map_err(|cause| Failure::Unconnected { at, cause })?;
             Ok(Connection::new(
                 Box::new(Plain(Uninterrupted::unbounded(stream))),
                 Servers::Others,
@@ -260,11 +271,22 @@ mod tests {
             after: Duration::from_secs(3),
         };
         let io = std::io::Error::new(std::io::ErrorKind::TimedOut, stood);
-        let failure = Failure::Connection(io);
+        let failure = Failure::Connection {
+            at: "registry.test:443".to_owned(),
+            cause: io,
+        };
         assert_eq!(super::stood_still(&failure), Some(Duration::from_secs(3)));
+        assert_eq!(
+            atomos_error::said(&failure),
+            "the connection to registry.test:443 failed: nothing came for 3 s"
+        );
         let unread = Unread::Broken(failure);
         let wrapped = std::io::Error::other(unread);
         assert_eq!(super::stood_still(&wrapped), Some(Duration::from_secs(3)));
-        assert_eq!(super::stood_still(&Failure::Unfound), None);
+        let unfound = Failure::Unfound {
+            host: "registry.test".to_owned(),
+            cause: None,
+        };
+        assert_eq!(super::stood_still(&unfound), None);
     }
 }

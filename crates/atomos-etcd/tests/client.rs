@@ -237,7 +237,8 @@ fn etcd_is_asked_its_members_and_the_members_it_reaches_showing_a_certificate() 
     assert_eq!(
         said(long.members()),
         Err(format!(
-            "the answer is longer than the {} bytes it may be",
+            "the answer of {} is longer than the {} bytes it may be",
+            &lab.at()["https://".len()..],
             atomos_etcd::answers::LONGEST
         ))
     );

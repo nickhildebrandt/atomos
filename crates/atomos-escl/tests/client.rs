@@ -21,7 +21,7 @@ use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
 use atomos_escl_simulator::{self as simulator, Device, Faults};
 use atomos_http_agent::policy::{self, Policy};
-use atomos_http_agent::{Failure, Step, Unread};
+use atomos_http_agent::{Came, Failure, Given, Late, Step, Unread};
 use atomos_https::Client;
 use atomos_testkit::timeout::Timeout;
 
@@ -244,7 +244,15 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
                 read => read.map(|_| ()),
             }
         },
-        |error| matches!(error, Error::Unread(Unread::Oversized { most: 1_048_576 })),
+        |error| {
+            matches!(
+                error,
+                Error::Unread(Unread::Oversized {
+                    most: 1_048_576,
+                    ..
+                })
+            )
+        },
     );
     let simulated =
         simulator::Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
@@ -872,7 +880,7 @@ fn a_page_cut_off_is_said_truncated() {
         assert!(
             matches!(
                 error,
-                Error::Unread(Unread::CutShort | Unread::Broken(Failure::Other(_)))
+                Error::Unread(Unread::CutShort { .. } | Unread::Broken(Failure::Malformed { .. }))
             ),
             "{}",
             atomos_error::said(&error)
@@ -987,7 +995,8 @@ fn a_page_in_flight_is_ended_by_a_cancel_from_another_thread() {
     assert_eq!(first, b"012");
     said(scanner.cancel(&job));
     match scanning.join().expect("the scan's thread") {
-        Err(Error::Unread(Unread::CutShort | Unread::Broken(Failure::Other(_)))) => {}
+        Err(Error::Unread(Unread::CutShort { .. } | Unread::Broken(Failure::Malformed { .. }))) => {
+        }
         Err(error) => panic!("{}", atomos_error::said(&error)),
         Ok(page) => panic!("a page whole: {page:?}"),
     }
@@ -1009,27 +1018,44 @@ fn every_error_says_what_went_wrong() {
     ] {
         assert_eq!(error.to_string(), said);
     }
-    let unreachable = Error::Unreachable(Failure::Unconnected);
+    let unreachable = Error::Unreachable(Failure::Unconnected {
+        at: "192.0.2.1:443".to_owned(),
+        cause: std::io::Error::other("refused"),
+    });
     assert_eq!(
         atomos_error::said(&unreachable),
-        "the scanner could not be reached: no connection could be made"
+        "the scanner could not be reached: no connection to 192.0.2.1:443 could be made: refused"
     );
-    let oversized = Error::Unread(Unread::Oversized { most: 1_048_576 });
+    let at = || "192.0.2.1:443".to_owned();
+    let oversized = Error::Unread(Unread::Oversized {
+        at: at(),
+        most: 1_048_576,
+    });
     assert_eq!(
         atomos_error::said(&oversized),
-        "the scanner's answer could not be read whole within its bound: the answer is longer \
-         than the 1048576 bytes it may be"
+        "the scanner's answer could not be read whole within its bound: the answer of \
+         192.0.2.1:443 is longer than the 1048576 bytes it may be"
     );
-    let cut = Error::Unread(Unread::CutShort);
+    let cut = Error::Unread(Unread::CutShort {
+        at: at(),
+        came: Came {
+            bytes: 5,
+            of: Some(100),
+        },
+    });
     assert_eq!(
         atomos_error::said(&cut),
-        "the scanner's answer could not be read whole within its bound: the answer was cut \
-         short"
+        "the scanner's answer could not be read whole within its bound: the answer of \
+         192.0.2.1:443 was cut short: 5 bytes of 100 came"
     );
-    let late = Error::Unreachable(Failure::Late(Step::Answer));
+    let late = Error::Unreachable(Failure::Late(Late {
+        at: at(),
+        step: Step::Answer,
+        given: Given::Step(std::time::Duration::from_secs(30)),
+        came: None,
+    }));
     assert_eq!(
         atomos_error::said(&late),
-        "the scanner could not be reached: the step `receive response` took longer than it was \
-         given"
+        "the scanner could not be reached: 192.0.2.1:443 had not begun its answer within 30 s"
     );
 }

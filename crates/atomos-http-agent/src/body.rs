@@ -18,6 +18,10 @@
 //!   it is [`Unread::Late`], however it trickles. The request's own
 //!   deadline holds as well; the earlier ends the read.
 //!
+//! Each refusal names the host and port the answer came from, and one
+//! that ends a body before its end says how much of it came, of the length
+//! its head stated where it stated one.
+//!
 //! The body is read off its connection by atomos-http's client machine
 //! ([`atomos_http::client::Downloading`]), by the framing its head states:
 //! a length, chunks, or -- where it states neither -- the connection's end,
@@ -39,9 +43,10 @@ use atomos_http::Response;
 use atomos_http::client::{Done, Downloading, Failed};
 use atomos_http::coding::{self, Accepted, Coding};
 
-use crate::agent::{Bounded, Connection, Pool, Servers, Wire};
+use crate::agent::{Bounded, Connection, Pool, Servers, StoodStill, Wire};
+use crate::failure::{Came, Interval, Late, bytes};
 use crate::link::Left;
-use crate::{Failure, Incomplete, Step};
+use crate::{Failure, Incomplete};
 
 /// How much of an answer's body its caller takes, and how long the body is
 /// given to arrive.
@@ -76,27 +81,49 @@ impl Bound {
 #[derive(Debug, thiserror::Error)]
 pub enum Unread {
     /// The body is longer than its bound allows.
-    #[error("the answer is longer than the {most} bytes it may be")]
+    #[error("the answer of {at} is longer than the {most} {} it may be", bytes(*most))]
     Oversized {
+        /// The host and port the answer came from.
+        at: String,
         /// The most the bound allows.
         most: u64,
     },
-    /// The body had not arrived whole when its time was over.
-    #[error("the answer had not arrived whole within {within:?}")]
-    Late {
-        /// The time the bound gave it.
-        within: Duration,
-    },
+    /// The body had not arrived whole when its time was over -- its
+    /// bound's, or the whole request's: the time, and how much came.
+    #[error("{0}")]
+    Late(Late),
     /// The body ended before the end its framing says, or, over TLS, its
     /// connection ended without TLS's closure before it was whole
     /// ([`crate::Incomplete`]).
-    #[error("the answer was cut short")]
-    CutShort,
+    #[error("the answer of {at} was cut short: {came}")]
+    CutShort {
+        /// The host and port the answer came from.
+        at: String,
+        /// How much of it came.
+        came: Came,
+    },
+    /// Nothing of the body came for as long as the client allows a peer
+    /// to stand still ([`crate::Connect::still`]): how long, and how much
+    /// of it came before.
+    #[error("nothing of the answer of {at} came for {}: {came}", Interval(still.after))]
+    Stalled {
+        /// The host and port the answer came from.
+        at: String,
+        /// How long nothing came.
+        still: StoodStill,
+        /// How much of it came.
+        came: Came,
+    },
     /// The connection failed as the body was read, or the body's framing
     /// broke: said as every failure of the one client is, without anything
-    /// the request carried.
-    #[error("the answer could not be read")]
-    Broken(#[source] crate::Failure),
+    /// the request carried. Never [`crate::Failure::Late`], which is
+    /// [`Unread::Late`], with how much came.
+    #[error(transparent)]
+    Broken(crate::Failure),
+    /// What took the body's bytes as they were read failed -- the memory
+    /// to hold them refused --, beneath: no failure of the answer's.
+    #[error("the answer's body could not be taken")]
+    Untaken(#[source] io::Error),
     /// The body is coded as its request did not take it: in a coding atomos
     /// does not decode, coded twice over, or said in a `Content-Encoding`
     /// that is no list of codings.
@@ -106,21 +133,6 @@ pub enum Unread {
     /// more memory than RFC 9659 lets a decoder be asked for.
     #[error("the answer's coded body does not decode")]
     Undecodable(#[source] io::Error),
-}
-
-impl From<Unread> for crate::Failure {
-    /// The failure of a request whose body was not read, in the words every
-    /// failure of the one client is said in.
-    fn from(unread: Unread) -> Self {
-        match unread {
-            Unread::Oversized { .. } => Self::Other("the answer is longer than it may be"),
-            Unread::Late { .. } => Self::Late(crate::Step::Body),
-            Unread::CutShort => Self::Other("the answer was cut short"),
-            Unread::Broken(failure) => failure,
-            Unread::Coding(_) => Self::Other("the answer is coded as it was not asked for"),
-            Unread::Undecodable(_) => Self::Other("the answer's coded body does not decode"),
-        }
-    }
 }
 
 /// Why a request came to no success: no answer, an answer whose body was
@@ -318,6 +330,7 @@ impl Answer {
         };
         let most = self.bound.most;
         let arriving = self.undecoded();
+        let at = arriving.at.clone();
         let Some(decoding) = decoding else {
             return Ok(Content(Taking::Plain(Box::new(arriving))));
         };
@@ -329,6 +342,7 @@ impl Answer {
         Ok(Content(Taking::Decoded {
             decoder: decoding(Box::new(tapped), most),
             failed,
+            at,
         }))
     }
 
@@ -340,7 +354,8 @@ impl Answer {
     /// [`Answer::reader`]'s does.
     #[must_use]
     pub fn undecoded(self) -> Reading<Incoming> {
-        Reading::new(self.body, self.bound)
+        let at = self.body.progress.at.clone();
+        Reading::new(self.body, self.bound, at)
     }
 }
 
@@ -357,6 +372,44 @@ pub(crate) enum Body {
     Done(Done),
 }
 
+/// How much of an answer's body came, from which host and port, and how
+/// long its head said it is: what its refusals say.
+#[derive(Debug)]
+struct Progress {
+    at: String,
+    came: u64,
+    length: Option<u64>,
+}
+
+impl Progress {
+    /// How much came, of the length its head stated.
+    const fn came(&self) -> Came {
+        Came {
+            bytes: self.came,
+            of: self.length,
+        }
+    }
+
+    /// The body cut short where it stands.
+    fn cut(&self) -> Unread {
+        Unread::CutShort {
+            at: self.at.clone(),
+            came: self.came(),
+        }
+    }
+
+    /// What a refusal of the machine's, reading the body, is.
+    fn unread(&self, failed: Failed) -> Unread {
+        match failed {
+            Failed::Content(Malformed::Truncated) => self.cut(),
+            cause => Unread::Broken(Failure::Malformed {
+                at: self.at.clone(),
+                cause,
+            }),
+        }
+    }
+}
+
 /// An answer's body as its connection hands it on, beneath the
 /// [`Reading`] that bounds it ([`Answer::reader`]): read off the
 /// connection by atomos-http's client machine, within the time its bound
@@ -365,7 +418,7 @@ pub struct Incoming {
     connection: Option<Connection>,
     body: Option<Body>,
     reading: Bounded,
-    within: Duration,
+    progress: Progress,
     pool: Arc<Pool>,
     /// Content decoded that the last read had no room for, and how much of
     /// it was handed on.
@@ -396,11 +449,13 @@ impl fmt::Debug for Content {
 enum Taking {
     /// As it arrives.
     Plain(Box<Reading<Incoming>>),
-    /// Decoded as it arrives: the decoder over what arrives, and the
-    /// failure of what arrives, kept where it is said ([`Tapped`]).
+    /// Decoded as it arrives: the decoder over what arrives, the failure
+    /// of what arrives, kept where it is said ([`Tapped`]), and the host
+    /// and port it comes from.
     Decoded {
         decoder: Decoder<'static>,
         failed: Rc<Cell<Option<Unread>>>,
+        at: String,
     },
 }
 
@@ -427,21 +482,26 @@ impl Read for Content {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         match &mut self.0 {
             Taking::Plain(reading) => reading.read(buffer),
-            Taking::Decoded { decoder, failed } => decoder
-                .read(buffer)
-                .map_err(|error| io::Error::other(failed.take().unwrap_or_else(|| decoded(error)))),
+            Taking::Decoded {
+                decoder,
+                failed,
+                at,
+            } => decoder.read(buffer).map_err(|error| {
+                io::Error::other(failed.take().unwrap_or_else(|| decoded(error, at)))
+            }),
         }
     }
 }
 
-/// What a decoder's refusal `error` is, as an answer's body is said: a
-/// body that decodes past its bound is longer than it may be, as a plain
-/// one is; any other refusal does not decode.
-fn decoded(error: io::Error) -> Unread {
+/// What a decoder's refusal `error` is, as an answer's body from `at`, a
+/// host and port, is said: a body that decodes past its bound is longer
+/// than it may be, as a plain one is; any other refusal does not decode.
+fn decoded(error: io::Error, at: &str) -> Unread {
     match atomos_archive_decoder::Error::of(&error) {
-        Some(atomos_archive_decoder::Error::Expanded { limit, .. }) => {
-            Unread::Oversized { most: *limit }
-        }
+        Some(atomos_archive_decoder::Error::Expanded { limit, .. }) => Unread::Oversized {
+            at: at.to_owned(),
+            most: *limit,
+        },
         _ => Unread::Undecodable(error),
     }
 }
@@ -471,14 +531,21 @@ impl Incoming {
         connection: Connection,
         body: Body,
         reading: Bounded,
-        within: Duration,
         pool: Arc<Pool>,
     ) -> Self {
+        let progress = Progress {
+            at: connection.at.clone(),
+            came: 0,
+            length: match &body {
+                Body::Coming(downloading) => downloading.left(),
+                Body::Done(_) => None,
+            },
+        };
         let mut incoming = Self {
             connection: Some(connection),
             body: Some(body),
             reading,
-            within,
+            progress,
             pool,
             ready: Vec::new(),
             handed: 0,
@@ -511,16 +578,21 @@ impl Incoming {
     }
 
     /// The content that the input holds, decoded into `buffer` -- what it
-    /// has no room for kept for the next read: how many bytes were handed
-    /// on, and whether any of the input was taken.
+    /// has no room for kept for the next read, and counted in `progress`:
+    /// how many bytes were handed on, and whether any of the input was
+    /// taken.
     fn decoded(
         downloading: &mut Downloading,
         connection: &mut Connection,
         buffer: &mut [u8],
         ready: &mut Vec<u8>,
+        progress: &mut Progress,
     ) -> Result<(usize, bool), Unread> {
-        let piece = downloading.read(&connection.input).map_err(unread)?;
+        let piece = downloading
+            .read(&connection.input)
+            .map_err(|failed| progress.unread(failed))?;
         let content = &connection.input[piece.content];
+        progress.came = progress.came.saturating_add(content.len() as u64);
         let handed = content.len().min(buffer.len());
         buffer[..handed].copy_from_slice(&content[..handed]);
         ready.clear();
@@ -552,7 +624,13 @@ impl Incoming {
                 continue;
             }
             if !connection.input.is_empty() {
-                match Self::decoded(&mut downloading, connection, buffer, &mut self.ready) {
+                match Self::decoded(
+                    &mut downloading,
+                    connection,
+                    buffer,
+                    &mut self.ready,
+                    &mut self.progress,
+                ) {
                     Ok((0, false)) => {}
                     Ok((handed, _)) => {
                         self.body = Some(Body::Coming(downloading));
@@ -578,12 +656,14 @@ impl Incoming {
                     if downloading.trailing() {
                         return Ok(0);
                     }
-                    downloading.close().map_err(unread)?;
+                    downloading
+                        .close()
+                        .map_err(|failed| self.progress.unread(failed))?;
                     return Ok(0);
                 }
                 Ok(_) => self.body = Some(Body::Coming(downloading)),
-                Err(Failure::Connection(error))
-                    if error
+                Err(Failure::Connection { cause, .. })
+                    if cause
                         .get_ref()
                         .is_some_and(<dyn std::error::Error + Send + Sync>::is::<Incomplete>) =>
                 {
@@ -594,27 +674,28 @@ impl Incoming {
                         return Ok(0);
                     }
                     self.body = Some(Body::Coming(downloading));
-                    return Err(Unread::CutShort);
+                    return Err(self.progress.cut());
                 }
                 Err(failure) => {
                     self.body = Some(Body::Coming(downloading));
                     return Err(match failure {
-                        Failure::Late(Step::Body) => Unread::Late {
-                            within: self.within,
+                        Failure::Late(late) => Unread::Late(Late {
+                            came: Some(self.progress.came()),
+                            ..late
+                        }),
+                        Failure::Connection { at, cause } => match stood(&cause) {
+                            Some(still) => Unread::Stalled {
+                                at,
+                                still,
+                                came: self.progress.came(),
+                            },
+                            None => Unread::Broken(Failure::Connection { at, cause }),
                         },
                         failure => Unread::Broken(failure),
                     });
                 }
             }
         }
-    }
-}
-
-/// What a refusal of the machine's, reading a body, is.
-fn unread(failed: Failed) -> Unread {
-    match failed {
-        Failed::Content(Malformed::Truncated) => Unread::CutShort,
-        failed => Unread::Broken(Failure::Malformed(failed)),
     }
 }
 
@@ -652,24 +733,33 @@ impl Drop for Incoming {
     }
 }
 
+/// The silence `cause`, a connection's failure, is, where it is one: a
+/// wait for input that nothing ended ([`StoodStill`]).
+fn stood(cause: &io::Error) -> Option<StoodStill> {
+    cause
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<StoodStill>())
+        .copied()
+}
+
 impl From<io::Error> for Unread {
     /// The [`Unread`] a failed read of a [`Reading`] holds -- every one
-    /// holds one; any other failure, as the connection's.
+    /// holds one; any other error, of what took the bytes read, as
+    /// [`Unread::Untaken`].
     fn from(error: io::Error) -> Self {
-        error
-            .downcast::<Self>()
-            .unwrap_or_else(|error| Self::Broken(crate::Failure::Connection(error)))
+        error.downcast::<Self>().unwrap_or_else(Self::Untaken)
     }
 }
 
-/// A body as it arrives, within its [`Bound`]: what [`Answer::undecoded`]
-/// reads an answer's body through, over its [`Incoming`]; over any other
-/// reader, the same bounded read a test or a fuzz target drives with bytes
-/// of its own.
+/// A body as it arrives, within its [`Bound`], from `at`, a host and port:
+/// what [`Answer::undecoded`] reads an answer's body through, over its
+/// [`Incoming`]; over any other reader, the same bounded read a test or a
+/// fuzz target drives with bytes of its own.
 pub struct Reading<R> {
     body: R,
     bound: Bound,
     read: u64,
+    at: String,
 }
 
 impl<R> fmt::Debug for Reading<R> {
@@ -683,30 +773,40 @@ impl<R> fmt::Debug for Reading<R> {
 }
 
 impl<R: Read> Reading<R> {
-    /// `body` read within `bound`.
+    /// `body`, from `at`, a host and port, read within `bound`.
     #[must_use]
-    pub const fn new(body: R, bound: Bound) -> Self {
+    pub const fn new(body: R, bound: Bound, at: String) -> Self {
         Self {
             body,
             bound,
             read: 0,
+            at,
         }
     }
-}
 
-/// `error` of the reader beneath a [`Reading`], holding an [`Unread`]:
-/// its own where it holds one, an end before the body's end as cut short,
-/// the connection's failure otherwise.
-fn held(error: io::Error) -> io::Error {
-    if error
-        .get_ref()
-        .is_some_and(<dyn std::error::Error + Send + Sync>::is::<Unread>)
-    {
-        error
-    } else if error.kind() == io::ErrorKind::UnexpectedEof {
-        io::Error::other(Unread::CutShort)
-    } else {
-        io::Error::other(Unread::Broken(crate::Failure::Connection(error)))
+    /// `error` of the reader beneath, holding an [`Unread`]: its own where
+    /// it holds one, an end before the body's end as cut short where it
+    /// stands, the connection's failure otherwise.
+    fn held(&self, error: io::Error) -> io::Error {
+        if error
+            .get_ref()
+            .is_some_and(<dyn std::error::Error + Send + Sync>::is::<Unread>)
+        {
+            error
+        } else if error.kind() == io::ErrorKind::UnexpectedEof {
+            io::Error::other(Unread::CutShort {
+                at: self.at.clone(),
+                came: Came {
+                    bytes: self.read,
+                    of: None,
+                },
+            })
+        } else {
+            io::Error::other(Unread::Broken(crate::Failure::Connection {
+                at: self.at.clone(),
+                cause: error,
+            }))
+        }
     }
 }
 
@@ -721,13 +821,18 @@ impl<R: Read> Read for Reading<R> {
             // As much as the bound allows is read: the body is whole only
             // where nothing follows.
             let mut probe = [0; 1];
-            return match self.body.read(&mut probe).map_err(held)? {
+            let probed = self.body.read(&mut probe);
+            return match probed.map_err(|error| self.held(error))? {
                 0 => Ok(0),
-                _ => Err(io::Error::other(Unread::Oversized { most: bound.most })),
+                _ => Err(io::Error::other(Unread::Oversized {
+                    at: self.at.clone(),
+                    most: bound.most,
+                })),
             };
         }
         let most = usize::try_from(left).map_or(buffer.len(), |left| left.min(buffer.len()));
-        let read = self.body.read(&mut buffer[..most]).map_err(held)?;
+        let read = self.body.read(&mut buffer[..most]);
+        let read = read.map_err(|error| self.held(error))?;
         self.read += read as u64;
         Ok(read)
     }
@@ -748,7 +853,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Bound, Reading, Unread};
-    use crate::Failure;
+    use crate::{Came, Failure, Given, Late, Step};
 
     /// The most a body is read to in the table.
     const MOST: usize = 64;
@@ -866,7 +971,7 @@ mod tests {
                         assert_eq!(read.expect(&case), body, "{case}");
                     } else {
                         assert!(
-                            matches!(read, Err(Unread::Oversized { most }) if most == MOST as u64),
+                            matches!(read, Err(Unread::Oversized { most, .. }) if most == MOST as u64),
                             "{case}: {read:?}"
                         );
                     }
@@ -891,15 +996,15 @@ mod tests {
         let read = answer.read();
         let took = started.elapsed();
         server.join().expect("the server");
-        assert!(
-            matches!(read, Err(Unread::Late { within: said }) if said == within),
-            "{read:?}"
-        );
         assert!(took >= within, "{took:?}");
         assert!(took < Timeout::Answer.duration(), "{took:?}");
+        let late = read.expect_err("late");
         assert_eq!(
-            Unread::Late { within }.to_string(),
-            "the answer had not arrived whole within 300ms"
+            atomos_error::said(&late),
+            format!(
+                "the answer of {} had not arrived whole within 300 ms: 1 byte of 10 came",
+                &url["http://".len()..url.len() - 1]
+            )
         );
     }
 
@@ -940,15 +1045,25 @@ mod tests {
         let cut = super::succeeded(client(&url).get(&url).call(bound));
         server.join().expect("the server");
         assert!(
-            matches!(&cut, Err(super::Unsucceeded::Unread(Unread::CutShort))),
+            matches!(
+                &cut,
+                Err(super::Unsucceeded::Unread(Unread::CutShort { .. }))
+            ),
             "{cut:?}"
         );
-        let unanswered = super::succeeded(Err(Failure::Unconnected)).expect_err("no answer");
+        let unanswered = super::succeeded(Err(Failure::Unconnected {
+            at: "192.0.2.1:80".to_owned(),
+            cause: std::io::ErrorKind::ConnectionRefused.into(),
+        }))
+        .expect_err("no answer");
         assert!(matches!(
             unanswered,
-            super::Unsucceeded::Unanswered(Failure::Unconnected)
+            super::Unsucceeded::Unanswered(Failure::Unconnected { .. })
         ));
-        assert_eq!(unanswered.to_string(), "no connection could be made");
+        assert_eq!(
+            unanswered.to_string(),
+            "no connection to 192.0.2.1:80 could be made"
+        );
     }
 
     /// Partition: a body that ends before its framing's end is cut short,
@@ -957,10 +1072,26 @@ mod tests {
     #[test]
     fn a_body_that_ends_before_its_framing_says_is_cut_short() {
         let bound = Bound::new(MOST as u64, Timeout::Answer.duration());
-        let length = read(head("length", 10), b"01234".to_vec(), 1, bound);
-        assert!(matches!(length, Err(Unread::CutShort)), "{length:?}");
-        let chunked = read(head("chunked", 0), b"a\r\n01234".to_vec(), 1, bound);
-        assert!(matches!(chunked, Err(Unread::CutShort)), "{chunked:?}");
+        // The server's host and port, and the body's refusal said.
+        let cut = |head: String, body: &[u8]| {
+            let (url, server) = serving(head, body.to_vec(), 1, false);
+            let answer = client(&url).get(&url).call(bound).expect("an answer");
+            let cut = answer.read().expect_err("cut short");
+            server.join().expect("the server");
+            assert!(matches!(cut, Unread::CutShort { .. }), "{cut:?}");
+            let at = url.trim_start_matches("http://").trim_end_matches('/');
+            (at.to_owned(), atomos_error::said(&cut))
+        };
+        let (at, said) = cut(head("length", 10), b"01234");
+        assert_eq!(
+            said,
+            format!("the answer of {at} was cut short: 5 bytes of 10 came")
+        );
+        let (at, said) = cut(head("chunked", 0), b"a\r\n01234");
+        assert_eq!(
+            said,
+            format!("the answer of {at} was cut short: 5 bytes came")
+        );
     }
 
     /// The answer's head is its own: the status, a header by its name --
@@ -991,7 +1122,7 @@ mod tests {
         let read = answer.read();
         server.join().expect("the server");
         assert!(
-            matches!(read, Err(Unread::Oversized { most: 3 })),
+            matches!(read, Err(Unread::Oversized { most: 3, .. })),
             "{read:?}"
         );
     }
@@ -1045,56 +1176,74 @@ mod tests {
     }
 
     /// Partition of the failures beneath: the connection's error kept as
-    /// the cause, an end before the framing's cut short, and any failure
-    /// taken back from the reader's error whole -- one that holds none
-    /// said as the connection's; each said as a failure of the one client
-    /// in its words. The oracle is each variant's documented meaning.
+    /// the cause, an end before the framing's cut short where it stands,
+    /// any failure taken back from the reader's error whole, and one that
+    /// holds none -- of what took the bytes -- said as such; each said in
+    /// the client's words, naming the host and port. The oracle is each
+    /// variant's documented meaning.
     #[test]
     fn a_failure_beneath_is_kept_and_said_in_the_client_s_words() {
+        const AT: &str = "registry.test:443";
         let bound = Bound::new(4, Duration::ZERO);
+        let reading = |error| Reading::new(Failing(Some(error)), bound, AT.to_owned());
         let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
-        let read = Reading::new(Failing(Some(reset)), bound).read(&mut [0; 4]);
+        let read = reading(reset).read(&mut [0; 4]);
         let unread = Unread::from(read.expect_err("reset"));
         assert!(
-            matches!(&unread, Unread::Broken(Failure::Connection(error)) if error.kind() == std::io::ErrorKind::ConnectionReset),
+            matches!(&unread, Unread::Broken(Failure::Connection { cause, .. }) if cause.kind() == std::io::ErrorKind::ConnectionReset),
             "{unread:?}"
         );
         assert_eq!(
             atomos_error::said(&unread),
-            "the answer could not be read: the connection failed: reset"
+            "the connection to registry.test:443 failed: reset"
         );
         let ended = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "ended");
-        let read = Reading::new(Failing(Some(ended)), bound).read(&mut [0; 4]);
-        assert!(matches!(
-            Unread::from(read.expect_err("ended")),
-            Unread::CutShort
-        ));
-        let other = Unread::from(std::io::Error::other("not one of ours"));
-        assert!(matches!(other, Unread::Broken(Failure::Connection(_))));
-        for (unread, said) in [
-            (
-                Unread::Oversized { most: 4 },
-                "the answer is longer than it may be",
-            ),
-            (
-                Unread::Late {
-                    within: Duration::ZERO,
-                },
-                "the step `receive body` took longer than it was given",
-            ),
-            (Unread::CutShort, "the answer was cut short"),
-            (
-                Unread::Broken(Failure::Unconnected),
-                "no connection could be made",
-            ),
-        ] {
-            assert_eq!(Failure::from(unread).to_string(), said);
-        }
+        let read = reading(ended).read(&mut [0; 4]);
         assert_eq!(
-            Unread::Oversized { most: 4 }.to_string(),
-            "the answer is longer than the 4 bytes it may be"
+            Unread::from(read.expect_err("ended")).to_string(),
+            "the answer of registry.test:443 was cut short: 0 bytes came"
         );
-        let mut empty = Reading::new(&b"x"[..], bound);
+        let other = Unread::from(std::io::Error::from(std::io::ErrorKind::OutOfMemory));
+        assert!(matches!(other, Unread::Untaken(_)), "{other:?}");
+        assert_eq!(
+            atomos_error::said(&other),
+            "the answer's body could not be taken: out of memory"
+        );
+        assert_eq!(
+            Unread::Oversized {
+                at: AT.to_owned(),
+                most: 4
+            }
+            .to_string(),
+            "the answer of registry.test:443 is longer than the 4 bytes it may be"
+        );
+        assert_eq!(
+            Unread::Oversized {
+                at: AT.to_owned(),
+                most: 1
+            }
+            .to_string(),
+            "the answer of registry.test:443 is longer than the 1 byte it may be"
+        );
+        let stalled = Unread::Stalled {
+            at: AT.to_owned(),
+            still: crate::StoodStill {
+                after: Duration::from_millis(200),
+            },
+            came: Came {
+                bytes: 2,
+                of: Some(9),
+            },
+        };
+        assert_eq!(
+            atomos_error::said(&stalled),
+            "nothing of the answer of registry.test:443 came for 200 ms: 2 bytes of 9 came"
+        );
+        assert_eq!(
+            crate::stood_still(&stalled),
+            Some(Duration::from_millis(200))
+        );
+        let mut empty = Reading::new(&b"x"[..], bound, AT.to_owned());
         assert_eq!(empty.read(&mut []).expect("nothing asked"), 0);
         assert!(format!("{empty:?}").starts_with("Reading { bound: Bound { most: 4"));
         assert_eq!(bound.most(), 4);
@@ -1114,14 +1263,18 @@ mod tests {
             piece in 1_usize..64,
         ) {
             let mut taken = Vec::new();
-            let read = Reading::new(Pieces { bytes: &body, piece }, Bound::new(most, Duration::ZERO))
-                .read_to_end(&mut taken);
+            let read = Reading::new(
+                Pieces { bytes: &body, piece },
+                Bound::new(most, Duration::ZERO),
+                "registry.test:443".to_owned(),
+            )
+            .read_to_end(&mut taken);
             if body.len() as u64 <= most {
                 prop_assert_eq!(read.expect("whole"), body.len());
                 prop_assert_eq!(taken, body);
             } else {
                 let unread = Unread::from(read.expect_err("longer"));
-                let refused = matches!(unread, Unread::Oversized { most: said } if said == most);
+                let refused = matches!(unread, Unread::Oversized { most: said, .. } if said == most);
                 prop_assert!(refused);
                 prop_assert_eq!(&taken[..], &body[..usize::try_from(most).expect("small")]);
             }
@@ -1236,7 +1389,7 @@ mod tests {
             .post("https://elsewhere.test/")
             .send_coded(&body, ZSTD, Bound::new(8, Timeout::Answer.duration()))
             .expect_err("unreached");
-        assert!(matches!(refused, Failure::Unreached), "{refused:?}");
+        assert!(matches!(refused, Failure::Unreached { .. }), "{refused:?}");
     }
 
     /// Verifies: an answer is decoded by its coding within its bound where
@@ -1284,7 +1437,7 @@ mod tests {
             let (_, _, read) = asked(coded_answer(coding.word(), coded.clone()), all(), shorter);
             let unread = read.expect_err("longer than its bound");
             assert!(
-                matches!(unread, Unread::Oversized { most: said } if said == most - 1),
+                matches!(unread, Unread::Oversized { most: said, .. } if said == most - 1),
                 "{coding}: {unread:?}"
             );
             // Taken as it came where the request accepted none.
@@ -1335,7 +1488,7 @@ mod tests {
             );
             assert!(matches!(coding, Err(Unread::Coding(_))), "{said}");
             assert_eq!(
-                Failure::from(unread).to_string(),
+                unread.to_string(),
                 "the answer is coded as it was not asked for"
             );
         }
@@ -1350,7 +1503,7 @@ mod tests {
             atomos_error::said(&unread)
         );
         assert_eq!(
-            Failure::from(unread).to_string(),
+            unread.to_string(),
             "the answer's coded body does not decode"
         );
     }
@@ -1375,7 +1528,7 @@ mod tests {
             .expect("an answer")
             .read();
         assert!(
-            matches!(read, Err(Unread::Oversized { most }) if most == body.len() as u64),
+            matches!(read, Err(Unread::Oversized { most, .. }) if most == body.len() as u64),
             "{read:?}"
         );
         // Cut halfway: its framing says more than came.
@@ -1389,7 +1542,7 @@ mod tests {
             .call(Bound::new(1 << 20, Timeout::Answer.duration()))
             .expect("an answer")
             .read();
-        assert!(matches!(read, Err(Unread::CutShort)), "{read:?}");
+        assert!(matches!(read, Err(Unread::CutShort { .. })), "{read:?}");
         // Its first byte comes, the rest never: late.
         let within = Duration::from_millis(300);
         let (url, server) = serving(
@@ -1408,7 +1561,11 @@ mod tests {
         assert_eq!(format!("{reader:?}"), "Content { decoded: true, .. }");
         let late = Unread::from(reader.read_to_end(&mut Vec::new()).expect_err("late"));
         assert!(
-            matches!(late, Unread::Late { within: said } if said == within),
+            matches!(
+                late,
+                Unread::Late(Late { step: Step::Body, given: Given::Step(said), .. })
+                    if said == within
+            ),
             "{late:?}"
         );
         drop(reader);
