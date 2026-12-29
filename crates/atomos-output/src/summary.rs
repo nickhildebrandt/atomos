@@ -279,20 +279,15 @@ impl Section {
             .unwrap_or(0)
     }
 
-    /// Each cell of its rows of more than one, with how wide it asks its
-    /// column to be: a row's cell as wide as it is, a column's name as wide
-    /// as it is where `names` is [`Names::Whole`] and as its widest word
-    /// where it is [`Names::Wrapped`] -- a name wraps in its column before a
-    /// row is laid on more than one line.
-    fn asking(&self, names: Names) -> impl Iterator<Item = (usize, &str, usize)> {
-        let headings = self.columns.iter().flat_map(move |cells| {
-            cells.iter().enumerate().map(move |(column, name)| {
-                let asks = match names {
-                    Names::Whole => look::width(name),
-                    Names::Wrapped => widest_word(name),
-                };
-                (column, name.as_str(), asks)
-            })
+    /// Each of its columns' names and each cell of its rows of more than
+    /// one, with the column it is in and whether it is a column's name: what
+    /// a column's width is asked by ([`asks`]).
+    fn asking(&self) -> impl Iterator<Item = (usize, &str, bool)> {
+        let headings = self.columns.iter().flat_map(|cells| {
+            cells
+                .iter()
+                .enumerate()
+                .map(|(column, name)| (column, name.as_str(), true))
         });
         let rows = self
             .rows
@@ -302,7 +297,7 @@ impl Section {
             .flat_map(|row| {
                 row.iter()
                     .enumerate()
-                    .map(|(column, cell)| (column, cell.as_str(), look::width(cell)))
+                    .map(|(column, cell)| (column, cell.as_str(), false))
             });
         headings.chain(rows)
     }
@@ -310,20 +305,20 @@ impl Section {
     /// The natural width of each column: what its widest cell asks.
     fn natural(&self, names: Names) -> Vec<usize> {
         let mut widths = vec![0; self.columns()];
-        for (column, _, asks) in self.asking(names) {
-            widths[column] = widths[column].max(asks);
+        for (column, cell, name) in self.asking() {
+            widths[column] = widths[column].max(asks(names, cell, name));
         }
         widths
     }
 
-    /// The width of each column in `inner` columns (decision 0028,
-    /// 2026-12-13, and 2026-12-28: "crowd" is measured in lines): those
-    /// before the last as wide as their widest cell where that leaves the
-    /// last what it needs, up to a third of the room; where it does not,
-    /// the room for them -- all but what the last needs,
-    /// up to a third -- shared by need, every column as wide as its widest
-    /// cell up to one level and no column past a third of the room, the
-    /// level as high as the room holds. A column is as wide as the widest of
+    /// Its columns' names and its rows laid out in `inner` columns, each
+    /// column as wide as decision 0028 has it (2026-12-13, and 2026-12-28:
+    /// "crowd" is measured in lines): those before the last as wide as
+    /// their widest cell where that leaves the last what it needs, up to a
+    /// third of the room; where it does not, the room for them -- all but
+    /// what the last needs, up to a third -- shared by need, every column as
+    /// wide as its widest cell up to one level and no column past a third of
+    /// the room, the level as high as the room holds. A column is as wide as the widest of
     /// its cells whose words fit in what it is given: a cell with a wider
     /// word is set on lines of its own ([`row_laid_out`]) rather than
     /// widening its column for every row. The last takes the rest. A
@@ -338,62 +333,86 @@ impl Section {
     /// own in its row alone, rather than every column sharing the room and
     /// many rows' cells being set apart. That is the fair share by need of
     /// A17-4: one line a row wherever the cells fit.
-    fn widths(&self, inner: usize) -> Vec<usize> {
-        let shared = self.shared(inner);
-        let natural = match (
-            self.beside(Names::Whole, inner),
-            self.beside(Names::Wrapped, inner),
-        ) {
+    ///
+    /// Each set of widths weighed is laid out once, and the one taken is
+    /// what is said: lines are counted by laying the rows out, and widths
+    /// the same as another's are not laid out again.
+    fn chosen(&self, inner: usize) -> Laid {
+        let whole = self.natural(Names::Whole);
+        // Its columns' names are all the two ask differently of: without
+        // them, each column asks the same (the test
+        // `without_names_a_column_asks_the_same_of_both`).
+        let wrapped = if self.columns.is_some() {
+            self.natural(Names::Wrapped)
+        } else {
+            whole.clone()
+        };
+        let shared = self.shared(inner, &whole, &wrapped);
+        let natural = match (beside(&whole, inner), beside(&wrapped, inner)) {
             (Some(whole), Some(wrapped)) => {
-                if self.height(&whole, inner) <= self.height(&wrapped, inner) {
+                let whole = self.laid_at(whole, inner);
+                if wrapped == whole.widths {
                     Some(whole)
                 } else {
-                    Some(wrapped)
+                    let wrapped = self.laid_at(wrapped, inner);
+                    Some(if whole.lines.len() <= wrapped.lines.len() {
+                        whole
+                    } else {
+                        wrapped
+                    })
                 }
             }
-            (whole, wrapped) => whole.or(wrapped),
+            (whole, wrapped) => whole.or(wrapped).map(|widths| self.laid_at(widths, inner)),
         };
-        natural
-            .filter(|natural| self.height(natural, inner) < self.height(&shared, inner))
-            .unwrap_or(shared)
+        match natural {
+            Some(natural) if natural.widths == shared => natural,
+            Some(natural) => {
+                let shared = self.laid_at(shared, inner);
+                if natural.lines.len() < shared.lines.len() {
+                    natural
+                } else {
+                    shared
+                }
+            }
+            None => self.laid_at(shared, inner),
+        }
     }
 
-    /// The columns before the last as wide as their widest cells, their
-    /// names counted as `names` says, and the rest for the last -- where
-    /// they leave it any.
-    fn beside(&self, names: Names, inner: usize) -> Option<Vec<usize>> {
-        let natural = self.natural(names);
-        let (_, before) = natural.split_last()?;
-        let available = inner.saturating_sub(GAP * natural.len().saturating_sub(1));
-        let mut widths: Vec<usize> = before.iter().map(|width| (*width).max(1)).collect();
-        let taken: usize = widths.iter().sum();
-        let rest = available.checked_sub(taken).filter(|rest| *rest > 0)?;
-        widths.push(rest);
-        Some(widths)
-    }
-
-    /// How many lines its columns' names and its rows take at `widths` in
-    /// `inner` columns.
-    fn height(&self, widths: &[usize], inner: usize) -> usize {
-        self.columns
+    /// Its columns' names and its rows as lines at `widths` in `inner`
+    /// columns, plain: how many lines they take is how many there are.
+    fn laid_at(&self, widths: Vec<usize>, inner: usize) -> Laid {
+        let mut lines: Vec<String> = self
+            .columns
             .iter()
-            .map(|names| row_laid_out(names, widths, inner).len())
-            .chain(self.rows.iter().map(|row| match row {
-                Row::Cells(cells) => row_laid_out(cells, widths, inner).len(),
-                Row::Block(lines) => lines.len(),
-            }))
-            .sum()
+            .flat_map(|names| row_laid_out(names, &widths, inner))
+            .collect();
+        let named = lines.len();
+        lines.extend(self.rows.iter().flat_map(|row| {
+            match row {
+                Row::Cells(cells) => row_laid_out(cells, &widths, inner),
+                Row::Block(lines) => lines
+                    .iter()
+                    .map(|line| [" ".repeat(look::STEP).as_str(), line].concat())
+                    .collect(),
+            }
+        }));
+        Laid {
+            widths,
+            named,
+            lines,
+        }
     }
 
-    /// The widths of [`Section::widths`] where the room is shared by need.
-    fn shared(&self, inner: usize) -> Vec<usize> {
+    /// The widths of [`Section::chosen`] where the room is shared by need,
+    /// its natural widths `whole` with its columns' names whole and
+    /// `wrapped` with them wrapped.
+    fn shared(&self, inner: usize, whole: &[usize], wrapped: &[usize]) -> Vec<usize> {
         let columns = self.columns();
         let available = inner.saturating_sub(GAP * columns.saturating_sub(1));
-        let whole = self.natural(Names::Whole);
         let (names, natural) = if whole.iter().sum::<usize>() <= available {
             (Names::Whole, whole)
         } else {
-            (Names::Wrapped, self.natural(Names::Wrapped))
+            (Names::Wrapped, wrapped)
         };
         let Some((last, before)) = natural.split_last() else {
             return Vec::new();
@@ -414,9 +433,9 @@ impl Section {
     /// How wide `column` has to be for every cell of it whose words fit in
     /// `share`, wrapped in no more than that.
     fn held(&self, names: Names, column: usize, share: usize) -> usize {
-        self.asking(names)
+        self.asking()
             .filter(|(of, cell, _)| *of == column && widest_word(cell) <= share)
-            .map(|(_, _, asks)| asks.min(share))
+            .map(|(_, cell, name)| asks(names, cell, name).min(share))
             .max()
             .unwrap_or(0)
     }
@@ -424,24 +443,23 @@ impl Section {
     /// Its rows as lines of `inner` columns, but for a word wider than that:
     /// its columns' names first, in the look of a title.
     fn laid_out(&self, look: Look, inner: usize) -> Vec<String> {
-        let widths = self.widths(inner);
-        let named = self
-            .columns
-            .iter()
-            .flat_map(|names| row_laid_out(names, &widths, inner))
-            .map(|line| look.strong(&line));
-        named
-            .chain(self.rows.iter().flat_map(|row| {
-                match row {
-                    Row::Cells(cells) => row_laid_out(cells, &widths, inner),
-                    Row::Block(lines) => lines
-                        .iter()
-                        .map(|line| [" ".repeat(look::STEP).as_str(), line].concat())
-                        .collect(),
-                }
-            }))
+        let Laid { named, lines, .. } = self.chosen(inner);
+        lines
+            .into_iter()
+            .enumerate()
+            .map(|(at, line)| if at < named { look.strong(&line) } else { line })
             .collect()
     }
+}
+
+/// A section laid out at a set of widths ([`Section::laid_at`]).
+struct Laid {
+    /// The width of each column.
+    widths: Vec<usize>,
+    /// How many of its lines are its columns' names, first.
+    named: usize,
+    /// Its lines, plain.
+    lines: Vec<String>,
 }
 
 /// How a column's name asks for room: whole where every column fits as wide
@@ -450,6 +468,30 @@ impl Section {
 enum Names {
     Whole,
     Wrapped,
+}
+
+/// How wide `cell` asks its column to be: a row's cell as wide as it is, a
+/// column's `name` as wide as it is where `names` is [`Names::Whole`] and
+/// as its widest word where it is [`Names::Wrapped`] -- a name wraps in its
+/// column before a row is laid on more than one line.
+fn asks(names: Names, cell: &str, name: bool) -> usize {
+    if name && matches!(names, Names::Wrapped) {
+        widest_word(cell)
+    } else {
+        look::width(cell)
+    }
+}
+
+/// The columns before the last as wide as their `natural` widths, and the
+/// rest of `inner` for the last -- where they leave it any.
+fn beside(natural: &[usize], inner: usize) -> Option<Vec<usize>> {
+    let (_, before) = natural.split_last()?;
+    let available = inner.saturating_sub(GAP * natural.len().saturating_sub(1));
+    let mut widths: Vec<usize> = before.iter().map(|width| (*width).max(1)).collect();
+    let taken: usize = widths.iter().sum();
+    let rest = available.checked_sub(taken).filter(|rest| *rest > 0)?;
+    widths.push(rest);
+    Some(widths)
 }
 
 /// The level up to which columns of the widths `needs` share `room` by
@@ -562,7 +604,7 @@ fn rule(look: Look, left: char, heading: Option<&str>, right: char, inner: usize
 
 #[cfg(test)]
 mod tests {
-    use super::{Summary, fill};
+    use super::{Names, Section, Summary, beside, fill};
     use crate::look::Look;
 
     /// Technique: partition (needs that all fit; one that does not, shared
@@ -584,6 +626,132 @@ mod tests {
         assert_eq!(fill(&[3, 5, 30], 40, 10), 30, "all fit: no cap");
         assert_eq!(fill(&[3, 5, 30], 20, 10), 10, "shared: never past the cap");
         assert_eq!(fill(&[], 40, 10), 0);
+    }
+
+    /// The lines of `section` laid out at the natural widths of its
+    /// columns' names whole and wrapped and at the widths shared by need,
+    /// each with its widths, as [`Section::chosen`] weighs them.
+    fn weighed(section: &Section, inner: usize) -> [(Vec<usize>, usize); 3] {
+        let whole = section.natural(Names::Whole);
+        let wrapped = section.natural(Names::Wrapped);
+        let shared = section.shared(inner, &whole, &wrapped);
+        [
+            beside(&whole, inner).expect("whole"),
+            beside(&wrapped, inner).expect("wrapped"),
+            shared,
+        ]
+        .map(|widths| {
+            let lines = section.laid_at(widths.clone(), inner).lines.len();
+            (widths, lines)
+        })
+    }
+
+    /// A line inside a frame twenty-four wide, holding `text`.
+    fn inside(text: &str) -> String {
+        format!("\u{2502} {text:<20} \u{2502}")
+    }
+
+    /// The table of a summary with `names` and `row`, its one section.
+    fn table(names: [&str; 2], row: [&str; 2]) -> Summary {
+        let mut summary = Summary::new("t");
+        summary.table(names).row(row);
+        summary
+    }
+
+    /// Where the columns' names whole and wrapped lay the table on as many
+    /// lines, the names whole are taken -- and here, fewer than the widths
+    /// shared by need, what is said. Technique: boundary (a tie in lines,
+    /// the widths apart). Oracle: specification ([`Section::chosen`]: the
+    /// name wraps only before a row would take more lines).
+    #[test]
+    fn on_a_tie_in_lines_the_names_are_kept_whole() {
+        let summary = table(
+            ["The whole name", "Why a third"],
+            ["column breaks", "wraps in"],
+        );
+        let [(whole, by_whole), (wrapped, by_wrapped), (_, by_shared)] =
+            weighed(&summary.sections[0], 20);
+        assert_eq!(
+            (whole.as_slice(), wrapped.as_slice()),
+            ([14, 4].as_slice(), [13, 5].as_slice())
+        );
+        assert_eq!(
+            (by_whole, by_wrapped, by_shared),
+            (4, 4, 5),
+            "a tie, then fewer"
+        );
+        let framed = summary.framed(Look::new(false), 24);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert_eq!(
+            lines[1..5],
+            [
+                inside("The whole name"),
+                inside("Why a third"),
+                inside("column breaks"),
+                inside("wraps in"),
+            ],
+            "the names whole, at 14 and 4: {framed}"
+        );
+    }
+
+    /// Where the natural widths lay the table on as many lines as the
+    /// widths shared by need, the shared ones are taken. Technique:
+    /// boundary (a tie in lines, the widths apart). Oracle: specification
+    /// ([`Section::chosen`]: the natural widths only where they take fewer
+    /// lines).
+    #[test]
+    fn on_a_tie_in_lines_the_room_is_shared_by_need() {
+        let summary = table(["Column a", "B"], ["ab", "one third a"]);
+        let [(whole, by_whole), (_, by_wrapped), (shared, by_shared)] =
+            weighed(&summary.sections[0], 20);
+        assert_eq!(
+            (whole.as_slice(), shared.as_slice()),
+            ([8, 10].as_slice(), [6, 12].as_slice())
+        );
+        assert_eq!((by_whole, by_wrapped, by_shared), (3, 3, 3), "a tie");
+        let framed = summary.framed(Look::new(false), 24);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert_eq!(
+            lines[1..4],
+            [
+                inside("Column  B"),
+                inside("a"),
+                inside("ab      one third a"),
+            ],
+            "shared, at 6 and 12: {framed}"
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// A section whose columns nobody named asks the same of each
+        /// column whether names would count whole or wrapped, which
+        /// [`Section::chosen`] measures once for both. Technique: property
+        /// over lists and lines of any cells. Oracle: the two measures.
+        #[test]
+        fn without_names_a_column_asks_the_same_of_both(
+            rows in proptest::collection::vec(
+                (
+                    "[a-z/.-]{0,12}( [a-z/.-]{1,12}){0,3}",
+                    proptest::option::of("[a-z/.-]{0,12}( [a-z/.-]{1,12}){0,3}"),
+                ),
+                0..6,
+            ),
+        ) {
+            let mut summary = Summary::new("t");
+            for (name, value) in &rows {
+                match value {
+                    Some(value) => summary.row([name, value]),
+                    None => summary.line(name.as_str()),
+                };
+            }
+            let section = &summary.sections[0];
+            proptest::prop_assert!(section.columns.is_none());
+            proptest::prop_assert_eq!(
+                section.natural(Names::Whole),
+                section.natural(Names::Wrapped)
+            );
+        }
     }
 
     /// A table's columns' names are its first line, laid as its rows are:
@@ -617,9 +785,29 @@ mod tests {
             .table(["Name", "Value", "Why"])
             .row(["a", "b", "c"]);
         let framed = coloured.framed(Look::new(true), 80);
+        let lines: Vec<&str> = framed.lines().collect();
         assert!(
-            framed.contains("\u{1b}[1mName  Value  Why\u{1b}[0m"),
+            lines[1].contains("\u{1b}[1mName  Value  Why\u{1b}[0m"),
             "the names in a title's look: {framed:?}"
+        );
+        assert!(
+            lines[2].contains("a     b      c") && !lines[2].contains("\u{1b}[1m"),
+            "a row in none: {framed:?}"
+        );
+        // A name wrapped onto two lines is a title on both, its row on
+        // neither.
+        let mut wrapped = Summary::new("t");
+        wrapped.table(["Column a", "B"]).row(["ab", "one third a"]);
+        let framed = wrapped.framed(Look::new(true), 24);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert!(
+            lines[1].contains("\u{1b}[1mColumn  B\u{1b}[0m")
+                && lines[2].contains("\u{1b}[1ma\u{1b}[0m"),
+            "both lines of the names in a title's look: {framed:?}"
+        );
+        assert!(
+            lines[3].contains("ab      one third a") && !lines[3].contains("\u{1b}[1m"),
+            "{framed:?}"
         );
     }
 
