@@ -16,7 +16,11 @@ use super::{
     pacing::Pacer,
     spaces::{PacketSpace, SentPacket},
 };
-use crate::{Duration, Instant, TIMER_GRANULARITY, TransportConfig, congestion, packet::SpaceId};
+use crate::{
+    Duration, Instant, TIMER_GRANULARITY, TransportConfig,
+    congestion::{self, delivery},
+    packet::SpaceId,
+};
 
 /// Description of a particular network path
 pub(super) struct PathData {
@@ -28,6 +32,9 @@ pub(super) struct PathData {
     pub(super) congestion: Box<dyn congestion::Controller>,
     /// Pacing state
     pub(super) pacing: Pacer,
+    /// The delivery rate's estimator, which marks each packet sent on the
+    /// path that counts towards congestion control.
+    pub(super) delivery: delivery::Estimator,
     /// The token of the `PATH_CHALLENGE` the path is being validated by,
     /// until its response came.
     pub(super) challenge: Option<u64>,
@@ -76,16 +83,13 @@ impl PathData {
             .congestion_controller_factory
             .clone()
             .build(now, config.get_initial_mtu());
+        let rtt = RttEstimator::new(config.initial_rtt);
         Self {
             remote,
-            rtt: RttEstimator::new(config.initial_rtt),
+            rtt,
             sending_ecn: true,
-            pacing: Pacer::new(
-                config.initial_rtt,
-                congestion.initial_window(),
-                config.get_initial_mtu(),
-                now,
-            ),
+            pacing: Pacer::new(congestion.pacing(&rtt), now),
+            delivery: delivery::Estimator::new(now),
             congestion,
             challenge: None,
             challenge_pending: false,
@@ -124,11 +128,13 @@ impl PathData {
         now: Instant,
     ) -> Self {
         let congestion = prev.congestion.clone_box();
-        let smoothed_rtt = prev.rtt.get();
         Self {
             remote,
             rtt: prev.rtt,
-            pacing: Pacer::new(smoothed_rtt, congestion.window(), prev.current_mtu(), now),
+            pacing: Pacer::new(congestion.pacing(&prev.rtt), now),
+            // The packets sent on the previous path are no longer this
+            // one's: its delivery is measured from its own.
+            delivery: delivery::Estimator::new(now),
             sending_ecn: true,
             congestion,
             challenge: None,
@@ -146,7 +152,16 @@ impl PathData {
 
     /// Resets RTT, congestion control, pacing and MTU states.
     ///
-    /// This is useful when it is known the underlying path has changed.
+    /// This is useful when it is known the underlying path has changed, and
+    /// on a client that takes a Retry (RFC 9002 section 6.3). The delivery
+    /// estimator goes on: the packets still in flight are this path's --
+    /// unlike a new path's, of [`Self::from_previous`], which never settles
+    /// the previous one's -- and carry its marks, which count from its
+    /// totals and its clock, so a new estimator would measure them against
+    /// another's. The samples of the round the reset falls in may mix the
+    /// path before with the one after, as any round over a change of
+    /// route does; before a Retry the estimator has counted nothing, as no
+    /// acknowledgement came.
     pub(super) fn reset(&mut self, now: Instant, config: &TransportConfig) {
         self.rtt = RttEstimator::new(config.initial_rtt);
         self.congestion = config
@@ -154,12 +169,7 @@ impl PathData {
             .clone()
             .build(now, config.get_initial_mtu());
         self.mtud.reset(config.get_initial_mtu(), config.min_mtu);
-        self.pacing = Pacer::new(
-            self.rtt.get(),
-            self.congestion.initial_window(),
-            self.current_mtu(),
-            now,
-        );
+        self.pacing = Pacer::new(self.congestion.pacing(&self.rtt), now);
     }
 
     /// Indicates whether we're a server that hasn't validated the peer's address and hasn't
@@ -173,8 +183,33 @@ impl PathData {
         self.mtud.current_mtu()
     }
 
-    /// Account for transmission of `packet` with number `number` in `space`
-    pub(super) fn sent(&mut self, number: u64, packet: SentPacket, space: &mut PacketSpace) {
+    /// Account for transmission of `packet` with number `number` in `space`,
+    /// of `space_id`: a packet that counts towards congestion control is
+    /// told to the controller and carries the delivery estimator's mark.
+    pub(super) fn sent(
+        &mut self,
+        space_id: SpaceId,
+        number: u64,
+        mut packet: SentPacket,
+        space: &mut PacketSpace,
+    ) {
+        if packet.size != 0 {
+            self.congestion.on_packet_sent(
+                packet.time_sent,
+                &congestion::Sent {
+                    space: space_id,
+                    number,
+                    size: packet.size,
+                    prior_in_flight: self.in_flight.bytes,
+                    app_limited: self.delivery.app_limited(),
+                },
+            );
+            packet.delivery = Some(self.delivery.on_sent(
+                packet.time_sent,
+                self.in_flight.bytes,
+                packet.size,
+            ));
+        }
         self.in_flight.insert(&packet);
         if self.first_packet.is_none() {
             self.first_packet = Some(number);
@@ -182,6 +217,15 @@ impl PathData {
         if let Some(forgotten) = space.sent(number, packet) {
             self.remove_in_flight(&forgotten);
         }
+    }
+
+    /// The delivery estimator's mark of `packet`, where it counts towards
+    /// this path's congestion control: in flight, and sent on this path,
+    /// not on one before.
+    pub(super) fn mark_of(&self, packet: &SentPacket) -> Option<delivery::Mark> {
+        packet
+            .delivery
+            .filter(|_| packet.path_generation == self.generation)
     }
 
     /// Remove `packet` from this path's congestion control counters, or return
