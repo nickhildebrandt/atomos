@@ -36,7 +36,7 @@
 //! the system call it waits in and its arguments, and `wchan`, the kernel's
 //! function it sleeps in -- and, where the call's first argument is a
 //! descriptor, the kind of the file it was made on and its file system,
-//! never its path or name ([`OpenFile`]); and says [`APP_DID_NOT_ANSWER`]
+//! never its path or name ([`OpenFile`]); and says [`MAIN_LOOP_DID_NOT_ANSWER`]
 //! at once: a notice, said while the app still hangs, so that it is there
 //! however the hang ends. As the loop answers, it says how long the wait
 //! was, a warning from [`UNANSWERED_LONG`]. No stack is walked: that would
@@ -64,10 +64,9 @@ use std::{fs, io};
 use atomos_journal::Journal;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::compositor::APP_DID_NOT_ANSWER;
 use atomos_journal::message::desktop::{
-    ANSWERED, APP_ID, FILE_KIND, FILE_SYSTEM, HANDLER, SYSTEM_CALL, UNANSWERED, UNANSWERED_LONG,
-    UNANSWERED_MS, WAIT_CHANNEL,
+    ANSWERED, APP_ID, FILE_KIND, FILE_SYSTEM, HANDLER, MAIN_LOOP_DID_NOT_ANSWER, SYSTEM_CALL,
+    UNANSWERED, UNANSWERED_LONG, UNANSWERED_MS, WAIT_CHANNEL,
 };
 use atomos_syscall::fs::FileType;
 use atomos_syscall::seccomp::SystemCall;
@@ -583,7 +582,7 @@ impl Hang<'_> {
         } else {
             Priority::Notice
         };
-        journal.record(&Entry::new(priority, &APP_DID_NOT_ANSWER, &message).with(&borrowed));
+        journal.record(&Entry::new(priority, &MAIN_LOOP_DID_NOT_ANSWER, &message).with(&borrowed));
     }
 
     /// Its message and fields after `unanswered`, `answered` or not.
@@ -758,8 +757,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_journal::entry::Entry;
-    use atomos_journal::message::compositor::APP_DID_NOT_ANSWER;
-    use atomos_journal::message::desktop::{UNANSWERED, UNANSWERED_LONG};
+    use atomos_journal::message::desktop::{MAIN_LOOP_DID_NOT_ANSWER, UNANSWERED, UNANSWERED_LONG};
     use atomos_journal::{Journal, Priority};
     use atomos_syscall::thread::gettid;
     use atomos_syscall_process::process::Pid;
@@ -874,7 +872,7 @@ mod tests {
     fn a_main_loop_that_blocks_is_said_with_its_handler_and_the_call_it_waits_in() {
         let (hanging, answered) = a_hang_on_a_pipe(true);
         assert!(hung_in_a_report_reading_a_pipe(&hanging), "{hanging:?}");
-        assert_eq!(hanging.identity, Some(APP_DID_NOT_ANSWER.name));
+        assert_eq!(hanging.identity, Some(MAIN_LOOP_DID_NOT_ANSWER.name));
         assert_eq!(hanging.priority, Priority::Notice);
         assert_eq!(hanging.field("ATOMOS_ANSWERED"), Some("no"));
         assert_eq!(hanging.field("ATOMOS_APP_ID"), Some("org.example.Hangs"));
