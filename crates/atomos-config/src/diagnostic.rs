@@ -69,6 +69,59 @@ pub struct Place {
     pub note: Option<String>,
 }
 
+impl Place {
+    /// Where it is, as every place is said ([`At`]).
+    #[must_use]
+    pub fn at(&self) -> At<'_> {
+        At::of(&self.path, self.location)
+    }
+}
+
+/// A place in a file as atomos says every place -- a refusal's, and where a
+/// listing says a thing is written -- in the form compilers say theirs in
+/// (the GNU Coding Standards, "Formatting Error Messages"; rustc's `-->`
+/// line): `path:line:column`, `path:line` where the column is not known,
+/// and the path alone where the line is not either. A column is known only
+/// on a line: the constructors make no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct At<'a> {
+    /// The file, as the command names it.
+    path: &'a str,
+    /// Its line, and the column on it, where they are known.
+    line: Option<(u64, Option<u64>)>,
+}
+
+impl<'a> At<'a> {
+    /// The file `path`, at `location` where it is known.
+    #[must_use]
+    pub fn of(path: &'a str, location: Option<Location>) -> Self {
+        Self {
+            path,
+            line: location.map(|location| (location.line, Some(location.column))),
+        }
+    }
+
+    /// The line `line` of the file `path`, its column not known.
+    #[must_use]
+    pub const fn line(path: &'a str, line: u64) -> Self {
+        Self {
+            path,
+            line: Some((line, None)),
+        }
+    }
+}
+
+impl std::fmt::Display for At<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.path)?;
+        match self.line {
+            Some((line, Some(column))) => write!(formatter, ":{line}:{column}"),
+            Some((line, None)) => write!(formatter, ":{line}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// A diagnostic as lines: its header, said after the label, and the lines
 /// below it, said as they are -- never wrapped, so that a mark stays under
 /// what it marks.
@@ -157,10 +210,7 @@ impl Diagnostic {
         let mut body = Vec::new();
         for (index, (place, excerpt)) in places.iter().enumerate() {
             let arrow = if index == 0 { "-->" } else { ":::" };
-            let at = place.location.map_or_else(String::new, |location| {
-                format!(":{}:{}", location.line, location.column)
-            });
-            body.push(format!("{blank}{arrow} {}{at}", place.path));
+            body.push(format!("{blank}{arrow} {}", place.at()));
             match excerpt {
                 Some(excerpt) => {
                     let mark = if index == 0 { "^" } else { "-" };
@@ -217,7 +267,7 @@ impl Diagnostic {
 mod tests {
     use atomos_yaml::excerpt::Mask;
 
-    use super::{Diagnostic, Place, Rendered, shown};
+    use super::{At, Diagnostic, Place, Rendered, shown};
     use crate::error::Location;
 
     /// The predicate's table: every kind of place a value may stand at.
@@ -333,5 +383,23 @@ mod tests {
         // A refusal with no place says what it is alone.
         let alone = Diagnostic::new(&crate::warnings::SCHEMA_MISMATCH, "not YAML".to_owned());
         assert_eq!(alone.rendered(&source("")).body, Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-CONFIG-708. Technique: partition -- a line and its column, a line alone,
+    /// neither. Oracle: the GNU Coding Standards' form, by hand.
+    ///
+    /// Every place is said in the one form, as much of it as is known.
+    #[test]
+    fn a_place_is_said_as_its_file_its_line_and_its_column_as_far_as_each_is_known() {
+        let location = Location { line: 4, column: 9 };
+        assert_eq!(At::of("gw.yaml", Some(location)).to_string(), "gw.yaml:4:9");
+        assert_eq!(At::line("gw.yaml", 4).to_string(), "gw.yaml:4");
+        assert_eq!(At::of("gw.yaml", None).to_string(), "gw.yaml");
+        let place = Place {
+            path: "gw.yaml".to_owned(),
+            location: Some(location),
+            note: None,
+        };
+        assert_eq!(place.at(), At::of("gw.yaml", Some(location)));
     }
 }
