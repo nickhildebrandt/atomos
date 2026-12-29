@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="diagram" id="plan" width="1023.2" height="778.3" viewBox="0 0 1023.2 778.3">
+<a xlink:href="#site-berlin">
+<g class="cluster" id="plan-site-berlin">
+<rect x="8" y="89.5" width="581.8" height="620.7" rx="8"/>
+<text class="heading" x="126.2" y="109.3">Berlin (head office) · Serverraum 0.12</text>
+</g>
+</a>
+<a xlink:href="#site-potsdam">
+<g class="cluster" id="plan-site-potsdam">
+<rect x="613.8" y="89.5" width="401.4" height="194.1" rx="8"/>
+<text class="heading" x="693" y="109.3">Potsdam (branch) · Technikschrank Flur 1</text>
+</g>
+</a>
+<a xlink:href="#network-wan-fibre">
+<g class="bus external" id="plan-network-wan-fibre">
+<path d="M114.2 170.2 L437.2 170.2"/>
+<text class="title code" x="138.2" y="149.1">wan-fibre</text>
+<text class="label" x="211.2" y="149.1">Fibre line (PPPoE)</text>
+<text class="label" x="138.2" y="162.8">provider line 1, 1000/500 Mbit/s</text>
+</g>
+</a>
+<a xlink:href="#network-wan-lte">
+<g class="bus external" id="plan-network-wan-lte">
+<path d="M114.2 213.3 L437.2 213.3"/>
+<text class="title code" x="138.2" y="192.2">wan-lte</text>
+<text class="label" x="196.8" y="192.2">LTE backup line</text>
+<text class="label" x="138.2" y="205.9">provider line 2, 150/50 Mbit/s</text>
+</g>
+</a>
+<a xlink:href="#network-staff">
+<g class="bus" id="plan-network-staff">
+<path d="M114.2 256.6 L437.2 256.6"/>
+<text class="title code" x="138.2" y="235.3">staff</text>
+<text class="label code" x="182.4" y="235.3">VLAN 10</text>
+<text class="label code" x="138.2" y="248.2">10.10.10.0/24 · fd4e:1a2b:3c4d:10::/64</text>
+</g>
+</a>
+<a xlink:href="#network-servers">
+<g class="bus" id="plan-network-servers">
+<path d="M114.2 356 L437.2 356"/>
+<text class="title code" x="138.2" y="334.7">servers</text>
+<text class="label code" x="196.8" y="334.7">VLAN 20</text>
+<text class="label code" x="138.2" y="347.6">10.10.20.0/24 · fd4e:1a2b:3c4d:20::/64</text>
+</g>
+</a>
+<a xlink:href="#network-servers">
+<g class="bus" id="plan-wrap-servers-1">
+<path d="M126.2 356 L126.2 424.1 L395.4 424.1"/>
+</g>
+</a>
+<a xlink:href="#network-management">
+<g class="bus" id="plan-network-management">
+<path d="M114.2 541.5 L437.2 541.5"/>
+<text class="title code" x="138.2" y="520.2">management</text>
+<text class="label code" x="218.4" y="520.2">VLAN 99</text>
+<text class="label code" x="138.2" y="533.1">10.10.99.0/24 · fd4e:1a2b:3c4d:99::/64</text>
+</g>
+</a>
+<a xlink:href="#network-guests">
+<g class="bus" id="plan-network-guests">
+<path d="M114.2 584.8 L437.2 584.8"/>
+<text class="title code" x="138.2" y="563.5">guests</text>
+<text class="label code" x="189.6" y="563.5">VLAN 30</text>
+<text class="label code" x="138.2" y="576.4">10.10.30.0/24 · fd4e:1a2b:3c4d:30::/64</text>
+</g>
+</a>
+<a xlink:href="#network-printers">
+<g class="bus" id="plan-network-printers">
+<path d="M114.2 684.2 L437.2 684.2"/>
+<text class="title code" x="138.2" y="662.9">printers</text>
+<text class="label code" x="204" y="662.9">VLAN 40</text>
+<text class="label code" x="138.2" y="675.8">10.10.40.0/24 · fd4e:1a2b:3c4d:40::/64</text>
+</g>
+</a>
+<a xlink:href="#network-management">
+<g class="bus" id="plan-rise-management">
+<path d="M418.2 541.5 L418.2 486.2"/>
+</g>
+</a>
+<a xlink:href="#network-wan-vdsl">
+<g class="bus external" id="plan-network-wan-vdsl">
+<path d="M681 170.2 L1001.2 170.2"/>
+<text class="title code" x="705" y="149.1">wan-vdsl</text>
+<text class="label" x="770.8" y="149.1">VDSL line (PPPoE)</text>
+<text class="label" x="705" y="162.8">provider line 3, 250/40 Mbit/s</text>
+</g>
+</a>
+<a xlink:href="#network-staff-potsdam">
+<g class="bus" id="plan-network-staff-potsdam">
+<path d="M681 213.5 L1001.2 213.5"/>
+<text class="title code" x="705" y="192.2">staff-potsdam</text>
+<text class="label code" x="806.8" y="192.2">VLAN 10</text>
+<text class="label code" x="705" y="205.1">10.20.10.0/24 · fd4e:1a2b:3c4d:1010::/64</text>
+</g>
+</a>
+<a xlink:href="#network-sitelink">
+<g class="tunnel" id="plan-network-sitelink">
+<path d="M654.4 770.3 L68.1 770.3"/>
+<text class="title code" x="74.1" y="748.2">sitelink</text>
+<text class="label" x="139.9" y="748.2">Site link (WireGuard)</text>
+<text class="label code" x="74.1" y="761.9">10.255.0.0/29</text>
+<text class="label" x="168.1" y="761.9">over the internet lines</text>
+</g>
+</a>
+<g class="edge" id="plan-stub-nb13-0">
+<path d="M195.1 274.6 L195.1 256.6"/>
+</g>
+<g class="edge" id="plan-stub-ws01-0">
+<path d="M322.5 274.6 L322.5 256.6"/>
+</g>
+<g class="edge" id="plan-stub-files-0">
+<path d="M173.9 374 L173.9 356"/>
+</g>
+<g class="edge" id="plan-stub-intranet-0">
+<path d="M283.2 374 L283.2 356"/>
+</g>
+<g class="edge" id="plan-stub-hub01-1">
+<path d="M177.3 442.1 L177.3 424.1"/>
+</g>
+<g class="edge" id="plan-stub-plane01-1">
+<path d="M304.9 442.1 L304.9 424.1"/>
+</g>
+<g class="edge" id="plan-stub-kiosk01-0">
+<path d="M177.3 602.8 L177.3 584.8"/>
+</g>
+<g class="edge" id="plan-stub-nb20-0">
+<path d="M731.9 231.5 L731.9 213.5"/>
+</g>
+<g class="edge" id="plan-stub-ws17-0">
+<path d="M825.7 231.5 L825.7 213.5"/>
+</g>
+<g class="edge" id="plan-stub-plane01-0">
+<path d="M304.9 480.2 L304.9 486.2 L418.2 486.2"/>
+</g>
+<g class="edge" id="plan-stub-hub01-0">
+<path d="M177.3 480.2 L177.3 492.2 L418.2 492.2"/>
+</g>
+<g class="edge external" id="plan-uplink-wan-fibre">
+<path d="M413.2 170.2 L413.2 61.5 L592.5 61.5 L592.5 33.5"/>
+</g>
+<g class="edge external" id="plan-uplink-wan-lte">
+<path class="jump" d="M387.2 177.2 L387.2 163.2"/>
+<path d="M387.2 213.3 L387.2 49.5 L576.5 49.5 L576.5 33.5"/>
+</g>
+<g class="edge external" id="plan-uplink-wan-vdsl">
+<path d="M977.2 170.2 L977.2 49.5 L608.5 49.5 L608.5 33.5"/>
+</g>
+<g class="edge" id="plan-stub-gw01-7">
+<path d="M68.1 696.2 L68.1 770.3"/>
+</g>
+<g class="edge" id="plan-stub-gw02-7">
+<path d="M506.5 696.2 L506.5 770.3"/>
+</g>
+<g class="edge" id="plan-stub-gw11-2">
+<path d="M654.4 225.5 L654.4 770.3"/>
+</g>
+<g class="node external" id="plan-internet">
+<rect x="560.4" y="8" width="64.2" height="25.5" rx="4"/>
+<text class="title" x="592.5" y="24.9" text-anchor="middle">Internet</text>
+</g>
+<a xlink:href="#machine-gw01">
+<g class="node atomos" id="plan-machine-gw01">
+<rect x="22" y="120.1" width="92.2" height="576.1" rx="4"/>
+<text class="title code" x="68.1" y="136.1" text-anchor="middle">gw01</text>
+<text class="detail" x="68.1" y="149.8" text-anchor="middle">Router (active)</text>
+</g>
+</a>
+<a xlink:href="#machine-gw02">
+<g class="node atomos" id="plan-machine-gw02">
+<rect x="437.2" y="120.1" width="138.6" height="576.1" rx="4"/>
+<text class="title code" x="506.5" y="136.1" text-anchor="middle">gw02</text>
+<text class="detail" x="506.5" y="149.8" text-anchor="middle">Router (standby, VRRP)</text>
+</g>
+</a>
+<g class="node atomos" id="plan-group-nb13">
+<rect x="138.2" y="274.6" width="113.8" height="38.1" rx="4"/>
+<text class="title code" x="195.1" y="290.6" text-anchor="middle">nb13–nb16 (4)</text>
+<text class="detail" x="195.1" y="304.3" text-anchor="middle">Laptop</text>
+</g>
+<g class="node atomos" id="plan-group-ws01">
+<rect x="262" y="274.6" width="121" height="38.1" rx="4"/>
+<text class="title code" x="322.5" y="290.6" text-anchor="middle">ws01–ws12 (12)</text>
+<text class="detail" x="322.5" y="304.3" text-anchor="middle">Workstation</text>
+</g>
+<a xlink:href="#machine-files">
+<g class="node atomos" id="plan-machine-files">
+<rect x="138.2" y="374" width="71.4" height="38.1" rx="4"/>
+<text class="title code" x="173.9" y="390" text-anchor="middle">files</text>
+<text class="detail" x="173.9" y="403.7" text-anchor="middle">File server</text>
+</g>
+</a>
+<a xlink:href="#machine-intranet">
+<g class="node atomos" id="plan-machine-intranet">
+<rect x="219.6" y="374" width="127.2" height="38.1" rx="4"/>
+<text class="title code" x="283.2" y="390" text-anchor="middle">intranet</text>
+<text class="detail" x="283.2" y="403.7" text-anchor="middle">Intranet and database</text>
+</g>
+</a>
+<a xlink:href="#machine-hub01">
+<g class="node atomos" id="plan-machine-hub01">
+<rect x="138.2" y="442.1" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="177.3" y="458.1" text-anchor="middle">hub01</text>
+<text class="detail" x="177.3" y="471.8" text-anchor="middle">Backup hub</text>
+</g>
+</a>
+<g class="node atomos" id="plan-group-plane01">
+<rect x="226.4" y="442.1" width="157" height="38.1" rx="4"/>
+<text class="title code" x="304.9" y="458.1" text-anchor="middle">plane01–plane03 (3)</text>
+<text class="detail" x="304.9" y="471.8" text-anchor="middle">Management Plane</text>
+</g>
+<a xlink:href="#machine-kiosk01">
+<g class="node atomos" id="plan-machine-kiosk01">
+<rect x="138.2" y="602.8" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="177.3" y="618.8" text-anchor="middle">kiosk01</text>
+<text class="detail" x="177.3" y="632.5" text-anchor="middle">Lobby kiosk</text>
+</g>
+</a>
+<a xlink:href="#machine-gw11">
+<g class="node atomos" id="plan-machine-gw11">
+<rect x="627.8" y="120.1" width="53.2" height="105.4" rx="4"/>
+<text class="title code" x="654.4" y="136.1" text-anchor="middle">gw11</text>
+<text class="detail" x="654.4" y="149.8" text-anchor="middle">Router</text>
+</g>
+</a>
+<a xlink:href="#machine-nb20">
+<g class="node atomos" id="plan-machine-nb20">
+<rect x="705" y="231.5" width="53.8" height="38.1" rx="4"/>
+<text class="title code" x="731.9" y="247.5" text-anchor="middle">nb20</text>
+<text class="detail" x="731.9" y="261.2" text-anchor="middle">Laptop</text>
+</g>
+</a>
+<g class="node atomos" id="plan-group-ws17">
+<rect x="768.8" y="231.5" width="113.8" height="38.1" rx="4"/>
+<text class="title code" x="825.7" y="247.5" text-anchor="middle">ws17–ws19 (3)</text>
+<text class="detail" x="825.7" y="261.2" text-anchor="middle">Workstation</text>
+</g>
+</svg>
