@@ -2,13 +2,8 @@
 
 Container images and the container host: `atomos-oci`, the OCI client that reads registries, manifests, digests and signatures by its own code and the layer reader that hands a layer back as data under the shared archive limits (decisions 0010 and 0135); the build's container images -- atomos's own services packed `FROM scratch` from a module's output (Q-401, M15.27), foreign images pinned by digest and checked for vulnerabilities (Q-396, M5.35) -- and the k3s host that runs them (Q-314, M5.1, M5.88); and the development environments of decision 0300 (`atomos-environment`, M3.202). The Podman host of Q-142 to Q-262 stays as superseded rows, the memory of what was required before Q-314. Its rows run from minor (a summary's wording) through major (what the build makes and the host runs, the environments, the update proposals) to critical. The critical rows are the layer reader's and the cache's: a layer is input from outside the machine's trust boundary, so a traversal, a link escape, a global PAX header or a stale image used in place of the digest asked for would let an image other than the one named into what atomos builds and ships.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-CONTAINER-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-CONTAINER-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

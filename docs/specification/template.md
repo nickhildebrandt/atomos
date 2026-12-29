@@ -3,10 +3,9 @@
 The requirements of `atomos-jinja`, the engine every template of atomos is
 rendered with -- a module's file templates, a person's own, the website's
 pages -- each once, with a stable identifier that is never reused (decision
-0259 section 1; CONTRIBUTING §7a rule 1): its source and that source's
-newest amendment, its status, its quality key, its integrity level and the
-techniques that verify it. A test names the requirement it verifies in the
-first line of its doc comment, as `Verifies: REQ-TEMPLATE-<n>`. Whoever
+0259 section 1; CONTRIBUTING §7a rule 1). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-TEMPLATE-<n>`. Whoever
 writes a template is outside the engine's trust: a person's configuration or
 module, so its readers are at least major (decision 0259, section 6).
 

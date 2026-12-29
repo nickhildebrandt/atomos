@@ -10,7 +10,13 @@
 //! the receive buffer; the rest is the client's. The laws: never a panic;
 //! the buffer never takes more than a frame and its head; the requests
 //! held never more than the limit; nothing after the end; and what the
-//! server writes is whole frames.
+//! server writes is whole frames. Every limit of `Limits` is reached, each
+//! request answered as it ends and each reset stream let go. The client is
+//! whoever connects to a server atomos runs and says `h2`.
+//!
+//! Its seeds are written by hand: a GET, a POST with its content, a block
+//! continued, resets with PING, PRIORITY and SETTINGS, a field of the
+//! dynamic table, a preface cut and padded frames with trailers.
 //!
 //! Checksums: none.
 

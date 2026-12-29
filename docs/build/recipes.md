@@ -594,7 +594,7 @@ recipe names:
   refused) but its content, checked by `atomos_engine::content` before
   anything else reads the archive: the git tree its files make, as `git
   write-tree` names it, and the SHA-256 of a canonical form of them -- a
-  framed digest under the domain `atomos release content` of each file in
+  framed digest under the domain `"atomos release content"` of each file in
   the order of its path's bytes, each its kind (`file`, `executable` or
   `link`), its path below the archive's one top directory, and the
   SHA-256 of its bytes or its link's target -- executable as git takes a
@@ -1823,7 +1823,7 @@ tests.
 ## Mesa and what it is built from
 
 Roadmap M24.17 builds Mesa 26.3.3, the newest release of its series,
-signed by Dylan Baker (the key's copy in the release's
+signed by Dylan Baker (the key's copy in Mesa's
 `docs/release-maintainers-keys.asc` expired in 2020; the recipe pins the
 renewed key, which holds to 2030). Its drivers are those of the hardware
 atomos supports (D-20261223-0556, D-20261227-1051): iris, radeonsi and

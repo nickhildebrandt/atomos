@@ -4,8 +4,8 @@
 //! `atomos-cargo-workspace`'s one reader of the declaration (CONTRIBUTING
 //! §5d rule 47): the reader the repository's rule of origins, the register
 //! of adopted code and the upstream watch read the workspace's own
-//! manifests with, which every change may touch. What is checked, and
-//! nothing more:
+//! manifests with, which every change may touch: the input is whoever
+//! edits a member's manifest. What is checked, and nothing more:
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;

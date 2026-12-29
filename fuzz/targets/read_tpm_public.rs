@@ -8,7 +8,8 @@
 //! written again as the very bytes, its Name is its name algorithm's
 //! identifier and digest, and the hardware harness's privacy check, which
 //! reads a key's unique part through the same reader, reads the same key
-//! from it.
+//! from it. The unique part is an RSA modulus or an ECC point. Its seeds
+//! are the TCG's default RSA and ECC endorsement key templates.
 //!
 //! Checksums: none.
 

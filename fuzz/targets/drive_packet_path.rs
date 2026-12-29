@@ -18,6 +18,10 @@
 //! evicted), the defragmenter's bytes within its bound, and the engine's
 //! counts of frames equal to the frames handed. Never a panic.
 //!
+//! The frames are anyone's on a served network. Its seed holds a query,
+//! three overlapping IPv4 fragments, an IPv6 datagram of two and a clock
+//! step.
+//!
 //! Checksums: a fragment's IPv4 header checksum is recomputed by
 //! `checksummed` as its header is written, so that what is joined
 //! is read as a target reads it; a raw frame's is whatever the input

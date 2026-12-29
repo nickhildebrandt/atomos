@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `pool-room` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `storage.pool.<pool>`, a finding for each pool |
+| Item of the machine's status | `storage.pool.<pool>`, a finding for each pool |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::pool_room`, on the machine |
 | Inputs | the pool's allocated bytes; the pool's size in bytes |
@@ -28,11 +28,7 @@ By the row `pool-allocated` of the [table of thresholds](README.md#the-table-of-
 
 - **warning:** Make room before the pool fills: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. A fuller pool writes more slowly, as its free space fragments.
 - **fault:** Make room now: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. Past nine tenths a pool writes slowly, and once full nothing on it can be written, a snapshot's removal among the last things that still can.
-- **unknown:** The pool's state could not be read: see whether it is imported -- this names every pool -- and the machine's messages say why its state was not read.
-
-  ```text
-  atomos status storage
-  ```
+- **unknown:** The pool's state could not be read: see whether it is imported, and the machine's messages say why its state was not read.
 
 ## Test vectors
 

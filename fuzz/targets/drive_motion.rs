@@ -14,6 +14,10 @@
 //! the client's repeating motions stay within their bound; and a second
 //! client of the display is still served.
 //!
+//! Its seeds are a fade run and ended, a pulse shown and stopped, a layer
+//! drawn at half, an unknown motion, a run on a window's own surface, and
+//! a move from nowhere.
+//!
 //! Checksums: none.
 
 use atomos_wayland::access::Access;

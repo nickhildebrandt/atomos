@@ -4,8 +4,8 @@ The requirements of how atomos shows another's text on a terminal -- what
 `atomos-output` is handed and what `atomos-terminal-text` makes of it
 (CONTRIBUTING §6b; archreview R26-9 and R33-17) -- each once, with a stable
 identifier that is never reused (decision 0259, proposed: the test
-strategy's specification, a page per area). A test names the requirement it
-verifies in the first line of its doc comment, as `Verifies: REQ-OUT-<n>`.
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are `REQ-OUT-<n>`.
 A text from another that reaches the terminal raw drives it -- moves the
 cursor, rewrites the screen, sets the title, writes the clipboard -- so the
 first requirement's integrity level is critical.

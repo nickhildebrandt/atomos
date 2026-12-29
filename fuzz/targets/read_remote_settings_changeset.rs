@@ -10,6 +10,15 @@
 //! each chain once. No chain is at hand, so that every signature is said
 //! unfetched and nothing is taken.
 //!
+//! What is read is its moment, its signatures -- those of another mode
+//! passed over, eight at most of the one Firefox verifies --, its records
+//! whole, and each attachment's SHA-256 and size; a refusal names its place
+//! as well as its cause. The router is a project's.
+//!
+//! Its seeds are a changeset of each part, one of an attachment, one of
+//! another mode, and one refused for each of a tombstone, a fraction and a
+//! record named twice.
+//!
 //! Checksums: none.
 
 use std::collections::{BTreeMap, BTreeSet};

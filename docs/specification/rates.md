@@ -2,16 +2,15 @@
 
 The requirements of the exchange rates of a desktop machine (decision
 [0369](../decisions/0369-the-exchange-rates-fetched-by-one-service-and-answered-without-network.md),
-roadmap M22.53): the European Central Bank's reference rates, fetched by
-one system service after the ECB publishes them on TARGET working days
-and answered to every person's apps without network, each once, with a
-stable identifier that is never
-reused (decision 0259: the test strategy's specification, a page per
-area). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-RATES-<n>`. The ECB's document comes from
-outside the machine, so its reader and every requirement on what is asked
-and answered are major; nothing the service holds is secret or a person's,
-so none is critical.
+roadmap M22.53): the European Central Bank's reference rates, fetched by one
+system service after the ECB publishes them on TARGET working days and
+answered to every person's apps without network, each once, with a stable
+identifier that is never reused (decision 0259: the test strategy's
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-RATES-<n>`. The ECB's
+document comes from outside the machine, so its reader and every requirement
+on what is asked and answered are major; nothing the service holds is secret
+or a person's, so none is critical.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

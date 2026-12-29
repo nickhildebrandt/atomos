@@ -5,12 +5,15 @@
 //! answers `fetch_releases` for one channel and one platform, read by the
 //! listing's one reader (`atomos_intake::chromiumdash`) for the
 //! software-advisory step's lag of an image's browser (roadmap M4.257) and
-//! the one upstream watch (roadmap M24.9; §7: every parser boundary).
+//! the one upstream watch (roadmap M24.9; 02-watchall; §7: every parser
+//! boundary). The listing comes from Google's release dashboard, or from
+//! whoever answers in its place.
 //!
 //! The reader answers or refuses, never panics, and stops. What it answers
-//! is a listing of the channel asked for: at least one release, its
-//! versions each once and in the intake's order, each release's milestone
-//! its version's first number and its day a civil date; and the rule's
+//! is a listing of the channel and platform asked for, each release dated
+//! in UTC: at least one release, its versions each once and in the
+//! intake's order, each release's milestone its version's first number
+//! and its day a civil date; and the rule's
 //! releases of it are as many, each in a series opened no later than it
 //! came out. Seeds are Google's own answers: two releases of Stable for
 //! Linux as recorded on 2026-12-28, and the empty answer of Extended

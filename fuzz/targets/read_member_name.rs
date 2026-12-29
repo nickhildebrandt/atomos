@@ -15,7 +15,13 @@
 //! and reads back as itself in either form and as its folder's child; what
 //! the canonical form takes the normalised form takes alike; and the
 //! input's lines, read as a release's members below their one top
-//! directory, each lie below it as the line, read alone, says.
+//! directory, each lie below it as the line, read alone, says. The two
+//! forms are the normalised, as tar extracts a name, and the canonical, as
+//! `git archive` writes one.
+//!
+//! Its seeds are the tests' hostile names: `..` and `.` parts, an absolute
+//! name, a zero byte, an empty name, a second top directory, look-alikes
+//! of `.` and `/`, and names at the bounds.
 //!
 //! Checksums: none.
 

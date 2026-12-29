@@ -10,7 +10,9 @@
 //! headers and the lengths each says, and the options -- the prober's
 //! reading (`atomos_testd::segment::read`) and, under it, `atomos-packet`'s,
 //! the one reader of a packet's headers (decision 0440). Anybody on the
-//! wire may send it; the reading ends in a segment or in an error.
+//! wire may send it; the reading ends in a segment or in an error. What is
+//! read is the IPv4 header, its length, version, protocol and fragment,
+//! and the TCP header's ports, offset, flags, window and options.
 //!
 //! Checksums: none: neither reader holds the IPv4 header's checksum or the
 //! segment's -- a card may leave them to the kernel -- so a mutated input

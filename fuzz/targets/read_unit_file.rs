@@ -13,6 +13,9 @@
 //!   first word's prefixes the longest run systemd.service(5)'s rule
 //!   allows, as a second statement of the rule counts them.
 //!
+//! Its seeds are units the build and packages ship and the lines systemd
+//! 257 was measured reading.
+//!
 //! Checksums: none.
 
 use atomos_unit_file::written::{Part, Unit};

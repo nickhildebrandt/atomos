@@ -8,7 +8,7 @@
 //! entry's data, across the volumes it spans, decoded in the archive's
 //! order and again backwards. The reader answers or refuses, never panics,
 //! and stops: an entry's data is its stated size, and decoded twice it is
-//! the same bytes.
+//! the same bytes. The input is a set of files the Archive Manager opens.
 //!
 //! Each set is read twice: of the volumes as they are, which fuzzes the
 //! headers' own checks, and of the volumes sealed again -- every header's
