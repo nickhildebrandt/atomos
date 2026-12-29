@@ -79,7 +79,7 @@ fn laid(directory: &Path) -> (Pin, PathBuf) {
         &[Made {
             pin: &pin,
             made: &made,
-            key: pin.key,
+            step_key: pin.step_key,
         }],
     )
     .expect("laid");
