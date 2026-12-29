@@ -710,27 +710,24 @@ pub fn free(path: &Path) -> Option<u64> {
 /// what the kernel says is available (`MemAvailable`, proc(5), read by the
 /// one parser of `/proc/meminfo`), or what this process's control group,
 /// or one it is in, may still take below its `memory.max` (cgroups(7),
-/// version 2), whichever is less -- read as a run's room is held to it
-/// ([`crate::sandbox::room::Free`]), without the swap. None where the
-/// kernel says nothing.
+/// version 2, read by their one reader, `control_group::tightest` of
+/// atomos-syscall-process), whichever is less -- read as a run's room is
+/// held to it ([`crate::sandbox::room::Free`]), without the swap. None
+/// where the kernel says nothing, or where a group's bound, or what a
+/// bounded group holds, cannot be read: the run itself is then refused,
+/// saying which.
 #[must_use]
 pub fn available_memory(root: &Path) -> Option<u64> {
     let read = |path: &str| std::fs::read_to_string(root.join(path)).ok();
-    let meminfo = read("proc/meminfo")?;
-    // The kernel says it by `MemAvailable`, read by the one parser of the
-    // file (`atomos_syscall_process::meminfo`).
-    atomos_syscall_process::meminfo::read(meminfo.as_bytes())
+    let machine = atomos_syscall_process::meminfo::read(read("proc/meminfo")?.as_bytes())
         .ok()?
         .bytes("MemAvailable")?;
-    let free = crate::sandbox::room::Free::of(
-        &meminfo,
+    let tightest = atomos_syscall_process::control_group::tightest(
         &root.join("sys/fs/cgroup"),
         &read("proc/self/cgroup").unwrap_or_default(),
-    );
-    Some(
-        free.group
-            .map_or(free.memory, |group| group.left.min(free.memory)),
     )
+    .ok()?;
+    Some(tightest.map_or(machine, |group| group.left.min(machine)))
 }
 
 /// How KVM opens on the machine whose root is `root`: for reading and
@@ -1408,9 +1405,10 @@ mod tests {
 
     /// Requirement: the memory available to a build is the machine's or
     /// its control group's room, the less (build-host #24). Technique:
-    /// partition -- no group limit, a limit below the machine's, no
-    /// meminfo. Oracle: proc(5) `MemAvailable`, cgroups(7) `memory.max`
-    /// and `memory.current`.
+    /// partition -- no group limit, a limit below the machine's, a
+    /// parent's limit, a use that cannot be read, no meminfo. Oracle:
+    /// proc(5) `MemAvailable`, cgroups(7) `memory.max`, `memory.current`
+    /// and `memory.stat`, as their one reader reads them.
     #[test]
     fn the_memory_available_is_the_machine_s_or_its_group_s_whichever_is_less() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1426,7 +1424,18 @@ mod tests {
             "MemTotal: 8000 kB\nMemAvailable:    4000 kB\n",
         );
         assert_eq!(available_memory(root), Some(4_096_000));
+        // The hierarchy laid as the kernel lays it: every group handed the
+        // memory controller, each with nothing the kernel takes back.
         put("proc/self/cgroup", "0::/user.slice/build\n");
+        for group in ["", "/user.slice", "/user.slice/build"] {
+            let at = format!("sys/fs/cgroup{group}");
+            put(&format!("{at}/cgroup.controllers"), "cpu memory pids\n");
+            put(
+                &format!("{at}/memory.stat"),
+                "anon 0\nactive_file 0\ninactive_file 0\nslab_reclaimable 0\n",
+            );
+        }
+        put("sys/fs/cgroup/user.slice/memory.max", "max\n");
         put("sys/fs/cgroup/user.slice/build/memory.max", "max\n");
         assert_eq!(available_memory(root), Some(4_096_000));
         put("sys/fs/cgroup/user.slice/build/memory.max", "3000000\n");
@@ -1441,12 +1450,13 @@ mod tests {
         assert_eq!(available_memory(root), Some(1_000_000));
         put("sys/fs/cgroup/user.slice/memory.max", "max\n");
         assert_eq!(available_memory(root), Some(2_000_000));
-        // A group whose use cannot be read is held to its whole limit,
-        // here more than the group below it lets it take.
+        // A bounded group whose use cannot be read says nothing: it is
+        // never taken for none held, nor for its whole limit.
         put("sys/fs/cgroup/user.slice/memory.max", "2500000\n");
         put("sys/fs/cgroup/user.slice/memory.current", "unknown\n");
-        assert_eq!(available_memory(root), Some(2_000_000));
+        assert_eq!(available_memory(root), None);
         // Nothing above the hierarchy's root is read.
+        put("sys/fs/cgroup/user.slice/memory.max", "max\n");
         put("sys/fs/memory.max", "1\n");
         put("sys/fs/memory.current", "0\n");
         assert_eq!(available_memory(root), Some(2_000_000));
