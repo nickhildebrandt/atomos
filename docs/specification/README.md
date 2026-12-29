@@ -920,6 +920,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/gtk.rs | critical | CONTRIBUTING §3 | the gtk-rs macros' allow-list; a false pass lets the gate pass a macro that hides unsafe code |
 | crates/atomos-conformance/src/hardening.rs | critical | CONTRIBUTING §12; REQ-CI-56 | the hardening maxim as the code holds it; a false pass lets a unit relax its hardening |
 | crates/atomos-conformance/src/helpers.rs | critical | CONTRIBUTING §5d; CONTRIBUTING §13; REQ-CI-55 | the rule that a shared helper is written once; a false pass lets a second copy through |
+| crates/atomos-conformance/src/imports.rs | critical | CONTRIBUTING §10; REQ-CI-6169 | the one reader of a Rust file's imports, which every rule asks what a path names; a misread import makes a rule pass a path it should find or find one it should pass |
 | crates/atomos-conformance/src/inventory/ | critical | CONTRIBUTING §7; REQ-CI-42 | the inventory of the tests held to the tables that name them; a false pass lets a test go unlisted and unrun |
 | crates/atomos-conformance/src/journal_readers.rs | critical | CONTRIBUTING §12d; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | the rule that a program that ends is read by its identifier, not its unit; a false pass lets a claim miss a line journald filed under no unit, green where the line was said |
 | crates/atomos-conformance/src/language.rs | critical | CONTRIBUTING §1; REQ-CI-46 | the rule of English throughout; a false pass lets the gate pass text in another language |
