@@ -2,7 +2,9 @@
 
 //! The commands of `cargo xtask __acceptance`, the effect stage's runner of
 //! its acceptance tests admitted by the memory their machines are given,
-//! declared for the tree; the driver runs them (`atomos_ci::admission`).
+//! and of `validate declarations`, what each test declares of its machines
+//! held to what its runs measured, declared for the tree; the driver runs
+//! them (`atomos_ci::admission`).
 
 use atomos_arguments::{Argument, Arity, Command, Kind, Operand};
 
@@ -56,5 +58,38 @@ pub static ACCEPTANCE: Command = Command {
     ..Command::named(
         "__acceptance",
         "Run the acceptance tests named on standard input, by their machines' memory",
+    )
+};
+
+/// `validate declarations`: what each test of an acceptance test program
+/// declares of its machines, held to the most its runs held or reserved at
+/// once; attached beneath `validate`.
+pub static VALIDATE_DECLARATIONS: Command = Command {
+    description: "Runs each test of the test program BINARY, ignored ones too, as far as what \
+                  it declares of its machines, and starts no machine; each declaration is then \
+                  held to the most the test held or reserved at once in the memory histories \
+                  HISTORY: below it, more than a quarter above it, or never measured, each \
+                  listed.",
+    operands: &[
+        Operand::new(
+            Argument::new("DIRECTORY", Kind::Path),
+            Arity::One,
+            "the directory of the crate the test program is of",
+        ),
+        Operand::new(
+            Argument::new("BINARY", Kind::Path),
+            Arity::One,
+            "the test program",
+        ),
+        Operand::new(
+            Argument::new("HISTORY", Kind::Path),
+            Arity::Some,
+            "a memory history the tests' runs were measured in",
+        ),
+    ],
+    exits: grammar::TASK_EXITS,
+    ..Command::named(
+        "declarations",
+        "List what each acceptance test declares of its machines, against its runs",
     )
 };
