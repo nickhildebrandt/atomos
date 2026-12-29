@@ -84,13 +84,14 @@ pub enum Records {
 }
 
 /// The kernel's records of a machine read from `records`: `said`, its serial
-/// line's whole lines, or the journal exported into the file `journal`.
+/// line's whole lines, or the journal exported into the file `journal`:
+/// none where the machine's journal port reaches no file.
 ///
 /// # Errors
 ///
 /// As [`refused_nothing`] or [`refused_nothing_in_the_journal`] says;
 /// and a journal that could not be read.
-pub fn judged(records: Records, said: &str, journal: &Path) -> Result<(), Refused> {
+pub fn judged(records: Records, said: &str, journal: Option<&Path>) -> Result<(), Refused> {
     judged_provoking(records, said, journal, (None, &[]))
 }
 
@@ -105,7 +106,7 @@ pub fn judged(records: Records, said: &str, journal: &Path) -> Result<(), Refuse
 pub fn judged_provoking(
     records: Records,
     said: &str,
-    journal: &Path,
+    journal: Option<&Path>,
     (provoked, excused): (Option<&str>, &[Provoked]),
 ) -> Result<(), Refused> {
     let Records::Journal { why } = records else {
@@ -118,10 +119,16 @@ pub fn judged_provoking(
     };
     let unread = |what: String| Refused::InTheJournal {
         why,
-        lines: vec![format!("{}: {what}", journal.display())],
+        lines: vec![what],
     };
-    let export = std::fs::read(journal)
-        .map_err(|error| unread(format!("not read: {}", atomos_error::said(&error))))?;
+    let journal = journal.ok_or_else(|| unread("its journal's port reaches no file".to_owned()))?;
+    let export = std::fs::read(journal).map_err(|error| {
+        unread(format!(
+            "{}: not read: {}",
+            journal.display(),
+            atomos_error::said(&error)
+        ))
+    })?;
     let mut read = journal_s_console(&export, said);
     let mut failures = read.0.failures_provoked(provoked, excused);
     failures.append(&mut read.1);
@@ -339,7 +346,7 @@ mod tests {
     /// record's `profile` field.
     #[test]
     fn a_provoked_profile_s_refusals_are_excused_and_wanted_and_no_other_s() {
-        let journal = Path::new("/nonexistent/journal.export");
+        let journal = Some(Path::new("/nonexistent/journal.export"));
         let refused = format!("{BOOTED}[   12.000001] {DENIED}\r\n");
         assert_eq!(
             judged_provoking(
@@ -610,9 +617,10 @@ mod tests {
         );
         let scratch = crate::shallow::directory("journal").expect("a directory of the test's own");
         let journal = scratch.path().join("journal.export");
-        assert_eq!(judged(Records::default(), BOOTED, &journal), Ok(()));
+        assert_eq!(judged(Records::default(), BOOTED, Some(&journal)), Ok(()));
         let by_its_journal = Records::Journal { why: WHY };
-        let Err(Refused::InTheJournal { lines, .. }) = judged(by_its_journal, BOOTED, &journal)
+        let Err(Refused::InTheJournal { lines, .. }) =
+            judged(by_its_journal, BOOTED, Some(&journal))
         else {
             panic!("a journal not there held");
         };
@@ -621,12 +629,12 @@ mod tests {
             "{lines:?}"
         );
         std::fs::write(&journal, &booted).expect("a writable scratch");
-        assert_eq!(judged(by_its_journal, "", &journal), Ok(()));
+        assert_eq!(judged(by_its_journal, "", Some(&journal)), Ok(()));
         assert!(
             judged(
                 Records::Console,
                 &format!("{BOOTED}[ 1.0] {DENIED}\n"),
-                Path::new("/")
+                Some(Path::new("/"))
             )
             .is_err()
         );
