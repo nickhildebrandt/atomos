@@ -399,8 +399,8 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                answering, which `atomos doctor --for build` asks. Each is said with its id in the \
                one requirements table, what was found and what to \
                do:\n\n```text\nwarning[build-machine-short]: build.space: the cache at \
-               /home/ada/.cache/atomos has 6.4 GB free, and a first build of a project takes \
-               about 10 GB -- free room on the cache's file system, or put the cache on another \
+               /home/ada/.cache/atomos has 6.4\u{a0}GB free, and a first build of a project \
+               takes about 10\u{a0}GB -- free room on the cache's file system, or put the cache on another \
                with --cache or XDG_CACHE_HOME\n```\n\nA requirement that refuses -- below 2 GiB \
                of room, a sandbox that cannot be set up -- is no warning: the build is refused, \
                naming the requirement (where the sandbox cannot be set up, at its first package \
