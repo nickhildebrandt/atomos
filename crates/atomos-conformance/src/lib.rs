@@ -67,7 +67,10 @@ pub mod documents;
 pub mod domains;
 mod durations;
 mod errors;
+pub mod escapes;
 mod examples;
+pub mod fault_trailers;
+pub mod faults;
 pub mod fix;
 mod flat;
 mod float_ranges;
@@ -474,7 +477,8 @@ pub enum Set {
     /// that ends read by the identifier it says its lines under,
     /// every literal duration of a test a pause or its subject listed, the
     /// accuracy statement, every property test's failing cases kept beside
-    /// it, and a format of ours naming itself with no number.
+    /// it, a format of ours naming itself with no number, and the escape
+    /// ledger in the words of a fault.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -709,6 +713,8 @@ pub const RULES: &[Rule] = &[
     upstreams::WAYLAND_BACKEND,
     rule_ids::RULE,
     blessing::RULE,
+    escapes::WORDS_RULE,
+    escapes::ENTRIES_RULE,
 ];
 
 impl Rule {
@@ -1227,6 +1233,8 @@ mod tests {
         "C-FORMATS-3",
         "C-RULES-1",
         "C-GOLDEN-1",
+        "C-ESCAPES-1",
+        "C-ESCAPES-2",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.

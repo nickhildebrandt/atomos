@@ -662,7 +662,8 @@ mod tests {
 
     /// The records the rules read (§8), each at its least: a repository
     /// without them is one the records' rule fails -- CONTRIBUTING with the
-    /// two tables of §7a the specification's cells are read against.
+    /// two tables of §7a the specification's cells are read against, the
+    /// second every key of rule 13's, the impacts of a fault.
     const RECORDS: [(&str, &str); 5] = [
         (
             "CONTRIBUTING.md",
@@ -670,7 +671,13 @@ mod tests {
              | Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n\
              | `partition` | 5.2.1 | every class |\n\n\
              | Key | Quality | Its requirements state |\n| --- | --- | --- |\n\
-             | `functional` | functional suitability: completeness, correctness | behaviour |\n",
+             | `functional` | functional suitability: completeness, correctness | behaviour |\n\
+             | `performance.time-behaviour`, `performance.capacity` | a | b |\n\
+             | `performance.resource-utilisation` | a | b |\n| `compatibility` | a | b |\n\
+             | `interaction` | a | b |\n| `reliability` | a | b |\n| `security` | a | b |\n\
+             | `maintainability` | a | b |\n| `flexibility` | a | b |\n| `safety` | a | b |\n\
+             | `integrity` | a | b |\n| `concurrency` | a | b |\n| `endurance` | a | b |\n\
+             | `localisation` | a | b |\n| `reproducibility` | a | b |\n",
         ),
         ("docs/QUESTIONS.md", "| Q-1 | a |\n"),
         ("docs/planning/roadmap.md", "# Roadmap\n"),
@@ -1155,8 +1162,8 @@ mod tests {
     /// [`LINTED`] and [`DECLARED`] hold, a crate's root and one file of its
     /// source, the protocols' generated code, the programs that write the
     /// journal, the unit module with its page and the unit writers it
-    /// excepts, an owner table of no rows with the entries it generates, and
-    /// a format table of no rows.
+    /// excepts, an owner table of no rows with the entries it generates, a
+    /// format table of no rows, and the escape ledger of no entry.
     fn linted() -> Vec<(String, String)> {
         let none = atomos_conformance::owners::Table::default();
         [
@@ -1213,6 +1220,7 @@ mod tests {
                 atomos_conformance::owners::DENY,
                 atomos_conformance::owners::deny_entries(&none),
             ),
+            (atomos_conformance::escapes::LEDGER, ledger()),
         ]
         .into_iter()
         .map(|(path, text)| (path.to_owned(), text))
@@ -1228,6 +1236,25 @@ mod tests {
         )
         .chain(character_database())
         .collect()
+    }
+
+    /// The escape ledger of no entry: the words of a fault as the passer of
+    /// C-ESCAPES-1 writes them, and the table of the entries with its
+    /// header alone.
+    fn ledger() -> String {
+        let words = atomos_conformance::RULES
+            .iter()
+            .filter(|rule| rule.id == "C-ESCAPES-1")
+            .flat_map(|rule| rule.passers)
+            .flat_map(|case| case.files)
+            .find(|(path, _)| *path == atomos_conformance::escapes::LEDGER)
+            .map_or("", |(_, text)| text);
+        let columns = atomos_conformance::escapes::ENTRIES;
+        format!(
+            "{words}\n| {} |\n|{}\n",
+            columns.join(" | "),
+            " --- |".repeat(columns.len())
+        )
     }
 
     /// A character database of no line, and the width table it makes:
