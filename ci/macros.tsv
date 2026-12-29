@@ -101,3 +101,4 @@ crates/atomos-yaml/src/de.rs	1	repetition: the deserializer methods of each inte
 crates/atomos-arguments/src/value.rs	2	repetition: the reading of a decimal number for each unsigned type, and a closed list's words and its enumeration's values declared once, side by side, for every choice a program reads
 crates/atomos-aosh/src/ast/mod.rs	6	repetition: the node traits (Node, Leaf, Token, Keyword, Acceptor) implemented for each of the syntax tree's node types, and each keyword, token and list node type with its allowed set, one form each (fish 4.10.0's, adopted)
 crates/atomos-aosh/src/builtins/shared/error.rs	2	repetition: a builtin's error made from a printf format with any number of arguments (error_format!), and from a string literal made a static wide string by L!, which only a macro can take (error_text!)
+crates/atomos-aosh/src/common.rs	1	repetition: write_to_output!, the terminal's formatted writes, which format_args! takes from a macro alone

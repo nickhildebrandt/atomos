@@ -131,6 +131,7 @@ dependencies = [
  "atomos-aosh-wcstringutil",
  "atomos-aosh-wgetopt",
  "atomos-aosh-widestring",
+ "jiff",
  "libc",
  "lru",
  "macro_rules_attribute",
