@@ -709,47 +709,6 @@ fn an_artefact_one_build_alone_made_is_refused_and_no_diffoscope_is_asked() {
 }
 
 #[test]
-fn a_lane_that_cannot_sum_the_statement_writes_no_checks_and_hands_nothing_over() {
-    // CHECKS.txt names the build's statement by its SHA-256: where openssl,
-    // which sums it, cannot be started, the lane refuses before any request
-    // is made. Git and sha256sum stay on the path: the commit, its root
-    // and the SHA-256 of its lock list are read first.
-    let fixture = Project::new("same");
-    rooted(&fixture);
-    let build = release_build(&fixture);
-    let tools = fixture.path("git-alone");
-    fs::create_dir_all(&tools).expect("made");
-    let path = std::env::var_os("PATH").expect("a PATH");
-    for program in ["git", "sha256sum"] {
-        let found = std::env::split_paths(&path)
-            .map(|directory| directory.join(program))
-            .find(|candidate| candidate.is_file())
-            .expect("on the PATH");
-        std::os::unix::fs::symlink(found, tools.join(program)).expect("linked");
-    }
-    let exchange = fixture.path("exchange");
-    let said = fixture.release(
-        &[
-            OsStr::new("request"),
-            OsStr::new("main"),
-            build.as_os_str(),
-            exchange.as_os_str(),
-        ],
-        &[("PATH", tools.as_os_str())],
-    );
-    assert_eq!(said.status, Some(1), "{}", said.errors);
-    assert!(
-        said.errors.contains(
-            "openssl did not sum a statement: openssl dgst -sha256 -r could not be started"
-        ),
-        "{}",
-        said.errors
-    );
-    assert!(!exchange.join("request").exists());
-    assert!(!exchange.join("request.part").exists());
-}
-
-#[test]
 fn an_attested_release_build_is_held_while_its_release_set_is_no_root() {
     // The publication's precondition, end to end: status 2, and why; and a
     // build directory that is not there is refused as unread.
@@ -1027,10 +986,13 @@ fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
         ],
     );
     assert_eq!(said.status, Some(1));
+    // The statement's sum is taken in the signer's own process; the first
+    // signature, of the list by the first half, is what openssl is started
+    // for.
     assert!(
-        said.errors.contains(
-            "openssl did not sum a statement: openssl dgst -sha256 -r could not be started"
-        ),
+        said.errors
+            .contains("openssl did not sign SHA256SUMS with the ed25519 half: openssl dgst -sign ")
+            && said.errors.contains("could not be started"),
         "{}",
         said.errors
     );

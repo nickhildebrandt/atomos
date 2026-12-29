@@ -23,7 +23,7 @@ atomos-archive-decoder = { workspace = true }
 # amended 2026-12-28), as the bounded decoder inflates them.
 atomos-archive-encoder = { workspace = true }
 # A chunk's CRC-32, the one CRC of atomos (decision 0234).
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

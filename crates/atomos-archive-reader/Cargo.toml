@@ -67,7 +67,7 @@ atomos-version = { workspace = true }
 [dev-dependencies]
 # The CRC-32 a test's packed ZIP entry is said to sum to: the one of
 # atomos's own code (decision 0234).
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 # Rule 45's judgement of a median, the confidence sequence of runs held
 # to a bound, that the speed budgets' verdict takes, and the one
 # definition of a median and a quantile the shares are said in

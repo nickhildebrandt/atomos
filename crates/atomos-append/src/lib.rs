@@ -5,7 +5,7 @@
 //! what a person did -- is written and read back after a crash.
 //!
 //! **A record** is its payload framed: the payload's length and its
-//! CRC-32C (`atomos_crc::CASTAGNOLI`), each a little-endian 32-bit number,
+//! CRC-32C (`atomos_checksum::CASTAGNOLI`), each a little-endian 32-bit number,
 //! then the payload, at most [`RECORD`] bytes. What a payload means is its
 //! caller's; this crate knows bytes alone. A file of records may begin
 //! with a line of its caller's own, which the caller takes off before it
@@ -115,7 +115,7 @@ pub fn framed(payload: &[u8]) -> Result<Vec<u8>, TooLarge> {
     let length = u32::try_from(payload.len()).map_err(|_| TooLarge(payload.len()))?;
     let mut framed = Vec::with_capacity(FRAME + payload.len());
     framed.extend_from_slice(&length.to_le_bytes());
-    framed.extend_from_slice(&atomos_crc::CASTAGNOLI.checksum(payload).to_le_bytes());
+    framed.extend_from_slice(&atomos_checksum::CASTAGNOLI.checksum(payload).to_le_bytes());
     framed.extend_from_slice(payload);
     Ok(framed)
 }
@@ -151,7 +151,7 @@ pub fn read(bytes: &[u8]) -> Result<Read<'_>, Fault> {
                 torn: Some(at),
             });
         };
-        if atomos_crc::CASTAGNOLI.checksum(payload) != u32::from_le_bytes([s0, s1, s2, s3]) {
+        if atomos_checksum::CASTAGNOLI.checksum(payload) != u32::from_le_bytes([s0, s1, s2, s3]) {
             if rest.len() == FRAME + length {
                 return Ok(Read {
                     records,
