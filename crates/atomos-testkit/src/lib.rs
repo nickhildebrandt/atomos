@@ -175,6 +175,8 @@
 //! effect stage, which sums them by phase: [`timelines`].
 //! And an administrator's entry as a project's list holds one, a key of
 //! its own good for a year: [`administrators`].
+//! And a [`control_group`] a test makes beneath its own and enters, marked
+//! delegated, released as it is dropped.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -195,6 +197,7 @@ pub mod changed;
 pub mod claims;
 pub mod command_line;
 pub mod contention;
+pub mod control_group;
 pub mod credentials;
 pub mod decision_table;
 pub mod descriptors;
