@@ -71,7 +71,7 @@ DNS messages	atomos-dns	reads and writes	-	read_dns_message,read_dns_name,read_d
 D-Bus messages	atomos-dbus	reads and writes	-	read_dbus_message,read_dbus_values,read_dbus_address,read_dbus_authentication,read_dbus_names,read_dbus_match_rule	decision 0150: atomos's own D-Bus
 varlink messages	atomos-varlink	reads and writes	-	read_varlink_message	decision 0136: varlink, synchronous
 DHCPv4 messages	atomos-dhcp	reads and writes	-	read_dhcp4_message,read_dhcp4_datagram	decision 0137: DHCPv4, a state machine of atomos's own
-route netlink	atomos-netlink	reads and writes	netlink-packet-route,netlink-packet-core	read_route_netlink	foreign: netlink-packet-route,netlink-packet-sock-diag	tests: atomos-fuzz	decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks
+route netlink	atomos-netlink	reads and writes	netlink-packet-route,netlink-packet-core	read_route_netlink	foreign: netlink-packet-route	tests: atomos-fuzz	decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks
 the account databases	atomos-accounts	reads and writes	-	read_accounts_line	decision 0290: one reader of the account databases
 YAML	atomos-yaml	reads	-	read_yaml	decision 0126: atomos-yaml
 QR codes	atomos-qr	reads	-	read_qr_code	decision 0265: QR codes read by atomos-qr

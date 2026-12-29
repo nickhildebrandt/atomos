@@ -93,7 +93,7 @@ atomos-intake = { workspace = true }
 atomos-namespace = { workspace = true }
 # The kernel's socket diagnostics asked over netlink: each request framed
 # and its answer read by the one netlink layer, `inet_diag`'s messages
-# written and read by netlink-packet-sock-diag (decision 0312).
+# written and read there too (decision 0312 §4).
 atomos-netlink = { workspace = true }
 # A QEMU test's phases written by the one writer of a timeline, in the one
 # form `atomos` writes its own in (the evidence module, roadmap M15.49).
@@ -171,9 +171,6 @@ jiff = { workspace = true }
 # the atomos Network Manager writes its own with (decision 0121).
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
-# The sockets' diagnostics family, a port's proof asked through the one
-# netlink layer (decision 0312).
-netlink-packet-sock-diag = { workspace = true }
 # The strategy a property test draws a float in a range by, an integer
 # scaled onto it (the floats module, §5d rule 34); the configuration every
 # property test runs by, its failing cases kept beside the test (the
