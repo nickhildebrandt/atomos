@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-function-popover.vala`; ported to Rust, its list a
+//! model of the workspace's names.
+//!
 //! The functions popover's subclass.
 
 #![expect(

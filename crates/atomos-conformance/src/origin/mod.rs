@@ -18,7 +18,14 @@
 //! of another project those its code is cut from, each by its path from the
 //! upstream's root, as `ci/adopted/<upstream>.units` records them so that
 //! the rule reads no network -- are each either followed, holding a kept
-//! file, or in one adopting crate's `## Not taken`, never both. A crate that
+//! file, or in one adopting crate's `## Not taken`, never both. A ported
+//! crate's file list names every file of its `src/` too, and the crates of
+//! one app -- one `domain` of their manifests -- that port one upstream
+//! follow it at one point, as the watch reads it (desktop rule R19.3). Each
+//! file of a ported or studied crate's `src/` opens its documentation with
+//! its origin (`header`): of a ported crate the one its file list's lines
+//! derive, as an adopted crate's file does, of a studied crate atomos's own
+//! or upstream files of an upstream the manifest declares. A crate that
 //! declares nothing, an upstream declared two ways, a file of `src/` in no
 //! line, a unit neither followed nor said not taken, a kept file or a unit
 //! outside its upstream's root, and a record of `ci/adopted/` of no adopted
@@ -26,16 +33,17 @@
 //! from the crates to the kept files and back.
 //!
 //! An adopted crate's record is read whole, in the one closed template
-//! (`attribution`): its sections of their names, in their order, each
-//! line of a section of lines in its form (`lines`) -- every file's
-//! relation to the upstream file it follows stated -- and held to the
-//! crate (`record`): each change taken names the crate's files, each
-//! citation of an upstream's change in its comments resolves to one
-//! (`citations`), each upstream test's line and each name's line names
-//! what the crate declares ([`items`]), and each Rust file of its `src/`
-//! opens its documentation with the origin its lines derive (`header`).
-//! The upstream's side of a name is read where the upstream is at hand,
-//! by the upstream watch.
+//! (`attribution`): its sections of their names, in their order, each line
+//! of a section of lines in its form (`lines`) -- every file's relation to
+//! the upstream file it follows stated; a ported crate's file list is read
+//! in it too. An adopted crate's is held to the crate (`record`): each
+//! change taken names the crate's files, each citation of an upstream's
+//! change in its comments resolves to one (`citations`), each upstream
+//! test's line and each name's line names what the crate declares
+//! ([`items`]), and each Rust file of its `src/` opens its documentation
+//! with the origin its lines derive (`header`), as a ported crate's does.
+//! The upstream's side of a name is read where the upstream is at hand, by
+//! the upstream watch.
 //!
 //! What adopted code follows is a fact of its manifests alone: [`adoptions`]
 //! derives the register the CI's driver judges the advisories of and the
@@ -108,10 +116,11 @@ pub struct Adoption {
     pub upstream: Upstream,
 }
 
-/// What adopted crates' records map of one upstream: each of its files to
-/// the crates' files that follow it, and each name a crate changed or kept
-/// -- what the upstream watch names in a work item of a release that
-/// changes a file followed, and holds the names to at the version followed.
+/// What adopted or ported crates' records map of one upstream: each of its
+/// files to the crates' files that follow it, and each name a crate changed
+/// or kept -- what the upstream watch names in a work item of a release
+/// that changes a file followed, and holds the names to at the version
+/// followed, and of a port the files whose changes it reads.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Mapped {
     /// Each upstream file, by its path from the upstream's root, and the
@@ -127,7 +136,7 @@ pub struct Mapped {
 pub type Named = (String, String, Option<(String, String)>);
 
 impl Mapped {
-    /// What the `ATTRIBUTION.md` `text` of the adopted crate at
+    /// What the `ATTRIBUTION.md` `text` of the adopted or ported crate at
     /// `directory` (`crates/atomos-syscall`) maps of `upstream`, added to
     /// what is mapped already; a line out of its form maps nothing, being
     /// C-ORIGIN-1's finding.
@@ -262,12 +271,46 @@ struct Adopted<'a> {
     cut: Vec<(String, String, String, usize)>,
 }
 
+/// The `domain` the manifest `text` declares in `[package.metadata.atomos]`:
+/// the app or part of the system its crate belongs to.
+fn domain_of(text: &str) -> Option<String> {
+    let table: toml::Table = text.parse().ok()?;
+    table
+        .get("package")?
+        .get("metadata")?
+        .get("atomos")?
+        .get("domain")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// A ported crate's point of an upstream, as one app's crates are held to
+/// one: the crate's domain and the upstream's name, and the point followed
+/// with the manifest that declares it.
+type Points<'a> = BTreeMap<(String, String), Vec<(String, &'a str)>>;
+
+/// Each upstream of `upstreams`, as the ported crate of `manifest` in the
+/// app `domain` follows it, added to `points`.
+fn pointed<'a>(points: &mut Points<'a>, domain: &str, manifest: &'a str, upstreams: &[Upstream]) {
+    for upstream in upstreams {
+        points
+            .entry((domain.to_owned(), upstream.name().to_owned()))
+            .or_default()
+            .push((
+                upstream.follows().unwrap_or(upstream.version()).to_owned(),
+                manifest,
+            ));
+    }
+}
+
 /// C-ORIGIN-1 over `tree`.
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     let mut adopted = Vec::new();
+    let mut points: Points<'_> = BTreeMap::new();
     for manifest in crate_manifests(tree) {
         let text = tree.file(manifest).map_or_default(String::from_utf8_lossy);
+        let domain = domain_of(&text);
         let origin = match declaration::read(&text) {
             Ok(origin) => origin,
             // A manifest that is no TOML is §5's one finding.
@@ -310,6 +353,26 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         let read = attribution::template(&text);
         held_head(&path, &origin, &read, &mut found);
+        let declared: Vec<&str> = origin.upstreams().iter().map(Upstream::name).collect();
+        if origin.kind() == Kind::Ported {
+            held_files(tree, directory, &path, &origin, &read, &mut found);
+            record::held_headers(
+                tree,
+                &record::Crate {
+                    directory,
+                    path: &path,
+                    read: &read,
+                    declared: declared.clone(),
+                },
+                &mut found,
+            );
+            if let Some(domain) = domain {
+                pointed(&mut points, &domain, manifest, origin.upstreams());
+            }
+        }
+        if origin.kind() == Kind::Studied {
+            record::held_studied_headers(tree, directory, &declared, &mut found);
+        }
         if origin.kind() == Kind::Adopted {
             for (line, why) in attribution::out_of_template(&read, origin.kind()) {
                 found.push(finding(&path, line, why));
@@ -322,7 +385,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     directory,
                     path: &path,
                     read: &read,
-                    declared: origin.upstreams().iter().map(Upstream::name).collect(),
+                    declared,
                 },
                 &mut found,
             );
@@ -337,7 +400,30 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
     }
     held_kept(tree, &adopted, &mut found);
+    held_points(tree, &points, &mut found);
     found
+}
+
+/// The points `points` holds of each ported upstream, one app's crates --
+/// one domain -- held to one point: every crate that follows another than
+/// the first named is a finding at its manifest.
+fn held_points(tree: &Tree, points: &Points<'_>, found: &mut Vec<Finding>) {
+    for ((domain, name), followed) in points {
+        // Each crate after the first, beside the first.
+        let first = followed.iter().take(1).cycle();
+        for ((first, by), (point, manifest)) in first.zip(followed.iter().skip(1)) {
+            if point != first {
+                found.push(finding(
+                    manifest,
+                    declared_on(tree, manifest),
+                    format!(
+                        "follows {name} at {point}, and {by} of the same app ({domain}) at \
+                         {first}: an app's crates follow each upstream at one point"
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// The head of the `ATTRIBUTION.md` at `path`, `read`, held to `origin`.
@@ -431,9 +517,10 @@ fn held_files(
             path,
             0,
             format!(
-                "has no `## {}`: adopted code lists every file of its src/, against the upstream \
-                 file it follows or as {}",
+                "has no `## {}`: {} code lists every file of its src/, against the upstream file \
+                 it follows or as {}",
                 attribution::Heading::Files.word(),
+                origin.kind(),
                 lines::OWN
             ),
         ));
@@ -824,7 +911,10 @@ pub(crate) const RULE: Rule = Rule {
             upstream, a path beneath its root, is followed or said not taken, and why; each \
             change taken, upstream test and name it records names what the crate has, each \
             citation of an upstream's change in its comments resolves to one, and each file of \
-            its src/ states the origin its lines derive",
+            its src/ states the origin its lines derive; a ported crate lists every file of its \
+            src/ too, each stating the origin its lines derive, and one app's ported crates \
+            follow an upstream at one point; each file of a studied crate's src/ states its \
+            origin",
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,

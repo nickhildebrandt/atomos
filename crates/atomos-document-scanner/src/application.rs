@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/simple-scan.vala`; ported to Rust on the kit's application, scanning
+//! through the scan service alone, without upstream's `--debug`, `--fix-pdf` and device argument.
+//!
 //! The application: what the Document Scanner is, its command line and
 //! its window (upstream's `SimpleScan`, `src/simple-scan.vala`). Its
 //! actions are the kit's: `app.quit`, `app.about`, `app.shortcuts` and

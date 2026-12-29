@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/stopwatch-laps-row.vala`, `data/ui/stopwatch-laps-row.ui`;
+//! ported to Rust, its texts the item's, laps in whole nanoseconds.
+//!
 //! A row of the stopwatch's laps: the lap's duration, its difference to
 //! the lap before -- red when slower, in the accent when faster -- and its
-//! number (GNOME Clocks 51.0's `Stopwatch.LapsRow`,
+//! number (GNOME Clocks' `Stopwatch.LapsRow`,
 //! `src/stopwatch-laps-row.vala`, `data/ui/stopwatch-laps-row.ui`).
 
 mod imp;

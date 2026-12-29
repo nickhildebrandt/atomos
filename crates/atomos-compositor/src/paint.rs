@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! One frame of the desktop as the scene's elements: every window's
 //! surfaces bottom to top, the popups, the overview's colours, borders and
 //! close buttons, the place a dragged window would go and a capture's

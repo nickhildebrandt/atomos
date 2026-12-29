@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/workspace.js`; ported to Rust, a layout's gain and loss compared
+//! by their magnitudes.
+//!
 //! The overview's windows laid out side by side: gnome-shell's
 //! `UnalignedLayoutStrategy` and `WorkspaceLayout._createBestLayout`
 //! (`workspace.js`).

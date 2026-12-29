@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/gnome-calculator.vala`, `src/ui/math-shortcuts.blp`; ported
+//! to Rust, one table the kit sets the accelerators and builds the dialog from.
+//!
 //! The Calculator's keys: one table of what each does, the keys it takes,
 //! and the section and title the shortcuts dialog shows it under
-//! (GNOME Calculator 51.1's `src/gnome-calculator.vala` accelerators and
+//! (GNOME Calculator's `src/gnome-calculator.vala` accelerators and
 //! `src/ui/math-shortcuts.blp`). The kit sets the application's
 //! accelerators from it and builds the shortcuts dialog from it, so that
 //! neither can name a key the other does not (the rulebook, R7.3). The

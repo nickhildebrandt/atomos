@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/ui/style.css`; ported to Rust, the converter's two gaps
+//! widgets that a short window takes before it scrolls the keys.
+//!
 //! A gap that gives way: space in the converter that a short window takes
 //! first, before it scrolls the keys. Upstream's stylesheet set the two
 //! gaps as the converter's top padding and a margin above its second value

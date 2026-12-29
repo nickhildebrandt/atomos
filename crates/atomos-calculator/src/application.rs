@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/gnome-calculator.vala`; ported to Rust, one process keeping
+//! every window and the session, the common actions the kit's.
+//!
 //! The application: what the Calculator is, its command line, its actions
-//! beyond the kit's, and its windows (GNOME Calculator 51.1's
+//! beyond the kit's, and its windows (GNOME Calculator's
 //! `src/gnome-calculator.vala`). The kit gives it the actions every app has
 //! -- the about dialog, the shortcuts, the manual, the preferences -- and
 //! the Calculator replaces one of them, `app.quit`, which has the session

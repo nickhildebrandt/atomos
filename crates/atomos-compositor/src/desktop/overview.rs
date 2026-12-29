@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/overview.js`, `js/ui/overviewControls.js`, `js/ui/workspace.js`,
+//! `js/ui/workspaceThumbnail.js`, `js/ui/windowPreview.js`; ported to Rust and drawn by the
+//! compositor, on the desktop's one motion, a closed window leaving its layout at once.
+//!
 //! The activities overview, as far as the compositor draws it: the windows
 //! of the workspace shown laid out side by side ([`super::expose`]), the
 //! workspaces' strip, and the passage between the desktop and the overview
@@ -209,7 +213,7 @@ pub(super) struct Overview {
     pub(super) windows_hidden: bool,
     /// How far the windows are shown: they fade out while hidden, and in
     /// again, as gnome-shell fades its workspaces for the search
-    /// (`overviewControls.js` `_onSearchChanged`, main at 119761e5).
+    /// (`overviewControls.js` `_onSearchChanged`).
     pub(super) windows_shown: Transition,
     /// Where the workspaces' strip goes.
     pub(super) strip_area: Rectangle<Logical>,

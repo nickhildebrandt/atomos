@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Settings of the atomos Desktop: GNOME Settings' window, sidebar,
 //! search and pages, ported to Rust on GTK 4 and libadwaita, each page read
 //! and written through the one service that owns its setting (decision

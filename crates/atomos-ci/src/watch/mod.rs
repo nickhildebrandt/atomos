@@ -13,8 +13,11 @@
 //! commit ([`survey`]) -- with the files `ci/adopted/<upstream>.sha256`
 //! keeps and the units `ci/adopted/<upstream>.units` records, each
 //! upstream once however many crates follow it; each upstream of a
-//! generated crate by its tags; and each crate of crates.io that
-//! `Cargo.lock` or `fuzz/Cargo.lock` pins ([`dependencies`]). When each is
+//! generated crate by its tags; each upstream of a ported crate by what it
+//! changed after the point followed in the files the port's record names,
+//! a security fix a dated item and the rest upkeep ([`ported`]); and each
+//! crate of crates.io that `Cargo.lock` or `fuzz/Cargo.lock` pins
+//! ([`dependencies`]). When each is
 //! due is the intake's rule ([`atomos_intake::rule::due`]): a release taken
 //! a week after it came out, at once where a line it changes speaks of
 //! security; its deadline [`items::ROUTINE_DAYS`] or [`items::URGENT_DAYS`]
@@ -28,9 +31,12 @@
 //! fails, never a silent pass, and the items of that source are kept as
 //! they were.
 
+pub mod answers;
+pub mod classification;
 pub mod dependencies;
 pub mod feeds;
 pub mod items;
+pub mod ported;
 pub mod survey;
 pub mod upstreams;
 
@@ -56,6 +62,10 @@ pub const ITEMS: &str = "items.tsv";
 
 /// The file of the days the sources were read, in the state.
 pub const READ: &str = "read.tsv";
+
+/// The file of the forges' answers of the requests that brought each
+/// commit a port's reading asked, in the state ([`answers`]).
+pub const ANSWERS: &str = "answers.tsv";
 
 /// The repositories' bare clones, in the state.
 pub const REPOSITORIES: &str = "repositories";
@@ -310,6 +320,51 @@ fn records(root: &Path, name: &str) -> Result<(BTreeMap<String, String>, Vec<Str
     ))
 }
 
+/// Whether the item of `key` is reached: where each lock or crate it names
+/// has -- a lock by its pins, `pinned`; a crate of `watched` by what it
+/// follows now, by its kind's rule, however the crates that follow the
+/// upstream are grouped now; a crate that follows it no longer has. A crate
+/// of `ports` has reached what its upstream, read, no longer asks of the
+/// point it follows now, `asked` by port: a fix it follows a point past,
+/// upkeep of a point it left or read to its end.
+fn reached(
+    key: &Key,
+    pinned: &dependencies::Pinned,
+    ports: &[ported::Port],
+    asked: &[BTreeSet<String>],
+    watched: &[Watched],
+) -> bool {
+    key.directory.split(" and ").all(|part| {
+        if dependencies::LOCKS.contains(&part) {
+            return dependencies::reached(pinned, &key.upstream, &key.release);
+        }
+        if let Some(index) = ports
+            .iter()
+            .position(|port| port.name == key.upstream && port.holds(part))
+        {
+            // Upkeep is reached once the port has none left; a fix or a
+            // record's fault once the port no longer asks it.
+            return asked.get(index).is_none_or(|asked| {
+                if ported::upkeep(&key.release) {
+                    !asked.iter().any(|release| ported::upkeep(release))
+                } else {
+                    !asked.contains(&key.release)
+                }
+            });
+        }
+        watched
+            .iter()
+            .find(|one| {
+                one.name == key.upstream
+                    && one
+                        .directory
+                        .split(" and ")
+                        .any(|directory| directory == part)
+            })
+            .is_none_or(|one| survey::reached(one, &key.release))
+    })
+}
+
 /// The watch run over the checkout at `root`, reading through
 /// `upstreams` on `today`, its items and the days its sources were read
 /// kept in `state`: what it said.
@@ -325,6 +380,7 @@ pub fn watch(
     today: Date,
 ) -> Result<Report, Error> {
     let watched = watched(root)?;
+    let ports = ported::ports(root)?;
     let mut locks = Vec::new();
     for lock in dependencies::LOCKS {
         locks.push((lock, read(root, lock)?));
@@ -343,6 +399,28 @@ pub fn watch(
             unread_sources.insert(one.source_name(), atomos_error::said(&unread));
         } else {
             read_sources.insert(one.source_name());
+        }
+    }
+    // What each port asks now, by the release or commit of each item, the
+    // forges' answers kept from the last run taken while fresh.
+    let answered = kept(state, ANSWERS, answers::read)?;
+    let mut kept_answers = answers::Answers::new();
+    let mut asked: Vec<BTreeSet<String>> = Vec::new();
+    for port in &ports {
+        let surveyed = ported::survey(port, upstreams, (&answered, &mut kept_answers), today);
+        asked.push(
+            surveyed
+                .found
+                .iter()
+                .map(|found| found.key.release.clone())
+                .collect(),
+        );
+        current.extend(surveyed.found);
+        if let Some(unread) = surveyed.unread {
+            unread_crates.insert((port.directory.clone(), port.name.clone()));
+            unread_sources.insert(port.source_name(), atomos_error::said(&unread));
+        } else {
+            read_sources.insert(port.source_name());
         }
     }
     for (name, versions) in &pinned {
@@ -366,35 +444,8 @@ pub fn watch(
         .into_iter()
         .filter(|source| !unread_sources.contains_key(source))
         .collect();
-    let items_path = state.join(ITEMS);
-    let previous = match read_if_there(state, ITEMS)? {
-        Some(text) => items::read(&text).map_err(|error| Error::Kept {
-            path: items_path.clone(),
-            error,
-        })?,
-        None => BTreeMap::new(),
-    };
-    // Reached where each lock or crate the item names has: a lock by its
-    // pins, a crate by what it follows now, by its kind's rule -- however
-    // the crates that follow the upstream are grouped now; a crate that
-    // follows it no longer has.
-    let reached = |key: &Key| {
-        key.directory.split(" and ").all(|part| {
-            if dependencies::LOCKS.contains(&part) {
-                return dependencies::reached(&pinned, &key.upstream, &key.release);
-            }
-            watched
-                .iter()
-                .find(|one| {
-                    one.name == key.upstream
-                        && one
-                            .directory
-                            .split(" and ")
-                            .any(|directory| directory == part)
-                })
-                .is_none_or(|one| survey::reached(one, &key.release))
-        })
-    };
+    let previous = kept(state, ITEMS, items::read)?;
+    let reached = |key: &Key| reached(key, &pinned, &ports, &asked, &watched);
     let unread_previous: BTreeSet<(String, String)> = previous
         .keys()
         .map(Key::crate_of)
@@ -405,23 +456,37 @@ pub fn watch(
                     .any(|lock| unread_crates.contains(&(lock.to_owned(), name.clone())))
         })
         .collect();
-    let (kept, said) = items::merge(&previous, current, &unread_previous, reached, today);
-    let read_path = state.join(READ);
-    let last = match read_if_there(state, READ)? {
-        Some(text) => items::read_readings(&text).map_err(|error| Error::Kept {
-            path: read_path.clone(),
-            error,
-        })?,
-        None => BTreeMap::new(),
-    };
+    let (items, said) = items::merge(&previous, current, &unread_previous, reached, today);
+    let last = kept(state, READ, items::read_readings)?;
     let (days, readings) = items::readings(&last, &read_sources, &unread_sources, today);
-    write(&items_path, &items::written(&kept))?;
-    write(&read_path, &items::written_readings(&days))?;
+    write(&state.join(ITEMS), &items::written(&items))?;
+    write(&state.join(READ), &items::written_readings(&days))?;
+    write(&state.join(ANSWERS), &answers::written(&kept_answers))?;
     Ok(Report {
         said,
         readings,
-        open: kept.len(),
+        open: items.len(),
     })
+}
+
+/// The file `name` of the state `state` as `reader` reads it, empty where
+/// there is none.
+///
+/// # Errors
+///
+/// [`Error`]: it could not be read, or a line of it is out of its form.
+fn kept<T: Default>(
+    state: &Path,
+    name: &str,
+    reader: impl Fn(&str) -> Result<T, items::Malformed>,
+) -> Result<T, Error> {
+    match read_if_there(state, name)? {
+        Some(text) => reader(&text).map_err(|error| Error::Kept {
+            path: state.join(name),
+            error,
+        }),
+        None => Ok(T::default()),
+    }
 }
 
 /// `text` written to `path` whole, synced before it is named: a reader sees
@@ -467,10 +532,10 @@ mod tests {
 
     use jiff::civil::{Date, date};
 
-    use super::feeds::{Commit, Entry, Tag};
+    use super::feeds::{Change, Commit, Entry, Request, Tag};
     use super::items::Urgency;
     use super::upstreams::{Files, Unread, Upstreams};
-    use super::{Error, ITEMS, READ, run, watch, watched};
+    use super::{ANSWERS, Error, ITEMS, READ, run, watch, watched};
 
     const TODAY: Date = date(2099, 2, 1);
 
@@ -528,6 +593,19 @@ mod tests {
         }
 
         fn tree(&self, url: &str, _revision: &str, _units: &[String]) -> Result<Files, Unread> {
+            Err(unread(url))
+        }
+
+        fn history(
+            &self,
+            url: &str,
+            _since: &str,
+            _tips: &[String],
+        ) -> Result<Vec<Change>, Unread> {
+            Err(unread(url))
+        }
+
+        fn requests(&self, url: &str, _commit: &str) -> Result<Vec<Request>, Unread> {
             Err(unread(url))
         }
 
@@ -703,7 +781,7 @@ mod tests {
             first
                 .said
                 .iter()
-                .all(|said| said.item.deadline == date(2099, 2, 15))
+                .all(|said| said.item.deadline == Some(date(2099, 2, 15)))
         );
         assert_eq!(first.open, 2);
         assert!(!first.whole());
@@ -740,7 +818,7 @@ mod tests {
                 regrouped.said[0].item.found,
                 regrouped.said[0].item.deadline
             ),
-            (TODAY, date(2099, 2, 15))
+            (TODAY, Some(date(2099, 2, 15)))
         );
         follow(&root, "crates/atomos-b");
         written(&root, &[("Cargo.lock", &lock(&[("dep", "0.2.0")]))]);
@@ -852,6 +930,10 @@ mod tests {
             failed(&|_, state| written(state, &[(READ, "x\n")])),
             Error::Kept { .. }
         ));
+        assert!(matches!(
+            failed(&|_, state| written(state, &[(ANSWERS, "x\n")])),
+            Error::Kept { path, .. } if path.ends_with(ANSWERS)
+        ));
         // A state no file can be made in: closed to the test's own user.
         assert!(matches!(
             failed(&|_, state| std::fs::set_permissions(
@@ -905,5 +987,240 @@ mod tests {
             run(&root, &directory.path().join("plain"), TODAY),
             Err(Error::Unprepared(_))
         ));
+    }
+
+    /// A port's upstream of the test's own: tag 50.0 at the point the app
+    /// follows; after it commit `1...` fixes a CVE in a file the app
+    /// follows and commit `2...` changes another of its files; nothing
+    /// after commit `1...`.
+    struct Port;
+
+    impl Upstreams for Port {
+        fn index(&self, name: &str) -> Result<Option<Vec<Entry>>, Unread> {
+            Err(unread(name))
+        }
+
+        fn release(&self, name: &str, _version: &str, _checksum: &str) -> Result<Files, Unread> {
+            Err(unread(name))
+        }
+
+        fn tags(&self, _url: &str) -> Result<Vec<Tag>, Unread> {
+            Ok(vec![Tag {
+                name: "50.0".to_owned(),
+                commit: "0".repeat(40),
+                published: date(2099, 1, 1),
+            }])
+        }
+
+        fn commits(&self, url: &str, _since: &str) -> Result<Vec<Commit>, Unread> {
+            Err(unread(url))
+        }
+
+        fn history(
+            &self,
+            _url: &str,
+            since: &str,
+            _tips: &[String],
+        ) -> Result<Vec<Change>, Unread> {
+            // Newest first, after 50.0: what came after `since` is what
+            // stands before it.
+            let history = vec![
+                Change {
+                    id: "2".repeat(40),
+                    published: date(2099, 1, 20),
+                    subject: "window: Round the corners".to_owned(),
+                    body: String::new(),
+                    paths: vec!["src/window.c".to_owned()],
+                },
+                Change {
+                    id: "1".repeat(40),
+                    published: date(2099, 1, 10),
+                    subject: "agent: Bound the read".to_owned(),
+                    body: "Fixes CVE-2099-1234.".to_owned(),
+                    paths: vec!["src/agent.c".to_owned()],
+                },
+            ];
+            Ok(history
+                .into_iter()
+                .take_while(|change| change.id != since)
+                .collect())
+        }
+
+        fn requests(&self, _url: &str, _commit: &str) -> Result<Vec<Request>, Unread> {
+            Ok(Vec::new())
+        }
+
+        fn tree(&self, _url: &str, _revision: &str, units: &[String]) -> Result<Files, Unread> {
+            Ok(units
+                .iter()
+                .map(|path| {
+                    (
+                        path.clone(),
+                        super::upstreams::File {
+                            digest: "0".repeat(64),
+                            bytes: Vec::new(),
+                        },
+                    )
+                })
+                .collect())
+        }
+
+        fn answers_at(&self, url: &str) -> Result<String, Unread> {
+            Ok(url.to_owned())
+        }
+    }
+
+    /// The two crates of an app ported from `app`, following `follows`.
+    fn ported_app(root: &Path, follows: &str) {
+        let manifest = |name: &str| {
+            format!(
+                "[package]\nname = \"{name}\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n\
+                 [[package.metadata.atomos.origin.upstream]]\nfollows = \"{follows}\"\n\
+                 licence = \"GPL-2.0-or-later\"\nname = \"app\"\nsource = \"git+https://git.example/GNOME/app\"\n\
+                 version = \"{follows}\"\n"
+            )
+        };
+        let record = |pairs: &str| {
+            format!(
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n\
+                 | app | git+https://git.example/GNOME/app | {follows} | {follows} | GPL-2.0-or-later |\n\n## Files\n\n{pairs}"
+            )
+        };
+        written(
+            root,
+            &[
+                ("crates/atomos-app/Cargo.toml", &manifest("atomos-app")),
+                (
+                    "crates/atomos-app/ATTRIBUTION.md",
+                    &record("- `app:src/window.c` -> `src/lib.rs` -- the window: no toolkit\n"),
+                ),
+                (
+                    "crates/atomos-app-model/Cargo.toml",
+                    &manifest("atomos-app-model"),
+                ),
+                (
+                    "crates/atomos-app-model/ATTRIBUTION.md",
+                    &record("- `app:src/agent.c` -> `src/lib.rs` -- the agent: a model\n"),
+                ),
+                ("ci/generated.tsv", ""),
+                ("Cargo.lock", "version = 4\n"),
+                ("fuzz/Cargo.lock", "version = 4\n"),
+            ],
+        );
+    }
+
+    /// Verifies: REQ-DEP-279, REQ-DEP-280.
+    /// Technique: state transition -- a port's security fix opened with its
+    /// deadline two days out and kept first in the list, above the app's
+    /// upkeep with no deadline; overdue past it; closed once both crates
+    /// follow its commit, the change after it upkeep still, carried with
+    /// its first day; that closed once they follow past it. Oracle: desktop rule
+    /// R19.3 as the brief bounds it (a dated item until `follows` moves on;
+    /// other changes listed with no date, roadmap M22.34).
+    #[test]
+    fn a_port_s_security_fix_is_open_first_until_follows_moves_past_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        ported_app(&root, "50.0");
+        let first = watch(&root, &state, &Port, TODAY).expect("ran");
+        assert!(first.whole(), "{:?}", first.lines());
+        let opened: Vec<(&str, Urgency, Option<Date>)> = first
+            .said
+            .iter()
+            .map(|said| (said.change.word(), said.item.urgency, said.item.deadline))
+            .collect();
+        assert_eq!(
+            opened,
+            [
+                ("OPENED", Urgency::Urgent, Some(date(2099, 2, 3))),
+                ("OPENED", Urgency::Upkeep, None),
+            ]
+        );
+        let items = std::fs::read_to_string(state.join(ITEMS)).expect("read");
+        let lines: Vec<&str> = items
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        assert!(
+            lines[0].contains(&format!(
+                "\turgent\topened\tcrates/atomos-app and crates/atomos-app-model\tapp\t{}\t",
+                "1".repeat(40)
+            )),
+            "{items}"
+        );
+        assert!(lines[1].contains("\t-\tupkeep\topened\t"), "{items}");
+        let late = watch(&root, &state, &Port, date(2099, 2, 4)).expect("ran");
+        let said: Vec<(&str, Urgency)> = late
+            .said
+            .iter()
+            .map(|said| (said.change.word(), said.item.urgency))
+            .collect();
+        assert_eq!(said, [("OVERDUE", Urgency::Urgent)]);
+        // The fix read and taken over: both crates follow its commit, and
+        // the change after it is upkeep still -- carried, its first day
+        // kept, under a key of its own, so the fix closes.
+        ported_app(&root, &"1".repeat(40));
+        let moved = watch(&root, &state, &Port, date(2099, 2, 4)).expect("ran");
+        let said: Vec<(&str, Urgency, &str)> = moved
+            .said
+            .iter()
+            .map(|said| {
+                (
+                    said.change.word(),
+                    said.item.urgency,
+                    said.item.key.release.as_str(),
+                )
+            })
+            .collect();
+        let after_the_fix = format!("after {}", "1".repeat(40));
+        let fix = "1".repeat(40);
+        assert_eq!(
+            said,
+            [
+                ("OPENED", Urgency::Upkeep, after_the_fix.as_str()),
+                ("CLOSED", Urgency::Urgent, fix.as_str())
+            ]
+        );
+        assert_eq!(
+            moved.said[0].item.found, TODAY,
+            "the upkeep keeps its first day"
+        );
+        assert_eq!(moved.open, 1);
+        // The change after it taken over too: nothing is left.
+        ported_app(&root, &"2".repeat(40));
+        let read = watch(&root, &state, &Port, date(2099, 2, 5)).expect("ran");
+        let said: Vec<(&str, Urgency)> = read
+            .said
+            .iter()
+            .map(|said| (said.change.word(), said.item.urgency))
+            .collect();
+        assert_eq!(said, [("CLOSED", Urgency::Upkeep)]);
+        assert_eq!(read.open, 0);
+    }
+
+    /// Verifies: REQ-DEP-279, REQ-DEP-274.
+    /// Technique: fault injection -- a port's upstream read once, then not
+    /// read: its items kept, nothing said of them, the source said unread
+    /// with the day it was last read, and the run not whole.
+    #[test]
+    fn a_port_whose_upstream_is_not_read_keeps_its_items_and_is_said() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        ported_app(&root, "50.0");
+        assert_eq!(watch(&root, &state, &Port, TODAY).expect("ran").open, 2);
+        let unread = watch(&root, &state, &Stand, date(2099, 2, 2)).expect("ran");
+        assert!(unread.said.is_empty(), "{:?}", unread.lines());
+        assert_eq!(unread.open, 2);
+        assert!(!unread.whole());
+        assert!(
+            unread.lines().iter().any(|line| line
+                .starts_with("UNREAD\tgit https://git.example/GNOME/app: last read 2099-02-01;")),
+            "{:?}",
+            unread.lines()
+        );
     }
 }

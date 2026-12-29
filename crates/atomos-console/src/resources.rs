@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Console's own icons, compiled into the program as one GResource
-//! (decision 0109): the status icons of GNOME Console 51.0
+//! (decision 0109): the status icons of GNOME Console
 //! (`src/icons/scalable/status/`), in `data/resources/console.gresource`,
 //! which GLib's compiler makes in the oracle test that holds it, and
 //! `ATOMOS_BLESS=1` writes there.

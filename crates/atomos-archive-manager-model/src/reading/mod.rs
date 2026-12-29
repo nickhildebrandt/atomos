@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive.c`, `src/fr-archive-libarchive.c`; ported to Rust,
+//! the archive read by a confined helper of its own and its every answer checked again.
+//!
 //! An archive opened: listed, and its entries' data read in the archive's
 //! order (upstream's `fr_archive_open`, `fr_archive_list` and libarchive's
 //! read loop in `src/fr-archive-libarchive.c`) -- by a reader of its own.

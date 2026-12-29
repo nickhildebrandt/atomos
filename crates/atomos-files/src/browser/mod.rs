@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-window-slot.c`,
+//! `src/nautilus-directory.c`, `src/nautilus-search-engine.c`; ported to Rust
+//! as the tab's view model, every read off the main thread.
+//!
 //! What a tab browses: the place shown -- a folder, Recent, Starred or
 //! the trash -- its items, its history (the model's `navigation`), and a
-//! search of it (GNOME Files 52.alpha's `NautilusWindowSlot`,
+//! search of it (GNOME Files's `NautilusWindowSlot`,
 //! `src/nautilus-window-slot.c`, with what `src/nautilus-directory.c` and
 //! `src/nautilus-search-engine.c` give it). The tab's `ViewModel` (the
 //! rulebook, R4.2): it holds no widget, and the tab and, while the tab is

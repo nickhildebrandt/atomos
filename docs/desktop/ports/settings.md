@@ -1,4 +1,4 @@
-# Porting GNOME Settings 52.alpha: the first slice
+# Porting GNOME Settings: the first slice
 
 The porting specification of `atomos-system-settings` and
 `atomos-system-settings-model` ([the playbook](../porting.md), step 0.2),
@@ -7,8 +7,9 @@ needs daily on the test laptop's hardware. [Decision 0217](../../decisions/0217-
 says which service owns each page's setting; this page says what of
 upstream each part ports, what it drops and what it improves.
 
-It was written from GNOME Settings' `main` branch at 52.alpha, commit
-`6363126` (2026-12-18), its source read for the parts below, and its issue
+It was written from GNOME Settings' `main` branch at the point the manifest
+follows (`crates/atomos-system-settings/Cargo.toml`), its source read for
+the parts below, and its issue
 tracker read for them (section 11). The crates' own documentation says
 what each module is now, and `ATTRIBUTION.md` beside each manifest what it
 ports. Where the code departs from this page, the code's documentation is
@@ -29,7 +30,7 @@ upstream is in section 9.
 
 ## 1. Architecture map
 
-### 1.1 Upstream structure (52.alpha)
+### 1.1 Upstream structure
 
 - One program, `gnome-control-center`, in C: the shell (`shell/`, the
   application, the window, the panel list and its search, the panel
@@ -379,9 +380,9 @@ code does not do it yet. The issue tracker was read on 2026-12-21: the
 labels of the parts above ("5. Main Window", "6. Power", "6. Network and
 Wi-Fi", "6. Network: Wired (Ethernet)", "6. System: Date & Time", "6.
 Keyboard", "6. System: About", "6. System") -- 512 titles, about 87
-descriptions read whole -- and the source at 6363126; an issue's
-comments were not reachable without an account. Line numbers are
-6363126's.
+descriptions read whole -- and the source at the point the manifest follows
+(`crates/atomos-system-settings/Cargo.toml`); an issue's comments were not
+reachable without an account. Line numbers are of that point.
 
 ### 11.1 The shell
 

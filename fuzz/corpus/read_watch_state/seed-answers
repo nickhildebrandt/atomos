@@ -1,0 +1,5 @@
+# The forges' answers of the requests that brought each commit the upstream
+# watch asked, kept for 30 days; a commit unanswered fails the run after 7.
+# columns: day	answered|unanswered	repository	commit	requests (GitLab's form)
+2099-01-01	answered	https://gitlab.gnome.org/GNOME/mutter	1111111111111111111111111111111111111111	[{"iid":4123,"labels":["1. Security","8. Translation"]}]
+2099-01-02	unanswered	https://gitlab.gnome.org/GNOME/mutter	2222222222222222222222222222222222222222	-

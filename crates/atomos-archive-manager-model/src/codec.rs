@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive-libarchive.c`; ported to Rust, each compression
+//! encoded by atomos's encoder crate and none decoded in the engine.
+//!
 //! The streams the engine writes: each compression at the four levels a
 //! person chooses from (upstream's `compression-level` setting,
 //! `src/fr-archive-libarchive.c`'s `_archive_write_set_format`), encoded

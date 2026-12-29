@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`, `src/fr-window-actions-entries.h`;
+//! ported to Rust as the subclass of a template, where upstream built the
+//! window in code.
+//!
 //! The window's subclass: its template's children, its properties and its
-//! actions (File Roller 44.8's `FrWindow`, `src/fr-window.c`, and its
+//! actions (File Roller's `FrWindow`, `src/fr-window.c`, and its
 //! actions, `src/fr-window-actions-entries.h`).
 
 #![expect(

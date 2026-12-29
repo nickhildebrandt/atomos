@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The pointer on a head's cursor plane, decided without the device: where
 //! its image goes, whether it fits the plane, which of the head's two
 //! buffers holds it, what an atomic commit sets to show it, and when a

@@ -7,7 +7,7 @@ offscreen: [Keys]
 # Clocks
 
 Clocks shows the time in other places of the world, rings alarms, and
-measures time with stopwatches and timers. It is GNOME Clocks 51.0,
+measures time with stopwatches and timers. It is GNOME Clocks,
 rewritten in Rust. A switcher at the top of the window, or at its bottom
 where the window is narrow, chooses one of its four sections, **World**,
 **Alarms**, **Stopwatch** and **Timer**.

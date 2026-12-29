@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What Clocks and its alarm service share (decision 0138), written once
 //! for both (CONTRIBUTING §5d rule 28), as neither program's library may be
 //! the other's dependency (rule 4):

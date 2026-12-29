@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
-<!-- Ported from GNOME Document Scanner's AppStream metainfo (main at 8c65342); the first
+<!-- Ported from GNOME Document Scanner's AppStream metainfo; the first
      paragraph no longer names printing, which the port does not do, and the second says
      how the port reaches a scanner in place of upstream's SANE sentence. -->
 <component type="desktop-application">

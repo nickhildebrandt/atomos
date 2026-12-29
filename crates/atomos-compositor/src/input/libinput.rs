@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/native/meta-input-settings-native.c`; read in behaviour, GNOME's
+//! defaults set through the `input` crate.
+//!
 //! The seat's devices through libinput: Debian's libinput, its udev
 //! backend assigned the seat, every device opened through logind
 //! ([`crate::logind`]), so that the compositor needs no right of its own

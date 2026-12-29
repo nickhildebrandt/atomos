@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The login daemon's client of the atomos Desktop: what the greeter (roadmap
 //! M22.17) and the lock screen (M22.109) both are to the daemon,
 //! `de.ts13.atomos.Login`, so that each is built the one way.
@@ -10,7 +12,7 @@
 //!   reply handed over as it came, an answer written into memory that is
 //!   wiped, and whatever the daemon gets wrong the connection's end.
 //! - [`prompt`]: GNOME Shell's prompt of a login conversation (`AuthPrompt`
-//!   and `UserWidget`, gnome-shell 48.7) on GTK 4 and libadwaita: the
+//!   and `UserWidget`, gnome-shell) on GTK 4 and libadwaita: the
 //!   person, the entry -- a password entry whose text is kept in a
 //!   [`password_buffer`], or one that shows what is typed --, the spinner
 //!   and the message line, emptied on every screen.

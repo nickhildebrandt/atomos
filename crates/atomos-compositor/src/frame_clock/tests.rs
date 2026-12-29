@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The frame clock's tests: when each frame is aimed and dispatched, and
 //! the property tests that hold its aim to the display's blanks, in a file
 //! of their own beside the clock they hold.

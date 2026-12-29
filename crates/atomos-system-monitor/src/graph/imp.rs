@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/gsm-graph.c`; ported to Rust as a GTK 4 subclass.
+//!
 //! The graph's subclass: its lines, how many points it holds, how it draws
 //! them, and the drawing.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The automatic correction: a white balance and a light measured on the
 //! photo, which [`crate::edit::Adjustments::auto`]'s strength adds to the
 //! sliders' (the research's §3.1: "exposure, whites, blacks, highlights

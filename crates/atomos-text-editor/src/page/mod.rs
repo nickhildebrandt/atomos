@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-page.c`, `src/editor-info-bar.c`; ported to Rust,
+//! the page a view of its document and its settings, the info bar one page of a stack for
+//! each state.
+//!
 //! The page: one tab of a window, its document's text in a source view with
 //! its map, the info bar above it, and the go-to-line and search bars below
-//! (GNOME Text Editor 51.0's `EditorPage`).
+//! (GNOME Text Editor's `EditorPage`).
 //!
 //! The page is a view of two `ViewModels`: the [`Document`] and its
 //! [`PageSettings`], whose properties are bound onto the source view; the

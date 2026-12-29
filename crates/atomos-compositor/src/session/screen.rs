@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a session draws on, as the session asks it: a screen of heads,
 //! each drawn, flipped and blanked through [`Screen`], and what a frame's
 //! drawing and flip said.

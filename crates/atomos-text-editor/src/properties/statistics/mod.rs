@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-document-statistics.c`; ported to Rust, the
+//! counting the model's and a document counted only while the panel shows it.
+//!
 //! What the properties panel counts of the visible document: its lines,
 //! words and characters, kept current a second after each change
-//! (GNOME Text Editor 51.0's `EditorDocumentStatistics`,
+//! (GNOME Text Editor's `EditorDocumentStatistics`,
 //! `src/editor-document-statistics.c`). The counting is the model's
 //! (`atomos_text_editor_model::statistics`).
 //!

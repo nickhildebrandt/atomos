@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/serializer.vala`; ported to Rust, the integer digits an
+//! exact conversion made at once.
+//!
 //! A number written out: lib/serializer.vala, GNOME Calculator's
 //! `Serializer`.
 //!
