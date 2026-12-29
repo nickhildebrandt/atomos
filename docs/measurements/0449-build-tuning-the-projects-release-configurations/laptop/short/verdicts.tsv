@@ -1,0 +1,3 @@
+scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+short	first	wall	s	0.624	0.634	1.0147	1.0102	1.0191	0.9902	0.01	slower	said
+short	first	cpu	s	0.624	0.634	1.0147	1.0101	1.0192	0.9902	0.01	slower	slower

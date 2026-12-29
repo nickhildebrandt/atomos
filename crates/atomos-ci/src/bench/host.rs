@@ -7,12 +7,12 @@
 //! Read from the kernel's own accounts, before and after each run:
 //!
 //! - **the run's own processor time** -- user and system, of the program
-//!   the run started and of every program it waited for in turn -- from
-//!   its own `/proc/<pid>/stat` (proc(5)), read as it ended and before it
-//!   was reaped ([`crate::process::Started::account`]): `utime`, `stime`,
-//!   `cutime` and `cstime`, the run's alone, whatever else the bench's
-//!   process waits for meanwhile -- its archive's fetches
-//!   ([`super::archive`]), or a test's other threads;
+//!   the run started and of every program it waited for in turn -- as the
+//!   kernel hands it to the bench when it reaps the run (`wait4(2)`'s
+//!   resource usage, [`crate::process::Started::processor`]), to the
+//!   microsecond: the run's alone, whatever else the bench's process waits
+//!   for meanwhile -- its archive's fetches ([`super::archive`]), or a
+//!   test's other threads;
 //! - **the machine's busy time**, every processor's, from the first line of
 //!   `/proc/stat`: all but idle and waiting for input or output;
 //! - and so **the others' load**: the machine's busy time over the run less
@@ -24,8 +24,19 @@
 //!   bench's own run before in it as much as anybody's: the others' load is
 //!   the figure that tells.
 //!
-//! The clock ticks of both files are `USER_HZ`, a hundredth of a second on
-//! every architecture Linux exports them for (proc(5), times(2)).
+//! The clock ticks of `/proc/stat` are `USER_HZ`, a hundredth of a second
+//! on every architecture Linux exports them for (proc(5), times(2)).
+//!
+//! And the machine itself, [`facts`]: what every record of the bench names
+//! as the hardware it ran on (docs/measurements/README.md, "What every
+//! document states") -- its processor, how many processors the kernel
+//! runs, its memory and the kernel's release -- written to `host.tsv`.
+//! Its processors' frequency governor and whether the mains power it are
+//! not among them: atomos-power alone reads the power settings' files and
+//! the power supplies, as the one way (decision 0202), and the bench
+//! records both once a crate of the power service's interface lets a tool
+//! ask it (roadmap M3.262); until then a measurement's document states
+//! them by hand.
 //!
 //! And before a run is laid out, the room the file system it writes into
 //! has, as `df --output=avail --block-size=1` says it: the bench refuses a
@@ -33,8 +44,8 @@
 
 use std::time::Duration;
 
-/// A hundredth of a second: the unit of `/proc/stat` and of
-/// `/proc/self/stat`'s times (`USER_HZ`).
+/// A hundredth of a second: the unit of `/proc/stat`'s times
+/// (`USER_HZ`).
 const TICK: f64 = 0.01;
 
 /// The kernel's accounts at one moment.
@@ -56,16 +67,6 @@ pub struct Shared {
     pub others: f64,
     /// The one-minute load average at the run's start.
     pub load: f64,
-}
-
-/// The processor time of a process and of the children it waited for --
-/// `utime`, `stime`, `cutime` and `cstime` -- from its `/proc/<pid>/stat`'s
-/// text, in seconds, as the driver's one reader of it says them
-/// ([`crate::processor_time::process`]).
-#[must_use]
-pub fn own_of(stat: &str) -> Option<f64> {
-    let process = crate::processor_time::process(stat)?;
-    Some(tick_seconds(process.own.checked_add(process.children)?))
 }
 
 /// Every processor's busy time from `/proc/stat`'s text, in seconds: all
@@ -137,30 +138,84 @@ pub fn shared(before: Moment, after: Moment, took: Duration, cpu: f64) -> Shared
     }
 }
 
-/// The machine, as a result names it: its processor's model, how many
-/// processors the kernel runs, and its memory.
-///
-/// # Errors
-///
-/// The kernel's account of the memory unread or not as the kernel writes
-/// it (`crate::machine::total_memory`): a result names the machine it was
-/// measured on, or it is not given.
-pub fn machine() -> Result<String, crate::machine::Error> {
-    let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+/// The machine a record was measured on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Facts {
+    /// Its processor's model, as `/proc/cpuinfo` names it.
+    pub processor: Option<String>,
+    /// How many processors the kernel runs.
+    pub processors: usize,
+    /// Its memory, in bytes, as `/proc/meminfo` says it: a record names
+    /// the machine it was measured on, or it is not made.
+    pub memory: u64,
+    /// The kernel's release (`/proc/sys/kernel/osrelease`).
+    pub kernel: Option<String>,
+}
+
+impl Facts {
+    /// The machine, as a result's first line names it: its processor's
+    /// model, how many processors the kernel runs, and its memory.
+    #[must_use]
+    pub fn said(&self) -> String {
+        format!(
+            "{}, {} processors, {} GiB",
+            self.processor.as_deref().unwrap_or("an unnamed processor"),
+            self.processors,
+            self.memory >> 30
+        )
+    }
+
+    /// Its rows of `host.tsv`, a fact and its value each, `-` for one the
+    /// machine does not say.
+    #[must_use]
+    pub fn rows(&self) -> Vec<(&'static str, String)> {
+        let said = |value: Option<String>| value.unwrap_or_else(|| "-".to_owned());
+        vec![
+            ("processor", said(self.processor.clone())),
+            ("processors", self.processors.to_string()),
+            ("memory_bytes", self.memory.to_string()),
+            ("kernel", said(self.kernel.clone())),
+        ]
+    }
+}
+
+/// The processor's model from `/proc/cpuinfo`'s text, and how many
+/// processors it lists.
+#[must_use]
+pub fn processors_of(cpuinfo: &str) -> (Option<String>, usize) {
     let model = cpuinfo
         .lines()
         .find_map(|line| line.strip_prefix("model name"))
         .and_then(|rest| rest.split_once(':'))
-        .map_or("an unnamed processor", |(_, name)| name.trim());
+        .map(|(_, name)| name.trim().to_owned());
     let processors = cpuinfo
         .lines()
         .filter(|line| line.starts_with("processor"))
         .count();
-    let memory = crate::machine::total_memory(&crate::machine::Kernel::this().meminfo)?;
-    Ok(format!(
-        "{model}, {processors} processors, {} GiB",
-        memory >> 30
-    ))
+    (model, processors)
+}
+
+/// The machine this process runs on, as the kernel says it.
+///
+/// # Errors
+///
+/// The kernel's account of the memory unread or not as the kernel writes
+/// it (`crate::machine::total_memory`): a record names the machine it was
+/// measured on, or it is not made.
+pub fn facts() -> Result<Facts, crate::machine::Error> {
+    let read = |path: &str| std::fs::read_to_string(path).ok();
+    let line = |path: &str| {
+        read(path)
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+    };
+    let (processor, processors) = processors_of(&read("/proc/cpuinfo").unwrap_or_default());
+    Ok(Facts {
+        processor,
+        processors,
+        memory: crate::machine::total_memory(&crate::machine::Kernel::this().meminfo)?,
+        kernel: line("/proc/sys/kernel/osrelease"),
+    })
 }
 
 #[cfg(test)]
@@ -169,7 +224,7 @@ mod tests {
 
     use std::time::Duration;
 
-    use super::{Moment, busy_of, load_of, own_of, room_of, shared};
+    use super::{Facts, Moment, busy_of, load_of, processors_of, room_of, shared};
 
     #[test]
     fn the_room_reads_as_df_writes_it_and_nothing_else_does() {
@@ -195,12 +250,6 @@ mod tests {
         // Technique: example, from a real kernel's lines, and boundary
         // values -- a sum past u64, loads no kernel writes. Oracle: proc(5)'s
         // field numbers, and its loads: counts of threads.
-        let stat = "4242 (cargo xtask (bench)) S 1 4242 4242 0 -1 4194560 100 200 0 0 \
-                    7 3 1250 250 20 0 4 0 12345 1000 200 18446744073709551615";
-        assert_eq!(own_of(stat), Some(15.1));
-        assert_eq!(own_of("4242 (unended"), None);
-        assert_eq!(own_of("1 (x) S 1"), None);
-        assert_eq!(own_of("1 (x) Z 1 1 1 0 -1 0 0 0 0 0 7 x 1 1 0"), None);
         let all = "cpu  1000 50 400 90000 300 20 30 10 0 0\ncpu0 1 2 3 4 5 6 7 8 0 0\n";
         assert_eq!(busy_of(all), Some(15.1));
         assert_eq!(busy_of("cpu0 1 2 3\n"), None);
@@ -211,8 +260,6 @@ mod tests {
         for unreal in ["nan", "inf", "-1.5"] {
             assert_eq!(load_of(unreal), None, "{unreal}");
         }
-        let overflowing = "1 (x) S 1 1 1 0 -1 0 0 0 0 0 0 0 18446744073709551615 1 0 0";
-        assert_eq!(own_of(overflowing), None);
         assert_eq!(busy_of("cpu 18446744073709551615 1 0 0 0 0 0 0\n"), None);
     }
 
@@ -236,9 +283,73 @@ mod tests {
         assert!(idle.cpu.abs() < 1e-9 && idle.others.abs() < 1e-9);
         assert!(super::now().is_some(), "this machine's proc(5)");
         assert!(
-            super::machine()
+            super::facts()
                 .expect("the kernel's account of the memory")
-                .contains("processors")
+                .processors
+                > 0,
+            "this machine's /proc/cpuinfo"
+        );
+    }
+
+    #[test]
+    fn the_machine_is_named_by_what_its_kernel_says_and_a_dash_for_what_it_does_not() {
+        // Technique: example, from a real kernel's /proc/cpuinfo, and a
+        // machine that names less. Oracle: proc(5)'s `model name` and
+        // `processor` lines.
+        let cpuinfo = "processor\t: 0\nmodel name\t: AMD EPYC 9V45 96-Core Processor\n\n\
+                       processor\t: 1\nmodel name\t: AMD EPYC 9V45 96-Core Processor\n";
+        assert_eq!(
+            processors_of(cpuinfo),
+            (Some("AMD EPYC 9V45 96-Core Processor".to_owned()), 2)
+        );
+        assert_eq!(processors_of(""), (None, 0));
+        let laptop = Facts {
+            processor: Some("13th Gen Intel(R) Core(TM) i5-1345U".to_owned()),
+            processors: 12,
+            memory: 32 << 30,
+            kernel: Some("6.12.63+deb13-amd64".to_owned()),
+        };
+        assert_eq!(
+            laptop.said(),
+            "13th Gen Intel(R) Core(TM) i5-1345U, 12 processors, 32 GiB"
+        );
+        assert_eq!(
+            laptop.rows(),
+            [
+                (
+                    "processor",
+                    "13th Gen Intel(R) Core(TM) i5-1345U".to_owned()
+                ),
+                ("processors", "12".to_owned()),
+                ("memory_bytes", "34359738368".to_owned()),
+                ("kernel", "6.12.63+deb13-amd64".to_owned()),
+            ]
+        );
+        let virtual_machine = Facts {
+            processor: None,
+            ..laptop
+        };
+        assert_eq!(
+            virtual_machine.said(),
+            "an unnamed processor, 12 processors, 32 GiB"
+        );
+        assert_eq!(
+            virtual_machine
+                .rows()
+                .iter()
+                .filter(|(_, value)| value == "-")
+                .count(),
+            1,
+            "{:?}",
+            virtual_machine.rows()
+        );
+        assert_eq!(
+            Facts {
+                kernel: None,
+                ..virtual_machine
+            }
+            .rows()[3],
+            ("kernel", "-".to_owned())
         );
     }
 }
