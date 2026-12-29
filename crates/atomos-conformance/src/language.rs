@@ -51,11 +51,14 @@ const ALLOWED: [&str; 2] = [
 /// so (decision 0348), whose documentation quotes names in the letters
 /// they are spelled with; the EU's trusted lists, byte for byte as
 /// their publishers signed them and pinned so, the names the law has them
-/// give in each language of the territory (decision 0321); and Unicode's
+/// give in each language of the territory (decision 0321); Unicode's
 /// normalization test of the tree's one database, byte for byte as Unicode
 /// releases it and pinned by its SHA-256 (decision 0397), whose comments
-/// show each form in the characters it is of.
-const PATTERNS: [&str; 7] = [
+/// show each form in the characters it is of; and the goldens of Pango's
+/// positions, which hold every catalogue's translations as they are laid
+/// out (roadmap M22.462), and their fixed corpus, the translations as they
+/// were written once, their invisible characters escaped in both.
+const PATTERNS: [&str; 9] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
@@ -63,6 +66,8 @@ const PATTERNS: [&str; 7] = [
     "atomos-s3/model/*.json",
     "atomos-trusted-list/tests/fixtures/lists/*.xml",
     "atomos-terminal-text/data/character-database/NormalizationTest.txt",
+    "atomos-desktop-testkit/tests/golden/positions/*.txt",
+    "atomos-desktop-testkit/tests/fixtures/positions/*.txt",
 ];
 
 /// `path` from the directory its crate is in: the crate's folder and the
@@ -290,10 +295,19 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
+        Case {
+            name: "a mark of direction unescaped in a golden of Pango's positions",
+            files: &[(
+                "crates/atomos-desktop-testkit/tests/golden/positions/fa.txt",
+                "S \u{5e9}\u{200f}\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "English, typography, symbols, a catalogue's letters and marks, a proper name's \
-               place, and what is no text",
+               place, a golden of Pango's positions' letters and its corpus's, and what is no \
+               text",
         files: &[
             (
                 "notes.txt",
@@ -315,6 +329,14 @@ pub(crate) const RULE: Rule = Rule {
                 "crates/atomos-terminal-text/data/character-database/NormalizationTest.txt",
                 "00C0;00C0;0041 0300;00C0;0041 0300; # (\u{c0}; \u{c0}; A\u{300}; \u{c0}; \
                  A\u{300}; ) LATIN CAPITAL LETTER A WITH GRAVE\n",
+            ),
+            (
+                "crates/atomos-desktop-testkit/tests/golden/positions/de.txt",
+                "S gel\u{f6}scht\n",
+            ),
+            (
+                "crates/atomos-desktop-testkit/tests/fixtures/positions/de.txt",
+                "360\tgel\u{f6}scht\n",
             ),
             ("images/layer.bin", "\0caf\u{e9}"),
             ("empty.txt", "\n\n"),

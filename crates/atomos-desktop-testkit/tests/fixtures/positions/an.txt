@@ -1,0 +1,468 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `an`:
+# 463 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%A %e de %B de %Y
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,800	%d %b %Y
+360,980	%d/%b/%Y, %H:%M
+360,980	%d/%b/%Y, %I:%M
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360,800	%s (PID %u)
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%us%ud
+360	06
+360,780	A Gravadora de sons chestiona automaticament o proceso d'alzau, por o que no ha de preocupar-se que a gravación se pierda accidentalment.
+360,800	A caracteristica de graficos d'os recursos amuestra una anvista cheneral rapida de qué ye pasando en l'equipo amostrando l'uso recient d'o ret, o procesador y a memoria.
+360,890	A carpeta de destín ye dentro d'a carpeta d'orichen.
+360,980	A connexión ha fallau
+360,870	A cuenta dezaga ha rematau
+360,960	A sacada s'ha rematau bien
+360,960	ARCHIVADOR
+360,960	A_mostrar os archivos
+360,960	A_rchivos:
+360,890	Accedir a os fichers y organizar-los
+360,1024	Accesibilidat
+360,800	Activar u Desactivar o refresco suau
+360,980	Activar y desactivar o Bluetooth y connectar os tuyos dispositivos
+360	Actividatz
+360,890,960	Ad_uya
+360,780	Adhibir gravacions
+360	Administrador
+360,800	Adormindo
+360,780	Ahiere
+360,870	Alarm
+360,780,800,870,890,960,980,1050	Alcorces de teclau
+360,800	Alta
+360,800	Alza a pestanya amostrada actualment
+360,960	Alzar
+360,870	Amaneixer
+360,1024	Amortar
+360,960	Amostrar a columna hora en a finestra prencipal.
+360,960	Amostrar a columna ruta en a finestra prencipal.
+360,960	Amostrar a columna tamanyo en a finestra prencipal.
+360,960	Amostrar a columna tipo en a finestra prencipal.
+360,870	Amostrar a hora en diferents ciudatz de tot o mundo
+360,800	Amostrar a pestanya de procesos
+360,800	Amostrar a pestanya de recursos
+360,800	Amostrar a pestanya de sistemas de fichers
+360,890	Amostrar a versión d'o programa.
+360,1050	Amostrar as condicions meteorolochicas y o pronostico
+360,800	Amostrar as pendencias d'o proceso en forma d'arbol
+360,960	Amostrar hora
+360,780,800,870,980,1050	Amostrar información d'a versión y salir
+360,800	Amostrar o diagrama d'a CPU como un diagrama d'arias apiladas
+360,800	Amostrar o trafico d'o ret en bits
+360,890	Amostrar os fichers _amagaus
+360,960	Amostrar ruta
+360,960	Amostrar tamanyo
+360,960	Amostrar tipo
+360,800	Amostrar un dialogo d'alvertencia en amortar procesos
+360,960	Amostrar version
+360,960	Amplo d'a columna "nome"
+360,960	Anyade archivos a l'archivador especificau y surte d'o programa
+360,960	Anyade archivos demandando lo nome d'o archivador y dimpués surte d'o programa
+360,960	Archivos _trigaus
+360,870	Atardeixer
+360,870	Aturar
+360,800	Aturau
+360	Autenticar
+360,870	Ayere
+360,800	Baixa
+360	Barra superior
+360,980	Bateria
+360,980	Bluetooth
+360,960	Borrar
+360	Brilo
+360,890	Buscando…
+360,980	Buscar
+360,1050	Buscar una ciudat
+360,960	CARPETA
+360,800	CPU
+360,800	CPU %d
+360,960	C_reyar
+360,980	Cable desconnectau
+360,980	Cableyau
+360,870	Cabos de semana
+360,870	Cada diya
+360,980	Calendata y hora
+360,980	Cambiar o volumen de dentrada y salida de son y as alertas sonoras
+360,800	Campos d'información
+360,800	Canal en aspera
+360,890,980,1024	Cancelar
+360,980	Cargada de raso
+360,980	Cargando
+360,890	Cargando…
+360,800,960	Carpeta
+360,890	Carpeta personal
+360,960	Carpetas
+360	Ch
+360,960	Chestor d'archivadors
+360,870	Chueves
+360,1050	Ciudatz configuradas ta las qualas amostrar l'orache
+360,1024	Clau de paso:
+360,800	Color predeterminada d'a grafica d'a memoria
+360,800	Color predeterminada d'a grafica d'o trafico dentrant
+360,800	Color predeterminada d'a grafica d'o trafico salient
+360,800	Color predeterminada d'a grafica de l'intercambeo
+360,800	Colors d'a CPU
+360,800	Columna d'ordinación de l'anvista de discos
+360,800	Columna d'ordinación de l'anvista de procesos
+360,960	Como ordenar archivos
+360,800	Comportamiento
+360,980	Configuración
+360,870	Configurar alarmas ta dispertar-se
+360,870	Configurar temporizadors ta cocinar adequadament
+360,980	Connectando
+360,980	Connectau
+360,800	Connexión de ret IPv4
+360,800	Connexión de ret IPv6
+360,800	Contexto de seguranza
+360,1024	Contraste alto
+360,980	Controlar cómo se connecta ta Internet
+360,960	Creya una carpeta de destino sin demandar confirmacion
+360,960	Creyar _carpeta
+360,960	Creye y modifique un archivador
+360	D
+360,890	Daniel Martinez <entaltoaragon@gmail.com> 2012, 2015
+360,1050	Daniel Martinez <entaltoaragon@gmail.com>, 2015
+360,960	Daniel Martinez, 2011
+360,780	Daniel Martinez, 2015
+360,980	Dentrada
+360,980	Desactivau
+360,980	Descargando
+360,980	Desconoixiu
+360,890	Desfer
+360,800	Desplazamiento d'a MV
+360,800	Determina qué procesos amostrar.
+360,960	Dice si ordenar en sentido ascendent u descendent. Os valors posibles estan: asdendent, descendent.
+360,800	Disponible
+360,800	Dispositivo
+360,980	Dispositivos
+360,870	Diyas d'a semana
+360,960	Diz si s'ha d'amostrar a barra lateral
+360,870	Domingos
+360,870	Editar l'alarma
+360,780	Eliminar
+360,870	Encetar
+360,800	Encetau
+360,980	Enerchía
+360,1024	Error d'autenticación
+360,890	Error en copiar.
+360,890	Error en eliminar.
+360,890	Error en mover os fichers a la papelera.
+360,890	Error en mover.
+360,870	Esborrar
+360,800	Estau
+360,870	Estau d'o panel
+360,980	Estau desconoixiu
+360,1050	Esviellar
+360,800	Executando-se
+360,960	Extrae archivadors a la carpeta especificada y surte d'o programa
+360,960	Extrae archivadors demandando la carpeta de destino y surte d'o programa
+360,960	Extrae o conteniu d'os archivadors en a carpeta de l'archivador y surte d'o programa
+360,780	FLAC
+360,780	Fa %d día
+360,780	Fa %d días
+360,780	Fa %d mes
+360,780	Fa %d meses
+360,780	Fa %d semana
+360,780	Fa %d semanas
+360,960	Faiga servir un nome diferent.
+360,960	Fer servir una notificacion d'o sistema ta indicar que a operacion s'ha rematau
+360,890	Fichers
+360,800	Fichers ubiertos
+360,800	Fin MV
+360,1024	Finestra d'inicio de sesión
+360,890	Finestra nue_va
+360	Finestras
+360,980	Fondo
+360,980	Fuents de dentrada
+360,890	Gra_ndaria
+360,890	Grandaria
+360,800	Grandaria d'a MV
+360,780	Gravadora de sons
+360,780	Gravar
+360,780	Gravar son con o microfono y reproducir-lo
+360,800	Grupo de control
+360,960	Ha de especificar un nome d'archivador.
+360	Ha fallau en aventar "%s"
+360,960	Habió una error.
+360,960	Habió una error borrando archivos de l'archivador.
+360,960	Habió una error comprebando l'archivador.
+360,960	Habió una error en extraer os archivos.
+360,800	Historico d'a CPU
+360,800	Historico d'a memoria y de l'intercambeo
+360,800	Historico d'o ret
+360,870	Hora;Temporizador;Alarma;Hora mundial;Cronometro;Zona horaria;
+360,800	ID
+360,800	INodo
+360,800	Indica si cal amostrar a información sobre totz os sistemas de fichers
+360,800	Inicio MV
+360,800	Ininterrumpible
+360,800	Intercambeo
+360,890	Invertir l'orden de colocación en as finestras nuevas
+360,960	Iste tipo d'archivador no se puede modificar
+360,890	Isto ubrirá %d finestra separada.
+360,890	Isto ubrirá %d finestras separadas.
+360,890	Isto ubrirá %d pestanya separada.
+360,890	Isto ubrirá %d pestanyas separadas.
+360,870	Jorge Pérez Pérez, 2014\nDaniel Martinez Cucalón, 2015
+360,800	Jorge Pérez Pérez, 2015\nDaniel Martinez Cucalon, 2015
+360	L
+360,960	L'amplo predeterminau d'a columna nome en a lista d'archivos.
+360,800	Libre
+360,800	Linia de comandos
+360,870	Lista de reloches d'o mundo que amostrar
+360,980	Listar totz os nombres de panels posibles y salir
+360,870	Luns
+360	M
+360,780	MP3
+360,870	Maitín
+360,800	Mapas d'a memoria
+360,780	Mapea os tipos de meyos a nombres de codificadors de son preestablecidos.
+360,780	Mapea os tipos de meyos a nombres de codificadors de son preestablecidos. Si no existe o mapeo ta un tipo de meyo, s'usará a configuración d'o codificador predeterminau.
+360,870	Martz
+360,870	Medir o tiempo con precisión fendo servir un cronómetro
+360,800	Memoria
+360,800	Memoria compartida
+360,800	Memoria escribible
+360,800	Memoria resident
+360,800	Memoria virtual
+360,800	Mena
+360,890	Mensache d'error no maniada: %s
+360	Mes anterior
+360	Mes siguient
+360	Microfono
+360,870	Miercols
+360,890	Mirar
+360,980	Mirar a cadena
+360,890,960	Modificau
+360,800	Modo Solaris t'o porcentache d'a CPU
+360,960	Modo lista
+360,800	Monitor d'o sistema
+360,800	Muit alta
+360,800	Muit baixa
+360,800	Ninviando
+360,800	Ninviaus totals
+360,980	No disponible
+360,890	No puede copiar una carpeta dentro d'ella mesma.
+360,890	No puede mover una carpeta dentro d'ella mesma.
+360,960	No s'ha puesto creyar a carpeta de destino %s.
+360,960	No s'ha puesto creyar l'archivador
+360,960	No s'ha puesto fer la operacion
+360,960	No s'ha puesto renombrar a carpeta
+360,960	No s'ha puesto renombrar l'archivo
+360,960	No s'ha trobau l'archivo.
+360,960	No s'han puesto anyadir os archivos a l'archivador
+360,960	No s_obreescribir archivos mas nuevos
+360,890	No se podió determinar o puesto orichinal de “%s”\u{20}
+360,890	No se podió trobar o fichero solicitau. Comprebe que l'ha escrito bien y lo intente de nuevo.
+360,890	No se puede accedir a “%s”
+360,890	No se puede maniar iste tipo de puesto.
+360,890	No se puede restaurar l'elemento dende a papelera
+360,960	No sobreescribir archivos mas nuevos
+360,1024	No ye en a lista?
+360,870,890	Nombre
+360,800	Nombre d'o fichero
+360,960	Nome
+360,800	Normal
+360,870	Nueva alarma
+360,960	Nuevo archivador
+360,960	O chestor d'archivadors suporta un amplio rango d'archivadors diferents, incluindo:
+360,890	O elemento no se podió renombrar.
+360,800	O monitor d'o sistema ye un visor de procesos y un monitor d'o sistema con una interficie atractiva y facil d'usar.
+360,960	O nuevo nombre ye lo mismo que lo viello, por favor, escriba atro nombre.
+360,960	O nuevo nombre ye vuedo, por favor, escriba un nombre.
+360,960	O ran de compresion feito servir en anyadir archivos a un archivador. As valors posibles estan "very-fast" (muy ascape), "fast" (ascape), normal, y "maximum" (maximo).
+360,800	Obchecto
+360,960	Obteniendo la lista d'archivos
+360,780	Opus
+360,1050	Orache
+360,800	Orden d'as columnas de l'anvista d'o proceso
+360,800	Orden d'as columnas de l'anvista de disco
+360,800	Orden de colocación de l'anvista de disco
+360,800	Orden de colocación de l'anvista de procesos
+360,890	Orden de colocación predeterminau
+360,870	Panel d'o reloch actual
+360,980	Panel ta amostrar
+360,980	Panel;Prochector;xranrd;Pantalla;Resolución;refrescar;Monitor;
+360,980	Pantallas
+360,890	Papelera
+360,780,870	Pausar
+360,870	Posposar
+360,800	Preferencias
+360,980	Preferencias;Configuración;
+360,800	Prioridat
+360,800	Procesos
+360,1050	Pronostico;Orache;Meteorolochía;Clima;
+360,960	Propiedatz
+360,890,960	Puesto
+360,1050	Puestos
+360,960	Que criterios fer servir ta ordenar archivos. Os valors posibles estan: nome, tamanyo, tipo, hora y ruta.
+360,800	R_ematar
+360,960	Ran de compresion
+360,800	Recibindo
+360,800	Recibius totals
+360,960	Recreyar as carpetas mesas en l'archivador
+360,800	Recursos
+360,960	Reemplazar _tot
+360,1024	Reiniciar
+360,980	Reloch;Zona horaria;Ubicación;
+360,870	Reloches
+360,870	Reloches d'horas mundials, amás d'alarmas, cronometro y un temporizador
+360,870	Reloches d'o mundo configuraus
+360,960	Renombrar
+360,780	Reproducir
+360,870	Restablir
+360,960	Resultau d'a comprebacion
+360,980	Ret
+360	S
+360	S'ameneste autenticación
+360,870	Sabados
+360,960	Sacada no feita
+360,980	Salida
+360,780,800,870,890,960,980,1050	Salir
+360,870	Se remató lo tiempo!
+360	Semana %V
+360,800	Si ye cierto, o monitor d'o sistema amuestra o diagrama d'a CPU como un grafico d'arias apiladas en cuenta de como un diagrama de linias.
+360,980	Sin chestionar
+360,800	Sinyals
+360,980	Sistema
+360,800	Sistemas de fichers
+360,980	Son
+360,980	Subwoofer
+360	Suspender
+360	Tablero
+360,960	Tamanyo
+360,980	Teclau
+360,1024	Texto gran
+360,800	Tiempo d'a CPU
+360,800	Tiempo en milisegundos entre as actualizacions d'a lista de dispositivos
+360,800	Tiempo en milisegundos entre as actualizacions d'as graficas
+360,800	Tiempo en milisegundos entre as actualizacions de l'anvista de procesos
+360,960	Tipo
+360,960	Tipo d'ordenacion
+360,960	Tipo de archivador no soportau.
+360,800	Total
+360,960	Totz os archivadors
+360,960	Totz os archivos
+360,890	Trig_ar tot
+360,980	Trigar cómo usar as pantallas y os prochectors connectaus
+360,980	Ubicación
+360,1050	Ubicación automatica
+360,960	Ubrir c_on
+360,960	Ubrir, modificar y creyar fichers d'archivadors comprimius
+360,1050	Una chicota aplicación que le permite monitorizar l'orache actual en a suya ciudat, u en qualsiquier puesto d'o mundo.
+360,800	Usau
+360,780	Use o botón <b>Gravar</b> ta fer gravacions de son
+360,800	Usuario
+360,980	Usuarios
+360	V
+360,890	Vaya! Bella cosa surtió mal.
+360,960	Veyer _totz os archivos
+360,960	Veyer a barra lateral
+360,960	Veyer como una ca_rpeta
+360,980	Veyer información sobre o tuyo sistema
+360,980	Veyer o estau d'a batería y cambiar a configuración d'estalbio d'enerchía
+360,800	Veyer os procesos actuals y monitorizar o estau d'o sistema
+360,800	Veyer y chestionar os recursos d'o sistema
+360,870	Viernes
+360,890	Visor predeterminau d'a carpeta
+360	Vista cheneral
+360,890	Vista d'o conteniu
+360,890	Vista de lista
+360,1050	Vista mundial
+360	Volumen
+360,890	Vuedando a papelera
+360,890	Vuedar a _papelera
+360,980	Wi-Fi
+360	X
+360,890	Ye seguro de que quiere ubrir totz os fichers?
+360,780	Zaguer anyo
+360,780	Zaguer mes
+360,780	Zaguera semana
+360,960	Zip (.zip)
+360,800	Zocalo local
+360,800	Zombie
+360,960	[solo que lectura]
+360,870	_Adhibir
+360,870,980	_Aduya
+360,890	_Apegar
+360,960	_Borrar
+360,960	_Brincar
+360,800,870,890,960	_Cancelar
+360,960	_Comprebar integridat
+360,890	_Copiar
+360,890	_Desfer copiar
+360,890	_Desfer copiar %d elemento
+360,890	_Desfer copiar %d elementos
+360,890	_Desfer creyar carpeta
+360,890	_Desfer duplicar
+360,890	_Desfer duplicar %d elemento
+360,890	_Desfer duplicar %d elementos
+360,890	_Desfer mover
+360,890	_Desfer mover %d elemento
+360,890	_Desfer mover %d elementos
+360,890	_Desfer mover a la papelera
+360,890	_Desfer renombrar
+360,890	_Eliminar
+360,870	_Feito
+360,980	_Formato d'a hora
+360,960	_Mantenir a estructura de carpetas
+360,800	_Mapas d'a memoria
+360,890	_Mover a la papelera
+360,980	_Nombre
+360,960	_Nome d'archivo nuevo
+360,960	_Nome de carpeta nuevo
+360,960	_Nuevo archivador
+360,890	_Pestanya nueva
+360,800	_Propiedatz
+360,960	_Reemplazar
+360,890	_Refer copiar
+360,890	_Refer copiar %d elemento
+360,890	_Refer copiar %d elementos
+360,890	_Refer creyar carpeta
+360,890	_Refer duplicar
+360,890	_Refer duplicar %d elemento
+360,890	_Refer duplicar %d elementos
+360,890	_Refer mover
+360,890	_Refer mover %d elemento
+360,890	_Refer mover %d elementos
+360,890	_Refer mover a la papelera
+360,890	_Refer renombrar
+360,800	_Refrescar
+360,960	_Renombrar
+360,890	_Restaurar dende a papelera
+360,960	_Sacar
+360,890	_Tallar
+360,890	_Tipo
+360,960	_Totz os archivos
+360,890,960	_Ubrir
+360,960	_Ubrir l'archivador
+360,960	_Zarrar
+360,960	archivadors gzip (.tar.gz, .tgz)
+360,960	archivadors xz (.tar.xz)
+360,890	carpeta;chestor;explorar;disco;sistema de fichers;
+360,870	en
+360,780	fa %d anyo
+360,780	fa %d anyos
+360,800	fichero
+360,800	mena desconoixida
+360,800	no disponible
+360,780	son;aplicación;gravar;
+360,800	tuberia
+360,960	zip;tar;sacar;desempaquetar;

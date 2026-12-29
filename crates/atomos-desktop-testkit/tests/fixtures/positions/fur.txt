@@ -1,0 +1,1863 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `fur`:
+# 1858 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d di %B dal %Y
+360,1024	%-e %b_%R
+360	%-e %b_%R:%S
+360	%-e %b_%l:%M %p
+360	%-e %b_%l:%M:%S %p
+360	%A %e di %B dal %Y
+360	%OB
+360	%OB dal %Y
+360	%a %-e %b_%R
+360	%a %-e %b_%R:%S
+360	%a %-e %b_%l:%M %p
+360	%a %-e %b_%l:%M:%S %p
+360,800	%a %H:%M
+360	%a %k:%M
+360	%a %k:%M:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360	%d
+360,980	%d %%
+360,800	%d %b %H:%M
+360,800	%d %b %Y
+360,780	%d agns indaûr
+360,780	%d an indaûr
+360,890	%d file spostât te scovacere
+360,890	%d files spostâts te scovacere
+360,980	%d fonts gjavât
+360,980	%d fonts gjavâts
+360,780	%d mês indaûr
+360,800	%d ppo
+360,800	%d ppo (alte risoluzion)
+360,800	%d ppo (predefinît)
+360,800	%d ppo (stampon)
+360,780	%d setemane indaûr
+360,780	%d setemanis indaûr
+360,780	%d zornade indaûr
+360,780	%d zornadis indûr
+360	%d-bit
+360	%d-bits
+360,980	%e %B %Y, %H:%M
+360,980	%e %B %Y, %I:%M %p
+360,1050	%e di %b
+360	%k:%M
+360	%k:%M:%S
+360,1050	%l.%M %p
+360	%l:%M %p
+360	%l:%M:%S %p
+360	%s
+360	%s (%s) - Editôr di test
+360	%s (Aministradôr)
+360,800	%s (PID %u)
+360	%s (gnûf)
+360,1050	%s / %s
+360,870	%s dì
+360,870	%s dîs
+360,870	%s minût
+360,870	%s minûts
+360,870	%s ore
+360,870	%s ore indaûr
+360,870	%s ore indenant
+360,870	%s oris
+360,870	%s oris indaûr
+360,870	%s oris indenant
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: posticipade aes %s
+360	%u di %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%us%ud
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minût
+360,870	10 minûts
+360,800	10s
+360,870	15 m
+360,870	15 minûts
+360	16-bits
+360,870	2 m
+360,870	20 minûts
+360,870	3 m
+360,870	30 m
+360,870	30 minûts
+360	32-bits
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minûts
+360	64-bits
+360	8-bits
+360,720	<b>Dome leture</b> — Comant jessût
+360,720	<b>Dome leture</b> — Comant jessût cun codiç %i
+360,720	<b>Impussibil inviâ</b> — %s
+360	=
+360	A mancjin cifris dopo de virgule decimâl
+360,800	A mancjin i permès pe fotocjamare
+360	A son documents no salvâts
+360,980	AM / _PM
+360,960	ARCHIVI
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	Abilite i snippets
+360	Abilite l'ûs dai snippets regjistrâts cun GtkSourceView dal didentri dal editôr.
+360,800	Abilite/Disabilite inzornament fluit
+360,800	Abilitâ inzornament _fluit
+360	Acelerazion de tiere
+360	Acris
+360,1024	Acès facilitât
+360	Adizion [+]
+360	Agns
+360	Agns lûs
+360	Al calcole il montant di un investiment considerant une schirie di paiaments compagns par un ciert numar di periodis a un dât tas di interès sul periodi.
+360	Al calcole il numar dai periodis di paiament che a son necessaris dilunc i tiermins i une ordenarie rendite anuâl par ingrumâ un montant, a un tas di interès periodic.
+360	Al calcole il numar di periodis che a coventin par incressi di un valôr atuâl a un valôr futûr un investiment a un tas di interès fis sul periodi.
+360	Al calcole il presit di rivendite di un prodot, basât sul cost dal prodot e dal margjin di contribuzion sporc desiderât.
+360	Al calcole l'amortament di un ben par un specific periodi di timp, doprant la maniere di belanç a smiezament anuâl.
+360,720	Al eseguìs l'argoment di cheste opzion tal terminâl
+360,780	Al fâs une mape dai gjenars di file multimediâi pai nons predefinîts dal codificadôr. Se no'ndi son mapis configuradis, a vignaran dopradis lis impostazions predefinidis dal codificadôr.
+360	Al mancje il simbul dai minûts (′)
+360	Al mancje il simbul dai seconts (″)
+360,720	Al mancje un argoment par --command
+360,890	Al è saltât fûr un erôr intal copiâ il file in %s.
+360	Al è vignût fûr un erôr di conversion de codifiche duncje al è stât doprât un caratar di repeç.
+360,960	Al è vignût fûr un erôr dilunc la eliminazion dai file dal archivi.
+360,960	Al è vignût fûr un erôr dilunc la estrazion dai file.
+360,960	Al è vignût fûr un erôr dilunc la prove dal archivi.
+360,890	Al è vignût fûr un erôr intant che si spostave il file in %s.
+360,890	Al è vignût fûr un erôr tal creâ la cartele in %s.
+360,800	Alimentadôr di documents vueit
+360,980	Alimentazion
+360,980	Alimentazion;Sleep;Sospension;Ibernazion;Batarie;Luminositât;Visôr;Dim;DPMS;Scûr;Vueit;Monitor;Inatîf;Energjie;
+360,800	Alte
+360,800	Altece de cjarte in decims di mm
+360	Altece de rie
+360,800	Altris azions
+360	Altris gjenars di document
+360	Aministradôr
+360,870	Amont
+360	Amortament a smiezament anuâl
+360	Amortament basât sore la cifre dal an
+360	Amortament lineâr
+360,890	An_ule
+360,960	Andrea Decorte\nFabio Tomat
+360,890	Andrea Decorte <adecorte@gmail.com>\nFabio Tomat <f.t.public@gmail.com>
+360	Angul
+360,800,890,980,1024	Anule
+360,890	Anulât
+360,720	Aplicazion
+360	Apliche lis impostazions doprant i modelines, editorconfig o predefinîts sensibii
+360,960	Archivi
+360	Archivi digjitâl
+360,960	Archivi no cjatât
+360	Archivie il valôr intune esistente o gnove variabile
+360	Aree
+360	Argoment complès
+360	Argoment no definît par zero
+360,980	Aspiet
+360	Associazion tascj
+360,980	Ative audio
+360,800	Ative la regjistrazion audio
+360,870	Ative svee
+360	Ativitâts
+360	Atmosfere Standard,Atmosfere standard,atmosfere standard,Atm,atm
+360	Atmosferis standard
+360	Atomic e Nucleâr
+360,980	Audio
+360,780	Audio;Aplicazion;Regjistrazion;
+360	Aumente il numar sul cursôr
+360	Autenticazion Necessarie
+360	Autentiche
+360,800	Automatic
+360	Azere ingrandiment
+360,800	Bande de pagjine di scansionâ
+360	Bar,bar
+360,1024	Barcon di acès
+360,870,1050	Barcon slargjât
+360	Barcons
+360	Base
+360,800	Basse
+360,980	Batarie
+360,980	Be_lançât
+360,980	Belançament
+360,1050	Benvignûts su Meteo!
+360	Binari
+360	Bits
+360,980	Bluetooth
+360,980	Bluetooth distudât
+360	Braçs
+360,1050	Buinore
+360	Bytes
+360,960	CARTELE
+360,720	COMANT
+360,800	CPU
+360,800	CPU%d
+360,960	C_ree
+360,800	Cache %s
+360	Calcoladorie
+360	Calcoladorie e je une aplicazion che e risolf ecuazions matematichis. Ancje se in prime batude e somee a une semplice calcoladorie adate nome a basilârs operazions aritmetichis, al è pussibil passâ ae modalitât Avanzade, Finanziarie o Programazion par scuvierzi straordenariis funzionalitâts.
+360	Calcole il risultât
+360	Calcul in vore
+360	Caloriis
+360	Cambie _codifiche
+360,890	Cambie _non
+360	Cambie base
+360	Cambie codifiche
+360	Cambie dimension peraule
+360,800	Cambie fotocjamare
+360	Cambie gjenar di document
+360,980	Cambie la imagjin di fonts o i colôrs de interface utent
+360,980	Cambie lis scurtis di tastiere e stabilìs lis preferencis di digjitazion, disposizions di tastiere e sorzints input
+360,780,960	Cambie non
+360,960	Cambie non a un file o une cartele intun archivi
+360,890	Cambie non ae cartele
+360,890	Cambie non al file
+360	Cambie segn
+360,870	Cambie svee
+360,720	Campanele dal terminâl
+360	Cancele
+360	Cancele indaûr
+360,780	Canâi disponibii
+360,780	Canâl audio
+360,800	Canâl di spiete wchan
+360	Capitâl
+360,720	Caratar
+360	Caratar personalizât
+360	Caratars (cence spazis)
+360,800,960	Cartele
+360,800	Cartele dulà salvâ i files
+360,960	Cartele predefinide di doprâ pai comants “--add” e “--extract”
+360,960	Cartelis
+360,960	Ce criteri doprâ par organizâ i file. I valôrs pussibii a son: non, dimension, gjenar, timp, percors.
+360,960	Ce mût ordenâ i file
+360	Celsius
+360	Centimetris
+360	Centrimetris cuadris
+360,890	Chest al vierzarà %d barcon separât.
+360,890	Chest al vierzarà %d barcons separâts.
+360,890	Chest al vierzarà %d schede e un barcon separâts.
+360,890	Chest al vierzarà %d schede separade.
+360,890	Chest al vierzarà %d schedis e barcons separâts.
+360,890	Chest al vierzarà %d schedis separadis.
+360,960	Chest gjenar di archivi no si pues modificâ
+360,890	Cheste posizion no somee jessi une cartele.
+360,890	Cheste viodude e ven doprade cuant che si visite une cartele. I valôrs pussibii a son “list-view” e “icon-view”.
+360	Chilocaloriis
+360	Chilograms
+360	Chilohertz
+360	Chilojoules
+360	Chilometris
+360	Chilometris cuadrâts
+360	Chilometris par ore
+360	Chilopascal,chilopascal,kPa
+360	Chilopascals
+360	Chilowattoris
+360,980	Cidin
+360	Cirche %u an indaûr
+360	Cirche un an indaûr
+360,1050	Citâts configuradis par mostrâ il meteo
+360,800	Cjamps di informazion
+360,800	Cjape sù imagjin
+360,800	Cjape sù imagjin e videos
+360,800	Cjape sù imagjins e videos sul to computer, tablet o telefon.
+360,800	Cjape sù une imagjin o scomence une regjistrazion
+360,980	Cjarie
+360	Cjarie elementâr
+360,890	Cjase
+360,960	Cjate
+360	Cjate document par non
+360,720	Cjate tal terminâl
+360,720	Cjate test
+360	Cjate/Sostituìs
+360	Cjatâts caratars no valits
+360	Codifiche UTF-16
+360	Codifiche UTF-8
+360,800	Codiç cjatât
+360	Col
+360,980	Colocazion
+360,800	Colone par meti in ordin la viste dai procès
+360,800	Colone par meti in ordin la viste discs
+360,800	Colôr predefinît dal grafic dal trafic di rêt in jentrade
+360,800	Colôr predefinît dal grafic dal trafic di rêt in jessude
+360,800	Colôr predefinît dal grafic de memorie
+360,800	Colôr predefinît dal grafic pe leture dal disc
+360,800	Colôr predefinît dal grafic pe scriture dal disc
+360,800	Colôr predefinît dal grafic swap
+360,800	Colôrs CPU
+360,980	Comede i nivei dal audio, i ingrès, lis jessudis e i suns di alerte
+360	Complement a doi
+360	Completaments ativâts
+360	Complès
+360	Complès coniugât
+360,800	Compression
+360,800	Compuartament
+360,960	Comun
+360	Comute rie gnove automatiche
+360	Comute visibilitât dal cursôr di inserzion
+360,980	Con_figurazion
+360,800	Condividude nete
+360,800	Condividude sporcje
+360,800	Conession di rêt IPv4
+360,800	Conession di rêt IPv6
+360,980	Conession falide
+360,800	Conet une fotocjamare/videocjamare
+360,870	Configure i temporizadôrs par cusinâ ben
+360,720	Configure la cartele di lavôr
+360,870	Configure sveis par sveâti
+360,720	Console
+360,800	Cont par ledrôs
+360,870	Conte par ledrôs finide
+360,800	Contest di sigurece
+360,800	Contignûts
+360,1024	Contrast elevât
+360,980	Controle cemût conetiti a Internet
+360,980	Controle cemût conetiti aes rêts Wi-Fi
+360,800	Controle che il scansionadôr al sedi tacât e impiât.
+360	Conversion
+360	Conversion no cognossude
+360	Convertìs a
+360,720,890	Copie
+360,890	Copie %zu
+360	Copie dut intes notis
+360	Copie e tache
+360	Copie il test selezionât intes notis
+360,800	Copie intes notis
+360,800	Copiât intes notis
+360	Corispondence dome di _peraulis interiis
+360	Corispondence precedente
+360	Corispondence sucessive
+360	Cosen
+360	Cosen inviers
+360	Cosen iperbolic
+360	Cosen iperbolic inviers
+360	Cost
+360	Costante di Boltzmann
+360	Costante di Plank
+360	Costante di Stefan-Boltzmann
+360	Costante gravitazionâl
+360	Costante molâr dal gas
+360	Costantis
+360,960	Creazion di “%s” lade a bon fin
+360,960	Cree carte_le
+360,960	Cree cartele di destinazion cence domandâ conferme
+360,960	Cree e modifiche un archivi
+360,960	Cree un gnûf archivi
+360	Cree un gnûf document (Ctrl+N) o vierç un esistent (Ctrl+O)
+360,870	Cricâ dal dì
+360,870	Cronometri
+360,720	Ctrl-clic par vierzi:\n%s
+360	Ctrm
+360	Cuadrât (²)
+360	Cuadrât [Ctrl+2]
+360,720	Cualchi comant al è ancjemò in esecuzion; sierant chest barcon si ju coparà e chest al podarès puartâ a vê risultâts inspietâts
+360,720	Cualchi comant al è ancjemò in esecuzion; sierant cheste schede si ju coparà e chest al podarès puartâ a vê risultâts inspietâts
+360,800	Cualitât
+360	Cuant che l'editôr di test al è in esecuzion, ripristine la session precedente.
+360,800	Cuantitât di timp dai ponts di dâts tai grafics des risorsis
+360	Cuarts US
+360	Cumbinazion
+360,800	Cumbine bandis
+360,800	Cumbine bandis (inviers)
+360,1050	Cumò
+360,720	Câs precedent
+360,720	Câs sucessîf
+360,720,800,890,980	Cîr
+360	Cîr codifichis
+360	Cîr dentri dal document
+360	Cîr documents
+360	Cîr e sostituìs
+360	Cîr e sostituìs dentri dal document
+360,980	Cîr la stringhe
+360,800	Cîr procès e utents
+360,1050	Cîr une citât
+360,1050	Cîr une citât o un paîs
+360,870	D
+360,980	Da_te e ore
+360,800	Dade di timp di in_zornament in seconts
+360,800	Dade di timp par scansionâ plui pagjinis
+360,980	Da\u{ad}te\u{ad} \u{ad}e\u{ad} \u{ad}o\u{ad}re
+360,890	Daûr a butâ te scovacere “%s”
+360,960	Daûr a cambiâ i nons dai file in “%s”
+360,800	Daûr a cirî scansionadôrs…
+360,890	Daûr a cirî…
+360,890	Daûr a cjamâ…
+360,960	Daûr a cjariâ “%s”
+360,980	Daûr a coneti
+360,890	Daûr a copiâ %'d file su “%s”
+360,890	Daûr a copiâ %'d files su “%s”
+360,890	Daûr a copiâ “%s” su “%s”
+360,960	Daûr a creâ “%s”
+360,890	Daûr a eliminâ %'d file
+360,890	Daûr a eliminâ %'d files
+360,960	Daûr a eliminâ i file dal archivi “%s”
+360,890	Daûr a eliminâ “%s”
+360,890	Daûr a movi %'d file su “%s”
+360,890	Daûr a movi %'d files su “%s”
+360,890	Daûr a movi te scovacere %'d file
+360,890	Daûr a movi te scovacere %'d files
+360,960	Daûr a recuperâ la liste dai file
+360,960	Daûr a salvâ “%s”
+360,890	Daûr a spostâ “%s” su “%s”
+360,960	Daûr a tirâ fûr i file dal archivi “%s”
+360,960	Daûr a zontâ i file tal archivi “%s”
+360	Ddb
+360	Decenis
+360	Decimâl
+360,800	Denant
+360,960	Deselezione dut
+360,800	Detai complet
+360,800	Detais
+360,980	Detais hardware e versions software
+360	Deviazion standard de popolazion
+360	Di _inzegnerie
+360,870	Diference
+360	Diis
+360,890,960	Dimension
+360,800	Dimension VM
+360,800	Dimension _pagjine
+360,890	Dimension massime de imagjin par vê miniaturis
+360,800	Dimension minime
+360	Diminuìs il numar sul cursôr
+360,890	Dis_vuede scovacere
+360,980	Disativât
+360,800	Disc
+360,780	Disfe
+360	Disfe e torne fâs
+360	Disfe il comant precedent
+360,800	Disponibil
+360,800	Dispositîf
+360,980	Dispositîf di _input
+360,980	Dispositîf di _jessude
+360,800	Dispositîf di dulà scansionâ
+360,980	Dispositîf di ingrès
+360,980	Dispositîf di jessude
+360,980	Dispositîfs
+360,800	Dissegne i grafics come grafics a liniis _morbidis
+360	Dissegne i spazis
+360,1024	Distude
+360	Distude…
+360,890	Disvuede la scovacere
+360,890	Disvuedâ la scovacere?
+360	Division (÷)
+360	Division [/]
+360	Division modul
+360	Document doprâts di resint
+360	Document ripristinât
+360,800	Document scansionât
+360	Documents
+360,870	Doman
+360,870	Domenie
+360,1050	Dopomisdì
+360	Dopre caratar di sisteme
+360,890	Dopre e organize i files
+360,780	Dopre il pulsant <b>Regjistre</b> par fâ regjistrazions di sun
+360,960	Dopre lis notifichis di sisteme par notificâ la fin de operazion
+360,960	Dopre par plasê un non diviers.
+360,720	Dopre predefinît di _sisteme
+360,960	Dopre “all-files” par viodi ducj i file intal archivi, intune liste ugnule; dopre “as-folder” par esplorâ l'archivi come une cartele.
+360,800	Doprât
+360,960	Ducj i archivis
+360	Ducj i caratars
+360,890	Ducj i elements te scovacere a vignaran eliminâts par simpri
+360,960	Ducj i file
+360,800	Ducj i pro_cès
+360	Durade
+360,870	Durade polse
+360,870	Durade sunarie
+360,800	Dutis dôs
+360,870	Dîs de vore
+360,870	Dîs di fieste
+360,960	Dîs se mostrâ il ricuadri laterâl.
+360	Ecuazion
+360	Ecuazion di prime
+360	Ecuazion sucessive
+360	Editôr di test
+360,720	Efiets visîfs
+360	Eletromagnetisim
+360	Eliminazion
+360,780,870,960	Elimine
+360	Elimine dal cursôr ae fin dal paragraf
+360	Elimine dal cursôr ae fin de peraule
+360	Elimine dal cursôr al inizi dal paragraf
+360	Elimine dal cursôr al inizi de peraule
+360,960	Elimine i file o lis cartelis di un archivi
+360,780	Elimine la regjistrazion
+360	Elimine la rie corinte
+360,800	Elimine pagjine selezionade
+360,890	Eliminâ par simpri %'d element selezionât?
+360,890	Eliminâ par simpri i %'d elements selezionâts?
+360,890	Eliminâ par simpri “%s”?
+360,720	Emuladôr di terminâl
+360	Energjie
+360,1024	Erôr di autenticazion
+360	Erôr di overflow
+360	Erôr di underflow
+360,890	Erôr dilunc la eliminazion.
+360,890	Erôr intant che si copiave.
+360,890	Erôr intant che si spostave i files te scovacere.
+360,890	Erôr intant che si spostave.
+360,800	Erôr tal comunicâ cul scansionadôr
+360,890	Erôr tal creâ la cartele “%s”.
+360	Erôr: il numar di periodis al à di jessi positîf
+360	Esadecimâl
+360	Eseguìs calcui aritmetics, sientifics o finanziaris
+360	Eseguìs une gnove istance di Editôr di test (al impliche --ignore-session)
+360	Esponent [^ o **]
+360	Esponenziâl base-10
+360	Esponenziâl base-2
+360	Espression malfate
+360	Espressions re_golârs
+360,780,800	Espuarte
+360,780	Espuarte la regjistrazion
+360,960	Estrazion no eseguide
+360	Etars
+360	Etopascal,etopascal,hPa
+360	Etopascals
+360	Evidenzie parentesis corispondentis
+360	Evidenzie parentesis e grafis corispondentis.
+360	Evidenziâ la rie corinte
+360	Exabits
+360	Exabytes
+360	Exbibits
+360	Exbibytes
+360,800	FD
+360,780	FLAC
+360,800	F_erme
+360,980	F_ormât ore
+360,780,800,870	Fabio Tomat
+360,800,1050	Fabio Tomat <f.t.public@gmail.com>
+360,980	Fabio Tomat <f.t.public@gmail.com>, 2025
+360	Fabio Tomat,
+360,720	Fabio Tomat, 2023
+360,800	Fabio Tomat, 2025
+360	Fahrenheit
+360	Fatorize
+360	Fatorize [Ctrl+F]
+360	Fatoriâl [!]
+360,800,870	Ferme
+360,780	Ferme la regjistrazion
+360,780,800	Ferme regjistrazion
+360,800	Fermât
+360,980	Fil stacât
+360,960	File _selezionâts
+360,800	File system
+360	File: %s
+360,890	Files
+360,800	Files _vierts
+360,890	Files preferîts
+360,890	Files resints
+360,800	Files vierts
+360,800	Fin VM
+360	Finanziarie
+360,800	Flag
+360,980	Fondâl
+360,980	Fonts gjavât
+360,980	Fonts;Fondâl;Rivestiment;Schermi;Scritori;Scrivanie;Desktop;Stîl;Clâr;Scûr;Aspiet;
+360	Formât dal risultât
+360,800	Formât di imagjin
+360	Formât numeric
+360,780	Formât preferît
+360,780	Formâts audio supuartâts:
+360,800	Foto di {date}
+360,800	Fotocjamare
+360	Frecuence
+360	Funzion invierse [Maiusc]
+360	Funzions definidis
+360	Funzions in plui
+360	Fv
+360,780	Fâ une mape dai gjenars di file multimediâi par i nons predefinîts dal codificadôr.
+360,800	Fâs une copie digjitâl des tôs fotos e dai tiei documents
+360,980	Fîl
+360,980	Fûs _orari
+360,870	Fûs orari atuâl
+360,870	G_jave svee
+360,800	Galarie
+360	Galons US
+360	Galons britanics
+360	Gavedetis
+360	Gibibits
+360	Gibibytes
+360	Gigabits
+360	Gigabytes
+360	Gigahertz
+360	Gjave
+360	Gjave cidin
+360,980	Gjave fonts
+360,890	Gjavât preferît a %d file
+360,890	Gjavât preferît a %d files
+360,890	Gjavât preferît a “%s”
+360,800,960	Gjenar
+360	Gjenar di _document
+360,960	Gjenar di archivi no supuartât.
+360	Gjenar di document
+360,800	Gjenar di document di scansionâ
+360,720,780,800,870,890,960,980,1050	Gjenerâl
+360,800	Gjestion document
+360,960	Gjestôr di archivis
+360,960	Gjestôr di archivis al supuarte une largje schirie di formâts, dai cuai:
+360,1050	Gnot
+360,890	Gnove _Schede
+360,890	Gnove _cartele
+360,890	Gnove cartele
+360	Gnove rie automatiche
+360,720	Gnove schede
+360,870	Gnove svee
+360,960	Gnûf Archivi
+360	Gnûf Barcon
+360,890	Gnûf _barcon
+360,720,890	Gnûf barcon
+360	Gnûf document
+360,890	Gnûf non di file
+360,870	Gnûf temporizadôr
+360	Gradients
+360	Grams
+360	Grops
+360	Grup [()]
+360,800	Grup di control
+360	Grâts
+360	Grâts (Decimâl)
+360	Grâts (G°M′S″)
+360	Grâts (°)
+360	Grâts, Minûts, Seconts
+360	Hertz
+360,890	I elements eliminâts par simpri no si podaran recuperâ
+360,890	I files cul “.” al inizi dal lôr non a son platâts
+360	I gjenars di propuestis di completament di mostrâ te liste di completament automatic.
+360,890	I nons dai files no puedin vê il caratar “/”
+360,890	I nons des cartelis no puedin vê il caratar “/”
+360	I varis gjenars di spazis di dissegnâ tal editôr.
+360,800	ID
+360,800	ID de ultime fotocjamare doprade
+360,800	ID procès
+360,720	I_nformazions su Console
+360	I_nformazions su Editôr di test
+360	Identitât
+360	Il complement a doi al è definît nome pai intîrs no negatîfs
+360	Il document no salvât al è stât ripristinât.
+360,960	Il file al esist za in “%s”. Sostituîlu al significhe sorescrivi il so contignût.
+360	Il file al è stât modificât di un altri program.
+360	Il file sul disc al è cambiât
+360,800	Il formât di file che al ven doprât par salvâ i files imagjin
+360	Il formât su cemût mostrâ i numars
+360,960	Il gnûf non al è vueit, par plasê scrîf un non.
+360,800	Il grafic des risorsis al permet di vê une panoramiche sul stât dal sisteme, visualizant la utilizazion de rêt, de memorie e dal processôr.
+360	Il logaritmi cun base 0 o 1 nol è definît
+360	Il minim comun multipli al è definît nome pai numars intîrs
+360	Il non de funzion al pues contignî nome cifris, letaris e tratuts bas
+360	Il non de funzion nol pues scomençâ cuntune cifre
+360	Il non de variabile al pues contignî nome cifris, letaris e tratuts bas
+360	Il non de variabile nol pues scomençâ cuntune cifre
+360,960	Il non gnûf al è compagn dal vecjo, par plasê scrîf un altri non.
+360,890	Il non “%s” al è masse lunc. Par plasê dopre un altri non.
+360,890	Il non “%s” al è za doprât in cheste posizion. Sielç par plasê un altri non.
+360,960	Il non “%s” nol è valit parcè che al à dentri almancul un di chescj caratars: %s, par plasê scrîf un altri non.
+360,890	Il non “%s” nol è valit. Par plasê dopre un altri non.
+360	Il numar di cifris mostradis daspò la virgule
+360	Il numar di spazis pe tornade in posizion o -1 par doprâ la largjece de tabulazion.
+360	Il numar di spazis rapresentâts di une tabulazion.
+360	Il risultât al è masse lunc di visualizâ tal formât fis. Prove altris formâts pal risultât
+360	Il ritart in seconts di spietâ prime di salvâ in automatic un stampon.
+360	Il standard input al è stât domandât plui voltis. Si ignore la richieste.
+360,980	Il to account
+360	Il valôr massim al è definît nome pai numars reâi
+360	Il valôr minim al è definît nome pai numars reâi
+360	Impedence dal vueit
+360,980	Impie e distude il Bluetooth e conet i tiei dispositîfs
+360	Impiçulìs
+360	Impiçulî
+360,980	Impostazions
+360,980	Impostazions di _Informazions
+360,980	Impostazions di fûs orari\u{ad} e orloi
+360,980	Impostazions di ricercje
+360,980	Impostazions e je la interface principâl par configurâ il sisteme.
+360,890	Impussibil cambiâ non di “%s” a “%s”: %s
+360,800	Impussibil cjapâ sù la imagjin
+360,890	Impussibil cjatâ il file domandât. Controle se al è scrit in maniere juste e torne prove.
+360,890	Impussibil cjatâ “%s”. Controle se al è scrit ben e torne prove.
+360,800	Impussibil codificâ la pagjine %i
+360,720	Impussibil doprâ adun --command e i parametris di posizion
+360,890	Impussibil doprâ chest gjenar di posizion.
+360	Impussibil doprâ la funzion definide o i nons di operadôr
+360	Impussibil doprâ la funzion integrade o i nons di operadôr
+360	Impussibil doprâ la variabile definide o i nons di costante
+360	Impussibil doprâ la variabile integrade o i nons di costante
+360,890	Impussibil mostrâ “%s”
+360,800	Impussibil regjistrâ il video
+360,800	Impussibil riprodusi il flus de fotocjamare
+360	Impussibil salvâ il document
+360,960	Impussibil salvâ l'archivi “%s”
+360,890	Impussibil tacâ i files tai Preferîts
+360,890	Impussibil tacâ i files tai Resints
+360,890	Impussibil tacâ i files te Scovacere
+360,800	Impussibil tacâ la scansion
+360,800	Impussibil tacâsi a un scansionadôr
+360	Impussibil vierzi il file
+360,960	Impussibil vierzi “%s”
+360,980	In cjarie
+360,800	In esecuzion
+360,800	In polse
+360,980	In scjarie
+360	In_formazions su Calcoladorie
+360,870	In_vie
+360,890	Indaûr
+360,890	Indenant
+360,800	Indiche cuai procès mostrâ.
+360,800	Indiche se cjapà sù imagjins o videos
+360,1050	Indiche se il barcon al è slargjât o mancul.
+360,870	Indiche se il barcon al è slargjât.
+360,890	Indiche se il barcon di navigazion al à di jessi slargjât
+360,890	Indiche se il barcon di navigazion al à di jessi slargjât come impostazion predefinide.
+360	Indiche se il test al à di lâ a rie gnove in automatic.
+360	Indiche se l'editôr al à di inserî plui caratars di spazi invezit che di tabulazions.
+360,800	Indiche se mostrâ lis liniis vuide di composizion cuant che tu dopris la fotocjamare
+360,800	Indiche se regjistrâ l'audio tes regjistrazions video
+360,800	Indiche se riprodusi un sun di oturadôr cuant che tu cjapis sù imagjins
+360,800	Indiche se salvâ lis imagjins tant che png o jpeg
+360,800	Indiche se si scugne mostrâ lis informazions su ducj i file system
+360,800	Indiche se si scugne mostrâ lis informazions su ducj i file system (comprindût i gjenars come “autofs” e “procfs”). Util par vê une liste di ducj i file-system montâts sul moment.
+360	Indiche se si à di doprâ il caratar a spaziadure fisse di sisteme.
+360	Indiche se si à di visualizâ i numars des riis dongje di ogni rie.
+360	Indiche se si à di visualizâ une linie di margjin te bande diestre dal editôr.
+360	Indiche se tal valôr mostrât a scugnin jessi mostrâts i zeros daspò il separadôr decimâl.
+360	Indiç di precision
+360,980	Informazions
+360,980	Informazions sul software
+360	Ingrandìs
+360	Ingrandî
+360,980	Ingrès
+360,800	Inizi VM
+360,800	Inode
+360	Inseriment/sorescriture
+360	Inserìs codiç caratar
+360	Inserìs emoji tal document
+360,890	Invertìs l'ordin intai gnûfs barcons
+360,870	Inviament svelt
+360,800	Inviers
+360	Inviers (⁻¹)
+360	Inviers [Ctrl+I]
+360,800	Inviât
+360,800	Inviâts
+360,960,1050	Inzorne
+360,800	Inzorne liste dispositîfs
+360,1050	Inzornât %d dì indaûr.
+360,1050	Inzornât %d dîs indaûr.
+360,1050	Inzornât %d minût indaûr.
+360,1050	Inzornât %d minûts indaûr.
+360,1050	Inzornât %d mês indaûr.
+360,1050	Inzornât %d ore indaûr.
+360,1050	Inzornât %d oris indaûr.
+360,1050	Inzornât %d setemane indaûr.
+360,1050	Inzornât %d setemanis indaûr.
+360,1050	Inzornât propite cumò.
+360,870	J
+360,800	JPEG (comprimût)
+360	Jentrade sonore
+360,720,780,800,870,890,960,980,1050	Jes
+360	Jes dal plen visôr
+360,980	Jessude
+360	Jessude sonore
+360	Jes…
+360,870	Joibe
+360	Joule,J,joule,joules
+360	Joules
+360	KJ,chilojoules,chilojoule
+360	Kelvin
+360	Kibibits
+360	Kibibytes
+360	Kilobits
+360	Kilobytes
+360,870	L
+360,980	L'identificadôr pal ultin panel di Impostazions di vierzi
+360	L'inviers dal cosen iperbolic nol è definît par valôrs inferiôrs di un
+360	L'inviers dal cosen nol è definît par valôrs fûr di [-1, 1]
+360	L'inviers dal sen nol è definît par valôrs fûr di [-1, 1]
+360	L'inviers de tangjente iperboliche no je definide par valôrs fûr di [-1, 1]
+360,1050	La altece dal barcon principâl.
+360,800	La altece de cjarte in decims di mm (o 0 pal rilevament automatic de cjarte).
+360	La altece de rie di doprâ pal caratar selezionât.
+360	La associazion di tascj di doprâ tal Editôr di test.
+360	La calcoladorie Avanzade e supuarte une vore di operazions, includût: funzions logaritmichis, fatoriâls, trigonometrichis e iperbolichis, divisions modul, numars complès, gjenerazion di numars casuâi, fatorizazions primis.
+360,890	La cartele di destinazion e je dentri de cartele sorzint.
+360,960	La cartele di destinazion “%s” no esist.\n\nCreâle?
+360	La cartele doprade la ultime volte tal dialic di salvament o salve-come.
+360,800	La cartele dulà salvâ i files. Se nol è stabilît, in maniere predefinide al ponte ae cartele dai documents.
+360,890	La cartele e je vueide
+360	La cumbinaizon e je definide nome pai numars intîrs no-negatîfs
+360	La cumbinazion e je indefinide se n al è inferiôr di r
+360	La division par zero no je definide
+360,800	La durade dal cont par ledrôs cjapant sù fotos, in seconts
+360,800	La façade de pagjine di scansionâ.
+360	La funzion “%s” no je definide
+360,800	La interuzion sfuarçade dai procès e pues puartâ a pierditis di dâts, colàs e vuascj al sisteme
+360,1050	La largjece dal barcon principâl.
+360,800	La largjece de cjarte in decims di mm (o 0 pal rilevament automatic de cjarte).
+360,960	La largjece predefinide de colone dal non inte liste dai file.
+360	La lidrîs zeresime di un numar e je indefinide
+360	La modalitât Finanziarie e supuarte diviers calcui, includût il tas di interès sul periodi, valôr present e futûr, amortament lineâr e a smiezament anuâl e une vore di altris.
+360	La posizion in caratars dulà che si à di visualizâ il margjin di diestre.
+360	La potence di zero no je definide par un esponent negatîf
+360	La precision interne doprade cun la librarie MPFR
+360,800	La risoluzion in ponts-par-once di doprâ tal scansionâ imagjins.
+360,800	La risoluzion in ponts-par-once di doprâ tal scansionâ test.
+360,890	La scovacere e je vueide
+360	La tangjente e je indefinide pai valôrs i e -i
+360	La tangjente no je definide par angui che a son multiplis di π (180°) tacant di π∕2 (90°)
+360,800	Largjece de cjarte in decims di mm
+360,960	Largjece de colone dal non
+360	Largjece de tabulazion
+360	Largjece de tornade in posizion
+360,800	Le_gal
+360,800	Leture
+360,800	Leture disc
+360,800	Libar
+360	Lidrîs cuadrade
+360	Lidrîs cuadrade [Ctrl+R]
+360	Liniis
+360	Lire par Once Cuadrade,lire par once cuadrade,psi
+360	Liris
+360	Liris par once cuadrade
+360,890	Lis cartelis cul “.” al inizi dal lôr non a son platadis
+360,890	Lis imagjinis parsore di cheste dimension (in megabytes) no vignaran miniaturizadis. Il proposit di cheste configurazion e je chê di evitâ di fâ miniaturis di imagjinis grandis che a podaressin cjapâ une vore di timp par cjariâ o doprâ masse memorie.
+360	Lis modifichis al document no salvadis a son stadis ripristinadis.
+360	Lis modifichis no salvadis a laran pierdudis par simpri.
+360,890	Lis posizions “%s” no son supuartadis.
+360,720	Liste dai procès
+360,870	Liste di orlois mondiâi di mostrâ.
+360,980	Liste i nons dai panei disponibii e jes
+360	Litris
+360	Logaritmi
+360	Logaritmi binari
+360	Logaritmi di zero nol è definît
+360	Logaritmi naturâl
+360,980	Login;Acès;Non;Impront;Digjitâl,Avatar;Logo;Muse;Password;Parentâi;Limitazions;Utilizazion;Frut;Fi;
+360	Luminositât
+360	Lungjece
+360,870	Lunis
+360,1050	Lûcs
+360,870	M
+360	MJ,megajoules,megajoule
+360,780	MP3
+360	Mac OS Classic (CR)
+360,800	Mape de memorie
+360	Margjin
+360	Margjin di contribuzion sporc
+360,870	Martars
+360	Masse
+360	Masse dal eletron
+360	Masse dal proton
+360	Massim comun denominadôr
+360	Matematiche
+360	Mebibits
+360	Mebibytes
+360	Medie
+360	Megabits
+360	Megabytes
+360	Megahertz
+360	Megajoules
+360,800	Memorie
+360,800	Memorie condividude
+360,800	Memorie e swap
+360,800	Memorie residente
+360,800	Memorie scrivibile
+360,800	Memorie virtuâl
+360,1024	Menù par distudâ
+360,720,800,870,890,960,980,1050	Menù principâl
+360,890	Messaç di erôr no gjestît: %s
+360,870	Met a zero
+360,870	Met in _pause
+360,870	Met in pause dut
+360,780	Met in pause la regjistrazion
+360,1050	Meteo
+360	Metris
+360	Metris cuadris
+360	Metris cubics
+360	Metris par secont
+360,1024	Mi displâs, no je lade drete. Prove di gnûf.
+360	Microfon
+360	Micrograms
+360	Microlitris
+360	Micrometris
+360	Microseconts
+360,870	Miercus
+360	Miis
+360	Miis cuadradis
+360	Miis nautichis
+360	Miis par ore
+360	Miligrams
+360	Mililitris
+360	Milimetri di Mercuri,milimetri di mercuri,mmHG
+360	Milimetris
+360	Milimetris cuadris
+360	Milimetris di mercuri
+360	Miliseconts
+360	Minim comun multipli
+360	Minûts
+360,870	Misurâ il timp cuntun cronometri precîs
+360	Mlp
+360,800	Modalitât Solaris pe percentuâl di CPU
+360,800	Modalitât acuisizion
+360	Modalitât deponent [Alt]
+360	Modalitât esponent [Ctrl]
+360,800	Modalitât imagjin
+360,960	Modalitât liste
+360,980	Modalitât potence
+360,980	Modalitât prestazions ativade di “%s”
+360,980	Modalitât prestazions disabilitade in mût temporani
+360,980	Modalitât prestazions disabilitade in mût temporani par vie de temperadure di lavôr elevade
+360	Modalitât programazion
+360,800	Modalitât regjistrazion
+360,800	Modalitât scansion codiç QR
+360,980	Modalitât sparagn energjetic ativade di “%s”
+360	Modifiche
+360,800	Modifiche document
+360	Modifiche i files di test
+360	Modifichis dal stampon ripristinadis
+360,890,960	Modificât
+360	Moltiplicazion (×)
+360	Moltiplicazion [*]
+360,800	Monitor di sisteme
+360,800	Monitor;Control;Sisteme;Procès;CPU;Memorie;Rêt;Network;Cronologjie;Utilizazion;Prestazions;Performance;Task;Lavôrs;Manager;Gjestion;Ativitât;
+360,780	Mono
+360	Montant
+360,960	Mostre Timp
+360,800	Mostre _Dipendencis
+360,800	Mostre _ducj i file-systems
+360,1050	Mostre condizions e previsions meteo
+360,960	Mostre dimension
+360,720	Mostre dutis lis schedis
+360,890	Mostre files _platâts
+360,800	Mostre i _totâi di rêt in Bits
+360,800	Mostre i grafics di CPU, memorie, rêt e disc come grafics a liniis morbidis doprant curvis di Bezier
+360	Mostre i numars des riis
+360,800	Mostre i totâi di rêt in bits
+360,960	Mostre il gjenar
+360,800	Mostre il grafic de CPU come un grafic ad areis intassadis
+360,870	Mostre il jutori
+360	Mostre il margjin a _diestre
+360	Mostre il margjin a diestre
+360	Mostre il numar di version
+360,980	Mostre il stât de batarie e cambie lis impostazions di sparagn energjetic
+360,800	Mostre il trafic di rêt in bit
+360,720	Mostre in _Files
+360,980	Mostre informazions su chest sisteme
+360,720,780,800,890,960,980,1050	Mostre jutori
+360,960	Mostre la colone dal gjenar intal barcon principâl.
+360,960	Mostre la colone dal percors intal barcon principâl.
+360,960	Mostre la colone dal timp intal barcon principâl.
+360,960	Mostre la colone de dimension intal barcon principâl.
+360	Mostre la mape panoramiche
+360,800	Mostre la memorie in scjale logaritmiche
+360,870	Mostre la ore in plui citâts ator pal mont
+360,800	Mostre la schede “File system”
+360,800	Mostre la schede “Procès”
+360,800	Mostre la schede “Risorsis”
+360,890	Mostre la version dal program.
+360,800	Mostre la version di publicazion
+360,960	Mostre la viodude a arbul des cartelis intal ricuadri laterâl
+360,800	Mostre liniis vuide di composizion
+360,800	Mostre lis dipendencis dai procès in forme di arbul
+360	Mostre mape _panoramiche
+360,800	Mostre memorie e swap in IEC
+360,800	Mostre memorie in IEC
+360,800	Mostre memorie in scjale logaritmiche
+360,980	Mostre numar version
+360,960	Mostre percors
+360,720,780,800,870,890,960,980,1050	Mostre preferencis
+360,890	Mostre sbare laterâl
+360,800	Mostre scurtis
+360	Mostre scurtis di tastiere
+360,800	Mostre un barcon di avertiment cuant che si copin i procès
+360,960	Mostre version
+360,800	Mostre/Plate liniis vuide di composizion
+360	Moviments
+360	Mês
+360	Mês indaûr
+360,890	Mô_f te Scovacere
+360,960	Mût di ordin
+360,720	NONDIR
+360	Nanometris
+360	Nanoseconts
+360	Nete _cronologjie
+360	Nete cronologjie
+360	Nete il display [Escape]
+360	Nete visualizazion
+360	Netâ la cronologjie dai files?
+360	Nibble
+360,800	Nice
+360,800	Nissun
+360,980	Nissun Bluetooth cjatât
+360,720	Nissun caratar stabilît
+360,980	Nissun dispositîf di input
+360,980	Nissun dispositîf di jessude
+360	Nissun document resint
+360,890	Nissun file preferît
+360,890	Nissun file resint
+360	Nissun risultât
+360,890	Nissun risultât cjatât
+360,800	Nissun scansionadôr rilevât
+360,980	Nissun sun in riproduzion
+360	Nissun valôr just di memorizâ
+360,890	Nissune aplicazion instalade pai files “%s”
+360	Nissune cronologjie par anulâ
+360	Nissune cronologjie par ripeti
+360,800	Nissune fotocjamare cjatade
+360,980	Nivei di volum
+360,980	Nivel batarie
+360,960	Nivel di compression doprât cuant che si zontin file intun archivi. I Valôr acetâts a son: very-fast, fast, normal, maximum.
+360,980	No cognossût
+360,980	No disponibil
+360,980	No gjestît
+360,1024	No in liste?
+360,800	No interompibil
+360,890	No pues determinâ la posizion origjinâl di “%s”\u{20}
+360,960	No si pues cambiâ non ae cartele
+360,890	No si pues cambiâ non al element.
+360,960	No si pues cambiâ non al file
+360,960	No si pues creâ l'archivi
+360,960	No si pues creâ la cartele di destinazion: %s.
+360,890	No si pues entrâ in “%s”
+360,960	No si pues eseguî la operazion
+360,890	No si pues tirâ fûr de scovacere l'element
+360,960	No si pues zontâ i file tal archivi
+360,960	No si pues zontâ un archivi a se stes.
+360,960	No si à i permès che a coventin par creâ un archivi in cheste cartele
+360,960	No si à i permès juscj.
+360,800	No si è rivâts a salvâ il file
+360,800	No si è rivâts a scansionâ
+360	No soi rivât a eseguî '%s'
+360	No sta disturbâ
+360	No sta ripristinâ la session al inviament
+360,960	No sta scrivi pars_ore dai file plui gnûfs
+360,960	No sta scrivi parsore dai file plui gnûfs
+360,960	No sta sostituî _nuie
+360,890	No tu puedis copiâ une cartele dentri se stesse.
+360,890	No tu puedis spostâ une cartele dentri se stesse.
+360,890	No tu âs i permès necessaris par cambiâ non a “%s”.
+360,890	No tu âs i permès par jentrâ inte posizion domandade.
+360,980	Nol sta cjariant
+360,890	Nol è nissun “%s” in cheste posizion. Isal forsit stât spostât o eliminât?
+360	Nol è pussibil tornâ indaûr di cheste azion
+360,890	Nol è stât pussibil cambiâ non a “%s” parcè che un procès lu sta doprant. Se al è viert intune altre aplicazion, sierile prime di cambiâi non.
+360,800,870,890,960	Non
+360	Non dal file
+360,890	Non dal file masse lunc
+360,890	Non de _cartele
+360,890	Non de cartele masse lunc
+360	Non de funzion
+360,800	Non file
+360,1024	Non utent
+360	Non variabile
+360,800	Normâl
+360	Numar di Avogadro
+360	Numar di Euleri
+360	Numar di _decimâi
+360	Numar di periodis
+360,800	Offset VM
+360,800	Ogjet
+360,870	Ogni dì
+360	Once Troy,Oncis Troy,ozt
+360	Once di Mercuri,once di mercuri,inHg
+360	Oncis
+360	Oncis Troy
+360	Oncis di mercuri
+360,960	Operazion di estrazion lade a bon fin
+360,780	Opus
+360	Opzions di ricercje
+360,800	Opzions di scansion
+360,890	Opzions viodude
+360,890	Ordin
+360,800	Ordin de colone de viste discs
+360,800	Ordin de viste dai procès
+360,800	Ordin de viste discs
+360,800	Ordin des colonis de viste dai procès
+360,890	Ordin predefinît
+360,870	Ore
+360	Oris
+360,870	Orloi
+360,980	Orloi;Ore;Timp;Date;Fûs;Posizion;Orari;
+360,870	Orlois
+360,870	Orlois mondiai configurâts
+360,870	Orlois mondiâi
+360,870	Orlois par i fûs oraris tal mont, sveis, cronometri e un temporizadôr
+360,890	Orpo! Alc al è lât ledrôs.
+360	Otâl
+360	Overflow. Provâ une dimension plui grande pe peraule
+360,800	PDF (document a plui pagjinis)
+360,800	PNG (cence pierditis)
+360	Pagjine %N di %Q
+360,800	Pagjine _singule
+360,800	Pagjinis _multiplis dal plan di scansion
+360,870	Panel atuâl dal orloi.
+360,980	Panel di mostrâ
+360	Panoramiche
+360,1050	Par _dì
+360,1050	Par _ore
+360	Par fatorizâ al covente un numar intîr
+360,1050	Par scomençâ, selezione une lûc.
+360	Parsec
+360	Part frazionarie
+360	Part imagjinarie
+360	Part interie
+360	Part reâl
+360	Pascal,pascal,Pa
+360	Pascals
+360	Passe a binari
+360	Passe a decimâl
+360	Passe a esadecimâl
+360	Passe a otâl
+360,720	Passe ae schede 10
+360,720	Passe ae schede 1–9
+360	Passe ae schede precedente
+360	Passe ae schede sucessive
+360,1024	Password
+360,780,870	Pause
+360	Pebibits
+360	Pebibytes
+360	Peraulis
+360	Peraulis clâf integradis
+360	Percentuâl [%]
+360	Periodi
+360	Periodi di ratazion
+360	Permeabilitât dal vueit
+360,800	Permet utilizazion fotocjamare in Impostazions
+360	Permetivitât dal vueit
+360	Petabits
+360	Petabytes
+360	Pi grêc (π)
+360	Pi grêc [Ctrl+P]
+360	Piere
+360	Pintis US
+360	Pintis britanichis
+360	Plan
+360	Plen visôr
+360	Pmt
+360,870	Polse
+360,800	Ponts dai dâts dal _grafic
+360,980	Portatil rilevât: modalitât prestazions no disponibile in mût temporani. Sposte il dispositîf suntune superficie stabile par ripristinâ.
+360,960	Posizion
+360,1050	Posizion automatiche
+360	Posizion dal _margjin
+360	Posizion dal margjin a diestre
+360,870	Posticipât aes %s
+360,980	Pr_estazions
+360,980	Pre_definît
+360	Precision interne
+360,800	Preferencis
+360,980	Preferencis;Impostazions;
+360	Pression
+360,980	Prestazions e consum energjetic normâi
+360,980	Prestazions e consum energjetic ridots
+360,980	Prestazions elevadis e consum energjetic
+360,1050	Previsions pe ore
+360,1050	Previsions pe zornade
+360,800	Prioritât
+360,800	Privade nete
+360,800	Privade sporcje
+360,800	Procès
+360,800	Procès a_tîfs
+360	Programazion
+360,800	Pront pe scansion
+360,960	Propietâts
+360	Propite cumò
+360	Proprietâts dal document
+360	Prossim mês
+360	Prove cuntune ricercje diferente
+360,960	Prove la in_tegritât
+360,980	Prove lis cassis
+360	Pv
+360	Pîts
+360	Pîts cuadrâts
+360	Pîts par secont
+360	Radiants
+360	Rankine
+360	Rate
+360,780	Regjistradôr di sun al ministre in maniere automatiche il procès di salvament cussì che no si à di vê pôre di vê scartât cence volê la regjistrazion precedent.
+360,780	Regjistradôr di suns
+360,780	Regjistrazion
+360,780	Regjistrazion %d
+360,800	Regjistrazion di {date}
+360,800	Regjistrazion video
+360,780	Regjistre
+360,780	Regjistre suns cul microfon e ju riprodûs
+360,890	Resint
+360,870	Ri_pie
+360,800	Ricevûts
+360	Rie
+360	Rie %u, Col %u
+360,800	Rie di comant
+360	Rie gnove automatiche
+360,800	Rifile pagjine selezionade
+360,720	Riis pal _scoriment indaûr
+360,870	Ripet
+360,870	Ripetizions
+360,780	Ripie la regjistrazion
+360,720	Ripristine dimension
+360	Ripristine schede sierade in precedence
+360	Ripristine session
+360,780	Riprodûs
+360,720	Riprodûs _sun
+360,800	Riprodûs sun di oturadôr
+360	Risolf la ecuazion dade
+360,800	Risoluzion dal _test
+360,800	Risoluzion de _imagjin
+360,800	Risoluzion pes scansions des imagjins
+360,800	Risoluzion pes scansions di test
+360,800	Risorsis
+360,960	Risultâts de prove
+360	Ritart di salvament automatic
+360,800	Ritart in miliseconts tra lis pagjinis
+360,800,980	Rêt
+360,980	Rêt;Network;IP;LAN;Proxy;WAN;Broadband;Bande largje;Modem;Bluetooth;vpn;DNS;
+360,980	Rêt;Network;Wireless;Cence fîl;Wi-Fi;Wifi;IP;LAN;Broadband;Bande largje;DNS;Hotspot;
+360,870	S
+360	S_alve Come
+360,890	S_cancele
+360,720	S_iere
+360,870	S_veis
+360,870	Sabide
+360	Salt di _rie
+360,780,960	Salve
+360,800	Salve come
+360,960	Salve cuntun altri non
+360,800	Salve la schede atualmentri visualizade
+360,800	Salvâ il document atuâl?
+360,800	Salvâ il document prime di jessî?
+360	Salvâ lis modifichis a “%s”?
+360	Salvâ lis modifichis?
+360	Sbare parsore
+360	Sbaris
+360	Scambie Endianness
+360,890	Scancele
+360,800	Scansion
+360,800	Scansionadôr di document
+360,800	Scansione plui pagjinis
+360,800	Scansione une singule pagjine
+360	Scarte _dut
+360	Scartâ lis modifichis fatis a “%s”?
+360,720	Schede %i
+360,720	Schede precedente
+360,720	Schede sucessive
+360,980	Schede;Microfon;Volum;Sfantâ;Belançament;Bluetooth;Auricolâr;Scufis;Sun;Jessude;Jentrade;Ingrès;
+360,720	Schedis
+360,800	Scomence regjistrazion
+360,720	Scoriment indaûr _ilimitât
+360,890	Scovacere
+360,800	Scriture
+360,800	Scriture disc
+360	Scrîf informazions de version e jes
+360,720,780,800,870,1050	Scrîf informazions di version e jes
+360	Scrîf par cirî
+360,980	Scurte di tastiere
+360,720	Scurte il test
+360,980	Scurte;Spazi di lavôr;Barcon;Ridimensione;Cambiâ dimension;Ingrandiment;Contrast;Input;Jentrade;Sorzint;Bloche;Volum;Hotkey;Tast rapit;Compon;Caratar;
+360,720,780,800,960	Scurtis di _tastiere
+360,720,780,800,870,890,960,980,1050	Scurtis di tastiere
+360,960	Scurtis tastiere
+360	Scuvierç lis impostazions dal file
+360,980	Scû_r
+360	Se abilitât, alore l'editôr di test al cirarà di scuvierzi lis impostazion dal file partint dai valôrs predefinîts de lenghe, dai modelines o editorconfig.
+360	Se abilitât, e vignarà visualizade une mape panoramiche dal file in bande dal editôr.
+360	Se abilitât, la rie corinte e vignarà evidenziade.
+360,800	Se metût TRUE (vêr), system-monitor al mostre i grafics di CPU, memorie, rêt e disc come grafics a liniis morbidis, in câs contrari come grafics a liniis.
+360,800	Se metût VÊR, Monitor di sisteme al mostre il grafic de CPU come un grafic ad areis intassadis al puest di chel a liniis.
+360,800	Se metût VÊR, Monitor di sisteme al opare in “modalitât Solaris” dulà che la utilizazion di CPU di un task e je dividusw pal numar totâl di CPU. In câs diviers al opare in “modalitât Irix”.
+360,890	Se metût a VÊR, i files tai gnûfs barcons a vegnin metûts in ordin inviers. Par esempli, se si ordenin par non, invezit di ordenâju de “a” ae “z”, a vegnin metûts de “z” ae “a”; se metûts par dimension, invezit che in ordin a cressi a vignaran metûts in ordin a diminuî.
+360,800	Se no si salve, lis modifichis a laran pierdudis par simpri.
+360	Seconts
+360	Secui
+360	Segn
+360,890	Segnât preferît
+360,890	Selezione d_ut
+360,960	Selezione dut
+360,800	Selezione fotocjamare
+360	Selezione il n. di argoments
+360,980	Selezione imagjin
+360	Selezione la rie corinte
+360,980	Selezione un casse
+360	Selezions
+360	Sen
+360	Sen inviers
+360	Sen iperbolic
+360	Sen iperbolic inviers
+360,1050	Sere
+360	Setemane %V
+360	Setemanis
+360	Sezion auree
+360,980	Sfant_e
+360,980	Sfantâ
+360	Sfuarce jessude
+360,800	Sfuarçâ la interuzion dai %d procès selezionâts?
+360,800	Sfuarçâ la interuzion dal procès selezionât?
+360,800	Sfuarçâ la interuzion di %s?
+360	Sgarfe par vierzi un document
+360,1050	Si sintin %.0f°
+360,960	Si è presentât un erôr.
+360,800	Sielte colôr par “%s”
+360	Siere _altris schedis
+360,720,780,800,870,890,960,980,1050	Siere barcon
+360,890	Siere chês _altris schedis
+360	Siere document
+360,720,780,800,870,890,960,980,1050	Siere la schede
+360	Siere ricercje
+360,720	Sierâ il barcon?
+360,720	Sierâ la schede?
+360,720	Sigurâsi di savê ce che al fâs il comant:\n%s
+360,890	Sigûrs di volê vierzi ducj i files?
+360,980	Sisteme
+360,890	Sisteme Operatîf
+360	Slanç
+360,720	Slargje il test
+360	Sln
+360,980	Sorzints Input
+360	Sospint
+360	Sostituìs
+360,960	Sostituìs _Ducj
+360	Sostituìs _dut
+360,960	Sostituî file “%s”?
+360	Sotrazion [-]
+360,980	Sparagn _energjetic
+360,980	Sparagn energjetic ativât par vie che la batarie e je scjarie. La modalitât precedente e vignarà ripristinade cuant che la batarie e vignarà cjamade.
+360	Spazi
+360	Spazis _par tabulazion
+360	Spazis par _tornade in posizion
+360,960	Specifiche se doprâ un ordin a cressi o a lâ jù. Valôrs pussibii: ascending, descending.
+360	Spiete
+360	Sposte ae fin dal document
+360	Sposte ae fin dal paragraf sucessîf
+360	Sposte al inizi dal document
+360	Sposte al inizi dal paragraf precedente
+360	Sposte document suntun gnûf barcon
+360,720	Sposte la schede a diestre
+360,720	Sposte la schede a çampe
+360	Sposte lis riis selezionadis o chê corinte in jù
+360	Sposte lis riis selezionadis o chê corinte in sù
+360,720	Stabilìs il titul dal barcon iniziâl
+360	Stabilìs in automatic la tornade in posizion pes gnovis riis, copiant la tornade in posizion de rie precedente.
+360,870	Stabilìs temporizadôr
+360	Stam_pe
+360	Stampon
+360	Stampon: %s
+360	Staronzament
+360	Statistichis
+360,780	Stereo
+360,800	Stât
+360,870	Stât dal panel
+360,980	Stât no cognossût
+360,980	Stîl
+360	Stîl di tornade in posizion
+360,980	Sub_woofer
+360,980	Subwoofer
+360	Sume
+360	Sume di cuadrâts
+360,780	Sune / Pause / Ripie
+360,870	Sunâ di svee
+360,870	Svee
+360,870	Svee %s saltade
+360,870	Svee metude ca di %s
+360,870	Svee saltade
+360,800	Swap
+360	Syd
+360,720	TITUL
+360,720,870	Tache
+360	Tache cun la ecuazion dade
+360	Tache il test da lis notis
+360,980	Tache une clavute par doprâ il Bluetooth
+360	Tacis metrichis
+360,980	Tacât
+360	Taie il test selezionât intes notis
+360	Tangjente
+360	Tangjente invierse
+360	Tangjente iperboliche
+360	Tangjente iperboliche invierse
+360	Tas
+360,960	Tas di compression
+360	Tas di interès sul periodi
+360,980	Tastiere
+360	Tau
+360	Tebibits
+360	Tebibytes
+360	Temperadure
+360,870	Temporizadôr
+360,800	Temporizadôr-cont par ledrôs
+360	Ten _cont des maiusculis/minusculis
+360,870	Ten di voli il timp
+360	Terabits
+360	Terabytes
+360	Terahertz
+360,800	Terminant i procès come consecuence si podarès vê pierditis di dâts, colàs e vuascj al sisteme
+360,800	Terminâ %s?
+360,800	Terminâ i %d procès selezionâts?
+360,800	Terminâ il procès selezionât?
+360,720	Terminâl
+360	Termodinamiche
+360,1024	Test Larc
+360	Test sempliç
+360	Tiermin
+360	Tiermin finanziari
+360,800	Timp CPU
+360,800	Timp in miliseconts framieç i inzornaments dal grafic
+360,800	Timp in miliseconts framieç i inzornaments de liste dai dispositîfs
+360,800	Timp in miliseconts framieç i inzornaments de viste dai procès
+360	Timp par rivâ al montant
+360,870	Timp scjadût!
+360,1050	Timp;Previsions;Meteo;
+360,960	Tir_e fûr
+360,960	Tire fûr
+360,960	Tire fûr i file domandant la cartele di destinazion e siere il program
+360,960	Tire fûr i file inte cartele specificade e siere il program
+360,800	To_rne ordene pagjinis
+360	Toneladis
+360	Tornade in posizion
+360	Tornade in posizion a_utomatiche
+360	Tornade in posizion automatiche
+360,960	Torne a creâ lis cartelis salvadis tal archivi
+360	Torne ae session precedente cuant che al ven inviât l'editôr di test
+360	Torne fâs
+360	Torne fâs il comant precedent
+360,1024	Torne invie
+360	Torne invie…
+360	Torne ordene daspò la schede sucessive
+360,800	Torne ordene lis pagjinis
+360	Torne ordene prime de schede precedente
+360,800	Totâl
+360,800	Totâl inviâts
+360,800	Totâl leture
+360,800	Totâl leture disc
+360,800	Totâl ricevûts
+360,800	Totâl scriture
+360,800	Totâl scriture disc
+360	Trigonometrie
+360	Tu puedis sielzi se spietâ che al continui par un altri pôc o sfuarçâ dal dut la jessude de aplicazion
+360,960	Tu scugnis specificâ un non pal archivi.
+360,720	Tu stâs tacant un comant che al ven eseguît come aministradôr
+360,870	Tu âs za une svee par cheste ore
+360	U
+360	Ubicazion
+360	Ultime cartele dai salvaments
+360,780	Ultime setemane
+360,890	Ultime volte modificât
+360,780	Ultin an
+360,780	Ultin mês
+360,800	Un ID che al rapresente la ultime fotocjamare doprade
+360,960	Un altri file cul stes non al esist za in “%s”.
+360	Un caratar personalizât di doprâ tal editôr.
+360,720	Un comant al è ancjemò in esecuzion; sierant chest barcon si lu coparà e chest al podarès puartâ a vê risultâts inspietâts
+360,720	Un comant al è ancjemò in esecuzion; sierant cheste schede si lu coparà e chest al podarès puartâ a vê risultâts inspietâts
+360,960	Un file clamât “%s” al esist za.\n\n%s
+360,960	Un file clamât “%s” al esist za.  Sostituîlu?
+360,800	Un file clamât “%s” al esist za.  Vuelistu sostituîlu?
+360,890	Un file cun chel non e esist za
+360,870	Un orloi sempliç e graciôs: al ten i orlois di dut il mont, sveis, un cronometri e temporizadôrs.
+360,720	Un sempliç e facil emuladôr di terminâl pal scritori GNOME.
+360,960	Une cartele clamade “%s” e esist za.\n\n%s
+360,890	Une cartele cun chel non e esist za
+360	Une ore indaûr
+360,1050	Une piçule aplicazion che a permet di tegnî di voli lis condizions meteo atuâi de tô citât, o cualsisei puest intal mont.
+360,800	Une vore alte
+360,800	Une vore basse
+360	Unitât angolâr: %s
+360	Unitât di masse atomiche
+360	Unitât imagjinarie
+360	Unitât “%s” no cognossude
+360	Unitâts Rack
+360	Unitâts astronomichis
+360	Unitâts termichis britanichis
+360	Unix/Linux (LF)
+360	Uns %u agns indaûr
+360,800	Utent
+360,980	Utents
+360,800	Utilizazion
+360,870	V
+360	Va
+360	Va ae rie
+360,780	Va indaûr
+360,780	Va indaûr di 10s
+360,780	Va indenant
+360,780	Va indenant di 10s
+360,870	Va te sezion Cronometri
+360,870	Va te sezion Mont
+360,870	Va te sezion Sveis
+360,870	Va te sezion Temporizadôr
+360,870	Va te sezion precedente
+360,870	Va te sezion sucessive
+360	Valôr assolût
+360	Valôr assolût [|]
+360	Valôr atuâl
+360,800	Valôr de cualitât di doprâ pe compression JPEG
+360,800	Valôr de cualitât di doprâ pe compression JPEG.
+360	Valôr massim
+360	Valôr minim
+360	Variabil “%s” no cognossude
+360	Variabilis definidis
+360	Variabilis e costantis
+360	Velocitât
+360	Velocitât de lûs
+360,960	Verifiche di “%s”
+360,960	Vierç
+360,890	Vierç Scovacere
+360,890	Vierç cartele personâl
+360,800	Vierç colegament
+360	Vierç come _aministradôr
+360	Vierç gnûf document
+360	Vierç i document che a contegnin modifichis no salvadis. Lis modifichis che no son salvadis a vignaran pierdudis par simpri.
+360	Vierç i files indicâts intun gnûf barcon
+360,870	Vierç il menù
+360,720	Vierç in Console
+360,890	Vierç intun gnûf _barcon
+360,890	Vierç intune gnove _schede
+360,800	Vierç lis preferencis
+360,780	Vierç menù
+360,960	Vierç posizion e_lement
+360	Vierç proprietâts dal document
+360	Vierç tal gjestôr dai files
+360,960	Vierç un archivi
+360	Vierç un document
+360	Vierç un gnûf barcon
+360,960	Vierç, modifiche e cree archivis comprimûts di file
+360,870	Vinars
+360,960	Viodude
+360,890	Viodude Contignût
+360,890	Viodude a liste
+360,890	Viodude de cartele predefinide
+360,1050	Viodude mondiâl
+360,800	Vise prime di terminâ o di sfuarçâ la interuzion dai procès
+360,800	Visualiza e gjestìs lis risorsis di sisteme
+360,800	Visualize i procès curints e controle il stât dal sisteme
+360	Visualize numars di _rie
+360,980	Visôrs
+360,960	Viôt c_ome une cartele
+360,960	Viôt ducj i _file
+360	Viôt e modifiche i files di test
+360,960	Viôt il contignût di un archivi come une liste di file
+360,960	Viôt il contignût di un archivi come une struture di cartelis
+360,960	Viôt il ricuadri laterâl
+360,960	Viôt lis proprietâts dal archivi
+360,980	Vol_um di jessude
+360,800	Volte lis pagjinis dispar cui pîts par aiar
+360,800	Volte lis pagjinis pâr cui pîts par aiar
+360,980	Volum
+360,980	Volum di _jentrade
+360,780	Vorbis
+360,800	Vuê %H:%M
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	Yards
+360	Yobibits
+360	Yobibytes
+360	Yottabits
+360	Yottabytes
+360	Zebibits
+360	Zebibytes
+360	Zero elevât a zero nol è definît
+360	Zettabits
+360	Zettabytes
+360,800	Zire a drete (sens orari)
+360,800	Zire a çampe (sens antiorari)
+360,800	Zombie
+360,960	Zonte file
+360,960	Zonte file tal archivi specificât e siere il program
+360	Zonte funzion
+360,960	Zonte i file domandant il non dal archivi e siere il program
+360,780	Zonte regjistrazions
+360,870	Zonte s_vee
+360,870	Zonte un orloi dal mont
+360,870	Zonte une svee
+360	Zoom
+360,870	Zîr %i
+360	[FILES…]
+360,890	[URI...]
+360,960	[dome leture]
+360,980	_24 oris
+360,890	_A-Z
+360,720,800,870,960	_Anule
+360,890	_Anule Copie %d element
+360,890	_Anule Copie %d elements
+360,890	_Anule copie
+360,890	_Anule dopleament
+360,890	_Anule dopleament di %d element
+360,890	_Anule dopleament di %d elements
+360,890	_Anule il cambiament di non
+360,890	_Anule il creâ de cartele
+360,890	_Anule il movi te Scovacere
+360,890	_Anule spostament
+360,890	_Anule spostament %d element
+360,890	_Anule spostament %d elements
+360	_Automatic
+360,800	_Bandis de scansion
+360,980	_Belançament
+360	_Calcole
+360,890,960	_Cambie non
+360	_Caratar
+360,720	_Caratar personalizât
+360	_Cjate/Sostituìs
+360	_Codifiche
+360,980	_Configurazion
+360,720,890	_Copie
+360,890	_Cree
+360,870	_Cronometri
+360,980	_Date e ore
+360,980	_Date e ore automatiche
+360,890	_Dimension
+360,980	_Disfe
+360,800	_Dissegne il grafic pe CPU come areis intassadis
+360,890	_Disvuede scovacere
+360,800	_Dividi la utilizazion de CPU pal numar totâl di CPUs
+360,960	_Ducj i file
+360,800	_Dutis lis pagjinis dal cjariadôr
+360,890,960	_Elimine
+360,890	_Elimine par simpri
+360,780	_Espuarte
+360	_Evidenzie linie corinte
+360,870	_Fat
+360,800	_File systems
+360,960	_File:
+360	_Fis
+360,890	_Gjenar
+360,960	_Gnûf Archivi
+360	_Gnûf Barcon
+360,720	_Gnûf barcon
+360	_Gnûf file vueit
+360,960	_Gnûf non dal file:
+360,960	_Gnûf non de cartele:
+360,800	_Imagjin
+360,980	_Informazions
+360,890	_Informazions su Files
+360,800	_Informazions su Fotocjamare
+360,960	_Informazions su Gjestôr di archivis
+360,1050	_Informazions su Meteo
+360,870	_Informazions su Orlois
+360,800	_Informazions su Scansionadôr di document
+360,800	_Informazions su monitor di sisteme
+360	_Inserìs
+360,800	_Inzorne
+360,800	_Jes cence salvâ
+360,800,870,890,960,980	_Jutori
+360,800	_Letter
+360,800	_Liniis vuide di composizion
+360,800	_Mapis memorie
+360,870	_Mont
+360,720	_Mostre dutis lis schedis
+360,960	_Mostre i File
+360,800	_Mostre velocitât di rêt in Bits
+360,870	_Nete
+360	_Nete dut
+360	_Nete la cronologjie
+360	_Nete vôs
+360,800	_Nissune
+360,980	_Non
+360,800	_Personalizât
+360,720,800,890	_Preferencis
+360,890	_Prin modificât
+360,800	_Procès
+360,800	_Procès personâi
+360,960	_Propietâts
+360,800	_Proprietâts
+360,980	_Prove
+360,800	_Regjistre audio
+360,800	_Ripie
+360	_Ripristine session
+360,800	_Risorsis
+360,800	_Ritart in seconts
+360,960	_Salte
+360,800	_Salve
+360,960	_Salve Come
+360,800	_Scansione
+360	_Scarte
+360	_Scarte lis modifichis e torne cjame
+360,800	_Scarte modifichis
+360,980	_Scurtis di tastiere
+360,800,870,890	_Scurtis tastiere
+360	_Scuvierç impostazions dal document
+360,720	_Selezione dut
+360,800	_Sfuarce interuzion
+360	_Sientific
+360,720,800,890,960	_Siere
+360,800,960	_Sostituìs
+360,890	_Sposte suntun gnûf barcon
+360,800	_Sun oturadôr
+360	_Tabulazion
+360,720,890	_Tache
+360,890	_Taie
+360,870	_Temporizadôr
+360,960	_Ten la struture de cartele
+360,800	_Termine
+360,800	_Termine procès
+360,800	_Test
+360,890	_Tire fûr de Scovacere
+360,890	_Torne Copie
+360,890	_Torne Copie %d element
+360,890	_Torne Copie %d elements
+360,890	_Torne Sposte
+360,890	_Torne a dopleâ
+360,890	_Torne cambie non
+360,890	_Torne cree cartele
+360,890	_Torne doplee %d element
+360,890	_Torne doplee %d elements
+360,890	_Torne fâs
+360,890	_Torne môf te Scovacere
+360	_Torne prove
+360,890	_Torne sposte %d element
+360,890	_Torne sposte %d elements
+360,980	_Utents
+360	_Va ae gnove rie in mût automatic (Alt+W)
+360,890,960	_Vierç
+360,720	_Vierç colegament
+360,960	_Vierç cun
+360,890	_Vierç dut
+360,960	_Vierç l'archivi
+360,800	_Volte rifiladure
+360,890	_Z-A
+360	_Zeros decimâi
+360,870	_Zonte
+360,980	_Zonte imagjin…
+360,870	_Zonte orloi dal mont
+360,870	_Zîr
+360	a
+360	acri,acris
+360	an lûs,agns lûs,ly
+360	an,agns
+360,960	archivis gzip (.tar.gz, .tgz)
+360,960	archivis xz (.tar.xz)
+360,960	archivis zip (.zip)
+360	au
+360	bit,bits,b
+360	braç,braçs,ftm
+360	btu,BTU
+360	byte,bytes,B
+360	calcui;calcoladorie;aritmetic;sientific;finanziari;
+360	caloriis,calorie,cal
+360	centimetri,centimetris,cm
+360	chilocaloriis,chilocalorie,kcal
+360	chilogram,chilograms,chilo,chilos,kg
+360	chilohertz,kHZ
+360	chilometri,chilometris,km
+360	chilometris par ore,kmph,kmh,kph
+360	cm²
+360,720	comant:prompt;cmd;rie di comant;shell;terminâl;kgx;kings cross;
+360,980	condividi;condivision;bluetooth;obex;
+360	cuart,cuarts,qt
+360	deceni,decenis
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,˚Ra,r,R,Rankine,rankine
+360,980	dispositîf;sisteme;informazions;detais;non;host;memorie;processôr;version;software;operatîf;so;model;lenghe;regjon;paîs;formâts;numars;unitâts;orloi;fûs orari;date;posizion;lontan;scritori;rdp;vnc;ssh;
+360	dì,diis
+360	ergs,erg
+360	etar,etars,ha
+360	exabit,exabits,Eb
+360	exabyte,exabytes,EB
+360	exbibit,exbibits,Eib
+360	exbibyte,exbibytes,EiB
+360,800	file
+360	fps,pîts par secont,pîtsps
+360	ft²
+360	galon,galons,gal
+360	galon_imp,galons_imp,gal_imp
+360	gavedete,gavedetis,cb
+360	gibibit,gibibits,Gib
+360	gibibyte,gibibytes,GiB
+360	gigabit,gigabits,Gb
+360	gigabyte,gigabytes,GB
+360	gigahertz,GHz
+360,800	gjenar no cognossût
+360	gradient,gradients,grad
+360	gram,grams,g
+360	grât,grâts,°
+360	hertz,Hz
+360,800	imagjin;figure;fotos;fotocjamare;webcam;istantanie;
+360	in
+360	k,K,Kelvin,kelvin
+360	kibibit,kibibits,Kib
+360	kibibyte,kibibytes,KiB
+360	kilobit,kilobits,kb,Kb
+360	kilobyte,kilobytes,kB,KB
+360	km²
+360	kt,kn,nd,grop,grops
+360	kwh,kWh,chilowatt-ore,chilowattore
+360	lire,liris,lb,lbs
+360	litri,litris,L
+360	mebibit,mebibits,Mib
+360	mebibyte,mebibytes,MiB
+360	megabit,megabits,Mb
+360	megabyte,megabytes,MB
+360	megahertz,MHz
+360	metri,metris,m
+360	metris par secont,mps
+360	microgram,micrograms,μg,ug
+360	micrometri,micrometris,um
+360	microsecont,microseconts,us,μs
+360	mie,miis,mi
+360	miisph,miis par ore,mi/h,miph,mph
+360	miligram,miligrams,mg
+360	mililitri,mililitris,mL,cm³
+360	milimetri,milimetris,mm
+360	milisecont,miliseconts,ms
+360	minût,minûts
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	mês
+360	nanometri,nanometris,nm
+360	nanosecont,nanoseconts,ns
+360	nibble
+360	nmi
+360,800	no disponibil
+360	once,oncis,in
+360	once,oncis,oz
+360	ore,oris
+360,870	ore;orari;timp;orloi;cronometri;temporizadôr;fûs orari;svee;alarme;
+360	parsec,parsec,pc
+360	pebibit,pebibits,Pib
+360	pebibyte,pebibytes,PiB
+360	petabit,petabits,Pb
+360	petabyte,petabytes,PB
+360	piere,pieris
+360	pinte,pintis,pt
+360	pinte_imp,pintis_imp,pt_imp
+360,800	pipe
+360	pont,pt,ponts,pts
+360	pît,pîts,ft
+360	pît-lire,pît-liris,foot-pound,foot-pounds,ft-lb,ft-lbs
+360	radiant,radiants,rad
+360	scrivi;tacuin;notis;bloc notis;
+360	secont,seconts
+360	secul,secui
+360	setemane,setemanis
+360,800	socket locâl
+360	tace,tacis,tc
+360	tebibit,tebibits,Tib
+360	tebibyte,tebibytes,TiB
+360	terabit,terabits,Tb
+360	terabyte,terabytes,TB
+360	terahertz,THz
+360	tonelade,toneladis
+360	volt-eletron,volt-eletrons,ev
+360	x
+360	yard,yards,yd
+360	yobibit,yobibits,Yib
+360	yobibyte,yobibytes,YiB
+360	yottabit,yottabits,Yb
+360	yottabyte,yottabytes,YB
+360	zebibit,zebibits,Zib
+360	zebibyte,zebibytes,ZiB
+360	zettabit,zettabits,Zb
+360	zettabyte,zettabytes,ZB
+360,960	zip;tar;extract;unpack;
+360,780,870	Îr
+360,800	Îr %H:%M
+360	π
+360,780	“%s” eliminât
+360	“%s” nol rispuint
+360,890	“%s” spostât te scovacere
+360,800	“Monitor di sisteme” al è un visualizadôr di procès e des risorsis di sisteme, dotât di une interface semplice di doprâ.

@@ -1,0 +1,2065 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `oc`:
+# 2060 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-e %B de %Y
+360	%A %e %B de %Y
+360	%A %e %B_%R
+360	%A %e %B_%R:%S
+360	%A %e %B_%l:%M %p
+360	%A %e %B_%l:%M:%S %p
+360	%OB
+360	%OB de %Y
+360	%R
+360	%R:%S
+360,800	%a %H:%M
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360	%d
+360,980	%d %%
+360,800	%d %b %H:%M
+360,800	%d %b %Y
+360,890	%d fichièr desmarcat
+360,890	%d fichièr desplaçat a l’escobilhièr
+360,890	%d fichièrs desmarcats
+360,890	%d fichièrs desplaçats a l’escobilhièr
+360,800	%d ppp
+360,800	%d ppp (borrolhon)
+360,800	%d ppp (nauta resolucion)
+360,800	%d ppp (per defaut)
+360,980	%d rèireplan suprimit
+360,980	%d rèireplans suprimits
+360	%d-bit
+360,1050	%e %B
+360,980	%e %B de %Y, %R
+360,980	%e %B de %Y, %l:%M %p
+360,1024	%e %b_%R
+360	%e %b_%R:%S
+360,1050	%kh%M
+360	%l:%M %p
+360	%l:%M:%S %p
+360	%s
+360	%s (%s) - Editor de tèxte
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (novèl)
+360,1050	%s / %s
+360,870	%s : remandat fins a %s
+360,870	%s jorn
+360,870	%s jorns
+360,870	%s minuta
+360,870	%s minutas
+360,870	%s ora
+360,870	%s ora de retard
+360,870	%s ora d’avança
+360,870	%s oras
+360,870	%s oras de retard
+360,870	%s oras d’avança
+360,1050	%s, %s
+360,800	%s/s
+360	%u de %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%uj%02uh
+360,800	%usem.%uj
+360	06
+360,870	1 m
+360,870	1 minuta
+360,870	10 minutas
+360,800	10s
+360,870	15 m
+360,870	15 minutas
+360	16-bit
+360,870	1h
+360,870	2 m
+360,870	20 minutas
+360,870	3 m
+360,870	30 m
+360,870	30 minutas
+360	32-bit
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutas
+360	64-bit
+360	8-bit
+360,720	<b>Lançament pas reüssit</b> — %s
+360,720	<b>Lectura sola</b> — La comanda a terminat
+360,720	<b>Lectura sòla</b> — La comanda a terminat amb lo còdi %i
+360	=
+360,890	A _prepaus de Fichièrs
+360	A _prepaus de l'Editor de tèxte
+360,980	A prepaus
+360	A prepaus de _Calculadoira
+360,980	AM / _PM
+360	AND bit a bit
+360,960	ARCHIU
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,870	A_cabat
+360,890	A_corchis de clavièr
+360,800	A_ctualizar
+360,800	A_juda
+360,800,870,890,960	A_nullar
+360,890	A_nullar la creacion de dorsièr
+360,890	A_nullar la còpia
+360,890	A_nullar la còpia de %d element
+360,890	A_nullar la còpia de %d elements
+360,890	A_nullar la duplicacion
+360,890	A_nullar la duplicacion de %d element
+360,890	A_nullar la duplicacion de %d elements
+360,890	A_nullar la mesa a l'escobilhièr
+360,890	A_nullar lo cambiament de nom
+360,890	A_nullar lo desplaçament de %d element
+360,890	A_nullar lo desplaçament de %d elements
+360	Abandonar las modificacions de « %s » ?
+360,1024	Absent de la lista ?
+360,890	Accedir als fichièrs e los organizar
+360	Acceleracion de la Tèrra
+360,1024	Accessibilitat
+360,890	Accions
+360,960	Aco_rchis de clavièr
+360,980	Acorchi;Espaci de trabalh;Fenèstra;Redimensionar;Zoom;Contraste;Entrada;Picada;Verrolhar;Volum;Abracar;Accelarator;Caractèrs;
+360,890	Acorchis
+360,780,960,980	Acorchis clavièr
+360,720,780,870	Acorchis de _clavièr
+360,720,800,870,980,1050	Acorchis de clavièr
+360	Acres
+360,800	Activa/Desactiva lo refresquiment lisat
+360	Activar l'utilizacion dels extraches enregistrats amb GtkSourceView dempuèi l'editor.
+360,800	Activar lo refrescament lisat
+360	Activar los extraches
+360,870	Activar l’alarma
+360,800	Activar l’enregistrament de l’àudio
+360,980	Activatz/desactivatz lo Bluetooth e connectatz vòstres periferics
+360	Activitats
+360,960,1050	Actualizar
+360,1050	Actualizat ara meteis.
+360,1050	Actualizat fa %d jorn.
+360,1050	Actualizat fa %d jorns.
+360,1050	Actualizat fa %d mes.
+360,1050	Actualizat fa %d meses.
+360,1050	Actualizat fa %d minuta.
+360,1050	Actualizat fa %d minutas.
+360,1050	Actualizat fa %d ora.
+360,1050	Actualizat fa %d oras.
+360,1050	Actualizat fa %d setmana.
+360,1050	Actualizat fa %d setmanas.
+360	Addicion [+]
+360	Administrator
+360,800	Aficha la version del logicial
+360,960	Aficha lo panèl lateral
+360,1050	Aficha lo temps que fa e las previsions
+360,890	Afichador de dorsièrs per defaut
+360,800	Afichar _totes los sistèmas de fichièrs
+360,960	Afichar coma un d _orsièr
+360,720	Afichar dins Fichièrs
+360	Afichar e modificar de fichièrs de tèxt
+360,720,780,800,890,960,980,1050	Afichar l'ajuda
+360,800	Afichar l'onglet Procèssus
+360,800	Afichar l'onglet Ressorsas
+360,800	Afichar l'onglet Sistèmas de fichièrs
+360,870	Afichar l'ora dins diferentas vilas a l'entorn del monde
+360,890	Afichar la barra laterala
+360,960	Afichar la colomna de la data dins la fenèstra principala.
+360,960	Afichar la colomna de la talha dins la fenèstra principala.
+360,960	Afichar la colomna del camin dins la fenèstra principala.
+360,960	Afichar la colomna del tipe dins la fenèstra principala.
+360,960	Afichar la data
+360	Afichar la mapa d’_apercebut
+360,960	Afichar la talha
+360,960	Afichar la version
+360,890	Afichar la version del programa.
+360,960	Afichar la vista arborescenta al panèl lateral
+360,800	Afichar las dependéncias dels procèssus jos fòrma arborescenta
+360	Afichar las informacions de version
+360,720,780,800,870,1050	Afichar las informacions de version e quitar
+360,980	Afichar las informacions sul sistèma
+360,720,780,800,870,890,960,980,1050	Afichar las preferéncias
+360,960	Afichar las proprietats de l'archiu
+360,960	Afichar lo camin
+360,960	Afichar lo contengut d’un archiu coma una estructura de repertòris
+360,960	Afichar lo contengut d’un archiu coma una lista de fichièrs
+360,800	Afichar lo diagrama del CPU jos la forma de grafic condensat
+360	Afichar lo marge de _drecha
+360	Afichar lo marge de drecha
+360,980	Afichar lo numèro de la version
+360,960	Afichar lo tipe
+360,800	Afichar lo trafic _total de la ret en bits
+360,800	Afichar lo trafic de la ret en bits
+360,960	Afichar los _fichièrs
+360	Afichar los _numèros de linha
+360,800	Afichar los acorchis
+360,890	Afichar los fichièrs _amagats
+360,800	Afichar los grafics de CPU, de memòria e de ret lissats amb de corbas de Bézier
+360	Afichar los numèros de linha
+360,800	Afichar los procèssus en cors e susvelhar l'estat del sistèma
+360	Afichar los zèros aprèp la virgula
+360	Afichar l’ajuda
+360,960	Afichar totes los _fichièrs
+360,890	Afichar totes los _onglets
+360,720,890	Afichar totes los onglets
+360,800	Afichar un avertiment abans de terminar o de _forçar l’arrèst de procèssus
+360,800	Afichar un avertiment abans de tuar un procèssus
+360,890	Afichar/Amagar la barra laterala
+360,890	Afichar/amagar los fichièrs amagats
+360,890,960,980	Afichatge
+360,890	Afichatge impossible de « %s »
+360,800	Afichatges
+360,720	Agrandir lo tèxt
+360	Agropar [()]
+360,800	Ajuda
+360,800	Al repaus
+360,870	Ala_rmas
+360,870	Alarma
+360,870	Alarma %s mancada
+360,870	Alarma definida per %s d’ara enlà
+360,870	Alarma mancada
+360,870	Alarma novèla
+360	Alernar lo retorn a la linha
+360	Alternar la visibilitat del cursor d’insercion
+360	Amort. DD
+360	Amort.L
+360	Amort.Softy
+360	Amortiment Softy
+360	Amortiment degressiu de taus doble
+360	Amortiment linear
+360	Amortiment softy
+360,780	Anar 10s en avant
+360,780	Anar 10s enrèire
+360,890	Anar a l'onglet precedent
+360,890	Anar a l'onglet seguent
+360	Anar a la linha
+360	Anar a la linha@ action
+360,870	Anar a la seccion Alarma
+360,870	Anar a la seccion Cronomètre
+360,870	Anar a la seccion Minutador
+360,870	Anar a la seccion Monde
+360,870	Anar a la seccion precedenta
+360,870	Anar a la seccion seguenta
+360,890	Anar al repertòri personal
+360	Angle
+360	Annadas
+360	Annadas-lutz
+360	Annuitat
+360,780,800,890,980,1024	Anullar
+360	Anullar la comanda precedenta
+360,980	Anullar la recèrca
+360,890	Anullat
+360,980	Aparéncia
+360,720	Aplicacion
+360	Aplicar los paramètres en utilizant de modelines, editorconfig, o de valors per defaut
+360,960	Apondon dels fichièrs a « %s »
+360,960	Apondre
+360,780	Apondre d'enregistraments
+360,960	Apondre de fichièrs
+360,960	Apondre de fichièrs a l'archiu
+360,960	Apondre de fichièrs dins l'archiu indicat puèi sortir del programa
+360,960	Apondre de fichièrs dins un archiu de causir puèi sortir del programa
+360,870	Apondre un relòtge mondial
+360,870	Apondre un relòtge mondial novèl
+360,870	Apondre una a_larma
+360,870	Apondre una alarma
+360	Apondre una foncion
+360	Aproximacion per defaut [Alt+[]]
+360,890	Aqueste emplaçament es pas un dorsièr.
+360,1050	Ara
+360	Ara meteis
+360,960	Archiu
+360,960	Archiu introbable
+360,960	Archiu novèl
+360	Argument complèxe
+360	Arredondiment
+360	Arredondir
+360	Arredondir [[]]
+360,800	Arres_tar
+360,800,870	Arrestar
+360,800	Arrestar (metre en pausa) de procèssus pòt menar a de pèrda de donadas, de plantatges e de fracàs sistèma
+360,780,800	Arrestar l'enregistrament
+360,800	Arrestar la numerizacion en cors
+360,800	Arrestar temporàriament %s ?
+360,800	Arrestar temporàriament lo procèssus seleccionat ?
+360,800	Arrestar temporàriament los %d procèssus seleccionats ?
+360,800	Arrestat
+360,720	Asseguratz-vos de saber çò que la comanda fa :\n%s
+360,800	Associar los costats
+360,800	Associar los costats (inversar)
+360	Atmosfèra estandarda,Atmosfèra estandarda,atmosfèra estandarda, Atm, atm
+360	Atmosfèra estandardas
+360	Atomic e nuclear
+360,800	Atributs
+360,1024	Atudar
+360	Atudar…
+360,870	Aucèl
+360,780	Audio;àudio;aplicacion;enregistrar;son;dictafon;enregistrador;
+360	Autentificacion necessària
+360,800	Automatic
+360,800	Autorizacion per la camèra absenta
+360,800	Autorizatz l'utilizacion de la camèra als Paramètres
+360	Autres tipes de documents
+360,780,890	Avançar
+360,870	Aviada rapida
+360,870	Aviar
+360	Aviar amb l'equacion donada
+360,800	Aviar l'enregistrament
+360	Aviar una instància novèla de l'Editor de tèxte (implica --ignore-session)
+360,800	Aviat
+360,870	Avètz ja una alarma de reglada a aquesta ora
+360,960	Avètz pas la permission de crear un archiu dins aqueste dorsièr
+360,890	Avètz pas la permission d’accéder al dorsièr demandat.
+360,890	Avètz pas las permissions necessàrias per renomenar « %s ».
+360,960	Avètz pas las permissions necessàrias.
+360,980	Balança
+360	Bar,bar
+360,890	Barra dels emplaçaments amb l’emplaçament dorsièr personal
+360,890	Barra dels emplaçaments amb l’emplaçament raiç
+360	Barra superiora
+360	Bars
+360	Basa de nombre
+360,800	Bascular a las ressorsas
+360,800	Bascular als processús
+360,800	Bascular als sistèmas de fichièrs
+360	Bascular l'espotiment
+360	Basic
+360,800	Bassa
+360,980	Batariá
+360,980	Batariá plena
+360,870	Beluguejament
+360	Binari
+360,870	Bip-bip
+360	Bits
+360,980	Bluetooth
+360,980	Bluetooth desactivat
+360	Borrolhon
+360	Borrolhon  %s
+360,980	Brancatz la clau per utilizar lo Bluetooth
+360	Braças
+360,870	Bresilhadís
+360,720	COMANDA
+360,800	CPU
+360,800	CPU%d
+360	C_alcular
+360,960	C_rear
+360,980	Cable desbrancat
+360,800	Cache %s
+360,870	Cada jorn
+360,980	Caisson de bassa
+360	Calcul en cors
+360	Calcula l'amortiment d'un actiu per un periòde de temps especificat, en utilizant lo metòde de la soma de las annadas. Aqueste metòde d'amortiment accelèra lo taus d'amortiment, de biais que i aja mai de despensas d'amortiment dins los primièrs periòdes que dins los seguents. La durada de vida utila es lo nombre de periòdes, generalament d'annadas, pendent losquals un actiu es amortit.
+360	Calcula l'amortiment lineari d'un actiu per un periòde. Lo metòde d'amortiment lineari repartís lo còst amortissable egalament sus la durada de vida utila d'un actiu. La durada de vida utila es lo nombre de periòdes, generalament d'annadas, pendent losquals un actiu es amortit.
+360	Calcula la dotacion als amortiments per un actiu sus un periòde donat de temps amb lo metòde d'amortiment degressiu de taus doble.
+360	Calcula la soma del pagament periodic d'un prèst, ont los pagaments se fan a la fin de cada periòde de pagament.
+360	Calcula la valor a venir d'un placement, constitué per una seria de versaments egals remunerats de taus d'interès fixe per periòde pendent lo nombre de periòdes previstes per lo menar a tèrme.
+360	Calcula la valor iniciala d'un investiment fondat sus una seria de pagaments egals escomptats amb un taus d'interès periodic donat compte tengut del nombre de periòdes de versament fins a son tèrme.
+360	Calcula lo nombre d'escasenças necessàrias sus una durada de rente ordinaire, per acumular un capital a tèrme, a un taus d'interès periodic donat.
+360	Calcula lo nombre de periòdes de composicion necessaris per porter un investiment d'una valor de despart a una valor donada a tèrme compte tengut d'un taus d'interès fixe per periòde de composicion.
+360	Calcula lo prètz de venda d'un produit compte tengut del còst de produccion e de lo marge brut volgut.
+360	Calcula lo taus d'interès per periòde necessari per portar un investiment a una valor donada a tèrme compte tengut del nombre de periòdes de composicion.
+360	Calculadoira
+360	Calcular lo resultat
+360	Calorias
+360,800	Cambiar de camèra
+360	Cambiar lo tipe de document
+360	Cambiar l’encodatge
+360,980	Cambiar vòstre imatge de rèireplan o la color de l’interfàcia
+360,870	Campana escolara
+360,870	Campana passatge pedon
+360,800	Camps d'informacions
+360,800	Camèra
+360,800	Canal d'espèra
+360,780	Canals disponibles
+360,780	Canals àudio
+360,980	Cap d'adaptador Bluetooth pas trobat
+360,890	Cap d'aplicacion es pas installada pels fichièrs « %s »
+360,960	Cap d'archiu pas dobèrt
+360,800	Cap de camèra pas trobada
+360,890	Cap de fichièrs en favorit
+360,890	Cap de fichièrs recents
+360,800	Cap de numerizador es pas estat detectat
+360,980	Cap de periferic de sortida
+360,980	Cap de periferic d’entrada
+360,720	Cap de polissa pas definida
+360	Cap de resultat
+360,870,890	Cap de resultat pas trobat
+360,980	Cap de son legit
+360	Caractèr invalid detectat
+360	Caractèrs
+360	Caractèrs, sens espaci
+360	Carga elementària
+360,800	Cargador de documents void
+360,960	Cargament de « %s »
+360,890	Cargament…
+360	Carrat [Ctrl+2]
+360,980	Carta;Microfòn;Volum;Fondut;Balança;Bluetooth;Casc;Audio;Entrada;Sortida;
+360	Causir nombre d’arguments
+360,800	Causissètz una color per « %s »
+360	Centimètres
+360	Centimètres carrats
+360,890	Cercar dins lo dorsièr actual
+360	Cercar e remplaçar
+360	Cercar e remplaçar dins del document
+360	Cercar/Remplaçar
+360	Chifras mancatas aprèp lo ponch de decimal
+360,870	Cinc minutas
+360,870	Cinquanta minutas
+360,980	Clavièr
+360,870	Clòca de veire
+360	Col
+360,870	Colcada del solelh
+360,800	Colomna de triada de la vista dels disques
+360,800	Colomna de triada de la vista dels procèssus
+360,800	Color per defaut del grafic de la memòria
+360,800	Color per defaut del grafic del fichièr d'escambi
+360,800	Color per defaut del grafic pel trafic ret entrant
+360,800	Color per defaut del grafic pel trafic ret sortent
+360,800	Color per defaut per la lectura disc
+360,800	Color per defaut per l’escritura disc
+360,800	Colors del CPU
+360	Combinason
+360,800	Començament VM
+360	Comparason (Kronecker Delta)
+360,980	Compilacion del sistèma operatiu
+360	Complecions activadas
+360	Complement a dos
+360	Complèxe
+360	Complèxe conjugat
+360,800	Comportament
+360,800	Compression
+360,720	Compòrtament
+360,980	Con_figuracion
+360,980	Connectat
+360,800	Connectatz un periferic fotografic
+360,980	Connexion en cors
+360,980	Connexion;nom;emprenta;avatar;lògo;fàcia;morre;senhal;contraròtle parental;contròla parental;usatge;utilizacion;enfant;dròlle;mainatge;canalha;
+360	Constanta de Planck
+360	Constanta de Stefan-Boltzmann
+360	Constanta de gravitacion
+360	Constanta d’estructura fina
+360	Constanta universala de gas perfièch
+360	Constantas
+360	Constante de Boltzmann
+360,720	Consòla
+360,800	Contengut
+360,980	Contrarotlar vòstre biais de vos connectar a Internet
+360,980	Contrarotlar vòstre biais de vos connectar a las rets sens fial
+360,1024	Contraste elevat
+360,800	Contèxte de seguretat
+360	Conversion
+360	Conversion desconeguda
+360	Convertir en
+360,890	Copar
+360,720,890	Copiar
+360,800	Copiar al quichapapièrs
+360	Copiar e pegar
+360	Copiar lo tèxte seleccionat dins lo quichapapièr
+360,720	Copiar l’adreça del _ligam
+360,800	Copiat al quichapapièrs
+360	Correspondéncia unicament amb l’ensemble del mot
+360	Cosinus
+360	Cosinus iperbolic
+360,960	Cossí triar los fichièrs
+360,960	Creacion de « %s »
+360,960	Crear e modificar d'archius
+360,960	Crear lo dorsièr de destinacion sens demandar confirmacion
+360,960	Crear un _dorsièr
+360,960	Crear un archiu novèl
+360,800	Crear un document novèl
+360	Crear un document novèl (Ctrl+N), o ne dobrir un existissent (Ctrl+O)
+360,890	Crear un dorsièr
+360,870	Cronomètre
+360	Cédric Valmary\nQuentin PAGÈS
+360,1050	Cédric Valmary (Tot en òc) <cvalmary@yahoo.fr>\nQuentin PAGÈS
+360,800,870	Cédric Valmary (totenoc.eu)\nQuentin PAGÈS
+360,780	Cédric Valmary (totenoc.eu).\nQuentin PAGÈS
+360	Còdi Unicode del ponch
+360,800	Còdi detectat
+360,890	Còpia
+360,890	Còpia %zu
+360,890	Còpia de %'d fichièr cap a « %s »
+360,890	Còpia de %'d fichièrs cap a « %s »
+360,890	Còpia de « %s » cap a « %s »
+360	Còst
+360	D
+360,960	DORSIÈR
+360,960	D_obrir l'archiu
+360	Darrièr repertòri d'enregistrament
+360,890	Darrièra _modificacion
+360	Dash
+360,980	Data & ora
+360,960	Data de modificacion
+360,980	Datas e _oras
+360,870	De relòtges per conéisser l'ora dins lo monde, reglar d'alarmas, cronometrar o aviar un descompte
+360,800	Decalatge VM
+360	Decennias
+360	Decimal
+360,720	Definir lo títol de la fenèstra iniciala
+360,870	Definir minutador
+360,720	Definís lo repertòri de trabalh
+360	Degré Celsius
+360,800	Delai en millisegondas entre las paginas
+360,870	Deman
+360	Depassament de capacitat. Ensajatz amb una talha de mot mai granda
+360,800	Dependéncias
+360,980	Desactivat
+360	Descobrir los paramètres del document
+360,980	Desconegut
+360	Descrementar lo nombre amb lo cursor
+360,960	Deseleccionar tot
+360	Desfar e refar
+360	Desplaçament a drecha [>>]
+360	Desplaçament a drecha sens signe [>>>]
+360	Desplaçament a esquèrra [<<]
+360,890	Desplaçament de %'d fichièr cap a « %s »
+360,890	Desplaçament de %'d fichièrs cap a « %s »
+360,890	Desplaçament de « %s » cap a l'escobilhièr
+360,890	Desplaçament de « %s » cap a « %s »
+360	Desplaçar a la debuta del paragraf precedent
+360	Desplaçar a la fin del paragraf seguent
+360	Desplaçar amont la linha actuala o seleccionada
+360	Desplaçar amont la linha actuala o seleccionadaQuentin PAGÈS
+360	Desplaçar aval la linha actuala o seleccionada
+360,720	Desplaçar l'onglet cap a drecha
+360,890	Desplaçar l'onglet cap a dreita
+360,720,890	Desplaçar l'onglet cap a esquèrra
+360,800	Desplaçar la pagina cap a drecha
+360,800	Desplaçar la pagina cap a esquèrra
+360	Desplaçar lo document dins una fenèstra novèla
+360	Dessenhar los espacis
+360	Destorbar pas
+360	Desviacion estandarda de la populacion
+360,800	Detalhs
+360,800	Detalhs complèts
+360,980	Detalhs de material e versions de logicial
+360,800	Determina quins procèssus cal afichar.
+360	Devesir (÷)
+360,870	Diferéncia
+360,870	Digifòn
+360,800	Disc
+360,800	Disponible
+360	Division [/]
+360	Divèrs
+360,870	Doas minutas
+360,720	Dobertura del ligam impossibla
+360,720	Doble clic per dobir :\n%s
+360,890,960	Dobrir
+360,960	Dobrir _amb
+360	Dobrir amb lo gestionari de fichièrs
+360	Dobrir coma _administrator
+360,890	Dobrir dins un ongle_t novèl
+360,890	Dobrir dins un onglet novèl
+360,720	Dobrir dins una consòla
+360,890	Dobrir dins una fenèstra novèla
+360,890	Dobrir l'escobilhièr
+360,890	Dobrir l'onglet
+360,800	Dobrir las preferéncias
+360	Dobrir las proprietats del document
+360,800	Dobrir lo ligam
+360,780,800,870	Dobrir lo menú
+360,890	Dobrir lo menú contextual
+360,890	Dobrir lo repertòri personal
+360	Dobrir los fichièrs fornits dins una fenèstra novèla
+360,960	Dobrir un archiu
+360	Dobrir un document
+360	Dobrir un document novèl
+360	Dobrir una fenèstra novèla
+360,960	Dobrir, modificar e crear de fichièrs d'archius
+360,890	Dobrirà %d fenèstra.
+360,890	Dobrirà %d fenèstras.
+360,890	Dobrirà %d onglet e fenèstra separats.
+360,890	Dobrirà %d onglet independent.
+360,890	Dobrirà %d onglets e fenèstras separats.
+360,890	Dobrirà %d onglets independents.
+360	Document novèl
+360,800	Document numerizat
+360	Document recentament utilizats
+360	Document restaurat
+360,800	Document salvat
+360	Documents
+360,960	Dorbir un archiu o ne crear un novèl.
+360,960	Dorsièr
+360,800	Dorsièr ont los fichièrs son enregistrats
+360,960	Dorsièr per defaut d'utilizar per las comandas '--add' e '--extract'
+360,890	Dorsièr personal
+360,960	Dorsièrs
+360,960	Dubertura
+360	Durada
+360	Durada de capitalizacion
+360,870	Durada de la campanejada
+360	Durada de vida
+360,870	Durada del repòrt
+360,800	Durada en millisegondas entre los refresquiments de la lista dels periferics
+360,800	Durada en millisegondas entre los refresquiments de la lista dels procèssus
+360,800	Durada en millisegondas entre los refresquiments dels grafics
+360,720	D’unas comanda son encara en execucion, tampar aqueste onglet las tuarà e pòt menar a de sortidas inesperadas
+360,720	D’unas comandas son encara en execucion, tampar aquesta fenèstra las tuarà e pòt menar a de sortidas inesperadas
+360,720	Ecran complèt
+360	Ectaras
+360	Ectopascal,ectopascal,hPa
+360	Ectopascals
+360	Edicion
+360	Editar de fichièrs tèxte
+360	Editor de tèxte
+360	Efectua de calculs aritmetics, scientifics o financièrs
+360,720	Efièches _visuals
+360	Electromagnetisme
+360	Electron volts
+360,800	Elevada
+360	Emmagazinatge numeric
+360,960,980	Emplaçament
+360,1050	Emplaçaments
+360,720	Emulator de Terminal
+360,890	En arrièr
+360,890	En avant
+360,980	En carga
+360,800	En cors
+360,980	En descarga
+360,870	En setmana
+360	Encabladuras
+360,870	Encantarèl
+360	Encodatge UTF-16
+360	Encodatge UTF-8
+360,980	Energia
+360,980	Energia;alimentacion;velha;suspension;susprendre;ivernacion;ivernar;batariá;luminositat;negre;ecran;DPMS;inactiu;som;dormir;
+360,800	Enregistra l'onglet actualament visible
+360,780	Enregistrador de son
+360,780	Enregistrament
+360,780	Enregistrament %d
+360,960	Enregistrament de « %s »
+360,800	Enregistrament del {date}
+360,800	Enregistrament vidèo
+360,800	Enregistrament vidèo impossible
+360,780,960	Enregistrar
+360	Enregistrar _jos
+360,800	Enregistrar jos
+360,960	Enregistrar jos un autre nom
+360	Enregistrar las modificacions de « %s » ?
+360	Enregistrar las modificacions ?
+360,800	Enregistrar lo document abans de quitar ?
+360,800	Enregistrar lo document actual ?
+360,780	Enregistrar lo son amb un microfòn e lo restituir
+360,870	Ensajatz una autra recèrca
+360,980	Entrada
+360	Entrada clavièr
+360	Entrada son
+360,800	Enviar senhal Tuar (Arrèst forçat)
+360,800	Enviar senhal de continuacion (Represa)
+360,800	Enviar senhal de fin (Fin de procèssus)
+360,800	Enviar senhal d’arrèst (Pausa)
+360	Equacion
+360	Equacion precedenta
+360	Equacion seguenta
+360,980	Equi_libri
+360	Ergs
+360	Error : lo nombre d'escasenças deu èsser positiu
+360,890	Error al moment de copiar.
+360,890	Error al moment de desplaçar de fichièrs dins l'escobilhièr.
+360,890	Error al moment de la creacion del repertòri dins %s.
+360,890	Error al moment de la còpia del fichièr dins %s.
+360,890	Error al moment del desplaçament del fichièr dins %s.
+360,1024	Error d'autentificacion
+360,800	Error de comunicacion amb lo numerizador
+360	Error de depassament de capacitat cap amont
+360	Error de depassament de capacitat cap aval
+360,890	Error en creant lo repertòri « %s » .
+360,890	Error pendent la supression.
+360,890	Error pendent lo desplaçament.
+360	Escafa l'afichatge
+360	Escafa l'afichatge [Escap]
+360	Escafar lo fichièr d’istoric ?
+360	Escafar l’entrada
+360	Escafar l’istoric
+360	Escart-tipe de l’escandalhatge
+360	Escasenças
+360,890	Escobilhièr
+360,800	Escritura
+360,800	Escritura disc
+360	Escriure lo signe mens en exponent
+360	Escriure los nombres dels exponents
+360	Escriure los nombres dels indicis
+360	Escriure los nombres en notacion scientifica
+360,980	Escu_r
+360	Espaci
+360	Espacis per _indentacion
+360	Espacis per _tabulacion
+360	Esperar
+360,960	Espotir p_as los fichièrs mai recents
+360,960	Espotir pas los fichièrs mai recents
+360,980	Est_ompar
+360,980	Estalviad_or d'energia
+360,980	Estalviador d’energia activat a causa d’una batariá febla. Lo mòde precedent serà restablit un còp que la batariá aja sufisentament cargat.
+360,800	Estat
+360,870	Estat del panèl
+360,980	Estat desconegut
+360	Estatisticas
+360,780	Esterèo
+360,980	Estil
+360	Estil d’indentacion
+360	Ex_pressions racionalas
+360	Exabits
+360	Exadecimal
+360	Exaoctets
+360	Exbibits
+360	Exbioctets
+360,720	Executa lo paramètre d'aquesta opcion dins lo terminal
+360	Exponencial basa 10
+360	Exponencial natural
+360	Exponent [^ o **]
+360	Exponent basa-2
+360	Exponentiacion modulara
+360,780,800	Exportar
+360,780	Exportar l'enregistrament
+360	Expression incorrècta
+360,960	Extension
+360,960	Extraccion
+360,960	Extraccion acabada amb succès
+360,960	Extraccion dels fichièrs de « %s »
+360,960	Extraccion pas faita
+360,960	Extraire los archius dins lo dorsièr indicat puèi sortir del programa
+360,960	Extraire los archius en demandant lo dorsièr de destinacion puèi sortir del programa
+360,960	Extraire los fichièrs
+360,960	Extraire los fichièrs a partir de l'archiu
+360,800	FD
+360,780	FLAC
+360,780	Fa correspondre los tipes de mèdia e los noms predefinits de l'encodador àudio.
+360,780	Fa correspondre los tipes de mèdia e los noms predefinits de l'encodador àudio. Se i a pas de correspondéncia per un tipe de mèdia, los paramètres de l'encodador per defaut son utilizats.
+360	Fa environ %u an
+360	Fa environ %u ans
+360	Fa environ un an
+360,980	Fa la lista dels noms possibles de panèls e quita
+360	Fa una ora
+360	Factoriala [!]
+360	Factorizar
+360	Factorizar[Ctrl+F]
+360	Fahrenheit
+360,800	Far pivotar la pagina cap a drecha (sens orari)
+360,800	Far pivotar la pagina cap a esquèrra (sens antiorari)
+360,890	Favorit
+360,720	Fenèstra
+360,720	Fenèstra _novèla
+360,1024	Fenèstra de connexion
+360,870,1050	Fenèstra maximizada
+360,720,890	Fenèstra novèla
+360	Fenèstras
+360,890	Fenèstras e onglets
+360,960	Fichièr
+360	Fichièr : %s
+360,890	Fichièrs
+360,960	Fichièrs _seleccionats
+360,800	Fichièrs dobèrts
+360,890	Fichièrs en favorit
+360,890	Fichièrs recents
+360,980	Filara
+360,800	Fin VM
+360	Finanças
+360	Foncion signe
+360	Foncions definidas
+360	Foncions suplementàrias
+360,980	Fondut
+360,980	Fonts d'entrada
+360,800	Format de fichièr utilizats per l'enregistrament dels fichièrs imatge
+360	Format de resultat
+360	Format dels nombres
+360,800	Format d’imatge
+360,780	Format preferit
+360,780	Formats àudio preses en cargar :
+360	Forçar a quitar
+360,800	Forçar a s’arrestar lo procèssus seleccionat ?
+360,800	Forçar a s’arrestar los %d procèssus seleccionats ?
+360,800	Forçar l’arrèst de %s ?
+360,980	Fracàs de la connexion
+360,800	Fracàs de la numerizacion
+360,1024	Fracàs de l’autentificacion. Ensajar tornamai.
+360	Fracàs de l’autentificacion. Ensajatz tornamai.
+360,800	Fracàs del senhal de tuar sus %i : %s
+360	Frequéncia
+360,980	Fus _orari
+360,870	Fuòc de jòia
+360,800	Fàcia(s) de la pagina de numerizar
+360,960	Fòcus sus l’emplaçament
+360,800	Fòrça bassa
+360,800	Fòrça elevada
+360,800	Fòto del {date}
+360,800	Galariá
+360	Gallons US
+360	Gallons britanics
+360	Gardar la valor dins una variabla existenta o novèla
+360,870	Gardar traça del temps
+360,720,780,800,870,890,960,980,1050	General
+360,980	Genolh detectat : mòde performança temporàriament indisponible. Desplaçatz lo periferic sus una susfàcia establa per lo restaurar.
+360,800	Gestion de documents
+360,960	Gestionari d'archius
+360	Gibibits
+360	Gibioctets
+360	Gigabits
+360	Gigahèrtz
+360	Gigaoctets
+360,960	Global
+360	Grads
+360	Gramas
+360,1024	Grand tèxte
+360,870	Granda classa
+360	Grases
+360	Grases (Decimal)
+360	Grases (D°M′S″)
+360	Grau (°)
+360	Graus, minutas, segondas
+360	Gravitacion
+360,800	Grop de contraròtle
+360	Gropar las chifras
+360,870	Guitarra
+360	Hèrtz
+360,780	I a %d an
+360,780	I a %d ans
+360,780	I a %d jorn
+360,780	I a %d jorns
+360,780	I a %d mes
+360,780	I a %d meses
+360,780	I a %d setmana
+360,780	I a %d setmanas
+360,960	I a agut una error al moment de suprimir de fichièrs de l'archiu.
+360,960	I a agut una error al moment de testar l'archiu.
+360	I a de documents non enregistrats
+360,890	I a pas cap de « %s » dins aqueste emplaçament. Benlèu que ven juste d'èsser desplaçat o suprimit ?
+360	I aguèt una error de conversion de l'encodatge, doncas un caractèr de remplaçament es estat utilizat.
+360,800	ID
+360,800	ID darrièra camèra utilizada
+360,800	ID procèssus
+360	Identitat
+360	Impedància caracteristica del void
+360,890	Impossible d'accedir a « %s »
+360	Impossible d'anullar aquesta accion
+360,890	Impossible d'apelar un dorsièr « . » o « .. »
+360,890	Impossible d'apelar un fichièr « . » o « .. »
+360,960	Impossible d'apondre los fichièrs a l'archiu
+360,800	Impossible d'aviar la numerizacion
+360	Impossible d'aviar « %s »
+360,960	Impossible d'efectuar l'operacion
+360,960	Impossible d'enregistrar l'archiu « %s »
+360,800	Impossible d'enregistrar lo fichièr
+360,960	Impossible de crear l'archiu
+360,960	Impossible de crear lo dorsièr de destinacion : %s.
+360,890	Impossible de determinar l'emplaçament d'origina de « %s »\u{20}
+360,720	Impossible de dobrir lo dossièr
+360	Impossible de dobrir lo fichièr
+360,960	Impossible de dobrir « %s »
+360,890	Impossible de gerir aqueste tipe d'emplaçament.
+360,960	Impossible de modificar aqueste tipe d'archiu
+360,720	Impossible de pegar lo tèxt
+360,890	Impossible de pegar los fichièrs a l’escobilhièr
+360,890	Impossible de pegar los fichièrs als Favorits
+360,890	Impossible de pegar los fichièrs als Recents
+360,890	Impossible de renomenar l'element.
+360,960	Impossible de renomenar lo dorsièr
+360,960	Impossible de renomenar lo fichièr
+360,890	Impossible de renomenar « %s » per un processús es a l’utilizar. S’es dobèrt dins un autra aplicacion, tampatz-la abans de renomenar.
+360,890	Impossible de restablir l'element dempuèi l'escobilhièr
+360,800	Impossible de se connectar al numerizador
+360,890	Impossible de trobar lo fichièr demandat. Verificatz l'ortografia e ensajatz tornamai.
+360,890	Impossible de trobar « %s ». Verificatz l'ortografia e ensajatz tornamai.
+360,800	Impossible de tuar lo procèssus
+360,800	Impossible d’encodar la pagina %i
+360	Imprimir las informacions de version e quitar
+360	Incrementar lo nombre amb lo cursor
+360	Indentacion
+360	Indentacion a_utomatica
+360	Indentacion automatica
+360	Indentar automaticament las linhas novèlas en copiant l’indentacion de la linha precedenta.
+360,800	Indica se cal afichar las informacions per totes los sistèmas de fichièrs
+360,800	Indica se cal afichar las informacions relativas a totes los sistèmas de fichièrs : aquò inclutz los sistèmas de fichièrs tals COMA « autofs » e « procfs ». Aquesta opcion permet d'obténer la lista de totes los sistèmas de fichièrs actualament montats.
+360,800	Indica se cal mostrar la guida de composicion en utilizant l’aparelh de fòto
+360	Indica se cal utilizar la polissa de chassa fixa del sistèma.
+360,890	Indica se la fenèstra de navigacion deu èsser maximizada
+360,890	Indica se la fenèstra de navigacion deu èsser maximizada per defaut.
+360,1050	Indica se la fenèstra es maximizada o pas.
+360,870	Indica se la fenèstra es maximizada.
+360,960	Indica se la tria es creissenta o descreissanta. Las valors possiblas son : ascending (creissent), descending (descreissent).
+360	Indica se la valor afichada deu comporter de zèros de coa aprèp la virgula decimala.
+360	Indica se las chifras son gropadas dins los grands nombres.
+360,960	Indica se lo panèl lateral deu èsser visible.
+360	Indica se lo tèxte deu èsser copat.
+360,980	Indisponible
+360,980	Informacions logicials
+360,800	Ininterruptible
+360,800	Inosèl
+360	Insercion d'un còdi de caractèr
+360	Inserir un emoji al document
+360,800	Interval per numerizar mantun pagina
+360,800	Inversar
+360	Inversar las unitats de conversion
+360	Inversar lo botisme
+360	Inversar lo modificador [Maj.]
+360,890	Inversar lo sens de triada dins las fenèstras novèlas
+360	Invèrse (⁻¹)
+360	Invèrse [Ctrl+I]
+360	Invèrse de la tangenta
+360	Invèrse de la tangenta iperbolica
+360	Invèrse de sinus
+360	Invèrse de sinus iperbolic
+360	Invèrse del cosinus
+360	Invèrse del cosinus iperbolic
+360,780,870	Ièr
+360,800	Ièr %H:%M
+360	J
+360,800	JPEG (compressat)
+360,870	Joiós
+360	Jorns
+360	Joule,J,joule,joules
+360	Joules
+360,870	Jòcs
+360	KJ,kilojoules,kilojoule
+360	Kelvin
+360	Kibibits
+360	Kibioctets
+360	L
+360,780	L'Enregistrador de son gerís automaticament lo processus d'enregistrament sus disc, aquò evita de se dever tracassar d'una pèrda accidentala d'un enregistrament sonòr precedent.
+360,780	L'an passat
+360	L'arc cosinus es pas definit per las valors fòra del segment [-1, 1]
+360	L'arc sinus es pas definit per las valors fòra del segment [-1, 1]
+360	L'argument cosinus iperbolic es pas definit per las valors inferioras a un
+360	L'argument d'un nombre complèxe nul es indefinit
+360	L'argument tangenta iperbolica es pas definit per las valors en defòra del segment [-1, 1]
+360	L'enregistrament del document a fracassat
+360	L'entrada estandarda es estada demandada mantun còp. Requèsta ignorada.
+360,890	L'escobilhièr es void
+360	L'inversion del botisme es pas possibla que sus d'entièrs
+360,870	L_ançar
+360,1050	La benvenguda a Metèo !
+360	La calculadoira GNOME es una aplicacion per resòlvre d'equacions matematicas. Mentre qu'aparesca inicialament coma una simpla calculadoira amb unicament las operacions aritmeticas de basa, podètz bascular dins los mòdes Avançat, Finanças o Programacion per descobrir un nombre susprenent de foncionalitats.
+360	La calculadoira avançada supòrta nombrosas operacions, que comprenon: los logaritmes, las factorialas, las foncions trigonometricas e iperbolicas, la division modulara, los nombres complèxes, la generacion de nombres aleatòris e la factorizacion en nombres primièrs.
+360	La combinason es indefinida se n es inferior a r
+360	La combinason es pas definida que per los entièrs non negatius
+360	La division per zèro es pas definida
+360,800	La durada del retardador per prendre de fòtos, en segondas
+360	La factoriala de nombres complèxes es pas presa en compte
+360	La factoriala es pas definida que per los entièrs negatius
+360	La factoriala es tròp longa
+360	La foncion « %s » es pas definida
+360	La foncion « %s » pren %d paramètre
+360	La foncion « %s » pren %d paramètres
+360	La foncion « %s » pren 1 o 2 paramètres
+360	La foncion « %s » pren 1 paramètre
+360	La foncion « %s » pren al mens 2 paramètres
+360,1050	La largor de la fenèstra principala.
+360,800	La largor del papièr en desens de mm (o 0 per una deteccion automatica del papièr).
+360,960	La largor per defaut de la colomna del nom dins la lista dels fichièrs.
+360	La mediana es sonque definida per los reals positius
+360,1050	La nautor de la fenèstra principala.
+360	La nautor de linha d'utilizar per la polissa seleccionada.
+360,800	La nautor del papièr en desens de mm (o 0 per una deteccion automatica del papièr).
+360	La partida entièra es pas que definida per los reals positius
+360	La partida entièra superiora es pas que definida per los reals positius
+360	La permutacion es pas definida que per los entièrs non negatius
+360	La permutacion es pas definida se n es mens grand que r
+360	La permutacion es tròp granda
+360	La posicion en caractèrs a la quala lo marge drech se deu afichar.
+360	La poténcia de zèro es pas definida per d'exponents negatius
+360	La raiç zèro d’un nombre es pas definida
+360,800	La resolucion en punts per poce d'utilizar al moment de la numerizacion d'imatge.
+360,800	La resolucion en punts per poce d'utilizar en numerizant de tèxte.
+360,780	La setmana passada
+360	La tangenta es pas definida per los angles egals a π∕2 (90°) + o - un nombre entièr de còps π (180°)
+360	La valor maximala es sonque definida per los reals positius
+360	La valor minimala es sonque definida per los reals positius
+360,870	Lançar una recèrca
+360,960	Largor de la colomna dels noms
+360	Largor de la tabulacion
+360	Largor de l’indentacion
+360,800	Largor del papièr en desens de mm
+360,870	Las fins de setmana
+360	Las modificacions del document non enregistradas son estadas restauradas.
+360,800	Launchpad Contributions:\n  Cédric VALMARY (Tot en òc) https://launchpad.net/~cvalmary\n  Quentin Pagès https://launchpad.net/~kwentin
+360,800	Lectura
+360,780	Lectura / Pausa / Reprendre
+360,960	Lectura de la lista de fichièrs
+360,800	Lectura disc
+360,800	Lectura impossibla del flux de la camèra
+360,780	Legir
+360,800	Legir lo son de l'obturator
+360,980	Levar lo rèireplan
+360,800	Linha de comanda
+360	Linhas
+360,720	Lista dels processús
+360,870	Lista dels relòtges mondials d'afichar.
+360	Litres
+360	Liura per poce carrat,liura per poce carrat,psi
+360	Liuras
+360	Ln
+360	Ln %u, Col %u
+360	Lo AND (E) bit a bit es pas definit que per d'entièrs non negatius
+360,800	Lo Monitor sistèma es un visionador de procèssus e monitor sistèma amb una interfàcia conviviala e de bon utilizar.
+360	Lo NAND (NON E) bit a bit es pas definit que per d'entièrs non negatius
+360	Lo NOR (NON O) bit a bit es pas definit que per d'entièrs non negatius
+360	Lo NOT (NON) bit a bit es pas definit que per d'entièrs non negatius
+360	Lo OR (O) bit a bit es pas definit que per d'entièrs non negatius
+360	Lo XNOR (NON O) bit a bit es pas definit que per d'entièrs non negatius
+360	Lo XOR (O exclusiu) bit a bit es pas definit que per d'entièrs non negatius
+360	Lo complement a dos es pas definit que per d'entièrs non negatius
+360,800	Lo costat de la pagina de numerizar.
+360,960	Lo critèri utilizat per triar los fichièrs. Las valors possiblas son : name (nom), size (talha), tipe, time (data), path (camin).
+360	Lo decalatge es sonque possible suls entièrs
+360,870	Lo descompte es acabat
+360	Lo document dobèrt conten de modificacions non enregistradas. Las modificacions que son pas salvadas seràn perdudas per totjorn.
+360,890	Lo dorsièr de destinacion se tròba a l'interior del dorsièr font.
+360,960	Lo dorsièr de destinacion « %s » existís pas.\n\nLo volètz crear ?
+360,890	Lo dorsièr es void
+360,800	Lo dorsièr ont los fichièrs son enregistrats. S'es pas definit, lo dorsièr documents serà utilizat per defaut.
+360	Lo ducument non enregistrat es estat restablit.
+360	Lo fichièr a cambiat sul disc
+360,960	Lo fichièr existís ja dins « %s ». Lo remplaçar espotirà son contengut.
+360,960	Lo fichièr « %s » es estat creat amb succès
+360	Lo format d'afichatge dels nombres
+360,800	Lo grafic de las ressorsas aficha una vista d'ensemble de çò que se passa sus vòstre ordenador en fasent veire l'utilizacion recenta de la ret, de la memòria e del processor.
+360	Lo logaritme de basa 0 o 1 es pas definit
+360	Lo logaritme de zèro es pas definit
+360	Lo mai grand devesidor comun es pas que definit pels entièrs
+360	Lo mai grand devesidor comun es sonque definit pels entièrs
+360,780	Lo mes passat
+360	Lo modulo de la division es pas definit que sus de nombres reals
+360	Lo mòde Programacion supòrta los calculs amb las basas correntas (binària, octala, decimala e exadecimala), las operacions bit a bit, lo complement a dos, la conversion de caractèr a còde de caractèr, e mai.
+360	Lo mòde financièr permet mantun calcul dont lo taus d'interès periodic, la valor presenta e futura, l'amortiment degressiu e linear, e d'autres.
+360,960	Lo nivèl de compression utilizat al moment de l'apondon de fichièrs dins un archiu. Valors possiblas : very-fast (fòrça rapid), fast (rapid), normal, maximum.
+360	Lo nom de foncion pòt pas començar per una chifra
+360	Lo nom de la foncion pòt conténer sonque de chifras, de letras e de soslinhats
+360	Lo nom de la variabla pòt conténer sonque de chifras, de letras e de soslinhats
+360	Lo nom de variabla pòt pas començar per una chifra
+360,890	Lo nom del dorsièr es tròp long
+360,890	Lo nom del fichièr es tròp long
+360,960	Lo nom novèl es identic a l'ancien, picatz un autre nom.
+360,960	Lo nom novèl es void, picatz un nom de fichièr.
+360,890	Lo nom « %s » es ja utilizat dins aqueste emplaçament. Utilizatz un nom diferent.
+360,890	Lo nom « %s » es pas valid. Utilizatz un nom diferent.
+360,890	Lo nom « %s » es tròp long. Utilizatz un nom diferent.
+360,960	Lo nom « %s » es pas valid perque conten al mens un dels caractèrs seguents : %s, picatz un autre nom.
+360	Lo nombre de chifras afichadas aprèp la virgula
+360	Lo nombre de segondas abans l’enregistrament automatic d’un borrolhon.
+360	Lo nombre d’espacis d’indentar o -1 per utilizar la largor de tabulacion.
+360	Lo nombre d’espacis representat per una tabulacion.
+360	Lo repertòri utilizat en darrièr dins una fenèstra de dialòg d'enregistrament o d'enregistrament-jos.
+360	Lo resultat es tròp long per èsser afichat en format fixe. Ensajatz d'autres formats de resultat
+360,870	Lo temps es passat !
+360	Logaritme binari
+360	Logaritme decimal
+360	Logaritme neperian (basa e)
+360	Longor
+360	Los acorchis de clavièr a utilizar dins l’Editor de tèxte.
+360	Los diferents tipes d'espacis de dessenhar dins l'editor.
+360,870	Los dijòus
+360,870	Los diluns
+360,870	Los dimars
+360,870	Los dimenges
+360,870	Los dimècres
+360,870	Los dissabtes
+360,870	Los divendres
+360,890	Los dorsièrs amb un « . » a la debuta de lor nom son amagats
+360,890	Los elements suprimits per totjorn se pòdon pas restaurar
+360,890	Los emplaçaments %s son pas preses en carga.
+360,890	Los fichièrs amb un « . » a la debuta de lor nom son amagats
+360,890	Los imatges mai grands qu'aquesta talha son pas meses en vinheta. L’objectiu d'aqueste paramètre es d’evitar la mesa en vinheta d’imatges tròp grands que serián tròp longs de cargar o utilizarián tròp de memòria.
+360,890	Los noms de dorsièrs pòdon pas conténer « / »
+360,890	Los noms de fichièrs pòdon pas conténer « / »
+360,870	Los resultats de la recèrca s’apareisseràn aquí
+360	Los tipes de prepausicions de complecion d'afichar dins la lista d'autocomplecion
+360	Luminositat
+360,1050	Luòc automatic
+360	L’ exponent modular es tròp grand
+360,870	L’alarma sona
+360	L’arrondit es pas definit que per los reals positius
+360	L’exponent es tròp long
+360,980	L’identificant del darrièr panèl de paramètres de dobrir
+360	L’inverse de la tangenta es pas definit per las valors i e -i
+360	M
+360	MJ,megajoules,megajoule
+360,780	MP3
+360	Mac OS Classic (CR)
+360,800	Mai d’opcions
+360	Mai grand devesidor comun
+360	Mai pichon comun multiple
+360	Manca de chifras aprèps lo signe negatiu
+360	Mancan de paramètres per la foncion « %s »
+360,800	Mandadís
+360,800	Mapas de la memòria
+360	Marge
+360	Marge brut
+360	Massa
+360	Massa de l’electron
+360	Massa del proton
+360	Matematicas
+360,1050	Matin
+360,890	Me_tre dins l'escobilhièr
+360	Mebibits
+360	Mebioctets
+360	Mediana
+360	Megabits
+360	Megahèrtz
+360	Megajoules
+360	Megaoctets
+360	Mejana
+360,800	Mem. en escritura
+360,800	Mem. partejada
+360,800	Mem. partejada modificada
+360,800	Mem. partejada pròpria
+360,800	Mem. privada modificada
+360,800	Mem. privada pròpria
+360,800	Mem. residenta
+360,800	Mem. virtuala
+360,800	Memòria
+360,800	Memòria d'escambi
+360,800	Memòria e escambi
+360	Mena de document
+360,1024	Menú d’extincion
+360,720,800,870,890,960,980,1050	Menú principal
+360	Mes precedent
+360	Mes seguent
+360,890	Mesa a l'escobilhièr de %'d fichièr
+360,890	Mesa a l'escobilhièr de %'d fichièrs
+360	Meses
+360,890	Messatge d'error pas gerit : %s
+360,870	Mesurar lo temps passat amb un cronomètre precís
+360,1050	Meteorologia;Previsions;
+360,890	Metre a l'escobilhièr
+360,780	Metre en pausa l'enregistrament
+360	Metre en susbrilhança la linha actuala
+360	Metre en velha
+360,1050	Metèo
+360	Microfòn
+360	Microgramas
+360	Microlitres
+360	Micromètres
+360	Microsegondas
+360	Milas
+360	Milas marinas
+360	Milas per ora
+360	Miligramas
+360	Millilitres
+360	Millimètres
+360	Millimètres carrats
+360	Millimètres de mercuri
+360	Millimètre de mercuri,millimètres de mercuri,mmHg
+360	Millisegondas
+360,800,870	Minutador
+360,870	Minutador novèl
+360,870	Minutas
+360,870	Mistèri
+360	Modificacions del borrolhon restauradas
+360	Modificar
+360,870	Modificar l'alarma
+360	Modificar la basa
+360	Modificar la talha de mot
+360	Modificar lo signe
+360,980	Modificar los acorchis de clavièr e definir vòstras preferéncias de picada, agençament de clavièr e fonts d’entrada
+360,980	Modificar los volums sonòrs, las entradas, las sortidas e las alèrtas sonòras
+360,960	Modificat
+360,890	Modificat lo
+360,800	Modification del document
+360	Modulo de division
+360,800	Monitor sistèma
+360,800	Monitor;Sistèma;Procèssus;CPU;Memòria;Ret;Istoric;Utilizacion;Performança;Prètzfait;Performança;activitat;gestionari;malhum;processor;activitat;
+360,780	Mono
+360,890,960	Montar
+360,800	Mostrar la guida de composicion
+360	Mostrar la mapa d’apercebut
+360,800	Mostrar la memòria e lo Swap en IEC
+360,800	Mostrar la memòria en IEC
+360,800	Mostrar la memòria en escala logaritmica
+360,800	Mostrar las _dependéncias
+360	Mostrar los acorchis clavièr
+360,870	Mostrar l’ajuda
+360,800	Mostrar/Amagar la guida de composicion
+360	Mots
+360	Mots clau integrats
+360	Movements
+360	Multiplicacion [*]
+360	Multiplicar (×)
+360,980	Mut
+360	Mètre cubic
+360	Mètres
+360	Mètres carrats
+360	Mètres per segonda
+360,800	Mòde Solaris pel percentatge de CPU
+360,800	Mòde de captura
+360,980	Mòde energetic
+360,800	Mòde enregistrament
+360,980	Mòde estalvi activat per « %s »
+360	Mòde exponent [Ctrl]
+360,800	Mòde fòto
+360	Mòde indici [Alt]
+360,960	Mòde lista
+360,800	Mòde numerizacion de còdi QR Code
+360,980	Mòde performança activat per « %s »
+360,980	Mòde performança temporàriament indisponible
+360,980	Mòde performança temporàriament indisponible a causa d’una temperatura de foncionament nauta
+360	Mòde programacion
+360	NAND bit a bit
+360	NOR bit a bit
+360	NOR exclusiu bit a bit
+360	NOT bit a bit
+360	Nanomètres
+360	Nanosegondas
+360,800	Natura del document que va èsser numerizat
+360	Nautor de linha
+360,800	Nautor del papièr en desens de mm
+360,890	Navegacion
+360	Nen raiç
+360,980	Nivèl de batariá
+360,980	Nivèls de volum
+360,800,870,890,960	Nom
+360,1024	Nom d'utilizaire
+360,800	Nom de fichièr
+360	Nom de la foncion
+360	Nom de la variabla
+360	Nom del fichièr
+360,890	Nom del fichièr novèl
+360,980	Nom del sistèma operatiu
+360,960	Nom novèl de _dorsièr :
+360,960	Nom novèl de _fichièr :
+360	Nombre d'Euler
+360	Nombre d'escasenças
+360	Nombre de _decimalas
+360,960	Nombre de fichièrs
+360	Nombre d’Avogadro
+360	Nombre d’aur
+360	Nombre pi [Ctrl+P]
+360,800	Normala
+360	Nosèls
+360,890	Novèl dorsièr
+360,720	Novèl onglet
+360,720	Novèla fenèstra
+360,800	Numerizacion
+360,800	Numerizador de documents
+360,800	Numerizar de
+360,800	Numerizar en continú a partir del numerizador
+360,800	Numerizar mantuna pagina
+360,800	Numerizar totas las paginas lo nauc d’alimentacion del numerizador
+360,800	Numerizar una sola pagina
+360,1050	Nuèit
+360,890	O planhèm, impossible de renomenar « %s » en « %s » : %s
+360	OR bit a bit
+360	OR exclusiu bit a bit
+360,800	Objècte
+360	Octal
+360	Octets
+360,720	Ocurréncia precedenta
+360,720	Ocurréncia seguenta
+360,890	Ongle_t novèl
+360	Onglet
+360,720	Onglet %i
+360,720,890	Onglet novèl
+360,720	Onglet precedent
+360,720	Onglet seguent
+360,720	Onglets
+360	Onças
+360	Onças de Troy
+360,890	Opcions d'afichatge
+360,800	Opcions de numerizacion
+360	Opcions de recèrca
+360,890	Ops ! Quicòm a trucat.
+360,780	Opus
+360,870	Ora
+360,870	Oras
+360,800	PDF (document multipaginas)
+360,800	PNG (sens pèrda)
+360,980	P_erformança
+360	Pagament periodic
+360	Pagina %N de %Q
+360,800	Paginas _multiplas d’un numerizador a plat
+360,980	Panèl d'afichar
+360,870	Panèl de relòtge actual.
+360,980	Panèls
+360,980	Papièr pintrat;rèireplan;Fons;Ecran;Burèu;Estil;Clar;Escur;Fosc;Aparéncia;
+360,720	Paramètre absent per --command
+360,980	Paramètres
+360,980	Paramètres del fus orari e del relòtge
+360,980	Paramètres es l’interfàcia principala de configuracion del sistèma.
+360	Parsecs
+360	Partida entièra
+360	Partida entièra (⌊⌋)
+360	Partida entièra superiora
+360	Partida entièra superiora (⌈⌉)
+360	Partida entièra superiora [Ctrl+[]]
+360	Partida fraccionària
+360	Partida imaginària
+360	Partida reala
+360,800	Pas cap
+360	Pas cap d'istoric d'anullacion
+360	Pas cap d'istoric de restablir
+360	Pas cap de document recent
+360	Pas cap de valor corrècta de memorizar
+360,980	Pas en carga
+360,980	Pas gerit
+360	Pas mut
+360	Pascal,pascal,Pa
+360	Pascals
+360	Passar a l'onglet seguent
+360,720	Passar a l’onglet 10
+360,720	Passar a l’onglet 1–9
+360	Passar en binari
+360	Passar en decimal
+360	Passar en exadecimal
+360	Passar en octal
+360,870	Passes prudents
+360,780,870	Pausa
+360	Pebioctets
+360,720,890	Pegar
+360	Pegar lo tèxte seleccionat dempuèi lo quichapapièr
+360,980	Per _defaut
+360,1050	Per començar, causissètz un emplaçament.
+360	Percentatge [%]
+360	Percórrer lo document dobèrt
+360,980	Performança e consomacion nautas
+360,980	Performança e utilizacion energetica estandardas
+360,980	Performança e utilizacion energetica reduchas
+360,800	Periferic
+360,980	Periferic de _sortida
+360,980	Periferic de sortida
+360,980	Periferic d’_entrada
+360,980	Periferic d’entrada
+360,980	Periferics
+360	Periòde
+360	Periòde de pagament
+360	Permeabilitat del void
+360	Permitivitat del void
+360	Permutacion
+360	Petabits
+360	Petaoctets
+360	Pi
+360	Pi (π)
+360,890	Picar un emplaçament
+360,870	Picason
+360	Picatz per recercar
+360,870	Ping Ping
+360	Pintas US
+360	Pintas britanicas
+360,800	Pivota_r la seleccion
+360	Poce de Mercury,poce de mercury,inHg
+360	Poces
+360	Poces de mercuri
+360	Poces per poce carrat
+360,960	Podètz pas apondre un archiu dins el meteis.
+360,890	Podètz pas copiar un dorsièr dins el meteis.
+360,890	Podètz pas desplaçar un dorsièr dins el meteis.
+360	Podètz siá esperar un pauc per contunhar, siá forçar l’aplicacion a quitar complètament
+360,720	Polissa
+360,720	Polissa _personalizada
+360	Poliça personalizada
+360	Ponches de publicacion
+360	Posicion del _marge
+360	Posicion del marge de drecha
+360,960	Precedent
+360	Precision
+360	Precision intèrna
+360	Precision intèrna utilizada per la bibliotèca MPFR
+360,800	Preferéncias
+360,980	Preferéncias;Paramètres;Reglatges;
+360,800	Prendre de fòtos e vidèos
+360,800	Prendre una fòto o lançar l’enregistrament
+360,800	Prene una fòto
+360,800	Prenètz de fòtos e vidèos amb vòstre ordenador, tauleta o telefòn.
+360,800	Presa de vista impossibla
+360	Pression
+360,1050	Prevision de l’ora
+360,1050	Previsions del jorn
+360,890	Primièra _modificacion
+360	Principal
+360,800	Prioritat
+360,800	Pro_prietats
+360,800	Procèssus
+360,800	Procèssus ac_tius
+360	Programacion
+360,800,960	Proprietats
+360	Proprietats del document
+360,980	Provar los nautparlaires
+360,800	Prèst a numerizar
+360,800	Punts de donadas del _grafic
+360	Pè-liuras
+360	Pès
+360	Pès per segonda
+360,800	Qualitat
+360	Quand l'Editor de tèxte es en cors d'execucion, restaurar la session precedenta.
+360,890	Quand un dorsièr es explorat, un afichador es utilizat. Las valors possiblas son « list-view » e « icon-view ».
+360,800	Quantitat de temps dels punts de donadas dels grafics de ressorsas
+360,870	Quaranta cinc minutas
+360	Quartets (nibbles)
+360	Quarts US
+360,720,800	Quentin PAGÈS
+360,980	Quentin PAGÈS\nCédric Valmary
+360	Quilobits
+360	Quilocalorias
+360	Quilogramas
+360	Quilohèrtz
+360	Quilojoules
+360	Quilomètres
+360	Quilomètres per ora
+360	Quilooctets
+360	Quilopascal,quilopascal,kPa
+360	Quilopascals
+360	Quilowatt-oras
+360,720,780,800,870,890,960,980,1050	Quitar
+360,720	Quitar l'_ecran complèt
+360	Quitar l'aplicacion
+360	Quitar l'ecran complèt
+360,720	REPTRABALH
+360,870	R_eprendre
+360,960	Racio de compression
+360	Radians
+360	Raiç carrada
+360	Raiç carrada (²)
+360	Raiç carrada (√)
+360	Raiç carrada [Ctrl+R]
+360	Raiç tròp larga
+360	Rankine
+360,800	Realizatz una còpia numerica de vòstras fòtos e documents
+360,1024	Reaviar
+360	Reaviar…
+360,870	Rebombidas
+360,890	Recents
+360,800	Recepcion
+360,800,890,960,980	Recercar
+360,980	Recercar de paramètres
+360,800	Recercar de processús e utilizaires
+360,870	Recercar de vilas
+360	Recercar dins del document
+360,980	Recercar la cadena
+360,1050	Recercar una vila
+360,1050	Recercar una vila o un país
+360,870	Recomençar
+360,780	Recular
+360	Recèrca
+360,800	Recèrca de periferics de numerizacion…
+360	Recèrca d’encodatges
+360,890	Recèrca en cors…
+360,720	Reduire lo tèxt
+360	Refar
+360,800	Refrescar
+360,800	Refrescar la lista dels periferics
+360,890	Refrescar la vista
+360,870	Reglar d'alarmas pel revelh
+360,870	Reglar de minutadors per plan còire vòstres aliments
+360	Relambi de salvagarda auto
+360,870	Relòtge
+360,870	Relòtge mondial
+360,980	Relòtge;Fus;Ora;Data;Emplaçament;
+360,870	Relòtges
+360,870	Relòtges mondials configurats
+360,870	Reman_dar
+360,870	Remandat fins a %s
+360	Remplaçar
+360,960	Remplaçar _tot
+360,960	Remplaçar lo fichièr « %s » ?
+360,890	Reno_menar
+360,780,890,960	Renomenar
+360,890	Renomenar fichièr
+360,890	Renomenar lo dorsièr
+360,960	Renomenar un fichièr o un dorsièr d’archiu
+360,960	Renomenatge dels fichièrs de « %s »
+360	Reordenar abans l’onglet precedent
+360	Reordenar aprèp l’onglet seguent
+360,800	Reorganizar las paginas
+360,800	Repertòri
+360,960	Repertòri personal
+360,870	Repeticion
+360,870	Repetir
+360,870	Repetir cada
+360,780	Reprendre l'enregistrament
+360,800	Requadrar la pagina seleccionada
+360,960	Res _remplaçar
+360,800	Resolucion _tèxte
+360,800	Resolucion de l'imatge
+360,800	Resolucion per de numerizacions d'imatge
+360,800	Resolucion per de numerizacions de tèxtes
+360,800	Ressorsas
+360,890	Restablir
+360	Restablir la comanda precedenta
+360	Restablir la session
+360,980	Restablir lo son
+360	Restablir los onglets tampats precedentament
+360,890	Restablir l’onglet tampat
+360	Restablir pas la session a l’aviada
+360,960	Resultat del tèst
+360	Resòlvre l'equacion donada
+360,800,980	Ret
+360,980	Ret;IP;LAN;Mandatari;WAN;Larga benda;Modèm;Bluetooth;vpn;DNS;
+360,980	Ret;Sens fial;Wi-Fi;Wifi;IP;LAN;Larga benda;DNS;Hotspot;
+360,800	Retardador
+360	Retorn a la linha
+360	Retorn arrièr
+360,870	Reïnicializar
+360,720	Reïnicializar la talha
+360	Reïnicializar lo zoom
+360,800	Rotacion a dreita (sens orari)
+360,800	Rotacion a esquèrra (sens antiorari)
+360,980	Rèireplan
+360,980	Rèireplan suprimit
+360	S
+360	S'autentificar
+360	S'es activat, l'editor de tèxt ensajarà de descobrir los paramètres del fichièr a partir de las modelines, d'editorconfig, o de las valors per defaut per cada lengatge.
+360	S'es activat, una mapa generala del fichièr s'aficharà a costat de l'editor.
+360,870	Salonet
+360,800	Salvar lo document numerizat
+360	Saut de _linha
+360	Se activat, la linha actuala serà mesa en susbrilhança.
+360	Se cal afichar los numèros de linha a costat de cada linha.
+360,800	Se cal enregistrar los imatges en png o jpeg
+360,800	Se cal enregistrar l’àudio pendent un enregistrament vidèo
+360,800	Se cal legir un son d’obturator en prenent de fòtos
+360,800	Se cal prendre de fòtos o vidèos
+360,800	Se definit a TRUE, system-monitor aficha lo grafic del CPU, de memòria e ret jos la fòrma de grafic lissat autrament 'un grafic linear.
+360	Se desplaçar a la debuta del document
+360	Se desplaçar a la fin del document
+360,800	Se enregistratz pas, las modificacions seràn definitivament perdudas.
+360	Se l’editor deu inserir mantun caractèr d’espaci a la plaça de las tabulacions.
+360	Se pòt pas utilizar de noms de foncions definidas o d’operators
+360	Se pòt pas utilizar de noms de foncions integradas o d’operators
+360	Se pòt pas utilizar de noms de variablas definidas o de constantas
+360	Se pòt pas utilizar de noms de variablas integradas o de constantas
+360	Se una linha de marge se deu afichar a drecha de l'editor.
+360,890	Se verai (marcat), los fichièrs dins las novèlas fenèstras son triats dins l’òrdre invèrse. Es a dire, se son triats per nom, son classats de « z » a « a » al luòc d’èsser classats de « a » a « z ». Se son triats per talha, son classats per òrdre de talha descreissenta al luòc de l’èsser per òrdre de talha creissenta.
+360,800	Se verai, system-monitor aficha lo diagrama del CPU jos la forma de grafic condensat a la plaça d'un grafic linear.
+360,800	Se verai, system-monitor fonctionne en « mòde Solaris », ont l'utilizacion CPU d'un prètzfait es devesida pel nombre total de CPU. Siquenon, fonciona en « mòde Irix ».
+360,870	Segondas
+360,960	Seguent
+360,890	Seleccion
+360,890	Seleccionar _tot
+360,980	Seleccionar un imatge
+360,980	Seleccionar un naut-parlaire
+360,800	Seleccionar una camèra
+360	Seleccions
+360,1050	Sembla far %.0f°
+360,1024	Senhal
+360,1050	Serada
+360	Setmana %V
+360	Setmanas
+360	Simbòl minuta manca (′)
+360	Simbòl segonda manca (″)
+360	Sinus
+360	Sinus iperbolic
+360,980	Sistèma
+360,890	Sistèma operatiu
+360,800	Sistèmas de fichièrs
+360	Sols los nombres entièrs son factorizables
+360	Soma
+360	Soma dels carrats
+360,870	Somiadís
+360,980	Son
+360,870	Son de l'alarma
+360,720	Son del terminal
+360,870	Sonar
+360,980	Sortida
+360,870	Sortida del solelh
+360	Sortida son
+360	Sostraccion [-]
+360,870	Ssilenci
+360	Stone
+360,870	Sup_rimir l’alarma
+360	Supression
+360,890	Supression de %'d fichièr
+360,890	Supression de %'d fichièrs
+360,890	Supression de « %s »
+360,960	Supression dels fichièrs de « %s »
+360,780,870,960	Suprimir
+360,890	Suprimir _definitivament
+360,960	Suprimir de fichièrs o de dorsièrs d'un archiu
+360,890	Suprimir definitivament « %s » ?
+360	Suprimir del cursor dusca la debuta del mot
+360	Suprimir del cursor dusca la debuta del paragraf
+360	Suprimir del cursor dusca la fin del mot
+360	Suprimir del cursor dusca la fin del paragraf
+360,780	Suprimir l'enregistrament
+360	Suprimir la linha actuala
+360,800	Suprimir la pagina
+360,800	Suprimir la pagina seleccionada
+360	Susfàcia
+360	Suslinhar la linha actuala
+360	Suslinhar las parentèsis correspondentas
+360	Suslinhar las parentèsis e acoladas correspondentas
+360	Sègles
+360,720	Sètz a pegar una comanda que s'executa coma administrator
+360,890	T_alha
+360,720	T_ampar
+360,890,960	Talha
+360,800	Talha VM
+360,960	Talha compressat
+360,800	Talha de la _pagina
+360,960	Talha descompressat
+360,890	Talha maximala de l'imatge per las miniaturas
+360,800	Talha minimala
+360	Talhar lo tèxte seleccionat dins lo quichapapièr
+360,720	Tampar l'onglet ?
+360,720,780,800,870,960,980,1050	Tampar la fenèstra
+360,890	Tampar la fenèstra o l'onglet
+360,720	Tampar la fenèstra ?
+360	Tampar la recèrca
+360	Tampar la session…
+360	Tampar lo document
+360,890	Tampar los _autres onglets
+360,720,780,800,870,890,960,980,1050	Tampar onglet
+360	Tangenta
+360	Tangenta iperbolica
+360,1050	Tantossada
+360	Tassas metricas
+360	Tau
+360	Taus
+360	Taus d'interès periodic
+360,960	Taus de compression
+360,800	Taus de qualitat d'utilizar per la compression JPEG
+360,800	Taus de qualitat d'utilizar per la compression JPEG.
+360	Tebibits
+360	Tebioctets
+360	Temperatura
+360	Temps
+360,800	Temps CPU
+360	Terabits
+360	Terahèrtz
+360	Teraoctets
+360,720	Terminal
+360,800	Terminar %s ?
+360,800	Terminar de procèssus pòt menar a de pèrda de donadas, de plantatges e de fracàs sistèma
+360	Termodinamica
+360,960	Test de « %s »
+360,800,960	Tipe
+360,960	Tipe d'archiu pas gerit.
+360	Tipe de _document
+360,960	Tipe de tria
+360	Tonas
+360,870	Torn %i
+360,890	Tornar
+360	Tornar a l'onglet precedent
+360	Tornar a vòstre session precedenta quand se lança l’Editor de Tèxte
+360,980	Tornar al panèl precedent
+360,960	Tornar crear los dorsièrs emmagazinats dins l'archiu
+360	Tot copiar al quichapapièrs
+360,870	Tot en pausa
+360,890,960	Tot seleccionar
+360,800	Total
+360,800	Total escrich
+360,800	Total escritura disc
+360,800	Total lectura disc
+360,800	Total legit
+360,800	Total mandat
+360,800	Total recebut
+360	Totas las modificacions non enregistradas seràn perdudas.
+360,800	Totas las paginas del _nauc
+360,960	Totes los archius
+360	Totes los caractèrs
+360,890	Totes los elements dins l'escobilhièr seràn suprimits definitivament
+360,960	Totes los fichièrs
+360,800	Totes los pro_cèssus
+360	Trapar lo document per nom
+360,800	Traçar los grafics coma grafics _lissat
+360,870	Trenta minutas
+360,870	Tres minutas
+360,890	Triar
+360	Trigonometria
+360,720	Trobar
+360,720	Trobar dins un terminal
+360,720	Trobar lo tèxte
+360,720	TÍTOL
+360,800	Tè_xte
+360	Tèxte brut
+360	U
+360,800	Un arrèst forçat de procèssus pòt menar a de pèrda de donadas, de plantatges e de fracàs sistèma
+360,960	Un autre fichièr que pòrta lo meteis nom existís ja dins « %s ».
+360	Un autre programa a modificat lo fichièr.
+360,960	Un dorsièr nomenat « %s » existís ja.\n\n%s
+360,890	Un dorsièr que pòrta aqueste nom existís ja
+360,720	Un emulator de terminal simple e de bon utilizar pel burèu GNOME.
+360,960	Un fichièr nomenat « %s » existís ja.\n\n%s
+360,800,960	Un fichièr nomenat « %s » existís ja. Lo volètz remplaçar ?
+360,890	Un fichièr que pòrta aqueste nom existís ja
+360,800	Un identificant que representa la darrièra camèra utilizada
+360,870	Una aplicacion de relòtge simpla e eleganta. Inclutz de relòtges del mond entièr, d'alarmas, un cronomètre e un minutador.
+360,720	Una comanda es encara en execucion, tampar aquesta fenèstra la tuarà e pòt menar a de sortidas inesperadas
+360,720	Una comanda es encara en execucion, tampar aqueste onglet la tuarà e pòt menar a de sortidas inesperadas
+360,960	Una error s'es produita al moment d'extraire de fichièrs.
+360,960	Una error s'es produita.
+360,870	Una minuta
+360,870	Una ora
+360,1050	Una pichona aplicacion que vos permet de susvelhar las condicions metèo dins vòstra vila o ont que siá dins lo mond.
+360	Unitat d'angle : %s
+360	Unitat de massa atomica
+360	Unitat imaginària
+360	Unitat « %s » desconeguda
+360	Unitats astronomicas
+360	Unitats de rack
+360	Unitats termicas britanicas
+360	Unix/Linux (LF)
+360,800	Usatge
+360,720	Utilizacion impossibla de --command e de paramètres de posicion a l'encòp
+360,800	Utilizaire
+360,980	Utilizaires
+360	Utilizar la poliça del sistèma
+360,960	Utilizar lo sistèma de notificacion per avertir de la fin de l'operacion
+360,720	Utilizar los paramètres del _sistèma per defaut
+360	Utilizar una polissa personalisada utilizada dins l’editor.
+360,960	Utilizar « all-files » per visualizar totes los fichièrs contenguts dins l'archiu dins una sola lista, utilizar « as-folder » per percórrer l'archiu coma un dorsièr.
+360,800	Utilizat
+360,780	Utilizatz lo boton <b>Enregistrar</b> per far d'enregistraments
+360,960	Utilizatz un autre nom.
+360,800	Uèi %H:%M
+360	V
+360	VA
+360	VF
+360	Valor a tèrme
+360	Valor absoluda
+360	Valor absoluda [||]
+360	Valor actuala
+360	Valor futura
+360	Valor maximala
+360	Valor minimala
+360	Valor residuala
+360	Variabla « %s » desconeguda
+360	Variablas definidas
+360	Variablas e constantas
+360	Variància de la mòstra
+360	Variància de la populacion
+360,800	Veire e gerir las ressorsas del sistèma
+360,980	Veire sus l'estat de la batariá e modificar los paramètres d'estalvi d'energia
+360	Velocitat
+360	Velocitat del lum
+360,800	Verificatz que vòstre numerizador es connectat e jos tension
+360,1050	Vilas que la metèo ne pòt èsser consultada
+360,800	Virar las paginas imparas cap amont
+360,800	Virar las paginas paras cap aval
+360	Vista d'ensemble
+360,890	Vista del contengut
+360,890	Vista en grasilha
+360,890	Vista en lista
+360,1050	Vista mondiala
+360,980	Vo_lum en sortida
+360,890	Voidar l'_escobilhièr
+360,890	Voidar l'escobilhièr ?
+360,890	Voidatge de l'escobilhièr
+360,980	Vol_um d’entrada
+360,980	Volum
+360,890	Volètz dobrir totes los fichièrs ?
+360,890	Volètz vertadièrament suprimir definitivament %'d element seleccionat ?
+360,890	Volètz vertadièrament suprimir definitivament %'d elements seleccionats ?
+360,780	Vorbis
+360,960	Vos cal indicar un nom d'archiu.
+360,980	Vòstre compte
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360,960	Yannig Marchegay (Kokoyaya)\nCédric Valmary (totenoc.eu)\n\nLaunchpad Contributions:\n  Cédric VALMARY (Tot en òc)\n  Vincent L.\n  Yannig MARCHEGAY (Kokoyaya)\n  Quentin PAGÈS
+360,890	Yannig Marchegay (Kokoyaya) <yannig@marchegay.org>\nQuentin PAGÈS\n\nLaunchpad Contributions:\n  Cédric VALMARY (Tot en òc) https://launchpad.net/~cvalmary\n  Yannig MARCHEGAY (Kokoyaya) https://launchpad.net/~yannick-marchegay\n  Quentin PAGÈS
+360	Yards
+360	Yobibits
+360	Yobioctets
+360	Yottabits
+360	Yottaoctets
+360	Zebibits
+360	Zebioctets
+360	Zettabits
+360	Zettaoctets
+360	Zo
+360,800	Zombi
+360	Zoom
+360	Zoom +
+360	Zoom -
+360	Zoom arrièr
+360	Zoom arrière
+360	Zoom avant
+360	Zèro elevat a zèro es pas definit
+360,870	Zòna orària actuala
+360	[FICHIÈR…]
+360,890	[URI…]
+360,960	[lectura sola]
+360,980	_24 oras
+360,980	_A prepaus
+360,800	_A prepaus de Camèra
+360,720	_A prepaus de Consòla
+360,1050	_A prepaus de Metèo
+360,800	_A prepaus de Numerizador de documents
+360,870	_A prepaus de Relòtges
+360,800	_A prepaus del Monitor Sistèma
+360,980	_A prepaus dels Paramètres
+360,890	_A-Z
+360,800	_Abandonar las modificacions
+360	_Abandonar las modificacions e recargar
+360,800	_Acabar
+360,800,980	_Acorchis clavièr
+360,800	_Acorchis de clavièr
+360,800	_Afichar la velocitat de la ret en bits
+360,720	_Afichar totes los onglets
+360,800,870,890,960,980	_Ajuda
+360,720,890	_Anullar
+360,890	_Anullar lo desplaçament
+360,870	_Apondre
+360,980	_Apondre un imatge…
+360,870	_Apondre un relòtge mondial novèl
+360,960	_Archiu novèl
+360,870	_Arrestar
+360	_Automatic
+360,980	_Balança
+360,1050	_Cada jorn
+360,1050	_Cada ora
+360,980	_Caisson de bassa
+360	_Caractèr
+360	_Cercar/Remplaçar
+360,980	_Configuracion
+360	_Copar las linhas automaticament (Alt+W)
+360,720,890	_Copiar
+360,890	_Creat
+360,870	_Cronomètre
+360,980	_Data e ora automaticas
+360,980	_Datas e oras
+360,720	_Defilament sens limit
+360	_Descobrir los paramètres del document
+360,980	_Desfar
+360,890	_Desplaçar dins una fenèstra novèla
+360,800	_Devesir l'utilizacion CPU pel nombre de CPU
+360,890,960	_Dobrir
+360,800	_Dobrir fichièrs
+360,720	_Dobrir lo ligam
+360,960	_Dobrir l’emplaçament de l’element
+360,890	_Dobrir tot
+360,890	_Dorsièr novèl
+360,720	_Ecran complèt
+360	_Encodatge
+360,800	_Enregistrar
+360,960	_Enregistrar jos
+360,800	_Enregistrar l’àudio
+360,870	_Escafar
+360	_Escafar l’istoric
+360,780	_Exportar
+360,960	_Extraire
+360,890	_Fenèstra novèla
+360	_Fichièr void novèl
+360,960	_Fichièrs :
+360	_Fixe
+360,980	_Format de l’ora
+360,800	_Forçar l’arrèst
+360,800	_Frequéncia de mesa a jorn en segondas
+360,800	_Fàcias de numerizar
+360,960	_Gardar l'estructura del dorsièr
+360	_Gropar las chifras
+360,800	_Guida de composicion
+360,960	_Ignorar
+360,800	_Imatge
+360	_Imprimir
+360	_Ingenhariá
+360	_Inserir
+360,800	_Legal (US)
+360,720	_Legir son
+360,800	_Letra (US)
+360,720	_Linhas de defilament enrèire
+360,800	_Mapas de la memòria
+360,870	_Minutador
+360,870	_Monde
+360,800	_Mos procèssus
+360,980	_Nom
+360,890	_Nom del dorsièr
+360,800	_Numerizar
+360,800	_Pagina unica
+360,800	_Pas cap
+360,800,870	_Pausa
+360,720,890	_Pegar
+360,800	_Personalizar
+360,720,800,890	_Preferéncias
+360,800	_Processús
+360,960	_Proprietats
+360,980	_Provar
+360,800	_Quitar sens enregistrar
+360,800	_Relambi en segondas
+360,800,960	_Remplaçar
+360,890,960	_Renomenar
+360,800	_Reorganizar las paginas
+360,800	_Reprendre
+360,800	_Ressorsas
+360,890	_Restablir
+360,890	_Restablir dempuèi l'escobilhièr
+360,890	_Restablir la creacion de dorsièr
+360,890	_Restablir la còpia
+360,890	_Restablir la còpia de %d element
+360,890	_Restablir la còpia de %d elements
+360,890	_Restablir la duplicacion
+360,890	_Restablir la duplicacion de %d element
+360,890	_Restablir la duplicacion de %d elements
+360,890	_Restablir la mesa a l'escobilhièr
+360	_Restablir la session
+360,890	_Restablir lo cambiament de nom
+360,890	_Restablir lo desplaçament de %d element
+360,890	_Restablir lo desplaçament de %d elements
+360	_Scientific
+360	_Sensible a la cassa
+360,800	_Sistèmas de fichièrs
+360,800	_Son de l'obturator
+360,890,960	_Suprimir
+360	_Suslinhar la linha actuala
+360,890	_Talhar
+360,720,800,890,960	_Tampar
+360,800	_Terminar lo procèssus
+360,800	_Terminar lo procèssus seleccionat ?
+360,800	_Terminar los %d procèssus seleccionats ?
+360,960	_Testar l'integritat
+360,890	_Tipe
+360,870	_Torn
+360	_Tornar ensajar
+360,890	_Tornar far lo desplaçament
+360	_Tot escafar
+360	_Tot ignorar
+360,720	_Tot seleccionar
+360,960	_Totes los fichièrs
+360,800	_Traçar lo diagrama del CPU jos la forma de grafic condensat
+360,980	_Utilizaires
+360,890	_Voidar l'escobilhièr
+360,890	_Z-A
+360	_Zèros aprèp la virgula
+360,870	a
+360	acre,acres
+360	an,ans,annada,annadas
+360	annada-lutz,annadas-lutz,al
+360,980	aparelh;periferic;informacion;detalhs;sistèma;nom;òste;memòria;processor;version;logicial;operatiu;os;modèl;lenguatge;region;país;format;nombre;unitat;zòna orària;emplaçament;localizacion;distància;alonhat;distant;burèu;rdp;vnc;ssh;
+360	bit,bits,b
+360	braça,braças
+360	btu,BTU
+360	calcul;aritmetic;scientific;finances;financièr;
+360	caloria,calorias,cal
+360	centimètre,centimètres,cm
+360	cm²
+360,720	comanda;prompt;convit;cmd;linha;executar;shell;run;terminal;kgx;kings cross;linha de comanda;consòla;
+360,800	connexion ret IPv4
+360,800	connexion ret IPv6
+360,720	contrarotlar cossí las alèrtas son indicadas
+360,870	dc
+360	decennia, decennias
+360,870	dg
+360,870	dj
+360,870	dl
+360,870	dm
+360,870	ds
+360,870	dv
+360	ectara,ectaras,ha
+360	electronvolt,electronvolts,ev
+360	en
+360	encabladura,encabladuras
+360	ergs,erg
+360	escriure;nòtas;
+360	exabit,exabits,Eb
+360	exaoctet,exaoctets,Eo
+360	exbibit,exbibits,Eib
+360	exbioctet,exbioctets,Eio
+360,800	fichièr
+360	ft²
+360	gallon,gallons,gal
+360	gibibit,gibibits,Gib
+360	gibioctet,gibioctets,Gio
+360	gigabit,gigabits,Gb
+360	gigahèrtz, GHz
+360	gigaoctet,gigaoctets,Go
+360	grad,grads
+360	grama,gramas,g
+360	gras,grases,gra
+360	grau, gra, grasesF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	grau, gra, grasesR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	grau, gra,grasesC,°C,˚C,C,c,Celsius,celsius
+360	hertz,Hz
+360,800	imatge;fòtos;aparelh fòto;camèra;fotografia;webcam;snapshot;
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pinta,imp_pintas,imp_pt
+360	jorn,jorns
+360	k,K,Kelvin,kelvin
+360	kibibit,kibibits,Kib
+360	kibioctet,kibioctets,Kio
+360	km²
+360	kt,kn,nd,nosèl, nosèls
+360	kwh,kWh,kilowatt-ora,kilowattora
+360	litres,litre,L
+360	liura,liuras, lb, lbs
+360,960	los archius gzip (.tar.gz, .tgz)
+360,960	los archius xz (.tar.xz)
+360,960	los archius zip (.zip)
+360	mebibit,mebibits,Mib
+360	mebioctet,mebioctets,Mio
+360	megabit,megabits,Mb
+360	megahèrtz, MHz
+360	megaoctet,megaoctets,Mo
+360	mes,meses
+360	micrograma,microgramas,μg,ug
+360	micromètre,micromètres,μm
+360	microsegonda,microsegondas,us,μs
+360	mila,milas,mi
+360	millesph,milles per ora,milles ora,mi/h,miph,mih
+360	milligrama, milligramas,mg
+360	millilitre,millilitres,mL,cm³
+360	millimètre,millimètres,mm
+360	millisegonda,millisegondas,ms
+360	minuta,minutas
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	mètre,mètres,m
+360	mètres per segonda, mps
+360	nanomètre,nanomètres,nm
+360	nanosegonda,nanosegondas,ns
+360	nmi
+360	octet,octets,o
+360	onça de Troy,onças de Troy,ozt
+360	onça,onças,oz
+360	ora,oras
+360,870	ora;minutariá;descompte;alarma;relòtge mondiala;cronomètre;fus orari;
+360	parsec,parsecs,pc
+360,980	partiment;partejar;bluetooth;obex;
+360,800	pas disponible
+360	pebioctet,pebioctets,Pib
+360	pebioctet,pebioctets,Pio
+360,980	periferic;sistèma;informacions;hostname;òste;memòria;processor;version;per defaut;aplicacion;preferida;cd;dvd;usb;àudio;vidèo;disc;amovible;mèdia;autorun;execucion auto;winver;
+360	petabit,petabits,Pb
+360	petaoctet,petaoctets,Po
+360	pinta,pintas,pt
+360	poce,poces,in
+360	punt,pt,punts,pts
+360	pè,pès
+360	pè-liura,pè-liuras,ft-lb,ft-lbs
+360	pès per segonda, fps, ft/s
+360	quart,quarts,qt
+360	quartet,quartets
+360	quilobit,quilobits,kb,Kb
+360	quilocaloria,quilocalorias,kilocaloria,kilocaloriaskcal
+360	quilograma,quilogramas,kg
+360	quilohertz,kHz
+360	quilomètre,quilomètres,km
+360	quilomètres per ora,km/h,qm/h,kmph,kmh,kph
+360	quilooctet,quilooctets,ko,Ko
+360	radian,radians,rad
+360	segonda,segondas,s
+360	setmana,setmanas
+360,800	socket local
+360	stone,st,stones
+360	sègle,sègles
+360	tassa,tassas
+360	tebibit,tebibits,Tib
+360	tebioctet,tebioctets,Tio
+360	terabit,terabits,Tb
+360	terahèrtz, THz
+360	teraoctet,teraoctets,To
+360,800	tipe desconegut
+360	tona,tonas
+360,800	tub
+360	ua
+360	x
+360	yard,yards,yd
+360	yobibit,yobibits,Yib
+360	yobioctet,yobioctets,Yio
+360	yottabit,yottabits,Yb
+360	yottaoctet,yottaoctets,Yo
+360	zebibit,zebibits,Zib
+360	zebioctet,zebioctets,Zio
+360	zettabit,zettabits,Zb
+360	zettaoctet,zettaoctets,Zo
+360,960	zip;tar;extraire;traire;descompressar;descomprimir;
+360,780	« %s » suprimit
+360,890	« %s » desplaçat a l'escobilhièr
+360,890	« %s » es desmarcat
+360	« %s » respond pas
+360,800	Òrdre de las colomnas de la vista dels disques
+360,800	Òrdre de las colomnas de la vista dels procèssus
+360,800	Òrdre de triada de la vista dels disques
+360,800	Òrdre de triada de la vista dels procèssus
+360,890	Òrdre de triada per defaut
