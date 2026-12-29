@@ -87,14 +87,14 @@ fn a_child_scope_with_equal_props_is_skipped_with_its_whole_subtree() {
 #[test]
 fn a_scope_whose_output_changes_kind_puts_its_new_node_where_the_old_one_was() {
     let (mut runtime, mut mirror) = shown(&[1, 2]);
-    let before = mirror.children(mirror.root().expect("a root is shown"));
+    let before = mirror.children(&mirror.root().expect("a root is shown"));
     runtime
         .handle(|table| table.buttons = true)
         .expect("nothing is refused");
     let flushed = runtime.flush().expect("nothing is refused");
     mirror.apply(&flushed.changes);
     let root = mirror.root().expect("a root is shown");
-    let after = mirror.children(root);
+    let after = mirror.children(&root);
     assert!(after.iter().all(|node| !before.contains(node)));
     let expected = picture(
         "column",
@@ -107,8 +107,8 @@ fn a_scope_whose_output_changes_kind_puts_its_new_node_where_the_old_one_was() {
     assert_eq!(mirror.picture(), Some(expected));
     assert!(flushed.changes.contains(&Change::Insert {
         parent: root,
-        node: after[0],
-        before: Some(before[0])
+        node: after[0].clone(),
+        before: Some(before[0].clone())
     }));
     assert_eq!(runtime.nodes(), mirror.len());
 }
@@ -163,7 +163,7 @@ fn a_scope_whose_output_is_another_scope_shows_that_scope_s_node_wherever_it_goe
         .expect("nothing is refused");
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
     assert_eq!(
-        mirror.picture_of(column).children,
+        mirror.picture_of(&column).children,
         [picture("button", &[], Vec::new())]
     );
     // And back to a label: each new node of the inner scope is the column's
@@ -173,7 +173,7 @@ fn a_scope_whose_output_is_another_scope_shows_that_scope_s_node_wherever_it_goe
         .expect("nothing is refused");
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
     let label = picture("label", &[("text", "2".to_owned().into())], Vec::new());
-    assert_eq!(mirror.picture_of(column).children, [label]);
+    assert_eq!(mirror.picture_of(&column).children, [label]);
     // The outer scope gives up the inner: the inner scope runs no more.
     runtime
         .handle(|nested| nested.inner = false)
@@ -185,7 +185,7 @@ fn a_scope_whose_output_is_another_scope_shows_that_scope_s_node_wherever_it_goe
     let flushed = runtime.flush().expect("nothing is refused");
     assert!(flushed.reruns.is_empty() && flushed.changes.is_empty());
     assert_eq!(
-        mirror.picture_of(column).children,
+        mirror.picture_of(&column).children,
         [picture("button", &[], Vec::new())]
     );
     assert_eq!(runtime.nodes(), mirror.len());

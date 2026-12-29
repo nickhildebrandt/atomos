@@ -20,7 +20,7 @@ struct Roster {
 /// The title above the list.
 fn roster(view: &mut ViewContext<'_, Roster>) -> Node<Roster> {
     let title = view.select(|roster: &Roster| roster.title.clone());
-    let names = view.select(|roster: &Roster| roster.names);
+    let names = view.select(|roster: &Roster| roster.names.clone());
     view.node(Column)
         .set(Emphasis, title.is_empty())
         .child(view.node(Label).set(Text, title))
@@ -29,7 +29,7 @@ fn roster(view: &mut ViewContext<'_, Roster>) -> Node<Roster> {
 
 /// The list, read whole.
 fn list(view: &mut ViewContext<'_, Roster, Model<Vec<String>>>) -> Node<Roster> {
-    let names = view.read(*view.props());
+    let names = view.read(view.props());
     view.node(Column).keyed(
         names
             .iter()
@@ -60,9 +60,9 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
     runtime
         .handle(|roster| roster.title.clear())
         .expect("nothing is refused");
-    let names = runtime.state().names;
+    let names = runtime.state().names.clone();
     runtime
-        .handle(|roster| roster.write(names).push("ada".to_owned()))
+        .handle(|roster| roster.write(&names).push("ada".to_owned()))
         .expect("nothing is refused");
     let flushed = runtime.flush().expect("nothing is refused");
     let [first, second] = flushed.reruns.as_slice() else {
