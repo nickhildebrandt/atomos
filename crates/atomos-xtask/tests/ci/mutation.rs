@@ -68,13 +68,14 @@ printf '   Avail\n%s\n' "${FIXTURE_ROOM:-1099511627776}"
 /// `FIXTURE_LISTED` mutants, one where it says none; every other
 /// command is the real cargo's.
 const MUTANTS_CARGO: &str = r#"#!/bin/bash
+if [ "$1" = --locked ]; then shift; fi
 if [ "$1" = mutants ] && [ "$2" = --list ]; then
     for _ in $(seq "${FIXTURE_LISTED:-1}"); do
         echo "crates/a/src/lib.rs:1:24: replace one -> u8 with 0"
     done
     exit 0
 fi
-exec "$FIXTURE_CARGO" "$@"
+exec "$FIXTURE_CARGO" --locked "$@"
 "#;
 
 impl Fixture {

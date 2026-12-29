@@ -1,0 +1,1119 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The `docbuild` stage's jobs (CONTRIBUTING §8, §8a): the
+//! documentation built, and everything it shows held to what the tree
+//! does -- rustdoc without a warning, every example a page shows read by
+//! the `atomos` just built ([`examples`]), every transcript run again, the
+//! revision every program says held to Git and to the release's pattern
+//! ([`identity`]), `ci/revision.py` held to its cases, and the manual
+//! drawn, built, seen in a browser, read in its style and its website
+//! built ([`manual`]). Each a job of the driver's own (slice CI-6 of
+//! decision 0200, roadmap M0.87), ported from `ci/legacy.sh`'s
+//! `stage_docbuild`: every failure the script said is a failure here, every
+//! note a note; what the script skipped for a tool it found missing --
+//! Python, Vale, Graphviz, Chromium -- the run's preflight asks for before
+//! any job starts (`ci/tools.tsv`, [`crate::tools`]), so that none of these
+//! jobs skips for a tool.
+//!
+//! Every cargo a job starts is handed the revision the run stated
+//! (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`, decision 0068), as the script's
+//! were: the programs it builds say it, and the build is the same the
+//! stage's other cargo jobs make in cargo's target directory.
+
+pub mod examples;
+pub mod identity;
+pub mod manual;
+
+use std::fs::File;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use crate::process::{self, Program};
+use crate::run::Outcome;
+
+/// A job of the `docbuild` stage, each the driver's own program as a run
+/// starts it ([`run`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Job {
+    /// `cargo doc` over the workspace, every warning of rustdoc's an error.
+    Rustdoc,
+    /// Every example a page of `docs/` shows, read by `atomos validate`
+    /// ([`examples`]).
+    Examples,
+    /// The transcripts of the pages outside the manual run again: the
+    /// tests of `atomos-cli`'s `tests/documented.rs`.
+    Transcripts,
+    /// `ci/revision.py` held to its cases.
+    Revision,
+    /// Every program a release ships that answers `--version` built and
+    /// asked, held to the revision and to the release's pattern
+    /// ([`identity`]).
+    Identity,
+    /// The manual's diagrams drawn, the manual built and checked, seen in
+    /// a browser, its generated pages read in its style, and the website
+    /// built from it ([`manual`]).
+    Manual,
+    /// The manual's examples run or read: the tests of `atomos-cli`'s
+    /// `tests/manual.rs`.
+    ManualExamples,
+}
+
+impl Job {
+    /// Every job of the stage, in the order the script ran them.
+    pub const ALL: [Self; 7] = [
+        Self::Examples,
+        Self::Transcripts,
+        Self::Revision,
+        Self::Identity,
+        Self::Manual,
+        Self::ManualExamples,
+        Self::Rustdoc,
+    ];
+
+    /// Its word: its name in the plan.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Rustdoc => "rustdoc",
+            Self::Examples => "examples",
+            Self::Transcripts => "transcripts",
+            Self::Revision => "revision",
+            Self::Identity => "identity",
+            Self::Manual => "manual",
+            Self::ManualExamples => "manual-examples",
+        }
+    }
+
+    /// What it does, as the plan says it.
+    #[must_use]
+    pub const fn does(self) -> &'static str {
+        match self {
+            Self::Rustdoc => "cargo doc --workspace --no-deps, every warning of rustdoc's an error",
+            Self::Examples => "every example of docs/ read by the atomos just built",
+            Self::Transcripts => "cargo test -p atomos-cli --test documented, a test at the least",
+            Self::Revision => "ci/revision.py held to its cases",
+            Self::Identity => {
+                "every program a release ships built and asked its version, held to Git and to \
+                 ci/release-identity.ere"
+            }
+            Self::Manual => {
+                "the manual drawn, built twice and checked, seen in Chromium, its generated pages \
+                 read by Vale, and the website built from it"
+            }
+            Self::ManualExamples => "cargo test -p atomos-cli --test manual, a test at the least",
+        }
+    }
+
+    /// Whether it runs test programs, which take what the run leaves out
+    /// (`ci/obsolete.tsv`, [`crate::obsolete::VARIABLE`]).
+    #[must_use]
+    pub const fn runs_tests(self) -> bool {
+        matches!(self, Self::Transcripts | Self::ManualExamples)
+    }
+
+    /// Whether it builds in cargo's target directory: all but the
+    /// revision's cases, which build nothing.
+    #[must_use]
+    pub const fn builds(self) -> bool {
+        !matches!(self, Self::Revision)
+    }
+}
+
+/// How long a cargo of the stage may take, a build of the workspace's
+/// documentation or of its programs from nothing among them: the stage's
+/// own bound in the release tier (docs/ci.md, "Deadlines"), so that the
+/// stage's deadline, never this, ends a slow build.
+pub const BUILT_WITHIN: Duration = Duration::from_hours(1);
+
+/// How long a program may take to answer a question -- Git's, a program's
+/// `--version`: a hung program's, never a slow one's.
+pub const ANSWERED_WITHIN: Duration = Duration::from_mins(1);
+
+/// How long `ci/revision.py` may take over its cases, as the script bounded
+/// it.
+pub const CASES_WITHIN: Duration = Duration::from_mins(5);
+
+/// The revision's variables every cargo of the stage is handed, as the run
+/// stated them ([`crate::inputs::REVISION`]).
+const REVISION: [&str; 2] = crate::inputs::REVISION;
+
+/// What a job of the stage is run with.
+#[derive(Debug, Clone)]
+pub struct Setting {
+    /// The repository's root.
+    pub root: PathBuf,
+    /// Cargo, as the job starts it; its directory is the root.
+    pub cargo: Program,
+    /// Whether the run is strict, in which an allowed skip fails too.
+    pub strict: bool,
+    /// Set once the job is asked to end: every program it started is
+    /// ended then.
+    pub stop: Arc<AtomicBool>,
+    /// The variables of the run the job reads, by name, each where it is
+    /// set: the revision ([`crate::inputs::REVISION`]) and what the run leaves out
+    /// ([`crate::obsolete::VARIABLE`]).
+    pub variables: Vec<(String, String)>,
+}
+
+impl Setting {
+    /// The setting of a job of the run whose environment `variable` reads,
+    /// in the repository at `root`.
+    #[must_use]
+    pub fn of_run(
+        root: &Path,
+        strict: bool,
+        stop: Arc<AtomicBool>,
+        variable: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        Self {
+            root: root.to_owned(),
+            cargo: Program::cargo(),
+            strict,
+            stop,
+            variables: REVISION
+                .into_iter()
+                .chain([crate::obsolete::VARIABLE])
+                .filter_map(|name| variable(name).map(|value| (name.to_owned(), value)))
+                .collect(),
+        }
+    }
+
+    /// The run's variable `name`, where it is set and not empty.
+    #[must_use]
+    pub fn variable(&self, name: &str) -> Option<&str> {
+        self.variables
+            .iter()
+            .find(|(set, value)| set == name && !value.is_empty())
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Cargo asked `arguments` in the root, handed the run's revision and
+    /// ended once the job is asked to end.
+    #[must_use]
+    pub fn cargo<I, S>(&self, arguments: I) -> Program
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<std::ffi::OsStr>,
+    {
+        REVISION
+            .into_iter()
+            .filter_map(|name| self.variable(name).map(|value| (name, value)))
+            .fold(
+                self.cargo
+                    .clone()
+                    .args(arguments)
+                    .current_dir(&self.root)
+                    .until(Arc::clone(&self.stop)),
+                |program, (name, value)| program.env(name, value),
+            )
+    }
+
+    /// `program` started in the root, ended once the job is asked to end.
+    #[must_use]
+    pub fn program(&self, program: impl AsRef<std::ffi::OsStr>) -> Program {
+        Program::new(program)
+            .current_dir(&self.root)
+            .until(Arc::clone(&self.stop))
+    }
+}
+
+/// `job` run as `setting` says, what it found written to `log`: how it came
+/// out.
+#[must_use]
+pub fn run(job: Job, setting: &Setting, log: File) -> Outcome {
+    let mut said = Said::new(log);
+    match job {
+        Job::Rustdoc => rustdoc(setting, &mut said),
+        Job::Examples => examples::run(setting, &mut said),
+        Job::Transcripts => tested(setting, &mut said, &TRANSCRIPTS),
+        Job::ManualExamples => tested(setting, &mut said, &MANUAL_EXAMPLES),
+        Job::Revision => revision(setting, &mut said),
+        Job::Identity => identity::run(setting, &mut said),
+        Job::Manual => manual::run(setting, &mut said),
+    }
+    said.ended(&setting.root, setting.strict)
+}
+
+/// What a job says, as it says it -- each line written to its log at once,
+/// in the form the script wrote it -- and what it counted: its failures, the
+/// reasons it skipped, and whether it was asked to end.
+#[derive(Debug)]
+pub struct Said {
+    /// The job's log.
+    log: File,
+    /// The failures said.
+    findings: usize,
+    /// The first failure said, which names the job's failure where it is
+    /// the only one.
+    first: Option<String>,
+    /// The reasons of the skips said.
+    skips: Vec<String>,
+    /// Whether a program it started was ended because the job was asked to
+    /// end.
+    cancelled: bool,
+}
+
+impl Said {
+    /// Nothing said yet, into `log`.
+    #[must_use]
+    pub fn new(log: File) -> Self {
+        Self {
+            log,
+            findings: 0,
+            first: None,
+            skips: Vec::new(),
+            cancelled: false,
+        }
+    }
+
+    /// `text` written as a line of the log; a log that cannot be written
+    /// leaves the outcome to say what the job found.
+    fn line(&mut self, text: &str) {
+        let _ = writeln!(self.log, "{text}");
+    }
+
+    /// A failure: `why`.
+    pub fn fail(&mut self, why: &str) {
+        self.findings += 1;
+        if self.first.is_none() {
+            self.first = Some(why.to_owned());
+        }
+        self.line(&format!("  FAIL  {why}"));
+    }
+
+    /// A note: `text`.
+    pub fn note(&mut self, text: &str) {
+        self.line(&format!("        {text}"));
+    }
+
+    /// What a person does about the failure above: `text`.
+    pub fn action(&mut self, text: &str) {
+        self.line(&format!("        \u{2192} {text}"));
+    }
+
+    /// A check that could not run, for `reason`: judged by
+    /// `ci/skips-allowed.tsv` once the job ends ([`Said::ended`]).
+    pub fn skip(&mut self, reason: &str) {
+        self.skips.push(reason.to_owned());
+    }
+
+    /// A place `reader` reads, `place`, that is not there: a failure, never
+    /// a check that found nothing to read (§10, D5 and D8).
+    pub fn missing(&mut self, place: &str, reader: &str) {
+        self.fail(&format!(
+            "{place} is not there, and {reader} reads it: a check with nothing to read holds \
+             nothing (\u{a7}10)"
+        ));
+        self.action("point the check at where it went, or remove it together with what it held");
+    }
+
+    /// What `said` said on either stream, written to the log as it is: its
+    /// errors first, as cargo's build comes before what its programs say.
+    pub fn shown(&mut self, said: &process::Said) {
+        let _ = self.log.write_all(&said.errors);
+        let _ = self.log.write_all(&said.output);
+    }
+
+    /// `program` run to its end within `within`, `what` the words it is
+    /// named by: what it said, or none where it could not be run or did not
+    /// end -- said as a failure -- or was ended because the job was asked
+    /// to end.
+    pub fn ran(
+        &mut self,
+        what: &str,
+        program: &Program,
+        within: Duration,
+    ) -> Option<process::Said> {
+        match program.output(within) {
+            Ok(said) => Some(said),
+            Err(process::Error::Stopped { .. }) => {
+                self.cancelled = true;
+                self.note(&format!("{what}: ended, as the job was asked to end"));
+                None
+            }
+            Err(error) => {
+                self.fail(&format!("{what}: {}", atomos_error::said(&error)));
+                None
+            }
+        }
+    }
+
+    /// What another check wrote as `lines`, and how it came out,
+    /// `outcome`, taken as this job's: its failure one of the job's, its
+    /// skips the job's, its cancellation the job's.
+    pub fn taken(&mut self, lines: &[String], outcome: Outcome) {
+        for line in lines {
+            self.line(line);
+        }
+        match outcome {
+            Outcome::Failed(why) => {
+                self.findings += 1;
+                if self.first.is_none() {
+                    self.first = Some(why);
+                }
+            }
+            Outcome::Skipped(reasons) => self.skips.extend(reasons),
+            Outcome::Cancelled => self.cancelled = true,
+            _ => {}
+        }
+    }
+
+    /// Whether the job was asked to end while a program of it ran: nothing
+    /// after is asked.
+    #[must_use]
+    pub fn cancelled(&self) -> bool {
+        self.cancelled
+    }
+
+    /// How the job came out, the repository at `root` holding the list its
+    /// skips are judged by, in a run `strict` or not: cancelled where it
+    /// was asked to end; failed by a failure or a skip no row allows;
+    /// skipped where every skip was allowed; passed otherwise.
+    #[must_use]
+    pub fn ended(mut self, root: &Path, strict: bool) -> Outcome {
+        if self.cancelled {
+            return Outcome::Cancelled;
+        }
+        let allowed = if self.skips.is_empty() {
+            crate::skips::Allowed::default()
+        } else {
+            match std::fs::read_to_string(root.join(crate::skips::LIST)) {
+                Err(_) => crate::skips::Allowed::default(),
+                Ok(text) => match crate::skips::Allowed::read(&text) {
+                    Ok(allowed) => allowed,
+                    Err(error) => {
+                        self.fail(&atomos_error::said(&error));
+                        crate::skips::Allowed::default()
+                    }
+                },
+            }
+        };
+        let (judged, outcome) = crate::skips::judged(&self.skips, &allowed, strict, self.findings);
+        for judged in &judged {
+            self.line(&format!("  {judged}"));
+        }
+        match (outcome, self.findings, self.first.take()) {
+            (Outcome::Failed(_), 1, Some(first))
+                if judged
+                    .iter()
+                    .all(|judged| matches!(judged, crate::skips::Judged::Allowed { .. })) =>
+            {
+                Outcome::Failed(first)
+            }
+            (outcome, _, _) => outcome,
+        }
+    }
+}
+
+/// The target directory cargo builds into, as cargo states it -- the
+/// configuration may have put it anywhere: none, said as a failure of
+/// `what`, where it states none.
+fn target(setting: &Setting, said: &mut Said, what: &str) -> Option<PathBuf> {
+    let asked = setting.cargo([
+        "metadata",
+        "--format-version",
+        "1",
+        "--no-deps",
+        "--offline",
+    ]);
+    let answer = said.ran(what, &asked, ANSWERED_WITHIN)?;
+    let named = answer
+        .exit
+        .success()
+        .then(|| {
+            atomos_json::from_str::<atomos_json::Value>(&String::from_utf8_lossy(&answer.output))
+                .ok()
+        })
+        .flatten()
+        .and_then(|read| {
+            read.get("target_directory")
+                .and_then(atomos_json::Value::as_str)
+                .map(PathBuf::from)
+        });
+    if named.is_none() {
+        said.fail(&format!("{what}: cargo metadata names no target directory"));
+    }
+    named
+}
+
+/// The configuration that makes each of rustdoc's warnings an error.
+const DENIED: &str = "target.x86_64-unknown-linux-gnu.rustdocflags=[\"-Dwarnings\"]";
+
+/// `cargo doc` over the workspace, without its dependencies, rustdoc's
+/// every warning an error: a broken link, an unclosed tag, a code block
+/// rustdoc cannot read fails the stage. The warnings are denied by
+/// `--config`, which cargo joins to the configuration's `rustdocflags`,
+/// not by `RUSTDOCFLAGS`, which cargo would take alone: rustdoc would then
+/// compile for the oldest x86-64, not the baseline (decision 0301;
+/// atomos-hardware refuses such a build, C-PROCESSOR-2).
+fn rustdoc(setting: &Setting, said: &mut Said) {
+    let cargo = setting.cargo(["doc", "--workspace", "--no-deps", "--config", DENIED]);
+    let Some(done) = said.ran("cargo doc", &cargo, BUILT_WITHIN) else {
+        return;
+    };
+    said.shown(&done);
+    if done.exit.success() {
+        said.note("cargo doc passed");
+    } else {
+        said.fail("cargo doc failed");
+    }
+}
+
+/// A step of the stage that runs one test program of `atomos-cli` by
+/// cargo: what it is said as, what is said where it ran no test, and the
+/// test target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Step {
+    /// What it is said as.
+    what: &'static str,
+    /// What it is said to have done where it ran no test: a failure, as
+    /// the target it names no longer names anything then.
+    nothing: &'static str,
+    /// The test target of `atomos-cli`.
+    target: &'static str,
+}
+
+/// The transcripts' step (§8): each transcript of a page outside
+/// `manual/` whose commands read nothing but files, run by
+/// `tests/documented.rs` under the one rule of transcripts
+/// (`atomos_testkit::transcript`, decision 0087).
+const TRANSCRIPTS: Step = Step {
+    what: "the documentation's transcripts",
+    nothing: "no transcript was run",
+    target: "documented",
+};
+
+/// The manual's examples (§8a): every example a page shows run or
+/// read by the one reader of its blocks, `tests/manual.rs`.
+const MANUAL_EXAMPLES: Step = Step {
+    what: "the manual's examples",
+    nothing: "no example was run or read",
+    target: "manual",
+};
+
+/// `step`'s tests run by cargo, handed what the run leaves out: failed
+/// where cargo failed, or where it counted no test passed; each skip a
+/// program says (`skipped: <why>`) said as one.
+fn tested(setting: &Setting, said: &mut Said, step: &Step) {
+    let left_out: Vec<&str> = setting
+        .variable(crate::obsolete::VARIABLE)
+        .map_or_else(Vec::new, |words| {
+            words.lines().filter(|word| !word.is_empty()).collect()
+        });
+    let cargo = setting
+        .cargo(["test", "-p", "atomos-cli", "--test", step.target, "--"])
+        .args(left_out);
+    let Some(done) = said.ran(step.what, &cargo, BUILT_WITHIN) else {
+        return;
+    };
+    said.shown(&done);
+    let output = String::from_utf8_lossy(&done.output);
+    if !done.exit.success() {
+        said.fail(&format!("{} failed", step.what));
+        return;
+    }
+    for reason in output
+        .lines()
+        .filter_map(|line| line.strip_prefix(crate::test_steps::said::SKIPPED))
+    {
+        said.skip(&format!("{}: {reason}", step.what));
+    }
+    match passed(&output) {
+        0 => said.fail(&format!("{}: {}", step.what, step.nothing)),
+        total => said.note(&format!("{} passed ({total} tests)", step.what)),
+    }
+}
+
+/// The tests libtest counted passed in `output`: the sum of the passed of
+/// every `test result:` line, as the script summed them.
+fn passed(output: &str) -> u64 {
+    output
+        .lines()
+        .filter(|line| line.starts_with("test result:"))
+        .map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            words
+                .windows(2)
+                .filter(|pair| pair[1] == "passed;")
+                .filter_map(|pair| pair[0].parse::<u64>().ok())
+                .sum::<u64>()
+        })
+        .sum()
+}
+
+/// Decision 0068: `ci/revision.py`, which states the revision every build
+/// of the pipeline says, held to its cases -- each a repository of its
+/// own, made by Git: every way a tree may differ from its commit, and each
+/// key and attribute by which Git's own comparison reads such a tree clean,
+/// read dirty; ignored files and an empty directory read clean; no program
+/// the repository's configuration names run; nothing of the caller's
+/// environment or a user's configuration read; reftable references read, a
+/// SHA-256 repository and no repository refused; and a statement already
+/// set that differs refused. Each line it says is `FAIL` or `NOTE`, a tab,
+/// and the text.
+fn revision(setting: &Setting, said: &mut Said) {
+    let program = setting
+        .program("python3")
+        .arg("-I")
+        .arg(setting.root.join("ci/revision.py"))
+        .arg("check");
+    let Some(done) = said.ran("the revision's statement", &program, CASES_WITHIN) else {
+        return;
+    };
+    revision_said(&done, said);
+}
+
+/// What [`revision`] says of the cases' answer `done`.
+fn revision_said(done: &process::Said, said: &mut Said) {
+    let output = String::from_utf8_lossy(&done.output);
+    if !done.exit.success() && !output.lines().any(|line| line.starts_with("FAIL")) {
+        let _ = said.log.write_all(&done.errors);
+        said.fail("the revision's statement: ci/revision.py check failed; its error is above");
+        return;
+    }
+    for line in output.lines() {
+        match line.split_once('\t') {
+            Some(("FAIL", text)) => {
+                said.fail(&format!("the revision's statement: {text}"));
+                said.action(
+                    "ci/revision.py's cases say what it must state; mend the rule, not the case \
+                     (decision 0068)",
+                );
+            }
+            Some(("NOTE", text)) => said.note(text),
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    use super::{Job, Said, Setting, run};
+    use crate::process::Program;
+    use crate::run::Outcome;
+
+    /// A program at `path` that says `output`, and `errors` on its
+    /// standard error, and ends with `status`, written by a process of its
+    /// own (§5d rule 36).
+    pub(super) fn program(path: &Path, output: &str, errors: &str, status: i32) {
+        atomos_testkit::executable::write(
+            path,
+            format!(
+                "#!/bin/sh\ncat <<'END'\n{output}END\ncat >&2 <<'END'\n{errors}END\nexit {status}\n"
+            ),
+            0o755,
+        );
+    }
+
+    /// The setting of a job in `root`, `cargo` the program it starts as
+    /// cargo, the run's variables `variables`.
+    pub(super) fn setting(root: &Path, cargo: &Path, variables: &[(&str, &str)]) -> Setting {
+        Setting {
+            root: root.to_owned(),
+            cargo: Program::new(cargo),
+            strict: false,
+            stop: Arc::new(AtomicBool::new(false)),
+            variables: variables
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+        }
+    }
+
+    /// `job` run in `setting`: how it came out, and its log.
+    pub(super) fn ran(job: Job, setting: &Setting) -> (Outcome, String) {
+        let logs = tempfile::tempdir().expect("a directory of the test's own");
+        let log = logs.path().join("job.log");
+        let outcome = run(job, setting, std::fs::File::create(&log).expect("made"));
+        (outcome, std::fs::read_to_string(&log).expect("written"))
+    }
+
+    /// What `said` wrote into its log at `log`, once ended: how it came
+    /// out, and the log.
+    pub(super) fn ended(said: Said, root: &Path, log: &Path) -> (Outcome, String) {
+        let outcome = said.ended(root, false);
+        (outcome, std::fs::read_to_string(log).expect("written"))
+    }
+
+    mod jobs {
+        use super::super::{Job, Setting};
+
+        /// Verifies: REQ-CI-6161. Technique: exhaustive over the jobs.
+        /// Oracle: the script's `stage_docbuild`, whose checks each job
+        /// runs: seven jobs, each named once, those that run test programs
+        /// the two of its `cargo_test_step`s, and every one but the
+        /// revision's cases building in cargo's target directory, as the
+        /// stage built there.
+        #[test]
+        fn each_check_of_the_script_s_stage_is_a_job_of_its_own() {
+            let names: Vec<&str> = Job::ALL.iter().map(|job| job.word()).collect();
+            assert_eq!(
+                names,
+                [
+                    "examples",
+                    "transcripts",
+                    "revision",
+                    "identity",
+                    "manual",
+                    "manual-examples",
+                    "rustdoc"
+                ]
+            );
+            let tests: Vec<Job> = Job::ALL
+                .into_iter()
+                .filter(|job| job.runs_tests())
+                .collect();
+            assert_eq!(tests, [Job::Transcripts, Job::ManualExamples]);
+            let unbuilt: Vec<Job> = Job::ALL.into_iter().filter(|job| !job.builds()).collect();
+            assert_eq!(unbuilt, [Job::Revision]);
+            assert!(Job::ALL.iter().all(|job| !job.does().is_empty()));
+            // The revision and what the run leaves out are read; nothing
+            // else of the run's.
+            let setting = Setting::of_run(
+                std::path::Path::new("/"),
+                false,
+                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                |name| Some(format!("{name}!")),
+            );
+            let read: Vec<&str> = setting
+                .variables
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect();
+            assert_eq!(
+                read,
+                ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE", "ATOMOS_CI_LEFT_OUT"]
+            );
+            assert_eq!(setting.variable("ATOMOS_COMMIT"), Some("ATOMOS_COMMIT!"));
+            assert_eq!(setting.variable("PATH"), None);
+        }
+    }
+
+    mod rustdoc {
+        use super::super::{Job, Setting};
+        use super::{program, ran, setting};
+        use crate::process::Program;
+        use crate::run::Outcome;
+
+        /// Verifies: REQ-CI-6161. Technique: partition of cargo's answers.
+        /// Oracle: the script's `cargo_step "cargo doc"`: cargo's status 0
+        /// is a pass, said as one; any other a failure, cargo's own words
+        /// in the log above it; the revision the run stated handed to
+        /// cargo, and rustdoc's warnings made errors.
+        #[test]
+        fn rustdoc_passes_where_cargo_doc_does_and_fails_otherwise() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let cargo = root.join("cargo");
+            atomos_testkit::executable::write(
+                &cargo,
+                "#!/bin/sh\necho \"$* $ATOMOS_COMMIT\"\nexit 0\n",
+                0o755,
+            );
+            let setting = setting(root, &cargo, &[("ATOMOS_COMMIT", "abc")]);
+            let (outcome, log) = ran(Job::Rustdoc, &setting);
+            assert_eq!(outcome, Outcome::Passed, "{log}");
+            assert_eq!(
+                log,
+                "doc --workspace --no-deps --config \
+                 target.x86_64-unknown-linux-gnu.rustdocflags=[\"-Dwarnings\"] abc\n        \
+                 cargo doc passed\n"
+            );
+            program(&cargo, "", "error: unresolved link to `nowhere`\n", 101);
+            let (outcome, log) = ran(Job::Rustdoc, &setting);
+            assert_eq!(outcome, Outcome::Failed("cargo doc failed".to_owned()));
+            assert!(log.starts_with("error: unresolved link"), "{log}");
+            assert!(log.ends_with("  FAIL  cargo doc failed\n"), "{log}");
+            let gone = Setting {
+                cargo: Program::new(root.join("no-cargo")),
+                ..setting
+            };
+            assert!(
+                matches!(ran(Job::Rustdoc, &gone).0, Outcome::Failed(ref why) if why.starts_with("cargo doc: ")),
+            );
+        }
+
+        /// Verifies: REQ-CI-6161. Technique: breaker -- a fault planted for
+        /// the check: a crate whose documentation links to nothing, which
+        /// rustdoc warns of. Oracle: the job's failure, by the real cargo
+        /// and rustdoc this test was built with; and the same crate
+        /// without the broken link passes, so that the failure is the
+        /// warning's alone.
+        #[test]
+        fn a_doc_warning_is_red() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            std::fs::create_dir_all(root.join("src")).expect("made");
+            std::fs::write(
+                root.join("Cargo.toml"),
+                "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n",
+            )
+            .expect("written");
+            std::fs::write(
+                root.join("Cargo.lock"),
+                "version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.1.0\"\n",
+            )
+            .expect("written");
+            let cargo = Program::cargo().env("CARGO_TARGET_DIR", root.join("target"));
+            let setting = Setting {
+                cargo,
+                ..setting(root, std::path::Path::new("cargo"), &[])
+            };
+            std::fs::write(root.join("src/lib.rs"), "//! A link to [`nowhere`].\n")
+                .expect("written");
+            let (outcome, log) = ran(Job::Rustdoc, &setting);
+            assert_eq!(
+                outcome,
+                Outcome::Failed("cargo doc failed".to_owned()),
+                "{log}"
+            );
+            assert!(log.contains("nowhere"), "{log}");
+            std::fs::write(root.join("src/lib.rs"), "//! A crate of a test.\n").expect("written");
+            let (outcome, log) = ran(Job::Rustdoc, &setting);
+            assert_eq!(outcome, Outcome::Passed, "{log}");
+        }
+    }
+
+    mod steps {
+        use super::super::{Job, passed};
+        use super::{program, ran, setting};
+        use crate::run::Outcome;
+
+        /// Verifies: REQ-CI-6161. Technique: partition of a test step's
+        /// answers -- tests passed, none counted, cargo failed, a program's
+        /// skip. Oracle: the script's `test_step_said` for a step that
+        /// names what it runs (`--nothing-fails`): passed with its count;
+        /// a run that counts no test a failure, never a skip; a failed
+        /// cargo a failure; each `skipped:` line a skip the list judges;
+        /// and what the run leaves out handed to the program.
+        #[test]
+        fn a_test_step_fails_where_it_ran_nothing_and_passes_with_its_count() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let cargo = root.join("cargo");
+            program(
+                &cargo,
+                "running 2 tests\ntest result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out\n",
+                "",
+                0,
+            );
+            let setting = setting(root, &cargo, &[]);
+            let (outcome, log) = ran(Job::Transcripts, &setting);
+            assert_eq!(outcome, Outcome::Passed);
+            assert!(
+                log.ends_with("        the documentation's transcripts passed (2 tests)\n"),
+                "{log}"
+            );
+            program(
+                &cargo,
+                "running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out\n",
+                "",
+                0,
+            );
+            let (outcome, log) = ran(Job::ManualExamples, &setting);
+            assert_eq!(
+                outcome,
+                Outcome::Failed("the manual's examples: no example was run or read".to_owned())
+            );
+            assert!(log.ends_with("  FAIL  the manual's examples: no example was run or read\n"));
+            program(&cargo, "", "error[E0425]: cannot find value\n", 101);
+            assert_eq!(
+                ran(Job::Transcripts, &setting).0,
+                Outcome::Failed("the documentation's transcripts failed".to_owned())
+            );
+            // A skip no row allows fails the job; the list allows none here.
+            program(
+                &cargo,
+                &format!(
+                    "{}no network\ntest result: ok. 1 passed; 0 failed; 0 ignored\n",
+                    crate::test_steps::said::SKIPPED
+                ),
+                "",
+                0,
+            );
+            let (outcome, log) = ran(Job::Transcripts, &setting);
+            assert_eq!(
+                outcome,
+                Outcome::Failed("1 skip(s) refused".to_owned()),
+                "{log}"
+            );
+            assert!(
+                log.contains("no row of ci/skips-allowed.tsv allows it: the documentation's transcripts: no network"),
+                "{log}"
+            );
+            // What the run leaves out, a word a line, after the harness's
+            // separator.
+            atomos_testkit::executable::write(
+                &cargo,
+                "#!/bin/sh\necho \"$*\"\necho 'test result: ok. 1 passed;'\n",
+                0o755,
+            );
+            let leaving = super::setting(
+                root,
+                &cargo,
+                &[("ATOMOS_CI_LEFT_OUT", "--skip\nold::test\n--exact\n")],
+            );
+            let (_, log) = ran(Job::Transcripts, &leaving);
+            assert!(
+                log.starts_with(
+                    "test -p atomos-cli --test documented -- --skip old::test --exact\n"
+                ),
+                "{log}"
+            );
+            assert_eq!(
+                passed(
+                    "test result: ok. 3 passed; 1 failed\nnoise 4 passed;\ntest result: ok. 2 passed;\n"
+                ),
+                5
+            );
+        }
+
+        /// Verifies: REQ-CI-6161. Technique: partition of a test step's
+        /// cargo that never answers -- ended as the job was asked to end,
+        /// not there at all. Oracle: the script's `cargo_test_step`, ended
+        /// with its stage: the job cancelled, never passed; a cargo that
+        /// cannot be started a failure naming the step.
+        #[test]
+        fn a_test_step_whose_cargo_never_answers_is_cancelled_or_failed() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            // A cargo that answers only once it is ended: one that ended
+            // first would answer before the job's end is seen.
+            let cargo = root.join("cargo");
+            atomos_testkit::executable::write(&cargo, "#!/bin/sh\nexec sleep 60\n", 0o755);
+            let stopped = super::super::Setting {
+                stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                ..setting(root, &cargo, &[])
+            };
+            let (outcome, log) = ran(Job::ManualExamples, &stopped);
+            assert_eq!(outcome, Outcome::Cancelled, "{log}");
+            assert_eq!(
+                log,
+                "        the manual's examples: ended, as the job was asked to end\n"
+            );
+            let (outcome, _) = ran(Job::Transcripts, &setting(root, &root.join("none"), &[]));
+            assert!(
+                matches!(outcome, Outcome::Failed(ref why) if why.starts_with("the documentation's transcripts: ")),
+                "{outcome:?}"
+            );
+        }
+    }
+
+    mod revision {
+        use super::super::{Job, Said, revision_said};
+        use super::{ended, ran, setting};
+        use crate::process::{Exit, Said as Answer};
+        use crate::run::Outcome;
+
+        /// Verifies: REQ-CI-6161. Technique: partition of
+        /// `ci/revision.py check`'s answers. Oracle: the script's
+        /// `check_revision_statement`: each `FAIL` line a failure with its
+        /// action, each `NOTE` a note, a failure without a `FAIL` line the
+        /// program's error, said as one.
+        #[test]
+        fn each_case_revision_py_fails_is_a_failure_and_its_notes_notes() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let log = root.join("log");
+            let answer = |output: &str, status: i32| Answer {
+                exit: Exit::Code(status),
+                output: output.as_bytes().to_vec(),
+                errors: b"Traceback\n".to_vec(),
+            };
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            revision_said(
+                &answer("NOTE\tthe revision's 40 cases held\nnoise of its own\n", 0),
+                &mut said,
+            );
+            assert_eq!(
+                ended(said, root, &log),
+                (
+                    Outcome::Passed,
+                    "        the revision's 40 cases held\n".to_owned()
+                )
+            );
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            revision_said(
+                &answer(
+                    "FAIL\trevision.py: a dirty tree read clean\nNOTE\tdone\n",
+                    1,
+                ),
+                &mut said,
+            );
+            let (outcome, text) = ended(said, root, &log);
+            assert_eq!(
+                outcome,
+                Outcome::Failed(
+                    "the revision's statement: revision.py: a dirty tree read clean".to_owned()
+                )
+            );
+            assert!(text.contains("mend the rule, not the case"), "{text}");
+            assert!(text.ends_with("        done\n"), "{text}");
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            revision_said(&answer("", 2), &mut said);
+            let (outcome, text) = ended(said, root, &log);
+            assert_eq!(
+                outcome,
+                Outcome::Failed(
+                    "the revision's statement: ci/revision.py check failed; its error is above"
+                        .to_owned()
+                )
+            );
+            assert!(text.starts_with("Traceback\n"), "{text}");
+            // The job asks python3 -I ci/revision.py check in the root; one
+            // that is not there fails it.
+            std::fs::create_dir_all(root.join("ci")).expect("made");
+            let (outcome, _) = ran(Job::Revision, &setting(root, &root.join("cargo"), &[]));
+            assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+            // And the job asked to end ends the cases, cancelled: cases
+            // that answer only once they are ended.
+            std::fs::write(root.join("ci/revision.py"), "import time\ntime.sleep(60)\n")
+                .expect("written");
+            let stopped = super::super::Setting {
+                stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                ..setting(root, &root.join("cargo"), &[])
+            };
+            assert_eq!(ran(Job::Revision, &stopped).0, Outcome::Cancelled);
+        }
+    }
+
+    mod said {
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicBool;
+
+        use super::super::{BUILT_WITHIN, Said};
+        use super::ended;
+        use crate::process::Program;
+        use crate::run::Outcome;
+
+        /// Verifies: REQ-CI-6161. Technique: partition of what a job says.
+        /// Oracle: the script's `fail`, `note`, `action`, `missing` and
+        /// `skip`: each line in its form; one failure names the job's
+        /// failure, more are counted; a skip judged by
+        /// `ci/skips-allowed.tsv`, allowed or not; and a program ended
+        /// because the job was asked to end a cancellation, never a pass.
+        #[test]
+        fn a_job_says_what_the_script_said_and_comes_out_as_it_did() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let log = root.join("log");
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.missing("manual/book.toml", "the manual's check");
+            let (outcome, text) = ended(said, root, &log);
+            assert_eq!(
+                outcome,
+                Outcome::Failed(
+                    "manual/book.toml is not there, and the manual's check reads it: a check with \
+                     nothing to read holds nothing (\u{a7}10)"
+                        .to_owned()
+                )
+            );
+            assert!(text.ends_with(
+                "        \u{2192} point the check at where it went, or remove it together with what it held\n"
+            ));
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.fail("one");
+            said.fail("two");
+            assert_eq!(
+                ended(said, root, &log).0,
+                Outcome::Failed("2 finding(s)".to_owned())
+            );
+            std::fs::create_dir_all(root.join("ci")).expect("made");
+            std::fs::write(
+                root.join("ci/skips-allowed.tsv"),
+                "# kind: exceptions\n# columns:\treason\twhy\nthe step: no network\tgranted: Q-322\ta machine without one\n",
+            )
+            .expect("written");
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.skip("the step: no network");
+            let (outcome, text) = ended(said, root, &log);
+            assert_eq!(
+                outcome,
+                Outcome::Skipped(vec!["the step: no network".to_owned()]),
+                "{text}"
+            );
+            assert!(text.contains("allowed: a machine without one"), "{text}");
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.skip("the step: no network");
+            said.fail("one");
+            assert_eq!(ended(said, root, &log).0, Outcome::Failed("one".to_owned()));
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            let asked = Program::new("sleep")
+                .arg("60")
+                .until(Arc::new(AtomicBool::new(true)));
+            assert!(said.ran("a sleep", &asked, BUILT_WITHIN).is_none());
+            assert!(said.cancelled());
+            let (outcome, text) = ended(said, root, &log);
+            assert_eq!(outcome, Outcome::Cancelled);
+            assert_eq!(
+                text,
+                "        a sleep: ended, as the job was asked to end\n"
+            );
+        }
+
+        /// Verifies: REQ-CI-6161. Technique: partition of another check's
+        /// outcomes -- passed, failed, skipped, cancelled. Oracle: the
+        /// script, which ran that check inside the stage: its lines the
+        /// job's, as written; its failure one of the job's, named where it
+        /// is the only one; its skips judged as the job's; its
+        /// cancellation the job's.
+        #[test]
+        fn what_another_check_said_is_taken_as_the_job_s() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let log = root.join("log");
+            let lines = ["  FAIL  a page".to_owned()];
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.taken(
+                &lines,
+                Outcome::Failed("1 finding(s) of the style".to_owned()),
+            );
+            assert_eq!(
+                ended(said, root, &log),
+                (
+                    Outcome::Failed("1 finding(s) of the style".to_owned()),
+                    "  FAIL  a page\n".to_owned()
+                )
+            );
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.fail("first");
+            said.taken(&[], Outcome::Failed("second".to_owned()));
+            assert_eq!(
+                ended(said, root, &log).0,
+                Outcome::Failed("2 finding(s)".to_owned())
+            );
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.taken(&["        clean".to_owned()], Outcome::Passed);
+            assert_eq!(
+                ended(said, root, &log),
+                (Outcome::Passed, "        clean\n".to_owned())
+            );
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.taken(&[], Outcome::Cancelled);
+            assert!(said.cancelled());
+            assert_eq!(ended(said, root, &log).0, Outcome::Cancelled);
+            // A skip, judged by a list that cannot be read: a failure
+            // naming the list's fault, and the skip refused.
+            std::fs::create_dir_all(root.join("ci")).expect("made");
+            std::fs::write(root.join("ci/skips-allowed.tsv"), "no list\n").expect("written");
+            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+            said.taken(
+                &[],
+                Outcome::Skipped(vec!["the step: no network".to_owned()]),
+            );
+            let (outcome, text) = ended(said, root, &log);
+            assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+            assert!(
+                text.contains("no row of ci/skips-allowed.tsv allows it: the step: no network"),
+                "{text}"
+            );
+        }
+    }
+}

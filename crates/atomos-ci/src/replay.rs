@@ -196,6 +196,21 @@ pub fn last_words(said: &str) -> String {
     words.chars().take(200).collect()
 }
 
+/// What a job of the driver's own said last of why it failed: its log's
+/// last line after its `error:` label, which such a job writes last, else
+/// its last words ([`last_words`]) -- not a panic a test program it ran
+/// said above it on purpose; at most 200 characters.
+#[must_use]
+pub fn job_s_last_words(said: &str) -> String {
+    said.lines()
+        .rev()
+        .find_map(|line| line.strip_prefix("error: "))
+        .map_or_else(
+            || last_words(said),
+            |why| why.trim().chars().take(200).collect(),
+        )
+}
+
 /// A target, as the index holds it: its name, and its corpus's inputs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target<'a> {
@@ -505,13 +520,7 @@ fn built(
     // The cargo that runs the driver, as every cargo the driver starts.
     let mut program = setting
         .within(Program::cargo())
-        .args([
-            "build",
-            "--locked",
-            "--manifest-path",
-            MANIFEST,
-            "--target-dir",
-        ])
+        .args(["build", "--manifest-path", MANIFEST, "--target-dir"])
         .arg(&setting.build);
     for target in targets {
         program = program.arg("--bin").arg(target.name);
@@ -769,6 +778,24 @@ mod tests {
         assert_eq!(
             super::bounded(program, 40, None).said(),
             "prlimit --cpu=40:41 --core=0 -- /b/read_x"
+        );
+    }
+
+    // Requirement: a failed job of the driver's own is named by what it
+    // said of why, not by a panic a test program it ran said above it on
+    // purpose (decision 0154). Technique: error guessing -- a panic above
+    // the job's own `error:` line, a log with no such line. Oracle: the
+    // job's own line, else its last words.
+    #[test]
+    fn a_job_s_last_error_line_is_its_reason_above_any_panic() {
+        let tests = "thread 'a' panicked at src/a.rs:1:1:\non purpose\n\
+                     error: test failed: b of atomos-b ended with status 101\n\
+                     thread 'c' panicked at src/c.rs:2:2:\non purpose\n\
+                     error: L1-L2 tests failed\n";
+        assert_eq!(super::job_s_last_words(tests), "L1-L2 tests failed");
+        assert_eq!(
+            super::job_s_last_words("thread 'main' panicked at src/lib.rs:1:1:\nboom\n"),
+            "panicked at src/lib.rs:1:1: boom"
         );
     }
 }
