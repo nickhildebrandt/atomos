@@ -66,7 +66,7 @@ use crate::continuous::tables::Second;
 use crate::machine::{self, Told};
 use crate::process::{self, Program, Waited};
 use crate::release::provenance::{Made, Source, Statement};
-use crate::release::sums::{Digest, Malformed, Sums, valid_name};
+use crate::release::sums::{Digest, Entry, Sums, valid_name};
 use crate::repository;
 
 /// The builds a builder keeps: a week of nightlies, as the release page
@@ -328,9 +328,15 @@ pub enum Error {
     /// It left a file no artefact may be named.
     #[error("the build left {0}, which is no artefact's file name")]
     Misnamed(String),
-    /// What `sha256sum` said is not a list.
-    #[error("sha256sum's answer is not a list of sums")]
-    Unsummed(#[source] Malformed),
+    /// An artefact could not be read to be summed.
+    #[error("{} could not be read to be summed", path.display())]
+    Unread {
+        /// It.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
     /// A program said what it should not.
     #[error("{program} failed: {said}")]
     Refused {
@@ -793,7 +799,9 @@ fn ran(
     }
 }
 
-/// Every file in `out`, its artefacts, listed with its SHA-256.
+/// Every file in `out`, its artefacts, listed with its SHA-256: the
+/// driver's one ([`crate::digest`]), each file read through it once every
+/// name is known to be an artefact's.
 fn summed(out: &Path) -> Result<Sums, Error> {
     let mut names: Vec<String> = Vec::new();
     for entry in fs::read_dir(out).map_err(unmade(out))?.flatten() {
@@ -803,34 +811,22 @@ fn summed(out: &Path) -> Result<Sums, Error> {
         }
         names.push(name);
     }
-    // `sha256sum` given no name would sum its standard input.
-    if names.is_empty() {
-        return Err(Error::Empty);
+    let mut entries = Vec::with_capacity(names.len());
+    for name in names {
+        let path = out.join(&name);
+        let digest = Digest::of_file(&path).map_err(|source| Error::Unread { path, source })?;
+        entries.push(Entry { name, digest });
     }
-    names.sort();
-    Sums::read(&sha256sum(out, &names)?).map_err(Error::Unsummed)
+    // The names are a directory's, each an artefact's: a list is refused
+    // only where there is none.
+    Sums::of(entries).ok_or(Error::Empty)
 }
 
 /// The SHA-256 of the commit's lock list, as committed: what `cargo
 /// --locked` builds with.
 fn lock_of(directory: &Path, commit: &str) -> Result<Digest, Error> {
     let lock = repository::asked(directory, &["show", &format!("{commit}:Cargo.lock")], None)?;
-    let said = answered(&Program::new("sha256sum").input(lock))?;
-    let said = String::from_utf8_lossy(&said);
-    said.get(..64)
-        .and_then(Digest::of_text)
-        .ok_or(Error::Unsummed(Malformed::Line { line: 1 }))
-}
-
-/// What `sha256sum` says of `names` in `directory`: a line each, in their
-/// order.
-fn sha256sum(directory: &Path, names: &[String]) -> Result<Vec<u8>, Error> {
-    answered(
-        &Program::new("sha256sum")
-            .arg("--")
-            .args(names)
-            .current_dir(directory),
-    )
+    Ok(Digest::of_content(&lock))
 }
 
 /// `bytes` written to `path`.
@@ -869,7 +865,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Environment, Error, Homes, KEPT, answered, cleared, host, is_commit, source_of,
+        Environment, Error, Homes, KEPT, answered, cleared, host, is_commit, source_of, summed,
         workspace_version,
     };
     use crate::process::Program;
@@ -900,37 +896,66 @@ mod tests {
     fn a_program_that_ends_badly_is_refused_with_the_command_and_what_it_said() {
         // Partition: a program that ends well gives its output; one that
         // ends with a failing status is refused, naming the command as it
-        // was asked and its errors, trimmed -- `sha256sum` of a file that
-        // is not there, which says so on its standard error.
+        // was asked and its errors, trimmed -- `cat` of a file that is not
+        // there, which says so on its standard error.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         std::fs::write(directory.path().join("here"), "a\n").expect("written");
-        let summed = |name: &str| {
+        let read = |name: &str| {
             answered(
-                &Program::new("sha256sum")
+                &Program::new("cat")
                     .arg("--")
                     .arg(name)
                     .current_dir(directory.path()),
             )
         };
-        assert_eq!(
-            summed("here").expect("summed"),
-            b"87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7  here\n"
-        );
-        let refused = summed("gone").expect_err("refused");
+        assert_eq!(read("here").expect("read"), b"a\n");
+        let refused = read("gone").expect_err("refused");
         assert!(
             matches!(
                 &refused,
                 Error::Refused { program, said }
-                    if program == "sha256sum -- gone" && said == "sha256sum: gone: No such file or directory"
+                    if program == "cat -- gone" && said == "cat: gone: No such file or directory"
             ),
             "{refused:?}"
+        );
+    }
+
+    /// Verifies: REQ-SIGN-160. Technique: known answer, error guessing.
+    /// Oracle: specification -- FIPS 180-4's SHA-256.
+    ///
+    /// Two artefacts written out of their names' order, listed in it, each
+    /// beside FIPS 180-4's SHA-256 of its bytes ("abc", example B.1, and the
+    /// empty file); an artefact this account may not read, refused by its
+    /// path.
+    #[test]
+    fn a_build_s_artefacts_are_listed_with_their_sha_256_or_the_one_unread_named() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let out = directory.path();
+        std::fs::write(out.join("b.deb"), "abc").expect("written");
+        std::fs::write(out.join("a.txt"), "").expect("written");
+        assert_eq!(
+            String::from_utf8(summed(out).expect("listed").bytes()).expect("text"),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  a.txt\n\
+             ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  b.deb\n"
+        );
+        let closed = out.join("c.deb");
+        std::fs::write(&closed, "c").expect("written");
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        let unread = summed(out).map_err(|error| atomos_error::said(&error));
+        assert_eq!(
+            unread,
+            Err(format!(
+                "{} could not be read to be summed: Permission denied (os error 13)",
+                closed.display()
+            ))
         );
     }
 
     #[test]
     fn a_commit_s_version_and_lock_list_are_read_from_the_commit_not_the_working_tree() {
         // Oracle: the version is the workspace's at the commit, a nightly
-        // of the commit's day; the lock list's SHA-256 is `sha256sum`'s of
+        // of the commit's day; the lock list's SHA-256 is FIPS 180-4's of
         // the committed bytes ("a\n"). The working tree is then changed in
         // both files, uncommitted, and nothing of it may be read: the lane
         // reads the repository, whose tree need not hold the commit.

@@ -137,7 +137,7 @@ fn le32(bytes: &[u8]) -> u32 {
 /// A RAR 4 header's CRC: the low half of the CRC-32 of its bytes after the
 /// CRC.
 pub(crate) fn checksum(bytes: &[u8]) -> u16 {
-    let [low, high, _, _] = atomos_crc::IEEE.checksum(bytes).to_le_bytes();
+    let [low, high, _, _] = atomos_checksum::IEEE.checksum(bytes).to_le_bytes();
     u16::from_le_bytes([low, high])
 }
 
@@ -368,7 +368,7 @@ struct CrcWriter(u32);
 
 impl std::io::Write for CrcWriter {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0 = atomos_crc::IEEE.update(self.0, bytes);
+        self.0 = atomos_checksum::IEEE.update(self.0, bytes);
         Ok(bytes.len())
     }
 
