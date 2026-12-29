@@ -5804,7 +5804,10 @@ source until the base's SDK lays that library's headers in the sysroot
    is it another crate's development dependency: a test that runs the
    program end to end with its consumer is the program's own, the consumer
    a development dependency of it, and the vectors the interface crate's,
-   which both sides run.
+   which both sides run. The program's own targets link it, its tests too
+   -- through the crate's development dependency on itself where they turn
+   on a feature of its library no program has (`atomos-compositor`'s
+   `harness`, which grants a test's session the lock role).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from
