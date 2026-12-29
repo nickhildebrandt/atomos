@@ -178,7 +178,7 @@ fn checked(
         let began = Instant::now();
         if !tested.is_empty() {
             // What `cargo test --no-run` builds: the tests and the examples.
-            let mut arguments = vec!["check", "--locked", "--tests", "--examples"];
+            let mut arguments = vec!["check", "--tests", "--examples"];
             for name in &tested {
                 arguments.extend(["-p", name]);
             }
@@ -197,7 +197,6 @@ fn checked(
                     &setting.root,
                     &[
                         "check",
-                        "--locked",
                         "--bins",
                         "--manifest-path",
                         crate::replay::MANIFEST,

@@ -38,6 +38,8 @@ const CARGO: &str = env!("CARGO");
 /// directory it was started in, and the toolchain rustup would run it
 /// under and whether rustup may install one.
 const FAKE: &str = r#"#!/bin/bash
+locked=()
+[ "$1" != --locked ] || { locked=(--locked); shift; }
 printf '%s\n' "$*" >> @CALLS@
 printf '%s\n' "$PWD" >> @PLACES@
 printf '%s %s\n' "${RUSTUP_TOOLCHAIN-unset}" "${RUSTUP_AUTO_INSTALL-unset}" >> @TOOLCHAINS@
@@ -53,7 +55,7 @@ case "$1" in
             file:*) sed "s#@ROOT@#$PWD#g" "${answer#file:}"; exit 0 ;;
             held) exec sleep 600 ;;
         esac
-        exec @CARGO@ "$@" ;;
+        exec @CARGO@ "${locked[@]}" "$@" ;;
     deny) case "$*" in
         *deny-shipped.toml*) answer=@SHIPPED@ ;;
         *fuzz/Cargo.toml*) answer=@DENY_FUZZ@ ;;
@@ -396,7 +398,7 @@ fn toolchain_cargo() -> std::ffi::OsString {
 /// ci/deny-shipped.toml.
 #[test]
 fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
-    let cargo = Program::new(toolchain_cargo());
+    let cargo = Program::cargo_at(toolchain_cargo());
     let refused = "atomos-cli, a program a release ships, turns on a feature ci/deny-shipped.toml refuses (decision 0156)";
     let without = format!("{CLAP} }}");
     let defaults = format!("{CLAP}, features = [\"default\"] }}");
@@ -544,7 +546,7 @@ const GIT_STAND_INS: [(&str, &str); 8] = [
 /// repository's own deny.toml.
 #[test]
 fn the_real_cargo_deny_refuses_every_git_library_however_it_comes() {
-    let cargo = Program::new(toolchain_cargo());
+    let cargo = Program::cargo_at(toolchain_cargo());
     for (dependency, banned) in [
         ("gix", Some("gix")),
         ("gix-odb", Some("gix-hash")),
@@ -619,7 +621,7 @@ const TRACING_STAND_INS: [(&str, &str, &str); 5] = [
 /// repository's own deny.toml.
 #[test]
 fn the_real_cargo_deny_refuses_tracing_but_beneath_the_manual_s_toolchain() {
-    let cargo = Program::new(toolchain_cargo());
+    let cargo = Program::cargo_at(toolchain_cargo());
     for (dependency, banned) in [
         ("tracing", Some("tracing = 0.1.44")),
         ("tracing-core", Some("tracing-core = 0.1.36")),
@@ -851,7 +853,7 @@ fn current(copy: &str) -> Current {
 fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     let repository = Repository::new();
     let cargo = repository.cargo(&[]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let locks = repository.locks();
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
@@ -892,8 +894,10 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     );
     let machete = judged(&repository, |root, log| deps::machete(root, cargo, log));
     assert_eq!(machete.outcome, Outcome::Passed, "{}", machete.log);
+    // Offline; the lock held by the driver's cargo itself, whose global
+    // `--locked` the stand-in is not handed (`Program::cargo`).
     for call in repository.calls("metadata") {
-        assert!(call.contains(" --locked --offline"), "{call}");
+        assert!(call.contains(" --offline"), "{call}");
     }
     let deny = repository.calls("deny");
     assert_eq!(deny.len(), 3, "{deny:?}");
@@ -1040,7 +1044,7 @@ fn a_lock_that_no_longer_fits_is_one_finding_and_never_rewritten() {
     repository.write("crates/atomos-beta/src/lib.rs", "");
     repository.git(&["add", "."]);
     let cargo = repository.cargo(&[("@SHIPPED@", "broken")]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let locks = repository.locks();
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     assert_eq!(graph.failed.len(), 1, "{:?}", graph.failed);
@@ -1103,7 +1107,7 @@ fn a_banned_feature_and_each_coded_diagnostic_are_named_once() {
         ("@AUDIT@", "broken"),
         ("@MACHETE@", "unsaid"),
     ]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let shipped = judged(&repository, |root, log| deps::shipped(root, cargo, log));
     assert_eq!(shipped.failed.len(), 1, "{:?}", shipped.failed);
     assert!(
@@ -1164,7 +1168,7 @@ fn a_banned_feature_and_each_coded_diagnostic_are_named_once() {
 fn without_a_current_snapshot_the_advisories_are_not_judged_and_the_rest_is() {
     let repository = Repository::new();
     let cargo = repository.cargo(&[]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let audit = judged(&repository, |root, log| {
         deps::audit(
             root,
@@ -1272,7 +1276,7 @@ fn the_jobs_judge_what_the_index_holds_and_never_the_working_tree() {
     repository.write("Cargo.toml", &clean);
     std::fs::write(repository.root().join("Cargo.lock"), &lock).expect("written");
     let cargo = repository.cargo(&[]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     assert!(
         graph.failed.len() == 1 && graph.failed[0].starts_with("elsewhere 0.1.0 from "),
@@ -1297,7 +1301,7 @@ fn the_jobs_judge_what_the_index_holds_and_never_the_working_tree() {
         &cli().replace("license.workspace = true", "license = \"MIT\""),
     );
     let cargo = repository.cargo(&[]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     for fuzz in [false, true] {
@@ -1345,7 +1349,7 @@ fn files_the_jobs_cannot_read_are_each_one_finding() {
     repository.git(&["add", "."]);
     repository.git(&["rm", "-q", "--cached", "fuzz/Cargo.toml"]);
     let cargo = repository.cargo(&[("@METADATA@", "junk"), ("@METADATA_FUZZ@", "mute")]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     let wanted = [
         "what workspace resolves could not be said (decisions 0103, 0149): cargo metadata's answer for workspace is not in its form: it is no JSON, at line 1, column ",
@@ -1651,7 +1655,7 @@ fn a_job_asked_to_end_is_cancelled_with_no_finding_and_a_tool_s_own_signal_fails
 fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
     let repository = Repository::new();
     let cargo = repository.path("no-cargo-here");
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     assert_eq!(graph.failed.len(), 2, "{:?}", graph.failed);
     for (line, project) in graph.failed.iter().zip(["workspace", "fuzz"]) {
@@ -2080,7 +2084,7 @@ fn a_configuration_of_cargo_s_holds_the_keys_the_repository_uses_alone() {
     );
     repository.git(&["add", "."]);
     let cargo = repository.cargo(&[]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     std::fs::remove_file(repository.path("calls")).expect("the calls");
@@ -2172,7 +2176,7 @@ fn a_symbolic_link_above_what_cargo_reads_is_refused_by_every_job() {
     .expect("linked");
     repository.git(&["add", "."]);
     let cargo = repository.cargo(&[]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let refused = "the index could not be read: the tree read holds symbolic links that Cargo and the tools would follow and the rules do not read: ";
     let both = format!("{refused}.cargo, crates/atomos-gamma");
     // The shipped programs are read under crates/ first, which reaches the
@@ -2351,7 +2355,7 @@ fn every_job_runs_cargo_under_the_pinned_release_over_a_toolchain_handed_to_the_
 /// finding, the others' as why they could not begin, and no tool started.
 fn refused_by_every_job(repository: &Repository, finding: &str) {
     let cargo = repository.cargo(&[]);
-    let cargo = &Program::new(cargo);
+    let cargo = &Program::cargo_at(cargo);
     let graph = judged(repository, |root, log| deps::graph(root, cargo, log));
     assert_eq!(graph.failed, [finding], "{}", graph.log);
     assert!(

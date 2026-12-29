@@ -30,6 +30,11 @@
 //!   gate is named in `ATOMOS_PDF_CORPUS`. Its time is written down in its
 //!   history under `pdf-corpus` and shown, never judged: a run that fetches
 //!   the corpus and one that finds it laid take two times by construction.
+//!
+//! The tests job of the affected and the mechanism stages asks both itself
+//! ([`readers_among`], [`laid`]): the corpus laid once, before the first
+//! step of a reader's tests over the network, and only where one runs
+//! ([`crate::steps::corpus::handed`]).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -177,7 +182,15 @@ fn asked(
 /// of its form.
 pub fn readers(root: &Path, cargo: &Program) -> Result<Vec<String>, Error> {
     let members = metadata::members(root, "the workspace", cargo).map_err(Error::Unlisted)?;
-    Ok(members
+    Ok(readers_among(&members))
+}
+
+/// The crates of `members` whose tests take [`LAB`], in Cargo's order: the
+/// one answer of [`readers`] and of the tests job, which reads the
+/// workspace's crates once ([`crate::steps`]).
+#[must_use]
+pub fn readers_among(members: &metadata::Members) -> Vec<String> {
+    members
         .members()
         .filter(|package| {
             package
@@ -186,7 +199,7 @@ pub fn readers(root: &Path, cargo: &Program) -> Result<Vec<String>, Error> {
                 .any(|declared| declared.name == LAB && declared.kind.as_deref() == Some("dev"))
         })
         .map(|package| package.name.clone())
-        .collect())
+        .collect()
 }
 
 /// Where and how a lay runs.

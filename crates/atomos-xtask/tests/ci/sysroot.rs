@@ -11,10 +11,10 @@ use crate::common::Said;
 use crate::{Fixture, TOOLS};
 
 /// What the stand-in cargo is asked for the check.
-const CHECK: &str = "run --quiet --package atomos-sysroot-check\n";
+const CHECK: &str = "--locked run --quiet --package atomos-sysroot-check\n";
 
 /// And for the laying.
-const LAY: &str = "run --quiet --package atomos-manual-build -- sysroot lay\n";
+const LAY: &str = "--locked run --quiet --package atomos-manual-build -- sysroot lay\n";
 
 /// A fixture whose cargo is a stand-in that notes what it was asked and
 /// answers the check and the laying as each run tells it, each saying what
@@ -37,15 +37,15 @@ impl SysrootStandIn {
         atomos_testkit::executable::write(
             &cargo,
             "#!/bin/sh\ncase \"$*\" in\n\
-             metadata*) echo '{\"packages\":[],\"workspace_members\":[],\"resolve\":{\"nodes\":[]}}'; \
+             metadata*|\"--locked metadata\"*) echo '{\"packages\":[],\"workspace_members\":[],\"resolve\":{\"nodes\":[]}}'; \
              exit 0 ;;\n\
-             check*) exit 0 ;;\nesac\n\
+             check*|\"--locked check\"*) exit 0 ;;\nesac\n\
              echo \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
              *atomos-sysroot-check)\n\
              if [ \"$FIXTURE_CHECKED\" = 0 ]; then echo 'note: the sysroot at /s is its pins' >&2;\n\
              else echo 'error: there is no sysroot at /s' >&2; fi\n\
              exit \"$FIXTURE_CHECKED\" ;;\n\
-             clippy*) exit 0 ;;\n\
+             \"--locked clippy\"*) exit 0 ;;\n\
              *) if [ \"$FIXTURE_LAID\" = 0 ]; then echo 'note: laid the sysroot at /s' >&2; fi\n\
              exit \"$FIXTURE_LAID\" ;;\nesac\n",
             0o755,
@@ -97,7 +97,7 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     let stand_in = SysrootStandIn::new();
     // The compositor's protocol code held to no reachable panic: the job
     // of the clippy stage that compiles.
-    let panics = format!("{}\n", atomos_ci::plan::WAYLAND_PANICS.join(" "));
+    let panics = format!("--locked {}\n", atomos_ci::plan::WAYLAND_PANICS.join(" "));
     let ran = |arguments: &[&str], answers| stand_in.ran(arguments, answers);
     let (check_then_lay, failing) = (format!("{CHECK}{LAY}"), ("1", "1"));
 
