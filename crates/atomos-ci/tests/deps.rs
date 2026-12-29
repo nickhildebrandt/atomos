@@ -718,6 +718,7 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     for said in [
         "0 member(s) licensed GPL-3.0-or-later (none)",
+        "0 member(s) licensed GPL-2.0-only (none)",
         "0 program(s) link copyleft code beyond their crate's licence: none",
         "every package of Cargo.lock comes from crates.io, is a member under crates/ or is the fuzz targets' own",
         "every package of fuzz/Cargo.lock comes from crates.io",

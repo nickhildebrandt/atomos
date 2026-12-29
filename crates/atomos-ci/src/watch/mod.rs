@@ -14,7 +14,11 @@
 //! keeps and the units `ci/adopted/<upstream>.units` records, each
 //! upstream once however many crates follow it; each upstream of a
 //! generated crate by its tags; and each crate of crates.io that
-//! `Cargo.lock` or `fuzz/Cargo.lock` pins ([`dependencies`]). When each is
+//! `Cargo.lock` or `fuzz/Cargo.lock` pins ([`dependencies`]); and, of an
+//! adopted upstream followed at a release tag of a repository on GitHub,
+//! the security advisories GitHub publishes for it, each one published
+//! since the release followed an urgent item of its own ([`advised`];
+//! fish's, the atomos Shell's, roadmap M24.47). When each is
 //! due is the intake's rule ([`atomos_intake::rule::due`]): a release taken
 //! a week after it came out, at once where a line it changes speaks of
 //! security; its deadline [`items::ROUTINE_DAYS`] or [`items::URGENT_DAYS`]
@@ -43,7 +47,8 @@ use atomos_conformance::origin::{KEPT, Mapped, sums, units};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::civil::Date;
 
-use items::{Found, Key, Reading, Said};
+use feeds::Advisory;
+use items::{Found, Key, Reading, Said, Urgency};
 use survey::Watched;
 use upstreams::Upstreams;
 
@@ -345,6 +350,11 @@ pub fn watch(
             read_sources.insert(one.source_name());
         }
     }
+    let advised_upstreams = advisories(&watched, upstreams);
+    current.extend(advised_upstreams.found);
+    unread_crates.extend(advised_upstreams.unread_crates);
+    read_sources.extend(advised_upstreams.read);
+    unread_sources.extend(advised_upstreams.unread);
     for (name, versions) in &pinned {
         let source = format!("crates.io {name}");
         let directories: BTreeSet<&str> = versions.values().flatten().copied().collect();
@@ -379,21 +389,24 @@ pub fn watch(
     // the crates that follow the upstream are grouped now; a crate that
     // follows it no longer has.
     let reached = |key: &Key| {
-        key.directory.split(" and ").all(|part| {
-            if dependencies::LOCKS.contains(&part) {
-                return dependencies::reached(&pinned, &key.upstream, &key.release);
-            }
-            watched
-                .iter()
-                .find(|one| {
-                    one.name == key.upstream
-                        && one
-                            .directory
-                            .split(" and ")
-                            .any(|directory| directory == part)
-                })
-                .is_none_or(|one| survey::reached(one, &key.release))
-        })
+        // An advisory no longer found in a whole read is withdrawn, or
+        // older than the release the crate now follows.
+        feeds::is_ghsa(&key.release)
+            || key.directory.split(" and ").all(|part| {
+                if dependencies::LOCKS.contains(&part) {
+                    return dependencies::reached(&pinned, &key.upstream, &key.release);
+                }
+                watched
+                    .iter()
+                    .find(|one| {
+                        one.name == key.upstream
+                            && one
+                                .directory
+                                .split(" and ")
+                                .any(|directory| directory == part)
+                    })
+                    .is_none_or(|one| survey::reached(one, &key.release))
+            })
     };
     let unread_previous: BTreeSet<(String, String)> = previous
         .keys()
@@ -422,6 +435,112 @@ pub fn watch(
         readings,
         open: kept.len(),
     })
+}
+
+/// What the advisories of the adopted upstreams on GitHub gave a run.
+#[derive(Default)]
+struct Advised {
+    /// Their items.
+    found: Vec<Found>,
+    /// The crates, and the upstream, whose advisories could not be read.
+    unread_crates: BTreeSet<(String, String)>,
+    /// The sources read.
+    read: BTreeSet<String>,
+    /// The sources not read, each with why.
+    unread: BTreeMap<String, String>,
+}
+
+/// The advisories GitHub publishes for each upstream of `watched` adopted
+/// from a repository there, read through `upstreams` ([`advised`]).
+fn advisories(watched: &[Watched], upstreams: &dyn Upstreams) -> Advised {
+    let mut advised_here = Advised::default();
+    for one in watched {
+        let Source::Git(url) = &one.source else {
+            continue;
+        };
+        if one.kind != Kind::Adopted {
+            continue;
+        }
+        let source = format!("advisories {url}");
+        match followed_release(one, url, upstreams) {
+            Ok(None) => {}
+            Ok(Some((followed, listed))) => {
+                advised_here.found.extend(advised(one, followed, &listed));
+                advised_here.read.insert(source);
+            }
+            Err(unread) => {
+                advised_here
+                    .unread_crates
+                    .insert((one.directory.clone(), one.name.clone()));
+                advised_here
+                    .unread
+                    .insert(source, atomos_error::said(&unread));
+            }
+        }
+    }
+    advised_here
+}
+
+/// The day of the release `one` follows of the repository at `url`, and
+/// the advisories GitHub publishes for it -- or `None` where the repository
+/// is none of GitHub's, or `one` follows a commit, whose commits after it
+/// the survey reads instead ([`survey`]). The release is a tag of the
+/// repository, the version itself or `v` before it.
+///
+/// # Errors
+///
+/// [`upstreams::Unread`]: the advisories, or the repository's tags, could
+/// not be read, or the release followed is no tag of it.
+fn followed_release(
+    one: &Watched,
+    url: &str,
+    upstreams: &dyn Upstreams,
+) -> Result<Option<(Date, Vec<Advisory>)>, upstreams::Unread> {
+    if feeds::is_commit(&one.follows) {
+        return Ok(None);
+    }
+    let Some(listed) = upstreams.advisories(url)? else {
+        return Ok(None);
+    };
+    let followed = upstreams
+        .tags(url)?
+        .into_iter()
+        .find(|tag| {
+            tag.name == one.follows || tag.name.strip_prefix('v') == Some(one.follows.as_str())
+        })
+        .ok_or_else(|| {
+            upstreams::Unread::new(url, format!("{} followed is no tag of it", one.follows))
+        })?;
+    Ok(Some((followed.published, listed)))
+}
+
+/// The items of the advisories GitHub published for `one`'s upstream,
+/// `listed`: each not withdrawn and published on or after `followed`, the
+/// day of the release the crate follows -- one published before it the
+/// watch takes as that release's to have answered --, urgent
+/// from the day it was published: whoever takes it judges it against the
+/// code followed and takes its fix over, or says why none is needed.
+fn advised(one: &Watched, followed: Date, listed: &[Advisory]) -> Vec<Found> {
+    listed
+        .iter()
+        .filter(|advisory| !advisory.withdrawn && advisory.published >= followed)
+        .map(|advisory| {
+            let graded = advisory
+                .severity
+                .as_deref()
+                .map_or_else(String::new, |severity| format!(", {severity}"));
+            Found {
+                key: Key::new(&one.directory, &one.name, &advisory.id),
+                urgency: Urgency::Urgent,
+                due: advisory.published,
+                what: format!(
+                    "GitHub's advisory {} of {} ({}{graded}): {}; judge it against {} followed \
+                     and take its fix over",
+                    advisory.id, one.name, advisory.published, advisory.summary, one.follows
+                ),
+            }
+        })
+        .collect()
 }
 
 /// `text` written to `path` whole, synced before it is named: a reader sees
@@ -467,10 +586,10 @@ mod tests {
 
     use jiff::civil::{Date, date};
 
-    use super::feeds::{Commit, Entry, Tag};
+    use super::feeds::{Advisory, Commit, Entry, Tag};
     use super::items::Urgency;
     use super::upstreams::{Files, Unread, Upstreams};
-    use super::{Error, ITEMS, READ, run, watch, watched};
+    use super::{Error, ITEMS, READ, advised, run, watch, watched};
 
     const TODAY: Date = date(2099, 2, 1);
 
@@ -533,6 +652,10 @@ mod tests {
 
         fn answers_at(&self, url: &str) -> Result<String, Unread> {
             Ok(url.to_owned())
+        }
+
+        fn advisories(&self, _url: &str) -> Result<Option<Vec<Advisory>>, Unread> {
+            Ok(None)
         }
     }
 
@@ -610,6 +733,152 @@ mod tests {
                 ("Cargo.lock", &lock(&[("dep", "0.1.0")])),
                 ("fuzz/Cargo.lock", &lock(&[])),
             ],
+        );
+    }
+
+    /// GitHub's advisories of fish and its tags, of the test's own.
+    struct Advising {
+        tags: Result<Vec<Tag>, ()>,
+    }
+
+    impl Upstreams for Advising {
+        fn index(&self, name: &str) -> Result<Option<Vec<Entry>>, Unread> {
+            Err(unread(name))
+        }
+
+        fn release(&self, name: &str, _version: &str, _checksum: &str) -> Result<Files, Unread> {
+            Err(unread(name))
+        }
+
+        fn tags(&self, url: &str) -> Result<Vec<Tag>, Unread> {
+            self.tags.clone().map_err(|()| unread(url))
+        }
+
+        fn commits(&self, url: &str, _since: &str) -> Result<Vec<Commit>, Unread> {
+            Err(unread(url))
+        }
+
+        fn tree(&self, url: &str, _revision: &str, _units: &[String]) -> Result<Files, Unread> {
+            Err(unread(url))
+        }
+
+        fn answers_at(&self, url: &str) -> Result<String, Unread> {
+            Ok(url.to_owned())
+        }
+
+        fn advisories(&self, url: &str) -> Result<Option<Vec<Advisory>>, Unread> {
+            Ok(super::upstreams::on_github(url).map(|_| {
+                vec![Advisory {
+                    id: "GHSA-aaaa-bbbb-cccc".to_owned(),
+                    published: date(2026, 12, 27),
+                    severity: None,
+                    summary: "a completion runs a command".to_owned(),
+                    withdrawn: false,
+                }]
+            }))
+        }
+    }
+
+    /// Verifies: the Shell's block K1 (fish's advisories in the upstream
+    /// watch, roadmap M24.47). Technique: partition -- a release followed
+    /// that is a tag (`4.10.0`, `v4.10.0`), one that is no tag, tags not
+    /// read, a commit followed, a repository not on GitHub. Oracle:
+    /// specification -- advisories are read against the day of the release
+    /// followed; where that day cannot be known the source is unread, never
+    /// read as if every advisory were new.
+    #[test]
+    fn advisories_are_read_against_the_tag_of_the_release_followed() {
+        const FISH: &str = "https://github.com/fish-shell/fish-shell";
+        let one = |follows: &str| super::Watched {
+            directory: "crates/atomos-aosh".to_owned(),
+            kind: super::Kind::Adopted,
+            name: "fish-shell".to_owned(),
+            source: super::Source::Git(FISH.to_owned()),
+            follows: follows.to_owned(),
+            checksum: None,
+            kept: std::collections::BTreeMap::new(),
+            units: Vec::new(),
+            generators: Vec::new(),
+        };
+        let tag = |name: &str| Tag {
+            name: name.to_owned(),
+            commit: "0".repeat(40),
+            published: date(2026, 12, 21),
+        };
+        for name in ["4.10.0", "v4.10.0"] {
+            let tagged = Advising {
+                tags: Ok(vec![tag("4.9.0"), tag(name)]),
+            };
+            let (day, listed) = super::followed_release(&one("4.10.0"), FISH, &tagged)
+                .expect("read")
+                .expect("advisories");
+            assert_eq!((day, listed.len()), (date(2026, 12, 21), 1), "{name}");
+        }
+        let untagged = Advising {
+            tags: Ok(vec![tag("4.9.0")]),
+        };
+        assert!(super::followed_release(&one("4.10.0"), FISH, &untagged).is_err());
+        let unread_tags = Advising { tags: Err(()) };
+        assert!(super::followed_release(&one("4.10.0"), FISH, &unread_tags).is_err());
+        assert_eq!(
+            super::followed_release(&one(&"a".repeat(40)), FISH, &unread_tags),
+            Ok(None)
+        );
+        assert_eq!(
+            super::followed_release(&one("4.10.0"), "https://git.example/fish", &unread_tags),
+            Ok(None)
+        );
+    }
+
+    /// Verifies: the Shell's block K1 (fish's advisories in the upstream
+    /// watch, roadmap M24.47). Technique: partition by the advisory's day
+    /// against the release followed (after it, on it, before it) and
+    /// withdrawn or not. Oracle: specification -- each advisory
+    /// in force published since the release followed is an urgent item due
+    /// the day it was published.
+    #[test]
+    fn an_advisory_since_the_release_followed_is_an_urgent_item() {
+        let one = super::Watched {
+            directory: "crates/atomos-aosh".to_owned(),
+            kind: super::Kind::Adopted,
+            name: "fish-shell".to_owned(),
+            source: super::Source::Git("https://github.com/fish-shell/fish-shell".to_owned()),
+            follows: "4.10.0".to_owned(),
+            checksum: None,
+            kept: std::collections::BTreeMap::new(),
+            units: Vec::new(),
+            generators: Vec::new(),
+        };
+        let advisory = |id: &str, published: Date, withdrawn: bool| Advisory {
+            id: id.to_owned(),
+            published,
+            severity: Some("high".to_owned()),
+            summary: "a completion runs a command".to_owned(),
+            withdrawn,
+        };
+        let listed = [
+            advisory("GHSA-aaaa-bbbb-cccc", date(2026, 12, 27), false),
+            advisory("GHSA-dddd-eeee-ffff", date(2026, 12, 21), false),
+            advisory("GHSA-1111-2222-3333", date(2026, 12, 20), false),
+            advisory("GHSA-4444-5555-6666", date(2026, 12, 28), true),
+        ];
+        let found = advised(&one, date(2026, 12, 21), &listed);
+        let named: Vec<(&str, Urgency, Date)> = found
+            .iter()
+            .map(|found| (found.key.release.as_str(), found.urgency, found.due))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("GHSA-aaaa-bbbb-cccc", Urgency::Urgent, date(2026, 12, 27)),
+                ("GHSA-dddd-eeee-ffff", Urgency::Urgent, date(2026, 12, 21)),
+            ]
+        );
+        assert_eq!(found[0].key.directory, "crates/atomos-aosh");
+        assert_eq!(
+            found[0].what,
+            "GitHub's advisory GHSA-aaaa-bbbb-cccc of fish-shell (2026-12-27, high): a completion \
+             runs a command; judge it against 4.10.0 followed and take its fix over"
         );
     }
 

@@ -302,8 +302,8 @@ mod tests {
     use crate::tests::prelude::*;
 
     #[test]
-    #[serial]
     fn test_abbreviations() {
+        let _serial = serial();
         test_init();
         let parser = &mut TestParser::new();
         with_abbrs_mut(|abbrs| {
@@ -434,8 +434,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn rename_abbrs() {
+        let _serial = serial();
         test_init();
 
         with_abbrs_mut(|abbrs_g| {
