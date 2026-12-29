@@ -93,7 +93,7 @@ pub fn sheet() -> String {
         "svg.diagram .node { --hue: var(--blockquote-note-color); --tint: 12%; }\n\
          svg.diagram .cluster { --hue: var(--diagram-neutral); --tint: 5%; }\n\
          svg.diagram .edge { --hue: var(--diagram-line); }\n\
-         svg.diagram .bus { --hue: var(--fg); }\n",
+         svg.diagram .bus, svg.diagram .tunnel { --hue: var(--fg); }\n",
     );
     for meaning in Meaning::ALL {
         let _ = writeln!(
@@ -112,6 +112,7 @@ pub fn sheet() -> String {
         svg.diagram .accent > rect { stroke-width: 2.2px; }\n\
         svg.diagram .edge > path, svg.diagram .bus > path { fill: none; stroke: var(--hue); stroke-width: 1.3px; }\n\
         svg.diagram .bus > path { stroke-width: 3.5px; }\n\
+        svg.diagram .tunnel > path { fill: none; stroke: var(--hue); stroke-width: 2.5px; stroke-dasharray: 8 4; }\n\
         svg.diagram path.arrowhead { fill: var(--hue); stroke: none; }\n\
         svg.diagram path.jump { stroke: var(--bg); stroke-width: 7px; }\n\
         svg.diagram .planned > rect, svg.diagram .planned > path { stroke-dasharray: 5 3; }\n\
