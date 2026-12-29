@@ -1,0 +1,27 @@
+# The conditions the upstream watch keeps beside the upstreams (roadmap
+# M24.85; docs/ci.md, "Scheduled jobs"): work of a roadmap row that waits
+# for what a browser ships, each row a source that says it, read daily by
+# the job `upstream-watch` (crates/atomos-watch/src/conditions.rs). A
+# browser that ships it is a dated work item of the row; while none does,
+# nothing is said but the sources' reading and the entries to judge; a
+# source not read is said, stale past two days, and fails the run
+# (decision 0147). Each line: the roadmap row; the source --
+# `chromestatus entry <id>`, `chromestatus search <term>` or
+# `bugzilla bug <id>` -- or an entry of chromestatus's judged not to be the
+# condition, `chromestatus judged <id> <name>`, by the name a search listed
+# it under when judged, read from nothing; the row's work once a browser
+# ships it; and why, as read on the day named. A search's entry no row of
+# the roadmap row judges under the name listed -- new, or renamed since it
+# was judged -- is an item to judge: record it as the row's entry, or as
+# judged under its name now. The row's work done, its block deletes its
+# lines, and the watch closes its items.
+# kind: data
+# columns:	row	source	work	why
+M4.31	chromestatus search ML-DSA	move the internal CA to ML-DSA (M4.31; Q-413)	Chrome: on 2026-12-29 chromestatus's search for ML-DSA listed one entry, 5198951632470016, judged below; its searches for MLDSA, "ML-DSA certificates", Merkle and MTC listed none
+M4.31	chromestatus search post-quantum	move the internal CA to ML-DSA (M4.31; Q-413)	Chrome: on 2026-12-29 its search for post-quantum listed three entries, 5198951632470016, 5257822742249472 and 5749214348836864, each judged below
+M4.31	chromestatus search Merkle	move the internal CA to ML-DSA (M4.31; Q-413)	Chrome: on 2026-12-29 chromestatus's search for Merkle listed no entry; read so that an entry of Merkle Tree Certificates that names neither ML-DSA nor post-quantum is seen
+M4.31	chromestatus search MTC	move the internal CA to ML-DSA (M4.31; Q-413)	Chrome: on 2026-12-29 chromestatus's search for MTC listed no entry; read for an entry of Merkle Tree Certificates by its short name
+M4.31	chromestatus judged 5198951632470016 Algorithm Updates in WebCrypto	move the internal CA to ML-DSA (M4.31; Q-413)	Chrome: listed by the searches for ML-DSA and post-quantum on 2026-12-29, its summary "Add post-quantum cryptography and a common symmetric AEAD to the set of cryptographic algorithms available in the Web Cryptography API": algorithms of the Web Cryptography API, not the verification of certificates in TLS
+M4.31	chromestatus judged 5257822742249472 X25519Kyber768 key encapsulation for TLS	move the internal CA to ML-DSA (M4.31; Q-413)	Chrome: listed by the search for post-quantum on 2026-12-29: a key agreement of TLS, not the verification of certificates
+M4.31	chromestatus judged 5749214348836864 CECPQ1 in TLS	move the internal CA to ML-DSA (M4.31; Q-413)	Chrome: listed by the search for post-quantum on 2026-12-29: a key agreement of TLS, not the verification of certificates
+M4.31	bugzilla bug 2100583	move the internal CA to ML-DSA (M4.31; Q-413)	Firefox: on 2026-12-29 bug 2100583, "Let ML-DSA support ride the trains", was RESOLVED FIXED in 164 Branch, a patch of it named "Enable ML-DSA in TLS on all channels", and Mozilla listed Firefox 162 as its newest major release; bugs 2092696 ("Support ML-DSA certificates", no channel named) and 2092723 ("Enable ML-DSA support in TLS in Nightly") were fixed in 162 Branch; that 2100583 rather than 2092696 says when Firefox verifies ML-DSA certificates by default is this list's judgment, not the bugs' word, and whether release 162 verifies them is the owner's to settle (M24.85)
