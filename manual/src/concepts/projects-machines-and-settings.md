@@ -193,6 +193,44 @@ refuses what the build refuses, as [How a configuration is
 checked](how-a-configuration-is-checked.md#with-a-machines-settings)
 explains.
 
+### Each machine its own settings
+
+A settings file describes exactly one machine, and names it: its `hostname`
+is the machine's name in the project. So `--settings` is given once for each
+machine to be bound, and `atomos build`, `atomos test` and `atomos validate`
+give each file to the machine, of those they build, whose name it is. They
+match the files once, before the first machine is built or bound:
+
+```text
+$ atomos build office --settings gw01.settings.yaml --settings files.settings.yaml
+$ atomos test office/gw01.atomos.yaml --settings gw01.settings.yaml --settings files.settings.yaml
+```
+
+The second tests the gateway with the file server booted beside it, each
+bound by its own file. A machine given no file is built as its file is
+written. A stateless one whose network nothing binds is refused, naming the
+settings file by its `hostname` and the field, `networks`, that would bind
+it. An installed one is built with its networks left to its installer. A
+test boots a machine only with each network on the card or radio that
+carries it, so `atomos test` refuses an installed machine with a network on
+no socket before it is built, in the same words.
+
+These are refused, in a sentence that names the files, before anything is
+built:
+
+- A file whose `hostname` names a machine of the project that the command
+  does not build. `atomos build gw01` takes the gateway's file alone and
+  refuses the file server's, naming the file server: a file given for
+  nothing is a file given by mistake.
+- A file whose `hostname` names no machine of the project.
+- Two files for one machine.
+- A file without a `hostname` where the command builds several machines. A
+  class's device's settings name no machine, because its image names it at
+  boot, so such a file goes to the one machine a command builds. Where
+  several are built, a class's networks are bound by the `socket:` its own
+  file names, the PCI slot every device of it has alike.
+- Any file for an image built already, which its build's settings bound.
+
 ## How atomos changes the project's files
 
 Several commands write the project file for you: `atomos admin`, `atomos

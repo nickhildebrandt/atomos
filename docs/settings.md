@@ -54,11 +54,13 @@ says so in one line; `--expectations` and `--plan`, which list what a build
 of a configuration expects and does, are refused with it. Named with a
 configuration, `atomos validate gw01.atomos.yaml --settings
 gw01.settings.yaml`, the configuration is bound by the file as `atomos
-build --settings` binds it, by the same function: whatever that build
-refuses of the two files is refused here in the same words -- the file
-naming another machine, a network the configuration does not declare, a
-stateless image's network bound nowhere -- and the expectations and the
-plan listed are those of the machine as bound. Run on the example above,
+build --settings` binds it, by the same functions: whatever that build
+refuses of the files is refused here in the same words -- a file naming a
+machine the command does not read, a network the configuration does not
+declare, a stateless image's network bound nowhere -- and the expectations
+and the plan listed are those of the machine as bound. Given again, each
+file is checked by itself, or, with a project, each machine bound by the
+file that names it. Run on the example above,
 as `tests/documented.rs` runs it and holds it to what the program says:
 
 ```
@@ -120,6 +122,20 @@ machine and not of a system: two machines built from one configuration are two
 machines. The installer always asks for one, and there is deliberately no option
 to take it from DHCP: every machine boots from its own disk, installed, and
 none is named by the network (Q-404).
+
+The name is also how a file finds its machine where several are built: `atomos
+build`, `atomos test` and `atomos validate` take `--settings` once for each
+machine, and give each file to the machine of the project whose name its
+`hostname` is -- matched once, before anything is built, so that each machine
+is bound by its own file and never by another's (roadmap M3.198,
+[each machine its own
+settings](../manual/src/concepts/projects-machines-and-settings.md#each-machine-its-own-settings)). A file naming no
+machine the command builds, two files for one machine, and a file without a
+name where several machines are built are refused. A class's device's
+settings carry no name ([below](#what-the-file-cannot-say)): such a file
+goes to the one machine a command builds, and where several are built, the
+class's networks are bound by the `socket:` its own file names, alike for
+every device (Q-119).
 
 **The wiring**, network by network: the socket it is on, by the **hardware
 address** of the interface or by the **PCI slot** it is in, as udev writes the
