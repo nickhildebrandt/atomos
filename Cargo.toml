@@ -70,6 +70,7 @@ members = [
     "crates/atomos-palette",
     "crates/atomos-monitor",
     "crates/atomos-display-scale",
+    "crates/atomos-semantics",
     "crates/atomos-view",
     "crates/atomos-xtask",
     "crates/atomos-ci",
