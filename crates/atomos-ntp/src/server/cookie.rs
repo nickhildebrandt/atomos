@@ -33,6 +33,15 @@
 //!
 //! The rotation is timed on the monotonic clock the caller hands in: a step
 //! of the wall clock neither forgets a key early nor keeps one late.
+//!
+//! Behind the feature `harness`, which the crate's manifest names
+//! `fuzzing-only` and no build of the main workspace turns on (C-CRYPTO-3,
+//! the `deps` stage's), the fuzz targets' alone: a set whose master key,
+//! key id and every cookie's nonce are fixed (`KeySet::seeded`), so that
+//! a target past the cookie seals the same bytes in every process, and a
+//! crash it saves replays by hand from its input alone (archreview-r124
+//! R124-6). A server's set is never it: its key would be in every copy of
+//! the program.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -62,6 +71,19 @@ const NONCE: usize = 16;
 /// How long the algorithm's identifier is in a cookie's plaintext, with
 /// the two bytes of nought after it.
 const ALGORITHM: usize = 4;
+
+/// The master key of the fuzz targets' set ([`KeySet::seeded`]): bytes
+/// every copy of the fuzz targets holds, and so no server's.
+#[cfg(feature = "harness")]
+const SEEDED: [u8; MASTER.key_length()] = [0x5e; MASTER.key_length()];
+
+/// The key id of the fuzz targets' set's master key.
+#[cfg(feature = "harness")]
+const SEEDED_ID: u32 = 0x5eed_0001;
+
+/// The nonce of every cookie the fuzz targets' set seals.
+#[cfg(feature = "harness")]
+const SEEDED_NONCE: [u8; NONCE] = [0x5e; NONCE];
 
 /// How long every cookie of a session of `algorithm` is, as
 /// [`KeySet::seal`] seals it: the key id, the nonce, the tag, and the
@@ -226,6 +248,11 @@ pub struct KeySet {
     /// How long after the newest was made the next is: [`ROTATED_EVERY`]
     /// on a server.
     every: Duration,
+    /// The nonce every cookie is sealed with, in the fuzz targets' set
+    /// alone ([`KeySet::seeded`]); none, each drawn at random, in every
+    /// other.
+    #[cfg(feature = "harness")]
+    nonce: Option<[u8; NONCE]>,
 }
 
 impl std::fmt::Debug for KeySet {
@@ -268,6 +295,32 @@ impl KeySet {
             older: VecDeque::new(),
             made: now,
             every,
+            #[cfg(feature = "harness")]
+            nonce: None,
+        })
+    }
+
+    /// The fuzz targets' set: one master key of fixed bytes, its id fixed,
+    /// made `now`, a new one made `every` so long, and every cookie sealed
+    /// with one fixed nonce -- the same cookie of a session in every
+    /// process, so that a crash replays from its input alone. The keys a
+    /// rotation makes after it are drawn as a server's are: a fuzz target
+    /// rotates none. Behind the feature `harness`, which no build of the
+    /// main workspace turns on (C-CRYPTO-3).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Sealed`] where the cipher refused the key: none in
+    /// practice, the key being the algorithm's length.
+    #[cfg(feature = "harness")]
+    pub fn seeded(now: Instant, every: Duration) -> Result<Self, Error> {
+        let key = Key::new(MASTER, atomos_secret::bytes(&SEEDED)).map_err(Error::Sealed)?;
+        Ok(Self {
+            newest: (SEEDED_ID, key),
+            older: VecDeque::new(),
+            made: now,
+            every,
+            nonce: Some(SEEDED_NONCE),
         })
     }
 
@@ -318,8 +371,21 @@ impl KeySet {
     /// [`Error::Unrandom`] where the machine produced no randomness for the
     /// nonce, [`Error::Sealed`] where the cipher refused.
     pub fn seal(&self, session: &SessionKeys) -> Result<Vec<u8>, Error> {
-        let (id, key) = &self.newest;
+        #[cfg(feature = "harness")]
+        if let Some(nonce) = self.nonce {
+            return self.sealed(session, nonce);
+        }
         let nonce = random::public_array::<NONCE>().map_err(Error::Unrandom)?;
+        self.sealed(session, nonce)
+    }
+
+    /// The cookie of `session`, sealed under the newest key with `nonce`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Sealed`] where the cipher refused.
+    fn sealed(&self, session: &SessionKeys, nonce: [u8; NONCE]) -> Result<Vec<u8>, Error> {
+        let (id, key) = &self.newest;
         let id = id.to_be_bytes();
         let sealed = key
             .seal(&nonce, &id, session.plaintext().expose_secret())
@@ -556,6 +622,48 @@ mod tests {
             );
             assert_eq!(set.open(&cookie).map(|_| ()), Err(Unopened::Sessionless));
         }
+    }
+
+    /// Verifies: REQ-TIME-263. Technique: scenario. Oracle: specification
+    /// (archreview-r124 R124-6: a crash past the cookie replays by hand from
+    /// its input alone).
+    #[cfg(feature = "harness")]
+    #[test]
+    fn the_fuzz_targets_set_seals_one_cookie_of_a_session_of_its_fixed_values() {
+        let made = Instant::now();
+        let one = KeySet::seeded(made, ROTATED_EVERY).expect("a set");
+        // A second set, made apart: of the same values, none drawn.
+        let other = KeySet::seeded(made, ROTATED_EVERY).expect("a set");
+        assert_eq!(one.newest(), super::SEEDED_ID);
+        assert_eq!(other.newest(), super::SEEDED_ID);
+        assert_eq!(one.due(), made + ROTATED_EVERY);
+        let session = session(Algorithm::SivCmac256, 1, 2);
+        let cookie = one.seal(&session).expect("sealed");
+        assert_eq!(cookie.len(), super::length(Algorithm::SivCmac256));
+        // The key id, the fixed nonce, and a seal the fixed master key
+        // opens: values every process holds, none drawn in this one.
+        assert_eq!(cookie[..4], super::SEEDED_ID.to_be_bytes());
+        assert_eq!(cookie[4..20], super::SEEDED_NONCE);
+        let master =
+            Key::new(super::MASTER, atomos_secret::bytes(&super::SEEDED)).expect("the key");
+        assert!(
+            master
+                .open(&cookie[4..20], &cookie[..4], &cookie[20..])
+                .is_ok()
+        );
+        assert_eq!(one.seal(&session).expect("sealed"), cookie);
+        assert_eq!(other.seal(&session).expect("sealed"), cookie);
+        let opened = other.open(&cookie).expect("opened");
+        assert_eq!(opened.keys.expose_secret(), session.keys.expose_secret());
+        // A server's set, under the same id, opens none of its cookies,
+        // and seals with nonces of its own still.
+        let mut server = KeySet::new(made, ROTATED_EVERY).expect("a set");
+        server.newest.0 = one.newest();
+        assert_eq!(server.open(&cookie).map(|_| ()), Err(Unopened::Tampered));
+        assert_ne!(
+            server.seal(&session).expect("sealed"),
+            server.seal(&session).expect("sealed")
+        );
     }
 
     proptest! {

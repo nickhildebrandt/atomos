@@ -319,11 +319,14 @@ mod tests {
     use crate::Tree;
 
     /// Verifies: C-CRYPTO-3 never passes emptily on atomos's own workspace.
-    /// Technique: a test of the repository itself. Oracle: the brief of
-    /// fuzzbehindlayers' fix, 2026-12-27 -- `atomos-cryptography` fences
-    /// `harness`, and no build root of the workspace turns it on.
+    /// Technique: a test of the repository itself. Oracle:
+    /// the brief of fuzzbehindlayers' fix, 2026-12-27 --
+    /// `atomos-cryptography` fences `harness`, and no build root of the
+    /// workspace turns it on --, and the ruling of fuzzsecretfork's fix,
+    /// 2026-12-29: `atomos-ntp`'s fixed key set and cookie nonce, behind
+    /// its `harness`, reachable from no build of the workspace.
     #[test]
-    fn atomos_s_own_workspace_fences_the_binder_s_harness_and_leaves_it_off() {
+    fn atomos_s_own_workspace_fences_each_harness_and_leaves_it_off() {
         // The resolution, named beneath the repository as it is read.
         let mut tree = Tree::new();
         tree.insert(
@@ -345,12 +348,13 @@ mod tests {
         let mut found = Vec::new();
         let fenced = super::fenced(&tree, &mut found);
         assert!(found.is_empty(), "{found:?}");
-        assert_eq!(
-            fenced
-                .get("atomos-cryptography")
-                .map(|(_, features)| features.as_slice()),
-            Some(["harness".to_owned()].as_slice())
-        );
+        for fencing in ["atomos-cryptography", "atomos-ntp"] {
+            assert_eq!(
+                fenced.get(fencing).map(|(_, features)| features.as_slice()),
+                Some(["harness".to_owned()].as_slice()),
+                "{fencing}"
+            );
+        }
         let judged = super::held(&tree);
         assert!(judged.is_empty(), "{judged:?}");
     }

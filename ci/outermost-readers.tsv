@@ -49,7 +49,7 @@ atomos_feeds::asked::read	read_threat_feeds	-	the DNS answers and the feeds the 
 atomos_dhcp::datagram::read	read_dhcp4_datagram	drive_dhcp4_client	a DHCPv4 server's datagram on a link: anybody on the segment; the client's driver hands each message's bytes on as they came
 atomos_dhcp::arp::read	read_arp_packet	-	an ARP packet on a link: anybody on the segment
 atomos_ntp::packet::read	read_ntp_packet	drive_ntp_system	an NTP server's answer: `Source::handle_incoming` hands the datagram to it first, and nothing past its authenticator is read of a packet the session's key did not seal
-atomos_ntp::server::request::read	read_ntp_request	-	an NTP client's request to the time server
+atomos_ntp::server::request::read	read_ntp_request	read_sealed_ntp_request	an NTP client's request to the time server
 atomos_ntp::key_exchange::complete	read_nts_key_exchange	-	an NTS key exchange's server answering the time service, over TLS
 atomos_ntp::server::key_exchange::read	read_nts_key_exchange_request	-	an NTS key exchange's client asking the time server, over TLS
 atomos_mdns::message::read	read_mdns_message	-	an mDNS datagram on a link: anybody on the segment
