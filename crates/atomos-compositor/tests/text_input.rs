@@ -950,8 +950,8 @@ fn watchdog_warnings(typing: &mut Typing) -> Vec<String> {
         .session
         .take_said()
         .into_iter()
-        .filter(|(priority, _)| *priority == Priority::Warning)
-        .map(|(_, line)| line)
+        .filter(|(priority, _, _)| *priority == Priority::Warning)
+        .map(|(_, _, line)| line)
         .collect()
 }
 
@@ -1152,7 +1152,7 @@ fn an_input_method_that_misses_three_keys_in_a_row_is_passed_over_until_a_field_
     let said = typing.world.session.take_said();
     assert!(
         said.iter()
-            .any(|(priority, line)| *priority == Priority::Info
+            .any(|(priority, _, line)| *priority == Priority::Info
                 && line == "the input method in the role input-method takes keys again"),
         "{said:?}"
     );
@@ -1537,7 +1537,7 @@ fn an_input_method_passed_over_takes_keys_again_where_it_answers_late() {
     typing.until_told(|told| told.contains(&Told::Key(KEY_C, false)), "C let go");
     let start = Instant::now();
     let mut said = Vec::new();
-    while !said.iter().any(|(priority, _)| *priority == Priority::Info)
+    while !said.iter().any(|(priority, _, _)| *priority == Priority::Info)
         && start.elapsed() < PATIENCE
     {
         typing.settle();
@@ -1545,7 +1545,7 @@ fn an_input_method_passed_over_takes_keys_again_where_it_answers_late() {
     }
     assert!(
         said.iter()
-            .any(|(priority, line)| *priority == Priority::Info
+            .any(|(priority, _, line)| *priority == Priority::Info
                 && line == "the input method in the role input-method takes keys again"),
         "{said:?}"
     );
@@ -1577,7 +1577,7 @@ fn an_input_method_passed_over_takes_keys_again_where_it_takes_the_keyboard_anew
     // anew: it has its chance again.
     let start = Instant::now();
     let mut said = Vec::new();
-    while !said.iter().any(|(priority, _)| *priority == Priority::Info)
+    while !said.iter().any(|(priority, _, _)| *priority == Priority::Info)
         && start.elapsed() < PATIENCE
     {
         typing.settle();
@@ -1585,12 +1585,12 @@ fn an_input_method_passed_over_takes_keys_again_where_it_takes_the_keyboard_anew
     }
     assert!(
         said.iter()
-            .any(|(priority, line)| *priority == Priority::Warning && line == PASSED_OVER),
+            .any(|(priority, _, line)| *priority == Priority::Warning && line == PASSED_OVER),
         "{said:?}"
     );
     assert!(
         said.iter()
-            .any(|(priority, line)| *priority == Priority::Info
+            .any(|(priority, _, line)| *priority == Priority::Info
                 && line == "the input method in the role input-method takes keys again"),
         "{said:?}"
     );
@@ -1692,7 +1692,7 @@ fn a_press_the_input_method_holds_where_its_field_goes_is_typed_nowhere() {
             .session
             .take_said()
             .iter()
-            .any(|(priority, _)| *priority == Priority::Warning)
+            .any(|(priority, _, _)| *priority == Priority::Warning)
     );
 }
 
@@ -1739,7 +1739,7 @@ fn a_key_the_input_method_typed_back_and_hangs_on_goes_up_for_the_field_at_its_b
             .session
             .take_said()
             .iter()
-            .any(|(priority, _)| *priority == Priority::Warning)
+            .any(|(priority, _, _)| *priority == Priority::Warning)
     );
 }
 
