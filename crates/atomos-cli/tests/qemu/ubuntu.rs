@@ -63,13 +63,15 @@
 //! compiled here by the compiler that links every Rust program
 //! (`tests/fixtures/ubuntu`).
 
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use atomos_cryptography::tls::revocation::Checked;
-use atomos_qemu::machine::{BLOCK, Bus, Credential, Disk, Format, Written};
+use atomos_qemu::machine::{BLOCK, Bus, Credential, Disk, Display, Format, Written};
 use atomos_testkit::qemu::{
-    Firmware, Machine, NETWORK_CARD, card, described, plain, serial_number, user_network, workspace,
+    self, Firmware, Machine, Machines, NETWORK_CARD, card, described, plain, serial_number,
+    user_network, workspace,
 };
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -238,6 +240,9 @@ pub(crate) const MICROSOFT_UEFI_CA_2023: &[u8] =
 /// block`, jemalloc's) -- as a person sets it, it is no secret.
 const AUDITABLE: &str = "Environment=GLIBC_TUNABLES=glibc.rtld.optional_static_tls=65536\n";
 
+/// The memory the Ubuntu machine is given, in mebibytes ([`started_on_ubuntu`]).
+const MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(8192);
+
 /// The person's code.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/ubuntu");
 
@@ -293,6 +298,7 @@ const WATCHED: &str = "ATOMOS-WATCHED ";
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn on_ubuntu_the_user_namespace_is_atomos_s_sandbox_s_and_no_code_s_a_person_brings_into_it() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let (_at, said) = started_on_ubuntu(services());
     eprintln!("{said}");
     assert_eq!(
@@ -354,6 +360,7 @@ fn on_ubuntu_the_user_namespace_is_atomos_s_sandbox_s_and_no_code_s_a_person_bri
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn on_ubuntu_a_person_s_configuration_alone_has_the_sandbox_make_its_namespace_and_mount_in_it() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let (_at, said) = started_on_ubuntu(configured());
     eprintln!("{said}");
     assert_eq!(
@@ -442,7 +449,7 @@ fn started_on_ubuntu(
         &at,
         &atomos_qemu::machine::Machine {
             processors: std::num::NonZeroU32::new(4).expect("four"),
-            memory: atomos_qemu::machine::mebibytes(8192),
+            memory: MEMORY,
             disks: vec![
                 disk(downloaded(&IMAGE), Format::Qcow2, None, Written::Discarded),
                 disk(

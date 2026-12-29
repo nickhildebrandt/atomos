@@ -6,7 +6,8 @@
 //! (`pools::a_pooled_machine_at_rest_…`), and its pool's disk takes no
 //! write in a rest in which its journal takes no line.
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -30,6 +31,11 @@ fn an_installed_desktop_at_rest_writes_nothing_to_its_pool_while_its_journal_tak
     // coordinator's ruling of 2026-12-31 on roadmap M7.75 the compositor
     // said each output's frames every ten minutes, and no rest took no
     // line.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        super::A_DESKTOP_S_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| {

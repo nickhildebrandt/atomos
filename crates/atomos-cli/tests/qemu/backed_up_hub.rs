@@ -35,9 +35,12 @@ use std::path::{Path, PathBuf};
 use atomos_backup_moment::keeping::SETTINGS;
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT};
 use atomos_modules::backup::programs::SOURCES;
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
-use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
+use crate::acceptance::atomos_test::{
+    PLANE, atomos_test_told, held_when_first_told, image_at_most, prober,
+};
 use crate::acceptance::projects::BACKED_UP;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 
@@ -393,6 +396,13 @@ fn tested_at(at: &Path) -> PathBuf {
 
 #[test]
 fn a_hub_receives_a_volume_as_no_device_and_its_thinning_takes_away_what_a_pull_refused() {
+    // The hub, which runs the plane, and the machine it pulls, held to no
+    // floor, each tested with the other beside it, and the prober.
+    let _machines = qemu::declared(
+        Machines::of(1, PLANE, Display::OF_A_MACHINE)
+            .and(Machines::of(1, image_at_most(), Display::OF_A_MACHINE))
+            .and(prober()),
+    );
     // Requirement: the coordinator's addendum to restorecheckshape
     // (2026-12-29 16:22) on the hub -- `volmode=none` on what it received,
     // its breaker a stream carrying `volmode=full` with that left out, and
