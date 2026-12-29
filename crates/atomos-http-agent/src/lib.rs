@@ -4,9 +4,11 @@
 //! client machine for HTTP/1.1 ([`atomos_http::client`], decision 0395)
 //! driven over a stream a caller connects ([`Connect`], [`Stream`]) or over
 //! a device's links ([`Links`]), one exchange at a time, every wait bounded
-//! by the deadline of the step it is in. It holds no TLS and no network of
-//! its own: `atomos-https` connects over TCP and TLS and hands this driver
-//! the stream, and a program with no network that relays HTTP over a
+//! by the deadline of the step it is in, and a request handed a stop
+//! ([`Request::until`]) ended within the step it waits in once the stop is
+//! set ([`Failure::Stopped`]); a link hears it before it connects. It
+//! holds no TLS and no network of its own: `atomos-https` connects over
+//! TCP and TLS and hands this driver the stream, and a program with no network that relays HTTP over a
 //! device's links -- IPP over USB -- asks through it alone and links no
 //! OpenSSL. It depends on `atomos-http`, `atomos-secret`, `atomos-uri`,
 //! `jiff` and `thiserror` alone (section 5). There is no HTTP library under it but
@@ -203,6 +205,10 @@ mod tests {
             self.0.set_deadline(Some(deadline));
         }
 
+        fn heeding(&mut self, stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {
+            self.0.set_stop(stop);
+        }
+
         fn reusable(&mut self) -> bool {
             let socket = self.0.get_ref();
             socket.set_nonblocking(true).expect("non-blocking");
@@ -253,5 +259,106 @@ mod tests {
         let wrapped = std::io::Error::other(unread);
         assert_eq!(super::stood_still(&wrapped), Some(Duration::from_secs(3)));
         assert_eq!(super::stood_still(&Failure::Unfound), None);
+    }
+
+    /// A connector that sets its request's stop as it connects, and fails:
+    /// a stop heard while a connection is made.
+    #[derive(Debug)]
+    struct Stopping;
+
+    impl Connect for Stopping {
+        fn connect(&self, _: &Address, times: &Times) -> Result<Connection, Failure> {
+            if let Some(stop) = times.stop() {
+                stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(Failure::Unconnected)
+        }
+    }
+
+    // Requirement: a request's stop is heard in the step it waits in --
+    // its sending, its answer, its body's reads, its connection --
+    // whatever is left of the step's time (the coordinator's ruling on
+    // cifetch, 2026-12-29, decision 1; decision 0200, amended 2026-12-29).
+    // Technique: state transition over one server's connections: a kept
+    // one asked again once the stop is set; an answer whose body stops
+    // after three of its ten bytes; an answer that never comes, the stop
+    // set as the request is heard; a stop set before a connection; a
+    // connector that sets it as it fails. Oracle: each said as
+    // `Failure::Stopped` -- a body's as `Unread::Broken` of it -- none
+    // after its step's time, and a request without a stop failing as its
+    // connector said.
+    #[test]
+    fn a_request_asked_to_stop_ends_in_the_step_it_waits_in() {
+        use std::io::Write as _;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (done, ending) = std::sync::mpsc::channel::<()>();
+        let heard = Arc::clone(&stop);
+        let server = std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for answer in [
+                &b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"[..],
+                b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc",
+                b"",
+            ] {
+                let (stream, _) = listener.accept().expect("a connection");
+                let mut stream = served(stream);
+                let _ = head_of(&mut stream);
+                if answer.is_empty() {
+                    heard.store(true, Ordering::SeqCst);
+                }
+                stream.write_all(answer).expect("answered");
+                held.push(stream);
+            }
+            // Each connection held open, and silent, until the test ends.
+            let _ = ending.recv_timeout(Timeout::Answer.duration());
+            held.len()
+        });
+        let url = format!("http://127.0.0.1:{port}/");
+        let client = client(policy());
+        let asked = || client.get(&url).until(Arc::clone(&stop));
+        assert!(asked().call(bound()).expect("answered").read().is_ok());
+        let started = Instant::now();
+        stop.store(true, Ordering::SeqCst);
+        let sending = asked().call(bound()).expect_err("stopped as it sends");
+        assert!(matches!(sending, Failure::Stopped), "{sending:?}");
+        stop.store(false, Ordering::SeqCst);
+        let answer = asked().call(bound()).expect("its head");
+        stop.store(true, Ordering::SeqCst);
+        let body = answer.read().expect_err("stopped in its body");
+        assert!(matches!(body, Unread::Broken(Failure::Stopped)), "{body:?}");
+        stop.store(false, Ordering::SeqCst);
+        let answering = asked().call(bound()).expect_err("stopped as it waits");
+        assert!(matches!(answering, Failure::Stopped), "{answering:?}");
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "no step waited its time out"
+        );
+        let first = asked()
+            .call(bound())
+            .expect_err("stopped before it connects");
+        assert!(matches!(first, Failure::Stopped), "{first:?}");
+        done.send(()).expect("the server waits");
+        assert_eq!(
+            server.join().expect("the server"),
+            3,
+            "no fourth connection"
+        );
+        let stopping = Client::connecting(policy(), Box::new(Stopping), None);
+        let connecting = stopping
+            .get(&url)
+            .until(Arc::new(AtomicBool::new(false)))
+            .call(bound())
+            .expect_err("stopped as it connects");
+        assert!(matches!(connecting, Failure::Stopped), "{connecting:?}");
+        assert!(matches!(
+            stopping.get(&url).call(bound()),
+            Err(Failure::Unconnected)
+        ));
+        assert!(!Times::new(Instant::now(), crate::policy::Steps::default()).stopped());
     }
 }

@@ -62,7 +62,7 @@ pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
-pub use uninterrupted::{Socket, Uninterrupted};
+pub use uninterrupted::{HEARD, Socket, Stopped, Uninterrupted};
 
 /// The groups a client of atomos's agrees a key in, as OpenSSL's list says
 /// them, most wanted first: the policy's ([`policy::TLS_CLIENT`], decision

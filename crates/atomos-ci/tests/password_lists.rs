@@ -385,13 +385,14 @@ fn a_test_that_fails_is_not_run_or_does_not_build_fails_the_job() {
 }
 
 /// Verifies: REQ-CI-607. Technique: error guessing -- a source the cache
-/// lacks, at an address curl cannot fetch. Oracle: specification -- the job
-/// fails naming the source and its address, and leaves nothing of the fetch.
+/// lacks, at an address the client cannot fetch. Oracle: specification --
+/// the job fails naming the source and its address, and leaves nothing of
+/// the fetch.
 #[test]
-fn a_source_the_cache_lacks_and_curl_cannot_fetch_fails_the_job() {
+fn a_source_the_cache_lacks_and_the_client_cannot_fetch_fails_the_job() {
     let fixture = Lists::new(READS);
-    // An address curl refuses itself, a host no URL can name: nothing is
-    // asked of a network (§7).
+    // An address the client refuses itself, a host no URL can name:
+    // nothing is asked of a network (§7).
     fixture.write(
         password_lists::RECORD,
         &format!(
@@ -404,7 +405,7 @@ fn a_source_the_cache_lacks_and_curl_cannot_fetch_fails_the_job() {
     let (outcome, log) = fixture.judged(BOUNDS);
     assert!(
         matches!(&outcome, Outcome::Failed(why)
-            if why.starts_with("source.txt could not be fetched from https://[/source.txt: curl ended with status 3: ")
+            if why.starts_with("source.txt could not be fetched from https://[/source.txt: it was not answered: ")
                 && why.ends_with(" (decision 0270)")),
         "{outcome:?} {log}"
     );
@@ -415,17 +416,31 @@ fn a_source_the_cache_lacks_and_curl_cannot_fetch_fails_the_job() {
     );
 }
 
-/// Verifies: REQ-CI-607. Technique: state transition, asked to end while
-/// a source is fetched. Oracle: the job is cancelled, as every job of the
-/// driver is (REQ-CI-12, decision 0200), and nothing of the fetch is left.
+/// Verifies: REQ-CI-607; the coordinator's ruling on cifetch (2026-12-29,
+/// decision 1). Technique: state transition, asked to end while a source
+/// is fetched. Oracle: the job is cancelled, as every job of the driver is
+/// (REQ-CI-12, decision 0200), at once, and nothing of the fetch is left.
 /// The source's host is a socket of the test's own on the loopback that
-/// never answers, so curl is still fetching when the job first looks at
-/// it, whatever the load: the stop, not the timing, ends it.
+/// takes the connection and never answers: the fetch waits in TLS's
+/// handshake, the job is asked to end once the socket has it, and the
+/// stop, not the fetch's time of ten minutes, ends it.
 #[test]
 fn a_job_asked_to_end_while_a_source_is_fetched_is_cancelled() {
     let fixture = Lists::new(READS);
     let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a socket of the test's own");
     let port = silent.local_addr().expect("its address").port();
+    let setting = fixture.setting(false);
+    let stop = Arc::clone(&setting.stop);
+    let (ended, ending) = std::sync::mpsc::channel::<()>();
+    let reached = std::thread::spawn(move || {
+        let (connection, _) = silent.accept().expect("the fetch reaches it");
+        let asked = std::time::Instant::now();
+        stop.store(true, Ordering::SeqCst);
+        // Held open and silent until the job is judged.
+        let _ = ending.recv_timeout(BOUNDS.fetching);
+        drop(connection);
+        asked
+    });
     fixture.write(
         password_lists::RECORD,
         &format!(
@@ -435,14 +450,55 @@ fn a_job_asked_to_end_while_a_source_is_fetched_is_cancelled() {
         ),
     );
     std::fs::remove_file(fixture.cache().join("source.txt")).expect("removed");
-    let (outcome, log) = fixture.judged_by(&fixture.setting(true), Some(&fixture.cache()), BOUNDS);
+    let (outcome, log) = fixture.judged_by(&setting, Some(&fixture.cache()), BOUNDS);
+    let judged = std::time::Instant::now();
+    // A job that never reached the socket leaves its thread waiting: one
+    // connection of the test's own ends the wait, and the assertions below
+    // say what the job did.
+    let _ = std::net::TcpStream::connect(("127.0.0.1", port));
+    ended.send(()).expect("the socket's thread waits");
+    let asked = reached.join().expect("the socket's thread ended");
     assert_eq!(outcome, Outcome::Cancelled, "{log}");
+    assert!(
+        judged.saturating_duration_since(asked)
+            < atomos_testkit::timeout::Timeout::Answer.duration(),
+        "ended at once, not by its time of {:?}",
+        BOUNDS.fetching
+    );
     assert!(
         !fixture.cache().join("source.txt").exists()
             && !fixture.cache().join(".source.txt.fetching").exists(),
         "nothing of the fetch is left"
     );
-    drop(silent);
+}
+
+/// Verifies: REQ-CI-607; the coordinator's ruling on cifetch (2026-12-29,
+/// decision 1). Technique: fault injection -- the fetch a killed run left
+/// beside a source the cache holds, and one that cannot be removed (a
+/// directory of its name). Oracle: specification -- under the job's lock,
+/// which says no other run writes it, the leftover is removed first and
+/// said, the job passing as before; one that cannot be removed fails the
+/// job, naming it.
+#[test]
+fn a_fetch_a_killed_run_left_is_removed_before_the_sources_are_taken() {
+    let fixture = Lists::new(READS);
+    let leftover = fixture.cache().join(".source.txt.fetching");
+    std::fs::write(&leftover, b"half a source").expect("left");
+    let (outcome, log) = fixture.judged(BOUNDS);
+    assert_eq!(outcome, Outcome::Passed, "{log}");
+    assert!(!leftover.exists(), "{log}");
+    assert!(
+        log.contains("source.txt: removed the fetch a run before left, .source.txt.fetching"),
+        "{log}"
+    );
+    std::fs::create_dir_all(leftover.join("held")).expect("a directory of its name");
+    let (outcome, log) = fixture.judged(BOUNDS);
+    assert!(
+        matches!(&outcome, Outcome::Failed(why)
+            if why.starts_with(&format!("{} could not be removed: ", leftover.display()))
+                && why.ends_with(" (decision 0270)")),
+        "{outcome:?} {log}"
+    );
 }
 
 /// Verifies: REQ-CI-607. Technique: error guessing -- what the job reads

@@ -130,6 +130,7 @@ pub mod deadline;
 pub mod deps;
 pub mod derive;
 pub mod features;
+pub mod fetch;
 pub mod flakes;
 pub mod fold;
 pub mod frametrace;

@@ -1,0 +1,13 @@
+GET /file HTTP/1.1
+Host: a.test
+Range: bytes=10-19
+
+GET /file HTTP/1.1
+Host: a.test
+Range: bytes=-5
+If-Range: "v1"
+
+HEAD /file HTTP/1.1
+Host: a.test
+Range: bytes=0-
+

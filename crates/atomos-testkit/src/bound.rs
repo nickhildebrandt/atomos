@@ -11,14 +11,17 @@
 //! up an answer of a length and ask it the fetcher's way, and how its
 //! error says an answer was too long.
 //!
-//! Every fetcher's bound is held by it but those of four, each for its
+//! Every fetcher's bound is held by it but those of six, each for its
 //! reason:
 //!
-//! - `atomos scan`'s feed as it arrives (512 MiB) and an eSCL page (2 GiB):
+//! - `atomos scan`'s feed as it arrives (512 MiB), an eSCL page (2 GiB), a
+//!   source of the lists of compromised passwords the CI's driver fetches
+//!   (1 GiB) and a file of the bench's copy of Debian's archive (4 GiB):
 //!   an answer that long, stood up twice in a test's memory and sent over
 //!   TLS on the loopback, is more than a test of the suite may take; the
 //!   one read the bound is handed to holds any bound by its own table and
-//!   property (`atomos_http_agent::Reading`).
+//!   property (`atomos_http_agent::Reading`), and the driver's one fetch,
+//!   `atomos_ci::fetch`, by this shape at a bound of its test's.
 //! - `atomos-node`'s shipping: a receiver's answer longer than its bound is
 //!   no failure, but judged by its status alone -- its pair, the bound and
 //!   a byte past it, is a test of its own.

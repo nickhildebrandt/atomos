@@ -79,6 +79,10 @@ pub enum Failure {
     /// Any other failure, by its kind alone.
     #[error("{0}")]
     Other(&'static str),
+    /// Its caller asked it to end ([`crate::Request::until`]): heard
+    /// within each step, whatever was left of the step's time.
+    #[error("it was asked to stop")]
+    Stopped,
 }
 
 impl Failure {
@@ -192,6 +196,7 @@ mod tests {
                 Failure::Other("the answer was cut short"),
                 "the answer was cut short",
             ),
+            (Failure::Stopped, "it was asked to stop"),
         ] {
             assert_eq!(atomos_error::said(&failure), expected);
         }

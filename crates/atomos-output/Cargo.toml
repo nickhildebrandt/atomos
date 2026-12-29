@@ -27,9 +27,10 @@ atomos-error = { workspace = true }
 # tests, the timeline read back as JSON (roadmap M0.268).
 atomos-json = { workspace = true }
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
-# 0125), through the leaf beneath atomos-syscall, so that every tool -- the
-# CI's driver among them -- shows its work while atomos-syscall does not
-# build (decision 0200). The lines drawn on it, their colours and their
+# 0125), through the leaf beneath atomos-syscall, so that a tool that links
+# no atomos-syscall shows its work while atomos-syscall does not build; the
+# CI's driver links it through the one HTTPS client (decision 0200, amended
+# 2026-12-29). The lines drawn on it, their colours and their
 # widths are written here (Q-205).
 atomos-syscall-process = { workspace = true }
 # Every text the display is handed escaped where it enters, before it is
