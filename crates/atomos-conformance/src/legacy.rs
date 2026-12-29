@@ -857,6 +857,7 @@ mod tests {
             base,
             steps,
             today: Day::written("2026-12-30").expect("a day"),
+            based: std::collections::BTreeSet::new(),
         };
         check_history(&[rule], &history)
             .findings
@@ -1196,6 +1197,7 @@ mod tests {
                 base: before.clone(),
                 steps: vec![step(INTRODUCED, &[(SCRIPT, "a\n"), (DRIVER, MANIFEST)])],
                 today: Day::written("2026-12-30").expect("a day"),
+                based: std::collections::BTreeSet::new(),
             };
             let judged_history = check_history(&[rule], &history);
             assert_eq!(judged_history.findings, []);
