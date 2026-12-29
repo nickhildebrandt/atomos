@@ -835,10 +835,11 @@ pub(crate) fn build(
         None => Vec::new(),
     };
     let lock = crate::lock::updated(&route, steps.locking, (&image, built.lock.as_ref()))?;
+    let settings = (config.derived_settings.as_ref(), machine.settings());
     let earlier = placed_with_record(
         (&route, &leg.keys()),
         (steps.recording, steps.placing),
-        (placing, &cache),
+        (placing, &cache, settings),
         (&named, &mut built.manifest, &built.system),
     )?;
     let cached = cache.used();
@@ -945,11 +946,18 @@ struct Done<'a> {
 /// record's bytes before the record is put in place: a build killed between
 /// the two leaves the record before it, and its root, as they were. The
 /// record is laid with the [`durations`] of every step `route` ended before
-/// it, each step of the plan's under its key in `keys`.
+/// it, each step of the plan's under its key in `keys`. Beside them the
+/// settings `derived` of a single virtual machine, or, where it derived none,
+/// those an earlier build derived taken away -- but the file `given` as its
+/// settings ([`stale_settings`]).
 fn placed_with_record(
     (route, keys): (&Route, &BTreeMap<usize, String>),
     (recording, placing_step): (usize, usize),
-    (mut placing, cache): (placing::Placing, &Caching),
+    (mut placing, cache, (derived, given)): (
+        placing::Placing,
+        &Caching,
+        (Option<&atomos_settings::Settings>, Option<&Path>),
+    ),
     (named, manifest, system): (
         &placing::Named,
         &mut atomos_engine::manifest::Manifest,
@@ -957,10 +965,13 @@ fn placed_with_record(
     ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
     manifest.durations = durations(route, keys);
+    if let Some(stale) = stale_settings(named, derived.is_some(), given) {
+        placing.take_away(&stale);
+    }
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
-    let beside = beside_the_images(named, manifest, system);
+    let beside = beside_the_images(named, manifest, system, derived);
     route.run(recording, || {
         cache.registered(&named.record(), manifest.json().as_bytes())?;
         beside
@@ -969,6 +980,21 @@ fn placed_with_record(
     })?;
     route.run(placing_step, || placing.place())?;
     Ok(earlier)
+}
+
+/// The settings an earlier build of a single virtual machine derived beside
+/// its image, which this build takes away with its own files in place where
+/// it `derived` none (roadmap M11.8) -- but the file `given` as its settings,
+/// which it reads.
+fn stale_settings(named: &placing::Named, derived: bool, given: Option<&Path>) -> Option<PathBuf> {
+    let there = named.settings();
+    let read = |given: &Path| {
+        matches!(
+            (std::fs::canonicalize(given), std::fs::canonicalize(&there)),
+            (Ok(given), Ok(there)) if given == there
+        )
+    };
+    (!derived && !given.is_some_and(read)).then_some(there)
 }
 
 /// How long each step of `route` that ended took, as the record keeps it
@@ -997,14 +1023,17 @@ fn durations(
 /// What a build writes beside its images, each by its name: the system image
 /// and its verity partition, the files an update and an installer write into
 /// a slot, and the boot loader that starts it (decision 0061); the record;
-/// and the bill of materials made from it.
+/// the bill of materials made from it; and the settings `derived` of a
+/// single virtual machine, which bound it, where they did (roadmap M11.8):
+/// the one record of the hardware the hypervisor is to give it.
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
     system: &'a atomos_engine::build::System,
+    derived: Option<&atomos_settings::Settings>,
 ) -> Vec<(PathBuf, std::borrow::Cow<'a, [u8]>)> {
     use std::borrow::Cow;
-    vec![
+    let mut beside = vec![
         (named.system(), Cow::Borrowed(system.image.as_slice())),
         (
             named.verity(),
@@ -1016,7 +1045,14 @@ fn beside_the_images<'a>(
             named.sbom(),
             Cow::Owned(atomos_engine::sbom::cyclonedx(manifest).into_bytes()),
         ),
-    ]
+    ];
+    beside.extend(derived.map(|settings| {
+        (
+            named.settings(),
+            Cow::Owned(settings.written().into_bytes()),
+        )
+    }));
+    beside
 }
 
 /// The engine's stages, each a step on the route, timed as what it is
@@ -1292,13 +1328,59 @@ fn summary(
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(claimed, &mut summary);
 
+    let hardware = hardware_said(&read.config);
+    if !hardware.is_empty() {
+        summary.section("Hardware");
+        for row in hardware {
+            summary.row(row);
+        }
+    }
+
     // Each file the build wrote.
     summary.section("Files");
     let mut table = summary.table(["File", "Size", "Path"]);
-    for row in files_said(named, built) {
+    for row in files_said(named, built, read.config.derived_settings.is_some()) {
         table.row(row);
     }
     summary
+}
+
+/// The cards a virtual machine is to be given, as it is bound (roadmap
+/// M11.8): each by its address, the networks that arrive on it, and whether
+/// the build derived it or settings named it -- what its hypervisor is told,
+/// every card, for a network whose card is missing is a network down. None
+/// for any other machine, or one bound by no address.
+fn hardware_said(config: &atomos_config::schema::Config) -> Vec<[String; 2]> {
+    let Some(machine) = config
+        .machine
+        .as_ref()
+        .filter(|_| config.target.value == atomos_config::schema::Target::Vm)
+    else {
+        return Vec::new();
+    };
+    let derived = |address: &str| {
+        config.derived_settings.as_ref().is_some_and(|settings| {
+            settings
+                .networks
+                .iter()
+                .any(|wiring| wiring.socket == address)
+        })
+    };
+    machine
+        .cards()
+        .into_iter()
+        .map(|(address, networks)| {
+            let how = if derived(address) {
+                "derived"
+            } else {
+                "as its settings name it"
+            };
+            [
+                address.to_owned(),
+                format!("a card for {}, {how}", networks.join(" and ")),
+            ]
+        })
+        .collect()
 }
 
 /// The least time the steps could take, as the summary says it, with its
@@ -1369,8 +1451,13 @@ fn bound_said(
 
 /// The summary's rows of files: the UKI, by its size and its name; the
 /// system for a slot and its verity partition, and the boot loader; the
-/// record and the bill of materials.
-fn files_said(named: &placing::Named, built: &atomos_engine::build::Built) -> Vec<[String; 3]> {
+/// record and the bill of materials; and the settings, where the build
+/// `derived` them.
+fn files_said(
+    named: &placing::Named,
+    built: &atomos_engine::build::Built,
+    derived: bool,
+) -> Vec<[String; 3]> {
     let mut rows = vec![[
         "uki".to_owned(),
         sized(built.bytes),
@@ -1405,6 +1492,13 @@ fn files_said(named: &placing::Named, built: &atomos_engine::build::Built) -> Ve
             named.sbom().display().to_string(),
         ],
     ]);
+    if derived {
+        rows.push([
+            "settings".to_owned(),
+            String::new(),
+            named.settings().display().to_string(),
+        ]);
+    }
     rows
 }
 

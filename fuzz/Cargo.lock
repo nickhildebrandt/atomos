@@ -527,6 +527,7 @@ dependencies = [
  "atomos-programs",
  "atomos-ruleset",
  "atomos-security-documents",
+ "atomos-settings",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-time-interface",

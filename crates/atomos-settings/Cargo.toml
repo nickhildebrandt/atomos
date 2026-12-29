@@ -15,8 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# A network profile's uuid, derived rather than drawn (§13): SHA-256, the
-# policy's (decision 0074).
+# A network profile's uuid, and a virtual machine's card's hardware address
+# (roadmap M11.8), derived rather than drawn (§13): SHA-256, the policy's
+# (decision 0074).
 atomos-cryptography = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
