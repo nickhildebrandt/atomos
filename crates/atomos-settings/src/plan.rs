@@ -36,8 +36,8 @@ use std::net::IpAddr;
 
 use atomos_ip_address::{Family, Prefix};
 use atomos_network_plan::{
-    Addressing, BondMode, Country, InterfaceName, Link, LinkKind, Network, Plan, Route, Rule,
-    SecretReference, Session, Veto, VlanId, WayOut,
+    Addressing, BondMode, Country, InterfaceName, Link, LinkKind, MacvlanMode, Network, Plan,
+    Route, Rule, SecretReference, Session, Veto, VlanId, WayOut,
 };
 
 use crate::profiles::{
@@ -117,6 +117,29 @@ pub fn plan(
     })
 }
 
+/// The link a network's frames are on, untagged on `device`: the device, or,
+/// where the network is `above` it, a `passthru` macvlan link of the
+/// network's own name on it, added to `plan` -- the link the kernel hands
+/// no frame a VLAN of the device takes ([`Settings::carries_vlans`]).
+fn above_it(
+    plan: &mut Plan,
+    own: &InterfaceName,
+    device: InterfaceName,
+    above: bool,
+) -> InterfaceName {
+    if !above {
+        return device;
+    }
+    plan.links.push(card(
+        own.clone(),
+        LinkKind::Macvlan {
+            parent: device,
+            mode: MacvlanMode::Passthru,
+        },
+    ));
+    own.clone()
+}
+
 /// What `network`, bound as `binding`, adds to `plan`: its link, or the
 /// links under it, the network itself, and what it needs beside them.
 fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<(), Unbound> {
@@ -139,19 +162,23 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
                 .push(card(device.clone(), LinkKind::Vlan { parent, id }));
             device
         }
-        Bound::Bonded { bond, device } => {
+        Bound::Bonded {
+            bond,
+            device,
+            above,
+        } => {
             let device = interface(name, &device)?;
             bonded(plan, name, device.clone(), bond)?;
-            device
+            above_it(plan, &own, device, above)
         }
-        Bound::Socket { device, .. } => {
+        Bound::Socket { device, above, .. } => {
             let device = interface(name, &device)?;
             let kind = match network.wlan {
                 Some(_) => LinkKind::Wireless,
                 None => LinkKind::Ethernet,
             };
             plan.links.push(card(device.clone(), kind));
-            device
+            above_it(plan, &own, device, above)
         }
     };
     let addressing = match &network.address {

@@ -676,6 +676,9 @@ fn check(check: &Check) -> Vec<String> {
             &number.to_string(),
             &vlan.to_string(),
         ),
+        Check::IngressUncarried { interface, vlan } => {
+            two("xdp-uncarried", interface, &vlan.to_string())
+        }
         Check::IngressServed { interface } => vec!["xdp-served".to_owned(), interface.clone()],
         Check::DhcpRestarted {
             interface,
@@ -720,6 +723,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }
+        Check::DhcpAlone { from, served } => two("dhcp-alone", from, served),
         // What is announced, `-` where nothing is: never a port, so that
         // no announcement is read as none.
         Check::Reflected {

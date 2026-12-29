@@ -13,7 +13,7 @@ use super::booted::{reported, tail};
 use super::building::{built, built_answering, enrolled_firmware, started_from, wire};
 use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, admitted};
-use super::vm::{alone_in_a_project, assembled, changed_in_its_project};
+use super::vm::{alone_in_a_project, assembled, bound_as_built, changed_in_its_project};
 
 /// A gateway with three networks, each on a card of its own, the cards in the
 /// PCI slots its configuration names them by.
@@ -145,7 +145,17 @@ pub(crate) fn handed_to_the_prober(
     gateway: &Path,
 ) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 6]) {
     use atomos_config::expectations::{derive, wire};
-    let config = assembled(gateway);
+    // Bound as its build binds it: what a port carries is a bound machine's
+    // to claim alone (`ingress:dhcp_alone`).
+    let config = bound_as_built(assembled(gateway));
+    assert_eq!(
+        config
+            .machine
+            .as_ref()
+            .map(|machine| machine.tagged.clone()),
+        Some(vec!["voice".to_owned()]),
+        "the gateway's trunk"
+    );
     let claims = derive(&config);
     let wires: Vec<String> = GATEWAY_WIRES
         .iter()
@@ -406,6 +416,7 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::TlsAudited(_)
                     | Check::AnswersFor { .. }
                     | Check::DhcpFloodWithstood { .. }
+                    | Check::DhcpAlone { .. }
                     | Check::Reflected { .. }
                     | Check::ReflectedUnderFlood { .. }
             )
