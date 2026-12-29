@@ -6,12 +6,14 @@
 //! The table ([`DOMAINS`]) is the repository structure's (research
 //! `repo-structure.md` §3.1, accepted 2026-12-20; refined by
 //! `repo-standards.md` §3.1 and the coordinator's answer to the evening
-//! list's 12.7 of 2026-12-22): ten domains, each with the sentence a crate
+//! list's 12.7 of 2026-12-22; the commands' domain added with the atomos
+//! Shell, D-20261223-0659-2): eleven domains, each with the sentence a crate
 //! of it belongs to, the role its crates have -- product, harness or
 //! development tool (Q-597) -- and the domains a build of one of its crates
-//! may reach. Two domains hold groups: the atomos Desktop its apps and its
+//! may reach. Three domains hold groups: the atomos Desktop its apps and its
 //! session, each a folder per component, and its libraries; the Management
-//! Plane its control and identity groups and their libraries. The edges
+//! Plane its control and identity groups and their libraries; the commands
+//! the atomos Shell, which reaches no other place. The edges
 //! the table does not permit but the structure needs are named, each with
 //! its reason ([`NAMED_EDGES`]).
 //!
@@ -175,6 +177,19 @@ pub const DOMAINS: &[Domain] = &[
         role: Role::Product,
         reaches: &["foundation"],
         groups: &[],
+    },
+    Domain {
+        name: "commands",
+        holds: "the programs a person types at a terminal: the atomos Core Commands, the atomos Shell and the terminal's other programs, each a program of its own",
+        role: Role::Product,
+        reaches: &["foundation"],
+        groups: &[Group {
+            name: "shell",
+            holds: "the atomos Shell (aosh), fish adopted under GPL-2.0-only, which links nothing of atomos (D-20261223-0532)",
+            components: false,
+            reaches: Some(&[]),
+            copyleft: false,
+        }],
     },
     Domain {
         name: "network",

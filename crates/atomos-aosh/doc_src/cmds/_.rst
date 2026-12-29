@@ -1,0 +1,35 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the Shell's
+   messages are English and nothing is translated, so ``_`` gives back its
+   arguments (GPLv2 2(a) notice).
+
+_ - give back a message unchanged
+=================================
+
+Synopsis
+--------
+
+.. synopsis::
+
+    _ STRING
+
+Description
+-----------
+
+``_`` writes its arguments back unchanged, joined with nothing between them and no newline after them, as fish's ``_`` writes a message it has no translation for.
+
+In fish, ``_`` translates a message of fish's own into the current language.
+The atomos Shell's messages are English, and it carries no translations, so
+``_`` is kept for the scripts that use it and returns what it is given.
+
+Options
+-------
+
+``_`` takes no options.
+
+Example
+-------
+
+::
+
+    > echo (_ file)
+    file
