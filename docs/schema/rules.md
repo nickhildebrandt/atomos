@@ -103,7 +103,14 @@ every rule below serves:
 - **S-PRINCIPLE-2. The configuration says what is meant, not how it is
   done.** A field names a property of the machine or the network, never a
   program's option or a file's line; atomos derives the how, and says what
-  it derived ([Derived, and said](#derived-and-said)).
+  it derived ([Derived, and said](#derived-and-said)). **Amended
+  2026-12-28** by [decision 0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+  (point 5; the owner, D-20261227-1526-26 and D-20261228-0305-9): a
+  declared setting a person or a machine may change is preset or locked
+  by its program's name and its own in `presets` and `locked`, and a
+  foreign program's option reaches the configuration only by an atomos
+  word its adapter declares, never by its own name; this rule's wording
+  follows with its carrier, 03-presetsyaml.
 - **S-PRINCIPLE-3. Every choice written, once, and nothing else.** What has
   a real alternative is written where it applies; what follows from the
   files, and atomos's standard, are not. Everything stands at least once
@@ -185,6 +192,15 @@ own way and in no other (Q-356, the owner, 2026-12-12):
   acting at once and recorded in the ledger. No project file writes one.
 - **S-DATA-3. Observed state** is what devices and services report: measured, and
   never set.
+
+**Amended 2026-12-28** by [decision 0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(points 2 and 4; the owner, D-20261227-1526-26 and D-20261228-0305-9): a
+person's own data -- documents and preferences -- is a kind beside the
+three, changed by the person alone and never read by the project, which
+reaches preferences only by presets and locks; and a machine's selections
+of its keyboard layout and time zone change at run time within the
+bounds the configuration sets. Their rules' text follows with their
+carriers, 03-presetsyaml and 03-selectionsrecord.
 
 **The criterion.** A change is configuration exactly when it changes an
 artefact or a rule (Q-356): an image, or what any class of device may do.

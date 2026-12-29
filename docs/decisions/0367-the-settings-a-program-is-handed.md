@@ -2,7 +2,12 @@
 
 **Date:** 2026-12-25 · **Status:** proposed 2026-12-25 (block
 codecowners), for the coordinator's acceptance; the coordinator's brief
-`codecowners`, item 9 (archreview-r64, R64-13 and its proposal X64-P2) ·
+`codecowners`, item 9 (archreview-r64, R64-13 and its proposal X64-P2);
+its line form superseded in part 2026-12-29 by 0410 for the settings of
+atomos's programs and services (the coordinator, D-20261229-1744) ·
+**Superseded in part by:** [0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(a service's settings declared once beside its program and read through
+the one settings library) ·
 **Paragraphs:** §5,
 §5d rules 14 and 28, §6
 
@@ -178,3 +183,13 @@ files -- and the six services on `atomos-setting-lines`
 connection table's numbers and of the time service's record and units
 stay, held equal by tests; they are not paths of a file of this form, and
 moving them is the next such step.
+
+## Superseded in part 2026-12-29 by 0410: a service's settings take the one form
+
+The coordinator ruled on 2026-12-29 at 17:44 (D-20261229-1744, on the
+owner's D-20261228-0305-9 and D-20261227-1526-26): a service's settings
+take the one form the desktop's settings have, declared once beside each
+program and read through the one settings library, and the line form of
+this record goes for them ([decision 0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+point 9). The block 04-servicesettings carries it; until it lands, the
+form and `atomos-setting-lines` stay as this record describes them.
