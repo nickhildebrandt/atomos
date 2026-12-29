@@ -53,9 +53,9 @@ use crate::time::Timespec;
 
 pub use alone::{ALONE, Laid, NotAlone, alone};
 pub use descriptor::{
-    Extent, copy_file_range, fadvise, fallocate, fcntl_getfl, fcntl_setfl, ioctl_blksszget,
-    ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap, ioctl_fionread,
-    ioctl_vt_openqry, memfd_create, seek, syncfs,
+    Copying, Extent, copy_file_range, copy_whole, fadvise, fallocate, fcntl_getfl, fcntl_setfl,
+    ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap,
+    ioctl_fionread, ioctl_vt_openqry, memfd_create, seek, syncfs,
 };
 pub use directory::{Dir, DirEntry};
 pub use flags::{
