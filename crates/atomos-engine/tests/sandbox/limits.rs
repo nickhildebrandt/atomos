@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_engine::sandbox::{self, Sandbox};
+use atomos_engine::sandbox::Sandbox;
 use atomos_modulekit::facility::Recipe;
 
 use super::{ROOM, SENTINEL, STARTED, path_only, pool_of, shell, with_a_shell};
@@ -34,7 +34,8 @@ pub(super) fn ended_past_its_limit(work: &Path) {
 /// The limit of a stage whose program hangs: short, for the test's time,
 /// and made to be passed. It counts from the program's word that it started
 /// ([`begun_once_started`]).
-const PASSED: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::seconds(1);
+pub(super) const PASSED: atomos_modulekit::limit::Limit =
+    atomos_modulekit::limit::Limit::seconds(1);
 
 /// The limit of a stage that is to end: a step's, as every step of
 /// atomos-engine's tests carries it (a module's step that builds a recipe
@@ -50,10 +51,10 @@ const KEPT: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::min
 /// by the limit. A program that never says it is ended all the same, its
 /// stage begun when the wait for a start is over, and the test fails with
 /// how the run ended and what it said.
-fn begun_once_started<R: Send>(
+pub(super) fn begun_once_started<R: Send, E: std::error::Error + Send>(
     progress: &dyn atomos_engine::progress::Progress,
-    run: impl FnOnce() -> Result<R, sandbox::Error> + Send,
-) -> Result<R, sandbox::Error> {
+    run: impl FnOnce() -> Result<R, E> + Send,
+) -> Result<R, E> {
     let log = atomos_testkit::heard::listen();
     std::thread::scope(|scope| {
         let running = scope.spawn(atomos_journal::event::inherited(run));
