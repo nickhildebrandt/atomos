@@ -217,7 +217,7 @@ impl Legacy for Journal {
             build.image,
             &SystemFile {
                 path: CATALOGUE.to_owned(),
-                contents: atomos_journal::message::catalogue(),
+                contents: written(atomos_journal::message::catalogue())?,
                 because: "what atomos's messages mean and what to do about them, for journalctl -x"
                     .to_owned(),
             },
@@ -299,6 +299,22 @@ impl Legacy for Journal {
     }
 }
 
+/// The file of atomos's catalogue of messages, `written` by the one
+/// catalogue's writer: a message it cannot say is atomos's own mistake --
+/// atomos-journal's tests refuse it of every message before it is built --
+/// which the build names rather than writing a catalogue `journalctl` would
+/// read wrong.
+fn written(written: Result<String, atomos_catalogue::journal::Unsayable>) -> Result<String, Error> {
+    written.map_err(|unsayable| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "atomos's catalogue of messages cannot say the {} of the entry {}: it is to be one \
+             line that does not begin with `--`",
+            unsayable.part, unsayable.entry
+        ),
+    })
+}
+
 /// For an entry kept `days`: how many seconds journald writes a file for
 /// -- a tenth of the days, at most its own month, and so at least 2.4 hours
 /// -- and how many files it keeps, enough for the days in each of
@@ -361,4 +377,37 @@ fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
     };
     program.limits.time = Some(RETAINED_WITHIN.to_owned());
     Service::declared(program).in_layer(Layer::Agent)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_catalogue::journal::Unsayable;
+    use atomos_modulekit::module::Error;
+
+    use super::written;
+
+    /// Verifies: review onecatalogue 1, finding 4. Technique: partition.
+    /// Oracle: specification. A catalogue written is installed as it is; a
+    /// message it cannot say stops the build, naming the module, the entry
+    /// and its part.
+    #[test]
+    fn a_message_the_catalogue_cannot_say_stops_the_build_by_name() {
+        assert_eq!(written(Ok("text".to_owned())).ok().as_deref(), Some("text"));
+        let refused = written(Err(Unsayable {
+            entry: "some-message",
+            part: "title",
+        }));
+        assert!(
+            matches!(
+                &refused,
+                Err(Error::Unsupported { module, problem })
+                    if *module == super::ID
+                        && problem
+                            == "atomos's catalogue of messages cannot say the title of the entry \
+                                some-message: it is to be one line that does not begin with `--`"
+            ),
+            "{:?}",
+            refused.ok()
+        );
+    }
 }

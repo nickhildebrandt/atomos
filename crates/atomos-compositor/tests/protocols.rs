@@ -517,12 +517,12 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
         [
             (
                 Priority::Warning,
-                COMPOSITOR_SANDBOX_SOCKET_LOST.name,
+                COMPOSITOR_SANDBOX_SOCKET_LOST.id,
                 format!("the sandbox's socket of claimed=\"\" {refused}")
             ),
             (
                 Priority::Warning,
-                COMPOSITOR_SANDBOX_SOCKET_LOST.name,
+                COMPOSITOR_SANDBOX_SOCKET_LOST.id,
                 format!(
                     "the sandbox's socket of app=\"org.example\\nATOMOS_FORGED=1\\x1b[2J\\u{{202e}}\" \
                      {refused}"

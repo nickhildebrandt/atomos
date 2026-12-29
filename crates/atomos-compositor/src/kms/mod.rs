@@ -123,9 +123,8 @@ use atomos_graphics::{
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_EDID_NOT_READ,
-    COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN,
-    COMPOSITOR_MONITOR_ON_ANOTHER_GPU, COMPOSITOR_MONITOR_SHOWN, COMPOSITOR_NO_MONITOR_SHOWN,
-    COMPOSITOR_OTHER_GPUS_NOT_READ, NODE, RENDERER,
+    COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_ON_ANOTHER_GPU,
+    COMPOSITOR_NO_MONITOR_SHOWN, COMPOSITOR_OTHER_GPUS_NOT_READ, NODE, RENDERER,
 };
 use atomos_journal::{Priority, Said};
 use atomos_monitor::{Candidate, edid};
@@ -895,13 +894,13 @@ impl Kms {
     /// monitor can be shown, which keeps the heads as they are.
     fn read_and_plan(&mut self) -> Result<bool, Error> {
         let (inventory, objects, notes) = self.read()?;
-        let (edid, not_shown) = (&COMPOSITOR_EDID_NOT_READ, &COMPOSITOR_MONITOR_NOT_SHOWN);
         for note in notes {
-            self.said.push((Priority::Warning, edid, note));
+            self.said
+                .push((Priority::Warning, &COMPOSITOR_EDID_NOT_READ, note));
         }
         let (heads, unshown) = plan::plan(&inventory);
         for why in unshown.iter().map(ToString::to_string) {
-            self.said.push((Priority::Warning, not_shown, why));
+            self.said.push(crate::journal::monitor_not_shown(why));
         }
         if heads.is_empty() {
             self.said.push((
@@ -969,11 +968,11 @@ impl Kms {
                 }
                 (Carried::New(serial), Some(target)) => {
                     let head = described(serial);
-                    self.said.push((
-                        Priority::Info,
-                        &COMPOSITOR_MONITOR_SHOWN,
-                        plan::introduction(&head, connector.built_in),
-                    ));
+                    self.said
+                        .push(crate::journal::monitor_shown(plan::introduction(
+                            &head,
+                            connector.built_in,
+                        )));
                     let cursor = objects.cursor_plane(planned.cursor);
                     running.push(Running::new(
                         target,
@@ -1089,15 +1088,11 @@ impl Kms {
             running.mode_set_us = mode_set_us;
         }
         for (index, error) in given_up {
-            self.said.push((
-                Priority::Warning,
-                &COMPOSITOR_MONITOR_NOT_SHOWN,
-                format!(
-                    "{} is not shown: {}",
-                    self.heads[index].head.name,
-                    atomos_error::said(&error)
-                ),
-            ));
+            self.said.push(crate::journal::monitor_not_shown(format!(
+                "{} is not shown: {}",
+                self.heads[index].head.name,
+                atomos_error::said(&error)
+            )));
         }
         if count < self.heads.len() {
             self.retired.extend(self.heads.drain(count..));

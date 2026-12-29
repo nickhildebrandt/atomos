@@ -57,7 +57,7 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
         // priority and its message's name before it, one line.
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(
-            said.starts_with(&format!("<3>[{}] ", USB_SERVICE_WORDS_REFUSED.name)),
+            said.starts_with(&format!("<3>[{}] ", USB_SERVICE_WORDS_REFUSED.id)),
             "{said}"
         );
         assert_eq!(said.lines().count(), 1, "{said}");
@@ -139,7 +139,7 @@ fn seen(state: &'static str) -> impl Fn(&Recorded) -> bool {
 }
 
 /// An entry of `message` at the warning level.
-fn warned(message: &'static atomos_journal::message::Message) -> impl Fn(&Recorded) -> bool {
+fn warned(message: &'static atomos_catalogue::Entry) -> impl Fn(&Recorded) -> bool {
     move |entry| is(entry, message, Priority::Warning, &[])
 }
 
@@ -531,7 +531,7 @@ fn a_latch_that_cannot_be_kept_is_said_once() {
                 .count(),
             1,
             "{}: {journal:?}",
-            message.name
+            message.id
         );
     }
 }
@@ -615,7 +615,7 @@ fn a_run_without_its_runtime_directory_ends_and_says_why() {
     );
     assert_eq!(
         journal.said(),
-        [USB_RUNTIME_DIRECTORY_UNUSABLE.name],
+        [USB_RUNTIME_DIRECTORY_UNUSABLE.id],
         "{journal:?}"
     );
     assert_eq!(journal.entries[0].priority, Priority::Error);
@@ -652,10 +652,7 @@ fn kernel_tables_of_another_form_or_unread_are_said_and_match_nothing() {
         );
         assert_eq!(
             journal.said(),
-            [
-                MODULE_TABLES_UNFORMED.name,
-                USB_RUNTIME_DIRECTORY_UNUSABLE.name
-            ],
+            [MODULE_TABLES_UNFORMED.id, USB_RUNTIME_DIRECTORY_UNUSABLE.id],
             "{table}: {journal:?}"
         );
         assert_eq!(journal.entries[0].priority, Priority::Warning);
@@ -743,7 +740,7 @@ fn signals_lost_are_said_and_none_lost_is_not() {
     program::said_lost(0, &mut journal);
     assert!(journal.entries.is_empty(), "{journal:?}");
     program::said_lost(3, &mut journal);
-    assert_eq!(journal.said(), [LOGIND_SIGNALS_LOST.name]);
+    assert_eq!(journal.said(), [LOGIND_SIGNALS_LOST.id]);
     assert!(said(
         &journal.entries,
         &LOGIND_SIGNALS_LOST,
@@ -791,7 +788,7 @@ fn started_to_open_opens_every_gate_below_the_root() {
         0
     );
     assert_eq!(machine.switch("1-2", "1-2"), "1");
-    assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
+    assert_eq!(journal.said(), [USB_GATES_OPENED.id], "{journal:?}");
     assert_eq!(journal.entries[0].priority, Priority::Critical);
     let usbcore = machine
         .sys()
@@ -803,7 +800,7 @@ fn started_to_open_opens_every_gate_below_the_root() {
         program::started(&["open"], &root, never, released(), None, &mut journal),
         1
     );
-    assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
+    assert_eq!(journal.said(), [USB_GATES_OPENED.id], "{journal:?}");
 }
 
 /// Verifies: REQ-PERIPHERAL-19. Technique: partition (`uname(2)` failing; its answer empty, `.`,
@@ -854,7 +851,7 @@ fn started_to_serve_without_the_kernel_s_release_says_why_and_ends() {
                 "<3>[{}] the kernel's modules and their tables cannot be found, so no driver is \
                  loaded for a device plugged in -- the release is the running kernel's own word, \
                  which nothing here can mend, a defect of the machine's to report: {cause}\n",
-                KERNEL_RELEASE_UNKNOWN.name
+                KERNEL_RELEASE_UNKNOWN.id
             ),
         );
     }
@@ -894,7 +891,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     );
     assert_eq!(
         journal.said(),
-        [USB_ANNOUNCEMENTS_UNHEARD.name],
+        [USB_ANNOUNCEMENTS_UNHEARD.id],
         "{journal:?}"
     );
     assert_eq!(journal.entries[0].priority, Priority::Error);
@@ -904,7 +901,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         program::started(&seated, &root, refused, released(), None, &mut journal),
         1
     );
-    assert_eq!(journal.said(), [USB_ANNOUNCEMENTS_UNHEARD.name]);
+    assert_eq!(journal.said(), [USB_ANNOUNCEMENTS_UNHEARD.id]);
     let systemd = machine.directory.path().join("notify");
     let socket = std::os::unix::net::UnixDatagram::bind(&systemd).expect("systemd's socket");
     let (wake, told) = UnixStream::pair().expect("a pair");
@@ -932,7 +929,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     // The announcements ended: said, and the run with them.
     assert_eq!(
         journal.said().last(),
-        Some(&USB_ANNOUNCEMENTS_UNHEARD.name),
+        Some(&USB_ANNOUNCEMENTS_UNHEARD.id),
         "{journal:?}"
     );
     // What it started with decided: the keyboard configured, its interface
@@ -943,6 +940,6 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         program::started(&["close"], &root, refused, released(), None, &mut journal),
         2
     );
-    assert_eq!(journal.said(), [USB_SERVICE_WORDS_REFUSED.name]);
+    assert_eq!(journal.said(), [USB_SERVICE_WORDS_REFUSED.id]);
     assert_eq!(journal.entries[0].priority, Priority::Error);
 }

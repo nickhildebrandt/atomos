@@ -204,7 +204,7 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
                 .ends_with("asked for journal-anchor.create: done"),
         "{served:?}"
     );
-    assert_eq!(served.message.name, "device-signer-operation-done");
+    assert_eq!(served.message.id, "device-signer-operation-done");
 
     let (answer, _) = fixture.asked(&Request::CheckJournalAnchor { kept: key.clone() });
     assert_eq!(answer, Answer::Checked(public.clone()));
@@ -255,7 +255,7 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
         "{why}"
     );
     assert!(served.line.contains("refused"), "{served:?}");
-    assert_eq!(served.message.name, "device-signer-operation-refused");
+    assert_eq!(served.message.id, "device-signer-operation-refused");
 }
 
 /// The curve the protocol answers, as a key's.
@@ -413,7 +413,7 @@ fn a_key_made_exportable_is_refused_at_load_and_never_signs() {
         why.contains("is not the brake log's checkpoint key: its attributes are"),
         "{why}"
     );
-    assert_eq!(served.message.name, "device-signer-operation-refused");
+    assert_eq!(served.message.id, "device-signer-operation-refused");
     let (answer, _) = fixture.asked(&Request::SignCheckpoint { kept, checkpoint });
     assert!(matches!(answer, Answer::Signed(_)), "{answer:?}");
 }
@@ -483,7 +483,7 @@ fn a_key_of_one_purpose_is_refused_by_every_other_purpose_s_operation() {
             "{}: {why}",
             request.operation()
         );
-        assert_eq!(served.message.name, "device-signer-operation-refused");
+        assert_eq!(served.message.id, "device-signer-operation-refused");
     }
 }
 
@@ -557,7 +557,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
                 .contains("asked for journal-anchor.create: refused, "),
         "{served:?}"
     );
-    assert_eq!(served.message.name, "device-signer-operation-refused");
+    assert_eq!(served.message.id, "device-signer-operation-refused");
 
     let refused = |cgroup: &str, request: &Request, named: &str| {
         fixture.placed_in(cgroup);
@@ -567,7 +567,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
         };
         assert!(why.contains(named) && why.contains("not admitted"), "{why}");
         assert_eq!(why, served.line);
-        assert_eq!(served.message.name, "device-signer-caller-refused");
+        assert_eq!(served.message.id, "device-signer-caller-refused");
     };
     let check = Request::CheckJournalAnchor { kept: vec![0; 4] };
     refused(&format!("0::/system.slice/{CALLER}"), &check, CALLER);
@@ -603,7 +603,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
             .starts_with("a caller who could not be told was refused: "),
         "{served:?}"
     );
-    assert_eq!(served.message.name, "device-signer-caller-refused");
+    assert_eq!(served.message.id, "device-signer-caller-refused");
 }
 
 /// Verifies: REQ-TPM-7. Technique: syntax. Oracle: specification.
@@ -640,7 +640,7 @@ fn a_record_that_is_no_request_is_refused_as_none_and_said() {
         .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
         .expect("said");
     assert_eq!(served.line, why);
-    assert_eq!(served.message.name, "device-signer-caller-refused");
+    assert_eq!(served.message.id, "device-signer-caller-refused");
 }
 
 /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
@@ -685,5 +685,5 @@ fn a_caller_admitted_to_nothing_is_refused_before_its_request_is_read() {
         .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
         .expect("said");
     assert_eq!(served.line, why);
-    assert_eq!(served.message.name, "device-signer-caller-refused");
+    assert_eq!(served.message.id, "device-signer-caller-refused");
 }

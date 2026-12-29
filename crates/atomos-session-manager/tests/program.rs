@@ -59,7 +59,7 @@ fn the_program_without_its_session_bus_says_so_and_ends() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(said.lines().count(), 1, "{said}");
     assert!(
-        said.starts_with(&format!("<3>[{}] ", SESSION_MANAGER_ENDED.name)),
+        said.starts_with(&format!("<3>[{}] ", SESSION_MANAGER_ENDED.id)),
         "{said}"
     );
     assert!(said.contains("DBUS_SESSION_BUS_ADDRESS"), "{said}");
@@ -138,7 +138,7 @@ fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
             }
         }
     });
-    seen(&said, &format!("<6>[{}] ", SESSION_MANAGER_SERVING.name));
+    seen(&said, &format!("<6>[{}] ", SESSION_MANAGER_SERVING.id));
     // Waited for as the datagram comes, within one deadline: read once the
     // kernel says the socket has one, and not waited for after.
     let mut watched = [PollFd::new(&systemd, PollFlags::IN)];
@@ -157,7 +157,7 @@ fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
     });
     assert_eq!(&heard[..length], b"READY=1");
     system.stop();
-    let ended = seen(&said, &format!("<3>[{}] ", SESSION_MANAGER_ENDED.name));
+    let ended = seen(&said, &format!("<3>[{}] ", SESSION_MANAGER_ENDED.id));
     assert!(ended.contains("the system bus"), "{ended}");
     assert_eq!(
         child

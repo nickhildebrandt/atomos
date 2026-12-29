@@ -18,6 +18,14 @@ The checks a running machine judges itself by: entries of the one catalogue of f
 | [temperature-high](temperature-high.md) | A part of the machine is too hot | `hardware` | its source's own marks |
 | [unit-failed](unit-failed.md) | A system unit failed | `health.units.<unit>` | its source's states |
 | [unit-restarting](unit-restarting.md) | A system unit restarts in a loop | `health.units.<unit>` | the row `unit-restarts` |
+| [temperature-low](temperature-low.md) | A part of the machine is too cold | `hardware` | its source's own marks |
+| [fan-alarm](fan-alarm.md) | A fan of the machine raised its alarm | `hardware` | its source's states |
+| [voltage-alarm](voltage-alarm.md) | A supply voltage of the machine is out of its limits | `hardware` | its source's states |
+| [current-alarm](current-alarm.md) | A current in the machine is out of its limits | `hardware` | its source's states |
+| [intrusion-detected](intrusion-detected.md) | The machine's case was opened | `hardware` | its source's states |
+| [sensor-alarm](sensor-alarm.md) | A hardware monitor raised an alarm | `hardware` | its source's states |
+| [memory-errors-corrected](memory-errors-corrected.md) | A memory controller corrected errors | `hardware` | the row `memory-errors-corrected` |
+| [memory-errors-uncorrected](memory-errors-uncorrected.md) | A memory controller met errors it could not correct | `hardware` | the row `memory-errors-uncorrected` |
 
 ## The table of thresholds
 

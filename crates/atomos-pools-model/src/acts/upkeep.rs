@@ -9,8 +9,8 @@
 
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
-    POOL_AS_GIVEN, POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED,
-    POOL_ROOM_READ, POOL_ROOM_SHORT, POOL_ROOM_UNREAD, POOL_TRIMMED, POOL_UNHEALTHY,
+    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM_READ,
+    POOL_ROOM_UNREAD,
 };
 use atomos_zfs_model::state::{self, Device, Health, PoolState};
 
@@ -69,15 +69,15 @@ pub fn kept(
         let bytes = given.bytes(size, journals);
         match found {
             Some(kept) if *kept >= bytes => held.push(format!("{dataset} {kept} of {bytes}")),
-            Some(kept) => told.fail(
-                &POOL_ROOM_SHORT,
+            Some(kept) => crate::journal::room_short(
+                &mut told,
                 format!(
                     "{dataset} of the pool {pool} keeps {kept} bytes of its own, less than the \
                      {bytes} it is given"
                 ),
             ),
-            None => told.fail(
-                &POOL_ROOM_SHORT,
+            None => crate::journal::room_short(
+                &mut told,
                 format!(
                     "the reservation of {dataset} of the pool {pool} cannot be read: it is given \
                      {bytes} bytes"
@@ -86,8 +86,8 @@ pub fn kept(
         }
     }
     if room.len() != found.len() {
-        told.fail(
-            &POOL_ROOM_SHORT,
+        crate::journal::room_short(
+            &mut told,
             format!(
                 "{} datasets of the pool {pool} are given room, and {} were read",
                 room.len(),
@@ -96,9 +96,8 @@ pub fn kept(
         );
     }
     if !told.failed() {
-        told.say(
-            Priority::Info,
-            &POOL_AS_GIVEN,
+        crate::journal::as_given(
+            &mut told,
             format!(
                 "the datasets of the pool {pool} keep the room they are given: {}",
                 held.join(", ")
@@ -145,17 +144,15 @@ pub fn trimmed(
             format!("no disk of the pool {pool} can be written to: nothing is trimmed"),
         );
     } else if trimmed.is_empty() && left.is_empty() {
-        told.say(
-            Priority::Info,
-            &POOL_TRIMMED,
+        crate::journal::trimmed(
+            &mut told,
             format!("no disk of the pool {pool} takes a discard"),
         );
         return told;
     }
     for one in unsupported {
-        told.say(
-            Priority::Info,
-            &POOL_TRIMMED,
+        crate::journal::trimmed(
+            &mut told,
             format!("{one} of the pool {pool} takes no discard: nothing to trim"),
         );
     }
@@ -176,7 +173,7 @@ pub fn trimmed(
         } else {
             format!("the pool {pool}'s disks {} are trimmed", trimmed.join(", "))
         };
-        told.say(Priority::Info, &POOL_TRIMMED, line);
+        crate::journal::trimmed(&mut told, line);
     }
     told
 }
@@ -199,16 +196,16 @@ pub fn checked(pool: &str, state: &PoolState, status: Option<(&str, Option<&str>
         );
         return told;
     }
-    told.fail(
-        &POOL_UNHEALTHY,
+    crate::journal::unhealthy(
+        &mut told,
         format!("the pool {pool} is {}", state.health().word()),
     );
     for device in state.troubled() {
-        told.fail(&POOL_UNHEALTHY, troubled(device));
+        crate::journal::unhealthy(&mut told, troubled(device));
     }
     if state.permanent_errors > 0 {
-        told.fail(
-            &POOL_UNHEALTHY,
+        crate::journal::unhealthy(
+            &mut told,
             format!(
                 "the pool {pool} lost data in {} places it could not repair",
                 state.permanent_errors
@@ -216,8 +213,8 @@ pub fn checked(pool: &str, state: &PoolState, status: Option<(&str, Option<&str>
         );
     }
     if let Some((word, message)) = status {
-        told.fail(
-            &POOL_UNHEALTHY,
+        crate::journal::unhealthy(
+            &mut told,
             match message {
                 Some(message) => format!("ZFS says {word}, explained as {message}"),
                 None => format!("ZFS says {word}"),

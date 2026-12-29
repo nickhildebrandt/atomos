@@ -68,8 +68,7 @@ use atomos_dbus::value::Value;
 use atomos_event_loop::{EventLoop, FileChange, FileWatch};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::realtime::{
-    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_CALLS_LIMITED, REALTIME_GRANTED,
-    REALTIME_REFUSED, REALTIME_UNGUARDED,
+    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_UNGUARDED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -912,10 +911,14 @@ fn refused_by_the_description(
 }
 
 /// `text`, a refusal of user `uid`'s call, said to `journal`.
+#[track_caller]
 fn said_refused(journal: &Shared<'_>, uid: u32, text: &str) {
     let user = uid.to_string();
-    journal.locked().record(
-        &Entry::new(Priority::Notice, &REALTIME_REFUSED, text).with(&[(USER, user.as_str())]),
+    crate::journal::refused(
+        &mut **journal.locked(),
+        None,
+        &[(USER, user.as_str())],
+        text,
     );
 }
 
@@ -934,15 +937,16 @@ fn caller(
         Err(untold) => {
             let why = atomos_error::said(&untold);
             match kept.untold.admit((), Instant::now()) {
-                Admission::Admitted => journal.locked().say(
-                    Priority::Notice,
-                    &REALTIME_REFUSED,
-                    format_args!("refused a caller the bus could not tell: {why}"),
+                Admission::Admitted => crate::journal::refused(
+                    &mut **journal.locked(),
+                    None,
+                    &[],
+                    &format!("refused a caller the bus could not tell: {why}"),
                 ),
-                Admission::Refused => journal.locked().say(
-                    Priority::Notice,
-                    &REALTIME_CALLS_LIMITED,
-                    format_args!(
+                Admission::Refused => crate::journal::calls_limited(
+                    &mut **journal.locked(),
+                    &[],
+                    &format!(
                         "refused callers the bus could not tell more than {} times within {} \
                          s: not said again until the window ends",
                         settings.bounds.calls,
@@ -964,13 +968,10 @@ fn caller(
             );
             if admission == Admission::Refused {
                 let user = uid.to_string();
-                journal.locked().record(
-                    &Entry::new(
-                        Priority::Notice,
-                        &REALTIME_CALLS_LIMITED,
-                        &format!("refused realtime scheduling until the window ends: {why}"),
-                    )
-                    .with(&[(USER, user.as_str())]),
+                crate::journal::calls_limited(
+                    &mut **journal.locked(),
+                    &[(USER, user.as_str())],
+                    &format!("refused realtime scheduling until the window ends: {why}"),
                 );
             }
             Err((ACCESS_DENIED, why))
@@ -1079,36 +1080,34 @@ fn told(
             Ok(Vec::new())
         }
         Err(why) => {
-            let message = refused_as(&why);
+            let own = refused_as(&why);
             let why = atomos_error::said(&why);
-            journal.locked().record(
-                &Entry::new(
-                    Priority::Notice,
-                    message,
-                    &format!(
-                        "refused realtime scheduling to thread {} of user {uid}: {why}",
-                        request.thread
-                    ),
-                )
-                .with(&fields),
+            crate::journal::refused(
+                &mut **journal.locked(),
+                own,
+                &fields,
+                &format!(
+                    "refused realtime scheduling to thread {} of user {uid}: {why}",
+                    request.thread
+                ),
             );
             Err((ACCESS_DENIED, why))
         }
     }
 }
 
-/// The message a refusal is said as: a caller that may not ask, the
-/// compositor or sound server of a session not at a seat's screen, or any
-/// other refusal.
-fn refused_as(why: &Refusal) -> &'static atomos_journal::message::Message {
+/// The message of its own a refusal is said as: a caller that may not ask,
+/// the compositor or sound server of a session not at a seat's screen;
+/// none for any other refusal, said as a refusal.
+fn refused_as(why: &Refusal) -> Option<&'static atomos_catalogue::Entry> {
     match why {
         Refusal::Caller(caller::Refusal::Neither { .. } | caller::Refusal::NotLeader { .. }) => {
-            &REALTIME_CALLER_NOT_ENTITLED
+            Some(&REALTIME_CALLER_NOT_ENTITLED)
         }
         Refusal::Caller(caller::Refusal::Unseated { .. } | caller::Refusal::Behind { .. }) => {
-            &REALTIME_CALLER_AWAY
+            Some(&REALTIME_CALLER_AWAY)
         }
-        _ => &REALTIME_REFUSED,
+        _ => None,
     }
 }
 

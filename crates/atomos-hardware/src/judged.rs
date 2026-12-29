@@ -36,10 +36,11 @@
 
 use std::collections::BTreeSet;
 
+use atomos_catalogue::Kind;
 use serde::Serialize;
 
 use crate::capability::Capability;
-use crate::fitness::{Effect, Finding, Image, NotJudged, RULES};
+use crate::fitness::{Finding, Image, NotJudged, RULES};
 use crate::graphics::{Card, drawn_on, none_drawn_on, unsupported};
 use crate::inventory::Inventory;
 use crate::requirements::{
@@ -193,8 +194,8 @@ impl Judgement {
 
 /// What an image's configuration acknowledges of what a machine's hardware
 /// raises (decision 0154): each dimension below the recommended level, and
-/// each rule's finding held until acknowledged
-/// ([`crate::fitness::Effect::Held`]), by its rule's identifier.
+/// each rule's finding held until acknowledged -- its entry's kind
+/// [`Kind::Held`] -- by its rule's identifier.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Acknowledged {
     /// The dimensions acknowledged below the recommended level.
@@ -218,8 +219,8 @@ impl Acknowledged {
                 .find(|dimension| dimension.finding() == id)
             {
                 acknowledged.dimensions.insert(dimension);
-            } else if let Some(rule) = RULES.iter().find(|rule| rule.id == id) {
-                acknowledged.rules.insert(rule.id);
+            } else if let Some(rule) = RULES.iter().find(|rule| rule.id() == id) {
+                acknowledged.rules.insert(rule.id());
             }
         }
         acknowledged
@@ -318,7 +319,11 @@ fn identifiers(shortfalls: &[Shortfall], findings: &[Finding]) -> Vec<String> {
     let mut ids: Vec<String> = shortfalls
         .iter()
         .map(|shortfall| shortfall.dimension.finding())
-        .chain(findings.iter().map(|finding| finding.rule().id.to_owned()))
+        .chain(
+            findings
+                .iter()
+                .map(|finding| finding.rule().id().to_owned()),
+        )
         .collect();
     let mut seen = std::collections::BTreeSet::new();
     ids.retain(|id| seen.insert(id.clone()));
@@ -371,10 +376,10 @@ pub fn held(
     let (findings, unanswered): (Vec<Finding>, Vec<Finding>) = judgement
         .findings
         .iter()
-        .filter(|finding| matches!(finding.rule().kind, Effect::Held | Effect::Refused))
+        .filter(|finding| finding.rule().is(Kind::Held) || finding.rule().is(Kind::Refused))
         .cloned()
         .partition(|finding| {
-            finding.rule().kind == Effect::Held && acknowledged.rules.contains(finding.rule().id)
+            finding.rule().is(Kind::Held) && acknowledged.rules.contains(finding.rule().id())
         });
     if !unacknowledged.is_empty() || !unanswered.is_empty() {
         return Err(Unmet::Unacknowledged {
@@ -413,7 +418,7 @@ pub fn stale(
     let raised: BTreeSet<&str> = judgement
         .findings
         .iter()
-        .map(|finding| finding.rule().id)
+        .map(|finding| finding.rule().id())
         .collect();
     // A capability a level asks for and that is not known leaves the
     // capabilities neither met nor short.
@@ -431,10 +436,10 @@ pub fn stale(
         })
         .map(|dimension| dimension.finding())
         .chain(RULES.iter().filter_map(|rule| {
-            (acknowledged.rules.contains(rule.id)
-                && !raised.contains(rule.id)
+            (acknowledged.rules.contains(rule.id())
+                && !raised.contains(rule.id())
                 && (rule.contradicts)(inventory))
-            .then_some(rule.id.to_owned())
+            .then_some(rule.id().to_owned())
         }))
         .collect()
 }
@@ -1231,7 +1236,7 @@ mod tests {
             judgement
                 .findings
                 .iter()
-                .map(|finding| finding.rule().id)
+                .map(|finding| finding.rule().id())
                 .collect::<Vec<_>>(),
             ["processor-vulnerable"]
         );

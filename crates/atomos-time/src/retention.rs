@@ -872,7 +872,7 @@ fn file(
             .into_iter()
             .collect();
         for (message, field) in record::KINDS {
-            let identified = format!("MESSAGE_ID={}", message.id());
+            let identified = format!("MESSAGE_ID={}", atomos_journal::message::id(message));
             for entry in reader
                 .holding(identified.as_bytes())
                 .map_err(Unread::Format)?

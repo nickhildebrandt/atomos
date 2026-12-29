@@ -11,10 +11,12 @@
 //!   latch on its `Lock`;
 //! - [`service`]: the rounds that bring the bus into line;
 //! - [`opening`]: every gate opened where the service cannot run;
-//! - [`program`]: the run, round after round.
+//! - [`program`]: the run, round after round;
+//! - [`journal`]: the messages more than one place says.
 
 #![forbid(unsafe_code)]
 
+pub mod journal;
 pub mod kernel;
 pub mod opening;
 pub mod presence;

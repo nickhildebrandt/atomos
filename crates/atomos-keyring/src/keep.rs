@@ -461,7 +461,7 @@ mod tests {
             .expect("shut for reading");
         let mut said = Recording::default();
         refuse(listener, "nothing is sealed".to_owned(), &mut said);
-        assert_eq!(said.said(), [SOCKET_SHUT.name]);
+        assert_eq!(said.said(), [SOCKET_SHUT.id]);
     }
 
     /// Requirement: CONTRIBUTING §6a (every failure said). Technique:
@@ -487,7 +487,7 @@ mod tests {
         );
         let mut said = Recording::default();
         refuse(file(), "nothing is sealed".to_owned(), &mut said);
-        assert_eq!(said.said(), [KEYRING_REFUSING_ENDED.name]);
+        assert_eq!(said.said(), [KEYRING_REFUSING_ENDED.id]);
     }
 
     #[test]

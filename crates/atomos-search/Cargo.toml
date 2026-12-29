@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The session bus the shell asks the provider on, through atomos's own
 # client (decision 0150).
 atomos-dbus = { workspace = true }
