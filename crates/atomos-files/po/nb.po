@@ -114,15 +114,6 @@ msgstr "_Kopier"
 msgid "Rena_me"
 msgstr "En_dre navn"
 
-msgid "Mo_ve to Trash"
-msgstr "F_lytt til papirkurven"
-
-msgid "_Restore From Trash"
-msgstr "_Gjenopprett"
-
-msgid "_Delete Permanently"
-msgstr "_Slett permanent"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -138,6 +129,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Gjenopprett"
+
+msgid "Mo_ve to Trash"
+msgstr "F_lytt til papirkurven"
+
+msgid "_Delete Permanently"
+msgstr "_Slett permanent"
 
 msgid "New _Folder"
 msgstr "Ny _mappe"
@@ -491,15 +491,6 @@ msgstr "Ingen app installert for «%s»-filer"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Får ikke tilgang til «%s»"
-
-msgid "Cannot paste files into Starred"
-msgstr "Filer kan ikke limes inn i Stjernemerket"
-
-msgid "Cannot paste files into Recent"
-msgstr "Filer kan ikke limes inn i Nylige"
-
-msgid "Cannot paste files into Trash"
-msgstr "Filer kan ikke limes inn i papirkurven"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

@@ -106,15 +106,6 @@ msgstr "_ကူးယူ"
 msgid "Rena_me"
 msgstr "အမ_ည်ပြောင်း"
 
-msgid "Mo_ve to Trash"
-msgstr "_V အမှိုက်ပုံးထဲထည့်ပါ"
-
-msgid "_Restore From Trash"
-msgstr "အမှိုက်ပုံးမှပြ_န်ကောက်"
-
-msgid "_Delete Permanently"
-msgstr "အပြီး_ဖျက်မည်"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "အမှိုက်ပုံးမှပြ_န်ကောက်"
+
+msgid "Mo_ve to Trash"
+msgstr "_V အမှိုက်ပုံးထဲထည့်ပါ"
+
+msgid "_Delete Permanently"
+msgstr "အပြီး_ဖျက်မည်"
 
 msgid "New _Folder"
 msgstr "ဖိုင်_တွဲအသစ်"
@@ -443,15 +443,6 @@ msgstr "“%s” ဖိုင်များအတွက် ထည့်သွ�
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "“%s” ကို ရယူအသုံးမပြုနိုင်ခဲ့ပါ"
-
-msgid "Cannot paste files into Starred"
-msgstr "ကြယ်တပ်နေရာသို့ ဖိုင်များ ကူးထည့်၍မရပါ"
-
-msgid "Cannot paste files into Recent"
-msgstr "လတ်တလောနေရာသို့ ဖိုင်များ ကူးထည့်၍မရပါ"
-
-msgid "Cannot paste files into Trash"
-msgstr "အမှိုက်ပုံးသို့ ဖိုင်များ ကူးထည့်၍မရပါ"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

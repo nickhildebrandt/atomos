@@ -32,9 +32,16 @@ pub struct FolderPane {
     /// The tree, or what kept it from being read.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
+    /// The host of the rows' context menu around the tree
+    /// ([`atomos_desktop_kit::menu::Host`]).
+    #[template_child]
+    pub(super) menu_host: TemplateChild<adw::Bin>,
     /// The tree's rows.
     #[template_child]
     pub(super) list_view: TemplateChild<gtk::ListView>,
+    /// The context menu of a row.
+    #[template_child]
+    pub(super) row_menu: TemplateChild<gio::MenuModel>,
     /// Why the folder could not be read.
     #[template_child]
     pub(super) failure: TemplateChild<adw::StatusPage>,
@@ -51,6 +58,9 @@ pub struct FolderPane {
     pub(super) shared: RefCell<Option<Rc<Folder>>>,
     /// The shown folder itself, whose listing says where it failed.
     pub(super) root: RefCell<Option<Rc<Directory>>>,
+    /// The row the context menu was last opened for, which its items act
+    /// on.
+    pub(super) menu_row: RefCell<Option<gtk::TreeListRow>>,
 }
 
 #[glib::object_subclass]
@@ -70,6 +80,12 @@ impl ObjectSubclass for FolderPane {
         });
         class.install_action("folder.close", None, |pane, _, _| {
             pane.set_folder(None::<&gio::File>);
+        });
+        class.install_action("folder.open-entry", None, |pane, _, _| {
+            let _ = pane.open_entry();
+        });
+        class.install_action("folder.open-entry-in-files", None, |pane, _, _| {
+            let _ = pane.open_entry_in_files();
         });
     }
 

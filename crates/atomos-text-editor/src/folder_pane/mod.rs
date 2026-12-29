@@ -17,6 +17,13 @@
 //! one -- is opened: a FIFO or a device is passed over, as reading one
 //! would wait for good.
 //!
+//! A row has a context menu (the rulebook, R23.18), opened by a secondary
+//! click or a long press on it, or by the Menu key or Shift+F10 where the
+//! list has the focus, for the row selected: "Open" opens the entry as
+//! activating its row does, and "Open in Files" shows it in Files -- a
+//! folder opened there, a file in its folder. The menu is the kit's, held
+//! by the host around the list.
+//!
 //! The pane changes no file: making, renaming, moving and removing them is
 //! Files's work, and its menu opens the folder there. One folder per
 //! window, which the session keeps with the window.
@@ -29,9 +36,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::toast;
+use atomos_desktop_kit::{menu, toast};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
+use gtk::gdk::{Key, ModifierType};
 
 use self::directory::{Directory, Folder};
 use crate::messages::{self, translated};
@@ -62,15 +70,20 @@ impl FolderPane {
         self.imp().list_view.clone()
     }
 
-    /// Builds the tree's rows and follows their activation.
+    /// Builds the tree's rows and follows their activation and their
+    /// context menu's keys.
     fn set_up(&self) {
         let imp = self.imp();
         let factory = gtk::SignalListItemFactory::new();
-        factory.connect_setup(|_, item| {
-            item.downcast_ref::<gtk::ListItem>()
-                .into_iter()
-                .for_each(|item| item.set_child(Some(&row_widget())));
-        });
+        factory.connect_setup(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_, item| {
+                item.downcast_ref::<gtk::ListItem>()
+                    .into_iter()
+                    .for_each(|item| item.set_child(Some(&pane.menu_row_widget())));
+            }
+        ));
         factory.connect_bind(|_, item| {
             let _ = item.downcast_ref::<gtk::ListItem>().and_then(bind);
         });
@@ -88,7 +101,122 @@ impl FolderPane {
                 let _ = pane.activated(list, position);
             }
         ));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| pane.list_key(key, modifiers)
+        ));
+        imp.list_view.add_controller(keys);
         self.show(None);
+    }
+
+    /// A row of the tree: its expander, the entry's icon and its name; a
+    /// secondary click or a touch's long press on it opens its context
+    /// menu where it was pressed.
+    fn menu_row_widget(&self) -> gtk::TreeExpander {
+        let expander = row_widget();
+        let click = gtk::GestureClick::builder()
+            .button(gtk::gdk::BUTTON_SECONDARY)
+            .build();
+        click.connect_pressed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[weak(rename_to = widget)]
+            expander,
+            move |click, _, x, y| {
+                click.set_state(gtk::EventSequenceState::Claimed);
+                let _ = pane.open_row_menu(widget.list_row(), widget.upcast_ref(), Some((x, y)));
+            }
+        ));
+        expander.add_controller(click);
+        let press = gtk::GestureLongPress::builder().touch_only(true).build();
+        press.connect_pressed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[weak(rename_to = widget)]
+            expander,
+            move |press, x, y| {
+                // Claimed, so that the press's release does not also
+                // activate the row, as the list does on a single click's
+                // release.
+                press.set_state(gtk::EventSequenceState::Claimed);
+                let _ = pane.open_row_menu(widget.list_row(), widget.upcast_ref(), Some((x, y)));
+            }
+        ));
+        expander.add_controller(press);
+        expander
+    }
+
+    /// What a key on the list does: the Menu key and Shift+F10 open the
+    /// context menu of the row selected, pointing at the list; any other
+    /// passes on.
+    fn list_key(&self, key: Key, modifiers: ModifierType) -> glib::Propagation {
+        // The modifiers a key binding weighs: Caps Lock and Num Lock not.
+        let modifiers = modifiers & gtk::accelerator_get_default_mod_mask();
+        let asked = key == Key::Menu || (key == Key::F10 && modifiers == ModifierType::SHIFT_MASK);
+        if !asked {
+            return glib::Propagation::Proceed;
+        }
+        let imp = self.imp();
+        let selected = imp
+            .list_view
+            .model()
+            .and_downcast::<gtk::SingleSelection>()
+            .and_then(|selection| selection.selected_item())
+            .and_downcast::<gtk::TreeListRow>();
+        let _ = self.open_row_menu(selected, imp.list_view.upcast_ref(), None);
+        glib::Propagation::Stop
+    }
+
+    /// Opens the context menu of `row`, where there is one, for `owner`,
+    /// at its point `at` or pointing at the whole of it: the row selected,
+    /// and kept for the menu's items to act on.
+    fn open_row_menu(
+        &self,
+        row: Option<gtk::TreeListRow>,
+        owner: &gtk::Widget,
+        at: Option<(f64, f64)>,
+    ) -> Option<()> {
+        let imp = self.imp();
+        let row = row?;
+        imp.list_view
+            .model()
+            .and_downcast::<gtk::SingleSelection>()?
+            .select_item(row.position(), true);
+        imp.menu_row.replace(Some(row));
+        menu::open(&menu::context(&*imp.menu_host, owner, &*imp.row_menu, at));
+        Some(())
+    }
+
+    /// The menu's "Open": the row it was opened for opens -- a file in the
+    /// window, a folder unfolded, never folded as activating an unfolded
+    /// one does.
+    fn open_entry(&self) -> Option<()> {
+        let row = self.imp().menu_row.borrow().clone()?;
+        if row.is_expandable() {
+            row.set_expanded(true);
+            Some(())
+        } else {
+            self.entered(&row)
+        }
+    }
+
+    /// The menu's "Open in Files": the entry of the row it was opened for
+    /// in Files -- a folder opened, a file's folder opened.
+    fn open_entry_in_files(&self) -> Option<()> {
+        let row = self.imp().menu_row.borrow().clone()?;
+        let info = row.item().and_downcast::<gio::FileInfo>()?;
+        let file = entry_file(&info)?;
+        let folder = if info.file_type() == gio::FileType::Directory {
+            file
+        } else {
+            file.parent()?
+        };
+        self.shown_in_files(folder);
+        Some(())
     }
 
     /// Shows `folder`'s tree, or none.
@@ -96,6 +224,9 @@ impl FolderPane {
         let imp = self.imp();
         self.action_set_enabled("folder.open-in-files", folder.is_some());
         self.action_set_enabled("folder.close", folder.is_some());
+        // The rows a menu was opened for go with the tree.
+        menu::close(&*imp.menu_host);
+        imp.menu_row.replace(None);
         imp.stack.set_visible_child_name("tree");
         let Some(folder) = folder else {
             imp.list_view.set_model(None::<&gtk::SingleSelection>);
@@ -135,10 +266,16 @@ impl FolderPane {
         imp.stack.set_visible_child_name("failed");
     }
 
-    /// The row at `position` was activated: a folder expands or
-    /// collapses, a regular file is opened.
+    /// The row at `position` was activated: it is opened
+    /// ([`Self::entered`]).
     fn activated(&self, list: &gtk::ListView, position: u32) -> Option<()> {
         let row: gtk::TreeListRow = list.model()?.item(position).and_downcast()?;
+        self.entered(&row)
+    }
+
+    /// Opens `row` as activating it does: a folder expands or collapses,
+    /// a regular file is opened.
+    fn entered(&self, row: &gtk::TreeListRow) -> Option<()> {
         let info = row.item().and_downcast::<gio::FileInfo>()?;
         match info.file_type() {
             gio::FileType::Directory => row.set_expanded(!row.is_expanded()),
@@ -150,60 +287,46 @@ impl FolderPane {
         Some(())
     }
 
-    /// Opens the folder in Files, through the file manager's interface
-    /// on the session bus (`org.freedesktop.FileManager1`'s `ShowFolders`,
-    /// which GTK's launcher calls `ShowItems` of for a file); where it
-    /// cannot, a toast says so and the journal why.
+    /// Opens the folder in Files ([`Self::shown_in_files`]).
     fn open_in_files(&self) {
         // The action is enabled only while the pane shows a folder.
-        self.folder().into_iter().for_each(|folder| {
-            glib::spawn_future_local(glib::clone!(
-                #[weak(rename_to = pane)]
-                self,
-                async move {
-                    if let Err(error) = show_folder(&folder).await {
-                        atomos_journal::say(
-                            Priority::Warning,
-                            &TEXT_EDITOR_FOLDER_NOT_SHOWN,
-                            format_args!(
-                                "the folder {} could not be opened in Files: {}",
-                                folder.uri(),
-                                atomos_error::said(&error)
-                            ),
-                        );
-                        if let Some(window) = pane.root() {
-                            toast::show(&window, &translated(messages::FOLDER_NOT_SHOWN));
-                        }
+        self.folder()
+            .into_iter()
+            .for_each(|folder| self.shown_in_files(folder));
+    }
+
+    /// Opens `folder` in Files -- the app that opens folders -- through
+    /// GTK's file launcher, as the Console's Show in Files does; where it
+    /// cannot, a toast says so and the journal why. No atomos program
+    /// serves `org.freedesktop.FileManager1`, which the pane asked before
+    /// (2026-12-29), so a file's folder opens without the file marked:
+    /// Files's own interface brings that (its port's row).
+    fn shown_in_files(&self, folder: gio::File) {
+        let window = self.root().and_downcast::<gtk::Window>();
+        let launcher = gtk::FileLauncher::new(Some(&folder));
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                if let Err(error) = launcher.launch_future(window.as_ref()).await
+                    && !error.matches(gtk::DialogError::Dismissed)
+                {
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &TEXT_EDITOR_FOLDER_NOT_SHOWN,
+                        format_args!(
+                            "the folder {} could not be opened in Files: {}",
+                            folder.uri(),
+                            atomos_error::said(&error)
+                        ),
+                    );
+                    if let Some(window) = pane.root() {
+                        toast::show(&window, &translated(messages::FOLDER_NOT_SHOWN));
                     }
                 }
-            ));
-        });
+            }
+        ));
     }
-}
-
-/// The file manager's bus name, path and interface (the freedesktop.org
-/// file manager interface).
-pub const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
-
-/// The file manager's object.
-const FILE_MANAGER_PATH: &str = "/org/freedesktop/FileManager1";
-
-/// Asks the file manager to show `folder` open.
-async fn show_folder(folder: &gio::File) -> Result<(), glib::Error> {
-    let bus = gio::bus_get_future(gio::BusType::Session).await?;
-    let folders = vec![folder.uri().to_string()];
-    bus.call_future(
-        Some(FILE_MANAGER),
-        FILE_MANAGER_PATH,
-        FILE_MANAGER,
-        "ShowFolders",
-        Some(&(folders, String::new()).to_variant()),
-        None,
-        gio::DBusCallFlags::NONE,
-        -1,
-    )
-    .await
-    .map(|_| ())
 }
 
 /// The entries of the subdirectory `item` of the tree, which GTK asks for

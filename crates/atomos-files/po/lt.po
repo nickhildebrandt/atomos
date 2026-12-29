@@ -117,16 +117,6 @@ msgstr "_Kopijuoti"
 msgid "Rena_me"
 msgstr "Pervadi_nti"
 
-msgid "Mo_ve to Trash"
-msgstr "Perke_lti į šiukšlinę"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "Atstatyti iš _šiukšlinės"
-
-msgid "_Delete Permanently"
-msgstr "_Ištrinti negrįžtamai"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "Pažymėti _žvaigždute"
@@ -140,6 +130,16 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "Atstatyti iš _šiukšlinės"
+
+msgid "Mo_ve to Trash"
+msgstr "Perke_lti į šiukšlinę"
+
+msgid "_Delete Permanently"
+msgstr "_Ištrinti negrįžtamai"
 
 msgid "New _Folder"
 msgstr "Naujas a_plankas"
@@ -505,15 +505,6 @@ msgstr "Neįdiegta programa „%s“ failams"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Nepavyko pasiekti „%s“"
-
-msgid "Cannot paste files into Starred"
-msgstr "Negalima įdėti failų į pažymėtus žvaigždute"
-
-msgid "Cannot paste files into Recent"
-msgstr "Negalima įdėti failų į neseniai naudotus"
-
-msgid "Cannot paste files into Trash"
-msgstr "Negalima įdėti failų į šiukšlinę"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

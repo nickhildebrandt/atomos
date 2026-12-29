@@ -114,15 +114,6 @@ msgstr "Sali_n"
 msgid "Rena_me"
 msgstr "Ubah Na_ma"
 
-msgid "Mo_ve to Trash"
-msgstr "Pindahkan ke Tempat _Sampah"
-
-msgid "_Restore From Trash"
-msgstr "Pulihkan Da_ri Tempat Sampah"
-
-msgid "_Delete Permanently"
-msgstr "_Hapus Permanen"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "B_intangi"
@@ -136,6 +127,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "Pulihkan Da_ri Tempat Sampah"
+
+msgid "Mo_ve to Trash"
+msgstr "Pindahkan ke Tempat _Sampah"
+
+msgid "_Delete Permanently"
+msgstr "_Hapus Permanen"
 
 msgid "New _Folder"
 msgstr "_Folder Baru"
@@ -494,15 +494,6 @@ msgstr "Tak ada aplikasi yang terpasang untuk berkas \"%s\""
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Tak bisa mengakses \"%s\""
-
-msgid "Cannot paste files into Starred"
-msgstr "Tak dapat menempel berkas ke dalam yang Dibintangi"
-
-msgid "Cannot paste files into Recent"
-msgstr "Tak dapat menempel berkas ke dalam Terkini"
-
-msgid "Cannot paste files into Trash"
-msgstr "Tak dapat menempel berkas Tong Sampah"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

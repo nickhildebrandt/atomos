@@ -106,15 +106,6 @@ msgstr "অনুলিপি করুন (_C)"
 msgid "Rena_me"
 msgstr "নাম পরিবর্তন করুন (_m)"
 
-msgid "Mo_ve to Trash"
-msgstr "আবর্জনার বাক্সে স্থানান্তরণ (_v)"
-
-msgid "_Restore From Trash"
-msgstr "ট্র্যাশ থেকে পুনরুদ্ধার করুন(_R) "
-
-msgid "_Delete Permanently"
-msgstr ""
-
 msgid "_Star"
 msgstr ""
 
@@ -125,6 +116,15 @@ msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "ট্র্যাশ থেকে পুনরুদ্ধার করুন(_R) "
+
+msgid "Mo_ve to Trash"
+msgstr "আবর্জনার বাক্সে স্থানান্তরণ (_v)"
+
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "New _Folder"
@@ -454,15 +454,6 @@ msgstr ""
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "“%s” অ্যাক্সেস করা যায়নি"
-
-msgid "Cannot paste files into Starred"
-msgstr ""
-
-msgid "Cannot paste files into Recent"
-msgstr ""
-
-msgid "Cannot paste files into Trash"
-msgstr ""
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

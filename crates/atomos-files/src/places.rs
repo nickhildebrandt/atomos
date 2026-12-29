@@ -61,6 +61,23 @@ pub fn filled(window: &Window, sidebar: &Sidebar) {
         window,
         move |_, index| chosen(&window, index)
     ));
+    sidebar.set_menu_model(Some(&window.place_menu()));
+    window.set_menu_place(None);
+    sidebar.connect_setup_menu(glib::clone!(
+        #[weak]
+        window,
+        move |_, item| {
+            let place = item.and_then(|item| {
+                window
+                    .places()
+                    .borrow()
+                    .iter()
+                    .find(|place| &place.item == item)
+                    .map(|place| place.location.clone())
+            });
+            window.set_menu_place(place);
+        }
+    ));
 }
 
 /// The places every sidebar starts with, for the home folder `home`.

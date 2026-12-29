@@ -140,23 +140,6 @@
         <attribute name="action">win.rename</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Mo_ve to Trash</attribute>
-        <attribute name="action">win.trash</attribute>
-        <attribute name="hidden-when">action-disabled</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_Restore From Trash</attribute>
-        <attribute name="action">win.restore</attribute>
-        <attribute name="hidden-when">action-disabled</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_Delete Permanently</attribute>
-        <attribute name="action">win.delete</attribute>
-        <attribute name="hidden-when">action-disabled</attribute>
-      </item>
-    </section>
-    <section>
-      <item>
         <attribute name="label" translatable="yes">_Star</attribute>
         <attribute name="action">win.star</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
@@ -169,6 +152,7 @@
     </section>
     <!-- Earlier versions of a file (roadmap M22.23): its versions, offered where the -->
     <!-- dataset it lies on keeps them; and in a version, a copy back where it is now. -->
+    <!-- With them, a file in the trash put back where it was. -->
     <section>
       <item>
         <attribute name="label" translatable="yes">_Earlier Versions</attribute>
@@ -178,6 +162,24 @@
       <item>
         <attribute name="label" translatable="yes">Restore to Current _Folder</attribute>
         <attribute name="action">win.restore-version</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Restore From Trash</attribute>
+        <attribute name="action">win.restore</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
+    <!-- What takes the files away comes last, in every app's menu (M22.739). -->
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Mo_ve to Trash</attribute>
+        <attribute name="action">win.trash</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Delete Permanently</attribute>
+        <attribute name="action">win.delete</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
@@ -230,6 +232,31 @@
       <item>
         <attribute name="label" translatable="yes">_Close</attribute>
         <attribute name="action">tab.close</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- A place of the sidebar's or a folder of the path bar's: the same order as -->
+  <!-- every menu of an item, its own after the openings (M22.739). -->
+  <menu id="place_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Open</attribute>
+        <attribute name="action">place.open</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Open in New T_ab</attribute>
+        <attribute name="action">place.open-in-new-tab</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Open in New _Window</attribute>
+        <attribute name="action">place.open-in-new-window</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Empty _Trash</attribute>
+        <attribute name="action">place.empty-trash</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
   </menu>
