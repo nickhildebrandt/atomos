@@ -140,13 +140,30 @@ impl Drop for SeatState {
     /// The seat's instances let go: each holds the shared state it is held
     /// in, a cycle a display dropped with its clients still connected -- no
     /// instance told it was destroyed -- would never free, the keymap's
-    /// memfd with it.
+    /// memfd with it. The state is taken apart whole, so that a field a
+    /// change adds is let go here or said to hold no instance, never
+    /// forgotten: the gesture objects were, each holding the seat, until a
+    /// fuzz campaign's loop ran out of descriptors (2026-12-29).
     fn drop(&mut self) {
-        let mut inner = locked(&self.inner);
-        inner.seats.clear();
-        inner.keyboards.clear();
-        inner.pointers.clear();
-        inner.selections.clear();
+        let Inner {
+            name: _,
+            seats,
+            keyboards,
+            pointers,
+            keymap: _,
+            repeat: _,
+            keyboard,
+            pointer,
+            gestures: gesturing,
+            selections,
+        } = &mut *locked(&self.inner);
+        seats.clear();
+        keyboards.clear();
+        pointers.clear();
+        *keyboard = KeyboardFocus::default();
+        *pointer = PointerFocus::default();
+        *gesturing = gestures::Gestures::default();
+        selections.clear();
     }
 }
 
