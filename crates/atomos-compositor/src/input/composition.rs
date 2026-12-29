@@ -54,8 +54,6 @@ use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use atomos_journal::Priority;
-use atomos_journal::message::compositor::COMPOSITOR_COMPOSE_TABLE_UNREAD;
 use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::{Handling, Modifier};
 use xkbcommon::xkb;
 use xkbcommon::xkb::compose;
@@ -192,14 +190,11 @@ impl ComposeTable {
         let compiled = self.compiled.get_or_init(|| {
             self.compile()
                 .inspect_err(|error| {
-                    atomos_journal::say(
-                        Priority::Warning,
-                        &COMPOSITOR_COMPOSE_TABLE_UNREAD,
-                        format!(
-                            "{}, so dead keys and the compose key compose nothing",
-                            atomos_error::said(error)
-                        ),
-                    );
+                    let (priority, message, line) = crate::journal::compose_table_unread(format!(
+                        "{}, so dead keys and the compose key compose nothing",
+                        atomos_error::said(error)
+                    ));
+                    atomos_journal::say(priority, message, line);
                 })
                 .ok()
         });

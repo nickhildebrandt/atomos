@@ -13,7 +13,6 @@ pub(crate) mod logind;
 use std::path::{Path, PathBuf};
 
 use atomos_journal::entry::FieldName;
-use atomos_journal::message::Message;
 use atomos_journal::{Priority, Recorded};
 
 /// Whether `entry` is an instance of `message` at `priority` whose fields
@@ -21,7 +20,7 @@ use atomos_journal::{Priority, Recorded};
 /// prose).
 pub(crate) fn is(
     entry: &Recorded,
-    message: &Message,
+    message: &atomos_catalogue::Entry,
     priority: Priority,
     fields: &[(FieldName, &str)],
 ) -> bool {
@@ -39,7 +38,7 @@ pub(crate) fn is(
 /// with `fields`.
 pub(crate) fn said(
     entries: &[Recorded],
-    message: &Message,
+    message: &atomos_catalogue::Entry,
     priority: Priority,
     fields: &[(FieldName, &str)],
 ) -> bool {

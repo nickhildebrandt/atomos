@@ -310,7 +310,7 @@ fn journalled_once() {
         "The process cannot be read: Permission denied"
     );
     // Journalled once for the two refusals.
-    assert_eq!(journal.said(), [SYSTEM_MONITOR_PROCESS_UNREAD.name]);
+    assert_eq!(journal.said(), [SYSTEM_MONITOR_PROCESS_UNREAD.id]);
     assert_eq!(journal.entries[0].priority, Priority::Warning);
     let gone = reader::Error::Gone { pid: 7 };
     assert!(process_dialog::say(&banner, &gone, &mut journal));
@@ -320,7 +320,7 @@ fn journalled_once() {
     assert!(banner.is_revealed());
     assert_eq!(
         journal.said(),
-        [SYSTEM_MONITOR_PROCESS_UNREAD.name],
+        [SYSTEM_MONITOR_PROCESS_UNREAD.id],
         "an ended process is no failure to journal"
     );
 }

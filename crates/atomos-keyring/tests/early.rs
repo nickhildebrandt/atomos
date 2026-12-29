@@ -30,7 +30,7 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
         format!(
             "<2>[{}] the unit says to open the vault by \"sideways\"; the ways are `tpm`, \
              `passphrase` and `hypervisor`\n",
-            atomos_journal::message::keyring::KEYRING_EARLY_KEY_FAILED.name
+            atomos_journal::message::keyring::KEYRING_EARLY_KEY_FAILED.id
         )
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");

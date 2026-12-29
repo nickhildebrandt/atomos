@@ -2411,7 +2411,7 @@ can test.
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes, from a table generated from the Unicode Character Database, and the one word wrap; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it |
 | `atomos-terminal-input` | The bytes a terminal sends a program, read once: keys in xterm's and the Linux console's sequences and in kitty's keyboard protocol, SGR mouse reports, bracketed paste, focus and the replies to a program's queries, a sequence cut by a read held until it is whole and a lone Escape decided at one deadline |
 | `atomos-text` | Text: shaping, fonts and outlines, segmentation, bidi, paragraph layout |
-| `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts, the one table each is said and shown by, and the categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
+| `atomos-catalogue` | The shape of the one catalogue of findings, runtime checks and the journal's messages with their identifier in the journal, the one severity, the one writer of systemd's message catalogue, and the verdicts, the one table each is said and shown by, and the categories a machine's status is said in (§6a, decisions 0154, 0256 and 0302): the leaf beneath atomos-output and atomos-journal every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
@@ -2423,7 +2423,7 @@ can test.
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
-| `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
+| `atomos-journal` | An entry for the journal: its priority, the catalogue's entry it is an instance of, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the one function of each message several programs say alike (`desktop`, the apps' shared messages); the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
@@ -6533,9 +6533,11 @@ other reader, review: until M0.2 (01-standardsregistry).
     its fields, its caller's place and its `MESSAGE_ID`, and a test or a
     reader matches its identity, never its prose. A line is a message, with
     its identifier, its explanation and its remedy, or it goes; the
-    messages are declared once, per program, in `atomos_journal::message`
+    messages are declared once, per program, in `atomos_journal::message`,
+    each an entry of the one catalogue (`atomos_catalogue::Entry`), whose
+    `MESSAGE_ID` is the one place the journal's field comes from
     ([decision 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md),
-    as amended 2026-12-25).
+    as amended 2026-12-25 and 2026-12-29).
     The build side says instances of the same catalogue's messages -- the
     command line's, `atomos_journal::message::build` -- through its events,
     `atomos_journal::event!(priority, &MESSAGE, text)`, to whoever listens
@@ -8984,9 +8986,20 @@ stands.)*
   (REQ-OBSERVE-390). Its pages under
   [`docs/warnings/runtime/`](docs/warnings/runtime/README.md) are generated
   from it. As Kea checks its messages, every runtime entry and every
-  message of the journal's catalogue is raised at exactly one place --
-  its evaluator, its writer -- and every identifier, a finding's, a runtime
-  entry's or a message's name, names one entry alone (C-WARNINGS-2).
+  message of the journal -- read from each program's file of
+  `crates/atomos-journal/src/message/`, its one `messages! { .. }` -- is
+  raised at exactly one place, the entry's evaluator, the message's say;
+  an entry no code raises is a defect, and a catalogue the rule cannot
+  read, or a journal with no program's file of messages, is refused
+  (C-WARNINGS-2), without exception: a message one program says at
+  several sites is said through one helper of that program's -- the
+  program's helpers side by side in its `journal` module, each
+  `#[track_caller]`, so that the entry keeps its caller's place -- and one
+  several crates say or read through one function of its own file in
+  `atomos_journal::message`. That every identifier, a finding's,
+  a runtime entry's or a message's, names one entry alone is held by the
+  catalogue's own tests over the entries, one type (decision 0256, amended
+  2026-12-29).
 
 **Enforcement:** a `Warning` is made from a catalogue entry or not at all
 (`crates/atomos-config/src/warnings.rs`, decisions
@@ -8995,7 +9008,12 @@ stands.)*
 an entry without its page in [`docs/warnings/`](docs/warnings/README.md), a page
 without its entry, and an entry nothing raises; the `lint` stage, which reads
 every Rust file's tokens once, on a runtime entry or a journal's message
-raised at no place or at two (C-WARNINGS-2). A warning logged with `warn!`
+raised at no place or at two, without exception (C-WARNINGS-2). An entry a
+crate beneath the configuration raises by reference -- a fitness rule of
+`atomos-hardware` names the `&'static Entry` its finding is, its kind the
+entry's -- is declared once in `atomos-catalogue` (`atomos_catalogue::fitness`)
+and listed in the catalogue by its path, `=> beneath: [..]`, which C-WARNINGS-1
+reads as it reads the others (roadmap M0.613). A warning logged with `warn!`
 rather than raised is refused by clippy's `disallowed-macros` (`clippy.toml`),
 in tests too: the `clippy` stage, of the feature and release tiers, fails on it,
 and the commit tier does not see it. An error has its identifier as a

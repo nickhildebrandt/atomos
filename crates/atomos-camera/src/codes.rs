@@ -28,7 +28,6 @@ use std::collections::HashSet;
 use std::mem::Discriminant;
 
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::camera::{CAMERA_CODE_NOT_READ, CAMERA_FRAME_NOT_READ_FOR_CODES};
 use atomos_qr::{CharacterSet, Payload};
 use glib::Unichar as _;
@@ -97,7 +96,7 @@ impl Unread {
     /// The journal's message it is said as: the Camera's own frames not
     /// read, or a code not read.
     #[must_use]
-    pub const fn message(&self) -> &'static Message {
+    pub const fn message(&self) -> &'static atomos_catalogue::Entry {
         match self {
             Self::Uncapped(_) | Self::Unmapped(_) | Self::Refused(_) => {
                 &CAMERA_FRAME_NOT_READ_FOR_CODES

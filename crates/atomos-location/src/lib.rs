@@ -17,6 +17,7 @@
 //!   desktop's portal and shell call.
 //! - [`service`]: the sessions, the uses and the lookups, decided.
 //! - [`asking`]: a lookup asked over HTTPS.
+//! - [`journal`]: the messages more than one place says.
 //! - [`program`]: the socket, the connections, the lookups' thread and the
 //!   offset kept.
 //!
@@ -30,6 +31,7 @@ pub mod accuracy;
 pub mod asking;
 pub mod coarsening;
 pub mod interface;
+pub mod journal;
 pub mod lookup;
 pub mod position;
 pub mod program;

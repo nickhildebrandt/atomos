@@ -41,7 +41,6 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_CALL_REFUSED, NETWORK_MANAGER_CONNECTION_ENDED,
-    NETWORK_MANAGER_CONNECTION_REFUSED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_json::{Map, Value, json};
@@ -769,7 +768,7 @@ impl Server {
             Err(error) => {
                 self.notes.push((
                     Priority::Error,
-                    &NETWORK_MANAGER_CONNECTION_REFUSED,
+                    crate::journal::connection_refused(),
                     said(&error),
                 ));
                 return;
@@ -785,7 +784,7 @@ impl Server {
         if let Some(most) = full(&held, (uid, listed)) {
             self.notes.push((
                 Priority::Warning,
-                &NETWORK_MANAGER_CONNECTION_REFUSED,
+                crate::journal::connection_refused(),
                 format!("a connection of {who} was ended at once: it holds {most} already"),
             ));
             return;

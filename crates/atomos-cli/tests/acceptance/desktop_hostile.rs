@@ -217,7 +217,7 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
     let mut opened = every_app_opened(machine, port, key);
     opened.sort();
     let root = at.join("keys/ssh-root");
-    let said = |messages: &[&atomos_journal::message::Message]| {
+    let said = |messages: &[&atomos_catalogue::Entry]| {
         compositor::read_by_root(port, &root, messages)
             .unwrap_or_else(|| panic!("the compositor's journal could not be read"))
     };

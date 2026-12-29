@@ -26,8 +26,6 @@
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
-use atomos_journal::Priority;
-use atomos_journal::message::clocks_alarms::ALARMS_BELL_SILENT;
 use gstreamer::prelude::*;
 
 /// The resource path the sounds are under.
@@ -291,9 +289,8 @@ impl Bell {
             _ => Ok(()),
         };
         if let Err(error) = played {
-            atomos_journal::say(
-                Priority::Warning,
-                &ALARMS_BELL_SILENT,
+            crate::journal::bell_silent(
+                &mut atomos_journal::Process,
                 format_args!("the bell fell silent: {}", atomos_error::said(&error)),
             );
             self.fell_silent();

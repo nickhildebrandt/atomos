@@ -28,7 +28,6 @@ use std::process::{Child, ExitCode, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::Instant;
 
-use atomos_journal::message::Message;
 use atomos_journal::message::settingsd::{
     SETTINGSD_ENDED, SETTINGSD_IDLENESS_UNWATCHED, SETTINGSD_NOT_STARTED, SETTINGSD_SERVING,
 };
@@ -85,8 +84,8 @@ fn the_program_without_its_system_bus_says_so_and_ends() {
 /// How a line of the program's journal on a stream begins: the priority's
 /// level, the name of the catalogue's `message` it is an instance of, and
 /// the first words of its text.
-fn entry(level: u8, message: &Message, text: &str) -> String {
-    format!("<{level}>[{}] {text}", message.name)
+fn entry(level: u8, message: &atomos_catalogue::Entry, text: &str) -> String {
+    format!("<{level}>[{}] {text}", message.id)
 }
 
 /// The program started for the test to drive while it runs: its end waited

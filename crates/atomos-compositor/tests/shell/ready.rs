@@ -86,7 +86,7 @@ fn the_overview_s_component_held_ready_draws_unseen_and_opens_with_the_overview(
     assert!(
         said.contains(&(
             Priority::Debug,
-            COMPOSITOR_OVERVIEW_READY.name,
+            COMPOSITOR_OVERVIEW_READY.id,
             "the overview's component is held ready: its first picture drawn unseen".to_owned()
         )),
         "{said:?}"
@@ -134,7 +134,7 @@ fn the_overview_s_component_held_ready_draws_unseen_and_opens_with_the_overview(
     assert!(
         said.contains(&(
             Priority::Debug,
-            COMPOSITOR_OVERVIEW_OPENED.name,
+            COMPOSITOR_OVERVIEW_OPENED.id,
             "the overview opened with its component's picture ready".to_owned()
         )),
         "{said:?}"
@@ -312,7 +312,7 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
     assert!(
         said.iter()
             .any(|(priority, name, text)| *priority == Priority::Debug
-                && *name == COMPOSITOR_OVERVIEW_OPENED.name
+                && *name == COMPOSITOR_OVERVIEW_OPENED.id
                 && text.starts_with(
                     "the overview opened after its component's first picture was awaited "
                 )
@@ -324,7 +324,7 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
     assert!(
         said.contains(&(
             Priority::Debug,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened, before a frame read its component's \
              picture, is handed on: keys to it, presses to its surface under them"
                 .to_owned()
@@ -521,7 +521,7 @@ fn the_overview_s_component_is_configured_once_the_content_is_revealed_or_as_it_
             let said = common::named(world.session.take_said());
             assert!(
                 said.iter()
-                    .any(|(_, name, text)| *name == COMPOSITOR_OVERVIEW_OPENED.name
+                    .any(|(_, name, text)| *name == COMPOSITOR_OVERVIEW_OPENED.id
                         && text.starts_with(
                             "the overview opened after its component's first picture was awaited "
                         )),
@@ -584,7 +584,7 @@ fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unco
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_LATE.name,
+            COMPOSITOR_OVERVIEW_LATE.id,
             "the overview's component showed no picture within 3000 ms: the overview opens \
              without its search and dock"
                 .to_owned()
@@ -609,7 +609,7 @@ fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unco
     assert!(
         said.contains(&(
             Priority::Debug,
-            COMPOSITOR_OVERVIEW_OPENED.name,
+            COMPOSITOR_OVERVIEW_OPENED.id,
             "the overview opened with no component connected".to_owned()
         )),
         "{said:?}"
@@ -756,7 +756,7 @@ fn a_press_while_an_opening_awaits_goes_to_the_component_s_surface_under_it_or_t
     assert!(
         said.contains(&(
             Priority::Debug,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened, before a frame read its component's \
              picture, is handed on: presses to its surface under them, presses where it had \
              no surface, which reached no one"
@@ -900,7 +900,7 @@ fn what_is_held_past_the_wait_s_bound_is_dropped_never_handed_on() {
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened was dropped, never handed on: no frame read its component's picture in time"
                 .to_owned()
         )),
@@ -908,7 +908,7 @@ fn what_is_held_past_the_wait_s_bound_is_dropped_never_handed_on() {
     );
     assert!(
         said.iter()
-            .any(|(_, name, _)| *name == COMPOSITOR_OVERVIEW_LATE.name)
+            .any(|(_, name, _)| *name == COMPOSITOR_OVERVIEW_LATE.id)
     );
     world.as_guest(&mut guest, |world| {
         world.show(&overview.surface, 320, 240, 0x0000_0000);
@@ -951,7 +951,7 @@ fn a_press_held_as_the_overview_is_left_reaches_no_one_nor_its_release() {
     assert!(
         said.iter()
             .any(|(priority, name, text)| *priority == Priority::Notice
-                && *name == COMPOSITOR_OVERVIEW_HELD.name
+                && *name == COMPOSITOR_OVERVIEW_HELD.id
                 && text.starts_with(
                     "what was given as the overview opened was dropped, never handed on: the keyboard went to another first"
                 )),
@@ -1008,7 +1008,7 @@ fn a_press_held_as_the_component_s_window_goes_reaches_no_one() {
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened was dropped, never handed on: its component's window went"
                 .to_owned()
         )),
@@ -1064,7 +1064,7 @@ fn a_press_past_what_is_held_reaches_neither_the_window_behind_nor_leaves_the_ov
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened was dropped, never handed on: more was given \
              than is held"
                 .to_owned()
@@ -1222,14 +1222,14 @@ fn the_component_s_picture_drawn_unseen_is_read_as_it_comes() {
     assert!(
         said.contains(&(
             Priority::Debug,
-            COMPOSITOR_OVERVIEW_OPENED.name,
+            COMPOSITOR_OVERVIEW_OPENED.id,
             "the overview opened with its component's picture ready".to_owned()
         )),
         "{said:?}"
     );
     assert!(
         said.iter()
-            .all(|(_, name, _)| *name != COMPOSITOR_OVERVIEW_HELD.name),
+            .all(|(_, name, _)| *name != COMPOSITOR_OVERVIEW_HELD.id),
         "{said:?}"
     );
 }
@@ -1287,7 +1287,7 @@ fn what_is_typed_as_the_overview_opens_goes_through_the_input_method_serving_its
     assert!(
         said.contains(&(
             Priority::Debug,
-            COMPOSITOR_OVERVIEW_HELD.name,
+            COMPOSITOR_OVERVIEW_HELD.id,
             "what was given as the overview opened, before a frame read its component's \
              picture, is handed on: keys to the input method's grab"
                 .to_owned()
@@ -1312,8 +1312,8 @@ fn keys_held_past_the_input_method_s_bound_are_handed_to_it_as_typed_now() {
     let said = typed_through_the_input_method(2 * INPUT_METHOD_ANSWER_BOUND_US);
     assert!(
         said.iter()
-            .all(|(_, name, _)| *name != COMPOSITOR_INPUT_METHOD_LATE.name
-                && *name != COMPOSITOR_INPUT_METHOD_PASSED_OVER.name),
+            .all(|(_, name, _)| *name != COMPOSITOR_INPUT_METHOD_LATE.id
+                && *name != COMPOSITOR_INPUT_METHOD_PASSED_OVER.id),
         "{said:?}"
     );
 }

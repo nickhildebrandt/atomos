@@ -15,6 +15,7 @@
 
 pub mod application;
 pub mod feeds;
+pub mod journal;
 pub mod keys;
 pub mod messages;
 pub mod page;

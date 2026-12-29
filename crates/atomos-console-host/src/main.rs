@@ -11,13 +11,12 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use atomos_console_host::inspect::Kernel;
+use atomos_console_host::journal;
 use atomos_console_host::manager;
 use atomos_console_host::service::{self, Settings};
 use atomos_console_host::shell;
 use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::Connection;
-use atomos_journal::Priority;
-use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
 
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -28,11 +27,7 @@ fn main() -> ExitCode {
     let address = match address::of_the_process(Bus::Session) {
         Ok(address) => address,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &CONSOLE_HOST_ENDED,
-                atomos_error::said(&error),
-            );
+            journal::ended(atomos_error::said(&error));
             return ExitCode::FAILURE;
         }
     };
@@ -49,11 +44,7 @@ fn main() -> ExitCode {
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &CONSOLE_HOST_ENDED,
-                atomos_error::said(&error),
-            );
+            journal::ended(atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }

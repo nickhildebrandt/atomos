@@ -801,7 +801,7 @@ fn a_virtual_keyboard_of_another_keymap_types_nothing_and_one_that_goes_lets_its
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_VIRTUAL_KEYMAP_REFUSED.name,
+            COMPOSITOR_VIRTUAL_KEYMAP_REFUSED.id,
             "a virtual keyboard named a keymap that is not the seat's, and types nothing"
                 .to_owned()
         )),

@@ -169,7 +169,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     drawn_on_the_card(port, &root);
     let (served_or_not, dmabuf) = dmabuf_line(port, &root);
     assert!(
-        served_or_not == COMPOSITOR_DMABUF_SERVED.name
+        served_or_not == COMPOSITOR_DMABUF_SERVED.id
             && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:128"),
         "[{served_or_not}] {dmabuf}"
     );
@@ -1627,7 +1627,7 @@ fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
     // as before (`every_app_draws`).
     let (served_or_not, dmabuf) = dmabuf_line(port, root);
     assert!(
-        served_or_not == COMPOSITOR_DMABUF_SERVED.name
+        served_or_not == COMPOSITOR_DMABUF_SERVED.id
             && dmabuf.contains("(zwp_linux_dmabuf_v1 version 5)")
             && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:0"),
         "[{served_or_not}] {dmabuf}"

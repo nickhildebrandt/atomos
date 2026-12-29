@@ -1277,7 +1277,7 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     // Its entries on its standard error, as the journal's stream takes
     // them: the priority, then the message's name (decision 0256).
     assert!(
-        said.starts_with(&format!("<3>[{}] ", update::MODE_UNKNOWN.name))
+        said.starts_with(&format!("<3>[{}] ", update::MODE_UNKNOWN.id))
             && said.contains("\"upgrade\""),
         "{said}"
     );
@@ -1286,7 +1286,7 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     let (status, said) = started(program, &["report"]);
     assert_eq!(status, Some(1));
     assert!(
-        said.starts_with(&format!("<3>[{}] ", update::REPORT_UNREAD.name))
+        said.starts_with(&format!("<3>[{}] ", update::REPORT_UNREAD.id))
             && said.contains("/etc/atomos/update"),
         "{said}"
     );
@@ -1295,7 +1295,7 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     let (status, said) = started(program, &["slot-of", "vda"]);
     assert_eq!(status, Some(0));
     assert!(
-        said.starts_with(&format!("<6>[{}] ", update::SLOT_LINK_UNREAD.name)),
+        said.starts_with(&format!("<6>[{}] ", update::SLOT_LINK_UNREAD.id)),
         "{said}"
     );
     // The boot's check of the version's own networks, asked for none:
@@ -1305,7 +1305,7 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     assert!(
         said.starts_with(&format!(
             "<3>[{}] no network to check",
-            update::UPDATE_NETWORKS_MISASKED.name
+            update::UPDATE_NETWORKS_MISASKED.id
         )),
         "{said}"
     );

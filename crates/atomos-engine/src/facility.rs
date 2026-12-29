@@ -596,12 +596,7 @@ fn held_by_holder(
 /// the next build fetches it again. Never fatal.
 fn unkept(url: &str, kept: Result<(), crate::store::Error>) {
     if let Err(error) = kept {
-        atomos_journal::event!(
-            Info,
-            &atomos_journal::message::build::FETCHED_NOT_KEPT,
-            "{url}: not kept, so fetched again next time: {}",
-            atomos_error::said(&error)
-        );
+        crate::store::fetched_not_kept(url, atomos_error::said(&error));
     }
 }
 
@@ -853,7 +848,6 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
 mod tests {
     use atomos_cache::places::{BLOBS, RECIPES};
     use atomos_hexadecimal::encode;
-    use atomos_journal::message::Message;
     use atomos_journal::message::build::{
         BUILT_RESULT_NOT_KEPT, CACHED_RESULT_UNREAD, FETCHED_NOT_KEPT, RECIPE_BUILT,
         RECIPE_FROM_THE_CACHE,
@@ -1210,7 +1204,7 @@ mod tests {
         // Each said with why, every cause under it (§5d rule 39), each by
         // its message.
         let heard = log.heard();
-        let said = |message: &Message, start: &str| {
+        let said = |message: &atomos_catalogue::Entry, start: &str| {
             log.of(message)
                 .into_iter()
                 .find(|line| line.starts_with(start))

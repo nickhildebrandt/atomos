@@ -5,16 +5,17 @@
 //! shell's end, the calls it refuses, and a shell its service manager
 //! could not say anything of.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The service could not serve, or its session bus failed, and it
     /// ended.
-    CONSOLE_HOST_ENDED = Message {
-        id: 0x6cf1_e5bd_e909_4fd9_9650_4150_f743_7b23,
-        name: "console-host-ended",
-        subject: "The Console's host service ended",
+    CONSOLE_HOST_ENDED = {
+        id: "console-host-ended",
+        message_id: 0x6cf1_e5bd_e909_4fd9_9650_4150_f743_7b23,
+        kind: Operational,
+        category: Reliability,
+        title: "The Console's host service ended",
         explanation: "atomos-console-host, the person's \
                       atomos-console-host.service, which starts the shells \
                       of the Console's tabs on the host, ended with a \
@@ -33,10 +34,12 @@ messages! {
     };
 
     /// A shell was started on the host for the Console.
-    CONSOLE_HOST_SHELL_STARTED = Message {
-        id: 0xbcc6_b39d_2c3c_4e39_9b7d_4ece_3304_4fcc,
-        name: "console-host-shell-started",
-        subject: "A shell was started for the Console",
+    CONSOLE_HOST_SHELL_STARTED = {
+        id: "console-host-shell-started",
+        message_id: 0xbcc6_b39d_2c3c_4e39_9b7d_4ece_3304_4fcc,
+        kind: Operational,
+        category: Reliability,
+        title: "A shell was started for the Console",
         explanation: "The Console asked for a shell, and the service started \
                       the person's shell -- or the command the Console was \
                       asked to run -- on the host, as the unit the entry \
@@ -47,10 +50,12 @@ messages! {
     };
 
     /// The main process of a shell the service started ended.
-    CONSOLE_HOST_SHELL_ENDED = Message {
-        id: 0x1d15_3879_5538_4369_ad4e_de00_d6e9_27d1,
-        name: "console-host-shell-ended",
-        subject: "A shell the Console started ended",
+    CONSOLE_HOST_SHELL_ENDED = {
+        id: "console-host-shell-ended",
+        message_id: 0x1d15_3879_5538_4369_ad4e_de00_d6e9_27d1,
+        kind: Information,
+        category: Build,
+        title: "A shell the Console started ended",
         explanation: "The main process of the shell of the unit the entry \
                       names ended, as its code and status say -- the \
                       waitid(2) code 1 an exit with its status, 2 and 3 a \
@@ -62,10 +67,12 @@ messages! {
     };
 
     /// A call of the service was refused.
-    CONSOLE_HOST_CALL_REFUSED = Message {
-        id: 0x3ec0_ed8f_02b4_4843_8479_254c_7c6b_9e7b,
-        name: "console-host-call-refused",
-        subject: "A call of the Console's host service was refused",
+    CONSOLE_HOST_CALL_REFUSED = {
+        id: "console-host-call-refused",
+        message_id: 0x3ec0_ed8f_02b4_4843_8479_254c_7c6b_9e7b,
+        kind: Operational,
+        category: Security,
+        title: "A call of the Console's host service was refused",
         explanation: "The service refused the call the entry names, and \
                       answered it with the reason the entry says: a caller \
                       that is not the Console's own app unit as the image \
@@ -83,10 +90,12 @@ messages! {
 
     /// The service manager could not say whether a shell's main process
     /// ended; the service asks again.
-    CONSOLE_HOST_SHELL_STATE_UNKNOWN = Message {
-        id: 0xd8e8_0ce1_d77c_4472_aabe_6127_bdda_6353,
-        name: "console-host-shell-state-unknown",
-        subject: "Whether a shell ended could not be read",
+    CONSOLE_HOST_SHELL_STATE_UNKNOWN = {
+        id: "console-host-shell-state-unknown",
+        message_id: 0xd8e8_0ce1_d77c_4472_aabe_6127_bdda_6353,
+        kind: Operational,
+        category: Reliability,
+        title: "Whether a shell ended could not be read",
         explanation: "Once idle, the service reads from the person's service \
                       manager whether the main process of each shell it \
                       started ended, should the manager not have said so. \

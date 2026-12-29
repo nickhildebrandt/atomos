@@ -26,7 +26,11 @@ By the row `clock-offset-magnitude` of the [table of thresholds](README.md#the-t
 
 ## What to do
 
-- **warning:** See whether the machine reaches its time servers and whether they authenticate.
+- **warning:** See whether the machine reaches its time servers and whether they authenticate: the time service's messages, which this shows, name each and how it answers.
+
+  ```text
+  journalctl -u atomos-time.service
+  ```
 - **fault:** Mend the way to the time servers now: a clock a second or more off makes the machine's records disagree with every other machine's, and further off it refuses certificates that are valid.
 - **unknown:** The time service's state could not be read: see whether it runs; the machine's messages say why.
 
