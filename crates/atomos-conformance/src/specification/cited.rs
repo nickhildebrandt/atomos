@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use super::{SOURCES, milestones, requirements, tables, text};
-use crate::{ChangeRule, Class, Day, Finding, Pair, Tree};
+use crate::{ChangeRule, Class, Day, Finding, LastTree, Pair, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-6";
@@ -392,7 +392,8 @@ fn replacement(
 /// Every place that breaks the rule in `tree` on the day `today`: the
 /// table's form, each replacement, each day checked, and each requirement
 /// in force that cites a row replaced.
-fn held(tree: &Tree, today: Day) -> Vec<Finding> {
+fn held(last: &LastTree<'_>) -> Vec<Finding> {
+    let (tree, today) = (last.tree, last.today);
     // An inventory that is not there is C-SPEC-2's to say.
     let Some(inventory) = text(tree, SOURCES) else {
         return Vec::new();
