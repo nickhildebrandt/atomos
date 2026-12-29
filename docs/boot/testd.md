@@ -1351,14 +1351,41 @@ the fill held or not. Never the ESP, and never one of atomos's own datasets,
 named `atomos-`, whose reservations are what a full pool leaves them. Each
 is filled as root, a mebibyte of the kernel's randomness at a time, which no
 compression makes smaller, until a write is refused for want of space;
-held full five seconds, for what runs to meet it; and emptied. Each says `TESTD full upper 1073741824`, `TESTD full
-pool data at /srv/home 1006632960` or `TESTD full pool tank through
-tank/atomos-full 1006632960` -- the bytes it took -- or after a tab why it
-was not filled, and the last `TESTD full
-done`. A place that is not full in five minutes is said so, emptied, and
-not filled further. It is how [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)
-fills a machine's disk; the disturbance fails a pool the configuration
-declares that the daemon said nothing of.
+held full five seconds, for what runs to meet it -- a pool's room watch
+first, below; and emptied. A pool is then settled: its transaction groups
+written (`zpool sync`), from which on OpenZFS counts the removed file's
+blocks free, and what a destroyed dataset left to free freed (`zpool wait
+-t free`).
+
+A pool is watched as well (Q-296). Once it is full, its room watch,
+`atomos-pool-room-<pool>`, is started once: it has to fail with its act's
+own exit, 1 (systemd's `Result=exit-code`, `ExecMainStatus=1`), and a line
+of that run's (its `InvocationID`) has to say at the journal's warning
+level how full the pool is, read once journald has written what it was
+given (`journalctl --sync`). Once the pool has settled, the watch is
+started once more and has to pass; where it fails, how systemd says its run
+ended is said with it, and a start without a run of its own as that. The
+watch ends by its own limit, 30 seconds (`TimeoutStartSec=`), and is
+stopped within five seconds past it (`TimeoutStopSec=5s`): within the
+minute the daemon waits for it, so that one that hangs is said as systemd
+ended it, `timeout`. Every step waits for its
+own event -- the unit's end, the journal written, the pool's transaction
+groups written -- and none is asked again: a settled pool has every block
+the fill took free, so a watch that still fails is a failure, not a wait
+cut short. Each step is said as it ends, before the pool's own line:
+`TESTD full watched data`, `TESTD full emptied data` and `TESTD full again
+data`, or after a tab why not.
+
+Each place says `TESTD full upper 1073741824`, `TESTD full pool data at
+/srv/home 1006632960` or `TESTD full pool tank through tank/atomos-full
+1006632960` -- the bytes it took -- or after a tab why it was not filled,
+and the last `TESTD full done`. A place that is not full in five minutes is
+said so, emptied, and not filled further; its pool is settled all the same,
+and not watched. It is how [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)
+fills a machine's disk; the disturbance fails a pool the configuration declares
+that the daemon said nothing of, any pool that did not settle, and one
+whose room was claimed and whose three steps it did not say, or did not all
+hold.
 
 **`way <address>`** says which of the machine's ways out a packet to the
 address leaves by, as the kernel routes it, and whether the world answers

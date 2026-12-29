@@ -32,8 +32,10 @@ Slice=base-storage.slice
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools health data
 Restart=no
+TimeoutStopSec=5s
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
+TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -408,8 +410,10 @@ Slice=base-storage.slice
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools room data 90
 Restart=no
+TimeoutStopSec=5s
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
+TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes

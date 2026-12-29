@@ -549,7 +549,7 @@ entered by the block that adds it.
 | Q-262 | amended 2026-12-20 | superseded by Q-314 | REQ-CONTAINER-23, REQ-DATABASE-90, REQ-PERM-148 |
 | Q-263 | - | in force | REQ-NET-468, REQ-TIME-58, REQ-TIME-65, REQ-TIME-66, REQ-TIME-130, REQ-VAULT-149 |
 | Q-264 | amended 2026-12-16 | in force in part; superseded in part by M5.29 | REQ-CRYPTO-121, REQ-DATABASE-91, REQ-DATABASE-92, REQ-IDENTITY-75, REQ-TEST-135 |
-| Q-265 | amended 2026-12-22 | in force | REQ-MODULE-205, REQ-STORAGE-99, REQ-TEST-232, REQ-TEST-261, REQ-TEST-262, REQ-TEST-263 |
+| Q-265 | amended 2026-12-22 | in force | REQ-MODULE-205, REQ-STORAGE-99, REQ-TEST-232, REQ-TEST-261, REQ-TEST-262, REQ-TEST-263, REQ-ZFS-19 |
 | Q-266 | amended 2026-12-20 | in force | REQ-MODULE-205, REQ-OBSERVE-18, REQ-TEST-91, REQ-TEST-92, REQ-TEST-208, REQ-TEST-264, REQ-TESTIMAGE-2 |
 | Q-267 | amended 2026-12-23 | in force | REQ-BOOT-37, REQ-BOOT-58, REQ-SEC-117, REQ-SEC-118 |
 | Q-268 | - | in force | REQ-CONFIG-336, REQ-CONFIG-337, REQ-NET-469, REQ-NET-749 |
@@ -580,7 +580,7 @@ entered by the block that adds it.
 | Q-293 | - | in force | none: left to the builder, no requirement stated |
 | Q-294 | - | in force | REQ-OBSERVE-3, REQ-OBSERVE-139, REQ-OBSERVE-141, REQ-OBSERVE-149, REQ-OBSERVE-150 |
 | Q-295 | amended 2026-12-20 | in force in part; superseded in part by Q-366 | REQ-OBSERVE-19, REQ-OBSERVE-155 |
-| Q-296 | - | in force | REQ-ZFS-8, REQ-ZFS-11, REQ-OBSERVE-151, REQ-SEC-119, REQ-STORAGE-102, REQ-STORAGE-205 |
+| Q-296 | - | in force | REQ-ZFS-8, REQ-ZFS-11, REQ-ZFS-19, REQ-OBSERVE-151, REQ-SEC-119, REQ-STORAGE-102, REQ-STORAGE-205 |
 | Q-297 | - | superseded by Q-360 | REQ-BACKUP-46, REQ-CONFIG-344, REQ-CONFIG-345, REQ-CONFIG-498 |
 | Q-298 | amended 2026-12-16 | superseded by Q-454 | REQ-BACKUP-47 |
 | Q-299 | - | superseded by Q-360 | REQ-BACKUP-48, REQ-BACKUP-49, REQ-BACKUP-104 |

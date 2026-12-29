@@ -110,6 +110,7 @@
 //! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use atomos_composition::ResourceKind;
 use atomos_config::expectations::HARDENING_DROP_IN;
@@ -342,6 +343,24 @@ const IMPORT_LIMIT: &str = "3min";
 /// How long loading a pool's key may take once the keyring has given it --
 /// or, at the machine's first start, making the datasets it opens with it.
 const KEY_LIMIT: &str = "1min";
+
+/// How long each of the two looks at a pool may take -- its health checked
+/// and its room watched, each the act's start and end (Q-296): the pool's
+/// state, or two properties of its root dataset, read from what the kernel
+/// holds of an imported pool -- where the reservations' unit is given a
+/// minute to write two, with the transaction group a write waits for. Its
+/// run measured at 80 ms on a full pool, on a machine in QEMU (the mirror
+/// scenario, 2026-12-26).
+/// Half the minute the disk disturbance's daemon waits for the room watch it
+/// starts (`atomos-testd`'s patience, docs/boot/testd.md, `full`): the other
+/// half holds the stop systemd makes at the limit -- `SIGTERM`, then
+/// `SIGKILL` five seconds after, then five more before it gives up on a
+/// process the kernel holds ([`Stopped::WithinSeconds`]) -- so that a look
+/// that hangs, on a pool whose I/O is suspended, ends failed and said by
+/// systemd as a timeout before the daemon stops waiting. A oneshot has no
+/// limit of its own (`TimeoutStartSec=` is infinite for one), and a look
+/// that never ended would hold its daily timer off for good, saying nothing.
+pub const LOOK_LIMIT: Duration = Duration::from_secs(30);
 
 /// How long creating a pool may take: its disks waited for, by
 /// `atomos-pools`, at most a minute, and the creation itself, seconds on any
@@ -1693,10 +1712,13 @@ fn full() -> i64 {
 ///   tenth of it, so that a full one never reached nine tenths (a mirror
 ///   filled on a running machine, 2026-12-22). From [`full`] per cent on it
 ///   is said at the warning level, the unit failing.
+///
+/// The two that look end by [`LOOK_LIMIT`], stopped within seconds past it;
+/// a scrub and a trim take what the pool's size takes.
 fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     let full = full().to_string();
     let [scrubbed, trimmed, checked, watched] = LOOKED_AFTER;
-    for (what, description, start, administers, calendar, spread) in [
+    for (what, description, start, administers, calendar, spread, limit) in [
         (
             scrubbed,
             format!("Scrub the pool {pool}"),
@@ -1704,6 +1726,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             true,
             "monthly",
             "1d",
+            None,
         ),
         (
             trimmed,
@@ -1713,6 +1736,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             // A week from the scrub's first, which reads every disk too.
             "Sun *-*-* 03:00:00",
             "1d",
+            None,
         ),
         (
             checked,
@@ -1721,6 +1745,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             false,
             "daily",
             "1h",
+            Some(LOOK_LIMIT),
         ),
         (
             watched,
@@ -1729,10 +1754,15 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             false,
             "daily",
             "1h",
+            Some(LOOK_LIMIT),
         ),
     ] {
         let name = format!("atomos-{what}-{pool}");
         let mut program = ProgramManifest::new(&name, description.clone()).running(&start);
+        if let Some(limit) = limit {
+            program.limits.time = Some(format!("{}s", limit.as_secs()));
+            program.stopped = Stopped::WithinSeconds;
+        }
         program.kind = Kind::Oneshot;
         program.restart = Restart::Never;
         if administers {

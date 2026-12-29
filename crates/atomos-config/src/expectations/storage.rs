@@ -65,6 +65,14 @@ const SPANNED: &str = "how many disks the pool spans, which only a disk taken ou
                        failing on a machine of its own, a mirror started with a member absent, \
                        which is resilvered once the member is back";
 
+/// Why a pool's room is not broken: shown failing by the disk disturbance
+/// (Q-265, Q-296), which fills the pool and starts its watch while it is
+/// full, and again once it is emptied.
+const ROOM: &str = "how full the pool is, which only writing to it changes: shown failing by the \
+                    disk disturbance, which fills the pool until a write is refused, starts its \
+                    watch while it is full, where it fails with its warning, and again once it \
+                    is emptied, where it passes";
+
 /// What `zed` says in the journal as it starts: ZFS's event daemon, its
 /// version after it.
 const ZED_STARTED: &str = "ZFS Event Daemon";
@@ -631,11 +639,7 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
                     "ExecStart=\nExecStart=/bin/false",
                 ),
                 ("device-errors", None) => Breaker::Unbreakable(Why::Elsewhere, COUNTED),
-                (_, None) => Breaker::Unbreakable(
-                    Why::Data,
-                    "how full the pool is, which only writing to it changes: filled to break \
-                     the claim, everything on it would be refused its next write",
-                ),
+                (_, None) => Breaker::Unbreakable(Why::Elsewhere, ROOM),
             },
             id: format!("storage:{runs}/{name}"),
             level: Level::Three,

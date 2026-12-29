@@ -36,6 +36,7 @@ use crate::acceptance::vaulted::{
 };
 use crate::acceptance::vm::{assembled, changed_in_its_project};
 use crate::common;
+use crate::common::summary::report_line;
 
 /// The gateway's claims whose breaking is named: the two whose breakers no
 /// boot without a world can bite (stage 3 at 0ee0371e) -- the world's
@@ -461,9 +462,14 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
                 "{said}"
             );
             // Each filled -- the pool through the dataset its configuration
-            // declares.
-            assert!(
-                said.contains("filled: upper, pool data at /srv/home;"),
+            // declares, its room watch failing with its warning while it
+            // was full and passing again once it was emptied (Q-296) -- as
+            // the summary's row says it, read down its column wherever the
+            // frame wrapped it.
+            assert_eq!(
+                report_line(&said, "its writable layer and each pool filled and emptied"),
+                "filled: upper, pool data at /srv/home; room watch warned full and passed \
+                 emptied: data; every claim held again",
                 "{said}"
             );
             assert!(said.contains("journal:boot_kept"), "{said}");

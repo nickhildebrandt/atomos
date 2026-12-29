@@ -25,8 +25,11 @@
 //!    other, which OpenZFS says until the operator clears them, as its
 //!    action says, and only then: the counts are evidence, which atomos
 //!    never clears by itself. Then the health check passes, and every
-//!    claim, asked again, holds; then every place it writes to is filled,
-//!    and every claim holds again once it is emptied.
+//!    claim, asked again, holds; then every place it writes to is filled --
+//!    the pool's room watch started while the pool is full, failing with
+//!    its warning of nine tenths or more (Q-296), and again once the pool is
+//!    emptied and settled, passing below them -- and every claim holds
+//!    again once it is emptied.
 //!
 //! What each start said, and `zpool status -v`, `zpool events -v` and the
 //! units' journals, are kept in its workspace (`evidence.txt`) as each is
@@ -301,6 +304,10 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     filled_by_hand(&back);
+    let cursor = back.read(
+        "the journal's cursor before the places are filled",
+        "journalctl --quiet --show-cursor --lines=1 --output=cat | sed -n 's/^-- cursor: //p'",
+    );
     let filled = back.machine.filled(Timeout::Scenario.duration());
     back.kept("the places filled", &filled);
     back.evidence("filled and emptied");
@@ -312,6 +319,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
             "{place} was not filled and seen full:\n{filled}"
         );
     }
+    watched_full_and_again(&back, &filled, cursor.trim());
     filled_through_its_own(&mut back);
     let again = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
     back.kept("every claim asked again after it was emptied", &again);
@@ -338,6 +346,7 @@ fn filled_through_its_own(start: &mut Start) {
             .any(|line| line.contains(&made) && !line.contains('\t')),
         "the pool was not filled and seen full through a dataset of the daemon's:\n{filled}"
     );
+    stepped(&filled);
     let after = start.read(
         "the daemon's own dataset destroyed, and the configuration's mounted again",
         &format!("zfs list {POOL}/atomos-full 2>&1; systemctl start srv.mount && echo MOUNTED"),
@@ -351,12 +360,131 @@ fn filled_through_its_own(start: &mut Start) {
     assert!(after.contains("MOUNTED"), "{after}");
 }
 
+/// What the daemon said, in `filled`, of the pool's room watch as it
+/// filled the pool: each step, in its order, held -- watched full, emptied
+/// and settled, watched again (docs/boot/testd.md, `full`) -- before the
+/// pool's own line.
+fn stepped(filled: &str) {
+    // Each line once, where the daemon said it first: the console may carry
+    // a line twice, as the daemon said it and as the journal gives it back,
+    // which is after the daemon said it.
+    let mut said: Vec<&str> = Vec::new();
+    for after in filled.lines().filter_map(|line| {
+        line.split_once("TESTD full ")
+            .map(|(_, after)| after.trim_end())
+    }) {
+        if !said.contains(&after) {
+            said.push(after);
+        }
+    }
+    let steps: Vec<&str> = said
+        .iter()
+        .copied()
+        .filter(|after| {
+            ["watched ", "emptied ", "again "]
+                .iter()
+                .any(|step| after.starts_with(step))
+        })
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            format!("watched {POOL}"),
+            format!("emptied {POOL}"),
+            format!("again {POOL}")
+        ],
+        "the pool's room watch was not run full and again once it was emptied:\n{filled}"
+    );
+    let at = |wanted: &dyn Fn(&str) -> bool| said.iter().position(|after| wanted(after));
+    let again = at(&|after| after == format!("again {POOL}"));
+    let pool = at(&|after| after.starts_with(&format!("pool {POOL} ")));
+    assert!(
+        matches!((again, pool), (Some(again), Some(pool)) if again < pool),
+        "the pool's steps were not said before its own line:\n{filled}"
+    );
+}
+
+/// What the daemon said of the pool's room watch as it filled the places
+/// of `start`, `filled` ([`stepped`]) -- and what the watch's own unit said
+/// in the journal after `cursor`, taken before the fill: exactly one line
+/// at the warning level, the pool nine tenths full or more (Q-296), as the
+/// watch failed on the full pool; and exactly one at the info level, below
+/// nine tenths, as it passed once the pool was emptied. And the watch's
+/// unit bounded by its own limit, 30 s, and stopped within 5 s past it --
+/// of which its last run took a part.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn watched_full_and_again(start: &Start, filled: &str, cursor: &str) {
+    stepped(filled);
+    let said = |priority: &str| -> Vec<u64> {
+        let read = start.read(
+            &format!("the room watch's lines at the {priority} level since the fill"),
+            &format!(
+                "journalctl --no-pager --quiet --output=cat --priority={priority}..{priority} \
+                 _SYSTEMD_UNIT=atomos-pool-room-{POOL}.service --after-cursor='{cursor}'"
+            ),
+        );
+        read.lines()
+            .map(|line| {
+                line.split_once(&format!("the pool {POOL} is "))
+                    .and_then(|(_, after)| after.strip_suffix(" % full"))
+                    .and_then(|percent| percent.parse().ok())
+                    .unwrap_or_else(|| panic!("not the watch's line of the pool's room:\n{read}"))
+            })
+            .collect()
+    };
+    // The watch's own limit (atomos-modules' `LOOK_LIMIT`), and how long its
+    // last run, on the emptied pool, took of it: printed for the record of
+    // the limit's derivation.
+    let limit = start.read(
+        "the room watch's limit and its last run's start and end",
+        &format!(
+            "systemctl show --property=TimeoutStartUSec,TimeoutStopUSec,\
+             ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic \
+             atomos-pool-room-{POOL}.service"
+        ),
+    );
+    let at = |name: &str| -> u64 {
+        limit
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix(name)?
+                    .strip_prefix('=')?
+                    .trim()
+                    .parse()
+                    .ok()
+            })
+            .unwrap_or_else(|| panic!("systemd said no {name}:\n{limit}"))
+    };
+    for bound in ["TimeoutStartUSec=30s", "TimeoutStopUSec=5s"] {
+        assert!(
+            limit.lines().any(|line| line.trim() == bound),
+            "{bound}: {limit}"
+        );
+    }
+    let took =
+        at("ExecMainExitTimestampMonotonic").saturating_sub(at("ExecMainStartTimestampMonotonic"));
+    println!("the room watch's last run took {took} microseconds of its 30 s");
+    assert!(took < 30_000_000, "{limit}");
+    let (warned, passed) = (said("warning"), said("info"));
+    assert!(
+        matches!(warned[..], [full] if full >= 90),
+        "the watch did not warn once, of nine tenths or more, on the full pool: {warned:?}"
+    );
+    assert!(
+        matches!(passed[..], [emptied] if emptied < 90),
+        "the watch did not pass once, below nine tenths, on the emptied pool: {passed:?}"
+    );
+}
+
 /// The pool of `start` filled by hand until a write is refused, and
 /// emptied: what both measures of a pool's room say of it full, printed for
 /// the record (measurement 0203) -- `zpool list`'s share of its blocks
-/// written, which the room watch reads, and the share of what its datasets
-/// may fill, which a full pool reaches nine tenths of where the former does
-/// not: what the storage library's watch in Rust is to read.
+/// written, and the share of what its datasets may fill, which the room
+/// watch reads (M19.49) and which a full pool reaches nine tenths of where
+/// the former does not.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"

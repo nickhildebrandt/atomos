@@ -229,6 +229,7 @@ fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     assert_eq!(imported.origin.field, "pools.name");
 }
 
+/// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
 #[test]
 fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
     // Each timer active, broken by stopping it; each service run to its end
@@ -270,8 +271,17 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
             (
                 "storage:device_errors/data",
                 Breaker::Unbreakable(atomos_config::expectations::Why::Elsewhere, why),
-            ) => assert!(why.contains("shown failing"), "{id}: {why}"),
-            ("storage:room/data", Breaker::Unbreakable(..)) => {}
+            ) => assert!(why.contains("shown failing on a machine"), "{id}: {why}"),
+            // Shown failing by the disk disturbance, which fills the pool
+            // and starts its watch while it is full (Q-265, Q-296).
+            (
+                "storage:room/data",
+                Breaker::Unbreakable(atomos_config::expectations::Why::Elsewhere, why),
+            ) => assert!(
+                why.contains("shown failing by the disk disturbance")
+                    && why.contains("starts its watch while it is full"),
+                "{id}: {why}"
+            ),
             ("storage:scrubs/data" | "storage:trims/data", Breaker::Commands { breaks, .. }) => {
                 assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
             }

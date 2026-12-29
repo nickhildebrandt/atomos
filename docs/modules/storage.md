@@ -914,9 +914,20 @@ and the root dataset 100 %
 ([measurement 0203](../measurements/0203-a-full-pool-s-room.md)): a watch of
 `capacity` never says such a pool is full. `atomos-pools room` reads the root
 dataset's `used` against `used` and `available` through libzfs, in Rust; no
-shell is grown for it, as none is shipped anew (Nick, 2026-12-23 07:45). Its
-run on a pool filled to the brim, the unit failed, is planned: roadmap
-M19.61.
+shell is grown for it, as none is shipped anew (Nick, 2026-12-23 07:45). The
+disk disturbance runs it on a pool filled to the brim, where it fails with
+its warning, and again once the pool is emptied, where it passes
+([`full`](../boot/testd.md#asked-on-its-line), roadmap M19.61): the claim
+`storage:room` is shown able to fail there, not by a breaker of its own,
+which would fill the pool everything on it writes to. The two that look,
+the room watch and the health check, each end by their own limit, 30
+seconds (`TimeoutStartSec=`; a oneshot has none of its own), and are
+stopped within five seconds past it (`TimeoutStopSec=5s`): what the kernel
+holds of an imported pool read, which writing two properties is given a
+minute for -- a run measured at 80 ms on a full pool -- and, with systemd's
+stop, within the minute the disturbance waits for the watch, so that a look
+that hangs on a pool whose I/O is suspended fails, said as a timeout, and
+never holds its daily timer off for good.
 
 **Proven on running machines.** `a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`
 installs a machine on a mirror of two disks (`data/machines/mirrored`) and

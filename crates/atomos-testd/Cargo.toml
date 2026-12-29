@@ -230,7 +230,8 @@ atomos-dyndns = { workspace = true }
 # tests of what it serves.
 atomos-engine = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
-# is asked through runs on (src/dns.rs).
+# is asked through runs on (src/dns.rs); and the limit of a pool's room
+# watch, which full mode's patience has to outlast (src/full.rs).
 atomos-modules = { workspace = true }
 # The reflector itself (roadmap M5.68): the prober's own SSDP reading,
 # ports and flood budget checked against the reflector's, written apart so

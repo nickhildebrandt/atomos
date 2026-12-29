@@ -71,7 +71,9 @@ pub enum Stopped {
     /// that is the first of a PID namespace of its own
     /// ([`crate::Pids::Own`]) and may handle `SIGTERM` -- which then reaches it, as nothing else but
     /// `SIGKILL` does -- and whose stop stands between a screen and the next
-    /// start: a kiosk's program, stopped with its compositor.
+    /// start: a kiosk's program, stopped with its compositor; or a oneshot
+    /// past its limit whose end something waits for: a pool's looks, which
+    /// the disk disturbance waits for.
     WithinSeconds,
     /// `SIGTERM`, which the program holds off: blocked, and read from a
     /// signal descriptor of its own (`signalfd(2)`), which the kernel lets

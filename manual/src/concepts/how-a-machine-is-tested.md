@@ -578,9 +578,17 @@ compress, until a write is refused; held full for five seconds; and emptied.
 These are the places the machine writes to; the EFI System Partition and
 the datasets atomos reserves for itself are never filled.
 
+A pool's room watch is started while the pool is full, before it is held,
+and has to fail with its warning; once the pool is emptied and has settled
+-- its transaction groups written, what it frees freed -- the watch is
+started again, and has to pass.
+
 A place that cannot be filled, or is not full within five minutes, fails the
 disturbance, and so does a pool the configuration declares that the daemon
-said nothing of. The summary names each place filled.
+said nothing of, and a pool that does not settle. Of each pool whose room was
+claimed, a watch that passes on the full pool, fails without its warning, or
+fails again on the emptied one fails it too, and so does a watch not run
+both times. The summary names each place filled and each pool watched.
 
 ### A degraded link
 

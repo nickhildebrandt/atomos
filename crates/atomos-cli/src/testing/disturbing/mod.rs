@@ -1287,33 +1287,79 @@ fn pools_of(held: &BTreeMap<String, String>) -> Vec<&str> {
 /// declares a pool, and its room is claimed (atomos-config's expectations).
 const ROOM_CLAIM: &str = "storage:room/";
 
-/// The places the daemon said in `since` it filled, `filled: upper, pool
-/// data at /srv` -- or, where it could not fill one, or a pool's watch did
-/// not say it was full, why, after the place: each it could not says so
-/// after a tab. And each of `pools` among them: a pool the daemon said
-/// nothing of was never full.
+/// The steps the daemon says of each pool it fills, `TESTD full <step>
+/// <pool>`, in their order (docs/boot/testd.md, `full`; Q-296): its room
+/// watch failing with its warning while the pool is full, the pool emptied
+/// and settled, and the watch passing again.
+const STEPS: [&str; 3] = ["watched", EMPTIED, "again"];
+
+/// The step of a pool emptied and settled ([`STEPS`]): judged of every pool
+/// the daemon fills, as a pool that did not settle refuses its next write.
+const EMPTIED: &str = "emptied";
+
+/// A step the daemon said, `watched data` or `again data<TAB>why`, after
+/// `TESTD full `: its word ([`STEPS`]), the pool, and whether it held.
+fn step_of(after: &str) -> Option<(&str, &str, bool)> {
+    let (said, held) = after
+        .split_once('\t')
+        .map_or((after, true), |(said, _)| (said, false));
+    said.split_once(' ')
+        .filter(|(word, _)| STEPS.contains(word))
+        .map(|(word, pool)| (word, pool, held))
+}
+
+/// Nothing `said` that `is`, or `what` refused with each such line, its
+/// why after a colon.
+fn none_of(said: &[&str], is: impl Fn(&str) -> bool, what: &str) -> Result<(), Error> {
+    let found: Vec<&str> = said.iter().copied().filter(|after| is(after)).collect();
+    if found.is_empty() {
+        return Ok(());
+    }
+    anyhow::bail!("{what}: {}", found.join("; ").replace('\t', ": "))
+}
+
+/// The places the daemon said in `since` it filled, and the pools whose
+/// room it watched full and again once emptied, `filled: upper, pool data
+/// at /srv; room watch warned full and passed emptied: data` -- or, where
+/// it could not fill one, why after the place; and where a step of the
+/// watch of one of `pools` did not hold, why after the step: each that did
+/// not says so after a tab. And each of `pools` among them, filled and
+/// watched: a pool the daemon said nothing of was never full, and one
+/// without its steps never watched. `pools` are those whose room was
+/// claimed and held before: another pool's watch is not judged -- one
+/// already past nine tenths, whose watch cannot pass again once emptied --
+/// but whether it settled is, of every pool ([`EMPTIED`]).
 fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
     let said: Vec<&str> = since
         .lines()
-        .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
+        .filter_map(|line| {
+            line.split_once("TESTD full ")
+                .map(|(_, after)| after.trim_end())
+        })
         .filter(|after| *after != "done")
         .collect();
-    let unfilled: Vec<&str> = said
-        .iter()
-        .copied()
-        .filter(|after| after.contains('\t'))
-        .collect();
-    if !unfilled.is_empty() {
-        anyhow::bail!(
-            "a place it writes to was not filled, or not seen full: {}",
-            unfilled.join("; ").replace('\t', ": ")
-        );
-    }
+    none_of(
+        &said,
+        |after| step_of(after).is_none() && after.contains('\t'),
+        "a place it writes to was not filled, or not seen full",
+    )?;
+    none_of(
+        &said,
+        |after| step_of(after).is_some_and(|(word, _, held)| !held && word == EMPTIED),
+        "a pool it filled did not settle once it was emptied",
+    )?;
+    none_of(
+        &said,
+        |after| step_of(after).is_some_and(|(_, pool, held)| !held && pools.contains(&pool)),
+        "a pool's room watch did not do as it should while the pool was full or once it was \
+         emptied",
+    )?;
     // Each once, though the console may carry a line twice: as the daemon
     // said it, and as the journal gives it back.
     let mut places: Vec<&str> = Vec::new();
     for place in said
         .iter()
+        .filter(|after| step_of(after).is_none())
         .filter_map(|after| after.rsplit_once(' ').map(|(place, _)| place))
     {
         if !places.contains(&place) {
@@ -1338,7 +1384,31 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
             unsaid.join(", ")
         );
     }
-    Ok(format!("filled: {}", places.join(", ")))
+    let unwatched: Vec<&str> = pools
+        .iter()
+        .copied()
+        .filter(|pool| {
+            !STEPS.iter().all(|wanted| {
+                said.iter()
+                    .any(|after| step_of(after) == Some((*wanted, *pool, true)))
+            })
+        })
+        .collect();
+    if !unwatched.is_empty() {
+        anyhow::bail!(
+            "a pool's room watch was not run while it was full and again once it was emptied: {}",
+            unwatched.join(", ")
+        );
+    }
+    let filled = format!("filled: {}", places.join(", "));
+    Ok(if pools.is_empty() {
+        filled
+    } else {
+        format!(
+            "{filled}; room watch warned full and passed emptied: {}",
+            pools.join(", ")
+        )
+    })
 }
 
 /// The world's DHCP taken away by `prober` for longer than a lease, or its

@@ -265,6 +265,7 @@ fn a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_ne
     its_pool_created_during_a_stop_is_whole_or_made_anew(&workspace());
 }
 
+/// Verifies: REQ-ZFS-11, REQ-ZFS-19. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it() {
     // Roadmap M0.358 and Q-370: a start that creates the pool but cannot

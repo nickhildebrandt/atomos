@@ -936,6 +936,23 @@ fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
             "{unit}"
         );
     }
+    // The two that look -- the room watch, which the disk disturbance starts
+    // and waits for, among them -- end by their own limit, stopped within
+    // seconds past it (Q-296).
+    for look in ["device-errors", "pool-room"] {
+        let unit = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-{look}-system.service"),
+        );
+        for line in ["TimeoutStartSec=30s\n", "TimeoutStopSec=5s\n"] {
+            assert!(unit.contains(line), "{line:?} in:\n{unit}");
+        }
+    }
+    assert_eq!(
+        atomos_modules::storage::LOOK_LIMIT.as_secs(),
+        30,
+        "the limit the units say"
+    );
     for (timer, calendar) in [
         ("atomos-scrub-system.timer", "OnCalendar=monthly\n"),
         (

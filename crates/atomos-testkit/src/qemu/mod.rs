@@ -648,10 +648,12 @@ impl Machine {
     }
 
     /// Each place it writes to filled until a write is refused, held full
-    /// and emptied, by its daemon
-    /// (docs/boot/testd.md, "Asked on its line"; Q-265): what it said of
-    /// each place, `TESTD full <place> <bytes>` or why after a tab, to its
-    /// `TESTD full done`.
+    /// and emptied, by its daemon -- a pool's room watch started while it
+    /// is full and again once it is emptied (docs/boot/testd.md, "Asked on
+    /// its line"; Q-265, Q-296): what it said of each place, `TESTD full
+    /// <place> <bytes>` or why after a tab, a pool's steps before it,
+    /// `TESTD full watched <pool>`, `emptied` and `again`, to its `TESTD
+    /// full done`.
     ///
     /// # Panics
     ///
