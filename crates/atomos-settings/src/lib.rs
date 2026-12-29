@@ -419,14 +419,30 @@ impl Settings {
     /// answers to.
     ///
     /// What a tagged network's `parent` is: the socket carries exactly one
-    /// untagged network, `systemd-udevd` renames the socket to it, and every
-    /// tagged network on the same socket sits on top of that name.
+    /// untagged network, `systemd-udevd` renames the socket to it -- or to
+    /// its port's name, `_port` after it, where the socket carries tagged
+    /// networks as well ([`Settings::carries_vlans`]) -- and every tagged
+    /// network on the same socket sits on top of that name.
     #[must_use]
     pub fn socket_is_called(&self, socket: &str) -> Option<&str> {
         self.networks
             .iter()
             .find(|wiring| wiring.socket == socket && !wiring.tagged)
             .map(|wiring| wiring.network.as_str())
+    }
+
+    /// Whether `socket` carries a tagged network: then the network that
+    /// arrives on it untagged has a link of its own above it, a `passthru`
+    /// macvlan link, which the kernel hands no frame of a VLAN the socket
+    /// carries. On the socket itself every packet tap sees each VLAN's frames
+    /// as untagged ones before the VLAN's device does, and a DHCP server's
+    /// packet socket there serves every VLAN of the socket as its own network
+    /// (measurement 0487).
+    #[must_use]
+    pub fn carries_vlans(&self, socket: &str) -> bool {
+        self.networks
+            .iter()
+            .any(|wiring| wiring.socket == socket && wiring.tagged)
     }
 
     /// The bond a network's `socket` names, when it names one.

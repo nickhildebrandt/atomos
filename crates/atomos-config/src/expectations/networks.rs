@@ -99,7 +99,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let first = out.len();
         out.extend(connection(network));
         out.extend(up(network));
-        out.extend(on_its_port(network));
+        out.extend(on_its_port(config, network));
         out.extend(role_claims(config, network));
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
@@ -527,8 +527,11 @@ fn up(network: &Network) -> Vec<Expectation> {
 /// the kernel's with the network's id. A bond's claims are the bond's.
 ///
 /// A PPPoE session's claims are about what it runs over, which is the socket
-/// or the VLAN device: the device of its name is the session's (Q-112).
-fn on_its_port(network: &Network) -> Vec<Expectation> {
+/// or the VLAN device: the device of its name is the session's (Q-112). So
+/// are the claims of a network untagged on a socket that carries a tagged
+/// one as well: the device of its name is a link of its own above the
+/// socket, which is named as its port ([`above_its_port`]).
+fn on_its_port(config: &Config, network: &Network) -> Vec<Expectation> {
     let Some(port) = &network.socket else {
         return Vec::new();
     };
@@ -537,6 +540,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
     let tagged = network.tagged.as_ref().filter(|tagged| tagged.value);
     let own = &network.name.value;
     let name = &match (network.dials(), tagged.is_some()) {
+        (false, false) if above_its_port(config, network, &port.value) => pppoe_port(own),
         (false, _) => own.clone(),
         (true, false) => pppoe_port(own),
         (true, true) => pppoe_vlan(own),
@@ -623,6 +627,21 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
         origin,
         check,
     }]
+}
+
+/// Whether `network`, untagged on `socket`, the one the configuration
+/// names, is on a link of its own above it: a `passthru` macvlan link of its
+/// name, the socket named as its port, since another network arrives tagged
+/// on the same socket. On the socket itself every packet tap -- a DHCP server's
+/// among them -- sees each VLAN's frames as untagged ones before the VLAN's
+/// device does (measurement 0487). A session runs over the socket itself.
+pub(crate) fn above_its_port(config: &Config, network: &Network, socket: &str) -> bool {
+    let tagged = |network: &Network| network.tagged.as_ref().is_some_and(|tagged| tagged.value);
+    !tagged(network)
+        && !network.dials()
+        && config.networks.iter().any(|other| {
+            tagged(other) && other.socket.as_ref().is_some_and(|on| on.value == socket)
+        })
 }
 
 /// What the role promises, from the side it promises it.
@@ -965,7 +984,7 @@ fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
 }
 
 /// A network whose socket is a bond (Q-116): the bond's device, of the
-/// network's name, is in its mode with every socket's link up -- and in LACP,
+/// network's name or its port's, is in its mode with every socket's link up -- and in LACP,
 /// a claim about the other side as well: every socket is in the one aggregator
 /// the switch agreed to, which a bond whose partner never answered does not
 /// have, each socket then being an aggregator of its own.
@@ -978,6 +997,10 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
     else {
         return Vec::new();
     };
+    // The bond's device: the network's own name, or its port's where the
+    // network is a link above the bond (measurement 0487) or a session
+    // dialled over it ([`Config::socket_device`]).
+    let device = config.socket_device(name);
     // What the bonding driver says of each mode in /proc/net/bonding.
     let says = match bond.mode.as_str() {
         "802.3ad" => "IEEE 802.3ad Dynamic link aggregation",
@@ -1010,7 +1033,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         argv: vec![
             "sh".to_owned(),
             "-c".to_owned(),
-            format!("f=/proc/net/bonding/{name}; {body}"),
+            format!("f=/proc/net/bonding/{device}; {body}"),
         ],
     };
     let mut claims = vec![Expectation {
