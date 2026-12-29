@@ -1,0 +1,4 @@
+# kind: exceptions
+# columns:	test	signature	[kind:]	[class:]	[failed:]	[runs:]	[condition:]	[captured:]	[owner:]	[entered:]	why
+atomos-files/test/window/browser::tests::a_window_opens	src/window.rs:61: assertion failed: <n> windows	kind: flaky	failed: 3	runs: 41	condition: stage 2 coverage on the build VMs	captured: 0123456789abcdef0123456789abcdef01234567 gate-1.log gate-2.log	owner: 00-windowflakes	entered: 2026-12-23	until: 2026-12-30	row: M0.180	granted: Q-643	a window opens before its compositor answers
+atomos-files/test/window/browser::tests::a_window_closes	src/window.rs:90: assertion failed: <n> windows	kind: landed	class: other, it counts the windows a slow compositor opens late	captured: 0123456789abcdef0123456789abcdef01234567 effect-7.log	owner: 00-windowmend	entered: 2026-12-29	until: 2027-01-05	row: M0.598	granted: Q-723	the effect stage's window test, red since its landing
