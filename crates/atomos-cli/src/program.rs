@@ -120,7 +120,9 @@ fn one_machine_where_asked(machines: usize, named: bool, recorded: bool) -> Resu
 
 /// The command `cli` names, run: what the program exits with -- a success
 /// but for `atomos lock update`, whose exit says whether anything changed,
-/// and `atomos scan`, whose exit says whether a finding holds an image back.
+/// `atomos scan`, whose exit says whether a finding holds an image back, and
+/// `atomos journal verify` and `atomos ledger list`, whose exits say what
+/// holds and what has no verdict yet.
 fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     // The processor first, before anything is read or written: below the
     // baseline every program of atomos stops without a word, so this one
@@ -179,15 +181,17 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
         Command::Cache { what } => cache::command(what, output),
-        Command::Journal { what } => return journal::command(what, output),
+        Command::Journal { what } => {
+            return journal::command(what, &vault::Asking::new(yes), output);
+        }
         Command::Lock { what } => return lock::command(what, yes, output),
+        Command::Ledger { what } => return ledger::command(what),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Doctor(arguments) => return doctor::command(arguments, output),
         Command::Diff(arguments) => crate::diff::command(arguments, output),
         Command::Publish(arguments) => publish::command(arguments, yes, output),
         Command::Approve(arguments) => approve::command(arguments, yes, output),
         Command::Brake { what } => brake::command(what),
-        Command::Ledger { what } => ledger::command(what),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)

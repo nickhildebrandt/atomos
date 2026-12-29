@@ -1579,3 +1579,48 @@ fn a_reopening_begins_no_log_where_no_head_is_and_writes_on_where_one_is() {
         Err(Error::Head(checkpoint::Error::Untrusted))
     ));
 }
+
+/// Verifies: decision 0349, amended 2026-12-29 -- a reader without the keys
+/// reads the log's head as the tree it names, and every entry it reads is
+/// proven in that tree; a head that is no checkpoint's note is refused as
+/// [`Reader::open`] refuses it. Technique: state transition. Oracle: the
+/// entries appended and the head a keyed reader reads.
+#[test]
+fn a_reader_without_the_keys_reads_the_tree_the_head_names_and_nothing_else() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("log");
+    assert!(matches!(
+        Reader::unsigned(Directory::open(&root).expect("a store")),
+        Err(Error::Absent { key }) if key == "checkpoint"
+    ));
+    let mut log = opened(&root);
+    log.append(&borrowed(&entries(0, 3)), None)
+        .expect("appended");
+    let reader =
+        Reader::unsigned(Directory::read_only(&root).expect("opened to read")).expect("a reader");
+    assert_eq!(reader.checkpoint(), log.reader().checkpoint());
+    assert_eq!(reader.note(), log.reader().note());
+    // The writer's lock let go, as the store opened below takes it.
+    drop(log);
+    assert_eq!(reader.entry(2).expect("an entry"), entries(2, 1).remove(0));
+    // A leaf changed under the head is still found without the keys.
+    let bundle = root.join("tile/entries/000.p/3");
+    let mut bytes = std::fs::read(&bundle).expect("the bundle");
+    *bytes.last_mut().expect("an entry") ^= 1;
+    std::fs::write(&bundle, &bytes).expect("rewritten");
+    assert!(matches!(
+        reader.entry(2),
+        Err(Error::Mismatch { key }) if key == "tile/entries/000.p/3"
+    ));
+    let store = Directory::open(&root).expect("a store");
+    let head = store.head().expect("read").expect("a head");
+    assert_eq!(
+        store.swap(Some(&head), b"no note\n").expect("swapped"),
+        Swapped::Moved
+    );
+    drop(store);
+    assert!(matches!(
+        Reader::unsigned(Directory::read_only(&root).expect("opened to read")),
+        Err(Error::Head(checkpoint::Error::Note(_)))
+    ));
+}
