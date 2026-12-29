@@ -13,13 +13,15 @@
 //!   go through libinput's touchpad path (its acceleration, its hysteresis,
 //!   its palm and thumb checks, and its gestures: scrolling with two
 //!   fingers, a pinch, a hold, a swipe of three or four);
-//! - a **keyboard**, the key codes from Escape to L -- the first 32,
+//! - a **keyboard**, the key codes from Escape to M -- the first 32,
 //!   Escape to S, Tab among them, which udev's `input_id` reads a full
 //!   keyboard by, so that libinput takes it as one, and Return, the left
-//!   Ctrl and the letters D, F, G, K and L above them -- and [`MORE_KEYS`]:
-//!   the shell's Alt and Super, the keys `files-resize` types and the keys
-//!   the apps' shortcuts name that lie past L; it has no autorepeat
-//!   (`EV_REP`), so that a key held is pressed once;
+//!   Ctrl, the letters D, F, G, K and L above them and the bottom row to
+//!   its last letter, the left Shift among it, which the overview's search
+//!   is typed with ([`crate::launcher`]) -- and [`MORE_KEYS`]: the shell's
+//!   Alt and Super, the keys `files-resize` types and the keys the apps'
+//!   shortcuts name that lie past M; it has no autorepeat (`EV_REP`), so
+//!   that a key held is pressed once;
 //! - a **placing pointer**, a mouse whose two axes are absolute and span
 //!   the screen's logical space unit by unit, and a left button: libinput
 //!   maps an absolute pointer's axis onto the space it is given --
@@ -41,10 +43,10 @@ use std::path::PathBuf;
 use atomos_syscall::uinput::{
     ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
     BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
-    Device, Event, KEY_B, KEY_COMMA, KEY_DOWN, KEY_ESCAPE, KEY_F10, KEY_HOME, KEY_L, KEY_LEFT,
-    KEY_LEFT_ALT, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_N, KEY_RIGHT, KEY_UP, Kind,
-    MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID,
-    PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
+    Device, Event, KEY_COMMA, KEY_DOWN, KEY_ESCAPE, KEY_F10, KEY_HOME, KEY_LEFT, KEY_LEFT_ALT,
+    KEY_LEFT_META, KEY_M, KEY_RIGHT, KEY_UP, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y,
+    MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X,
+    RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -253,15 +255,12 @@ pub fn lid_description() -> Description {
     }
 }
 
-/// The keyboard's keys past L, in ascending order: the shell's Alt and
-/// Super (`overview`, `window-switcher`), Shift, Home and the left and
-/// right arrows (`files-resize`), and the keys the apps' shortcuts name
-/// that lie past L -- B, N, the comma, F10 and the arrows up and down
-/// (`app-motion`).
-pub const MORE_KEYS: [u16; 12] = [
-    KEY_LEFT_SHIFT,
-    KEY_B,
-    KEY_N,
+/// The keyboard's keys past M, in ascending order: the shell's Alt and
+/// Super (`overview`, `window-switcher`), Home and the left and right
+/// arrows (`files-resize`, whose Shift lies before M), and the keys the
+/// apps' shortcuts name that lie past M -- the comma, F10 and the arrows
+/// up and down (`app-motion`, whose B and N lie before M).
+pub const MORE_KEYS: [u16; 9] = [
     KEY_COMMA,
     KEY_LEFT_ALT,
     KEY_F10,
@@ -276,7 +275,10 @@ pub const MORE_KEYS: [u16; 12] = [
 /// The virtual keyboard: each of its keys once, in ascending order.
 #[must_use]
 pub fn keyboard_description() -> Description {
-    let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_L).collect();
+    // Every key from Escape to the bottom row's last letter -- the letters
+    // the overview's search is typed with (crate::launcher) among them --
+    // and the keys past it.
+    let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_M).collect();
     keys.extend(MORE_KEYS);
     Description {
         keys,
@@ -502,10 +504,10 @@ mod tests {
         ABSOLUTE_X, ABSOLUTE_Y, Axis, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP, BUTTON_TOOL_FINGER,
         BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Event, KEY_COMMA,
         KEY_D, KEY_DOWN, KEY_E, KEY_ENTER, KEY_F, KEY_F10, KEY_G, KEY_HOME, KEY_I, KEY_K, KEY_L,
-        KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R, KEY_RIGHT,
-        KEY_S, KEY_TAB, KEY_UP, KEY_W, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y,
-        MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X,
-        SWITCH_LID,
+        KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_M, KEY_R,
+        KEY_RIGHT, KEY_S, KEY_TAB, KEY_UP, KEY_W, Kind, MULTITOUCH_POSITION_X,
+        MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD,
+        PROPERTY_POINTER, RELATIVE_X, SWITCH_LID,
     };
     use atomos_syscall_process::Errno;
 
@@ -658,11 +660,11 @@ mod tests {
         for code in [KEY_F10, KEY_K, KEY_UP, KEY_DOWN, KEY_COMMA] {
             assert!(keyboard.keys.contains(&code), "{code}");
         }
-        // Each key once, in ascending order: the keys past L follow the
-        // first 38 in order, and none of them is among those.
+        // Each key once, in ascending order: the keys past M follow the
+        // first 50 in order, and none of them is among those.
         assert!(MORE_KEYS.is_sorted_by(|before, after| before < after));
-        assert!(MORE_KEYS.iter().all(|code| *code > KEY_L));
-        assert_eq!(keyboard.keys.len(), 38 + MORE_KEYS.len());
+        assert!(MORE_KEYS.iter().all(|code| *code > KEY_M));
+        assert_eq!(keyboard.keys.len(), 50 + MORE_KEYS.len());
         assert!(keyboard.keys.is_sorted_by(|before, after| before < after));
         assert_eq!(keyboard.relative, Vec::<u16>::new());
         assert_eq!(keyboard.absolute, Vec::new());
