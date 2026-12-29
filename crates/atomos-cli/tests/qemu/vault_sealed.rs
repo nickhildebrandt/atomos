@@ -29,7 +29,8 @@ use atomos_journal::message::test_setup::{
 };
 use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
 use atomos_machine_record::handed;
-use atomos_testkit::qemu::{DAEMON, Machine, Said, plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, DAEMON, Machine, Machines, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -137,6 +138,9 @@ fn opened_from_the_seal(said: &Said, start: &str) {
 
 #[test]
 fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_every_start() {
+    // One machine at a time, as the harness describes it, each dropped
+    // before the next starts.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let sealed = sealed_by_its_tpm(&at);
     let firmware = the_firmware(&at, false);
@@ -468,6 +472,7 @@ const NOT_OPENED: &str = "[keyring-vault-not-opened] the vault did not open at t
 /// `EFI/` whole is 64-bootheal's to heal.
 #[test]
 fn a_vault_whose_files_the_esp_s_tree_spoiled_opens_from_the_machine_record() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let first = at.join("first");
     let [earliest, _, _] = versions();
@@ -626,6 +631,9 @@ const TAKEN: &str = "NetworkManager took the keyring, and asks it for its networ
 /// systemd's tmpfiles (decision 0327 as amended 2026-12-28).
 #[test]
 fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_later() {
+    // One machine at a time, as the harness describes it, each dropped
+    // before the next starts.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let first = at.join("first");
     let [earliest, _, _] = versions();

@@ -6,9 +6,13 @@
 //! the bound taken away, the breaker, the pods' group is full and the other
 //! pods are refused.
 
-use atomos_testkit::qemu::workspace;
+use atomos_config::requirements::K3S;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
-use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told};
+use crate::acceptance::atomos_test::{
+    THE_FLAGSHIP_ATTACKS, atomos_test_told, image_at_most, prober,
+};
 use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};
 use crate::acceptance::pod_image;
 use crate::acceptance::projects::{RESOLVING_MEMBER, with_its_vault};
@@ -58,6 +62,16 @@ const TESTS: &str = "tests:\n  \
 /// 2026-12-30 18:50, its named exception).
 #[test]
 fn a_fork_bomb_in_a_pod_is_held_at_its_bound_while_the_other_pods_and_k3s_answer() {
+    // The smallest member, held to k3s's share as its build's record says,
+    // beside the prober: what `atomos test` gives it.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            image_at_most().saturating_add(K3S.share(1) >> 20),
+            Display::OF_A_MACHINE,
+        )
+        .and(prober()),
+    );
     let at = workspace();
     let project = with_its_vault(
         RESOLVING_MEMBER,
