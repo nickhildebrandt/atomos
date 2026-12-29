@@ -25,6 +25,8 @@ pub(crate) mod supplicant;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -43,7 +45,7 @@ use atomos_network_manager::model::Kind;
 use atomos_network_manager::netlink::netfilter::protection;
 use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket};
 use atomos_network_manager::profile::layer::Layer;
-use atomos_network_manager::program::{Keeper, Waiting};
+use atomos_network_manager::program::{Keeper, SOCKET_NAME, Waiting};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::{Asked, Asking, Server};
@@ -709,12 +711,25 @@ pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
         "tester:x:{uid}:{uid}::/:/bin/false\natomos-firewall:x:{firewall}:{firewall}::/:/bin/false\n"
     );
     let path = directory.join("socket");
-    let server = Server::bind(
-        &path,
+    let server = Server::listening(
+        handed(&path),
         Scopes::of(&passwd, &[("tester", scope), ("atomos-firewall", ANYONE)]),
     )
     .expect("the socket");
     (server, path)
+}
+
+/// The model's socket at `path`, as systemd hands it the service: bound and
+/// listening by the test, as `atomos-network-manager.socket` binds it, and
+/// handed in -- the service binds none itself.
+pub(crate) fn handed(path: &Path) -> UnixListener {
+    UnixListener::bind(path).expect("the socket the test hands in")
+}
+
+/// What systemd hands the service at its start: the model's socket at
+/// `path`, under the name its socket unit gives it, and nothing kept.
+pub(crate) fn inherited(path: &Path) -> Vec<(String, OwnedFd)> {
+    vec![(SOCKET_NAME.to_owned(), OwnedFd::from(handed(path)))]
 }
 
 /// The fields of `value`, an object.

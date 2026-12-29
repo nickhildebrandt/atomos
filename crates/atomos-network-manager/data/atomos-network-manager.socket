@@ -1,0 +1,36 @@
+# The Network Manager's model socket (decision 0136; research
+# atomos-network-manager, section 4.7): de.ts13.atomos.NetworkManager, on
+# atomos's own Varlink. systemd binds it, holds it while the reconciler
+# stops and starts again, and hands it to atomos-network-manager.service by
+# the name FileDescriptorName= gives it, beside the models the service kept
+# in systemd's file-descriptor store (model-a, model-b): the service binds
+# no socket, takes none away and sets no mode itself (D-20261226-1701). A
+# client that connects while the service starts again waits in the
+# socket's queue, as it would for any start.
+#
+# SocketMode=0660, the group atomos-network-manager-clients: the kernel lets
+# only root and the members of the group every client's unit names connect,
+# before the service reads anything. Whom the service then answers, and
+# with what, is its table of scopes by the peer's uid (SO_PEERCRED): each
+# account of the table its row, root everything and the whole model, anyone
+# else of the group whether a network is configured.
+#
+# The socket's directory is this unit's own, made as it listens: the
+# service names no RuntimeDirectory= of it, which systemd would take away
+# at each stop of the service while the socket listens on, leaving it where
+# no client finds it. Laid beside the reconciler's service by the module
+# that lays that service (roadmap M21.3's units), which makes the group.
+[Unit]
+Description=The atomos Network Manager's model socket
+
+[Socket]
+ListenStream=/run/atomos-network-manager/de.ts13.atomos.NetworkManager
+FileDescriptorName=de.ts13.atomos.NetworkManager
+SocketMode=0660
+SocketGroup=atomos-network-manager-clients
+DirectoryMode=0755
+RemoveOnStop=yes
+Accept=no
+
+[Install]
+WantedBy=sockets.target

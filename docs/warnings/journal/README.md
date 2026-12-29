@@ -5360,7 +5360,7 @@ Nothing.
 
 ### What it says
 
-The login daemon bound its socket and answers the greeter, the lock screens and the machine's services that ask a person's password through PAM. The entry names the interface and the socket.
+The login daemon serves the socket systemd handed it and answers the greeter, the lock screens and the machine's services that ask a person's password through PAM. The entry names the interface and the socket.
 
 ### What to do
 
@@ -5384,11 +5384,11 @@ Nothing, where the machine or the unit was stopped on purpose; otherwise start t
 
 ### What it says
 
-The login daemon could not start or stopped serving: its command line was not as its unit writes it, the list of compromised passwords the release ships did not read, its socket could not be bound, or a signal or a thread could not be had. Nobody can log in on the screen or unlock it until it serves. The entry says why, with every cause.
+The login daemon could not start or stopped serving: its command line was not as its unit writes it, the list of compromised passwords the release ships did not read, systemd handed it not the one socket atomos-login.socket listens on, or a signal or a thread could not be had. Nobody can log in on the screen or unlock it until it serves. The entry says why, with every cause.
 
 ### What to do
 
-Mend what the entry names and start the daemon's unit again; a list that does not read is a damaged image, which an update or a rollback replaces.
+Mend what the entry names and start the daemon's unit again, its socket unit atomos-login.socket listening; a list that does not read is a damaged image, which an update or a rollback replaces.
 
 ## login-attempts-unread
 

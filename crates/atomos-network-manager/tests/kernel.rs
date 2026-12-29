@@ -1099,7 +1099,13 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
     namespaced(
         "a_service_out_of_descriptors_cannot_reach_the_kernel",
         || {
-            // Every descriptor the process may have, held: no socket is left.
+            // The model's socket handed first, as systemd hands it at the
+            // start; then every descriptor the process may have, held: no
+            // socket is left.
+            // Shallow (§5d rule 31): the test binds the socket by its path.
+            let directory =
+                atomos_testkit::shallow::directory("network-manager").expect("a directory");
+            let handed = common::inherited(&directory.path().join("socket"));
             let mut held = Vec::new();
             while let Ok(file) = std::fs::File::open("/dev/null") {
                 held.push(file);
@@ -1111,7 +1117,6 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     plan: nowhere,
                     container: nowhere,
                     congestion_controls: nowhere,
-                    socket: nowhere,
                     passwd: nowhere,
                     devices: nowhere,
                     profiles: None,
@@ -1121,7 +1126,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     &mut Told::watched(Duration::from_millis(20)),
                     &mut Keeping::default(),
                 ),
-                Vec::new(),
+                handed,
                 &mut journal,
                 Some(1),
             );
@@ -1160,7 +1165,6 @@ fn served_once() -> (u8, String) {
             plan: &plan,
             container: &container,
             congestion_controls: &congestion,
-            socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
             devices: &directory.path().join("devices"),
             profiles: None,
@@ -1170,7 +1174,7 @@ fn served_once() -> (u8, String) {
             &mut Told::watched(Duration::from_millis(20)),
             &mut Keeping::default(),
         ),
-        Vec::new(),
+        common::inherited(&directory.path().join("socket")),
         &mut journal,
         Some(2),
     );
@@ -1266,7 +1270,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
     namespaced("the_service_makes_the_plan_and_says_it_is_ready", || {
         cabled();
         policy_table();
-        // Shallow (§5d rule 31): the service binds its socket by its path.
+        // Shallow (§5d rule 31): the test binds the socket by its path.
         let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let path = directory.path().join("network-plan.json");
         std::fs::write(&path, gateway().json()).expect("the plan");
@@ -1281,7 +1285,6 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             plan: &path,
             container: &container,
             congestion_controls: &congestion,
-            socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
             devices: &directory.path().join("devices"),
             profiles: None,
@@ -1293,7 +1296,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             serve(
                 places,
                 (&mut told, &mut Keeping::default()),
-                Vec::new(),
+                common::inherited(&directory.path().join("socket")),
                 &mut journal,
                 Some(2)
             ),
@@ -1464,7 +1467,7 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
         "a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event",
         || {
             cabled_with(&CARDS[..3]);
-            // Shallow (§5d rule 31): the service binds its socket by its path.
+            // Shallow (§5d rule 31): the test binds the socket by its path.
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
             let (mut server, _) = server(directory.path(), EVERYTHING);
@@ -1557,14 +1560,21 @@ fn kept_with_a_lease() -> Model {
     model
 }
 
-/// `rounds` of the service at `places`, handed `handed` at its start: what
-/// it said, and where it kept its model.
+/// `rounds` of the service at `places`, handed its model's socket and
+/// `handed` at its start: what it said, and where it kept its model.
 fn served_at(
     places: Places<'_>,
     told: &mut Told,
     handed: Vec<(String, OwnedFd)>,
     rounds: u64,
 ) -> (String, Keeping) {
+    // A socket of each start's own, as a socket unit hands one each start.
+    // Shallow (§5d rule 31): the test binds the socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let handed = common::inherited(&directory.path().join("socket"))
+        .into_iter()
+        .chain(handed)
+        .collect();
     let mut journal = Vec::new();
     let mut keeping = Keeping::default();
     assert_eq!(
@@ -1587,7 +1597,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
         || {
             cabled();
             policy_table();
-            // Shallow (§5d rule 31): the service binds its socket by its path.
+            // Shallow (§5d rule 31): the test binds the socket by its path.
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
             let path = directory.path().join("network-plan.json");
@@ -1600,7 +1610,6 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 plan: &path,
                 container: &container,
                 congestion_controls: &congestion,
-                socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),
                 profiles: None,
@@ -1747,7 +1756,7 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
         || {
             cabled();
             policy_table();
-            // Shallow (§5d rule 31): the service binds its socket by its path.
+            // Shallow (§5d rule 31): the test binds the socket by its path.
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
             let path = directory.path().join("network-plan.json");
@@ -1781,7 +1790,6 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
                 plan: &path,
                 container: &container,
                 congestion_controls: &congestion,
-                socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
@@ -1859,7 +1867,6 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
                 plan: &path,
                 container: &container,
                 congestion_controls: &congestion,
-                socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),

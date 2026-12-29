@@ -2,13 +2,14 @@
 
 //! `atomos-login`: the login daemon of the atomos Desktop (roadmap M22.16).
 //!
-//! `atomos-login --socket PATH --attempts PATH` serves `de.ts13.atomos.Login`
-//! on the Unix socket `PATH`, which it binds, readable and writable by
-//! every account -- whom it answers is decided per connection, by the
-//! kernel's word on the process at the other end -- and keeps every
-//! account's failed attempts in the file `--attempts` names. Its unit
-//! names both: the socket in its runtime directory, the file in its state
-//! directory. It reads the persons from `/etc/passwd`, authenticates
+//! `atomos-login --attempts PATH` serves `de.ts13.atomos.Login` on the Unix
+//! socket systemd hands it, its socket unit's
+//! (`atomos_login::protocol::SOCKET_UNIT`), which listens open to every
+//! account -- whom it answers is decided per connection, by the kernel's
+//! word on the process at the other end --; it binds nothing itself, and
+//! started without the socket it ends. It keeps every account's failed
+//! attempts in the file `--attempts` names, which its unit names in its
+//! state directory. It reads the persons from `/etc/passwd`, authenticates
 //! through `/etc/pam.d/atomos-login`, and asks systemd on the system bus
 //! to start a person's session. It runs until SIGTERM or SIGINT, then
 //! ends with 0.
@@ -28,7 +29,6 @@
 #![forbid(unsafe_code)]
 
 use std::io::Read as _;
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -73,8 +73,8 @@ const VERIFY_WITHIN: Duration = Duration::from_secs(STEP_WITHIN.as_secs() + 10);
 /// What the command line asked for.
 #[derive(Debug, PartialEq, Eq)]
 enum Asked {
-    /// The daemon, served.
-    Serve { socket: PathBuf, attempts: PathBuf },
+    /// The daemon, served on the socket systemd handed it.
+    Serve { attempts: PathBuf },
     /// A password judged by the daemon on the socket, for PAM.
     Verify { socket: PathBuf },
 }
@@ -83,10 +83,12 @@ enum Asked {
 #[derive(Debug, thiserror::Error)]
 enum Error {
     /// The command line, not as it is to be.
-    #[error(
-        "usage: atomos-login --socket PATH --attempts PATH | atomos-login verify --socket PATH"
-    )]
+    #[error("usage: atomos-login --attempts PATH | atomos-login verify --socket PATH")]
     Usage,
+    /// systemd handed not the one socket of `atomos-login.socket`: none
+    /// where the daemon was started without its socket unit.
+    #[error("it is started by its socket alone, and systemd handed it none")]
+    Unhanded,
     /// The list of compromised passwords every machine carries does not
     /// read.
     #[error("the list of compromised passwords this release ships does not read")]
@@ -97,26 +99,14 @@ enum Error {
     /// The thread that serves the socket could not be made.
     #[error("the thread that serves the socket could not be made")]
     Spawn(#[source] std::io::Error),
-    /// The socket could not be bound.
-    #[error("the socket {path} could not be bound")]
-    Bind {
-        path: PathBuf,
-        #[source]
-        source: std::io::Error,
-    },
 }
 
 /// The command line read.
 fn asked(arguments: &[String]) -> Result<Asked, Error> {
     match arguments {
-        [socket_flag, socket, attempts_flag, attempts]
-            if socket_flag == "--socket" && attempts_flag == "--attempts" =>
-        {
-            Ok(Asked::Serve {
-                socket: PathBuf::from(socket),
-                attempts: PathBuf::from(attempts),
-            })
-        }
+        [attempts_flag, attempts] if attempts_flag == "--attempts" => Ok(Asked::Serve {
+            attempts: PathBuf::from(attempts),
+        }),
         [verify, socket_flag, socket] if verify == "verify" && socket_flag == "--socket" => {
             Ok(Asked::Verify {
                 socket: PathBuf::from(socket),
@@ -158,6 +148,28 @@ fn verified(socket: &std::path::Path) -> ExitCode {
     ExitCode::from(verdict.code())
 }
 
+/// The one socket of what systemd handed, `inherited`
+/// (`Inherited::one_listening`); none where it handed none or more than
+/// one, or where what it handed could not be taken, which is said.
+fn handed(
+    inherited: Result<atomos_syscall::io::Inherited, atomos_syscall::io::Inheritance>,
+) -> Option<UnixListener> {
+    match inherited {
+        Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
+        Err(error) => {
+            say(
+                Priority::Error,
+                &LOGIN_NOT_SERVING,
+                format_args!(
+                    "what systemd handed it could not be taken: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            None
+        }
+    }
+}
+
 /// The time now, in seconds since the epoch; a clock before 1970 reads as
 /// the epoch.
 fn now() -> u64 {
@@ -166,31 +178,26 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The socket bound, open to every account: a stale one of an earlier run
-/// taken away first.
-fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
-    let failed = |source| Error::Bind {
-        path: path.clone(),
-        source,
-    };
-    match std::fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(failed(error)),
-        _ => {}
-    }
-    let listener = UnixListener::bind(path).map_err(failed)?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
-    Ok(listener)
+/// Where `listener` listens, as the kernel says it: its path, or a word
+/// for a socket that has none.
+fn place(listener: &UnixListener) -> String {
+    listener
+        .local_addr()
+        .ok()
+        .and_then(|address| address.as_pathname().map(|path| path.display().to_string()))
+        .unwrap_or_else(|| "a socket with no path".to_owned())
 }
 
-/// The daemon, served on `socket` until SIGTERM or SIGINT, the failed
-/// attempts kept in `attempts`.
-fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
+/// The daemon, served on `listener`, the socket systemd handed it, until
+/// SIGTERM or SIGINT, the failed attempts kept in `attempts`.
+fn run(listener: Option<UnixListener>, attempts: &std::path::Path) -> Result<(), Error> {
     // Blocked before any thread starts, so that every thread inherits the
     // mask and the signal waits for the main thread.
     let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
     process::block_signals(&ending).map_err(Error::Signals)?;
+    let listener = listener.ok_or(Error::Unhanded)?;
+    let socket = place(&listener);
     let list = Blocklist::common().map_err(Error::List)?;
-    let listener = bound(socket)?;
     let (throttle, unread) = Throttle::open(attempts, now());
     match unread {
         None => {}
@@ -246,14 +253,11 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     say(
         Priority::Info,
         &LOGIN_SERVING,
-        format_args!(
-            "serving {} on {}",
-            atomos_login::protocol::INTERFACE,
-            socket.display()
-        ),
+        format_args!("serving {} on {socket}", atomos_login::protocol::INTERFACE),
     );
-    // Ready once the socket is bound and served, and not before: the
-    // greeter's unit is ordered after this one, and connects at once.
+    // Ready once the socket handed is served, and not before: a unit
+    // ordered after this one finds the daemon answering, not only its
+    // socket listening.
     Systemd::of_the_process().tell("READY=1");
     let signal = process::sigwait(&ending).map_err(Error::Signals)?;
     say(
@@ -265,13 +269,16 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
 }
 
 fn main() -> ExitCode {
+    // What systemd handed, first, on the process's one thread, before any
+    // library runs (`take_inherited`): the daemon's socket.
+    let inherited = atomos_syscall::io::take_inherited(&[]);
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
     let served = match asked(&arguments) {
         Ok(Asked::Verify { socket }) => return verified(&socket),
-        Ok(Asked::Serve { socket, attempts }) => run(&socket, &attempts),
+        Ok(Asked::Serve { attempts }) => run(handed(inherited), &attempts),
         Err(error) => Err(error),
     };
     match served {

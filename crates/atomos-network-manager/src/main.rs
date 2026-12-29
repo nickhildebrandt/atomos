@@ -4,8 +4,9 @@
 //! addresses, routes and rules, driving the kernel towards the network
 //! plan the image holds ([`atomos_network_manager::program::PLAN`]).
 //!
-//! Without an argument it is the reconciler, which systemd starts, and what
-//! it says goes to the journal. `engine` makes it a link's engine
+//! Without an argument it is the reconciler, which systemd starts with the
+//! model's socket its socket unit listens on, and what it says goes to the
+//! journal. `engine` makes it a link's engine
 //! ([`atomos_network_manager::engine`]): an instance systemd starts for
 //! each connection the reconciler makes to the engines' socket
 //! (`Accept=yes`), the connection handed to it as its one descriptor, and
@@ -24,8 +25,8 @@ use atomos_network_manager::snapshot::Store;
 
 fn main() -> ExitCode {
     // What systemd handed, first, on the process's one thread, before any
-    // library runs (`take_inherited`): the model a restart kept, or an engine's
-    // connection.
+    // library runs (`take_inherited`): the model's socket and the model a
+    // restart kept, or an engine's connection.
     // Its names read first: the take removes them, a refused one too.
     let names = std::env::var("LISTEN_FDNAMES").ok();
     let taken = atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening());
@@ -40,9 +41,10 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    // What systemd handed, taken at the start above: the model a restart
-    // kept, or an engine's connection. Not taken, what systemd holds is not
-    // known ([`Store::at`]), and that is said.
+    // What systemd handed, taken at the start above: the model's socket and
+    // the model a restart kept, or an engine's connection. Not taken, what
+    // systemd holds is not known ([`Store::at`]), and that is said -- and the
+    // reconciler, handed no socket then, ends.
     let handed = inherited(taken, names.as_deref())
         .inspect_err(|error| {
             say(

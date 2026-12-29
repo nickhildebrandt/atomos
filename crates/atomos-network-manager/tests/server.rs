@@ -7,8 +7,9 @@
 //! `Explain`, `Snapshot` and `Acknowledge` answered from the model; facts
 //! and enforcement refused by scope or handed on, their caller waiting;
 //! one-way calls unanswered; a connection that breaks the protocol, sends
-//! descriptors, a message too long, or one past the limit, ended and said;
-//! and the socket bound in place of what a stop left behind.
+//! descriptors, a message too long, or one past the limit, ended and said
+//! -- each on a socket the test binds and hands in, as systemd hands the
+//! service its own.
 
 mod common;
 
@@ -17,7 +18,6 @@ use std::fs::File;
 use std::io::Write as _;
 use std::net::Ipv4Addr;
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
@@ -153,7 +153,7 @@ struct Socket {
 impl Socket {
     /// The socket, the test's account holding `scope`.
     fn of(scope: Scope) -> Self {
-        // Shallow (§5d rule 31): the server binds its socket by its path.
+        // Shallow (§5d rule 31): the test binds the socket by its path.
         let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let (server, path) = server(directory.path(), scope);
         Self {
@@ -167,10 +167,10 @@ impl Socket {
 
     /// The socket, its callers held to `scopes`.
     fn with(scopes: Scopes) -> Self {
-        // Shallow (§5d rule 31): the server binds its socket by its path.
+        // Shallow (§5d rule 31): the test binds the socket by its path.
         let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let path = directory.path().join("socket");
-        let server = Server::bind(&path, scopes).expect("the socket");
+        let server = Server::listening(common::handed(&path), scopes).expect("the socket");
         Self {
             server,
             plan: gateway().into_plan(),
@@ -1245,46 +1245,6 @@ fn an_object_on_the_wire_is_its_kind_key_generation_and_fields() {
                 "metric": 100,
             },
         })
-    );
-}
-
-#[test]
-fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
-    // Shallow (§5d rule 31): the server binds its socket by its path.
-    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
-    let path = directory.path().join("socket");
-    std::fs::write(&path, "left behind").expect("a file");
-    let server = Server::bind(&path, Scopes::default()).expect("bound");
-    let mode = std::fs::metadata(&path)
-        .expect("the socket")
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o7777, 0o660);
-    drop(server);
-    // The socket itself, left behind by a stop.
-    let server = Server::bind(&path, Scopes::default()).expect("bound again");
-    let mut client = Client::connect(&path, LIMIT).expect("a client");
-    let mut socket = Socket {
-        server,
-        plan: gateway().into_plan(),
-        model: started(),
-        path: path.clone(),
-        _directory: directory,
-    };
-    let reply = socket.ask(
-        &mut client,
-        &ours("Configured", json!({ "networks": ["lan"] })),
-    );
-    assert_eq!(reply.error, None);
-    // A directory in its place is not taken away.
-    // Shallow (§5d rule 31): the server binds its socket by its path.
-    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
-    let error = Server::bind(directory.path(), Scopes::default()).expect_err("a directory");
-    assert_eq!(
-        error.raw_os_error(),
-        Some(21),
-        "{}",
-        atomos_error::said(&error)
     );
 }
 

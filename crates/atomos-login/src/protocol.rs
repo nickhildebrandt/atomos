@@ -37,12 +37,18 @@ pub const INTERFACE: &str = DEFINITION.name().word();
 /// language.
 pub const DESCRIPTION: &str = DEFINITION.description();
 
-/// Where the daemon listens, in its runtime directory (decision 0319): the
-/// path its unit is to give it by `--socket`, and its clients -- the
-/// greeter, the lock screen, `pam_exec`'s `verify` -- to connect to. No
-/// unit or client in the tree names it yet: the daemon's unit comes with
-/// roadmap M22.16, and `verify` is given the path by PAM's line.
+/// Where the daemon listens (decision 0319): the path its socket unit,
+/// [`SOCKET_UNIT`], listens on and hands the daemon, and its clients --
+/// the greeter, the lock screen, `pam_exec`'s `verify` -- connect to.
+/// `verify` is given the path by PAM's line.
 pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-login", "Login");
+
+/// The daemon's socket unit, `atomos-login.socket`: systemd listens at
+/// [`SOCKET`], open to every account, and hands the socket to the daemon,
+/// which binds nothing itself. Laid into an image with the daemon's
+/// service by the login daemon's wiring (roadmap M22.16), which no module
+/// carries yet.
+pub const SOCKET_UNIT: &str = include_str!("../data/atomos-login.socket");
 
 /// The longest message read, its NUL included: a password and a name are
 /// far shorter, and a client that sends more is cut off.

@@ -66,7 +66,10 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
 
 5. **A socket the service binds itself**, `/run/atomos-network-manager/
    de.ts13.atomos.NetworkManager`, mode 0660, as the keyring binds its own: it
-   exists exactly while the model it answers from does.
+   exists exactly while the model it answers from does. *(Amended
+   2026-12-29, block socketsandmodes, D-20261226-1701: systemd binds it, by
+   the socket unit `atomos-network-manager.socket`, and hands it to the
+   service; the service binds none -- see the amendment of that day below.)*
 6. **Who the caller is, by the kernel's word.** The peer's uid from
    `SO_PEERCRED` (fixed at `connect`, so not subject to the reuse of a
    process id), looked up in a table compiled into the program, each row an
@@ -412,3 +415,30 @@ back whatever its pass found different; it now does so no more:
   kernel holds and made again, ever later, until the object is held; a
   departure is never retried, keeps nothing from being ready and makes
   no pass of its own.
+
+## Amendment (2026-12-29, block socketsandmodes): systemd owns the socket
+
+The owner decided on 2026-12-26 at 17:01 that everything is solved by the
+system's own fitting facilities, with no interim form (D-20261226-1701);
+the study of stopgaps found, of item 5, a program that removed what an
+earlier start left at its socket's path and set the socket's mode itself
+(A-10). systemd's socket units are the facility that owns a listening
+socket's place, mode and life, and the product uses them elsewhere. So:
+
+- **systemd binds the socket.** `atomos-network-manager.socket` (the
+  crate's `data/`, laid beside the reconciler's service by the module that
+  lays it, roadmap M21.3's units) listens at the same path, mode 0660 in
+  the group `atomos-network-manager-clients`, its directory its own --
+  never the service's runtime directory, which systemd takes away at each
+  stop of the service -- and removes the socket when it stops.
+- **The service takes it, by its name.** systemd hands it with the
+  models of its file-descriptor store, named `de.ts13.atomos.NetworkManager`
+  (`FileDescriptorName=`), read through the workspace's one reader of
+  `LISTEN_FDS` (`atomos_syscall::io::take_inherited`). A start without
+  exactly one socket of that name ends at once, said, before the kernel is
+  reached; the service removes nothing and sets no mode.
+- **What item 5 said of the socket's life changes.** The socket now
+  outlives a restart of the service: a client that connects meanwhile
+  waits in its queue, rather than finding no socket; whether a model
+  stands behind an answer is the model's lineage and generation (item 7),
+  never the socket's existence.

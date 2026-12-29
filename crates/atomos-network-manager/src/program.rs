@@ -83,6 +83,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fmt::Display;
 use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -124,9 +125,25 @@ pub const CONTAINER: &str = "/run/systemd/container";
 pub const CONGESTION_CONTROLS: &str = "/proc/sys/net/ipv4/tcp_available_congestion_control";
 
 /// The model's socket, `de.ts13.atomos.NetworkManager` (research section 4.7),
-/// in the service's runtime directory.
+/// where its socket unit listens ([`SOCKET_UNIT`]): in the unit's own
+/// directory, never the service's runtime directory, which systemd takes
+/// away at each stop of the service while the socket listens on.
 pub const SOCKET: &str =
     atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager");
+
+/// The name systemd hands the model's socket under (`FileDescriptorName=`,
+/// `LISTEN_FDNAMES`): the interface it serves, so that the service tells
+/// it from the models its file-descriptor store hands it beside
+/// ([`snapshot::NAMES`]).
+pub const SOCKET_NAME: &str = crate::control::INTERFACE;
+
+/// The model's socket unit, `atomos-network-manager.socket`: systemd binds
+/// [`SOCKET`], mode 0660 in the clients' group, holds it while the service
+/// stops and starts, and hands it to the service as [`SOCKET_NAME`] -- the
+/// service binds nothing itself. Laid beside the reconciler's service by
+/// the module that lays that service (roadmap M21.3's units), which names
+/// no `RuntimeDirectory=` of the socket's directory.
+pub const SOCKET_UNIT: &str = include_str!("../data/atomos-network-manager.socket");
 
 /// The machine's accounts.
 pub const PASSWD: &str = "/etc/passwd";
@@ -864,8 +881,6 @@ pub struct Places<'a> {
     pub container: &'a Path,
     /// The TCP congestion controls the kernel has.
     pub congestion_controls: &'a Path,
-    /// The model's socket.
-    pub socket: &'a Path,
     /// The accounts, for the scope table.
     pub passwd: &'a Path,
     /// The kernel's directory of network devices, which tells a wireless
@@ -882,7 +897,7 @@ pub struct Places<'a> {
 
 impl Places<'static> {
     /// The machine's own: [`PLAN`], [`CONTAINER`], [`CONGESTION_CONTROLS`],
-    /// [`SOCKET`], [`PASSWD`], [`DEVICES`] and the engines' socket,
+    /// [`PASSWD`], [`DEVICES`] and the engines' socket,
     /// [`crate::engine::interface::SOCKET`]; and no profiles' directory, as
     /// the plan does not say yet whether persons sit at the machine (roadmap
     /// M21.31: the plan's word for a desktop session comes with the
@@ -893,7 +908,6 @@ impl Places<'static> {
             plan: Path::new(PLAN),
             container: Path::new(CONTAINER),
             congestion_controls: Path::new(CONGESTION_CONTROLS),
-            socket: Path::new(SOCKET),
             passwd: Path::new(PASSWD),
             devices: Path::new(DEVICES),
             profiles: None,
@@ -1076,16 +1090,56 @@ fn started(
     }
 }
 
-/// The service on the machine: the kernel's announcements and udev's
-/// events of the cards heard from before the plan at `places` is read and
-/// the first pass made, so that none is missed; the model's socket bound;
-/// the model a restart kept, of `inherited` -- the descriptors systemd
-/// handed in, by their names -- taken up where it reads, a new lineage
-/// begun where none is; the firewall's policy table found loaded before
-/// the first write ([`protection`], said at `crit` where it is not), the
-/// proof the kernel's writer is made by; and [`run`] on the kernel. 1
-/// where the kernel or udev's group cannot be reached, the plan read, the
-/// socket bound, a lineage drawn, or the policy table is not loaded.
+/// Why the service has no model's socket to serve.
+#[derive(Debug, thiserror::Error)]
+enum Unserved {
+    /// systemd handed not exactly one socket of its name: none, where the
+    /// service was started without its socket unit.
+    #[error(
+        "systemd handed it {0} sockets named {name}, and it serves the one \
+         atomos-network-manager.socket listens on, binding none itself",
+        name = SOCKET_NAME
+    )]
+    Handed(usize),
+    /// The socket could not be made not to wait.
+    #[error("the model's socket systemd handed it cannot be made not to wait")]
+    Blocking(#[source] std::io::Error),
+}
+
+/// The server of the model's socket of `inherited` -- the descriptors
+/// systemd handed in by their names, the one named [`SOCKET_NAME`] --, its
+/// callers held to `scopes`; and the rest of `inherited`, which the
+/// file-descriptor store kept.
+fn served(
+    inherited: Vec<(String, OwnedFd)>,
+    scopes: Scopes,
+) -> Result<(Server, Vec<(String, OwnedFd)>), Unserved> {
+    let (mut sockets, rest): (Vec<_>, Vec<_>) = inherited
+        .into_iter()
+        .partition(|(name, _)| name == SOCKET_NAME);
+    let socket = match (sockets.pop(), sockets.len()) {
+        (Some((_, socket)), 0) => socket,
+        (None, _) => return Err(Unserved::Handed(0)),
+        (Some(_), others) => return Err(Unserved::Handed(others + 1)),
+    };
+    let server =
+        Server::listening(UnixListener::from(socket), scopes).map_err(Unserved::Blocking)?;
+    Ok((server, rest))
+}
+
+/// The service on the machine, on `inherited` -- the descriptors systemd
+/// handed in, by their names: first the accounts' scopes, and the model's
+/// socket among them ([`SOCKET_NAME`]), which the service serves and never
+/// binds itself; then the kernel's announcements and udev's events of the cards heard
+/// from before the plan at `places` is read and the first pass made, so
+/// that none is missed; the model a restart kept, of the rest, taken up
+/// where it reads, a new lineage begun where none is; the firewall's
+/// policy table found loaded before the first write ([`protection`], said
+/// at `crit` where it is not), the proof the kernel's writer is made by;
+/// and [`run`] on the kernel. 1 where systemd handed no model's socket or
+/// it cannot be made not to wait, the kernel or udev's group cannot be
+/// reached, the plan read, a lineage drawn, or the policy table is not
+/// loaded.
 pub fn serve(
     places: Places<'_>,
     (supervisor, keeper): (&mut dyn Supervisor, &mut dyn Keeper),
@@ -1093,6 +1147,26 @@ pub fn serve(
     journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
+    // An image without the table's accounts grants them nothing.
+    let passwd = std::fs::read_to_string(places.passwd).unwrap_or_default();
+    let scopes = Scopes::of(&passwd, ACCOUNTS);
+    for (uid, accounts) in scopes.shared() {
+        say(
+            journal,
+            Priority::Error,
+            format!(
+                "the accounts {} share uid {uid}: none of them is granted its scope",
+                accounts.join(", ")
+            ),
+        );
+    }
+    let (mut server, inherited) = match served(inherited, scopes) {
+        Ok(served) => served,
+        Err(unserved) => {
+            say(journal, Priority::Error, said(&unserved));
+            return 1;
+        }
+    };
     let sockets = Announcements::open(GROUPS)
         .and_then(|announcements| Ok((announcements, Socket::requests()?)));
     let (mut announcements, requests) = match sockets {
@@ -1108,34 +1182,6 @@ pub fn serve(
     };
     let Some(plan) = plan_at(places.plan, journal) else {
         return 1;
-    };
-    // An image without the table's accounts grants them nothing.
-    let passwd = std::fs::read_to_string(places.passwd).unwrap_or_default();
-    let scopes = Scopes::of(&passwd, ACCOUNTS);
-    for (uid, accounts) in scopes.shared() {
-        say(
-            journal,
-            Priority::Error,
-            format!(
-                "the accounts {} share uid {uid}: none of them is granted its scope",
-                accounts.join(", ")
-            ),
-        );
-    }
-    let mut server = match Server::bind(places.socket, scopes) {
-        Ok(server) => server,
-        Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format!(
-                    "the model's socket {} cannot be bound: {}",
-                    places.socket.display(),
-                    said(&error)
-                ),
-            );
-            return 1;
-        }
     };
     let Some((mut model, mut layers, retained)) = started(inherited, keeper, journal) else {
         return 1;

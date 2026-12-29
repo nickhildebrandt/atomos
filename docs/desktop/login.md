@@ -382,8 +382,13 @@ set-group-ID bit, which no file of an image carries ([decision
 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)) and
 `NoNewPrivileges` would void anyway. It reaches only
 Unix sockets (`RestrictAddressFamilies=AF_UNIX`, no network), keeps its
-attempts in its state directory and its socket in its runtime directory,
-and starts a session only where polkit allows it:
+attempts in its state directory, binds no socket -- its socket unit,
+`atomos-login.socket` (`crates/atomos-login/data/`), listens at
+`/run/atomos-login/de.ts13.atomos.Login`, open to every account, owns the
+socket's file, its mode and its directory, and hands the daemon the
+socket; the service names no `RuntimeDirectory=atomos-login`, which
+systemd would take away at each stop while the socket listens --, and
+starts a session only where polkit allows it:
 `org.freedesktop.systemd1.manage-units` for `atomos-desktop@*.service`,
 `start` alone, for the account `atomos-login` alone.
 
@@ -393,8 +398,12 @@ are everyone's to read, so `ProtectProc=invisible` and `ProcSubset=pid`
 stay. The one thing the unit must not set is `PrivatePIDs=`: a caller
 outside the daemon's PID namespace has no process ID it can name, and is
 refused. The baseline does not set it. The unit is `Type=notify`: the
-daemon says `READY=1` once its socket is bound and served, and the
-greeter's unit is ordered after it.
+daemon says `READY=1` once it serves the socket systemd handed it. The
+greeter's unit is ordered after that socket, `atomos-login.socket`, not
+after the daemon's unit: the socket listens before the daemon runs, and a
+connection to it waits until the daemon systemd starts for it serves. Started without that socket, the
+daemon ends and says why; killed, the socket listens on, and the next
+connection starts it again.
 
 ## Recovery and the kiosk
 

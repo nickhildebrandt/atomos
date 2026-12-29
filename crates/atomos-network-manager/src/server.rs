@@ -25,9 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
-use std::path::Path;
 use std::time::Duration;
 
 use atomos_error::said;
@@ -538,23 +536,10 @@ fn document(round: &Round<'_>) -> Value {
 }
 
 impl Server {
-    /// The socket bound at `path`, mode 0660, whose callers `scopes` holds.
-    ///
-    /// # Errors
-    ///
-    /// Where it cannot be bound or made not to wait.
-    pub fn bind(path: &Path, scopes: Scopes) -> Result<Self, io::Error> {
-        // A socket a stop left behind is replaced: nothing listens on it.
-        match std::fs::remove_file(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let listener = UnixListener::bind(path)?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
-        Self::listening(listener, scopes)
-    }
-
-    /// The socket `listener` listens on.
+    /// The socket `listener` listens on, whose callers `scopes` holds: the
+    /// one systemd binds and hands the service (`atomos-network-manager.socket`,
+    /// [`crate::program::SOCKET_UNIT`]), which owns its place, its mode and
+    /// its life.
     ///
     /// # Errors
     ///
