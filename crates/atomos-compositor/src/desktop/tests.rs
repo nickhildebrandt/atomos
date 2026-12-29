@@ -51,8 +51,9 @@ fn without_an_importer_no_dmabuf_is_served_and_that_is_said() {
         },
     );
     let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
-    // No cursor theme read: what is served does not depend on one.
-    let cursor = Err(crate::cursor::Error::Missing);
+    // No pointer image, the system's cursor file not there: what is
+    // served does not depend on one.
+    let cursor = Err(crate::cursor::Error::absent());
     let mut desktop = Desktop::new(
         &display.handle(),
         vec![output],

@@ -5,9 +5,14 @@
 //! (`org.gnome.desktop.interface`'s `cursor-theme` and `cursor-size`), as
 //! Mutter's `MetaCursorSpriteXcursor` loads it.
 //!
-//! The theme is found as libXcursor finds it (`XCURSOR_PATH`, then the
-//! icon directories), through the `xcursor` crate. Its file is read whole,
-//! up to [`FILE_BYTES`], with every size it holds ([`Theme`]): an output
+//! Its file is the system's alone, [`path`]: the compositor sees every key
+//! typed into the protected dialog and draws the pointer above it, so it
+//! reads the system's cursors alone (decision 0297, point 2) -- never as
+//! libXcursor finds a theme, first in `XCURSOR_PATH` and the person's
+//! `~/.local/share/icons` and `~/.icons`, where a theme of the person's own
+//! programs would draw the pointer the protected dialog is used with. The
+//! file is read whole, up to [`FILE_BYTES`], parsed by the `xcursor`
+//! crate, with every size it holds ([`Theme`]): an output
 //! shows the image whose nominal size is nearest to [`SIZE`] at its scale
 //! ([`Theme::nearest`]), as libXcursor picks one, drawn at the size the
 //! scale asks of [`SIZE`] logical pixels ([`size_at`], [`scaled`]) -- pixel
@@ -23,6 +28,11 @@ use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use atomos_display_scale::Scale;
+
+/// Where the system's icon and cursor themes are: the one place a theme
+/// is read from (the XDG icon theme specification's system data directory,
+/// `/usr/share` with `icons`).
+pub const THEMES: &str = "/usr/share/icons";
 
 /// The theme.
 pub const THEME: &str = "Adwaita";
@@ -56,10 +66,8 @@ pub struct Image {
 /// Why no cursor image was had.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The theme has no such cursor.
-    #[error("the cursor theme {THEME} has no cursor {NAME}")]
-    Missing,
-    /// Its file could not be read.
+    /// Its file could not be read: missing where the image lacks the
+    /// theme.
     #[error("the cursor file {path} could not be read")]
     Unreadable {
         /// The file.
@@ -77,6 +85,19 @@ pub enum Error {
     /// Its content is no X cursor.
     #[error("the cursor file is no X cursor with an image")]
     Malformed,
+}
+
+impl Error {
+    /// What [`load`] says on a machine whose image lacks the theme: the
+    /// system's [`path`] not found. The one stand-in the compositor's tests
+    /// and its fuzz target give for a pointer without an image of its own.
+    #[must_use]
+    pub fn absent() -> Self {
+        Self::Unreadable {
+            path: path(),
+            source: io::ErrorKind::NotFound.into(),
+        }
+    }
 }
 
 /// A cursor's images, one for each nominal size it has, the smallest
@@ -133,17 +154,23 @@ pub fn scaled(pixels: u32, nominal: u32, scale: Scale) -> u32 {
     u32::try_from((product + nominal / 2) / nominal).unwrap_or(u32::MAX)
 }
 
-/// [`NAME`] of [`THEME`], at every size its file holds.
+/// The file of [`NAME`] of [`THEME`] in [`THEMES`], as an Xcursor theme
+/// lays its cursors (`<theme>/cursors/<name>`): the system's, whatever the
+/// environment names.
+#[must_use]
+pub fn path() -> PathBuf {
+    Path::new(THEMES).join(THEME).join("cursors").join(NAME)
+}
+
+/// [`NAME`] of [`THEME`], at every size its file holds, read from the
+/// system's [`path`] alone.
 ///
 /// # Errors
 ///
-/// When the theme has no such cursor, or its file cannot be read or is no
-/// X cursor.
+/// When its file cannot be read, is larger than [`FILE_BYTES`], or is no X
+/// cursor.
 pub fn load() -> Result<Theme, Error> {
-    let path = xcursor::CursorTheme::load(THEME)
-        .load_icon(NAME)
-        .ok_or(Error::Missing)?;
-    load_file(&path)
+    load_file(&path())
 }
 
 /// The X cursor file at `path`, at every size it holds.
@@ -198,6 +225,8 @@ pub fn read(bytes: &[u8]) -> Result<Theme, Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use atomos_display_scale::Scale;
 
     use super::{Error, FILE_BYTES, load_file, read, scaled, size_at};
@@ -312,9 +341,40 @@ mod tests {
         let fitting = directory.path().join("fitting");
         std::fs::write(&fitting, cursor(&[(24, 3)])).expect("the file written");
         assert_eq!(load_file(&fitting).expect("a theme").images()[0].width, 3);
+    }
+
+    /// Verifies: REQ-COMPOSITOR-21. Technique: partition. Oracle:
+    /// specification -- [`load_file`]'s own refusal of a file not there.
+    ///
+    /// The stand-in for a pointer without an image is what loading says of
+    /// the system's file where it is not there: unreadable, not found, at
+    /// [`super::path`] -- never a cursor that was read and malformed.
+    #[test]
+    fn a_pointer_without_an_image_is_the_system_s_file_not_found() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let missing = directory.path().join("default");
+        let Err(Error::Unreadable { source: said, .. }) = load_file(&missing) else {
+            panic!("a file not there was not unreadable");
+        };
+        let Error::Unreadable { path, source } = Error::absent() else {
+            panic!("the stand-in is not unreadable");
+        };
+        assert_eq!(path, super::path());
+        assert_eq!(source.kind(), said.kind());
+        assert_eq!(source.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    /// Verifies: REQ-COMPOSITOR-21. Technique: exhaustive. Oracle: specification.
+    ///
+    /// The one place, as an Xcursor theme lays its cursors -- the system's
+    /// icon directory, the theme, `cursors`, the cursor's name --, a path
+    /// of no variable's, so that no theme of the person's (`XCURSOR_PATH`,
+    /// `~/.icons`, `~/.local/share/icons`) is read (decision 0297, point 2).
+    #[test]
+    fn the_pointer_s_image_is_read_from_the_system_s_theme_alone() {
         assert_eq!(
-            Error::Missing.to_string(),
-            "the cursor theme Adwaita has no cursor default"
+            super::path(),
+            Path::new("/usr/share/icons/Adwaita/cursors/default")
         );
     }
 

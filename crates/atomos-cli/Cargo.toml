@@ -482,7 +482,10 @@ atomos-pppoe = { workspace = true }
 # tests of enforced profiles and of k3s's containerd read them there; and
 # where a profile attaches what no mount of its program's namespace holds,
 # which the barrier before the pools' breaker takes out of its profile
-# (roadmap M4.60): the one fact the unit writer and the test share.
+# (roadmap M4.60): the one fact the unit writer and the test share; and
+# what a compositor's process is told, by name, which a booted desktop's
+# compositor's environment is held to (decision 0297 point 2,
+# REQ-COMPOSITOR-22).
 atomos-program-manifest = { workspace = true }
 # The recipe list's type, whose answer of what an image lacks -- a module's
 # library only where the module is on the image -- the effect stage's
