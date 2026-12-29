@@ -9,8 +9,8 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_pdf_lab::manifest::{Digest, Gate, Manifest};
-use atomos_pdf_lab::store::Store;
+use atomos_corpora::store::{Pinned, Store};
+use atomos_pdf_lab::manifest::{Digest, Entry, Gate, Manifest};
 use atomos_pdf_lab::survey::{
     Error, Hosts, Kept, SEED_MOST_BYTES, SEEDS, survey, survey_keeping, written,
 };
@@ -321,10 +321,11 @@ fn a_survey_takes_over_the_rows_whose_files_the_store_holds() {
     let store = Store::at(directory.path());
     // The files fetched by themselves laid, and the archive's member: a
     // tree's come in its archive.
-    let laid: Vec<_> = former
+    let laid: Vec<Pinned> = former
         .entries
         .iter()
         .filter(|entry| !entry.path.starts_with("tree/"))
+        .map(Entry::pinned)
         .collect();
     let filled = store.fill(&laid, &scheduler(), &|_| ());
     assert_eq!((filled.fetched, filled.failed.len()), (6, 0));
@@ -340,7 +341,7 @@ fn a_survey_takes_over_the_rows_whose_files_the_store_holds() {
         .iter()
         .find(|entry| entry.path == "hayro/h3.pdf")
         .expect("hayro's file");
-    std::fs::write(store.place(&h3.digest), b"%PDF-H3").expect("damaged");
+    std::fs::write(store.place(&h3.digest.0), b"%PDF-H3").expect("damaged");
     let before = host.heard().len();
     let again = survey_keeping(
         &tables,

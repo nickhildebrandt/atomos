@@ -2349,7 +2349,9 @@ can test.
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
 | `atomos-renderer` | Draws a scene into a buffer on GLES 3 |
-| `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256 -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped |
+| `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and kept by their SHA-256 in the one store of the pinned corpora (`atomos-corpora`, decision 0442) -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped |
+| `atomos-suites` | The public test collections atomos is held to (decision 0442), a row each of one table: publisher, terms and whether the files may be committed, the version pinned, its archive's URL, SHA-256 and size, how its newest version is found and the tests of ours it judges; read by the store that lays them, the tests that read them and the upstream watch that proposes each newer version; never shipped |
+| `atomos-corpora` | The pinned corpora the tests read (decision 0442): one store a host keeps that keeps each file by its SHA-256 -- the public test collections, and the PDF engine's corpus files, each fetched whole or read out of a ZIP or tar archive -- laid before the tests by `cargo xtask corpora lay` through the workspace's one fetch scheduler within a bound its bytes give, saying where it stands while it is slow; and the store as laid, read by a test offline and held to its pin -- a file not laid naming the lay, a damaged one its place; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
 | `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
@@ -3947,6 +3949,23 @@ inherited from the workspace, each by the crate it is:
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
   it (decision 0254 section 8).
+- `atomos-suites` depends on `atomos-tsv`, the one reader of its table,
+  and `atomos-uri`, the one reader of a URI reference, by which an
+  origin's and a source's URL is judged: a leaf, so that the CI's
+  driver -- the upstream watch, which reads each collection's newest
+  version -- reads the table by the same reader as the tests and the
+  store, and still links nothing of the product (decision 0442,
+  [0200](docs/decisions/0200-the-ci-in-rust.md)).
+- `atomos-corpora` depends on `atomos-oci`, whose one fetch scheduler lays
+  every pinned file, on `atomos-cryptography`, whose SHA-256 holds each
+  file to its pin where a test reads it, on `atomos-archive-read`,
+  `atomos-archive-decoder` and `atomos-archive-methods`, which names its
+  gzip, by which a pinned file inside a ZIP or tar archive is read under
+  atomos's own bounds, and on `atomos-suites`, whose
+  table pins the public collections. It is never shipped: the PDF lab,
+  whose corpus files it keeps, the tests that read a collection or the PDF
+  corpus and the workspace's tasks (`atomos-manual-build`) depend on it
+  (decision 0442).
 - `atomos-pdf-font` depends on nothing of this project but
   `atomos-budget`, which holds the font programs a document reads in its
   one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
@@ -6861,7 +6880,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     sources of the lists of compromised passwords, fetched where its cache
     lacks them and each held to its SHA-256; a source it cannot have fails
     it, never a skip -- a list whose sources are gone is no list a release
-    can show to be what it says. One that must
+    can show to be what it says. **A test of a public test collection**
+    ([decision 0442](docs/decisions/0442-public-test-collections-pinned-laid-and-watched.md))
+    is behind `network` and fetches nothing: it reads the collection's
+    archive at the version `atomos-suites`' table pins from the store the
+    stage lays before its tests (`cargo xtask corpora lay`, which says
+    the store's place, handed to the test as `ATOMOS_CORPORA`), through
+    `atomos_corpora::laid`, held to the pin; a store not named or not laid
+    fails it, naming the lay -- never a fetch, never a skip. One that must
     reach a crate's private items — atomos-syscall's `kms` tests make the
     buffers they scan out through its `raw` module — is a module of the
     file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
@@ -6882,12 +6908,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     the gate that adds it, every time. The steps of the tests behind
     `network` alone run on the machine's network, recorded so by
     `ci/legacy.sh` -- but for a test that reads a pinned corpus, which
-    fetches nothing itself: the stage lays the corpus before it, each file
-    held to its SHA-256 (the PDF engine's corpus gates, the parse-level
+    fetches nothing itself: the stage lays the corpus before it into the
+    one store a host keeps, each file held to its SHA-256 (a test of a
+    public test collection; the PDF engine's corpus gates, the parse-level
     gate and the interpretation gate, which read it by the lab's one
-    reading of the laid store, `atomos_pdf_lab::gate`, laid by the driver's
-    job `cargo xtask pdf-corpus lay` within a deadline of its own, decision
-    0254 section 8), names its place to
+    reading of the laid store, `atomos_pdf_lab::gate`, decision 0254
+    section 8 -- every crate whose tests take `atomos-corpora`, laid by the
+    driver, `cargo xtask corpora lay`, within a deadline of its own,
+    decision 0442), names its place to
     the test, and runs the test's step in a network of its own, so that
     a gate's verdict never waits on a host and a read past the laid store
     fails where it is made; a test that needs the machine itself -- its other
@@ -8444,6 +8472,13 @@ foreign macro writes into its expansion.
       generated from its case names at a pinned upstream commit records
       each case the same way. The suite is read, never run as a standing
       gate (the owner, 2026-12-18; the roadmap's dropped table, A-3).
+      *Amended 2026-12-29* ([decision 0442](docs/decisions/0442-public-test-collections-pinned-laid-and-watched.md);
+      the owner, D-20261229-1109): a public collection of cases that
+      judges the format, protocol or algorithm the crate implements is a
+      row of `atomos-suites`' table and run against it, always (rule 33);
+      whether that reaches a harness that drives a whole program of a
+      kind, as wlcs drives a compositor, is the owner's question, and
+      until he answers such a harness stays read.
     - **An adopted program has a name of its own** (Nick, 2026-12-23
       04:26, D-20261223-0426; the names, 06:59, D-20261223-0659-2): fish,
       adopted, is aosh, the atomos Shell; Microsoft Edit is texed; bottom
@@ -12547,7 +12582,7 @@ than after a QEMU boot, and the tiers that run each:
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `models` | every formal model of `models/` proven by ProVerif as written and without each of its guards, each verdict its announcement's (§7 formal models) | release |
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` --; and the loom models of every crate that holds one, a job of the driver's own (`loom`, §7a rule 13, [decision 0435](docs/decisions/0435-loom-the-model-checker-of-interleavings.md)): the libraries' tests of the crates `atomos_ci::plan::LOOM_CRATES` names held to clippy under `--cfg loom` with the `clippy` stage's lints -- the one place the code under `cfg(loom)` is linted -- then compiled with `--cfg loom` and every warning an error into `target/loom` -- `RUSTFLAGS` and its kin and loom's `LOOM_*` bounds taken out of cargo's environment, as they would replace the flag or cut a model short -- and of each crate the modules `interleavings` run alone; a crate whose run names no model passed fails it, never a pass of nothing | feature |
-| `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270); and the loom models, as `affected` runs them | release |
+| `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it into the one store of the pinned corpora by the driver (`corpora lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270); and the loom models, as `affected` runs them | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |

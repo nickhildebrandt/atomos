@@ -58,6 +58,9 @@ atomos-output = { workspace = true }
 # The watch's files, each replaced the one way, and the scratch an
 # upstream's archive is fetched into, removed when read (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# The public test collections the watch reads for newer versions, by the
+# one reader of their table (decision 0442).
+atomos-suites = { workspace = true }
 # What an upstream wrote, kept in the watch's files and said as one quoted
 # value on a line -- the one form of another's text (§6b) -- and read back.
 atomos-terminal-text = { workspace = true }

@@ -411,7 +411,7 @@ fn built(atomos: &Path, project: &Path, shared: &Path) -> (String, Result<(), Er
 /// The run of `seconds` of the job `name` written down in `history` under
 /// `tier`, as every run of the stages is: a job of the driver's own that a
 /// stage runs before its tests, its time shown and never judged -- this
-/// one's, and the PDF corpus's lay ([`crate::pdf_corpus`]).
+/// one's, and the pinned corpora's lay ([`crate::corpora`]).
 ///
 /// # Errors
 ///
