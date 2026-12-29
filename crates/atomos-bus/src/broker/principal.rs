@@ -151,4 +151,167 @@ mod tests {
         // Never a division by nought.
         assert_eq!(divided(1000, 0, 0), 1000);
     }
+
+    /// How the bus holds each place -- a unit, or a connection of no unit
+    /// -- to its own reserve and its part of the pool, on a broker
+    /// (decision 0240, amended 2026-12-29).
+    mod places {
+        use atomos_peer::unit::Placement;
+        use atomos_syscall::net::MAX_DESCRIPTORS;
+        use atomos_testkit::descriptors::room_for;
+
+        use crate::broker::tests::{Bus, asking_with_fds, call_with_fds, first_text, member};
+        use crate::broker::{CONNECTION_DESCRIPTORS, PeerId};
+        use crate::identity::Identity;
+
+        /// Verifies: REQ-BUS-114. Technique: state transition -- the holder
+        /// taken and never let go, the unit's part spent, the holder gone.
+        /// Oracle: the property; the share's rule, worked by hand -- a pool of
+        /// 3 200: the user's share 1 600, the unit's 800, its connection's own
+        /// doing's 400, one read and no second.
+        ///
+        /// Whatever a unit does, every other unit of its user -- and each
+        /// connection of no unit, a place of its own -- can always have one
+        /// more message with its descriptors read: an app whose connection
+        /// holds its unit's reserve with a message it never finishes, its other
+        /// connection filling its part of the pool with another, stalls its own
+        /// unit alone, and its user's other app's message whose descriptors
+        /// came in one read is read whole; once the holder leaves, its unit is
+        /// read again (decision 0240, amended 2026-12-29). The breaker of the
+        /// review of block busreadshare's finding 2.
+        #[test]
+        fn an_app_that_never_finishes_stalls_its_own_unit_and_its_user_s_other_apps_are_read() {
+            room_for(700);
+            let reserve = CONNECTION_DESCRIPTORS;
+            let mut bus = Bus::sharing(4 * reserve + 5 + 3200);
+            let taker = bus.join(1001);
+            let holder = bus.join_in(1000, "app-a.service");
+            let sibling = bus.join_in(1000, "app-a.service");
+            let other_app = bus.join_in(1000, "app-b.service");
+            let unplaced = bus.join(1000);
+            // The holder sends a message's descriptors and never the rest.
+            let (call, fds) = call_with_fds(&taker.unique_name(), "Never", MAX_DESCRIPTORS, 64);
+            assert_eq!(bus.broker.receive(holder, &call[..16], fds), Ok(()));
+            // Its sibling fills its part of the pool with another, and is read no
+            // further: its unit stalls.
+            assert!(bus.broker.admits_read(sibling));
+            let (other, fds) = call_with_fds(&taker.unique_name(), "Never", MAX_DESCRIPTORS, 64);
+            assert_eq!(bus.broker.receive(sibling, &other[..16], fds), Ok(()));
+            assert!(!bus.broker.admits_read(sibling));
+            assert_eq!(
+                [holder, sibling, PeerId::new(999)]
+                    .map(|peer| bus.broker.descriptors_waiting(peer)),
+                [Some(MAX_DESCRIPTORS), Some(MAX_DESCRIPTORS), None]
+            );
+            // The user's other app, and its program of no unit: each read, a
+            // message whose descriptors came in one read read whole.
+            for peer in [other_app, unplaced] {
+                assert!(bus.broker.admits_read(peer));
+                let (call, fds) = call_with_fds(&taker.unique_name(), "Whole", 32, 0);
+                assert_eq!(bus.broker.receive(peer, &call, fds), Ok(()));
+                let arrived = bus.take(taker);
+                assert_eq!(member(&arrived[0]), "Whole");
+                assert_eq!(arrived[0].fds().len(), 32);
+                assert!(bus.broker.admits_read(peer));
+            }
+            assert_eq!(
+                bus.broker.descriptors_of(1000),
+                4 + 3 * reserve + MAX_DESCRIPTORS
+            );
+            // The holder gone: its unit is read again.
+            bus.broker.hang_up(holder);
+            assert!(bus.broker.admits_read(sibling));
+        }
+
+        /// Verifies: REQ-BUS-113, REQ-BUS-114. Technique: boundary -- each
+        /// share at its last descriptor and one past it. Oracle: the share's
+        /// rule, worked by hand -- a pool of 2 400: the user's share 1 200, the
+        /// flooded unit's 600, its first connection's whole, the user's doing
+        /// 300 of it; its sibling's then a half of what the first left, 150,
+        /// and 75 of that.
+        ///
+        /// A unit that floods another unit of its own user with calls carrying
+        /// descriptors that unit never reads is held to the receiving
+        /// connection's part of the pool by its user's doing -- that
+        /// connection's and its sibling's, each at its last descriptor -- and
+        /// told so, while the flooded unit's message whose descriptors came in
+        /// one read is read whole within its reserve (decision 0240, amended
+        /// 2026-12-29).
+        #[test]
+        fn a_unit_flooding_another_unit_of_its_user_is_held_to_its_part() {
+            room_for(700);
+            let reserve = CONNECTION_DESCRIPTORS;
+            let mut bus = Bus::sharing(2 * reserve + 3 + 2400);
+            // An outbox's budget beyond the pool's, so that the pool is the bound
+            // met.
+            let mut options = bus.broker.options().clone();
+            options.limits.outbox_fds = 4096;
+            bus.broker.configure(options);
+            let flooder = bus.join_in(1000, "flooder.service");
+            let victim = bus.join_in(1000, "victim.service");
+            let sibling = bus.join_in(1000, "victim.service");
+            let full = "the sender's share of the descriptors the destination's user may \
+                        hold is full: the destination's connections have not read what was \
+                        sent them";
+            let flood = |bus: &mut Bus, target: PeerId, count: usize| {
+                bus.send(
+                    flooder,
+                    asking_with_fds(&target.unique_name(), "Flood", count),
+                )
+                .expect("sent");
+                bus.take(flooder).iter().map(first_text).collect::<Vec<_>>()
+            };
+            for _ in 0..6 {
+                assert_eq!(flood(&mut bus, victim, 50), Vec::<String>::new());
+            }
+            assert_eq!(flood(&mut bus, victim, 1), [full]);
+            assert_eq!(flood(&mut bus, sibling, 76), [full]);
+            assert_eq!(flood(&mut bus, sibling, 75), Vec::<String>::new());
+            assert_eq!(flood(&mut bus, sibling, 1), [full]);
+            assert_eq!(bus.broker.descriptors_of(1000), 3 + 2 * reserve + 375);
+            // The victim unit's message whose descriptors came in one read: read
+            // whole, within its reserve.
+            assert!(bus.broker.admits_read(victim));
+            let (call, fds) = call_with_fds(&flooder.unique_name(), "Whole", 32, 0);
+            assert_eq!(bus.broker.receive(victim, &call, fds), Ok(()));
+            let arrived = bus.take(flooder);
+            assert_eq!(member(&arrived[0]), "Whole");
+            assert_eq!(arrived[0].fds().len(), 32);
+        }
+
+        /// Verifies: REQ-BUS-114. Technique: state transition -- descriptors
+        /// taken before the connection is judged, then judged as of a unit
+        /// whose holder holds its reserve. Oracle: the rule, worked by hand.
+        ///
+        /// A connection that takes descriptors before it is judged holds them
+        /// in its own place's reserve, a place of its own; judged as of a unit,
+        /// that reserve let go, what waits in it is charged to its part of the
+        /// pool where another connection of its unit is the unit's holder
+        /// (decision 0240, amended 2026-12-29).
+        #[test]
+        fn descriptors_taken_before_a_connection_is_judged_move_with_it_to_its_unit() {
+            room_for(700);
+            let reserve = CONNECTION_DESCRIPTORS;
+            let mut bus = Bus::sharing(4 * reserve + 4 + 4000);
+            let taker = bus.join(1001);
+            let holder = bus.join_in(1000, "app-a.service");
+            let (call, fds) = call_with_fds(&taker.unique_name(), "Never", 8, 64);
+            assert_eq!(bus.broker.receive(holder, &call[..16], fds), Ok(()));
+            // Held at its first message, it takes descriptors: its own place's.
+            let late = bus.held(1000);
+            let (call, fds) = call_with_fds(&taker.unique_name(), "Never", 5, 64);
+            assert_eq!(bus.broker.receive(late, &call[..16], fds), Ok(()));
+            assert_eq!(bus.broker.descriptors_of(1000), 2 + 2 * reserve);
+            // Judged as of the holder's unit: its reserve let go, the five charged
+            // to the pool.
+            let unit = Some(Placement {
+                slices: vec!["system.slice".to_owned()],
+                unit: "app-a.service".to_owned(),
+            });
+            bus.broker.identify(late, Ok(Identity { unit }));
+            assert_eq!(bus.broker.descriptors_waiting(late), Some(5));
+            assert_eq!(bus.broker.descriptors_of(1000), 2 + reserve + 5);
+            assert_eq!(bus.broker.descriptors_held(), 3 + 8 + 5);
+        }
+    }
 }

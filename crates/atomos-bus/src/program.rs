@@ -128,9 +128,26 @@ pub const SYSTEM_CALLS: &str = include_str!("../data/system-calls");
 /// the machine's memory.
 pub const ADDRESS_SPACE: u64 = 16 << 30;
 
-/// The descriptors a broker may hold where its unit says no bound: two
-/// per connection and what their outboxes carry.
-pub const DESCRIPTORS: u64 = 1 << 16;
+/// The descriptors a broker may hold where its unit says no bound, and
+/// the most it takes where its unit gives more: 2^20, the kernel's own
+/// default bound of a process's (`fs.nr_open`). Each place that holds a
+/// connection -- a unit, or a connection of no unit -- keeps a reserve of
+/// [`crate::broker::CONNECTION_DESCRIPTORS`] for its reads (decision 0240,
+/// amended 2026-12-29), and a lone user's share is half of what the
+/// users share: 1 031 places, 11.5 times the 90 a desktop's session bus
+/// held (measurement 0171, addendum 2026-12-29), where 2^16 held 64. A
+/// descriptor costs the broker its table's slot, 8
+/// bytes, as it is used: a passed one is a reference to its sender's
+/// file, not a copy (decision 0228, amended 2026-12-29).
+pub const DESCRIPTORS: u64 = 1 << 20;
+
+/// How long the journal says one user's connections refused as they are
+/// accepted for one bound once: the first refusal of a window is said
+/// whole, the rest counted and their count said once the window is over
+/// -- so that a loop of connections refused never fills the journal
+/// (decision 0240, amended 2026-12-29). The journal's own window of a
+/// line ([`atomos_journal::limit::INTERVAL`]).
+pub const REFUSALS_WINDOW: Duration = atomos_journal::limit::INTERVAL;
 
 /// The descriptors this process may hold now -- its soft limit of open
 /// files (`RLIMIT_NOFILE`), at most [`DESCRIPTORS`] --: what a bus served
@@ -305,6 +322,9 @@ struct Controlled<'a> {
     /// Whether the launcher was asked to compile the policy again and has
     /// not handed it yet: it is asked once until it has.
     reloading: bool,
+    /// The connections refused as they were accepted, each user's said
+    /// once a window.
+    refusals: Refusals,
 }
 
 impl<'a> Controlled<'a> {
@@ -318,6 +338,7 @@ impl<'a> Controlled<'a> {
             status: RELEASED,
             failed: false,
             reloading: false,
+            refusals: Refusals::default(),
         }
     }
 
@@ -504,14 +525,11 @@ impl Supervisor for Controlled<'_> {
     }
 
     fn unadmitted(&mut self, why: &Unadmitted) {
-        self.journal.say(
-            Priority::Notice,
-            &BUS_CONNECTION_REFUSED,
-            format_args!("the bus refused a connection: {}", atomos_error::said(why)),
-        );
+        self.refusals.refused(why, Instant::now(), self.journal);
     }
 
     fn handled(&mut self, broker: &mut Broker, now: Instant) -> ControlFlow<(), Option<Duration>> {
+        self.refusals.over(now, self.journal);
         if broker.reload_asked() && !self.reloading {
             self.reloading = true;
             self.report(&Report::ReloadAsked);
@@ -531,20 +549,168 @@ impl Supervisor for Controlled<'_> {
         if self.failed {
             return ControlFlow::Break(());
         }
+        // A window with refusals unsaid is looked at again once it is over.
         ControlFlow::Continue(
             self.known
                 .values()
                 .filter_map(|known| known.deadline)
+                .chain(self.refusals.next())
                 .min()
                 .map(|deadline| deadline.saturating_duration_since(now)),
         )
     }
 }
 
+/// The connections refused as they were accepted, by user and the bound
+/// they met: the first of each window ([`REFUSALS_WINDOW`]) is said whole,
+/// the rest counted, and their count said once the window is over.
+#[derive(Debug, Default)]
+struct Refusals(BTreeMap<(u32, &'static str), (Instant, usize)>);
+
+impl Refusals {
+    /// A connection refused at `now` for `why`: said to `journal` where it
+    /// is its window's first, else counted -- the windows over by `now`
+    /// said first.
+    fn refused(&mut self, why: &Unadmitted, now: Instant, journal: &mut dyn Journal) {
+        self.over(now, journal);
+        if let Some((_, unsaid)) = self.0.get_mut(&(why.user(), why.bound())) {
+            *unsaid += 1;
+            return;
+        }
+        self.0.insert((why.user(), why.bound()), (now, 0));
+        journal.say(
+            Priority::Notice,
+            &BUS_CONNECTION_REFUSED,
+            format_args!("the bus refused a connection: {}", atomos_error::said(why)),
+        );
+    }
+
+    /// The windows over by `now` let go of, the count of each one's
+    /// refusals not said, where there are any, said to `journal`.
+    fn over(&mut self, now: Instant, journal: &mut dyn Journal) {
+        let mut unsaid = Vec::new();
+        self.0.retain(|key, (since, count)| {
+            let over = now.saturating_duration_since(*since) >= REFUSALS_WINDOW;
+            if over && *count > 0 {
+                unsaid.push((*key, *count));
+            }
+            !over
+        });
+        for ((user, bound), count) in unsaid {
+            journal.say(
+                Priority::Notice,
+                &BUS_CONNECTION_REFUSED,
+                format_args!(
+                    "the bus refused {count} more connections of its user {user} within {} s \
+                     for {bound}",
+                    REFUSALS_WINDOW.as_secs()
+                ),
+            );
+        }
+    }
+
+    /// When the first window holding refusals not said is over.
+    fn next(&self) -> Option<Instant> {
+        self.0
+            .values()
+            .filter(|(_, unsaid)| *unsaid > 0)
+            .filter_map(|(since, _)| since.checked_add(REFUSALS_WINDOW))
+            .min()
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use atomos_journal::message::bus::{BUS_CALL_REFUSED, BUS_CONTROLLER_FAILED};
     use atomos_journal::{Journal, Priority};
+
+    use super::{REFUSALS_WINDOW, Refusals};
+    use crate::broker::Unadmitted;
+
+    /// Verifies: REQ-BUS-114. Technique: state transition, the window at its
+    /// last instant and its end. Oracle: the rule, and the journal's lines.
+    ///
+    /// A user's connections refused as they are accepted for one bound are said
+    /// once a window -- its first, whole --, the rest counted and their count
+    /// said once the window is over, each user's and each bound's apart, so
+    /// that a loop of connections refused never fills the journal (decision
+    /// 0240, amended 2026-12-29: the coordinator's ruling 2).
+    #[test]
+    fn a_user_s_refusals_are_said_once_a_window_and_the_rest_counted() {
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let share = |user| Unadmitted::Share {
+            user,
+            places: 2,
+            held: 1014,
+            needed: 508,
+            share: 1500,
+        };
+        let room = Unadmitted::Descriptors {
+            user: 1000,
+            needed: 508,
+            charged: 2600,
+            shared: 3000,
+        };
+        let cap = Unadmitted::Connections {
+            user: 1000,
+            connections: 1,
+        };
+        let mut writes = Writes::default();
+        let mut refusals = Refusals::default();
+        refusals.refused(&share(1000), start, &mut writes);
+        refusals.refused(&share(1000), at(1), &mut writes);
+        refusals.refused(&share(1000), at(2), &mut writes);
+        // Another user's first, and the same user's first for another
+        // bound, are said in the same window.
+        refusals.refused(&share(1001), at(2), &mut writes);
+        refusals.refused(&room, at(2), &mut writes);
+        refusals.refused(&cap, at(3), &mut writes);
+        // The first user's window for its share, unsaid refusals in it,
+        // ends 30 s after its first; the others hold none unsaid.
+        assert_eq!(refusals.next(), Some(start + REFUSALS_WINDOW));
+        let last = (start + REFUSALS_WINDOW)
+            .checked_sub(Duration::from_nanos(1))
+            .expect("after the start");
+        refusals.over(last, &mut writes);
+        refusals.refused(&share(1000), last, &mut writes);
+        let said = |why: &Unadmitted| {
+            format!(
+                "<5>[bus-connection-refused] the bus refused a connection: {}\n",
+                atomos_error::said(why)
+            )
+        };
+        assert_eq!(
+            writes.texts(),
+            [
+                said(&share(1000)),
+                said(&share(1001)),
+                said(&room),
+                said(&cap)
+            ]
+        );
+        refusals.over(start + REFUSALS_WINDOW, &mut writes);
+        assert_eq!(
+            writes.texts().get(4..),
+            Some(
+                &[format!(
+                    "<5>[bus-connection-refused] the bus refused 3 more connections of its user \
+                     1000 within {} s for its user's share of the bus's descriptors\n",
+                    REFUSALS_WINDOW.as_secs()
+                )][..]
+            )
+        );
+        // Over: the next refusal begins a window of its own, said whole.
+        refusals.refused(&share(1000), at(31), &mut writes);
+        assert_eq!(writes.texts().get(5), Some(&said(&share(1000))));
+        assert_eq!(refusals.next(), None);
+        // A window with nothing unsaid ends without a word: the next
+        // refusal, past it, is its own window's first.
+        refusals.refused(&share(1001), at(2) + REFUSALS_WINDOW, &mut writes);
+        assert_eq!(writes.texts().get(6..), Some(&[said(&share(1001))][..]));
+    }
 
     /// A stream that keeps each write it is handed apart, as a stream two
     /// processes write keeps each `write(2)`: what comes between two of one

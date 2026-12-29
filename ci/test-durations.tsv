@@ -1082,3 +1082,4 @@ crates/atomos-kubernetes/src/status.rs	Duration::from_secs(3)	the wait a Status'
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(7)	the wait a Retry-After header of seven seconds asks for, read as it is written
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(2)	the wait a refusal's Retry-After header asks for, said with the refusal
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(5)	the wait a refusal's Status asks for, said with the refusal where no header asks one
+crates/atomos-bus/src/program.rs	Duration::from_nanos(1)	a nanosecond before a window of refusals ends: its last instant, at which its refusals are still counted and not yet said

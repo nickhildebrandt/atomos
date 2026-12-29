@@ -54,10 +54,10 @@
 //!
 //! Past either, the sender is refused `LimitsExceeded`, as `dbus-broker`
 //! refuses a message over its quota. The descriptors a waiting message
-//! carries are held once in the bus's count, and charged to its sender's
-//! user by its own doing, as long as it waits ([`Waiting::Message`]'s
-//! `held`, decision 0240's ledger): beyond that user's part of what the
-//! users share, the message is refused `LimitsExceeded`.
+//! carries are held once in the bus's count, and charged to its sender by
+//! its own user's doing, as long as it waits ([`Waiting::Message`]'s
+//! `held`, decision 0240's ledger): beyond its part of what the users
+//! share, the message is refused `LimitsExceeded`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;

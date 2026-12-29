@@ -7,6 +7,12 @@
 //! the process's own limit (`atomos_bus::program::descriptor_limit`) --
 //! fails by that number, not by its code. [`room_for`] raises the process's
 //! soft limit of open descriptors to its hard one, the one home of that.
+//! A bus served so gives a lone user half of what its users share, and
+//! each connection of no unit -- a test's, run under its user's manager --
+//! a place's reserve of `atomos_bus::broker::CONNECTION_DESCRIPTORS`
+//! (decision 0240, amended 2026-12-29): the build machines' hard limit,
+//! 524 288, holds 515 such connections at once, the floor of [`BUDGET`]
+//! three.
 //!
 //! A bus a test drives without sockets holds no descriptors: it is given
 //! the number the product runs with (`atomos_bus::program::DESCRIPTORS`)

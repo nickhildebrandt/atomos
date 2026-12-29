@@ -993,32 +993,46 @@ mod driven {
     }
 
     /// Requirement: a message that waits for a start holds its descriptors
-    /// in its sender's user's part of the pool, by its own doing: beyond
+    /// in its sender's part of the pool, by its own user's doing: beyond
     /// it, the message is refused `LimitsExceeded`, saying why (decision
-    /// 0240, amended 2026-12-28). Technique: boundary -- the part at its
-    /// last descriptor and one past it. Oracle: the share's rule, worked by
-    /// hand; the answer's text.
+    /// 0240, amended 2026-12-28 and 2026-12-29). Technique: boundary -- the
+    /// part at its last descriptor and one past it. Oracle: the share's
+    /// rule, worked by hand; the answer's text.
     #[test]
     fn a_waiting_message_s_descriptors_beyond_its_sender_s_part_are_refused() {
-        // One user's reserve and socket, and a pool of 40: its user's
-        // share 20, its own doing 10 of it.
-        let mut bus = Bus::sharing(crate::broker::CONNECTION_DESCRIPTORS + 1 + 40);
+        atomos_testkit::descriptors::room_for(400);
+        // Two places' reserves and sockets, and a pool of 1 600: the
+        // passer's user's share 800, its place's 400, its connection's the
+        // place's whole, its own user's doing 200 of it -- 190 of which
+        // another unit of its user's sent it and it has not read.
+        let reserve = crate::broker::CONNECTION_DESCRIPTORS;
+        let mut bus = Bus::sharing(2 * reserve + 2 + 1600);
         let mut options = bus.broker.options().clone();
         options.activatable = ["org.example.Started".to_owned()].into();
         bus.broker.configure(options);
         let passer = bus.join(1000);
+        let filler = bus.join_in(1000, "filler.service");
+        let (call, fds) = call_with_fds(&passer.unique_name(), "Fill", 190, 0);
+        bus.broker.receive(filler, &call, fds).expect("sent");
         bus.send(passer, asking_with_fds("org.example.Started", "Fd", 10))
             .expect("sent");
-        assert!(bus.take(passer).is_empty(), "it waits");
+        // It waits: the passer's outbox holds the frame it was sent alone.
+        assert_eq!(
+            bus.broker
+                .outbox_of(passer)
+                .map(crate::broker::Outbox::frames),
+            Some(1)
+        );
         bus.send(passer, asking_with_fds("org.example.Started", "Fd", 1))
             .expect("sent");
         let refused = bus.take(passer);
+        assert_eq!(member(&refused[0]), "Fill");
         assert_eq!(
-            error(&refused[0]),
+            error(&refused[1]),
             "org.freedesktop.DBus.Error.LimitsExceeded"
         );
         assert_eq!(
-            first_text(&refused[0]),
+            first_text(&refused[1]),
             "the sender's user holds its share of the descriptors the bus's users share: its \
              connections' messages wait to be read or written"
         );
