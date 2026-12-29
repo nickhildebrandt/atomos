@@ -47,15 +47,16 @@ use atomos_fat::edit::Editor;
 use atomos_image::sector::Size;
 use atomos_qemu::machine;
 use atomos_qemu::write_log::{Log, Point};
-use atomos_testkit::qemu::{Firmware, booted_from, plain, workspace};
+use atomos_testkit::qemu::{self, Firmware, Machines, booted_from, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::tail;
 use crate::acceptance::crash_points::{
     Parts, Recording, Refused, STARTED_FROM, State, chain_cut, copied_as, esp_changed, esp_files,
     flipped, merged, on, restored_span, same_within, slots_of, touched,
 };
-use crate::acceptance::pooled::changes_its_pool_whole_at_any_flush;
+use crate::acceptance::pooled::{ORDINARY, changes_its_pool_whole_at_any_flush};
 use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, sealed_started_on, the_firmware};
 use crate::acceptance::slots::{Started, starting};
 
@@ -143,6 +144,12 @@ const INSTALLATION_S_RULES: [&str; 2] = [
 /// each refused at the point it was skipped before.
 #[test]
 fn a_vault_installed_and_a_version_pushed_leave_at_any_flush_their_old_state_or_their_new() {
+    // The sealed machine, one start at a time: each is gone before the next.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let sealed = sealed_by_its_tpm(&at);
     let firmware = the_firmware(&at, false);
@@ -396,6 +403,12 @@ fn first_sealed_opens(at: &Path, recorded: &Recording, firmware: &Firmware, seal
 /// more, a generation set only beside its dataset.
 #[test]
 fn a_pool_changed_on_a_recorded_disk_imports_at_any_flush_with_its_acts_whole() {
+    // The pooled machine, recording, then replaying: one at a time.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        machine::Display::OF_A_MACHINE,
+    ));
     changes_its_pool_whole_at_any_flush(&workspace());
 }
 

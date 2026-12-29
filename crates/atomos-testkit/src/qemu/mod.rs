@@ -37,6 +37,10 @@ mod monitors;
 
 mod power_cut;
 
+// What a test's machines are given, declared before the first starts
+// (REQ-CI-641).
+mod declared;
+
 mod said;
 
 pub mod probe_data;
@@ -64,6 +68,7 @@ use monitors::MonitorBus;
 use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
+pub use declared::{Declared, Machines, declared};
 pub use power_cut::{Mark, Moment, Reached, Step};
 pub use refusals::{
     FITTING, Records, Refused, judged, judged_provoking, refused_nothing,
@@ -658,7 +663,9 @@ impl Machine {
     /// directory not opened, QEMU is not installed, or `swtpm` -- every
     /// machine's TPM (decision 0063) -- does not start, all of which the
     /// `effect` stage checks for before it runs anything; or if its run's
-    /// broker refuses its memory, or cannot be asked.
+    /// broker refuses its memory -- its test declared no machines
+    /// ([`declared`]), or this one takes them past the declaration -- or
+    /// cannot be asked.
     #[must_use]
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
         std::fs::copy(&firmware.variables, &described.variables)

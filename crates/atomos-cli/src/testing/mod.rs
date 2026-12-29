@@ -385,8 +385,8 @@ pub(crate) struct Neighbour {
 /// the other end of every wire is the same wherever it is built.
 const PROBER: &str = include_str!("../../data/prober.atomos.yaml");
 
-/// The prober's memory: Debian, nmap, and a namespace per wire.
-const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
+/// The prober's memory ([`atomos_test_world::PROBER_MEMORY`]).
+const PROBER_MEMORY: NonZeroU64 = atomos_test_world::PROBER_MEMORY;
 
 /// The prober's processors.
 const PROBER_PROCESSORS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN;

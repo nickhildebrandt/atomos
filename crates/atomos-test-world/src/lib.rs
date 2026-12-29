@@ -455,6 +455,13 @@ pub fn unescape(field: &str) -> String {
 /// name holds a dash, and made by systemd as the first unit in it starts.
 pub const TEST_SLICE: &str = "atomos-test.slice";
 
+/// The memory `atomos test` gives the prober's machine, in mebibytes:
+/// Debian, nmap, and a namespace per wire. Said here, where both sides
+/// reach it: `atomos test`, which starts the prober, and the acceptance
+/// tests that declare what the machines of their boots are given
+/// (`atomos_testkit::qemu::Machines`).
+pub const PROBER_MEMORY: std::num::NonZeroU64 = std::num::NonZeroU64::MIN.saturating_add(1535);
+
 /// Where a test image carries the world's file -- the one `atomos test`
 /// reads out of the image's `.world` -- for the daemon on the machine: what
 /// it reads the files its operator's tests place from ([`Kind::Fixture`]).

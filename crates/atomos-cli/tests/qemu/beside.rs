@@ -5,7 +5,7 @@
 //! at once where the machine carries both, and a person's Ctrl-C stopping
 //! every machine a project's test started.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{
@@ -38,6 +38,9 @@ fn ctrl_c_stops_every_machine_a_project_s_test_started() {
 
     use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
 
+    // The router, the project's plane, and the desk and the prober beside
+    // it, in either's test, both tests at once.
+    let _machines = qemu::declared(crate::both_tests_of_a_router_and_its_neighbour());
     let at = workspace();
     let project = with_its_vault(
         NEIGHBOURS,
@@ -139,6 +142,9 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // socket of the run -- the desk's beside the router among them, in the
     // run's `beside` -- has a path no address holds, which `atomos test`
     // once refused as "path must be shorter than SUN_LEN" (2026-12-17).
+    // The router, the project's plane, and the desk and the prober beside
+    // it, in either's test, both tests at once where the host carries them.
+    let _machines = qemu::declared(crate::both_tests_of_a_router_and_its_neighbour());
     let at = workspace();
     // The router's clock is served over NTS from the instance's CA (Q-263).
     let desk = "desk-whose-name-is-as-long-as-a-label-of-the-dns-may-ever-be-xx";

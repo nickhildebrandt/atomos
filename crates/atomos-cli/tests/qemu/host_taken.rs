@@ -10,13 +10,15 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_qemu::machine::Display;
 use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal};
 use atomos_test_world::answer::{Answer, Taken, Verdict};
-use atomos_testkit::qemu::{Machine, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};
 
 /// The claim asked: the time service's record, read by `atomos-time
@@ -61,6 +63,9 @@ const STILL: &str = "systemctl stop 'atomos-busy-*'";
 /// the time at most; and the one form, read back by the harness's reader.
 #[test]
 fn a_failed_answer_says_first_what_its_host_took_stopped_or_throttled() {
+    // The machine to log in to, as its build's record raises it at most.
+    let raised = crate::acceptance::login::MEMORY.max(image_at_most());
+    let _machines = qemu::declared(Machines::of(1, raised, Display::OF_A_MACHINE));
     let at = workspace();
     let (mut machine, port, _) = a_machine_to_log_in_to(&at);
     let root = at.join("keys/ssh-root");

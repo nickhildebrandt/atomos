@@ -28,19 +28,23 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use atomos_config::requirements::K3S;
 use atomos_program_manifest::facts::{PARSER, POLICY_PROFILES, PROFILES};
+use atomos_qemu::machine::Display;
 use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
-    asked, booted_from, card, credential, described, enclosing, plain, workspace,
+    self, Machines, asked, booted_from, card, credential, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told};
+use crate::acceptance::atomos_test::{
+    PLANE, THE_FLAGSHIP_ATTACKS, atomos_test_told, image_at_most, prober,
+};
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};
 use crate::acceptance::pod_image;
 use crate::acceptance::pooled::{
-    as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
+    ORDINARY, as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
 };
 use crate::acceptance::projects::{RESOLVING_MEMBER, with_its_vault};
 use crate::acceptance::slots::{
@@ -111,6 +115,7 @@ fn claims() -> [String; 3] {
 /// the loader took is said.
 #[test]
 fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_break_by_name() {
+    let _machines = qemu::declared(the_pooled_machine());
     let at = workspace();
     let (mut machine, port, root, said) = booted_on_its_pool(&at);
     machine.judged_by_its_journal(BY_THE_JOURNAL);
@@ -365,6 +370,16 @@ fn uncompiled() -> Vec<u8> {
     .into_bytes()
 }
 
+/// The pooled machine, as its tests here start it, declared: one at a
+/// time, on the floor of its image (`on_what_it_needs`).
+fn the_pooled_machine() -> Machines {
+    Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    )
+}
+
 /// Verifies: STD-SEC-77, M4.9. Technique: fault-injection. Oracle:
 /// systemd's word, the parser's and the kernel's policy (measurement 0558:
 /// whether the parser loads the good profiles where one of them fails).
@@ -378,6 +393,7 @@ fn uncompiled() -> Vec<u8> {
 /// unit run under it and its claims held.
 #[test]
 fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_under_theirs() {
+    let _machines = qemu::declared(the_pooled_machine());
     let at = workspace();
     let spoiled =
         [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, uncompiled()).expect("a place")];
@@ -559,6 +575,14 @@ fn a_version_on_trial_whose_profile_does_not_load_falls_back() {
 /// its last try's end. Where the profile `refuses` its service, its
 /// refusals are what the test provokes and wants.
 fn fallen_back(laid: Vec<u8>, refuses: bool) -> (String, String) {
+    // The version before runs its project's plane: its pooled version's
+    // memory raised to the plane's floor its image carries
+    // (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(PLANE),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let spoiled = [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, laid).expect("a place")];
     let update = updated_braked(
@@ -808,6 +832,8 @@ fn loading_of((port, root): (u16, &std::path::Path), enforced: &[&str]) -> Loadi
 #[test]
 #[ignore = "a measurement: run it with --ignored when what loading the enforced profiles costs a start is asked again, and for every name that joins ENFORCED (D-20261230-1133)"]
 fn what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs() {
+    // Each boot let go of before the next.
+    let _machines = qemu::declared(the_pooled_machine());
     let at = workspace();
     let own = crate::acceptance::pooled::pooled_built(&at);
     let configuration = at.join("pooled.atomos.yaml");
@@ -1027,6 +1053,11 @@ fn overlap_unenforced() -> Vec<Laid> {
 fn what_the_observer_of_overlaps_profile_costs_the_start_is_measured_in_a_pair() {
     let at = workspace();
     let (project, own) = berlin_built(&at);
+    // One start at a time, each on what the gateway's image needs.
+    let _machines = qemu::declared(Machines::like(
+        1,
+        &crate::acceptance::building::on_what_it_needs(&project, described(&at)),
+    ));
     let configuration = project.join(BERLIN);
     let unenforced = overlap_unenforced();
     let loader = loader();
@@ -1147,6 +1178,17 @@ fn confined_test(enforced: &[String]) -> String {
 /// holds, the parser's among them.
 #[test]
 fn a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one() {
+    // A member of a cluster, which its build's record holds to k3s's share
+    // beside the rest of the system: what `atomos test` gives an image and
+    // that share, beside the prober.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            image_at_most().saturating_add(K3S.share(1) >> 20),
+            Display::OF_A_MACHINE,
+        )
+        .and(prober()),
+    );
     let at = workspace();
     let project = with_its_vault(
         RESOLVING_MEMBER,

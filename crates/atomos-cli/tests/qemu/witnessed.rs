@@ -7,9 +7,9 @@
 //! in the program's own words -- while the right program holds all three
 //! claims through the whole run (REQ-SERVICES-35 to 37).
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 
-use crate::acceptance::atomos_test::{atomos_test_told, broken_because};
+use crate::acceptance::atomos_test::{a_boot_of_atomos_test, atomos_test_told, broken_because};
 use crate::acceptance::vm::changed_in_its_project;
 
 /// A virtual machine with the developer's program in four forms, a service
@@ -66,6 +66,7 @@ fn failed_saying(said: &str, claim: &str, parts: &[&str]) {
 /// them all.
 #[test]
 fn a_program_that_restarts_listens_elsewhere_or_ends_at_once_fails_in_its_own_words() {
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     let at = workspace();
     let configuration = changed_in_its_project(&at, WITNESSED, |fixture| fixture);
     let (said, passed) = atomos_test_told(
@@ -130,6 +131,7 @@ fn a_program_that_restarts_listens_elsewhere_or_ends_at_once_fails_in_its_own_wo
 /// claim.
 #[test]
 fn the_right_program_is_steady_and_listens_where_it_speaks_through_the_whole_run() {
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     let at = workspace();
     let configuration = changed_in_its_project(&at, WITNESSED, |fixture| {
         let (head, rest) = fixture

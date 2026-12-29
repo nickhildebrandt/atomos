@@ -4,9 +4,13 @@
 //! member that asks its resolvers over TLS through a resolver of its own: a
 //! cluster of one behind somebody else's router.
 
-use atomos_testkit::qemu::workspace;
+use atomos_config::requirements::K3S;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
-use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told, broken_and_mended};
+use crate::acceptance::atomos_test::{
+    THE_FLAGSHIP_ATTACKS, atomos_test_told, broken_and_mended, image_at_most, prober,
+};
 use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};
 use crate::acceptance::projects::{RESOLVING_MEMBER, with_its_vault};
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -29,6 +33,17 @@ use crate::acceptance::vaulted::PASSPHRASE;
 /// resolver that file names.
 #[test]
 fn a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_clear() {
+    // A member of a cluster, which its build's record holds to k3s's share
+    // beside the rest of the system: what `atomos test` gives an image and
+    // that share, beside the prober.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            image_at_most().saturating_add(K3S.share(1) >> 20),
+            Display::OF_A_MACHINE,
+        )
+        .and(prober()),
+    );
     let at = workspace();
     let project = with_its_vault(
         RESOLVING_MEMBER,
@@ -97,6 +112,15 @@ fn a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_
 /// its way out's default route names BBR as the kernel holds it.
 #[test]
 fn a_member_whose_links_the_atomos_network_manager_owns_explains_its_pods_packets() {
+    // The same member, held to k3s's share as above, beside the prober.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            image_at_most().saturating_add(K3S.share(1) >> 20),
+            Display::OF_A_MACHINE,
+        )
+        .and(prober()),
+    );
     let at = workspace();
     let project = with_its_vault(
         RESOLVING_MEMBER,

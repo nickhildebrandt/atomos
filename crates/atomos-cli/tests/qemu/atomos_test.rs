@@ -13,14 +13,17 @@ use std::path::Path;
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, booted_from, credential, described, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
-    THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test, atomos_test_told, broken_and_mended,
-    declined_for, hung_up, its_mounts_held, names_in, only_the_flagship_s_attacks_not_asked,
-    provider_saw, release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, a_boot_of_atomos_test, atomos_test,
+    atomos_test_told, broken_and_mended, declined_for, hung_up, image_at_most, its_mounts_held,
+    names_in, only_the_flagship_s_attacks_not_asked, prober, provider_saw, release_tier,
+    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
 };
 use crate::acceptance::building::{
@@ -37,6 +40,15 @@ use crate::acceptance::vaulted::{
 use crate::acceptance::vm::{assembled, changed_in_its_project};
 use crate::common;
 use crate::common::summary::report_line;
+
+/// The memory the machine that runs the project's Management Plane is
+/// given: the plane's floor, which its image carries and `atomos test`
+/// raises it to (Q-513).
+const THE_PLANE_S: std::num::NonZeroU64 = crate::acceptance::atomos_test::PLANE;
+
+/// The memory the dialling machine is booted with by itself, in mebibytes:
+/// what the test that boots it so declares it at.
+const DIALLING_MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 
 /// The gateway's claims whose breaking is named: the two whose breakers no
 /// boot without a world can bite (stage 3 at 0ee0371e) -- the world's
@@ -87,6 +99,10 @@ const SERVED_TIME: &[&str] = &[
 
 #[test]
 fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
+    // The gateway, which runs the plane, and the prober, booted by `atomos
+    // test` once at a time.
+    let _machines =
+        qemu::declared(Machines::of(1, THE_PLANE_S, machine::Display::OF_A_MACHINE).and(prober()));
     // Q-144 from the command line: the gateway's image as it ships, handed to
     // `atomos test` as a file, is booted -- as the image made from it for a
     // test, its own disk beside it (Q-184) -- beside the prober the command
@@ -227,6 +243,12 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
 
 #[test]
 fn a_build_with_test_places_what_ships_and_then_tests_it() {
+    // The image alone: a machine on no network has no prober beside it.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        image_at_most(),
+        machine::Display::OF_A_MACHINE,
+    ));
     // Q-185: `atomos build --test` is a build, then `atomos test` of the
     // first file it placed. What it places is the image that ships -- no
     // daemon in it, no test's command line -- every file the one its record
@@ -340,6 +362,12 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
 
 #[test]
 fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
+    // The image alone: a machine on no network has no prober beside it.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        image_at_most(),
+        machine::Display::OF_A_MACHINE,
+    ));
     // Roadmap M3.151, decision 0277 section 4 -- requirement: a test's files
     // are read where the configuration names them, laid in the test's own
     // layer, and placed by the daemon just before each ask of the test,
@@ -399,6 +427,8 @@ fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
 
 #[test]
 fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
+    // Each way of unlocking booted after the other.
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     // Q-170 from the command line: a machine whose vault opens at boot,
     // tested as `atomos test` tests a configuration -- the vault's passphrase
     // asked for once, given on standard input here, and the machine handed a
@@ -533,6 +563,11 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
 
 #[test]
 fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        DIALLING_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Q-157's ugly cases on a booted machine: a provider that asks for
     // EAP-MD5 first -- which the machine declines, negotiating, as it
     // declines it always (the cryptography standard of 2026-12-13) -- then
@@ -560,7 +595,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: DIALLING_MEMORY,
             disks: vec![booted_from(&started_from(&at))],
             cards: vec![Card {
                 network: provider.card().clone(),
@@ -615,6 +650,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
 
 #[test]
 fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     // Q-157 from the command line: the provider in front of the uplink is
     // the test's, letting in the account the image's world names with the
     // password its vault holds -- read from the test's copy of it -- and the

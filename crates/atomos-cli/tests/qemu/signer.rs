@@ -39,6 +39,7 @@
 )]
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -48,7 +49,7 @@ use atomos_modulekit::step::Step;
 use atomos_signer::admission::{Admission, Admissions};
 use atomos_signer::protocol::Operation;
 use atomos_test_image::fitting::{Laid, TestFitting};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::boot_phases::{Unit, blocks, units_of};
 use crate::{
@@ -129,6 +130,16 @@ const ACCOUNTS: [(&str, u32); 4] = [
     ("/etc/gshadow", 0o640),
 ];
 
+/// The memory the signer's machine is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(1024);
+
+/// The signer's one machine, declared by every test that reads what it said
+/// ([`console`]): each test is a process of its own under the CI's runner,
+/// and the first to ask boots it.
+fn the_signer_s_machine() -> Machines {
+    Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE)
+}
+
 /// What the one boot said on its console, from its first line to the test
 /// daemon's summary.
 fn console() -> &'static str {
@@ -144,6 +155,7 @@ fn console() -> &'static str {
 /// (`ProtectProc=`) or this boot (`/proc/sys`) would refuse as well.
 #[test]
 fn a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered() {
+    let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     let refused = signer_line(said, "SIGNER stranger ");
     assert!(
@@ -172,6 +184,7 @@ fn a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered() {
 /// to an attestation key's use make one anew.
 #[test]
 fn a_key_is_made_for_the_installation_alone_and_another_unit_s_asking_refused() {
+    let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     for made in ["SIGNER early created: ", "SIGNER attesting area "] {
         assert!(
@@ -197,6 +210,7 @@ fn a_key_is_made_for_the_installation_alone_and_another_unit_s_asking_refused() 
 /// measurement began ([`moment_stamps`]).
 #[test]
 fn the_anchor_key_signs_the_boot_s_start_in_the_moment() {
+    let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     let signed = "SIGNER early signed in the moment: the signature is the key's";
     assert!(
@@ -221,6 +235,7 @@ fn the_anchor_key_signs_the_boot_s_start_in_the_moment() {
 /// ([`moment_stamps`]).
 #[test]
 fn the_anchor_key_is_refused_once_the_moment_has_ended() {
+    let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     let refused = signer_line(said, "SIGNER late refused after the moment: ");
     for other in ["admit", "boot asked for", "which boot"] {
@@ -379,6 +394,7 @@ fn active_before_start(
 /// role-less -- here SSH's sealing units.
 #[test]
 fn the_tpm_s_device_is_given_to_the_signer_through_its_role() {
+    let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     let listed = said_under(said, ROLED);
     // Of each unit, `systemctl show` says the service's properties --
@@ -499,6 +515,7 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
     use atomos_attestation::attest::{Attest, Attested, PcrSelection, Signature};
     use atomos_attestation::public::Public;
 
+    let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     let field = |name: &str| -> Vec<u8> {
         let line = signer_line(said, &format!("SIGNER attest {name} "));
@@ -581,6 +598,7 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
 fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load() {
     use atomos_attestation::public::Public;
 
+    let _machines = qemu::declared(the_signer_s_machine());
     let said = console();
     for (mode, key) in [("early", "anchor key"), ("attesting", "attestation key")] {
         let area = Public::read_sized(&area(said, mode))
@@ -735,7 +753,7 @@ fn booted_with_the_signer() -> String {
             &enrolled_firmware(&at.join("keys"), &at),
             &at,
             &machine::Machine {
-                memory: machine::mebibytes(1024),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                 ..described(&at)
