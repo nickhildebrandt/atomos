@@ -1,23 +1,26 @@
-the toolchain (critical path 5)
-expat (critical path 4), after the toolchain
-libffi (critical path 4), after the toolchain
-spirv-headers (critical path 4), after the toolchain
-libdrm (critical path 3), after the toolchain
-spirv-llvm-translator (critical path 3), after the toolchain, spirv-headers
-spirv-tools (critical path 3), after the toolchain, spirv-headers
-wayland (critical path 3), after the toolchain, expat, libffi
-zlib-rs (critical path 3), after the toolchain
-zstd (critical path 3), after the toolchain
-elfutils (critical path 2), after the toolchain, zlib-rs, zstd
+the toolchain (critical path 6)
+expat (critical path 5), after the toolchain
+libffi (critical path 5), after the toolchain
+spirv-headers (critical path 5), after the toolchain
+libdrm (critical path 4), after the toolchain
+spirv-llvm-translator (critical path 4), after the toolchain, spirv-headers
+spirv-tools (critical path 4), after the toolchain, spirv-headers
+wayland (critical path 4), after the toolchain, expat, libffi
+zlib-rs (critical path 4), after the toolchain
+zstd (critical path 4), after the toolchain
+elfutils (critical path 3), after the toolchain, zlib-rs, zstd
+libglvnd (critical path 3), after the toolchain
+libva (critical path 3), after the toolchain, libdrm
+mesa-clc (critical path 3), after the toolchain, spirv-llvm-translator, spirv-tools
+wayland-protocols (critical path 3), after the toolchain, wayland
+curl (critical path 2), after the toolchain
 libcap-ng (critical path 2), after the toolchain
-libglvnd (critical path 2), after the toolchain
-libva (critical path 2), after the toolchain, libdrm
-mesa-clc (critical path 2), after the toolchain, spirv-llvm-translator, spirv-tools
+mesa (critical path 2), after the toolchain, elfutils, expat, libdrm, libglvnd, libva, mesa-clc, wayland, wayland-protocols, zlib-rs, zstd
 ncurses (critical path 2), after the toolchain
+systemd (critical path 2), after the toolchain
 vulkan-headers (critical path 2), after the toolchain
-wayland-protocols (critical path 2), after the toolchain, wayland
 brotli (critical path 1), after the toolchain
-curl (critical path 1), after the toolchain
+chromium (critical path 1), after the toolchain, curl, expat, libdrm, libffi, libglvnd, libva, mesa, systemd, vulkan-headers, zlib-rs
 gmp (critical path 1), after the toolchain
 jemalloc (critical path 1), after the toolchain
 k3s (critical path 1), after the toolchain
@@ -31,11 +34,9 @@ libtirpc (critical path 1), after the toolchain
 libxcrypt (critical path 1), after the toolchain
 linux (critical path 1), after the toolchain
 lz4 (critical path 1), after the toolchain
-mesa (critical path 1), after the toolchain, elfutils, expat, libdrm, libglvnd, libva, mesa-clc, wayland, wayland-protocols, zlib-rs, zstd
 mpfr (critical path 1), after the toolchain
 openssl (critical path 1), after the toolchain
 pcre2 (critical path 1), after the toolchain
-systemd (critical path 1), after the toolchain
 util-linux (critical path 1), after the toolchain, libcap-ng, ncurses
 vulkan-loader (critical path 1), after the toolchain, vulkan-headers
 xz (critical path 1), after the toolchain

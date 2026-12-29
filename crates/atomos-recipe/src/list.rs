@@ -568,13 +568,14 @@ impl ModuleRecipe {
     }
 }
 
-/// The recipe list `text`, held to `recipes`, every recipe of the line --
-/// an image's and the toolchain's -- and to `modules`, every module's
-/// recipe the build registers: each entry's recipe one of them, each recipe
-/// of the line some entry's, and each library and development package one
-/// source's. A recipe's libraries are the files and links it ships whose
-/// names are a library's ([`Library`]), as a loader finds them by name; a
-/// module's recipe's, those its entry names.
+/// The recipe list `text`, held to `recipes`, every recipe of the line laid
+/// out by `layout` -- an image's and the toolchain's -- and to `modules`,
+/// every module's recipe the build registers: each entry's recipe one of
+/// them, each recipe of the line some entry's, and each library and
+/// development package one source's. A recipe's libraries are the files
+/// and links it ships in the line's library directory whose names are a
+/// library's ([`Library`]), as a loader finds them by name; a module's
+/// recipe's, those its entry names.
 ///
 /// # Errors
 ///
@@ -585,6 +586,7 @@ pub fn read(
     text: &str,
     recipes: &[Recipe],
     modules: &[ModuleRecipe],
+    layout: &crate::Layout,
 ) -> Result<RecipeList, Refused> {
     let entries: BTreeMap<Source, Entry> =
         atomos_yaml::read(text).map_err(|cause| Refused::Read(Box::new(cause)))?;
@@ -617,7 +619,7 @@ pub fn read(
                         }
                         .into());
                     }
-                    provided.extend(shipped(built));
+                    provided.extend(shipped(built, layout));
                 }
                 provided
             }
@@ -681,19 +683,102 @@ pub fn read(
     })
 }
 
-/// The libraries `recipe` ships: each file and link of its runtime part
-/// whose name is a library's file name
-/// ([`super::outputs::Outputs::shipped_names`]). A library below a
-/// directory installed whole is no output of its own and provides nothing
-/// here -- systemd's `libsystemd-shared`, which only systemd's own programs
-/// load, from their `RUNPATH`.
-fn shipped(recipe: &Recipe) -> Vec<Library> {
+/// The libraries `recipe` ships to the loader's search: each file and link
+/// of its runtime part in the line's library directory whose name is a
+/// library's file name ([`super::outputs::Outputs::named_in`]), as the
+/// loader finds it by a `DT_NEEDED` name. A library below a directory of
+/// its own provides nothing here, by one rule: systemd's
+/// `libsystemd-shared`, in a directory installed whole, which only
+/// systemd's own programs load, from their `RUNPATH`; Chromium's own
+/// `libvulkan.so.1`, in Chromium's directory, which ANGLE loads from
+/// there alone (`third_party/angle/src/common/vulkan/libvulkan_loader.cpp:35-41@159.0.8154.112`).
+/// The same file laid in the library directory provides, and is refused
+/// where another source provides it too ([`Contradiction::LibraryTwice`]).
+fn shipped(recipe: &Recipe, layout: &crate::Layout) -> Vec<Library> {
     let mut libraries: Vec<Library> = recipe
         .outputs
-        .shipped_names()
+        .named_in(layout.libraries)
         .filter_map(|name| Library::try_from(name.to_owned()).ok())
         .collect();
     libraries.sort();
     libraries.dedup();
     libraries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Contradiction, Refused, read};
+
+    /// A GN recipe that lays `outputs`, each a library from its build.
+    fn recipe(outputs: &[&str]) -> crate::Recipe {
+        let laid = (outputs.iter())
+            .map(|path| {
+                let name = path.rsplit('/').next().unwrap_or_default();
+                format!("    - file: {path}\n      mode: \"0644\"\n      from: {name}\n")
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        let text = format!(
+            "name: gnt\nversion: 1.0.0\ntag: 1.0.0\nreleased: 2026-12-17T23:40:56Z\nlicence:\n  \
+             expression: BSD-3-Clause\n  verified_in: [LICENSE:1]\nsource:\n  url: \
+             https://example.org/gnt-1.0.0.tar.xz\n  sha256: {}\n  size: 1\n  unsigned:\n    \
+             reason: \"a test's\"\n    announced: https://example.org/\nwatch:\n  chromium: \
+             Stable\n  fixes_in: point\nbuild:\n  gn:\n    gn: {{path: buildtools/linux64/gn, \
+             verified_in: [DEPS:1]}}\n    ninja: {{path: third_party/ninja/ninja, verified_in: \
+             [DEPS:2]}}\n    targets: {{targets: [chrome], verified_in: [BUILD.gn:3]}}\n\
+             profile:\n  kept: \"its project's official configuration\"\noutputs:\n  runtime:\n\
+             {laid}",
+            "0".repeat(64)
+        );
+        crate::read("gnt", &text).expect("a recipe")
+    }
+
+    /// The list of the recipe above and of a planned source that ships
+    /// `libv.so.1`.
+    const LIST: &str = "gnt:\n  recipe: [gnt]\nloader:\n  planned:\n    row: M24.8\n    \
+                        libraries: [libv.so.1]\n";
+
+    /// Requirement: a library in a program's own directory provides
+    /// nothing to the loader's search, so another source may provide the
+    /// same name; the same file laid in the line's library directory
+    /// provides, and is refused where another source provides it too (the
+    /// coordinator's ruling 2 on chromiumbuild, 2026-12-29: Chromium's own
+    /// `libvulkan.so.1` beside the line's vulkan-loader, one rule with
+    /// systemd's private library, with a breaker). Technique: equivalence
+    /// partitioning -- the library in its program's directory, and in the
+    /// library directory. Oracle: ld.so's search by directory, `ld.so(8)`;
+    /// the list's rule that a library is one source's.
+    #[test]
+    fn a_library_in_a_program_s_own_directory_provides_nothing() {
+        let own = read(
+            LIST,
+            &[recipe(&["/usr/lib/gnt/libv.so.1", "/usr/lib/libw.so.2"])],
+            &[],
+            &crate::LAYOUT,
+        )
+        .expect("a list");
+        assert_eq!(
+            own.provider("libv.so.1").map(super::Package::as_str),
+            Some("loader")
+        );
+        assert_eq!(
+            own.provider("libw.so.2").map(super::Package::as_str),
+            Some("gnt")
+        );
+        let searched = read(
+            LIST,
+            &[recipe(&["/usr/lib/libv.so.1"])],
+            &[],
+            &crate::LAYOUT,
+        )
+        .expect_err("twice");
+        assert!(
+            matches!(
+                &searched,
+                Refused::Contradiction(Contradiction::LibraryTwice { library, .. })
+                    if library.as_str() == "libv.so.1"
+            ),
+            "{searched:?}"
+        );
+    }
 }

@@ -40,6 +40,21 @@ own; GStreamer's sets leave)
 >    the official releases atomos builds, or the finished binaries 0300
 >    names".
 
+> **Amended 2026-12-29** (chromiumbuild; the owner, typed, 2026-12-24
+> 01:47, D-20261224-0147): "There is only one build. Chromium with H.264
+> and AAC counts as proprietary, and for that there is only the one switch
+> for what is proprietary. Whoever does not agree gets no Chromium, and
+> atomos must then report an error." Chromium is built once, by atomos's
+> recipe (M24.24), with `proprietary_codecs=true` and FFmpeg's `Chrome`
+> branding, no Widevine; no second variant in build, key or test. Its
+> source stays on the named list of patent-pool sources as `chromium`
+> (`atomos_config::proprietary::PATENT_POOL_SOURCES`), whoever builds it.
+> A kiosk's page without `proprietary: true` is refused by `validate`,
+> naming the switch (`atomos_config`'s kiosk coherence); the desktop,
+> which carries the browser in every image, is refused the same way when
+> its image takes the recipe's browser in Debian's place (M24.24's image
+> switch), so that nothing is left out silently.
+
 > **Amended 2026-12-26** by
 > [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
 > (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:

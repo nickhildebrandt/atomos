@@ -251,7 +251,8 @@ The session:
   it, and it is named among the services that run as shipped
   ([hardening](hardening.md#hardening)).
 
-Chromium, by policy (`/etc/chromium/policies/managed/atomos-kiosk.json`) and by
+Chromium, by policy (`/etc/chromium/policies/managed/atomos-kiosk.json`, beside
+atomos's own of every browser, `atomos.json`: no NTLM, no Negotiate) and by
 its command line:
 
 - **Nothing that wanders off**: no developer tools, downloads, file dialogs,

@@ -2100,3 +2100,315 @@ fn a_kernel_value_is_written_as_kconfig_reads_its_type() {
         );
     }
 }
+
+/// A GN build of Chromium's form, with `more` after its targets and the
+/// switches `switches`.
+fn gn_with(more: &str, switches: &[&str]) -> Result<Build, atomos_yaml::Error> {
+    let mut listed = String::new();
+    for toggle in switches {
+        listed.push_str("    - ");
+        listed.push_str(toggle);
+        listed.push_str("\n      verified_in: [BUILD.gn:2]\n      reason: {row: M24.24}\n");
+    }
+    build(&format!(
+        "gn:\n  gn: {{path: buildtools/linux64/gn, verified_in: [a:1]}}\n  ninja: {{path: \
+         third_party/ninja/ninja, verified_in: [a:1]}}\n  targets: {{targets: [chrome], \
+         verified_in: [a:1]}}\n{more}  switches:\n{listed}"
+    ))
+}
+
+/// Requirement: a GN build spells an enable `N=true`, a disable `N=false`
+/// and a set `N="V"`, a string in GN's quotes; a set of a boolean's value
+/// is refused for the enable or disable that says it; it is read, its
+/// release its own, its compiler its project's, and it lays nothing
+/// beside its release (brief chromiumbuild). Technique: decision table
+/// over toggle and value. Oracle: GN's `gn help buildargs` (an argument
+/// is a GN expression: `true`, `false`, an integer, a string in double
+/// quotes) and the module's table.
+#[test]
+fn a_gn_build_spells_each_argument_as_gn_reads_it() {
+    let gn = gn_with("", &["disable: use_cups"]).expect("gn");
+    assert_eq!(gn.kind(), "gn");
+    assert!(gn.read());
+    assert!(gn.own_compiler());
+    assert!(!gn.kernel_s_own());
+    assert_eq!(gn.release(), super::Release::Own);
+    assert_eq!(gn.beside(), []);
+    assert_eq!(Format::of(&gn), Some(Format::Gn));
+    assert_eq!(
+        gn.spelled(&Toggle::Enable(word("use_vaapi"), None)),
+        Ok("use_vaapi=true".to_owned())
+    );
+    assert_eq!(
+        gn.spelled(&Toggle::Disable(word("use_cups"))),
+        Ok("use_cups=false".to_owned())
+    );
+    assert_eq!(
+        gn.spelled(&Toggle::Set(word("ozone_platform"), word("wayland"))),
+        Ok("ozone_platform=\"wayland\"".to_owned())
+    );
+    // An integer bare, as GN reads it: a quoted one would be a string the
+    // build files compare as no number.
+    for (value, spelled) in [
+        ("1", "symbol_level=1"),
+        ("-1", "symbol_level=-1"),
+        ("0", "symbol_level=0"),
+        ("007", "symbol_level=\"007\""),
+        ("1a", "symbol_level=\"1a\""),
+    ] {
+        assert_eq!(
+            gn.spelled(&Toggle::Set(word("symbol_level"), word(value))),
+            Ok(spelled.to_owned()),
+            "{value}"
+        );
+    }
+    for value in ["true", "false"] {
+        let refused = gn
+            .spelled(&Toggle::Set(word("use_cups"), word(value)))
+            .expect_err(value);
+        assert!(
+            refused.to_string().contains("set to true by an enable"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+    let Build::Gn(parts) = &gn else {
+        panic!("a gn build");
+    };
+    assert_eq!(parts.gn().path.as_str(), "buildtools/linux64/gn");
+    assert_eq!(parts.ninja().path.as_str(), "third_party/ninja/ninja");
+    assert_eq!(parts.targets().targets, [word("chrome")]);
+    assert_eq!(parts.implied(), []);
+}
+
+/// What a GN build of `more` and `switches` is refused with, said whole.
+fn gn_refused(more: &str, switches: &[&str]) -> String {
+    gn_with(more, switches)
+        .map(|_| ())
+        .map_err(|refused| atomos_error::said(&refused))
+        .expect_err("refused")
+}
+
+/// Requirement: a GN build says what its release configuration implies
+/// as GN's record writes it, each argument once -- by a switch or as
+/// implied, never both -- and leaves the plan, the release and the build
+/// system theirs: the official build and the executor the plan passes
+/// and holds, and thin LTO's cache it keeps off (D-20261224-0010); the
+/// optimisation, LTO and PGO only by a measurement; the compiler's place
+/// and remote execution never (brief chromiumbuild; its review,
+/// finding 3).
+/// Technique: equivalence partitioning -- a value of each form GN
+/// writes and not; an argument said twice each way; an implied argument
+/// no identifier; an argument of each owner. Oracle: GN's
+/// `gn help buildargs`, Chromium's `build/config/BUILDCONFIG.gn` and
+/// `build/toolchain/siso.gni` at 159.0.8154.112.
+#[test]
+fn a_gn_build_says_each_argument_once_and_leaves_the_owners_theirs() {
+    let implied = |argument: &str, value: &str| {
+        format!(
+            "  implied:\n    - argument: {argument}\n      value: '{value}'\n      verified_in: [BUILD.gn:3]\n"
+        )
+    };
+    for value in ["true", "false", "2", "-1", "\"thin\""] {
+        let gn = gn_with(&implied("symbol_level", value), &[]).expect(value);
+        let Build::Gn(parts) = &gn else {
+            panic!("a gn build");
+        };
+        assert_eq!(parts.implied()[0].value.as_str(), value);
+        assert_eq!(parts.implied()[0].value.to_string(), value);
+    }
+    for value in [
+        "TRUE",
+        "",
+        "-",
+        "--1",
+        "2a",
+        "007",
+        "-0",
+        "thin",
+        "\"two words\"",
+        "\"a",
+    ] {
+        let why = gn_refused(&implied("symbol_level", value), &[]);
+        assert!(why.contains("as GN's record writes it"), "{value}: {why}");
+    }
+    for argument in ["1st", "a-b", "a.b"] {
+        let why = gn_refused(&implied(argument, "true"), &[]);
+        assert!(
+            why.contains("a gn argument is an identifier"),
+            "{argument}: {why}"
+        );
+    }
+    let why = gn_refused(&implied("use_vaapi", "true"), &["enable: use_vaapi"]);
+    assert!(why.contains("use_vaapi: a go build gives each"), "{why}");
+    // The plan's own arguments are said by the plan.
+    for argument in ["is_official_build", "use_siso", "thin_lto_enable_cache"] {
+        let why = gn_refused(&implied(argument, "true"), &[]);
+        assert!(
+            why.contains(&format!("{argument}: a go build gives each")),
+            "{why}"
+        );
+    }
+    let why = gn_refused(
+        &format!(
+            "{}    - argument: is_cfi\n      value: 'true'\n      verified_in: [a:1]\n",
+            implied("is_cfi", "true")
+        ),
+        &[],
+    );
+    assert!(why.contains("is_cfi: a go build gives each"), "{why}");
+    for (toggle, says) in [
+        (
+            "disable: is_official_build",
+            "is_official_build: every gn build is configured with is_official_build=true",
+        ),
+        (
+            "enable: use_siso",
+            "use_siso: every gn build is configured with use_siso=false",
+        ),
+        (
+            "enable: thin_lto_enable_cache",
+            "thin_lto_enable_cache: every gn build is configured with thin_lto_enable_cache=false",
+        ),
+        (
+            "enable: is_debug",
+            "departs from its project's release only by a measurement",
+        ),
+        (
+            "disable: use_thin_lto",
+            "departs from its project's release only by a measurement",
+        ),
+        (
+            "set: chrome_pgo_phase\n      value: \"0\"",
+            "departs from its project's release only by a measurement",
+        ),
+        (
+            "set: clang_base_path\n      value: /usr",
+            "a setting of the build system's own",
+        ),
+        (
+            "enable: use_remoteexec",
+            "a setting of the build system's own",
+        ),
+    ] {
+        let why = gn_refused("", &[toggle]);
+        assert!(why.contains(says), "{toggle}: {why}");
+    }
+    gn_with(
+        "",
+        &[
+            "enable: use_vaapi",
+            "set: ozone_platform\n      value: wayland",
+        ],
+    )
+    .expect("an argument of the project's own");
+}
+
+/// Requirement: a GN build never switches a protection of the release's
+/// configuration -- CFI, `MiraclePtr` and its allocator, the hardened
+/// libc++, initialised stack variables -- on or off, whatever the reason,
+/// a measurement's too (decision 0300: the release unpatched, its
+/// protections kept; the review of chromiumbuild, finding 3). Technique:
+/// each protection, each way, with a row's reason and a measurement's.
+/// Oracle: decision 0300 and the chromium recipe's `implied` rows, each
+/// cited at its declaration in 159.0.8154.112 -- `MiraclePtr`'s raw pointer
+/// following `enable_backup_ref_ptr_support`
+/// (`base/allocator/partition_allocator/partition_alloc.gni:293`).
+#[test]
+fn a_gn_build_never_switches_a_protection_of_the_release() {
+    for argument in [
+        "is_cfi",
+        "use_cfi_icall",
+        "enable_backup_ref_ptr_support",
+        "use_raw_ptr_backup_ref_impl",
+        "use_partition_alloc_as_malloc",
+        "use_custom_libcxx",
+        "init_stack_vars",
+    ] {
+        for toggle in [
+            format!("disable: {argument}"),
+            format!("enable: {argument}"),
+        ] {
+            let why = gn_refused("", &[toggle.as_str()]);
+            assert!(
+                why.contains(&format!(
+                    "{argument}: a security measure of the release configuration"
+                )),
+                "{toggle}: {why}"
+            );
+        }
+        let why = build(&format!(
+            "gn:\n  gn: {{path: buildtools/linux64/gn, verified_in: [a:1]}}\n  ninja: {{path: \
+             third_party/ninja/ninja, verified_in: [a:1]}}\n  targets: {{targets: [chrome], \
+             verified_in: [a:1]}}\n  switches:\n    - disable: {argument}\n      verified_in: \
+             [BUILD.gn:2]\n      reason: {{measurement: 468}}\n"
+        ))
+        .map(|_| ())
+        .map_err(|refused| atomos_error::said(&refused))
+        .expect_err(argument);
+        assert!(why.contains("a security measure"), "{why}");
+    }
+}
+
+/// Requirement: a GN build may hold a target's link to flags, the target
+/// named by its GN label and each flag one word beginning with `-`, and at
+/// least one; the plan captures what GN gives that link and holds it
+/// (the review of chromiumbuild, finding 4: `--lto-O2` read from the
+/// build). Technique: equivalence partitioning -- a label of each part
+/// wrong, a flag of each form wrong, no flag, and one sound. Oracle: GN's
+/// `gn help labels` (`//` a source-absolute directory, `:` and a name).
+#[test]
+fn a_gn_build_holds_a_target_s_link_to_flags_named_as_gn_gives_them() {
+    let linked = |label: &str, flags: &str| {
+        format!(
+            "  linked:\n    label: '{label}'\n    flags: {flags}\n    verified_in: [BUILD.gn:4]\n"
+        )
+    };
+    let gn = gn_with(&linked("//chrome:chrome_initial", "['-Wl,--lto-O2']"), &[]).expect("gn");
+    let Build::Gn(parts) = &gn else {
+        panic!("a gn build");
+    };
+    let held = parts.linked().expect("its link held");
+    assert_eq!(held.label.as_str(), "//chrome:chrome_initial");
+    assert_eq!(
+        held.flags
+            .iter()
+            .map(super::LinkFlag::as_str)
+            .collect::<Vec<_>>(),
+        ["-Wl,--lto-O2"]
+    );
+    gn_with(&linked("//a/b.c_d-e:f-g.h_i", "['-a', '-Wl,-z,now']"), &[]).expect("labelled");
+    let said = |label: &str, flags: &str| -> String {
+        gn_with(&linked(label, flags), &[])
+            .map(|_| ())
+            .map_err(|refused| atomos_error::said(&refused))
+            .expect_err(label)
+    };
+    for label in [
+        "chrome:chrome",
+        "/chrome:chrome",
+        "//chrome",
+        "//:chrome",
+        "//chrome:",
+        "///chrome:chrome",
+        "//chrome/:chrome",
+        "//chrome:a/b",
+        "//chr ome:chrome",
+        "//chrome:chrome:x",
+    ] {
+        let why = said(label, "['-a']");
+        assert!(
+            why.contains("a gn target is named by its label"),
+            "{label}: {why}"
+        );
+    }
+    for flag in ["''", "'-'", "x", "'-a b'", "'-\u{e9}'"] {
+        let why = said("//chrome:chrome", &format!("[{flag}]"));
+        assert!(
+            why.contains("a flag of a link is one word"),
+            "{flag}: {why}"
+        );
+    }
+    let why = said("//chrome:chrome", "[]");
+    assert!(why.contains("held to one flag at least"), "{why}");
+}

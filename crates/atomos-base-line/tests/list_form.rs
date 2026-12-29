@@ -6,9 +6,19 @@
 
 use atomos_recipe::Recipe;
 use atomos_recipe::list::{
-    Contradiction, Disposition, Library, Malformed, ModuleRecipe, Package, Refused, read,
+    Contradiction, Disposition, Library, Malformed, ModuleRecipe, Package, RecipeList, Refused,
 };
 use atomos_recipe::value::Name;
+
+/// The list `text` read against `recipes` and `modules`, laid out as the
+/// line is.
+fn read_as_the_line(
+    text: &str,
+    recipes: &[Recipe],
+    modules: &[ModuleRecipe],
+) -> Result<RecipeList, Refused> {
+    atomos_recipe::list::read(text, recipes, modules, &atomos_base_line::BASE.layout)
+}
 
 /// The line's recipes by their names.
 fn named(names: &[&str]) -> Vec<Recipe> {
@@ -33,7 +43,7 @@ fn modules() -> Vec<ModuleRecipe> {
 
 /// What reading `text` against `recipes` and the modules' contradicts, said.
 fn contradiction(text: &str, recipes: &[Recipe]) -> Contradiction {
-    match read(text, recipes, &modules()) {
+    match read_as_the_line(text, recipes, &modules()) {
         Err(Refused::Contradiction(contradiction)) => contradiction,
         other => panic!("a contradiction, not {other:?}"),
     }
@@ -41,7 +51,7 @@ fn contradiction(text: &str, recipes: &[Recipe]) -> Contradiction {
 
 /// The reader's refusal of `text`, said whole.
 fn refusal(text: &str) -> String {
-    match read(text, &[], &[]) {
+    match read_as_the_line(text, &[], &[]) {
         Err(error @ Refused::Read(_)) => atomos_error::said(&error),
         other => panic!("a refusal, not {other:?}"),
     }
@@ -165,7 +175,7 @@ fn an_entry_says_exactly_one_kind_and_a_plan_says_what_for() {
 // outputs.
 #[test]
 fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
-    let list = read(
+    let list = read_as_the_line(
         "zlib:\n  recipe: [zlib-rs]\n  development: [zlib1g-dev]\n\
          systemd:\n  recipe: [systemd]\n\
          glibc:\n  recipe: [glibc, linux-headers]\n\
@@ -300,7 +310,7 @@ fn a_list_that_contradicts_the_line_is_refused_naming_the_entries() {
         "zlib: the line has no recipe zlib-ng"
     );
     // The refusal says the contradiction as its cause, once.
-    let Err(refused) = read("zlib:\n  recipe: [zlib]\n", &zlib, &[]) else {
+    let Err(refused) = read_as_the_line("zlib:\n  recipe: [zlib]\n", &zlib, &[]) else {
         panic!("a contradiction");
     };
     assert_eq!(
@@ -362,7 +372,7 @@ fn the_line_s_list_is_read() {
 // the line's modules. Oracle: the module's grammar.
 #[test]
 fn a_module_s_libraries_are_provided_and_not_unbuilt() {
-    let list = read(
+    let list = read_as_the_line(
         "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7, \
          libnvpair.so.3]\n\
          vte2.91:\n  planned:\n    row: M24.25\n    libraries: [libvte-2.91-gtk4.so.0]\n",
@@ -445,7 +455,7 @@ fn a_debian_package_is_no_module_s_recipe() {
     );
     // Without the registered recipe, OpenZFS's own entry is refused as well.
     assert!(matches!(
-        read(
+        read_as_the_line(
             "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7]\n",
             &[],
             &[]

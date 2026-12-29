@@ -43,6 +43,10 @@
   "URLAllowlist": ["https://.intranet.example.com:443"],
   "HttpAllowlist": []
 }
+== /etc/chromium/policies/managed/atomos.json  file, 0644, 0:0
+{
+  "AuthSchemes": "basic,digest"
+}
 == /etc/group  file, 0644, 0:0
 root:x:0:
 adm:x:4:

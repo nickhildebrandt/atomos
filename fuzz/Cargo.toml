@@ -463,7 +463,8 @@ atomos-base-line = { path = "../crates/atomos-base-line" }
 # roadmap M24.2), and the records of the switches its build took
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
 # `read_dickey_log`, `read_openssl_options`, `read_make_database`,
-# `read_cmake_cache`, `read_cargo_tree`, `read_go_build_information`), the
+# `read_cmake_cache`, `read_cargo_tree`, `read_go_build_information`,
+# `read_gn_arguments`), the
 # symbols of a Go build's programs (`read_go_symbols`), the run-checks' log
 # of meson (`read_meson_log`), the options a configure script takes
 # (`judge_configure_options`), and its toolchain, held to its recipes
@@ -2234,6 +2235,10 @@ path = "targets/read_cmake_cache.rs"
 [[bin]]
 name = "read_cargo_tree"
 path = "targets/read_cargo_tree.rs"
+
+[[bin]]
+name = "read_gn_arguments"
+path = "targets/read_gn_arguments.rs"
 
 [[bin]]
 name = "read_go_build_information"

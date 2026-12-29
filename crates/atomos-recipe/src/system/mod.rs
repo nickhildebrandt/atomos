@@ -6,7 +6,7 @@
 //! suite has no place here: a foreign project's suite is not run for what
 //! atomos only builds (D-20261225-0414-8).
 //!
-//! The eight kinds, and how each spells a switch:
+//! The ten kinds, and how each spells a switch:
 //!
 //! | Kind | `enable` | `disable` | `with` / `without` | `set` | `clear` |
 //! |---|---|---|---|---|---|
@@ -19,6 +19,7 @@
 //! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` | `CONFIG_N=""` |
 //! | `headers` | -- | -- | -- | -- | -- |
 //! | `go` | the build tag `N`; `cgo`: `CGO_ENABLED=1` | `cgo` only: `CGO_ENABLED=0` | -- | `-X N=V`, a string the link sets | -- |
+//! | `gn` | `N=true` | `N=false` | -- | `N="V"`, a string argument | -- |
 //!
 //! A kernel's `set` writes its value as Kconfig writes it: `m` (a module)
 //! and a number as they stand, every other value a string in double quotes
@@ -113,15 +114,21 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::effective::{self, Named, Requested, Unheld};
-use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Release};
+use super::profile::{
+    CMAKE_RELEASE, GN_EXECUTOR, GN_RELEASE, GN_REPEATABLE, Language, MESON_RELEASE, Release,
+};
 use super::reason::Reason;
 use super::source::Source;
 use super::value::{Citations, GitObject, Moment, Sha256, Word};
+use gn::RawGn;
 use go::RawGo;
 
+pub(crate) use gn::literal as gn_literal;
+pub use gn::{Gn, GnValue, Implied, Label as GnLabel, LinkFlag, Linked, OUT as GN_OUT, Tool};
 pub(crate) use go::CGO;
 pub use go::{Definitions, Embedded, Go, Program};
 
+mod gn;
 mod go;
 
 /// One switch a recipe sets, where its release's build file says what it
@@ -776,8 +783,8 @@ pub enum Unbuildable {
     },
     /// None, or more than one, build system.
     #[error(
-        "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel, headers or go \
-         -- exactly one"
+        "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel, headers, go or \
+         gn -- exactly one"
     )]
     NotOneKind,
     /// A switch the build system does not spell.
@@ -936,6 +943,13 @@ pub enum Unbuildable {
          the flags in its profile, by a departure or a constraint"
     )]
     BuildSystemOwned(String),
+    /// A switch on a security measure of the release configuration.
+    #[error(
+        "{0}: a security measure of the release configuration -- control flow integrity, \
+         MiraclePtr and its allocator, the hardened libc++, initialised stack variables -- which \
+         no switch turns off (decision 0300: the release unpatched, its protections kept)"
+    )]
+    HardeningOwned(String),
     /// A switch on an option of the build's release configuration whose
     /// reason is no measurement.
     #[error(
@@ -951,8 +965,12 @@ pub enum Unbuildable {
          Go's own default is whether the build host has a C compiler"
     )]
     CgoUnsaid,
-    /// A Go build whose tag or variable is given twice.
-    #[error("{0}: a go build gives each tag and each variable once")]
+    /// A Go build whose tag or variable is given twice, or a GN build's
+    /// argument said twice.
+    #[error(
+        "{0}: a go build gives each tag and each variable once, a gn build each argument -- by \
+         the plan, by a switch or as implied"
+    )]
     Twice(String),
     /// A Go program's name that is no file of `bin`, or one said twice.
     #[error(
@@ -1005,6 +1023,27 @@ pub enum Unbuildable {
          written"
     )]
     Module(String),
+    /// A value GN's record would not write so.
+    #[error(
+        "{0}: a gn argument's value is written as GN's record writes it -- true, false, an \
+         integer, or a string in double quotes"
+    )]
+    NotAGnValue(String),
+    /// An argument implied that GN would not name so.
+    #[error("{0}: a gn argument is an identifier -- a letter or _, then letters, digits and _")]
+    NotAGnArgument(String),
+    /// A target named otherwise than GN labels one.
+    #[error(
+        "{0}: a gn target is named by its label -- //, its directory in the release, : and its \
+         name, of letters, digits, _, -, . and / alone"
+    )]
+    NotAGnLabel(String),
+    /// A flag of a link that GN would not give it as one.
+    #[error("{0}: a flag of a link is one word of printable ASCII, beginning with -")]
+    NotALinkFlag(String),
+    /// A link held to no flag.
+    #[error("a target's link is held to one flag at least: none would hold nothing")]
+    NoLinkFlags,
 }
 
 /// Who decides a build system's option, where no recipe's switch decides it
@@ -1025,6 +1064,10 @@ enum Owner {
     /// The project's release configuration, which a switch departs from
     /// only by a measurement (M24.55).
     Release,
+    /// A security measure of the project's release configuration, which no
+    /// switch turns off, whatever its reason (decision 0300: the release
+    /// unpatched, its protections kept).
+    Hardening,
 }
 
 /// Who decides the option `option` of `build`: none for an option that is
@@ -1086,6 +1129,45 @@ fn owner(build: &Build, option: &str) -> Option<Owner> {
                 | "LIBS"
         )
         .then_some(Owner::BuildSystem),
+        Build::Gn(_) => match option {
+            "is_official_build" => Some(Owner::Plan {
+                passed: GN_RELEASE,
+                instead: RELEASE,
+            }),
+            "is_debug"
+            | "use_thin_lto"
+            | "thin_lto_enable_optimizations"
+            | "chrome_pgo_phase"
+            | "pgo_data_path"
+            | "optimize_for_size" => Some(Owner::Release),
+            "use_siso" => Some(Owner::Plan {
+                passed: GN_EXECUTOR,
+                instead: "the plan runs ninja, the release's own",
+            }),
+            "thin_lto_enable_cache" => Some(Owner::Plan {
+                passed: GN_REPEATABLE,
+                instead: "two builds of one release are the same bit for bit (D-20261224-0010)",
+            }),
+            // The protections the official configuration turns on: control
+            // flow integrity, MiraclePtr and its allocator, the hardened
+            // libc++, initialised stack variables.
+            "is_cfi"
+            | "use_cfi_icall"
+            | "enable_backup_ref_ptr_support"
+            | "use_raw_ptr_backup_ref_impl"
+            | "use_partition_alloc_as_malloc"
+            | "use_custom_libcxx"
+            | "init_stack_vars" => Some(Owner::Hardening),
+            // What GN is told the compiler is and where it lies -- its
+            // project's toolchain, inside the release -- and what runs its
+            // steps elsewhere.
+            "clang_base_path"
+            | "clang_use_chrome_plugins"
+            | "rust_sysroot_absolute"
+            | "use_remoteexec"
+            | "use_reclient" => Some(Owner::BuildSystem),
+            _ => None,
+        },
         // A Makefile's compiler and flags are the plan's (`COMPILER_OWNED`),
         // its directories the line's layout: refused where it is planned.
         Build::Make(_)
@@ -1382,6 +1464,10 @@ pub enum Build {
     /// `go build` of each program, with the modules the release's `go.sum`
     /// pins.
     Go(Go),
+    /// `gn gen` with the recipe's arguments and `ninja` of its targets, by
+    /// the release's own programs, with the toolchain its project fetched
+    /// into it.
+    Gn(Gn),
 }
 
 /// An autotools build: its switches, in the order passed
@@ -2113,6 +2199,8 @@ struct RawBuild {
     headers: Option<Headers>,
     #[serde(default)]
     go: Option<RawGo>,
+    #[serde(default)]
+    gn: Option<RawGn>,
 }
 
 impl TryFrom<RawBuild> for Build {
@@ -2197,6 +2285,7 @@ impl TryFrom<RawBuild> for Build {
                 };
                 (Self::Go(go), raw.switches)
             }),
+            raw.gn.map(RawGn::split),
         ]
         .into_iter()
         .flatten()
@@ -2216,14 +2305,22 @@ impl TryFrom<RawBuild> for Build {
         if let Some(place) = build.switches_mut() {
             *place = switches;
         }
-        if let Self::Go(go) = &build {
-            go.sound()?;
-        }
+        build.sound()?;
         Ok(build)
     }
 }
 
 impl Build {
+    /// Whether what a Go or a GN build says besides its switches holds
+    /// together with them.
+    fn sound(&self) -> Result<(), Unbuildable> {
+        match self {
+            Self::Go(go) => go.sound(),
+            Self::Gn(gn) => gn.sound(),
+            _ => Ok(()),
+        }
+    }
+
     /// Its kind's word, as the recipe writes it.
     #[must_use]
     pub fn kind(&self) -> &'static str {
@@ -2237,6 +2334,7 @@ impl Build {
             Self::Kernel(_) => "kernel",
             Self::Headers(_) => "headers",
             Self::Go(_) => "go",
+            Self::Gn(_) => "gn",
         }
     }
 
@@ -2245,6 +2343,14 @@ impl Build {
     #[must_use]
     pub fn kernel_s_own(&self) -> bool {
         matches!(self, Self::Kernel(_) | Self::Headers(_))
+    }
+
+    /// Whether its compiler and every flag of it come from its own build
+    /// files, which no variable of the environment reaches: the kernel's
+    /// Makefile, and GN's, which reads no variable at all.
+    #[must_use]
+    pub fn own_compiler(&self) -> bool {
+        self.kernel_s_own() || matches!(self, Self::Gn(_))
     }
 
     /// The releases unpacked beside its own.
@@ -2287,8 +2393,10 @@ impl Build {
             Self::Cargo(_) => Release::Profile,
             // The go command builds one way, optimised: it has no release
             // configuration to ask for, and no setting of the profile
-            // changes its optimisation.
-            Self::Kernel(_) | Self::Headers(_) | Self::Go(_) => Release::Own,
+            // changes its optimisation. GN takes no flag of the
+            // environment: its release configuration is its argument, which
+            // the plan passes (`GN_RELEASE`).
+            Self::Kernel(_) | Self::Headers(_) | Self::Go(_) | Self::Gn(_) => Release::Own,
         }
     }
 
@@ -2315,6 +2423,7 @@ impl Build {
             Self::Cargo(cargo) => &cargo.switches,
             Self::Headers(_) => &[],
             Self::Go(go) => &go.switches,
+            Self::Gn(gn) => &gn.switches,
         }
     }
 
@@ -2329,6 +2438,7 @@ impl Build {
             Self::Cargo(cargo) => Some(&mut cargo.switches),
             Self::Headers(_) => None,
             Self::Go(go) => Some(&mut go.switches),
+            Self::Gn(gn) => Some(&mut gn.switches),
         }
     }
 
@@ -2349,6 +2459,7 @@ impl Build {
                 });
             }
             Some(Owner::BuildSystem) => return Err(Unbuildable::BuildSystemOwned(name())),
+            Some(Owner::Hardening) => return Err(Unbuildable::HardeningOwned(name())),
             Some(Owner::Release) if !matches!(written.reason, Reason::Measurement(_)) => {
                 return Err(Unbuildable::ReleaseUnmeasured(name()));
             }
@@ -2384,6 +2495,7 @@ impl Build {
             Self::Cargo(_) => Some(Named::Cargo),
             Self::Kernel(_) => Some(Named::Kernel),
             Self::Go(_) => Some(Named::Go),
+            Self::Gn(_) => Some(Named::Gn),
         };
         if named == Some(Named::Makefile)
             && COMPILER_OWNED.contains(&written.toggle.name().as_str())
@@ -2456,6 +2568,7 @@ impl Build {
             Self::Cargo(_) => (Grammar::Feature, "a cargo switch's feature"),
             Self::Kernel(_) | Self::Headers(_) => (Grammar::Symbol, "a kernel switch's symbol"),
             Self::Go(_) => (Grammar::Go, "a go switch's tag or variable"),
+            Self::Gn(_) => (Grammar::Variable, "a gn argument's name"),
         }
     }
 
@@ -2560,6 +2673,13 @@ impl Build {
             }
             (Self::Cargo(_) | Self::Go(_), Toggle::Enable(name, None)) => Some(name.to_string()),
             (Self::Go(_), Toggle::Set(name, value)) => Some(format!("-X {name}={value}")),
+            (Self::Gn(_), Toggle::Enable(name, None)) => Some(format!("{name}=true")),
+            (Self::Gn(_), Toggle::Disable(name)) => Some(format!("{name}=false")),
+            (Self::Gn(_), Toggle::Set(name, value))
+                if !matches!(value.as_str(), "true" | "false") =>
+            {
+                Some(format!("{name}={}", gn::literal(value.as_str())))
+            }
             _ => None,
         };
         spelled.ok_or_else(|| Unbuildable::Unspelled {
@@ -2582,6 +2702,10 @@ impl Build {
                 Self::Go(_) => {
                     ": go is given the tags it builds with, and turns off only cgo, a constraint \
                      Go itself decides"
+                }
+                Self::Gn(_) if matches!(toggle, Toggle::Set(..)) => {
+                    ": a gn argument is set to true by an enable and to false by a disable; a set \
+                     gives an integer or a string"
                 }
                 _ => "",
             },

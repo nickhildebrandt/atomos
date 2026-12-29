@@ -18,7 +18,9 @@
 //!   which no recipe can name;
 //! - every switch it holds is one its build system spells;
 //! - its compiler is its plan's: `CC` where the environment reaches the
-//!   build, the kernel's own make variable where it does not.
+//!   build, the kernel's own make variable where it does not, and no
+//!   compiler or flag at all for a GN build, which takes them from its
+//!   build files.
 //!
 //! Checksums: none.
 
@@ -138,6 +140,15 @@ fn exercise(data: &[u8]) {
                 Step::Run { command, .. } if command.iter().any(|word| word == kernel)
             )),
             "the kernel's make lines name {kernel}"
+        );
+    } else if recipe.build.own_compiler() {
+        assert!(
+            !planned
+                .environment
+                .iter()
+                .any(|(name, _)| ["CC", "CXX", "CFLAGS", "CXXFLAGS", "LDFLAGS"]
+                    .contains(&name.as_str())),
+            "a gn build reads no compiler and no flag from its environment"
         );
     } else {
         let cc = ("CC".to_owned(), recipe.compiler.c().to_owned());

@@ -29,7 +29,8 @@
 //!   held to every switch asked and kept as the recipe's effective switches
 //!   ([`SWITCHES`]), the configuration's log held to every run-check having
 //!   run its program, each program's symbols held to every string its link
-//!   was asked to set ([`symbols`]), the debug information separated
+//!   was asked to set ([`symbols`]), the flags GN gives a target's link held
+//!   to each its recipe names ([`linked`]), the debug information separated
 //!   ([`debug`]).
 //!
 //! The first step that fails ends the build, named by its place in the plan
@@ -85,6 +86,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_recipe::checks;
 use atomos_recipe::effective;
+use atomos_recipe::linked;
 use atomos_recipe::options;
 use atomos_recipe::plan::{CRATES, SOURCE, SWITCHES, Step};
 use atomos_recipe::symbols;
@@ -340,6 +342,10 @@ pub enum Cause {
     /// variable of its programs.
     #[error("the strings the link sets do not hold")]
     Symbols(#[from] symbols::Refused),
+    /// The flags GN gives a target's link do not take each the recipe
+    /// names.
+    #[error("the flags of the target's link do not hold")]
+    Linked(#[from] linked::Refused),
     /// A mode that is not one.
     #[error("{0:?} is no mode")]
     Mode(String),
@@ -475,6 +481,7 @@ fn taken(
             format,
             log,
             symbols: tables,
+            linked: flags,
             asked,
         } => {
             let text = read(&at(record))?;
@@ -487,6 +494,9 @@ fn taken(
                 .collect::<Result<Vec<_>, _>>()?;
             let tables: Vec<&str> = tables.iter().map(String::as_str).collect();
             symbols::held(symbols::strings(asked), &tables)?;
+            if let Some(flags) = flags {
+                linked::held(flags, &read(&at(&flags.path))?)?;
+            }
             let kept = made_for(root, SWITCHES)?;
             std::fs::write(&kept, effective.to_string()).map_err(unwritten(&kept))
         }
@@ -507,20 +517,7 @@ fn taken(
             std::fs::write(&file, text).map_err(unwritten(&file))
         }
         Step::Accepts { script, options } => Ok(options::taken(&read(&at(script))?, options)?),
-        Step::Create { path } => {
-            let file = at(path);
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&file)
-            {
-                Ok(_) => Ok(()),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    Err(Cause::Exists(path.clone()))
-                }
-                Err(error) => Err(unwritten(&file)(error)),
-            }
-        }
+        Step::Create { path } => created(&at(path), path),
         Step::Write { path, lines } => {
             let file = made_for(root, path)?;
             let mut text = lines.join("\n");
@@ -546,6 +543,21 @@ fn taken(
             std::os::unix::fs::symlink(target, &link).map_err(unwritten(&link))
         }
         Step::SeparateDebug => Ok(debug::separated(root, variables, start)?),
+    }
+}
+
+/// The empty file `file`, the plan's `path`, made where none is.
+fn created(file: &Path, path: &str) -> Result<(), Cause> {
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file)
+    {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(Cause::Exists(path.to_owned()))
+        }
+        Err(error) => Err(unwritten(file)(error)),
     }
 }
 

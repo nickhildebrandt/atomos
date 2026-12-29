@@ -417,6 +417,30 @@ pub const MESON_RELEASE: &str = "--buildtype=release";
 /// environment's flags.
 pub const CMAKE_RELEASE: &str = "-DCMAKE_BUILD_TYPE=Release";
 
+/// GN's release configuration in Chromium's build files -- the one project
+/// the GN kind builds, whose build files every GN recipe is held to: its
+/// official build, which turns on `ThinLTO`, PGO and CFI and takes
+/// assertions out
+/// (`build/config/BUILDCONFIG.gn:136@159.0.8154.112`,
+/// `build/config/compiler/compiler.gni`, `build/config/sanitizers/sanitizers.gni`).
+pub const GN_RELEASE: &str = "is_official_build=true";
+
+/// The executor GN is told the build is run by: ninja, which the plan runs.
+/// Its default reads the build directory's state -- siso where the release
+/// carries siso's settings and the directory has no ninja log yet
+/// (`build/toolchain/siso.gni:5-21@159.0.8154.112`) -- so the plan says it.
+pub const GN_EXECUTOR: &str = "use_siso=false";
+
+/// The cache of thin LTO, which GN is told to keep off, so that two
+/// builds of one release are the same bit for bit (D-20261224-0010):
+/// Chromium's build files say a cache can make two builds differ
+/// (`build/config/compiler/BUILD.gn:129-132@159.0.8154.112`).
+pub const GN_REPEATABLE: &str = "thin_lto_enable_cache=false";
+
+/// Every argument the plan passes a GN build, each `name=value`, in the
+/// order it passes them: no switch, no implied entry names one.
+pub const GN_PLANNED: [&str; 3] = [GN_RELEASE, GN_EXECUTOR, GN_REPEATABLE];
+
 /// The flags a project's own configuration passes the compiler for its
 /// release where the environment names none, and which the line's `CFLAGS`
 /// would replace. Only those that make code are named: its warnings make

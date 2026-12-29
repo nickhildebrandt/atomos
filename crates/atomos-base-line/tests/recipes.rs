@@ -1133,31 +1133,28 @@ fn util_linux_as(kind: &str) -> String {
     }
 }
 
-/// Requirement: the kernel is built by its own configuration: no compile
-/// line of the profile, the configuration the line carries written first
-/// into `.config` and its switches after it, each as Kconfig spells it --
-/// a string quoted -- its C at the line's processor level by Kbuild's
-/// `KCFLAGS`, and its modules and image installed under the layout's
-/// prefix (brief kernelline: "Debian's config imported once as data and cut
-/// by fragments"; archreview-r30 item 2). Technique: example. Oracle:
-/// Kconfig's `.config` syntax (`scripts/kconfig/confdata.c:336-352` and
-/// `:538@v7.3.10`), Kbuild's `KCFLAGS` (`Makefile:1234`) and `MODLIB`
-/// (`Makefile:1331`), and its reproducible build's variables
-/// (`Documentation/kbuild/reproducible-builds.rst`).
-#[test]
-fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
-    let text = util_linux_as("kernel").replace(
+/// util-linux's recipe as a kernel's, its switch the security modules'
+/// list, a string.
+fn kernel_with_its_security_modules() -> String {
+    util_linux_as("kernel").replace(
         "      - disable: static\n        verified_in: [\"configure.ac:246\", \"m4/ltoptions.m4:214-246\"]\n",
         "      - set: LSM\n        value: landlock,lockdown,yama,apparmor,bpf\n        \
          verified_in: [security/Kconfig:1]\n",
-    );
-    let kernel = read("linux", &text).expect("a kernel recipe");
+    )
+}
+
+/// Requirement: the kernel's build has no compile line of the profile:
+/// its release's moment, as every recipe's, pkg-config's directories,
+/// none as it has no input, the line's level by the variable Kbuild
+/// appends after the architecture's flags, and the release's moment and
+/// builder as Kbuild writes them into the kernel's version (archreview-r30
+/// item 2). Technique: example. Oracle: Kbuild's `KCFLAGS`
+/// (`Makefile:1234@v7.3.10`) and its reproducible build's variables
+/// (`Documentation/kbuild/reproducible-builds.rst`).
+#[test]
+fn a_kernel_s_build_is_given_its_level_and_its_moment_by_kbuild_s_variables() {
+    let kernel = read("linux", &kernel_with_its_security_modules()).expect("a kernel recipe");
     let planned = plan(&kernel, &BASE);
-    // No compile line: its release's moment, as every recipe's,
-    // pkg-config's directories, none as it has no input, the line's level
-    // by the variable Kbuild appends after the architecture's flags, and
-    // the release's moment and builder as Kbuild writes them into the
-    // kernel's version.
     assert_eq!(
         planned.environment,
         [
@@ -1178,6 +1175,22 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
             ("KBUILD_BUILD_HOST".to_owned(), "atomos".to_owned()),
         ]
     );
+}
+
+/// Requirement: the kernel is built by its own configuration: the
+/// configuration the line carries written first into `.config` and its
+/// switches after it, each as Kconfig spells it -- a string quoted --, and
+/// its modules and image installed under the layout's prefix (brief
+/// kernelline: "Debian's config imported once as data and cut by
+/// fragments"; archreview-r30 item 2); its environment, no compile line,
+/// is the test above's. Technique: example. Oracle: Kconfig's `.config`
+/// syntax (`scripts/kconfig/confdata.c:336-352` and `:538@v7.3.10`) and
+/// Kbuild's `MODLIB` (`Makefile:1331`).
+#[test]
+fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
+    let text = kernel_with_its_security_modules();
+    let kernel = read("linux", &text).expect("a kernel recipe");
+    let planned = plan(&kernel, &BASE);
     // After the module certificate is laid (its own test, below).
     let steps = &planned.steps[1..];
     let Step::Configure { path, lines, .. } = &steps[0] else {
@@ -1246,6 +1259,7 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
             format: Format::Kconfig,
             log: None,
             symbols: Vec::new(),
+            linked: None,
         })
     );
     assert!(
@@ -1546,6 +1560,7 @@ fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
             format: Format::MakeDatabase,
             log: None,
             symbols: Vec::new(),
+            linked: None,
         })
     );
     // In the release's top, by its default goal.
@@ -2213,6 +2228,7 @@ fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
             "autotools",
             "cargo",
             "cmake",
+            "gn",
             "go",
             "headers",
             "kernel",
@@ -2787,7 +2803,8 @@ fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
 /// signed tag) and on 2026-12-26 (Mesa's `.sig`, elfutils', libdrm's,
 /// Wayland's, wayland-protocols'), and its announcement where it signs
 /// nothing (`announced`: the commit of a lightweight tag, SPIRV's and the
-/// Vulkan loader's; the annotated tag's own date, the Vulkan headers').
+/// Vulkan loader's; the annotated tag's own date, the Vulkan headers'; the
+/// publication of Chromium's file, its `Last-Modified` read on 2026-12-29).
 #[test]
 fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
     let mut moments = Vec::new();
@@ -2814,6 +2831,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
         moments,
         [
             ("brotli".to_owned(), 1_792_610_854),
+            ("chromium".to_owned(), 1_797_550_856),
             ("curl".to_owned(), 1_796_798_847),
             ("elfutils".to_owned(), 1_792_454_242),
             ("expat".to_owned(), 1_795_456_668),
