@@ -1233,7 +1233,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
-Slice=workload.slice
+Slice=base-agent.slice
 OOMScoreAdjust=500
 ExecStart=/usr/lib/atomos/atomos-realtime
 Restart=on-failure
@@ -2566,74 +2566,50 @@ License: OFL-1.1
 License: OFL-1.1
  SIL Open Font License, Version 1.1: its text is /usr/share/doc/noto/OFL-1.1, as noto-cjk publishes it in https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip, as LICENSE.
 == /usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf  file, 0644, 0:0
-         name          2      	      N o t o   S a n s   A r a b i c
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansBengali[wdth,wght].ttf  file, 0644, 0:0
-         name          4      	  "   N o t o   S a n s   B e n g a l i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansCJK-VF.otf.ttc  file, 0644, 0:0
-         name          2      	      N o t o   S a n s   C J K   J P
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansDevanagari[wdth,wght].ttf  file, 0644, 0:0
-         name          :      	  (   N o t o   S a n s   D e v a n a g a r i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansEthiopic[wdth,wght].ttf  file, 0644, 0:0
-         name          6      	  $   N o t o   S a n s   E t h i o p i c
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansGeorgian[wdth,wght].ttf  file, 0644, 0:0
-         name          6      	  $   N o t o   S a n s   G e o r g i a n
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansGujarati[wdth,wght].ttf  file, 0644, 0:0
-         name          6      	  $   N o t o   S a n s   G u j a r a t i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansGurmukhi[wdth,wght].ttf  file, 0644, 0:0
-         name          6      	  $   N o t o   S a n s   G u r m u k h i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansKannada[wdth,wght].ttf  file, 0644, 0:0
-         name          4      	  "   N o t o   S a n s   K a n n a d a
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansKhmer[wdth,wght].ttf  file, 0644, 0:0
-         name          0      	     N o t o   S a n s   K h m e r
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansMalayalam[wdth,wght].ttf  file, 0644, 0:0
-         name          8      	  &   N o t o   S a n s   M a l a y a l a m
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansMyanmar[wdth,wght].ttf  file, 0644, 0:0
-         name          4      	  "   N o t o   S a n s   M y a n m a r
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansOlChiki[wght].ttf  file, 0644, 0:0
-         name          6      	  $   N o t o   S a n s   O l   C h i k i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansOriya[wdth,wght].ttf  file, 0644, 0:0
-         name          0      	     N o t o   S a n s   O r i y a
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansShavian-Regular.ttf  file, 0644, 0:0
-         name          4      	  "   N o t o   S a n s   S h a v i a n
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansSinhala[wdth,wght].ttf  file, 0644, 0:0
-         name          4      	  "   N o t o   S a n s   S i n h a l a
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansTamil[wdth,wght].ttf  file, 0644, 0:0
-         name          0      	     N o t o   S a n s   T a m i l
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansTelugu[wdth,wght].ttf  file, 0644, 0:0
-         name          2      	      N o t o   S a n s   T e l u g u
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSansThai[wdth,wght].ttf  file, 0644, 0:0
-         name          .      	     N o t o   S a n s   T h a i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSerifCJK-VF.otf.ttc  file, 0644, 0:0
-         name          4      	  "   N o t o   S e r i f   C J K   J P
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSerifDevanagari[wdth,wght].ttf  file, 0644, 0:0
-         name          <      	  *   N o t o   S e r i f   D e v a n a g a r i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSerifHebrew[wdth,wght].ttf  file, 0644, 0:0
-         name          4      	  "   N o t o   S e r i f   H e b r e w
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSerifThai[wdth,wght].ttf  file, 0644, 0:0
-         name          0      	     N o t o   S e r i f   T h a i
 (no newline at the end)
 == /usr/share/fonts/noto/NotoSerifTibetan[wght].ttf  file, 0644, 0:0
-         name          6      	  $   N o t o   S e r i f   T i b e t a n
 (no newline at the end)
