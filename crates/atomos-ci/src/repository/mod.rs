@@ -14,6 +14,8 @@ use atomos_syscall_process::supervision;
 
 use crate::process::Program;
 
+pub use crate::change_history::{Changed, authored, changed_between, changes_of};
+
 /// How long Git may take to answer.
 const WITHIN: Duration = Duration::from_secs(300);
 
@@ -818,6 +820,10 @@ pub enum Malformed {
     /// A field of a raw difference that is not a header with its paths.
     #[error("a raw difference's entry that is not a header and its paths: {0:?}")]
     Raw(String),
+    /// An answer of `log --no-walk` that does not name each commit asked
+    /// for once, in the order asked.
+    #[error("an answer that does not name each of the commits asked for once, in order: {0}")]
+    Unanswered(String),
 }
 
 /// The lines of each file under `crates/` that the working tree at `root`
@@ -1330,6 +1336,9 @@ pub fn batch(answer: &[u8]) -> Result<Vec<Vec<u8>>, Malformed> {
 /// changed, its path, and the path a rename or a copy took it from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawChange {
+    /// The mode and the object on the old side, `000000` and zeros where
+    /// the path was added.
+    pub old: (String, String),
     /// The mode on the new side, `000000` where the path was taken out.
     pub mode: String,
     /// The object on the new side, as long as Git wrote it.
@@ -1401,6 +1410,7 @@ pub fn raw(said: &[u8]) -> Result<Vec<RawChange>, Malformed> {
             _ => None,
         };
         changes.push(RawChange {
+            old: ((*old_mode).to_owned(), (*old_object).to_owned()),
             mode: (*mode).to_owned(),
             object: (*object).to_owned(),
             status: letter,
@@ -1511,7 +1521,7 @@ pub fn changes(root: &Path, path: &str) -> Result<Vec<(String, u64)>, Error> {
 /// # Errors
 ///
 /// A line that is not a commit and whole seconds.
-fn stamps(said: &[u8], arguments: &[&str]) -> Result<Vec<(String, u64)>, Error> {
+pub(crate) fn stamps(said: &[u8], arguments: &[&str]) -> Result<Vec<(String, u64)>, Error> {
     stamped(said).map_err(|source| Error::Malformed {
         asked: format!("git {}", arguments.join(" ")),
         source,
