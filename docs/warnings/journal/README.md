@@ -824,6 +824,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`hypervisor-clock-unread`](#hypervisor-clock-unread) | `atomos-time` | The hypervisor's clock could not be read |
 | [`hypervisor-clock-awaited`](#hypervisor-clock-awaited) | `atomos-time` | The hypervisor's clock is awaited |
 | [`time-server-silent`](#time-server-silent) | `atomos-time` | A time server's last request had no answer |
+| [`time-request-sent`](#time-request-sent) | `atomos-time` | A time server was asked the time |
+| [`time-answer-measured`](#time-answer-measured) | `atomos-time` | A time server's answer was measured |
+| [`time-answer-unmeasured`](#time-answer-unmeasured) | `atomos-time` | What came from a time server measured nothing |
 | [`time-status-unwritten`](#time-status-unwritten) | `atomos-time` | The time service's status could not be written |
 | [`time-status-unreadable`](#time-status-unreadable) | `atomos-time` | The time service's status could not be read |
 | [`clock-floor-held`](#clock-floor-held) | `atomos-time` | The clock's floor was taken |
@@ -10819,6 +10822,42 @@ The time service asked the server the entry names and took no answer of its to t
 ### What to do
 
 Nothing, where the server answers again. A server silent for long is unreachable or refuses this machine: see the network between them.
+
+## time-request-sent
+
+**A time server was asked the time.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=829cf2f026c1c27a246b4202899436c1`
+
+### What it says
+
+The time service sent the server the entry names a request, sealed under the keys its key exchange agreed. Said at the debug level, with what came of it -- time-answer-measured, time-answer-unmeasured, or time-server-silent where nothing came -- so that a clock set later than its servers' first answers says which answer it waited for.
+
+### What to do
+
+Nothing: a diagnostic.
+
+## time-answer-measured
+
+**A time server's answer was measured.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2779605c089f94e1baf419f9db5086aa`
+
+### What it says
+
+The time service took the answer of the server the entry names to its last request and measured the clock by it. Said at the debug level, with the server's estimate as its filter holds it -- the offset, its uncertainty and the round trip -- and how many sources the selection then agreed on: two operators' answers that the selection does not take together are two clocks that disagree, which the entries show.
+
+### What to do
+
+Nothing: a diagnostic. Servers that measure the clock apart by more than their round trips keep different times.
+
+## time-answer-unmeasured
+
+**What came from a time server measured nothing.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66479b0cfe3ce9dc1532ddc682e0b9e8`
+
+### What it says
+
+A datagram came from the server the entry names, or reading the server's socket failed, and the time service measured nothing by it, for the reason the entry says: a seal that does not open, a packet that does not read -- another version, cut short, framed wrong -- or longer than any answer, no request waiting or one past its window, the answer to another request, a kiss of the server's -- one that slows the requests down or says the server keeps no time --, a stratum or mode no answer has, or the read's error. Said at the debug level, once for each request sent: what else comes for it, which anybody can send in the server's name, is not said.
+
+### What to do
+
+Nothing, where the server's next answers are measured. One that is never measured keeps no time or is not the server its keys were agreed with.
 
 ## time-status-unwritten
 

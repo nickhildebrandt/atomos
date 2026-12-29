@@ -237,6 +237,51 @@ pub enum NtpSourceAction {
     Reset,
     /// Stop asking this server: it refused this client, authenticated.
     Demobilise,
+    /// Say that what came measured nothing, and why: nothing else is to be
+    /// done of it.
+    Unmeasured(Unmeasured),
+}
+
+/// Why what came from a server measured nothing (RFC 5905 section 8's
+/// checks, RFC 8915's seal): the source's own word, for its diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unmeasured {
+    /// Its authenticator does not open under the session's key: nobody's
+    /// word.
+    #[error("its seal does not open under the session's key")]
+    Unopened,
+    /// It does not read as an NTP packet of version 4 at all, by the
+    /// reader's word: another version, cut short, or framed wrong.
+    #[error("it does not read as an answer: {0}")]
+    Unread(String),
+    /// No request was out: answered already, none sent, or let go at a
+    /// step of the clock.
+    #[error("no request of the source's was waiting for an answer")]
+    Unawaited,
+    /// It came after its request's window.
+    #[error("it came after the window of its request")]
+    Late,
+    /// It answers no request out: an old one's, a replay, or anybody's.
+    #[error("it answers no request the source has out")]
+    Foreign,
+    /// A first negative acknowledgement (RFC 8915 section 5.7), taken as an
+    /// answer lost; a second in a row starts a new key exchange.
+    #[error("the server could not open the cookie (NTSN), taken once as an answer lost")]
+    NegativeAcknowledgement,
+    /// The kiss `RATE`: asked too often, the poll interval raised.
+    #[error("the server asked to be asked less often (RATE): the poll interval raised")]
+    Rate,
+    /// Another kiss, or a server that keeps no time -- `INIT`, its alarm --
+    /// by its code.
+    #[error("the kiss {}", .0.as_slice().escape_ascii())]
+    Kiss([u8; 4]),
+    /// A stratum past sixteen, which no server keeping time has.
+    #[error("its stratum {0} is past sixteen")]
+    Stratum(u8),
+    /// Not a server's answer: of the mode of this number (RFC 5905
+    /// section 7.3; a server's is 4).
+    #[error("its mode is {0}, not a server's, 4")]
+    Mode(u8),
 }
 
 /// What the status record says of a source.
@@ -419,18 +464,28 @@ impl NtpSource {
         send: NtpTimestamp,
         receive: NtpTimestamp,
     ) -> Vec<NtpSourceAction> {
-        // A packet whose authenticator does not open is nobody's word.
-        let Ok(packet) = packet::read(bytes, &self.nts.server_to_client) else {
-            return Vec::new();
+        // A packet whose authenticator does not open is nobody's word; one
+        // that does not read, by why it does not.
+        let packet = match packet::read(bytes, &self.nts.server_to_client) {
+            Ok(packet) => packet,
+            Err(packet::Error::Unauthenticated) => {
+                return vec![NtpSourceAction::Unmeasured(Unmeasured::Unopened)];
+            }
+            Err(error) => {
+                return vec![NtpSourceAction::Unmeasured(Unmeasured::Unread(
+                    error.to_string(),
+                ))];
+            }
         };
         let identifier = match self.current_request {
             Some((identifier, until)) if until >= now => identifier,
-            _ => return Vec::new(),
+            Some(_) => return vec![NtpSourceAction::Unmeasured(Unmeasured::Late)],
+            None => return vec![NtpSourceAction::Unmeasured(Unmeasured::Unawaited)],
         };
         if !packet.answers(&identifier) {
             // Not an answer to the request out: an old one, a replay, or
             // anybody's. Even a kiss is not taken from it.
-            return Vec::new();
+            return vec![NtpSourceAction::Unmeasured(Unmeasured::Foreign)];
         }
         if packet.is_kiss_ntsn() {
             // The server could not open the cookie (RFC 8915 section
@@ -442,7 +497,9 @@ impl NtpSource {
                 return vec![NtpSourceAction::Reset];
             }
             self.negatively_acknowledged = true;
-            return Vec::new();
+            return vec![NtpSourceAction::Unmeasured(
+                Unmeasured::NegativeAcknowledgement,
+            )];
         }
         self.negatively_acknowledged = false;
         if packet.is_kiss_rate() {
@@ -450,15 +507,22 @@ impl NtpSource {
                 .remote_min_poll_interval
                 .inc(self.source.poll_interval_limits)
                 .max(self.last_poll_interval);
-            Vec::new()
+            vec![NtpSourceAction::Unmeasured(Unmeasured::Rate)]
         } else if packet.is_kiss_rstr() || packet.is_kiss_deny() {
             // Sealed under the session's key: the server's own word.
             vec![NtpSourceAction::Demobilise]
-        } else if packet.is_kiss()
-            || packet.stratum() > MAX_STRATUM
-            || packet.mode() != NtpAssociationMode::Server
-        {
-            Vec::new()
+        } else if packet.is_kiss() {
+            vec![NtpSourceAction::Unmeasured(Unmeasured::Kiss(
+                packet.reference_id().to_bytes(),
+            ))]
+        } else if packet.stratum() > MAX_STRATUM {
+            vec![NtpSourceAction::Unmeasured(Unmeasured::Stratum(
+                packet.stratum(),
+            ))]
+        } else if packet.mode() != NtpAssociationMode::Server {
+            vec![NtpSourceAction::Unmeasured(Unmeasured::Mode(
+                packet.mode().to_bits(),
+            ))]
         } else if packet.stratum() > 1 && packet.reference_id() == self.following {
             self.followed(&packet)
         } else {
@@ -567,7 +631,7 @@ pub(crate) mod tests {
 
     use super::{
         Measurement, NtpSource, NtpSourceAction, NtsSession, OneWaySourceUpdate, POLL_WINDOW,
-        Reach, Unselectable,
+        Reach, Unmeasured, Unselectable,
     };
     use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
     use crate::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
@@ -710,7 +774,10 @@ pub(crate) mod tests {
         assert!((offset - 2.0).abs() < 1e-6, "{offset}");
         // The same answer again is no answer: the request is answered.
         let again = answered(&bytes, send(), 2.0, said());
-        assert_eq!(source.handle_incoming(&again, now, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&again, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Unawaited)]
+        );
     }
 
     /// Verifies: REQ-TIME-64. Technique: partition. Oracle: specification.
@@ -815,7 +882,10 @@ pub(crate) mod tests {
             let bytes = polled(&mut source, now);
             source.handle_system_update(&message);
             let answer = answered(&bytes, send(), 2.0, said());
-            assert_eq!(source.handle_incoming(&answer, now, send(), receive()), []);
+            assert_eq!(
+                source.handle_incoming(&answer, now, send(), receive()),
+                [NtpSourceAction::Unmeasured(Unmeasured::Unawaited)]
+            );
         }
         // A change of the frequency leaves the request waited for.
         let (_, mut source) = mobilised(session(8, 100));
@@ -826,10 +896,15 @@ pub(crate) mod tests {
             time: send(),
         });
         let answer = answered(&bytes, send(), 2.0, said());
-        assert_ne!(source.handle_incoming(&answer, now, send(), receive()), []);
+        assert!(measured(&source.handle_incoming(
+            &answer,
+            now,
+            send(),
+            receive()
+        )));
     }
 
-    /// Verifies: REQ-TIME-5, REQ-TIME-144. Technique: partition, fault-injection. Oracle: specification.
+    /// Verifies: REQ-TIME-5, REQ-TIME-144, REQ-TIME-262. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn late_unsealed_and_foreign_answers_are_ignored() {
         let (_, mut source) = mobilised(session(8, 100));
@@ -838,19 +913,54 @@ pub(crate) mod tests {
         let good = answered(&bytes, send(), 0.0, said());
         // After the window.
         let late = now + Duration::from_secs(6);
-        assert_eq!(source.handle_incoming(&good, late, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&good, late, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Late)]
+        );
         // Not sealed by the session's key.
         let mut changed = good.clone();
         let last = changed.len() - 1;
         changed[last] ^= 1;
-        assert_eq!(source.handle_incoming(&changed, now, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&changed, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Unopened)]
+        );
+        // Not read at all, each by why: another version, the header cut
+        // short -- not taken for a seal that did not open.
+        let mut version_3 = good.clone();
+        version_3[0] = (version_3[0] & 0b1100_0111) | (3 << 3);
+        for (bytes, why) in [
+            (
+                version_3,
+                "it does not read as an answer: an NTP packet of version 3, which is no \
+                 version it is read in here",
+            ),
+            (
+                good[..40].to_vec(),
+                "it does not read as an answer: an NTP packet cut short, or a field framed \
+                 past its end",
+            ),
+        ] {
+            let actions = source.handle_incoming(&bytes, now, send(), receive());
+            let [NtpSourceAction::Unmeasured(reason @ Unmeasured::Unread(_))] = actions.as_slice()
+            else {
+                panic!("{why}: {actions:?}");
+            };
+            assert_eq!(reason.to_string(), why);
+        }
         // An answer to another request.
         let (_, mut other) = mobilised(session(8, 100));
         let foreign = answered(&polled(&mut other, now), send(), 0.0, said());
-        assert_eq!(source.handle_incoming(&foreign, now, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&foreign, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Foreign)]
+        );
         // Nothing waited for.
         let (_, mut idle) = mobilised(session(8, 100));
-        assert_eq!(idle.handle_incoming(&good, now, send(), receive()), []);
+        assert_eq!(
+            idle.handle_incoming(&good, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Unawaited)]
+        );
     }
 
     /// A key of neither end of the tests' sessions.
@@ -930,10 +1040,22 @@ pub(crate) mod tests {
             let actions = source.handle_incoming(&bytes, now, send(), receive());
             let genuine = negative_acknowledgement(&asked);
             let took = measured(&actions)
-                || (actions.is_empty()
+                || (actions
+                    == [NtpSourceAction::Unmeasured(
+                        Unmeasured::NegativeAcknowledgement,
+                    )]
                     && source.handle_incoming(&genuine, now, send(), receive())
                         == [NtpSourceAction::Reset]);
             assert_eq!(took, taken, "{row}: {actions:?}");
+            if !taken {
+                // Refused as nobody's word: a seal that does not open, or
+                // none, whose identifier answers nothing, being untrusted.
+                let why = match seal {
+                    Seal::Unsealed => Unmeasured::Foreign,
+                    _ => Unmeasured::Unopened,
+                };
+                assert_eq!(actions, [NtpSourceAction::Unmeasured(why)], "{row}");
+            }
         }
     }
 
@@ -1018,11 +1140,17 @@ pub(crate) mod tests {
         let answer = answered(&bytes, send(), 0.0, said());
         let actions = source.handle_incoming(&answer, now, send(), receive());
         assert!(measured(&actions), "{actions:?}");
-        assert_eq!(source.handle_incoming(&answer, now, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&answer, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Unawaited)]
+        );
         let bytes = polled(&mut source, now);
         let late = now + POLL_WINDOW + POLL_WINDOW;
         let answer = answered(&bytes, send(), 0.0, said());
-        assert_eq!(source.handle_incoming(&answer, late, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&answer, late, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Late)]
+        );
         let bytes = polled(&mut source, late);
         let answer = answered(&bytes, send(), 0.0, said());
         let actions = source.handle_incoming(&answer, late, send(), receive());
@@ -1071,7 +1199,9 @@ pub(crate) mod tests {
         let bytes = polled(&mut source, now);
         assert_eq!(
             source.handle_incoming(&refusal(&bytes), now, send(), receive()),
-            []
+            [NtpSourceAction::Unmeasured(
+                Unmeasured::NegativeAcknowledgement
+            )]
         );
         let bytes = polled(&mut source, now);
         assert_eq!(
@@ -1082,7 +1212,9 @@ pub(crate) mod tests {
         let bytes = polled(&mut source, now);
         assert_eq!(
             source.handle_incoming(&refusal(&bytes), now, send(), receive()),
-            []
+            [NtpSourceAction::Unmeasured(
+                Unmeasured::NegativeAcknowledgement
+            )]
         );
         let answer = answered(&bytes, send(), 0.0, said());
         let actions = source.handle_incoming(&answer, now, send(), receive());
@@ -1090,7 +1222,9 @@ pub(crate) mod tests {
         let bytes = polled(&mut source, now);
         assert_eq!(
             source.handle_incoming(&refusal(&bytes), now, send(), receive()),
-            []
+            [NtpSourceAction::Unmeasured(
+                Unmeasured::NegativeAcknowledgement
+            )]
         );
         for code in [ReferenceId::KISS_DENY, ReferenceId::KISS_RSTR] {
             let (_, mut source) = mobilised(session(8, 100));
@@ -1144,7 +1278,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Verifies: REQ-TIME-146. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-TIME-146, REQ-TIME-262. Technique: decision-table. Oracle: specification.
     #[test]
     fn kiss_codes_slow_stop_or_are_passed_over() {
         let now = NtpInstant::now();
@@ -1157,7 +1291,10 @@ pub(crate) mod tests {
         let bytes = polled(&mut rated, now);
         let before = rated.current_poll_interval();
         let back = answered(&bytes, send(), 0.0, kiss(ReferenceId::KISS_RATE));
-        assert_eq!(rated.handle_incoming(&back, now, send(), receive()), []);
+        assert_eq!(
+            rated.handle_incoming(&back, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(Unmeasured::Rate)]
+        );
         assert!(rated.current_poll_interval() > before);
         for code in [ReferenceId::KISS_DENY, ReferenceId::KISS_RSTR] {
             let (_, mut denied) = mobilised(session(8, 100));
@@ -1168,21 +1305,33 @@ pub(crate) mod tests {
                 [NtpSourceAction::Demobilise]
             );
         }
-        // An unknown kiss code, a server that keeps no time, and a mode
-        // other than a server's.
+        // An unknown kiss code, a server's alarm that it keeps no time
+        // (`INIT`, as `atomos-time serve` answers then), a stratum past
+        // sixteen, and a mode other than a server's: each passed over, by
+        // its reason.
         let unsynchronised = Answer {
             stratum: 17,
             ..said()
         };
-        for case in 0..3 {
+        for (case, reason, said_as) in [
+            (0, Unmeasured::Kiss(*b"STEP"), "the kiss STEP"),
+            (1, Unmeasured::Kiss(*b"INIT"), "the kiss INIT"),
+            (2, Unmeasured::Stratum(17), "its stratum 17 is past sixteen"),
+            (3, Unmeasured::Mode(5), "its mode is 5, not a server's, 4"),
+        ] {
             let (_, mut passed) = mobilised(session(8, 100));
             let bytes = polled(&mut passed, now);
             let back = match case {
                 0 => answered(&bytes, send(), 0.0, kiss(ReferenceId::from_bytes(*b"STEP"))),
-                1 => answered(&bytes, send(), 0.0, unsynchronised),
+                1 => answered(&bytes, send(), 0.0, kiss(ReferenceId::KISS_INIT)),
+                2 => answered(&bytes, send(), 0.0, unsynchronised),
                 _ => answer_in(&request(&bytes), said(), NtpAssociationMode::Broadcast),
             };
-            assert_eq!(passed.handle_incoming(&back, now, send(), receive()), []);
+            assert_eq!(
+                passed.handle_incoming(&back, now, send(), receive()),
+                [NtpSourceAction::Unmeasured(reason.clone())]
+            );
+            assert_eq!(reason.to_string(), said_as);
             assert!(!passed.snapshot().reach.is_reachable());
         }
     }
@@ -1194,7 +1343,12 @@ pub(crate) mod tests {
         let now = NtpInstant::now();
         let bytes = polled(&mut source, now);
         let nak = negative_acknowledgement(&request(&bytes));
-        assert_eq!(source.handle_incoming(&nak, now, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&nak, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(
+                Unmeasured::NegativeAcknowledgement
+            )]
+        );
         // An answer between them clears the first.
         let good = answered(&bytes, send(), 0.0, said());
         assert_eq!(
@@ -1203,7 +1357,12 @@ pub(crate) mod tests {
         );
         let bytes = polled(&mut source, now);
         let nak = negative_acknowledgement(&request(&bytes));
-        assert_eq!(source.handle_incoming(&nak, now, send(), receive()), []);
+        assert_eq!(
+            source.handle_incoming(&nak, now, send(), receive()),
+            [NtpSourceAction::Unmeasured(
+                Unmeasured::NegativeAcknowledgement
+            )]
+        );
         let bytes = polled(&mut source, now);
         let nak = negative_acknowledgement(&request(&bytes));
         assert_eq!(

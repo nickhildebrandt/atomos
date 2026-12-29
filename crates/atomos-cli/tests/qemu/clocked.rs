@@ -111,8 +111,10 @@ const KEYS_AGREED: &str = "]: keys agreed with ";
 /// each source order among them, on atomos-build18 and -21 under the lane's
 /// load: 0.1 to 0.3 s; before the correction 7 starts of 70 took some
 /// 116 s and 2 a poll later, 16 s. Ten times the most measured, and short
-/// of one poll's 16 s, so that a round lost fails -- a first answer lost on
-/// the virtual link fails it as well, by design.
+/// of one poll's 16 s, so that a round lost fails: a first answer lost, by
+/// design, and two that disagree -- the red of 2026-12-28, its world's
+/// clock inferred to be set to a time read before its prober was held
+/// (M5.276), which the entries printed where it fails will tell.
 const SET_AFTER_THE_KEYS: Duration = Duration::from_secs(3);
 
 /// The words of an entry of a step refused, as a console shows them.
@@ -888,33 +890,6 @@ fn stepped_once_on_the_console(told: &str) -> (i128, u64) {
         panic!("stepped {} times, not once:\n{told}", steps.len());
     };
     step
-}
-
-/// That the one step in `told` came within [`SET_AFTER_THE_KEYS`] of the
-/// last keys agreed before it, by the console's monotonic times: a second
-/// operator's key exchange asked again is its own wait, not this one.
-fn stepped_soon_after_the_keys(told: &str) {
-    let (_, stepped_at) = stepped_once_on_the_console(told);
-    let keys: Vec<u64> = told
-        .lines()
-        .filter(|line| line.contains(KEYS_AGREED))
-        .filter_map(monotonic_microseconds)
-        .collect();
-    assert!(!keys.is_empty(), "no keys agreed:\n{told}");
-    // Lines of two processes reach the console in the order journald
-    // forwards them: keys said after the step that followed them count as
-    // no wait at all.
-    let keys_at = keys
-        .iter()
-        .copied()
-        .filter(|at| *at <= stepped_at)
-        .max()
-        .unwrap_or(stepped_at);
-    let after = Duration::from_micros(stepped_at - keys_at);
-    assert!(
-        after <= SET_AFTER_THE_KEYS,
-        "stepped {after:?} after the last keys agreed, past {SET_AFTER_THE_KEYS:?}:\n{told}"
-    );
 }
 
 /// systemd's unit that loads the hypervisor clock's driver, and what
@@ -2286,13 +2261,20 @@ const THE_PROBER_S_CARD: &str = "52:54:00:00:3b:01";
 /// date, as the run is.
 const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
 
+/// What a machine kept by the world said -- its console in its words,
+/// beside its daemon's transcript -- and the time service's every entry
+/// its journal holds, those below `info` among them
+/// ([`journal::the_time_service_s_every_entry`]).
+type Kept = (Said, String);
+
 /// [`SKEWED_CONFIGURATION`] with `servers` in its project's place, built in
 /// a directory of the test's workspace and started as a bench with its
 /// clock `off`, the prober -- built in a directory of its own -- the network and the world
 /// beyond it: what the machine said until its claims' summary -- its
-/// console in its words, beside its daemon's transcript -- the moment its
-/// clock started at, and the test's readings around its start.
-fn kept_by_the_world(servers: &str, off: Off) -> (Said, SystemTime, (SystemTime, SystemTime)) {
+/// console in its words, beside its daemon's transcript -- with the time
+/// service's every entry in its journal ([`Kept`]), the moment its clock
+/// started at, and the test's readings around its start.
+fn kept_by_the_world(servers: &str, off: Off) -> (Kept, SystemTime, (SystemTime, SystemTime)) {
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SKEWED_CONFIGURATION, |fixture| fixture);
@@ -2356,7 +2338,8 @@ fn kept_by_the_world(servers: &str, off: Off) -> (Said, SystemTime, (SystemTime,
         "the time service's lines on the console:\n{}",
         the_time_service_s(&said)
     );
-    (said, starts_at, (earliest, latest))
+    let every = journal::the_time_service_s_every_entry(&at);
+    ((said, every), starts_at, (earliest, latest))
 }
 
 /// What the prober is handed for the machine of `configuration`, written
@@ -2408,7 +2391,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
     // agree, so the clock is stepped back once, and each server is asked
     // for keys again, its certificate now judged by the clock.
     let off = Off::Ahead(PAST_ITS_END);
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let ((said, every), starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "sth1.nts.netnod.se"] {
         for line in [
@@ -2419,7 +2402,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
         }
     }
     let (step, _) = stepped_once_on_the_console(&told);
-    stepped_soon_after_the_keys(&told);
+    journal::stepped_soon_after_the_keys(&told, &every);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     assert!(
         !told.contains(REFUSED_A_STEP),
@@ -2443,7 +2426,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_
     // alone: a lapsed certificate counts only beside a second operator, so
     // nothing sets the clock -- the price decision 0207 states -- and the
     // claim that it is synchronised fails.
-    let (said, ..) = kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END));
+    let ((said, _), ..) = kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END));
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "ptbtime4.ptb.de"] {
         assert!(
@@ -2471,14 +2454,14 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     // A certificate not valid yet is taken while the clock is not set, none
     // is lapsed, and the servers step the clock forward once.
     let off = Off::Behind(Duration::from_hours(8760));
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let ((said, every), starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
     let told = the_time_service_s(&said);
     assert!(
         !told.contains(LAPSED),
         "a certificate was taken as lapsed:\n{told}"
     );
     let (step, _) = stepped_once_on_the_console(&told);
-    stepped_soon_after_the_keys(&told);
+    journal::stepped_soon_after_the_keys(&told, &every);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     each_held(
         &said,

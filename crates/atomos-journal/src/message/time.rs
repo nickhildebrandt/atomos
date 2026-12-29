@@ -469,6 +469,64 @@ messages! {
         finding: None,
     };
 
+    /// A request was sent to a time server: a diagnostic.
+    TIME_REQUEST_SENT = Message {
+        id: 0x829c_f2f0_26c1_c27a_246b_4202_8994_36c1,
+        name: "time-request-sent",
+        subject: "A time server was asked the time",
+        explanation: "The time service sent the server the entry names a \
+                      request, sealed under the keys its key exchange agreed. \
+                      Said at the debug level, with what came of it -- \
+                      time-answer-measured, time-answer-unmeasured, or \
+                      time-server-silent where nothing came -- so that a \
+                      clock set later than its servers' first answers says \
+                      which answer it waited for.",
+        remedy: "Nothing: a diagnostic.",
+        finding: None,
+    };
+
+    /// A time server's answer was measured: a diagnostic.
+    TIME_ANSWER_MEASURED = Message {
+        id: 0x2779_605c_089f_94e1_baf4_19f9_db50_86aa,
+        name: "time-answer-measured",
+        subject: "A time server's answer was measured",
+        explanation: "The time service took the answer of the server the \
+                      entry names to its last request and measured the clock \
+                      by it. Said at the debug level, with the server's \
+                      estimate as its filter holds it -- the offset, its \
+                      uncertainty and the round trip -- and how many sources \
+                      the selection then agreed on: two operators' answers \
+                      that the selection does not take together are two \
+                      clocks that disagree, which the entries show.",
+        remedy: "Nothing: a diagnostic. Servers that measure the clock apart \
+                 by more than their round trips keep different times.",
+        finding: None,
+    };
+
+    /// What came from a time server measured nothing: a diagnostic.
+    TIME_ANSWER_UNMEASURED = Message {
+        id: 0x6647_9b0c_fe3c_e9dc_1532_ddc6_82e0_b9e8,
+        name: "time-answer-unmeasured",
+        subject: "What came from a time server measured nothing",
+        explanation: "A datagram came from the server the entry names, or \
+                      reading the server's socket failed, and the time \
+                      service measured nothing by it, for the reason the \
+                      entry says: a seal that does not open, a packet that \
+                      does not read -- another version, cut short, framed \
+                      wrong -- or longer than any answer, no request waiting \
+                      or one past its window, the answer to another request, \
+                      a kiss of the server's -- one that slows the requests \
+                      down or says the server keeps no time --, a stratum or \
+                      mode no answer has, or the read's error. Said at the \
+                      debug level, once for each request sent: what else \
+                      comes for it, which anybody can send in the server's \
+                      name, is not said.",
+        remedy: "Nothing, where the server's next answers are measured. One \
+                 that is never measured keeps no time or is not the server \
+                 its keys were agreed with.",
+        finding: None,
+    };
+
     /// The status record or a marker beside it could not be written.
     TIME_STATUS_UNWRITTEN = Message {
         id: 0x0ae5_1997_92b6_436d_b29d_b063_c434_95bc,

@@ -6101,6 +6101,30 @@ The time service asked the server the entry names and took no answer of its to t
 
 What to do: Nothing, where the server answers again. A server silent for long is unreachable or refuses this machine: see the network between them.
 
+-- 829cf2f026c1c27a246b4202899436c1
+Subject: A time server was asked the time
+Defined-By: atomos
+
+The time service sent the server the entry names a request, sealed under the keys its key exchange agreed. Said at the debug level, with what came of it -- time-answer-measured, time-answer-unmeasured, or time-server-silent where nothing came -- so that a clock set later than its servers' first answers says which answer it waited for.
+
+What to do: Nothing: a diagnostic.
+
+-- 2779605c089f94e1baf419f9db5086aa
+Subject: A time server's answer was measured
+Defined-By: atomos
+
+The time service took the answer of the server the entry names to its last request and measured the clock by it. Said at the debug level, with the server's estimate as its filter holds it -- the offset, its uncertainty and the round trip -- and how many sources the selection then agreed on: two operators' answers that the selection does not take together are two clocks that disagree, which the entries show.
+
+What to do: Nothing: a diagnostic. Servers that measure the clock apart by more than their round trips keep different times.
+
+-- 66479b0cfe3ce9dc1532ddc682e0b9e8
+Subject: What came from a time server measured nothing
+Defined-By: atomos
+
+A datagram came from the server the entry names, or reading the server's socket failed, and the time service measured nothing by it, for the reason the entry says: a seal that does not open, a packet that does not read -- another version, cut short, framed wrong -- or longer than any answer, no request waiting or one past its window, the answer to another request, a kiss of the server's -- one that slows the requests down or says the server keeps no time --, a stratum or mode no answer has, or the read's error. Said at the debug level, once for each request sent: what else comes for it, which anybody can send in the server's name, is not said.
+
+What to do: Nothing, where the server's next answers are measured. One that is never measured keeps no time or is not the server its keys were agreed with.
+
 -- 0ae5199792b6436db29db063c43495bc
 Subject: The time service's status could not be written
 Defined-By: atomos

@@ -7,6 +7,7 @@
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use atomos_error::said;
 use atomos_test_world::Kind;
@@ -251,7 +252,7 @@ pub(super) fn timekept(
     super::clock::kept(
         (truth, keeping.ahead),
         (Path::new(keeping.socket), Path::new(keeping.record)),
-        keeping.set,
+        (Arc::new(keeping.step), Arc::new(keeping.wall)),
     )
 }
 
@@ -1167,7 +1168,8 @@ mod tests {
             hypervisor: leaked(hypervisor),
             socket: leaked(socket),
             record: leaked("status"),
-            set: |_| Err("the test sets no clock".to_owned()),
+            step: |_| Err("the test steps no clock".to_owned()),
+            wall: || Err(atomos_syscall_process::Errno::PERM),
             ahead: 0,
         };
         let ran = RefCell::new(Vec::new());
