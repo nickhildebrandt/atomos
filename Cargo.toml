@@ -926,6 +926,7 @@ atomos-aosh-fallback = { path = "crates/atomos-aosh-fallback", version = "0.1.0"
 atomos-aosh-feature-flags = { path = "crates/atomos-aosh-feature-flags", version = "0.1.0" }
 atomos-aosh-pcre2 = { path = "crates/atomos-aosh-pcre2", version = "0.1.0" }
 atomos-aosh-printf = { path = "crates/atomos-aosh-printf", version = "0.1.0" }
+atomos-aosh-sys = { path = "crates/atomos-aosh-sys", version = "0.1.0" }
 atomos-aosh-tempfile = { path = "crates/atomos-aosh-tempfile", version = "0.1.0" }
 atomos-aosh-util = { path = "crates/atomos-aosh-util", version = "0.1.0" }
 atomos-aosh-wcstringutil = { path = "crates/atomos-aosh-wcstringutil", version = "0.1.0" }
