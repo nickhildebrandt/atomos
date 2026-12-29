@@ -518,8 +518,9 @@ atomos-security-documents = { path = "../crates/atomos-security-documents" }
 # seals each secret under (`drive_secret_service`).
 atomos-secret = { path = "../crates/atomos-secret" }
 # A file as the secrets stage reads it, and the list of findings a test
-# holds on purpose (`scan_secrets`, decision 0059).
-atomos-secret-patterns = { path = "../crates/atomos-secret-patterns" }
+# holds on purpose (`scan_secrets`, decision 0059); and whether a text
+# holds a private key, judged alike by the scan (`judge_private_key`).
+atomos-secret-patterns = { features = ["scan"], path = "../crates/atomos-secret-patterns" }
 # The settings a program is handed, a line each, read and written by the
 # one reader and writer of that form (`read_setting_lines`, decision 0367).
 atomos-setting-lines = { path = "../crates/atomos-setting-lines" }
@@ -2568,6 +2569,10 @@ path = "targets/scan_secrets.rs"
 [[bin]]
 name = "judge_commit_message"
 path = "targets/judge_commit_message.rs"
+
+[[bin]]
+name = "judge_private_key"
+path = "targets/judge_private_key.rs"
 
 [[bin]]
 name = "read_allowed_skips"

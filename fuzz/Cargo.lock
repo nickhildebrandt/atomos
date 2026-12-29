@@ -564,6 +564,7 @@ dependencies = [
  "atomos-programs",
  "atomos-replication",
  "atomos-ruleset",
+ "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-settings",
  "atomos-test-world",
@@ -893,6 +894,7 @@ dependencies = [
  "atomos-recipe",
  "atomos-recipe-runner",
  "atomos-secret",
+ "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2920,6 +2922,7 @@ dependencies = [
 name = "atomos-secret-patterns"
 version = "0.1.0"
 dependencies = [
+ "memchr",
  "regex",
 ]
 
@@ -3215,6 +3218,7 @@ dependencies = [
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-secret",
+ "atomos-secret-patterns",
  "atomos-serving",
  "atomos-signer",
  "atomos-statistics",

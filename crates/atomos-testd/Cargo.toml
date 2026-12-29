@@ -173,6 +173,9 @@ atomos-peer = { workspace = true }
 # A provider's shared secret is held as one: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# Whether a file holds a private key (`no-private-keys`), by the one
+# judgement the build's audit asks a finished image by.
+atomos-secret-patterns = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }

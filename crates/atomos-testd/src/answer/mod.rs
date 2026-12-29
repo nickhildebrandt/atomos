@@ -1352,13 +1352,6 @@ fn characters(keymap: &str) -> std::collections::BTreeMap<u16, u32> {
     found
 }
 
-/// What the beginning of a private key looks like, whoever wrote it.
-const PRIVATE_KEY: &str = "PRIVATE KEY-----";
-
-/// How much of a file says whether it is text: a binary has a NUL byte in its
-/// beginning, and a key in text form has none anywhere.
-const ENOUGH: usize = 256;
-
 /// How much of a text file is read on the machine: more than any bundle of
 /// certificates and a key, and a bound on a log that happens to be text.
 const TEXT_LIMIT: u64 = 16 * 1024 * 1024;
@@ -1563,26 +1556,22 @@ fn logs_under(root: &Path, excused: &[&str]) -> Result<(Vec<String>, usize), Str
 
 /// Whether a file holds a private key in a text form keys are kept in.
 ///
-/// The build's own check, asked again of the running machine: a text file is
-/// read whole for a line that opens a key, because in a bundle the key comes
-/// after the certificates; a binary is asked about its beginning alone,
-/// because a library that reads keys carries the same words as a constant.
+/// The build's own check, asked again of the running machine by the one
+/// judgement of it ([`atomos_secret_patterns::private_key_in_file`]): a text
+/// file read whole, because in a bundle the key comes after the
+/// certificates, and a binary by its beginning alone, which is read first --
+/// the rest only where it holds no NUL.
 fn holds_a_private_key(path: &Path) -> Result<bool, std::io::Error> {
     use std::io::Read as _;
     let mut file = std::fs::File::open(path)?;
-    let mut beginning = vec![0u8; ENOUGH];
-    let read = file.read(&mut beginning)?;
-    beginning.truncate(read);
-    if beginning.contains(&0) {
-        return Ok(String::from_utf8_lossy(&beginning).contains(PRIVATE_KEY));
+    let mut contents = Vec::new();
+    (&mut file)
+        .take(atomos_secret_patterns::BEGINNING as u64)
+        .read_to_end(&mut contents)?;
+    if !contents.contains(&0) {
+        file.take(TEXT_LIMIT).read_to_end(&mut contents)?;
     }
-    let mut rest = Vec::new();
-    file.take(TEXT_LIMIT).read_to_end(&mut rest)?;
-    beginning.extend_from_slice(&rest);
-    Ok(beginning.split(|byte| *byte == b'\n').any(|line| {
-        let line = line.trim_ascii();
-        line.starts_with(b"-----BEGIN ") && line.ends_with(PRIVATE_KEY.as_bytes())
-    }))
+    Ok(atomos_secret_patterns::private_key_in_file(&contents).is_some())
 }
 
 /// What a command said, as a failure quotes it: the answer it did give is

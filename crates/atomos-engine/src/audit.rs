@@ -30,6 +30,9 @@
 //! Each of those is a rule somebody has to keep. This is the one place that
 //! notices when one of them was not kept — including by a package that ships an
 //! example key, or by a `files:` copy that was never meant to be in a build.
+//! A key is what the one judgement of one takes for a key
+//! ([`atomos_secret_patterns::private_key()`]): an armour whose label ends
+//! `PRIVATE KEY`, OpenPGP's secret key, an age identity, `PuTTY`'s key file.
 //!
 //! **A machine's identity.** `/etc/machine-id` is emptied after every package
 //! run, because a maintainer script that ran `systemd-machine-id-setup` made one
@@ -253,44 +256,17 @@ use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 use crate::plan::Plan;
 use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, services_of};
 
-/// What the beginning of a private key looks like, whoever wrote it.
-///
-/// PEM, OpenSSH's own format and PKCS#8 all say it in the first line, and all
-/// three end the line this way. Spelled here as well as in the assertion
-/// daemon, because the two run on opposite sides of a build and share no crate
-/// (§5) — and because a check that depended on the daemon being installed would
-/// not be a check on a shipped image.
-const PRIVATE_KEY: &str = "PRIVATE KEY-----";
-
-/// How much of a file says whether it is text: a binary has a NUL byte in its
-/// beginning, and a key in text form has none anywhere.
-const ENOUGH: usize = 256;
-
-/// Whether a file holds a private key in a text form keys are kept in.
-///
-/// A text file is read whole, a line at a time, for a line that opens a key —
-/// `-----BEGIN ... PRIVATE KEY-----` — because that is where the key in a
-/// bundle is: after the certificates, not at the top. A line that only
-/// mentions those words, a script looking for them, does not open one. A
-/// binary is asked about its beginning alone: a library that reads keys
-/// carries the same words as a constant, and that is not a key.
+/// Whether a file holds a private key in a text form keys are kept in, by
+/// the one judgement of it ([`atomos_secret_patterns::private_key_in_file`]),
+/// which the test daemon asks the running machine by: a leaf both sides of a
+/// build reach (§5d rule 28), so that what the build refuses and what the
+/// machine reports are one rule, and a check that depended on the daemon
+/// being installed would not be a check on a shipped image. A text file is
+/// read whole, because the key in a bundle comes after the certificates; a
+/// binary by its beginning alone, as a library that reads keys carries the
+/// same words as a constant.
 fn holds_a_private_key(contents: &[u8]) -> bool {
-    let beginning = &contents[..contents.len().min(ENOUGH)];
-    if beginning.contains(&0) {
-        return String::from_utf8_lossy(beginning).contains(PRIVATE_KEY);
-    }
-    // Almost no text says the words at all, and asking whether it does is a
-    // search the processor makes many bytes at a time; a line at a time is
-    // for the text that does. Text that is not UTF-8 is read the long way.
-    if let Ok(text) = std::str::from_utf8(contents)
-        && !text.contains(PRIVATE_KEY)
-    {
-        return false;
-    }
-    contents.split(|byte| *byte == b'\n').any(|line| {
-        let line = line.trim_ascii();
-        line.starts_with(b"-----BEGIN ") && line.ends_with(PRIVATE_KEY.as_bytes())
-    })
+    atomos_secret_patterns::private_key_in_file(contents).is_some()
 }
 
 /// Where a machine writes down who it is.

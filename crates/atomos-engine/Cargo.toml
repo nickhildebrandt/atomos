@@ -183,6 +183,10 @@ atomos-recipe-runner = { workspace = true }
 # and the PCR policy's private halves -- in the one box, wiped and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# Whether a text holds a private key, by the one judgement the test
+# daemon asks a running machine by: the audit's of a finished image and a
+# variable's value the record writes whole.
+atomos-secret-patterns = { workspace = true }
 # The words of atomos's own namespace in a bill of materials, which the one
 # reader of CycloneDX reads them back by (decision 0281), and a copy's
 # security documents, read by their one reader for what the bill refers to
