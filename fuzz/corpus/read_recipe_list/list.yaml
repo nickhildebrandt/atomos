@@ -1,16 +1,21 @@
 # The recipe list (roadmap M24.8; atomos_recipe::list): every foreign
-# source whose libraries atomos's programs link, or whose development
-# files the build hosts hold for building them, by its Debian source
-# package's name, as an image's build record names it, and what becomes
-# of it -- exactly one of:
+# source whose libraries atomos's programs link, whose development files
+# the build hosts hold for building them, or whose packages an example
+# image carries, by its Debian source package's name, as an image's build
+# record names it, and what becomes of it -- exactly one of:
 #
 #   recipe:   the recipes of the line that build it, one at least
 #             (data/recipes/<recipe>.yaml); a recipe is one source's;
 #   planned:  the roadmap row that is to write its recipe, and the
 #             libraries that recipe will ship, by their file names as a
-#             program's DT_NEEDED names them;
-#   replaced: the decision that puts atomos's own in its place, and the
-#             libraries atomos's programs link of it until then;
+#             program's DT_NEEDED names them; for a source kept only for
+#             the sources that link it, those (linked_by), each one the
+#             base keeps: it leaves with the last of them;
+#   replaced: the decision that puts atomos's own in its place, the
+#             roadmap row that builds that, once it exists its crate
+#             (crate), and the libraries atomos's programs link of it until
+#             then; while the row is below 100 the entry is not settled,
+#             and once it is done the entry names its crate and no library;
 #   module:   built from its pinned source by a module's own recipe and
 #             laid by that module: the recipe, one the build registers
 #             (atomos_base_line::module_recipes, its release pinned by its
@@ -20,8 +25,17 @@
 #             with no package of the hosts beside it;
 #   host:     it stays on the build hosts and reaches no image, by the
 #             decision that keeps it there;
+#   left_out: an image's packages bring it today and no image laid from
+#             the recipes will, for its reason: a decision, a roadmap row
+#             (whose recipe leaves it out by a switch, whose own program
+#             takes its place, or M24.29 for Debian's own machinery of
+#             packages) or a measurement -- never a departure still open,
+#             and with no package of the hosts beside it;
 #
-# and beside it, `development`: the build hosts' packages of ci/tools.tsv
+# beside a source left out or replaced, `asked`: the examples that still
+# ask for one of its packages by name, and the brief that changes them --
+# such an entry is not settled; and beside any, `development`: the build
+# hosts' packages of ci/tools.tsv
 # that carry its headers, links or tools today, which the base's SDK takes
 # off the hosts (M24.8, item 3); every `-dev` row of ci/tools.tsv is some
 # source's here.
@@ -29,12 +43,19 @@
 # A library is one source's. Every library a program of atomos's that an
 # image carries, or a machine's test runs, needs by its DT_NEEDED is some
 # source's here, or the effect stage fails
-# (crates/atomos-cli/tests/qemu/provided.rs, C-RECIPES-1). A planned or a
-# replaced library counts as provided until the base is laid from the
-# recipes; the effect stage prints them by program, and their number may
-# only fall (atomos_base_line::UNBUILT). A module's library is provided and
+# (crates/atomos-cli/tests/qemu/provided.rs, C-RECIPES-1). A planned
+# library counts as provided until the base is laid from the recipes; a
+# replaced one never does: it is awaited until the replacement stands, and
+# lacking once it does. The effect stage prints the planned and
+# the awaited by program, and their number may only fall
+# (atomos_base_line::UNBUILT). A module's library is provided and
 # not counted: it is built today, and the number is what still comes from
-# Debian. The planned rows' libraries and the development packages were
+# Debian. Every source an example image's build record names has its
+# entry, and no package a machine's file asks for by name is of a source
+# left out or replaced but where its entry names the example in `asked`,
+# or the example's own test of the effect stage fails
+# (crates/atomos-cli/tests/qemu/warmed.rs, C-RECIPES-4). The planned
+# rows' libraries and the development packages were
 # measured on atomos-build14 on 2026-12-27 from a release build of every
 # program of develop cd29e401d4, each DT_NEEDED found with `dpkg -S` and
 # its source with dpkg-query (the basesdk report, "Evidence").
@@ -66,7 +87,7 @@ bzip2:
   recipe: [libbz2-rs]
   development: [libbz2-dev]
 # The browser engine and Google's browser (M24.24): no library of it is
-# linked by another program.
+# linked by another program. The debianexit report's list says build.
 chromium:
   recipe: [chromium]
 curl:
@@ -205,6 +226,8 @@ atomos-openzfs:
 pam:
   replaced:
     decision: D-20261227-1044
+    row: M22.16
+    crate: atomos-login
     libraries: [libpam.so.0]
   development: [libpam0g-dev]
 tpm2-tss:
@@ -226,43 +249,59 @@ libxkbcommon:
     libraries: [libxkbcommon.so.0]
   development: [libxkbcommon-dev]
 
+# GLib, planned under M24.22 for the foreign programs the base keeps that
+# link it (the coordinator's ruling of 2026-12-29; M24.22 amended): Chromium
+# and at-spi2-core (M24.24), PipeWire's Bluetooth and module plugins and
+# WirePlumber (M24.23), BlueZ's daemon and libsecret (M24.25). It leaves
+# with the last of them, which the reader names; atomos's own programs link
+# it until the own interface library takes GTK's place (D-20261226-1736).
+glib2.0:
+  planned:
+    row: M24.22
+    libraries: [libgio-2.0.so.0, libglib-2.0.so.0, libgobject-2.0.so.0]
+    linked_by: [at-spi2-core, bluez, chromium, libsecret, pipewire, wireplumber]
+
 # The GNOME library stack and the drawing beneath GTK, which atomos's own
 # interface library takes the place of (D-20261226-1736; M24.22 amended
-# 2026-12-27): no recipe builds them.
+# 2026-12-27): no recipe builds them. Each names the row where it leaves
+# the images, M22.607 (the coordinator's ruling of 2026-12-29).
 cairo:
   replaced:
     decision: D-20261226-1736
+    row: M22.607
     libraries: [libcairo.so.2]
 gdk-pixbuf:
   replaced:
     decision: D-20261226-1736
+    row: M22.607
     libraries: [libgdk_pixbuf-2.0.so.0]
-glib2.0:
-  replaced:
-    decision: D-20261226-1736
-    libraries: [libgio-2.0.so.0, libglib-2.0.so.0, libgobject-2.0.so.0]
 graphene:
   replaced:
     decision: D-20261226-1736
+    row: M22.607
     libraries: [libgraphene-1.0.so.0]
 gtk4:
   replaced:
     decision: D-20261226-1736
+    row: M22.607
     libraries: [libgtk-4.so.1]
   development: [libgtk-4-dev]
 gtksourceview5:
   replaced:
     decision: D-20261226-1736
+    row: M22.607
     libraries: [libgtksourceview-5.so.0]
   development: [libgtksourceview-5-dev]
 libadwaita-1:
   replaced:
     decision: D-20261226-1736
+    row: M22.607
     libraries: [libadwaita-1.so.0]
   development: [libadwaita-1-dev]
 pango1.0:
   replaced:
     decision: D-20261226-1736
+    row: M22.607
     libraries: [libpango-1.0.so.0]
 
 # GStreamer's core and its base set, which atomos Media replaces (decision
@@ -273,11 +312,13 @@ pango1.0:
 gst-plugins-base1.0:
   replaced:
     decision: "0399"
+    row: M22.214
     libraries: [libgstpbutils-1.0.so.0, libgstvideo-1.0.so.0]
   development: [libgstreamer-plugins-base1.0-dev]
 gstreamer1.0:
   replaced:
     decision: "0399"
+    row: M22.214
     libraries: [libgstbase-1.0.so.0, libgstreamer-1.0.so.0]
   development: [libgstreamer1.0-dev]
 
@@ -289,43 +330,59 @@ gstreamer1.0:
 # is its own block.
 dav1d:
   recipe: [dav1d]
+# The debianexit report's list says build.
 ffmpeg:
   recipe: [ffmpeg, ffmpeg-corpus, ffmpeg-pool]
 kvazaar:
   recipe: [kvazaar, kvazaar-main10]
+# Brief 02-audiostack (M24.23) names LAME among libsndfile's codecs too.
 lame:
   recipe: [lame]
+# Brief 02-audiostack (M24.23) names libogg with libsndfile's codecs too.
 libogg:
   recipe: [libogg]
+# The corpus build's alone: on an image only GStreamer held it, which is
+# replaced (0399; clibsleft section 10 goes).
 libtheora:
   recipe: [libtheora]
+# Brief 02-audiostack (M24.23) names libvorbis with libsndfile's codecs too.
 libvorbis:
   recipe: [libvorbis]
 libvpx:
   recipe: [libvpx]
+# The corpus build's alone: no image plays through it (R22.18; the
+# debianexit report, section 1.10); on Debian's images only its chromium
+# (upstream bundles its own) and gst-plugins-bad (replaced) held it
+# (D-20261226-2240).
 openh264:
   recipe: [openh264]
+# Brief 02-audiostack (M24.23) names Opus with libsndfile's codecs too.
 opus:
   recipe: [opus]
 svt-av1:
   recipe: [svt-av1]
 
-# The desktop sources the first list lacked: Giac, and VTE for GTK 4
-# (M24.25).
+# Giac, the desktop source the first list lacked (M24.25).
 giac:
   planned:
     row: M24.25
   development: [libgiac-dev]
+# VTE for GTK 4, a widget of GTK's, which atomos's own interface library
+# takes the place of with GTK (D-20261226-1736).
 vte2.91:
-  planned:
-    row: M24.25
+  replaced:
+    decision: D-20261226-1736
+    row: M22.607
     libraries: [libvte-2.91-gtk4.so.0]
   development: [libvte-2.91-gtk4-dev]
 
 # Debian's build of LLVM 19 -- libclang, which bindgen reads gbm.h and the
 # C libraries' headers with, clang's own headers, clang -E and
 # c-index-test --, which the official LLVM release (D-20261224-0014) from
-# the base replaces on the hosts (M24.8, the r51 addendum).
+# the base replaces on the hosts (M24.8, the r51 addendum). The images
+# carry its libLLVM today through Debian's Mesa alone; it leaves with it,
+# since the line's Mesa links no LLVM (its shader compiler is ACO, M24.17
+# as amended 2026-12-28).
 llvm-toolchain-19:
   planned:
     row: M24.8
@@ -333,6 +390,1752 @@ llvm-toolchain-19:
 
 # dpkg-shlibdeps, which reads the command line's own Debian package's
 # dependencies: a tool of the host the package is for (decision 0069).
+# The images carry dpkg today, as they are laid from Debian's packages; it
+# leaves them with the rest of Debian's path (Q-402, M24.29).
 dpkg:
   host: "0069"
   development: [dpkg-dev]
+
+# The sources the example images carry beyond those above (C-RECIPES-4):
+# read from every machine's build record of every example of develop
+# f5500f95ea8, built on atomos-build15 on 2026-12-29 by the effect stage's
+# own tests, 399 sources; each disposition from the exit's verified list
+# (the debianexit report, its list and its proofs of what leaves), the
+# roadmap's rows and the decisions, with what holds the source in the
+# image today in the line above it.
+
+# --- Planned by the row that writes its recipe: row M24.17.
+# vainfo, the console diagnostic M3.255 keeps (drivers.rs:561); built beside
+# libva (M24.17 amended 2026-12-29)
+libva-utils:
+  planned: {row: M24.17}
+# vulkaninfo, the console diagnostic M3.255 keeps (drivers.rs:553); built
+# beside the Vulkan loader without X11 (M24.17 amended 2026-12-29)
+vulkan-tools:
+  planned: {row: M24.17}
+
+# --- Planned by the row that writes its recipe: row M24.18.
+# roadmap M24.18 names libgpg-error 1.62 as libgcrypt's input (M24.81: not
+# yet in the line); libgcrypt is a line recipe; 02-libgcryptout queued to
+# drop both
+libgpg-error:
+  planned: {row: M24.18}
+
+# --- Planned by the row that writes its recipe: row M24.19.
+# brief systemcore (M24.19 first part) names acl; D-20261227-1044-2 ACLs
+# stay; the debianexit report's list: build, systemd -Dacl, shadow
+acl:
+  planned: {row: M24.19}
+# Q-576 keeps AppArmor for services; systemd.yaml:247 enables apparmor
+# (libapparmor); M24.19 amended 2026-12-29 to plan it
+apparmor:
+  planned: {row: M24.19}
+# brief systemcore (M24.19 first part) names attr; the debianexit report's
+# list: build, acl's headers, shadow, coreutils
+attr:
+  planned: {row: M24.19}
+# roadmap M24.19 names the commands (uutils coreutils...) built from
+# release, replaced family by family by M24.51 (D-20261223-0251); tsv:
+# interim build
+coreutils:
+  planned: {row: M24.19}
+# roadmap M24.19: dash as the owner named it (D-20261223-0254: dash is
+# /bin/sh); brief systemcore names dash
+dash:
+  planned: {row: M24.19}
+# brief systemcore (M24.19 first part) builds libdbus only; daemon replaced
+# by atomos-bus (M22.39); clibsleft section 10: libdbus stays for Chromium,
+# PipeWire, wpa
+dbus:
+  planned: {row: M24.19}
+# brief systemcore (M24.19 first part) builds e2fsprogs; M24.27 (people's
+# media, held for Q2) places it behind mkfs and fsck (amended 2026-12-29);
+# clibsleft section 10 stays
+e2fsprogs:
+  planned: {row: M24.19}
+# roadmap M24.19 names GNU findutils among the commands, replaced by M24.51
+# (D-20261223-0251); tsv: interim build until corecommands
+findutils:
+  planned: {row: M24.19}
+# roadmap M24.19 names grep among the commands, replaced by M24.51
+# (D-20261223-0251); tsv: interim build until corecommands
+grep:
+  planned: {row: M24.19}
+# roadmap M24.19 names gzip among the commands, replaced by M24.51;
+# D-20261223-0317 keeps gzip in; tsv: interim build until corecommands
+gzip:
+  planned: {row: M24.19}
+# roadmap M24.19 names kmod; brief systemcore; clibsleft section 10 stays
+# (udev needs libkmod)
+kmod:
+  planned: {row: M24.19}
+# Unbound --with-libevent (roadmap M24.19 names Unbound; Unbound goes only
+# once its successor is better, D-20261227-0958-2); tsv: stays while Unbound
+# uses it
+libevent:
+  planned: {row: M24.19}
+# library of nftables (roadmap M24.19 names nftables; brief systembase);
+# tsv: build, libnftnl and nftables
+libmnl:
+  planned: {row: M24.19}
+# library of nftables (roadmap M24.19 names nftables; brief systembase);
+# tsv: build
+libnftnl:
+  planned: {row: M24.19}
+# wpa_supplicant's library (roadmap M24.19 names wpa_supplicant); clibsleft
+# section 10: stays while wpa_supplicant stays
+libnl3:
+  planned: {row: M24.19}
+# /etc/services and /etc/protocols, which glibc getservbyname and
+# getprotobyname read for foreign programs; no atomos code reads them;
+# M24.19 amended 2026-12-29 to build it
+netbase:
+  planned: {row: M24.19}
+# roadmap M24.19 names nftables (--without-cli per brief systembase);
+# atomos-firewall (M21.19) later; tsv: build
+nftables:
+  planned: {row: M24.19}
+# roadmap M24.19: OpenSSH built minimal; D-20261223-0305 OpenSSH stays
+openssh:
+  planned: {row: M24.19}
+# roadmap M24.19 names procps-ng among the commands, replaced by M24.51;
+# tsv: interim build (ps, free, kill, pgrep, pkill, uptime, watch)
+procps:
+  planned: {row: M24.19}
+# brief systemcore (M24.19 first part) names zram-generator; clibsleft
+# section 10 stays; memory module on every image
+rust-zram-generator:
+  planned: {row: M24.19}
+# roadmap M24.19 names sed among the commands, replaced by M24.51
+# (D-20261223-0251); tsv: interim build until corecommands
+sed:
+  planned: {row: M24.19}
+# roadmap M24.19 names Smartmontools; owner: smartd stays until our reader
+# measures (41-smartdout held, D-20261227-1327-2)
+smartmontools:
+  planned: {row: M24.19}
+# brief systemcore (M24.19 first part) names tzdata, from IANA's signed
+# release compiled by its zic (0300 point 2); clibsleft section 10 stays
+tzdata:
+  planned: {row: M24.19}
+# roadmap M24.19 names Unbound; replaced only once atomos's DNS service is
+# better (D-20261227-0958-2)
+unbound:
+  planned: {row: M24.19}
+# roadmap M24.19 names wpa_supplicant; clibsleft section 10 stays, trimmed;
+# hostapd out (D-20261227-1045-2)
+wpa:
+  planned: {row: M24.19}
+
+# --- Planned by the row that writes its recipe: row M24.20.
+# roadmap M24.20 names iproute2 (a lasting recipe; its callers move to
+# lsnetwork, M24.43); claims and units call ip (archreview-r43)
+iproute2:
+  planned: {row: M24.20}
+# drivers.rs:792 and claim hardware:wifi/country (iw reg get); report
+# section 2 and brief 03-servertranche (M24.20) name iw; M24.20's row text
+# does not list it yet
+iw:
+  planned: {row: M24.20}
+# Suricata's input; roadmap M24.20 names Suricata (own IDS to follow,
+# D-20261227-0958); tcpdump not shipped (D-20261223-0340); ppp replaced
+libpcap:
+  planned: {row: M24.20}
+
+# --- Planned by the row that writes its recipe: row M24.22.
+# roadmap M24.22 builds the compositor's input libraries (libinput);
+# libevdev is libinput's; brief 01-desktopbase; clibsleft section 10 stays
+# with libinput
+libevdev:
+  planned: {row: M24.22}
+# libgweather-4-common catalogues atomos-places reads (decision 0108);
+# M24.22 cross-note names it
+libgweather4:
+  planned: {row: M24.22}
+# brief 01-desktopbase (M24.22): shared-mime-info's data only, update-mime-
+# database not built (03-uimime writes the cache)
+shared-mime-info:
+  planned: {row: M24.22}
+# brief 01-desktopbase (M24.22): xkbcommon with xkeyboard-config; roadmap
+# M24.22 builds libxkbcommon; clibsleft section 10 stays (data)
+xkeyboard-config:
+  planned: {row: M24.22}
+
+# --- Planned by the row that writes its recipe: row M24.23.
+# brief 02-audiostack (part of M24.23) builds alsa-lib 1.2.16.1; clibsleft
+# section 10: stays, PipeWire's device layer
+alsa-lib:
+  planned: {row: M24.23}
+# brief 02-audiostack (part of M24.23) names alsa-ucm-conf; the debianexit
+# report's list: build, data shipped as released
+alsa-ucm-conf:
+  planned: {row: M24.23}
+# alsactl init runs each card UCM profile (M4.165, measurement 0405); M24.19
+# names no recipe; M24.23 amended 2026-12-29 to plan it
+alsa-utils:
+  planned: {row: M24.23}
+# brief 02-audiostack (part of M24.23): libsndfile with the codec libraries
+# it links (FLAC); libsndfile stays with libpulse for Chromium
+flac:
+  planned: {row: M24.23}
+# mediarecipes-report (M24.23): intel-media-driver with gmmlib stays here,
+# two recipes written and held; clibsleft section 10 stays with the driver
+intel-gmmlib:
+  planned: {row: M24.23}
+# mediarecipes-report (M24.23): stays here, recipe held (release fails on
+# libc++, owner question); under the consent Q-521
+intel-media-driver:
+  planned: {row: M24.23}
+# alsa-utils (alsaloop) links it; the audio recipes of M24.23 decide its
+# switch
+libsamplerate:
+  planned: {row: M24.23}
+# brief 02-audiostack (M24.23): libsndfile 1.2.2, libpulse cannot be built
+# without it; libpulse stays for Chromium (0300 point 3)
+libsndfile:
+  planned: {row: M24.23}
+# brief 02-audiostack (M24.23): WirePlumber with Lua 5.5 (-Dsystem-
+# lua=true); WirePlumber's replacement only conditional (D-20261229-1147-13)
+lua5.4:
+  planned: {row: M24.23}
+# brief 02-audiostack (M24.23) names mpg123 among libsndfile's codec
+# libraries
+mpg123:
+  planned: {row: M24.23}
+# roadmap M24.23 names PipeWire; brief 02-audiostack builds PipeWire 1.6.12;
+# Q-593 one sound stack
+pipewire:
+  planned: {row: M24.23}
+# brief 02-audiostack (M24.23): the PulseAudio client library only; 0300
+# point 3: libpulse stays, Chromium loads it for sound
+pulseaudio:
+  planned: {row: M24.23}
+# roadmap M24.23 names WirePlumber; brief 02-audiostack builds 0.5.21;
+# replacement only if the coordinator finds it right (D-20261229-1147-13)
+wireplumber:
+  planned: {row: M24.23}
+
+# --- Planned by the row that writes its recipe: row M24.24.
+# held only by Chromium (libatk, libatk-bridge, libatspi; use_atk follows
+# use_glib); clibsleft section 10 stays for Chromium; desktopbase leaves it
+# out; no row names it, M24.24 builds Chromium
+at-spi2-core:
+  planned: {row: M24.24}
+# at-spi2-core (meson.build:154), which this row builds for Chromium, and
+# shared-mime-info (meson.build:52) build with it; on the gateways only
+# bind9-libs (dig, replaced) pulls it in
+libxml2:
+  planned: {row: M24.24}
+
+# --- Planned by the row that writes its recipe: row M24.25.
+# roadmap M24.25: 'Giac, fcitx5, libcamera and BlueZ stay'; drivers.rs:797
+# installs bluez; gateways get libbluetooth3 only via network-manager
+bluez:
+  planned: {row: M24.25}
+# decision 0226 point 1 and M22.20: PipeWire's Bluetooth with aptX; M24.25
+# builds BlueZ for M22.20, its brief names sbc and LC3 only (gap: aptX to
+# add)
+libfreeaptx:
+  planned: {row: M24.25}
+# brief 04-desktoptranche (M24.25): 'BlueZ with sbc and LC3 (M22.20)';
+# decision 0226 point 1; today pulled by gst-plugins-bad
+liblc3:
+  planned: {row: M24.25}
+# decision 0226 point 1 and M22.20: PipeWire's Bluetooth with LDAC; M24.25's
+# brief names sbc and LC3 only (gap: LDAC to add); today via gst-bad
+libldac:
+  planned: {row: M24.25}
+# libsecret-tools named by desktop/mod.rs:483 (secret-tool); brief
+# 04-desktoptranche (M24.25): 'libsecret (on libgcrypt)'; libgcrypt recipe
+# kept for it
+libsecret:
+  planned: {row: M24.25}
+# Bluetooth audio needs SBC: decision 0226 pt 1, M22.20; report section 1.6
+# 'BlueZ and sbc/LC3' in the second tranche, M24.25 desktop sources (BlueZ);
+# today pulled by gst-bad
+sbc:
+  planned: {row: M24.25}
+
+# --- Planned by the row that writes its recipe: row M24.27.
+# roadmap M24.27 names btrfs-progs (foreign disks, D-20261223-0353); the
+# debianexit report's list: build
+btrfs-progs:
+  planned: {row: M24.27}
+
+# --- Planned by the row that writes its recipe: row M24.28.
+# roadmap M24.28: audio CDs play through libcdio and libcdio-paranoia; the
+# debianexit report's list: build (07-audiocd)
+libcdio:
+  planned: {row: M24.28}
+
+# --- Planned by the row that writes its recipe: row M24.73.
+# roadmap M24.73 waits on curl's nghttp2 (laid in 01-corelibs2), without
+# which curl as laid cannot be built; curl.yaml --with-nghttp2
+nghttp2:
+  planned: {row: M24.73}
+# roadmap M24.73: NSS with NSPR and SQLite, decided with the Chromium
+# recipe; also M24.18 written, not laid
+nspr:
+  planned: {row: M24.73}
+# roadmap M24.73: NSS with NSPR and SQLite, decided with the Chromium
+# recipe; Chromium's certificates; also M24.18 written, not laid
+nss:
+  planned: {row: M24.73}
+# roadmap M24.73: NSS with NSPR and SQLite, decided with the Chromium
+# recipe; 0300 point 3: SQLite stays for NSS
+sqlite3:
+  planned: {row: M24.73}
+
+# --- Planned by the row that writes its recipe: row M24.74.
+# roadmap M24.74 item (1): k3s's satellites include iptables with the nft
+# backend alone; tsv's dropped (nftables switch, iproute2) is for non-
+# cluster use
+iptables:
+  planned: {row: M24.74}
+
+# --- Replaced by atomos's own: decision 0078.
+# 0078 amended 2026-12-26: TPM acts through atomos-tpm (M18.4); roadmap
+# M24.20 note (D-20261226-1701): no recipe, atomos-tpm replaces it;
+# updates/mod.rs:104
+tpm2-tools:
+  replaced: {decision: "0078", row: M18.4, crate: atomos-tpm}
+
+# --- Replaced by atomos's own: decision 0121.
+# 0121: the atomos Network Manager replaces NetworkManager on every image
+# (A-1); switch M21.27; tsv: replaced
+network-manager:
+  replaced: {decision: "0121", row: M21.27, crate: atomos-network-manager}
+
+# --- Replaced by atomos's own: decision 0145.
+# 0145: atomos's own PPPoE client (atomos-pppoe, M21.9); 0300 point 3
+# removes pppd; tsv: replaced
+ppp:
+  replaced: {decision: "0145", row: M21.27, crate: atomos-network-pppoe}
+
+# --- Replaced by atomos's own: decision 0298.
+# 0298 section 6: the privileged service at newuidmap's interface, row
+# M3.201 (the brief 21-idmap claims M3.306 for it, not yet written), no
+# set-ID helper (0325); login part with PAM (D-20261227-1044); clibsleft
+# section 10 goes
+shadow:
+  replaced: {decision: "0298", row: M3.201}
+
+# --- Replaced by atomos's own: decision 0300.
+# 0300 point 11 (D-20261223-0409): identity module writes os-release and
+# issue, M24.56; the debianexit report's list: replaced by identity module +
+# composer/tmpfiles
+base-files:
+  replaced: {decision: "0300", row: M24.56, crate: atomos-modules}
+# bind9-dnsutils named by unbound.rs:110 for dig; dig and host are atomos's
+# own (roadmap M24.44), 0300 point 4 (commands M24.30-M24.54)
+bind9:
+  replaced: {decision: "0300", row: M24.44}
+# M15.106: roots from NSS's certdata.txt by atomos's own reader, M15.105's
+# bundle writer; Debian's ca-certificates leaves every image; debianexit
+# report section 1.10 replaced
+ca-certificates:
+  replaced: {decision: "0300", row: M15.106}
+# Essential base; report section 3.3: no run-time caller in images; diff,
+# cmp, diff3, sdiff as atomos's own (roadmap M24.37), 0300 point 4
+diffutils:
+  replaced: {decision: "0300", row: M24.37}
+# Essential base; hostname a Core Command of atomos's own (roadmap M24.35),
+# 0300 point 4; coreutils interim leaves hostname out (debianexit coreutils
+# row)
+hostname:
+  replaced: {decision: "0300", row: M24.35}
+# iputils-ping named by wireguard.rs:54 (Q-274); ping and traceroute as
+# atomos's own (roadmap M24.44), 0300 point 4
+iputils:
+  replaced: {decision: "0300", row: M24.44}
+# 0300 point 4: atomos's own commands (0299's, M24.30-M24.54) in place; tar
+# is M24.38's; not among the interim builds (coreutils, findutils, grep,
+# sed, procps, gzip)
+tar:
+  replaced: {decision: "0300", row: M24.38}
+
+# --- Replaced by atomos's own: decision 0421.
+# 0421 point 9: JPEG XL written by atomos-jxl, libjxl stays out
+# (D-20261227-1953-3); mediarecipes-report: no recipe anywhere
+jpeg-xl:
+  replaced: {decision: "0421", row: M22.696}
+# 0421 point 2/9: atomos-colour (moxcms adopted), lcms2 stays out;
+# mediarecipes-report: no recipe anywhere
+lcms2:
+  replaced: {decision: "0421", row: M22.687, crate: atomos-colour}
+# 0421 point 2/9: atomos-jpeg (zune-jpeg adopted); libjpeg-turbo only as
+# GTK's requirement while GTK stays (GTK replaced, D-20261226-1736)
+libjpeg-turbo:
+  replaced: {decision: "0421", row: M22.607, crate: atomos-jpeg}
+# 0421 point 2/9: atomos-png (png adopted); libpng only as GTK's requirement
+# while GTK stays (GTK replaced); clibsleft section 10 goes
+libpng1.6:
+  replaced: {decision: "0421", row: M22.607, crate: atomos-png}
+# 0421 point 2/9: atomos-webp (image-webp, webp-lossy adopted), libwebp
+# stays out; mediarecipes-report: no recipe anywhere
+libwebp:
+  replaced: {decision: "0421", row: M22.691}
+# 0421 point 2/9: atomos-tiff (tiff adopted); libtiff only as GTK's
+# requirement while GTK stays (GTK replaced); clibsleft section 10 goes
+tiff:
+  replaced: {decision: "0421", row: M22.607}
+
+# --- Replaced by atomos's own: decision D-20261222-2056-10.
+# D-20261222-2056-10 (in roadmap): atomos's own DHCPv4 server, M21.41; 0300
+# point 4 amended: Kea built by M24.20 until M21.41; tsv: replaced
+isc-kea:
+  replaced: {decision: D-20261222-2056-10, row: M21.41}
+# held by isc-kea alone; goes with Kea when atomos's own DHCPv4 server
+# (M21.41) replaces it; tsv: replaced, goes with Kea
+log4cplus:
+  replaced: {decision: D-20261222-2056-10, row: M21.41}
+
+# --- Replaced by atomos's own: decision D-20261225-0931.
+# D-20261225-0931 (in roadmap, 0393): dconf replaced by an own settings
+# store; D-20261226-2240-2 (record 0398, not on this tree) confirms;
+# clibsleft section 10 goes
+dconf:
+  replaced: {decision: D-20261225-0931, row: M22.607}
+# own settings store in place of dconf/GSettings (D-20261225-0931,
+# D-20261226-2240-2); clibsleft section 10: goes, the store's own keys
+gsettings-desktop-schemas:
+  replaced: {decision: D-20261225-0931, row: M22.607}
+
+# --- Replaced by atomos's own: decision D-20261226-1736.
+# 0393 point 1/9: fontconfig leaves, a font index in its place; Chromium
+# uses its bundled copy (clibsleft section 10); held by cairo, pango
+# (replaced)
+fontconfig:
+  replaced: {decision: D-20261226-1736, row: M22.607}
+# 0393 point 9: skrifa and the ftgrays.c port in atomos-renderer; held by
+# fontconfig, harfbuzz, cairo, pango; Chromium bundles its own; clibsleft
+# section 10 goes
+freetype:
+  replaced: {decision: D-20261226-1736, row: M22.607}
+# 0393: drawing beneath GTK replaced; held by pango, GTK 4, libadwaita,
+# gtksourceview5 (all replaced); clibsleft section 10: one UBA of our own
+fribidi:
+  replaced: {decision: D-20261226-1736, row: M22.607}
+# 0393 point 9: shaping by harfrust; held by pango, GTK 4 (replaced);
+# Chromium bundles its own; clibsleft section 10 goes
+harfbuzz:
+  replaced: {decision: D-20261226-1736, row: M22.607}
+# held by libthai for pango (replaced); 0393 point 9: segmentation by ICU4X;
+# clibsleft section 10 goes
+libdatrie:
+  replaced: {decision: D-20261226-1736, row: M22.607}
+# held by GTK 4 alone (replaced); clibsleft section 10: goes with GTK,
+# atomos-graphics declares the GL entry points
+libepoxy:
+  replaced: {decision: D-20261226-1736, row: M22.607, crate: atomos-graphics}
+# held by pango (replaced); 0393 point 9: segmentation by ICU4X; clibsleft
+# section 10 goes
+libthai:
+  replaced: {decision: D-20261226-1736, row: M22.607}
+# held by cairo (replaced); 0393: drawing beneath GTK replaced, atomos-
+# renderer; clibsleft section 10 goes
+pixman:
+  replaced: {decision: D-20261226-1736, row: M22.607}
+
+# --- Replaced by atomos's own: decision D-20261226-2240.
+# D-20261226-2240 (0399): atomos Media replaces GStreamer; M24.23 amended
+# 2026-12-29 builds no GStreamer set
+gst-libav1.0:
+  replaced: {decision: D-20261226-2240, row: M22.214}
+# D-20261226-2240 (0399): atomos Media replaces GStreamer; M24.23 amended
+# 2026-12-29 builds no GStreamer set
+gst-plugins-bad1.0:
+  replaced: {decision: D-20261226-2240, row: M22.214}
+# D-20261226-2240 (0399): atomos Media replaces GStreamer; M24.23 amended
+# 2026-12-29 builds no GStreamer set
+gst-plugins-good1.0:
+  replaced: {decision: D-20261226-2240, row: M22.214}
+# D-20261226-2240 (0399): atomos Media replaces GStreamer; M24.23 amended
+# 2026-12-29 builds no GStreamer set
+gst-plugins-ugly1.0:
+  replaced: {decision: D-20261226-2240, row: M22.214}
+# D-20261226-2240 (0399): atomos Media replaces GStreamer; gst-plugins-rs
+# built by no one (mediarecipes-report)
+rust-gst-plugin-gtk4:
+  replaced: {decision: D-20261226-2240, row: M22.607}
+
+# --- Replaced by atomos's own: decision Q-366.
+# QUESTIONS Q-366: CUPS replaced by atomos's own print service; 0300 point 3
+# removes CUPS; the debianexit report's list: replaced by atomos's own code
+cups:
+  replaced: {decision: Q-366, row: M12.72, crate: atomos-printd}
+
+# --- Taken finished from its project: decision 0300.
+# 0300 point 2: fonts and icon data taken finished; the debianexit report's
+# list: take finished; compositor cursor theme; clibsleft section 10: data
+# stays
+adwaita-icon-theme:
+  finished: "0300"
+# 0300 point 2: processor microcode from makers' releases; M24.15 (microcode
+# per family); the debianexit report's list: take finished
+amd64-microcode:
+  finished: "0300"
+# 0300 point 2: IANA's root trust anchor taken finished; unbound reads
+# /usr/share/dns/root.key (Q-151); the debianexit report's list: take
+# finished
+dns-root-data:
+  finished: "0300"
+# 0300 point 2: device firmware from makers' releases; M24.15 from linux-
+# firmware's tags; the debianexit report's list: take finished
+firmware-nonfree:
+  finished: "0300"
+# 0300 point 2: device firmware; M24.15 SOF from sof-bin; the debianexit
+# report's list: take finished
+firmware-sof:
+  finished: "0300"
+# 0300 point 2: fonts taken finished; the debianexit report's list: take
+# finished (prebuilt Cantarell-VF.otf)
+fonts-cantarell:
+  finished: "0300"
+# 0300 point 2: fonts taken finished; the debianexit report's list: take
+# finished, no decision to drop DejaVu (clibsleft: unmaintained, open item)
+fonts-dejavu:
+  finished: "0300"
+# fonts-noto-core named by desktop/mod.rs:430; 0300 point 2: fonts taken
+# finished; D-20261226-1702 every face in the desktop image
+fonts-noto:
+  finished: "0300"
+# named by desktop/mod.rs:431; 0300 point 2: fonts and icon data finished;
+# D-20261226-1702 every face our languages need
+fonts-noto-cjk:
+  finished: "0300"
+# 0300 point 2: icon data taken finished; the debianexit report's list: take
+# finished (GTK 4 fallback theme, adwaita-icon-theme)
+hicolor-icon-theme:
+  finished: "0300"
+# 0300 point 2: processor microcode from makers' releases; M24.15 Intel
+# microcode pinned by SHA-256; tsv: take finished
+intel-microcode:
+  finished: "0300"
+# atomos-time and atomos-dhcp read
+# /usr/share/publicsuffix/public_suffix_list.dat (0207:248, 0137:232,
+# time.rs:127); report section 1.6 PSL as data; 0300 pt 2 data finished
+publicsuffix:
+  finished: "0300"
+# queued 04-regdbrecipe: the release's two signed files laid, no build
+# ("fetching finished signed data needs no owner word, 0300"); no row names
+# it
+wireless-regdb:
+  finished: "0300"
+
+# --- Left out of the images laid from recipes: decision 0121.
+# libteamdctl0 <- network-manager only; the atomos Network Manager replaces
+# NetworkManager (0121, A-1; switch M21.27); report section 1.10
+libteam:
+  left_out: {decision: "0121"}
+# the line-J images deps: libmm-glib0 <- network-manager only; atomos
+# Network Manager replaces NetworkManager on every image (0121, A-1);
+# ModemManager not taken (roadmap A-4)
+modemmanager:
+  left_out: {decision: "0121"}
+# the line-J images deps: libnewt0.52 <- network-manager (nmtui) only;
+# atomos Network Manager replaces NetworkManager on every image (0121, A-1)
+newt:
+  left_out: {decision: "0121"}
+
+# --- Left out of the images laid from recipes: decision 0300.
+# the debianexit report's list: needed only by libproxy, which decision 0300
+# point 3 leaves out
+duktape:
+  left_out: {decision: "0300"}
+# 0300 point 3: no software catalogue, Chromium the one foreign desktop
+# program an image carries; the company laptop asked for it until
+# 2026-12-29, and asks for no browser now
+firefox-esr:
+  left_out: {decision: "0300"}
+# libfstrm0 <- bind9-libs <- bind9-dnsutils (dig) only; dig replaced by
+# atomos's own (M24.44, 0300 point 4); unbound built --disable-dnstap
+fstrm:
+  left_out: {decision: "0300"}
+# libjack-jackd2-0 <- libfluidsynth3 <- gst-plugins-bad; 0300 point 3: JACK
+# removed (owner); GStreamer out too (D-20261226-2240)
+jackd2:
+  left_out: {decision: "0300"}
+# libjson-c5 <- bind9-libs (dig, M24.44) and libtss2-fapi <- tpm2-tools
+# (updates/mod.rs:104); 0300 point 4 as amended: dig atomos's own,
+# tpm2-tools no recipe
+json-c:
+  left_out: {decision: "0300"}
+# libmaxminddb0 <- bind9-libs <- bind9-dnsutils (dig) only; dig replaced by
+# atomos's own (M24.44), 0300 point 4
+libmaxminddb:
+  left_out: {decision: "0300"}
+# 0300 point 3: libsoup, glib-networking and libproxy out; edge glib-
+# networking only
+libproxy:
+  left_out: {decision: "0300"}
+
+# --- Left out of the images laid from recipes: decision 0399.
+# held only by gst-plugins-bad assrender (GStreamer leaves); 0399 carries
+# D-20261222-2335: subtitles as plain text; clibsleft section 10 goes
+libass:
+  left_out: {decision: "0399"}
+# the line-J images deps: libudfread0 <- libbluray2 <- libavformat61
+# (Debian's FFmpeg); 0399 point 4: FFmpeg --disable-everything, listed
+# components only, no libbluray
+libudfread:
+  left_out: {decision: "0399"}
+# held only by libass (goes, 0399/D-20261222-2335); clibsleft section 10:
+# goes with libass
+libunibreak:
+  left_out: {decision: "0399"}
+# the line-J images deps: libvidstab1.1 <- libavfilter10 (Debian's FFmpeg);
+# 0399 point 4: atomos's FFmpeg --disable-everything --disable-autodetect,
+# no vid.stab
+libvidstab:
+  left_out: {decision: "0399"}
+# the line-J images deps: libmbedcrypto16 <- librist4 <- libavformat61
+# (Debian's FFmpeg); 0399 point 4: no network, no protocol, listed
+# components only
+mbedtls:
+  left_out: {decision: "0399"}
+# the line-J images deps: libnorm1t64 <- libzmq5 <- libavfilter10,
+# libavformat61 (Debian's FFmpeg); 0399 point 4: no external libraries
+# beyond the listed
+norm:
+  left_out: {decision: "0399"}
+# held only by GStreamer's sets (GStreamer replaced by atomos Media, 0399);
+# mediarecipes-report: built by no one
+orc:
+  left_out: {decision: "0399"}
+# the line-J images deps: libpocketsphinx3 <- libavfilter10 (Debian's
+# FFmpeg); 0399 point 4: FFmpeg --disable-everything, named filters only
+pocketsphinx:
+  left_out: {decision: "0399"}
+# the line-J images deps: librubberband2 <- libavfilter10 (Debian's FFmpeg);
+# 0399 point 4 / debianexit ffmpeg row: no librubberband
+rubberband:
+  left_out: {decision: "0399"}
+# the line-J images deps: libshine3 <- libavcodec61 (Debian's FFmpeg); 0399
+# point 4: MP3 encodes by LAME, listed components only
+shine:
+  left_out: {decision: "0399"}
+# the line-J images deps: libsnappy1v5 <- libavcodec61 (Debian's FFmpeg,
+# hap); 0399 point 4: FFmpeg --disable-everything, listed components only
+snappy:
+  left_out: {decision: "0399"}
+# the line-J images deps: libsphinxbase3t64 <- libavfilter10,
+# libpocketsphinx3 (Debian's FFmpeg); 0399 point 4: named filters only
+sphinxbase:
+  left_out: {decision: "0399"}
+# the line-J images deps: libsrt1.5-gnutls <- gst-plugins-bad,
+# libavformat61; 0399: GStreamer leaves, FFmpeg without network or protocols
+srt:
+  left_out: {decision: "0399"}
+# held only by gst-plugins-good (GStreamer replaced, 0399); FFmpeg's own
+# wavpack decoder (missing from 0399's component list); clibsleft section 10
+# goes as a library
+wavpack:
+  left_out: {decision: "0399"}
+# 0399 point 4: no x264, no x265; held by gst-plugins-ugly x264enc
+# (GStreamer replaced); clibsleft section 10 goes
+x264:
+  left_out: {decision: "0399"}
+# 0399 point 4: no x264, no x265; held by gst-plugins-bad x265enc (GStreamer
+# replaced); clibsleft section 10 goes
+x265:
+  left_out: {decision: "0399"}
+# the line-J images deps: libzmq5 <- libavfilter10, libavformat61 (Debian's
+# FFmpeg); 0399 point 4 / krb5 row: no --enable-libzmq
+zeromq3:
+  left_out: {decision: "0399"}
+# the line-J images deps: libzvbi0t64 <- gst-plugins-bad, libavcodec61;
+# 0399: GStreamer leaves, FFmpeg listed components only (no libzvbi)
+zvbi:
+  left_out: {decision: "0399"}
+
+# --- Left out of the images laid from recipes: decision D-20261222-2056-10.
+# only kea-common pulls it in; Kea leaves for atomos's own DHCP server
+# (D-20261222-2056-10, decision 0086, M21.41)
+mariadb:
+  left_out: {decision: D-20261222-2056-10}
+# only kea-common pulls it in; Kea leaves for atomos's own DHCP server
+# (D-20261222-2056-10, decision 0086, M21.41)
+mysql-defaults:
+  left_out: {decision: D-20261222-2056-10}
+# only kea-common pulls it in; Kea leaves for atomos's own DHCP server
+# (D-20261222-2056-10, decision 0086, M21.41)
+postgresql-17:
+  left_out: {decision: D-20261222-2056-10}
+
+# --- Left out of the images laid from recipes: decision D-20261223-0229-4.
+# report section 1.3: Kerberos, cyrus-sasl2 go with switches; held only by
+# openldap (LDAP out, D-20261223-0229-4 as curl.yaml cites it)
+cyrus-sasl2:
+  left_out: {decision: D-20261223-0229-4}
+# D-20261223-0229-4 / 0300 point 3: glib-networking out; held only by
+# libsoup3; default backend GnuTLS (out)
+glib-networking:
+  left_out: {decision: D-20261223-0229-4}
+# the debianexit report's list: held only by libffado2 (FireWire, out by
+# D-20261223-0229-4) and libxml++2.6; PipeWire -Dlibffado=disabled
+glibmm2.4:
+  left_out: {decision: D-20261223-0229-4}
+# D-20261223-0229-4 / 0300 point 3: OpenSSL alone, GnuTLS out; curl.yaml on
+# OpenSSL; nothing holds it after the switches (report section 1.3)
+gnutls28:
+  left_out: {decision: D-20261223-0229-4}
+# D-20261223-0229-4 / 0300 point 3: GTK 2/3 out; Chromium (M24.24)
+# gtk_version=4, gst-plugins-bad gtk3 off (report section 1.3)
+gtk+3.0:
+  left_out: {decision: D-20261223-0229-4}
+# the debianexit report's list: needed only by krb5 (Kerberos out,
+# D-20261223-0229-4; Q-633 no Kerberos at all)
+keyutils:
+  left_out: {decision: D-20261223-0229-4}
+# D-20261223-0229-4 / 0300 point 3: Kerberos out (Q-633); curl.yaml without
+# gssapi, libtirpc --disable-gssapi, OpenSSH, Chromium use_kerberos=false
+krb5:
+  left_out: {decision: D-20261223-0229-4}
+# report section 1.10: gst-plugins-good dv1394=disabled (FireWire, removed
+# by the owner, D-20261223-0229-4); edge gst-plugins-good only
+libavc1394:
+  left_out: {decision: D-20261223-0229-4}
+# machines = libffado's exactly; libffado2 links libconfig++ (Debian);
+# FireWire out (D-20261223-0229-4), PipeWire -Dlibffado=disabled; tsv
+# needed_by none
+libconfig:
+  left_out: {decision: D-20261223-0229-4}
+# D-20261223-0229-4 / 0300 point 3: FireWire out; PipeWire
+# -Dlibffado=disabled
+libffado:
+  left_out: {decision: D-20261223-0229-4}
+# report section 1.10: FireWire; edges gst-plugins-good, libffado2 (FireWire
+# out, D-20261223-0229-4)
+libiec61883:
+  left_out: {decision: D-20261223-0229-4}
+# report section 1.10: FireWire; edges gst-plugins-good, libavc1394,
+# libdc1394, libffado2, libiec61883 (FireWire out)
+libraw1394:
+  left_out: {decision: D-20261223-0229-4}
+# report section 1.10: goes with glibmm (held by libffado2, FireWire out)
+libsigc++-2.0:
+  left_out: {decision: D-20261223-0229-4}
+# D-20261223-0229-4 / 0300 point 3: libsoup out; holders gssdp, gupnp, gst-
+# plugins-good soup (GStreamer replaced)
+libsoup3:
+  left_out: {decision: D-20261223-0229-4}
+# the debianexit report's list: needed only by gnutls28 (OpenSSL alone,
+# D-20261223-0229-4)
+libtasn1-6:
+  left_out: {decision: D-20261223-0229-4}
+# report section 1.10: goes with libffado (FireWire out, D-20261223-0229-4)
+libxml++2.6:
+  left_out: {decision: D-20261223-0229-4}
+# 0300 point 3: GnuTLS and nettle out (OpenSSL alone, D-20261223-0229-4);
+# holders gone; hls-crypto=openssl
+nettle:
+  left_out: {decision: D-20261223-0229-4}
+# D-20261223-0229-4 / 0300 point 3: LDAP out; curl.yaml disable ldap/ldaps
+# by D-20261223-0229-4; libpq (Kea) replaced
+openldap:
+  left_out: {decision: D-20261223-0229-4}
+# the debianexit report's list: needed only by gnutls28 (OpenSSL alone,
+# D-20261223-0229-4)
+p11-kit:
+  left_out: {decision: D-20261223-0229-4}
+
+# --- Left out of the images laid from recipes: decision D-20261223-0254.
+# report section 1.10: dropped by the owner 2026-12-23 02:54, dash is
+# /bin/sh, bash only in dev environments (roadmap M24.50, 53-bashremoval)
+bash:
+  left_out: {decision: D-20261223-0254}
+
+# --- Left out of the images laid from recipes: decision D-20261223-0333.
+# owner 03:33: awk and dmesg stay out (the owner's register; 0300:324);
+# report section 3 line 573 awk not shipped; only users base-files,
+# smartmontools, kea.rs script (Kea goes)
+mawk:
+  left_out: {decision: D-20261223-0333}
+
+# --- Left out of the images laid from recipes: decision D-20261223-0556.
+# D-20261223-0556 (roadmap): no pre-2015 Intel video driver; intel-media-
+# driver covers Gen8+; named by the drivers module only
+intel-vaapi-driver:
+  left_out: {decision: D-20261223-0556}
+
+# --- Left out of the images laid from recipes: decision D-20261223-0556-4.
+# report section 1.10: no auditd or kernel audit use; util-linux recipe
+# --without-audit by D-20261223-0556-4; systemd auto_features off; PAM
+# replaced
+audit:
+  left_out: {decision: D-20261223-0556-4}
+# util-linux recipe --without-selinux by D-20261223-0556-4; kernel without
+# SELinux (linux.yaml, M24.13); pipewire/glib set explicitly
+libselinux:
+  left_out: {decision: D-20261223-0556-4}
+# curl.yaml: without nghttp3, reason D-20261223-0556-4 (no HTTP/3); curl its
+# only holder
+nghttp3:
+  left_out: {decision: D-20261223-0556-4}
+# curl.yaml: without ngtcp2, reason D-20261223-0556-4 (no HTTP/3); curl its
+# only holder
+ngtcp2:
+  left_out: {decision: D-20261223-0556-4}
+
+# --- Left out of the images laid from recipes: decision D-20261223-0653-3.
+# only examples/studio/intranet.atomos.yaml:32 (operator's service, package:
+# nginx); foreign programs unsupported in the system, bring own deps
+# (D-20261223-0653-3, 0298). Not settled: the studio's intranet still asks
+# for it until the brief studioserved names what serves it instead.
+nginx:
+  left_out: {decision: D-20261223-0653-3}
+  asked: {examples: [studio], brief: studioserved}
+
+# --- Left out of the images laid from recipes: decision D-20261226-1736.
+# the debianexit report's list: dropped, only libadwaita-1-0 (the kit's
+# About, desktop.rs:187-188); libadwaita replaced by atomos's own UI library
+appstream:
+  left_out: {decision: D-20261226-1736}
+# report section 1.10: GTK 4 -Dcolord=disabled (CUPS backend only); edges
+# libgtk-3 (removed), libgtk-4: GTK replaced by atomos's own UI library
+colord:
+  left_out: {decision: D-20261226-1736}
+# the debianexit report's list: only harfbuzz, held by pango/GTK (replaced,
+# D-20261226-1736); harfbuzz plan graphite2=disabled; Chromium bundles its
+# own
+graphite2:
+  left_out: {decision: D-20261226-1736}
+# libicu76 <- libvte-2.91-gtk4-0 (and raptor2 <- gst-bad); M24.25 amended:
+# VTE no longer built for atomos's programs (decision 0393)
+icu:
+  left_out: {decision: D-20261226-1736}
+# the debianexit report's list: edge libtiff6 only, tiff held while GTK
+# links it (gdk-pixbuf, replaced); tiff plan -Djbig=OFF; GPL library
+jbigkit:
+  left_out: {decision: D-20261226-1736}
+# report section 1.10: tiff -Dlerc=OFF; edge libtiff6 only, tiff held while
+# GTK links it (gdk-pixbuf, replaced by D-20261226-1736)
+lerc:
+  left_out: {decision: D-20261226-1736}
+# the debianexit report's list: edges gtk3, gtk4 only; GTK replaced by
+# atomos's own UI library
+libcloudproviders:
+  left_out: {decision: D-20261226-1736}
+# the debianexit report's list: tiff optional speed-up (tiff held while GTK
+# links it; plan -Dlibdeflate=OFF) and openexr via gst openexr only
+libdeflate:
+  left_out: {decision: D-20261226-1736}
+# 0393 point 1 (D-20261226-1736): librsvg leaves; FFmpeg not autodetected
+# and gst-plugins-bad -Drsvg=disabled (report section 1.10)
+librsvg:
+  left_out: {decision: D-20261226-1736}
+# report section 1.10: goes with appstream, held only by libadwaita
+# (replaced by atomos's own UI library)
+libxmlb:
+  left_out: {decision: D-20261226-1736}
+# the debianexit report's list: sole consumer appstream (held only by
+# libadwaita, replaced by atomos's own UI library)
+libyaml:
+  left_out: {decision: D-20261226-1736}
+# held only by libappstream5; AppStream leaves with the toolkit (0393,
+# M22.607); mediarecipes-report: no consumer left, no recipe
+snowball:
+  left_out: {decision: D-20261226-1736}
+
+# --- Left out of the images laid from recipes: decision D-20261226-2240.
+# the debianexit report's list: dropped, edge gst-plugins-ugly only; AC-3
+# decodes with FFmpeg's native ac3 (report section 6.4); GStreamer replaced
+# (0399)
+a52dec:
+  left_out: {decision: D-20261226-2240}
+# the debianexit report's list: dropped, text-art video sink, edge gst-
+# plugins-good aasink only; GStreamer replaced by atomos Media (0399)
+aalib:
+  left_out: {decision: D-20261226-2240}
+# libchromaprint1 <- gstreamer1.0-plugins-bad (and Debian's libavformat61 <-
+# gst-libav); decision 0399; FFmpeg recipe without it (brief
+# 02-mediarecipes)
+chromaprint:
+  left_out: {decision: D-20261226-2240}
+# libcpuinfo0 <- libonnxruntime/libxnnpack <- gstreamer1.0-plugins-bad (onnx
+# element); decision 0399
+cpuinfo:
+  left_out: {decision: D-20261226-2240}
+# libfaad2 <- gstreamer1.0-plugins-bad only; gst-bad faad off; AAC decodes
+# in FFmpeg (decision 0399)
+faad2:
+  left_out: {decision: D-20261226-2240}
+# libflite1 <- gstreamer1.0-plugins-bad and Debian's libavfilter10 (gst-
+# libav); decision 0399; M24.23's FFmpeg without --enable-libflite
+flite:
+  left_out: {decision: D-20261226-2240}
+# libfluidsynth3 <- gstreamer1.0-plugins-bad only (MIDI element); decision
+# 0399
+fluidsynth:
+  left_out: {decision: D-20261226-2240}
+# libgme0 <- gstreamer1.0-plugins-bad and Debian's libavformat61 (gst-
+# libav); decision 0399; FFmpeg recipe without --enable-libgme
+game-music-emu:
+  left_out: {decision: D-20261226-2240}
+# the debianexit report's list: edges libaa1 (aalib, gst-plugins-good
+# aasink) and vim; only laptop-desktop carries it, through GStreamer's set
+gpm:
+  left_out: {decision: D-20261226-2240}
+# report section 1.3: UPnP goes with gst-plugins-bad webrtc off (libnice,
+# gupnp-igd, gupnp, gssdp); GStreamer replaced by atomos Media
+gssdp:
+  left_out: {decision: D-20261226-2240}
+# the debianexit report's list: edge libgupnp-igd only (libnice, gst-
+# plugins-bad webrtc); GStreamer replaced by atomos Media (0399)
+gupnp:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: goes with libnice (gst-plugins-bad webrtc=disabled);
+# GStreamer replaced by atomos Media (0399)
+gupnp-igd:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: gst-plugins-bad openexr and libopenexr only (gst
+# element); GStreamer replaced by atomos Media (0399)
+imath:
+  left_out: {decision: D-20261226-2240}
+# the debianexit report's list: only gst-plugins-base (GTK optional);
+# GStreamer replaced by atomos Media (0399)
+iso-codes:
+  left_out: {decision: D-20261226-2240}
+# the debianexit report's list: gst-plugins-bad codec2json and qroverlay
+# elements only; GStreamer replaced by atomos Media (0399)
+json-glib:
+  left_out: {decision: D-20261226-2240}
+# libavtp0 <- gstreamer1.0-plugins-bad only (AVTP elements); decision 0399
+libavtp:
+  left_out: {decision: D-20261226-2240}
+# the debianexit report's list: text-art video sink, edge gst-plugins-good
+# cacasink only; GStreamer replaced by atomos Media (0399)
+libcaca:
+  left_out: {decision: D-20261226-2240}
+# libdc1394-25 <- gstreamer1.0-plugins-bad only (IIDC/FireWire cameras;
+# FireWire out, 0300 point 3); decision 0399
+libdc1394:
+  left_out: {decision: D-20261226-2240}
+# libdca0 <- gstreamer1.0-plugins-bad only (dtsdec); DTS decodes in FFmpeg
+# natively; decision 0399
+libdca:
+  left_out: {decision: D-20261226-2240}
+# libde265-0 <- gstreamer1.0-plugins-bad only; gst-bad libde265 off; HEVC
+# decodes in FFmpeg; decision 0399
+libde265:
+  left_out: {decision: D-20261226-2240}
+# libdecor-0-0 <- libsdl2 <- libfluidsynth3 <- gst-plugins-bad; decision
+# 0399
+libdecor-0:
+  left_out: {decision: D-20261226-2240}
+# report section 6.4: drop libdv, DV in AVI/MOV plays through FFmpeg; edge
+# gst-plugins-good only; GStreamer replaced by atomos Media
+libdv:
+  left_out: {decision: D-20261226-2240}
+# libdvdnav4 <- gst-plugins-bad and Debian's libavformat61 (gst-libav);
+# decision 0399; FFmpeg recipe without --enable-libdvdnav
+libdvdnav:
+  left_out: {decision: D-20261226-2240}
+# libinstpatch <- libfluidsynth3 <- gst-plugins-bad only; decision 0399
+libinstpatch:
+  left_out: {decision: D-20261226-2240}
+# liblrdf0 <- gstreamer1.0-plugins-bad only (LADSPA); decision 0399
+liblrdf:
+  left_out: {decision: D-20261226-2240}
+# libltc11 <- gstreamer1.0-plugins-bad only (timecode); decision 0399
+libltc:
+  left_out: {decision: D-20261226-2240}
+# libmodplug1 <- gstreamer1.0-plugins-bad only; decision 0399
+libmodplug:
+  left_out: {decision: D-20261226-2240}
+# libmpcdec6 <- gstreamer1.0-plugins-bad only (Musepack); decision 0399
+libmpc:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: no WebRTC in GStreamer, calls run in Chromium; edge
+# libgstreamer-plugins-bad only; GStreamer replaced
+libnice:
+  left_out: {decision: D-20261226-2240}
+# libopenmpt0t64 <- gst-plugins-bad and Debian's libavformat61 (gst-libav);
+# decision 0399; FFmpeg recipe without --enable-libopenmpt
+libopenmpt:
+  left_out: {decision: D-20261226-2240}
+# libsdl2-2.0-0 <- libfluidsynth3 <- gst-plugins-bad only; decision 0399
+libsdl2:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: Icecast streaming sink, edge gst-plugins-good only;
+# GStreamer replaced by atomos Media (0399)
+libshout:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: C64 music, edge gst-plugins-ugly only; GStreamer
+# replaced by atomos Media (0399)
+libsidplay:
+  left_out: {decision: D-20261226-2240}
+# libsrtp2-1 <- gstreamer1.0-plugins-bad only; srtp and webrtc off; decision
+# 0399
+libsrtp2:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libusb-1.0-0 <- gstreamer1.0-plugins-bad,
+# libdc1394, libopenni2 (all GStreamer's plugins); GStreamer leaves
+# (decision 0399)
+libusb-1.0:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: music visualisations, edge gst-plugins-base only;
+# GStreamer replaced by atomos Media (0399)
+libvisual:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libxslt1.1 <- libraptor2-0 <- liblrdf0 <-
+# gstreamer1.0-plugins-bad; GStreamer leaves (decision 0399); no other user
+# in the images
+libxslt:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libmjpegutils, libmpeg2encpp, libmplex2 <-
+# gstreamer1.0-plugins-bad only; GStreamer leaves (decision 0399)
+mjpegtools:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10/section 6.4: MPEG-2 decodes with FFmpeg's mpeg2video;
+# edge gst-plugins-ugly only; GStreamer replaced
+mpeg2dec:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libneon27t64 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+neon27:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libdnnl3.6 <- libonnxruntime1.21 <-
+# gstreamer1.0-plugins-bad (onnx); GStreamer leaves (decision 0399)
+onednn:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libonnx1t64 <- libonnxruntime1.21 <-
+# gstreamer1.0-plugins-bad (onnx); GStreamer leaves (decision 0399)
+onnx:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libonnxruntime1.21 <- gstreamer1.0-plugins-bad
+# only; no atomos crate uses ONNX; GStreamer leaves (decision 0399)
+onnxruntime:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libopenal1 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+openal-soft:
+  left_out: {decision: D-20261226-2240}
+# report section 6.4: AMR encoding lost, nothing needs it; edge gst-plugins-
+# good only; GStreamer replaced by atomos Media
+opencore-amr:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libopenexr <- gstreamer1.0-plugins-bad only
+# (debianexit imath row: gst openexr=disabled); GStreamer leaves (0399)
+openexr:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libopenni2-0 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+openni2:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libprotobuf32t64 <- libonnx1t64,
+# libonnxruntime1.21 <- gst-plugins-bad (onnx); GStreamer leaves (decision
+# 0399)
+protobuf:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libpthreadpool0 <- libonnxruntime1.21, libxnnpack
+# <- gst-plugins-bad (onnx); GStreamer leaves (decision 0399)
+pthreadpool:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libqrencode4 <- gstreamer1.0-plugins-bad only;
+# atomos's QR codes are atomos-qr (0333); GStreamer leaves (decision 0399)
+qrencode:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libraptor2-0 <- liblrdf0 <- gstreamer1.0-plugins-
+# bad (ladspa); GStreamer leaves (decision 0399)
+raptor2:
+  left_out: {decision: D-20261226-2240}
+# the line-J images: libre2-11 <- libonnxruntime1.21 only <- gst-plugins-bad
+# (onnx); GStreamer leaves (decision 0399)
+re2:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libsoundtouch1 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+soundtouch:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libspandsp2t64 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+spandsp:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: the Sound Recorder writes no tags (0143); edge gst-
+# plugins-good id3v2mux/apev2mux only; GStreamer replaced
+taglib:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: timgm6mb-soundfont <- libfluidsynth3 <-
+# gstreamer1.0-plugins-bad; GStreamer leaves (decision 0399)
+timgm6mb-soundfont:
+  left_out: {decision: D-20261226-2240}
+# report section 1.10: cameras reach apps only through the portal and
+# PipeWire (0223); edges gst-plugins-good, libzbar (gst) only
+v4l-utils:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libvo-aacenc0 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+vo-aacenc:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libvo-amrwbenc0 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+vo-amrwbenc:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libwildmidi2 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+wildmidi:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libxnnpack0 <- libonnxruntime1.21 <- gst-plugins-
+# bad (onnx); GStreamer leaves (decision 0399)
+xnnpack:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libyajl2 <- libraptor2-0 <- liblrdf0 <- gst-
+# plugins-bad; GStreamer leaves (decision 0399)
+yajl:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libzbar0t64 <- gstreamer1.0-plugins-bad only (gst-
+# bad zbar); GStreamer leaves (decision 0399)
+zbar:
+  left_out: {decision: D-20261226-2240}
+# the line-J images deps: libzxing3 <- gstreamer1.0-plugins-bad only;
+# GStreamer leaves (decision 0399)
+zxing-cpp:
+  left_out: {decision: D-20261226-2240}
+
+# --- Left out of the images laid from recipes: decision D-20261227-1912-7.
+# libgdbm6t64 <- man-db only; roadmap M24.48 dropped: D-20261227-1912-7
+# 'atomos has no manual pages' (archreview-r43)
+gdbm:
+  left_out: {decision: D-20261227-1912-7}
+# groff-base <- man-db only; roadmap M24.48: D-20261227-1912-7 atomos has no
+# manual pages, D-20261227-2253-5 --help alone
+groff:
+  left_out: {decision: D-20261227-1912-7}
+# libpipeline1 <- man-db only; roadmap M24.48 dropped: D-20261227-1912-7
+# atomos has no manual pages
+libpipeline:
+  left_out: {decision: D-20261227-1912-7}
+
+# --- Left out of the images laid from recipes: decision D-20261227-2253-5.
+# manuals.rs:53 installs man-db; owner: no man pages for foreign programs,
+# --help alone (D-20261227-2253-5, roadmap M24.48; D-20261227-1912-7)
+man-db:
+  left_out: {decision: D-20261227-2253-5}
+# the line-J images deps: libuchardet0 <- groff-base <- man-db only; no man
+# pages (D-20261227-2253-5, roadmap M24.48)
+uchardet:
+  left_out: {decision: D-20261227-2253-5}
+
+# --- Left out of the images laid from recipes: decision Q-145.
+# Q-145 as amended 2026-12-23 (0300, SQLite for last login out): no wtmpdb,
+# util-linux and OpenSSH built without it (M24.19)
+wtmpdb:
+  left_out: {decision: Q-145}
+
+# --- Left out of the images laid from recipes: decision Q-301.
+# libice6 <- libsm6/libxt6t64 <- x11-utils <- chromium-common; Q-301: only
+# Wayland, no X11; Chromium built without X11 (M24.24)
+libice:
+  left_out: {decision: Q-301}
+# libsm6 <- libxt6t64 <- x11-utils <- chromium-common; Q-301: only Wayland,
+# no X11; Chromium built without X11 (M24.24)
+libsm:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; Chromium ozone_platform_x11=false (M24.24),
+# FFmpeg/libpulse switches (M24.23), Mesa for Wayland alone (M24.17)
+libx11:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxau:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxaw7 <- x11-utils <- chromium-common (Debian's
+# Chromium); Q-301 Wayland only, no X11; M24.24 builds Chromium without X11
+libxaw:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxcb:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxcomposite:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxcursor:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxdamage:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxdmcp:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxext:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxfixes:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxi:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxinerama:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxkbfile1 <- x11-utils <- chromium-common; Q-301
+# Wayland only, no X11 in 1.0; M24.24 Chromium ozone_platform_x11=false
+libxkbfile:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxmu6, libxmuu1 <- x11-utils, libxaw7 <-
+# chromium-common; Q-301 Wayland only, no X11 in 1.0
+libxmu:
+  left_out: {decision: Q-301}
+# report section 1.10: X11 NV-CONTROL moot on a Wayland desktop (Q-301);
+# edge Debian's chromium only, M24.24 builds Chromium without X11
+libxnvctrl:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxpm4 <- libxaw7 <- x11-utils <- chromium-
+# common; Q-301 Wayland only, no X11 in 1.0
+libxpm:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxrandr:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxrender:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; Mesa built for Wayland alone (M24.17); held
+# by the X11 stack only
+libxshmfence:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxss1 (X11 screensaver ext.) <- libsdl2 <-
+# libfluidsynth3 <- gst-plugins-bad; Q-301 Wayland only; GStreamer leaves
+# too (D-20261226-2240)
+libxss:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxt6t64 <- libxaw7, libxmu6, x11-utils <-
+# chromium-common; Q-301 Wayland only, no X11 in 1.0
+libxt:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxtst:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxv1 <- x11-utils <- chromium-common; Q-301
+# Wayland only, no X11 in 1.0
+libxv:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxxf86dga1 <- x11-utils <- chromium-common;
+# Q-301 Wayland only, no X11 in 1.0
+libxxf86dga:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no X11; held by the X11 stack only (report section
+# 1.3, X11 17 libraries)
+libxxf86vm:
+  left_out: {decision: Q-301}
+# the line-J images deps: x11-utils <- chromium-common (Debian's Chromium),
+# xdg-utils (R); Q-301 Wayland only; M24.24 builds Chromium without X11
+x11-utils:
+  left_out: {decision: Q-301}
+# the line-J images deps: libxft2 <- x11-utils <- chromium-common; Q-301
+# Wayland only; pango's recipe xft=disabled (report line 328)
+xft:
+  left_out: {decision: Q-301}
+# Q-301: Wayland only, no Xorg or X11; held until Chromium builds without
+# X11 (M24.24) and the media switches (report section 1.10)
+xorg:
+  left_out: {decision: Q-301}
+
+# --- Left out of the images laid from recipes: decision Q-402.
+# Q-402: Perl and every interpreter an image does not need leave with the
+# tooling; report section 1.7 OpenSSL's Perl scripts go (M24.18), which ends
+# Perl
+perl:
+  left_out: {decision: Q-402}
+
+# --- Left out of the images laid from recipes: decision Q-574.
+# Q-574: no avahi-daemon unless needed; edges libcups2 (CUPS out) and
+# PipeWire modules (-Davahi=disabled -Draop=disabled, M24.23); DNS-SD by
+# atomos-mdns (0224)
+avahi:
+  left_out: {decision: Q-574}
+
+# --- Left out of the images laid from recipes: row M21.27.
+# the debianexit report's list: needed only by network-manager, replaced by
+# atomos-network-manager (switch M21.27)
+libndp:
+  left_out: {row: M21.27}
+# the debianexit report's list: network-manager (nmcli) replaced (switch
+# M21.27); PipeWire readline set off (M24.23); python3.13 dropped
+readline:
+  left_out: {row: M21.27}
+# the debianexit report's list: held by newt for nmtui (network-manager,
+# replaced, switch M21.27) and aalib/libcaca (GStreamer, replaced)
+slang2:
+  left_out: {row: M21.27}
+
+# --- Left out of the images laid from recipes: row M24.13.
+# cpio <- initramfs-tools-core <- Debian's linux-image; atomos-init + own
+# cpio writer landed (report section 2); M24.13 note: initramfs-tools hooks
+# go with atomos's kernel
+cpio:
+  left_out: {row: M24.13}
+# dracut-install <- initramfs-tools-core <- Debian's linux-image; atomos-
+# init builds the initramfs (report section 2: landed); goes with atomos's
+# kernel line
+dracut:
+  left_out: {row: M24.13}
+# initramfs-tools <- Debian's linux-image only; atomos-init + own cpio
+# writer landed (report section 2); M24.13: initramfs-tools hooks go with
+# atomos's kernel
+initramfs-tools:
+  left_out: {row: M24.13}
+# klibc-utils <- initramfs-tools-core <- Debian's linux-image; atomos-init
+# builds the initramfs; goes with atomos's kernel (M24.13)
+klibc:
+  left_out: {row: M24.13}
+# Debian signed kernel image; the line builds the kernel by its recipe linux
+# (entry linux), signed by its own module key (M24.13, M24.14)
+linux-signed-amd64:
+  left_out: {row: M24.13}
+
+# --- Left out of the images laid from recipes: row M24.14.
+# the debianexit report's list: only OpenZFS's test mmap_libaio, suite not
+# built (zfs.rs); zfs.rs's libaio-dev/libaio1t64 rows to go with OpenZFS's
+# recipe (M24.14)
+libaio:
+  left_out: {row: M24.14}
+
+# --- Left out of the images laid from recipes: row M24.15.
+# report section 1.10: topology sources, never read at run time; SOF
+# topologies come with sof-bin (M24.15); only named by modules
+# drivers.rs:782, no package edge
+alsa-topology-conf:
+  left_out: {row: M24.15}
+# iucode-tool <- intel-microcode; the debianexit report's list intel-
+# microcode (take finished): 'iucode-tool no longer needed'; microcode from
+# Intel's releases, M24.15
+iucode-tool:
+  left_out: {row: M24.15}
+
+# --- Left out of the images laid from recipes: row M24.17.
+# libdrm.yaml (M24.17): only amdgpu built, libdrm_intel would bring
+# libpciaccess; tsv: only libdrm-intel1
+libpciaccess:
+  left_out: {row: M24.17}
+# the debianexit report's list: mesa -Dlmsensors=disabled
+# (meson.options:477-482@mesa-26.3.3, M24.17); atomos reads hwmon itself
+# (health module)
+lm-sensors:
+  left_out: {row: M24.17}
+# the debianexit report's list: only libllvm19; Mesa ships no LLVM (M24.17
+# as amended 2026-12-28); LLVM_ENABLE_Z3_SOLVER=OFF
+z3:
+  left_out: {row: M24.17}
+
+# --- Left out of the images laid from recipes: row M24.18.
+# curl.yaml: without libidn2, reason row M24.18 (report section 1.3); libpsl
+# runtime=no
+libidn2:
+  left_out: {row: M24.18}
+# curl.yaml: without libssh2, reason row M24.18; curl its only holder (tsv)
+libssh2:
+  left_out: {row: M24.18}
+# libpsl.yaml: runtime=no, libidn2 and libunistring dropped; curl without
+# libidn2 (M24.18); gnutls28 out
+libunistring:
+  left_out: {row: M24.18}
+# curl.yaml (M24.18): RTMP removed upstream in curl 8.20.0
+# (docs/DEPRECATE.md:49-54); gst-plugins-bad rtmp gone with GStreamer
+rtmpdump:
+  left_out: {row: M24.18}
+# libxxhash0 <- liblz4-1 only (Debian links system xxhash); the line's lz4
+# recipe (M24.18) builds upstream lib/ with its own xxhash, ships liblz4
+# alone
+xxhash:
+  left_out: {row: M24.18}
+
+# --- Left out of the images laid from recipes: row M24.19.
+# libhiredis <- Debian's unbound; the debianexit report's list unbound:
+# --disable-cachedb (no hiredis); Unbound's recipe is M24.19's
+hiredis:
+  left_out: {row: M24.19}
+# the debianexit report's list: nftables --with-json default no (M24.19's
+# recipe; atomos loads text via nft -f) and network-manager (replaced,
+# M21.27)
+jansson:
+  left_out: {row: M24.19}
+# the debianexit report's list: via libedit (nftables --without-cli, M24.19)
+# and libxdmcp (X11 out); shadow --without-libbsd; zeromq3 outside
+libbsd:
+  left_out: {row: M24.19}
+# the debianexit report's list: goes with libfido2; OpenSSH built minimal
+# --without-security-key-builtin (M24.19)
+libcbor:
+  left_out: {row: M24.19}
+# the debianexit report's list: nftables --without-cli (M24.19) on every
+# image; dig via bind9-dnsutils replaced by atomos's dig (M24.44); LLVM not
+# on images
+libedit:
+  left_out: {row: M24.19}
+# the debianexit report's list: openssh only; OpenSSH built minimal
+# --without-security-key-builtin (M24.19); sk-key verification stays via
+# ENABLE_SK
+libfido2:
+  left_out: {row: M24.19}
+# libsemanage2 <- passwd (Debian's shadow); the debianexit report's list
+# shadow: --without-selinux drops libselinux+libsemanage; shadow in brief
+# 02-systembase (M24.19)
+libsemanage:
+  left_out: {row: M24.19}
+# libsepol2 <- libsemanage2 <- passwd; shadow's recipe --without-selinux
+# (the debianexit report's list shadow; brief 02-systembase, M24.19)
+libsepol:
+  left_out: {row: M24.19}
+# media-types <- libpython3.13-stdlib only (Debian's package index); Python
+# <- Debian's unbound; M24.19's Unbound --without-pythonmodule (debianexit-
+# recipes unbound row)
+media-types:
+  left_out: {row: M24.19}
+# report section 1.10: wpa_supplicant CONFIG_PCSC unset (defconfig),
+# EAP_SIM/EAP_AKA unset; wpa_supplicant is M24.19's recipe
+pcsc-lite:
+  left_out: {row: M24.19}
+# libprotobuf-c1 <- unbound (dnstap), bind9-libs, bind9-dnsutils; M24.19's
+# Unbound --disable-dnstap (debianexit-recipes); dig/host replaced by M24.44
+protobuf-c:
+  left_out: {row: M24.19}
+# libpython3.13* <- Debian's unbound (pythonmodule) only; M24.19's Unbound
+# --without-pythonmodule (debianexit-recipes unbound row; report line 755)
+python3.13:
+  left_out: {row: M24.19}
+# sysvinit-utils <- smartmontools only (Debian Depends, init-functions); no
+# atomos caller of pidof; smartmontools recipe --with-initscriptdir=no
+# (debianexit-recipes)
+sysvinit:
+  left_out: {row: M24.19}
+# report section 1.3: libwrap was a Debian patch to OpenSSH; OpenSSH built
+# minimal from its release (M24.19)
+tcp-wrappers:
+  left_out: {row: M24.19}
+# the debianexit report's list: replaced by tpm2-tss's own upstream
+# udev/sysusers files; tpm2-tss planned under M24.19 (matches TPM_GROUP=tss)
+tpm-udev:
+  left_out: {row: M24.19}
+
+# --- Left out of the images laid from recipes: row M24.20.
+# the debianexit report's list: needed_by cyrus-sasl2, iproute2 (arpd only,
+# not built without libdb), jackd2, pam (replaced), python3.13: all gone;
+# iproute2 is M24.20's
+db5.3:
+  left_out: {row: M24.20}
+# libbpf1 <- Debian's iproute2 only; iproute2's recipe (M24.20) without
+# libbpf; atomos's XDP loads with no libbpf (decision 0086)
+libbpf:
+  left_out: {row: M24.20}
+
+# --- Left out of the images laid from recipes: row M24.21.
+# roadmap M24.21: the console's keymap without console-setup; kbd recipe +
+# systemd-vconsole-setup (tsv replaced_by; D-20261227-1347-3)
+console-setup:
+  left_out: {row: M24.21}
+# liblocale-gettext-perl <- keyboard-configuration <- console-setup; M24.21:
+# the console's keymap without console-setup
+liblocale-gettext-perl:
+  left_out: {row: M24.21}
+
+# --- Left out of the images laid from recipes: row M24.22.
+# held by libwacom (not built: libinput -Dlibwacom=false, 01-desktopbase
+# under M24.22) and GStreamer (D-20261226-2240); clibsleft section 10 goes
+libgudev:
+  left_out: {row: M24.22}
+# libinput built -Dlibwacom=false, libwacom not built (01-desktopbase under
+# M24.22, coordinator's ruling 2026-12-26 ~23:10); tablet data read by
+# atomos's own
+libwacom:
+  left_out: {row: M24.22}
+# the debianexit report's list: only libinput10; libinput built by M24.22
+# with mtdev=false (protocol A devices only, legacy)
+mtdev:
+  left_out: {row: M24.22}
+
+# --- Left out of the images laid from recipes: row M24.23.
+# the debianexit report's list: dropped, only via webrtc-audio-processing
+# (PipeWire echo-cancel-webrtc off, M24.23) and gst webrtcdsp/onnx; Chromium
+# bundles its own
+abseil:
+  left_out: {row: M24.23}
+# the debianexit report's list: dropped, edges gst-plugins-bad, libavcodec;
+# AV1 decodes by dav1d, encodes by SVT-AV1 (0399 point 4, FFmpeg in M24.23)
+aom:
+  left_out: {row: M24.23}
+# libcjson1 <- librist4 <- Debian's libavformat61 (gst-libav); brief
+# 02-mediarecipes (M24.23): FFmpeg with only the players' decoders, no
+# network protocols
+cjson:
+  left_out: {row: M24.23}
+# libcodec2 <- Debian's libavcodec61 (gst-libav); M24.23's FFmpeg only the
+# decoders the players need (brief 02-mediarecipes); --enable-libcodec2 not
+# set
+codec2:
+  left_out: {row: M24.23}
+# the debianexit report's list: edges libspa modules (PipeWire fftw off,
+# filter-graph uses bundled pffft), alsabat, rubberband via libavfilter
+# (FFmpeg, M24.23); GPL
+fftw3:
+  left_out: {row: M24.23}
+# the debianexit report's list: only via libjxl in libavcodec; FFmpeg's
+# component list (0399 point 4, M24.23) has no JPEG XL
+highway:
+  left_out: {row: M24.23}
+# libblas3/liblapack3 <- libsphinxbase <- Debian's libavfilter10 (gst-
+# libav); M24.23's FFmpeg without pocketsphinx (brief 02-mediarecipes)
+lapack:
+  left_out: {row: M24.23}
+# report section 1.10: PulseAudio asyncns=disabled (libpulse kept for
+# Chromium, built in M24.23's audio recipes); edge libpulse0 only
+libasyncns:
+  left_out: {row: M24.23}
+# libbluray2 <- Debian's libavformat61 (gst-libav) only; M24.23's FFmpeg
+# without --enable-libbluray; report section 6: DVD/Blu-ray not played
+libbluray:
+  left_out: {row: M24.23}
+# report section 1.10: FFmpeg without --enable-libbs2b (M24.23) and gst-
+# plugins-bad bs2b (GStreamer replaced)
+libbs2b:
+  left_out: {row: M24.23}
+# the debianexit report's list: edges gst-plugins-bad/ugly, libavformat,
+# libdvdnav; FFmpeg component list (0399, M24.23) has no DVD; DVD play not
+# decided (report section 6.2)
+libdvdread:
+  left_out: {row: M24.23}
+# report section 1.10: PipeWire ebur128=disabled (M24.23); edge
+# libspa-0.2-modules only
+libebur128:
+  left_out: {row: M24.23}
+# report section 1.10: FFmpeg without --enable-libgsm (M24.23) and gst-
+# plugins-bad gsm (GStreamer replaced)
+libgsm:
+  left_out: {row: M24.23}
+# the debianexit report's list: edges libspa modules (PipeWire libmysofa
+# off) and libavfilter (FFmpeg named filters), M24.23
+libmysofa:
+  left_out: {row: M24.23}
+# libpgm <- libzmq5 <- Debian's libavfilter10/libavformat61 (gst-libav);
+# M24.23's FFmpeg without --enable-libzmq (no network protocols)
+libpgm:
+  left_out: {row: M24.23}
+# libplacebo349 <- Debian's libavfilter10 (gst-libav) only; M24.23's FFmpeg
+# without --enable-libplacebo
+libplacebo:
+  left_out: {row: M24.23}
+# librabbitmq4 <- Debian's libavformat61 (gst-libav) only; M24.23's FFmpeg:
+# no network protocols (brief 02-mediarecipes)
+librabbitmq:
+  left_out: {row: M24.23}
+# librist4 <- Debian's libavformat61 (gst-libav) only; M24.23's FFmpeg: no
+# network protocols (brief 02-mediarecipes)
+librist:
+  left_out: {row: M24.23}
+# libsodium23 <- libzmq5 <- Debian's libavfilter10/libavformat61 (gst-
+# libav); M24.23's FFmpeg without libzmq; unbound --disable-dnscrypt
+libsodium:
+  left_out: {row: M24.23}
+# report section 1.10: FFmpeg without --enable-libsoxr (M24.23, 0399's
+# components); PulseAudio daemon not built
+libsoxr:
+  left_out: {row: M24.23}
+# libssh-4 <- Debian's libavformat61 (gst-libav) only; M24.23's FFmpeg: no
+# network protocols; curl --without-libssh
+libssh:
+  left_out: {row: M24.23}
+# report section 1.10: VA-API the one video interface; FFmpeg --disable-
+# vdpau (M24.23); Mesa without VDPAU (M24.17)
+libvdpau:
+  left_out: {row: M24.23}
+# report section 1.10: no oneVPL runtime in any image; FFmpeg without
+# --enable-libvpl (M24.23)
+libvpl:
+  left_out: {row: M24.23}
+# report section 1.10: LV2 effects (owner: no LV2); edges libspa modules
+# (PipeWire lv2 off), libavfilter, gst-plugins-bad; M24.23's switches
+lilv:
+  left_out: {row: M24.23}
+# the debianexit report's list: only libx265; FFmpeg without x265 (0399
+# point 4: no x264, no x265; M24.23)
+numactl:
+  left_out: {row: M24.23}
+# report section 1.10: FFmpeg without --enable-opencl (M24.23); edges
+# libavfilter, libavutil only
+ocl-icd:
+  left_out: {row: M24.23}
+# report section 1.10: goes with roc-toolkit (PipeWire roc=disabled, M24.23)
+openfec:
+  left_out: {row: M24.23}
+# the debianexit report's list: edges Debian's chromium, gst-plugins-bad,
+# libavcodec; FFmpeg's component list (0399, M24.23) has no JPEG 2000; PDF
+# is hayro (0254)
+openjpeg2:
+  left_out: {row: M24.23}
+# report section 1.10: network audio; edge libpipewire modules only,
+# PipeWire roc=disabled (M24.23)
+roc-toolkit:
+  left_out: {row: M24.23}
+# report section 1.10: AV1 encoding is SVT-AV1's (0296, 0399 point 4); edge
+# libavcodec only (FFmpeg, M24.23)
+rust-rav1e:
+  left_out: {row: M24.23}
+# report section 1.10: goes with lilv (PipeWire lv2 off, FFmpeg named
+# filters; M24.23)
+serd:
+  left_out: {row: M24.23}
+# report section 1.10: goes with lilv (PipeWire lv2 off, FFmpeg named
+# filters; M24.23)
+sord:
+  left_out: {row: M24.23}
+# report section 1.10: no player or recorder uses Speex; edges gst-plugins-
+# good, libavcodec (FFmpeg without libspeex, M24.23), libshout
+speex:
+  left_out: {row: M24.23}
+# report section 1.10: PipeWire roc=disabled (roc-toolkit pulls it, M24.23);
+# PulseAudio daemon not built
+speexdsp:
+  left_out: {row: M24.23}
+# report section 1.10: goes with lilv (PipeWire lv2 off, FFmpeg named
+# filters; M24.23)
+sratom:
+  left_out: {row: M24.23}
+# report section 6.4: MPEG-1 Layer II encoder, nothing needs it; edges gst-
+# plugins-good, libavcodec (FFmpeg without libtwolame, M24.23)
+twolame:
+  left_out: {row: M24.23}
+# report section 1.10: Chromium uses its own echo canceller; edges libspa
+# modules (PipeWire echo-cancel-webrtc off, M24.23), gst-plugins-bad
+webrtc-audio-processing:
+  left_out: {row: M24.23}
+# report section 6.4: encoder only, the format plays through FFmpeg; edge
+# libavcodec only (FFmpeg without libxvid, M24.23)
+xvidcore:
+  left_out: {row: M24.23}
+# report section 1.10: FFmpeg without --enable-libzimg (M24.23); edge
+# libavfilter only
+zimg:
+  left_out: {row: M24.23}
+# report section 1.10: goes with lilv (PipeWire lv2 off, FFmpeg named
+# filters; M24.23)
+zix:
+  left_out: {row: M24.23}
+
+# --- Left out of the images laid from recipes: row M24.24.
+# the debianexit report's list: needed only by Debian's unbundled chromium;
+# Chromium built by M24.24 compiles its own static double_conversion
+double-conversion:
+  left_out: {row: M24.24}
+# report 1.3 hold 4: Chromium runs xdg-open; the row answers it, no shell
+# script ships (D-20261226-1701)
+xdg-utils:
+  left_out: {row: M24.24}
+
+# --- Left out of the images laid from recipes: row M24.27.
+# the debianexit report's list: none after switches: btrfs-progs compression
+# (M24.27's recipe) and cairo-script-interpreter (cairo replaced); kernel
+# still reads LZO btrfs
+lzo2:
+  left_out: {row: M24.27}
+# the row builds the tools of people's media, e2fsprogs, exfatprogs and
+# btrfs-progs, alone; ReiserFS left Linux in 6.13, and the line's kernel is
+# 7.3 (M24.13)
+reiserfsprogs:
+  left_out: {row: M24.27}
+
+# --- Left out of the images laid from recipes: row M24.28.
+# report section 1.10/section 6.1: the media strand chose libcdio + libcdio-
+# paranoia (M24.28) for audio CDs; Xiph cdparanoia unmaintained since 2008
+cdparanoia:
+  left_out: {row: M24.28}
+
+# --- Left out of the images laid from recipes: row M24.29.
+# Debian's account helper (deps of network-manager, openssh, dbus...);
+# accounts from sysusers/userdb (M24.3, M24.71); Debian packaging machinery
+adduser:
+  left_out: {row: M24.29}
+# apt <- Essential/required base; roadmap M24.29 names apt's code; 0300
+# point 13
+apt:
+  left_out: {row: M24.29}
+# base-passwd <- required base (apt, passwd); accounts from sysusers (M24.3)
+# and userdb (M24.71)
+base-passwd:
+  left_out: {row: M24.29}
+# libdebconfclient0 <- base-passwd <- required base; Debian's debconf
+# machinery
+cdebconf:
+  left_out: {row: M24.29}
+# debconf <- required base and maintainer scripts (ca-certificates, locales,
+# pam, console-setup); no dpkg phase (M24.3)
+debconf:
+  left_out: {row: M24.29}
+# debian-archive-keyring <- apt; the bootstrapper's archive check is atomos-
+# debian's, off the images (0300 point 13 as amended)
+debian-archive-keyring:
+  left_out: {row: M24.29}
+# the debianexit report's list: Debian packaging machinery (maintainer
+# scripts, run-parts); atomos writes /etc/shells, builds its UKIs (no
+# installkernel)
+debianutils:
+  left_out: {row: M24.29}
+# runit-helper <- openssh-server (Debian packaging helper; M24.19 makeshift
+# member Runit); OpenSSH's recipe (M24.19) brings none
+dh-runit:
+  left_out: {row: M24.29}
+# init-system-helpers <- required base and maintainer scripts (dbus,
+# openssh, pipewire...); Debian's packaging machinery
+init-system-helpers:
+  left_out: {row: M24.29}
+# the debianexit report's list: nothing after libbsd dropped and dpkg
+# dropped (Debian's own machinery)
+libmd:
+  left_out: {row: M24.29}
+# libtext-charwidth-perl <- libtext-wrapi18n-perl <- ucf <- openssh-server;
+# Debian's ucf machinery
+libtext-charwidth-perl:
+  left_out: {row: M24.29}
+# Debian (Debian's package index): a Perl module of debconf-i18n, Debian's
+# package machinery; Q-402 takes debconf and its Perl out of every finished
+# image
+libtext-wrapi18n-perl:
+  left_out: {row: M24.29}
+# Debian's kernel-package helper (linux-update-symlinks), <- linux-image-*,
+# initramfs-tools; the line's kernel is the linux recipe, laid without a
+# .deb
+linux-base:
+  left_out: {row: M24.29}
+# sqv is apt's signature verifier (Debian's package index rdepends apt,
+# dpkg-dev); tooling.rs:91 package tooling (Q-402); Debian's package
+# machinery
+rust-sequoia-sqv:
+  left_out: {row: M24.29}
+# Debian's helper (sensible-editor/pager); only Recommends of passwd, util-
+# linux (Debian's package index); no atomos caller; Debian's machinery
+sensible-utils:
+  left_out: {row: M24.29}
+# Debian's package machinery (tooling.rs:96, FOR_THE_SCRIPTS; Q-402);
+# brief's list of machinery
+ucf:
+  left_out: {row: M24.29}
+
+# --- Left out of the images laid from recipes: row M24.44.
+# liburcu8t64 <- bind9-libs only; bind9-dnsutils is the unbound module's dig
+# (unbound.rs:110), which atomos's own dig and host replace (roadmap M24.44)
+liburcu:
+  left_out: {row: M24.44}
+# the debianexit report's list: held by bind9's dig (bind9-dnsutils), which
+# atomos's own dig replaces (M24.44); roc-toolkit dropped
+libuv1:
+  left_out: {row: M24.44}
+# liblmdb0 <- bind9-libs only (Debian's package index); bind9-dnsutils is
+# the unbound module's dig (unbound.rs:110), replaced by atomos's own dig
+# and host (M24.44)
+lmdb:
+  left_out: {row: M24.44}

@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 
 use atomos_recipe::list::{Disposition, Library, Package, RecipeList};
+use atomos_recipe::reason::Reason;
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
@@ -185,7 +186,7 @@ fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
             .expect_err("a library twice");
     assert!(
         atomos_error::said(&refused).contains(
-            "libvulkan.so.1 is provided by chromium and by vulkan-loader: a library is one \
+            "libvulkan.so.1 is named by chromium and by vulkan-loader: a library is one \
              source's"
         ),
         "{}",
@@ -193,13 +194,18 @@ fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
     );
 }
 
-/// Requirement: a library is planned by a row of the roadmap that is not
-/// done, so that the plan is someone's work still to do (M24.8: "so no
-/// library is missed again"; C-RECIPES-3). Technique: the repository's
-/// data. Oracle: docs/planning/roadmap.md's rows, each a table line
-/// opening with its identifier, its Done column the fourth.
+/// Requirement: a library is planned, and a source left out by a row, by
+/// a row of the roadmap that is not done, so that each is someone's work
+/// still to do; a replacement names the row that builds it, and while that
+/// row is below 100 the entry is not settled -- once the row is done, the
+/// entry names its crate, which the workspace has, and no library atomos's
+/// programs link of it (M24.8: "so no library is missed again";
+/// C-RECIPES-3; the coordinator's ruling of 2026-12-29). Technique: the
+/// repository's data. Oracle: docs/planning/roadmap.md's rows, each a
+/// table line opening with its identifier, its Done column the fourth;
+/// the workspace's crates.
 #[test]
-fn every_plan_names_an_open_row_of_the_roadmap() {
+fn every_plan_replacement_and_source_left_out_by_a_row_names_an_open_row() {
     let roadmap =
         std::fs::read_to_string(std::path::Path::new(HERE).join("../../docs/planning/roadmap.md"))
             .expect("the roadmap");
@@ -213,6 +219,212 @@ fn every_plan_names_an_open_row_of_the_roadmap() {
             "{source}: {row} is no row of the roadmap that is not done"
         );
     }
+    let judged = replacements_judged(&list, &open, crate_stands);
+    assert!(judged.is_empty(), "{}", judged.join("\n"));
+}
+
+/// What C-RECIPES-3 finds wrong with each replacement of `list`, `open`
+/// the roadmap's rows not done and `stands` whether the workspace has a
+/// crate: a crate it names that the workspace lacks; and, once its row is
+/// done, no crate named, or a library still named. Each a sentence naming
+/// the entry, in the order of the sources' names.
+fn replacements_judged(
+    list: &RecipeList,
+    open: &BTreeSet<&str>,
+    stands: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut judged = Vec::new();
+    for (source, entry) in list.entries() {
+        let Disposition::Replaced {
+            row,
+            replacement,
+            libraries,
+            ..
+        } = &entry.disposition
+        else {
+            continue;
+        };
+        if let Some(replacement) = replacement
+            && !stands(replacement.as_str())
+        {
+            judged.push(format!(
+                "{source}: the workspace has no crate {replacement}"
+            ));
+        }
+        if open.contains(row.as_str()) {
+            continue;
+        }
+        if replacement.is_none() {
+            judged.push(format!(
+                "{source}: {} is done, so the replacement stands: the entry names its crate",
+                row.as_str()
+            ));
+        }
+        if !libraries.is_empty() {
+            judged.push(format!(
+                "{source}: {} is done, so atomos's programs link none of it: the entry names \
+                 no library",
+                row.as_str()
+            ));
+        }
+    }
+    judged
+}
+
+/// Requirement: a replacement whose row is open is unsettled and judged
+/// only by the crate it names; one whose row is done names its crate and no
+/// library (C-RECIPES-3; the coordinator's ruling of 2026-12-29).
+/// Technique: one entry of each case, a row open and one done, a crate the
+/// workspace has and one it lacks. Oracle: the ruling's words.
+#[test]
+fn a_replacement_settles_when_its_row_is_done_naming_its_crate_and_no_library() {
+    let list = atomos_recipe::list::read(
+        "gtk4:\n  replaced:\n    decision: D-20261226-1736\n    row: M22.607\n    \
+         libraries: [libgtk-4.so.1]\n\
+         cups:\n  replaced:\n    decision: Q-366\n    row: M22.607\n    crate: atomos-nothing\n\
+         pam:\n  replaced:\n    decision: D-20261227-1044\n    row: M22.16\n    \
+         crate: atomos-login\n\
+         tar:\n  replaced:\n    decision: \"0300\"\n    row: M24.38\n\
+         ppp:\n  replaced:\n    decision: \"0145\"\n    row: M21.9\n    crate: atomos-login\n    \
+         libraries: [libppp.so.2]\n",
+        &[],
+        &[],
+        &atomos_base_line::BASE.layout,
+    )
+    .expect("a list");
+    let open = BTreeSet::from(["M22.607"]);
+    assert_eq!(
+        replacements_judged(&list, &open, |name| name == "atomos-login"),
+        [
+            "cups: the workspace has no crate atomos-nothing",
+            "ppp: M21.9 is done, so atomos's programs link none of it: the entry names no library",
+            "tar: M24.38 is done, so the replacement stands: the entry names its crate",
+        ]
+    );
+}
+
+/// Whether the workspace has the crate `name`, by its manifest in its
+/// directory under `crates/`.
+fn crate_stands(name: &str) -> bool {
+    std::path::Path::new(HERE)
+        .join(format!("../{name}/Cargo.toml"))
+        .is_file()
+}
+
+/// Requirement: a crate stands where its directory holds its manifest, and
+/// not where none does (C-RECIPES-3, a replacement's crate). Technique:
+/// this crate, another, and a name no crate has. Oracle: the workspace's
+/// layout.
+#[test]
+fn a_replacement_s_crate_stands_where_the_workspace_has_it() {
+    assert!(crate_stands("atomos-base-line"));
+    assert!(crate_stands("atomos-recipe"));
+    assert!(!crate_stands("atomos-no-such-crate"));
+}
+
+/// Requirement: every entry's disposition is verified against what is
+/// written: a recipe by the line (the reader), a row by the roadmap
+/// (C-RECIPES-3), every decision an entry names -- a replacement's, a
+/// finished release's, a host's, a source's left out -- by its record: a
+/// record of `docs/decisions/` by its four digits, a settled question by
+/// its row of `docs/QUESTIONS.md`, an entry of the owner's register by the
+/// record or roadmap row that writes it down, whole; and every measurement
+/// a source is left out by, by its record of `docs/measurements/` (roadmap
+/// M24.8, the r43 addendum: "each with a verified disposition").
+/// Technique: exhaustive, every entry of the line's list. Oracle: the
+/// repository's records.
+#[test]
+fn every_decision_and_measurement_the_list_names_is_written_down() {
+    let docs = std::path::Path::new(HERE).join("../../docs");
+    let mut written = String::new();
+    let mut records = BTreeSet::new();
+    for entry in std::fs::read_dir(docs.join("decisions")).expect("the decisions") {
+        let path = entry.expect("an entry").path();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a name")
+            .to_owned();
+        if let Some((number, _)) = name.split_once('-') {
+            records.insert(number.to_owned());
+        }
+        written.push_str(&std::fs::read_to_string(&path).expect("a record"));
+    }
+    let questions = std::fs::read_to_string(docs.join("QUESTIONS.md")).expect("the questions");
+    written
+        .push_str(&std::fs::read_to_string(docs.join("planning/roadmap.md")).expect("the roadmap"));
+    let measured: BTreeSet<String> = std::fs::read_dir(docs.join("measurements"))
+        .expect("the measurements")
+        .filter_map(|entry| {
+            let name = entry.expect("an entry").file_name();
+            let (number, _) = name.to_str()?.split_once('-')?;
+            Some(number.to_owned())
+        })
+        .collect();
+    let list = list();
+    let mut named = 0;
+    for (source, entry) in list.entries() {
+        if let Disposition::LeftOut(Reason::Measurement(measurement)) = &entry.disposition {
+            assert!(
+                measured.contains(&measurement.to_string()),
+                "{source}: measurement {measurement} has no record in docs/measurements/"
+            );
+            continue;
+        }
+        let decision = match &entry.disposition {
+            Disposition::Replaced { decision, .. }
+            | Disposition::Finished(decision)
+            | Disposition::Host(decision)
+            | Disposition::LeftOut(Reason::Decision(decision)) => decision.as_str(),
+            _ => continue,
+        };
+        named += 1;
+        let found = if decision.starts_with("Q-") {
+            questions.contains(&format!("| {decision} |"))
+        } else if decision.starts_with("D-") {
+            names_whole(&written, decision)
+        } else {
+            records.contains(decision)
+        };
+        assert!(
+            found,
+            "{source}: {decision} is written down nowhere: no record of docs/decisions/, no \
+             settled question and no roadmap row names it"
+        );
+    }
+    assert_ne!(named, 0);
+}
+
+/// Whether `text` names `id` whole: not only as the beginning of a longer
+/// identifier -- `D-20261223-0556` within `D-20261223-0556-4`, or a time
+/// within a longer number.
+fn names_whole(text: &str, id: &str) -> bool {
+    text.match_indices(id).any(|(at, _)| {
+        let rest = &text[at + id.len()..];
+        !rest.starts_with(|next: char| next.is_ascii_digit())
+            && !rest
+                .strip_prefix('-')
+                .is_some_and(|after| after.starts_with(|next: char| next.is_ascii_digit()))
+    })
+}
+
+/// Requirement: a register entry is written down only where its whole
+/// identifier is, never as the head of a longer one (the r43 addendum's
+/// "verified disposition"). Technique: boundary values -- the id at the
+/// end, before a word, before a further part, before a digit. Oracle: the
+/// register's grammar, `D-<date>-<time>[-<n>]`.
+#[test]
+fn a_register_entry_is_named_only_by_its_whole_identifier() {
+    assert!(names_whole("as D-20261223-0556 said", "D-20261223-0556"));
+    assert!(names_whole("(D-20261223-0556)", "D-20261223-0556"));
+    assert!(names_whole("D-20261223-0556", "D-20261223-0556"));
+    assert!(names_whole(
+        "D-20261223-0556-4 and D-20261223-0556.",
+        "D-20261223-0556"
+    ));
+    assert!(!names_whole("D-20261223-0556-4", "D-20261223-0556"));
+    assert!(!names_whole("D-20261223-05561", "D-20261223-0556"));
+    assert!(!names_whole("nothing", "D-20261223-0556"));
 }
 
 /// Requirement: a row whose Done column says 100 is no open row, nor is a
@@ -245,12 +457,15 @@ fn open_rows(roadmap: &str) -> BTreeSet<&str> {
         .collect()
 }
 
-/// Each planned entry's source and row, owned by `list`.
+/// Each planned entry's source and row, and each entry's left out by a
+/// row, owned by `list`.
 fn planned_rows(list: &RecipeList) -> Vec<(&str, &str)> {
     list.entries()
         .iter()
         .filter_map(|(source, entry)| match &entry.disposition {
-            Disposition::Planned { row, .. } => Some((source.as_str(), row.as_str())),
+            Disposition::Planned { row, .. } | Disposition::LeftOut(Reason::Row(row)) => {
+                Some((source.as_str(), row.as_str()))
+            }
             _ => None,
         })
         .collect()
@@ -283,10 +498,14 @@ fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
         list.provider("libssl.so.3").map(Package::as_str),
         Some("openssl")
     );
+    // GTK is replaced: no provider, and awaited while its replacement is to
+    // stand.
+    assert_eq!(list.provider("libgtk-4.so.1"), None);
     assert_eq!(
-        list.provider("libgtk-4.so.1").map(Package::as_str),
+        list.source_of("libgtk-4.so.1").map(Package::as_str),
         Some("gtk4")
     );
+    assert_eq!(list.unbuilt(["libgtk-4.so.1"]), ["libgtk-4.so.1"]);
 }
 
 /// Requirement: a module entry's libraries are not written a second time
@@ -342,11 +561,12 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
     /// Requirement: every library a program of atomos's was measured to
-    /// need is provided, by the source the machine says it is, and a name
-    /// no source ships is unprovided, in the order asked (M24.8: "so no
-    /// library is missed again"). Technique: property, over the measured
-    /// libraries mixed with names no source has. Oracle: the measurement
-    /// ([`MEASURED`]), read off the build host, not off the list.
+    /// need is the list's, by the source the machine says it is, and the
+    /// base lacks none of them, while a name no source ships is unprovided,
+    /// in the order asked (M24.8: "so no library is missed again").
+    /// Technique: property, over the measured libraries mixed with names no
+    /// source has. Oracle: the measurement ([`MEASURED`]), read off the
+    /// build host, not off the list.
     #[test]
     fn a_measured_library_is_its_source_s_and_an_unlisted_one_none_s(
         picks in proptest::collection::vec(any::<proptest::sample::Index>(), 0..12),
@@ -356,7 +576,7 @@ proptest! {
         let picked: Vec<(&str, &str)> =
             picks.iter().map(|index| *index.get(&MEASURED)).collect();
         for (library, source) in &picked {
-            prop_assert_eq!(list.provider(library).map(Package::as_str), Some(*source));
+            prop_assert_eq!(list.source_of(library).map(Package::as_str), Some(*source));
         }
         let needed: Vec<&str> = picked
             .iter()
