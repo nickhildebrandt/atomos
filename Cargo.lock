@@ -5245,6 +5245,7 @@ dependencies = [
  "atomos-secret",
  "atomos-testkit",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
