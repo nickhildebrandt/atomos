@@ -40,6 +40,7 @@ pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
 pub(crate) mod entries;
 pub(crate) mod extraction;
+pub(crate) mod faces;
 pub(crate) mod frames;
 pub(crate) mod gestures;
 pub(crate) mod graphics_device;

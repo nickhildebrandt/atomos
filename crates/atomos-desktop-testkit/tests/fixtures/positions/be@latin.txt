@@ -1,0 +1,453 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `be@latin`:
+# 448 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d
+360	%-d %B %Y
+360,1024	%-e %B_%R
+360	%-e %B_%R:%S
+360	%-e %B_%l:%M %p
+360	%-e %B_%l:%M:%S %p
+360	%A, %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a, %-e %B_%R
+360	%a, %-e %B_%R:%S
+360	%a, %-e %B_%l:%M %p
+360	%a, %-e %B_%l:%M:%S %p
+360	%a, %R
+360	%a, %R:%S
+360	%a, %l:%M %p
+360	%a, %l:%M:%S %p
+360,800	%b %d %Y
+360,980	%d %%
+360,980	%d fon vydaleny
+360,980	%d fonaŭ vydalena
+360,980	%d fony vydaleny
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e %b
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%ut%ud
+360	06
+360	=
+360	A
+360,980	AM / _PM
+360,960	ARCHIŬ
+360,800	Abjekt
+360,1050	Abnavić
+360,1050	Abnoŭlena %d chvilin tamu.
+360,1050	Abnoŭlena %d chvilinu tamu.
+360,1050	Abnoŭlena %d chviliny tamu.
+360,1050	Abnoŭlena %d dni tamu.
+360,1050	Abnoŭlena %d dzień tamu.
+360,1050	Abnoŭlena %d dzion tamu.
+360,1050	Abnoŭlena %d hadzin tamu.
+360,1050	Abnoŭlena %d hadzinu tamu.
+360,1050	Abnoŭlena %d hadziny tamu.
+360,1050	Abnoŭlena %d miesiac tamu.
+360,1050	Abnoŭlena %d miesiacaŭ tamu.
+360,1050	Abnoŭlena %d miesiacy tamu.
+360,1050	Abnoŭlena %d tydni tamu.
+360,1050	Abnoŭlena %d tydniaŭ tamu.
+360,1050	Abnoŭlena %d tydzień tamu.
+360,1050	Abnoŭlena tolki što.
+360,980	Adklučana
+360,980	Adklučyć huk
+360	Adkryć mieniu
+360	Administratar
+360,890	Advarotnaja čarhovaść paradkavańnia ŭ novych voknach
+360,1050	Adčuvajecca jak %.0f°
+360,890	Adčyni ŭ novaj _kartcy
+360,890	Adčyni ŭ novym _vaknie
+360,800	Adčynienyja fajły
+360	Ahlad
+360,800,890,960,980,1050	Ahulnyja
+360,800	Ahułam
+360,1024	Akno ŭvachodu ŭ sistemu
+360,890	Alaksandar Navicki & Łacinka.org <zolak@lacinka.org>
+360,890	Anuluj
+360,800	Aparat
+360,890	Aparažni śmie_tnicu
+360,960	Archivaryjus
+360,800	Atrymańnie
+360,960	Atrymańnie śpisu fajłaŭ
+360	Aŭdyjavychad
+360	Aŭdyjaŭvachod
+360,1050	Aŭtavyznačennie miescaznachodžannia
+360,980	Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Fon;špalery;ekran;styl;svietły;ciomny;vyhlad;tema;pracoŭny stoł;
+360	Backspace
+360,980	Batareja
+360,980	Bałans
+360	Bitavaje CI (or)
+360	Bitavaje I (and)
+360	Bitavaje NIE (not)
+360,980	Bluetooth
+360,980	Bluetooth nie znojdzieny
+360,980	Bluetooth vyklučany
+360,800	CPU
+360,800	CPU%d
+360,980	Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Mikrafon;Hučnasć;Zhasannie;Bałans;blutuz;Navušniki;Aŭdyja;Huk;Vychad;Uvachod;Huk;
+360,1050	Ciapier
+360,980	Clock;Timezone;Hadzinnik;Časavy pojas;Miescaznachodžannie;Miesca;
+360,980	Da papiaredniaj paneli
+360	Dadaj
+360	Dadaj [+]
+360,960	Dadaj fajły da vyznačanaha archivu i vyjdzi z prahramy
+360,960	Dadaj fajły, spytaŭšy ab naźvie archivu, i vyjdzi z prahramy
+360,800	Dalikatnaść
+360,890	Dapamo_ha
+360,800	Dastupna
+360,980	Data i _čas
+360,980	Data i čas
+360,980	Dyspłei
+360	Dziali [/]
+360	Dziejnasć
+360,1050	Dzień
+360,980	Enierha_zbieražennie
+360,800	Fajłavyja systemy
+360	Faktaryjał
+360	Finansavy
+360,980	Fon
+360,980	Fon vydaleny
+360,1050	Harady, dla jakich naładžany pakaz nadvorja
+360,800,890,960,980,1050	Hałoŭnaje mieniu
+360,890	Heta adčynić %d niezaležnaje vakno.
+360,890	Heta adčynić %d niezaležnych voknaŭ.
+360,890	Heta adčynić %d niezaležnyja vokny.
+360,890	Hetaja aperacyja adčynić %d asobnuju kartku.
+360,890	Hetaja aperacyja adčynić %d asobnych kartak.
+360,890	Hetaja aperacyja adčynić %d asobnyja kartki.
+360,800	Historyja aperacyjnaj i padručnaj pamiaci
+360,800	Historyja raboty CPU
+360,800	Historyja sietkavaj raboty
+360,980	Huk
+360,980	Huk nie prajhrajecca
+360,980	Hučnasć
+360,800	ID
+360,980	Identyfikatar apošniaj adkrytaj paneli Naład
+360	Identyčnasć
+360,800,960	Ihar Hračyška
+360,1050	Ihar Hračyška <ihar.hrachyshka@gmail.com>\nJuraś Šumovič <shumovichy@gmail.com>
+360,1024	Imia karystalnika
+360,980	Infarmacyja
+360,800	Inod
+360	Jarkasć
+360,980	Juraś Šumovič <shumovichy@gmail.com>
+360,960	KATALOH
+360,980	Kab karystacca Bluetooth, padklučycie adaptar
+360,1050	Kab pačać, vybierycie miescaznachodžannie.
+360,980	Kabiel adklučany
+360	Kalkulatar
+360,980	Kan_fihuracyja
+360,800	Kaniec VM
+360	Kanstanty
+360,800	Kantekst biaśpieki
+360,800	Karystalnik
+360,980	Karystalniki
+360,800,960	Kataloh
+360,960	Katalohi
+360,980	Krynicy ŭvodu
+360,980	Kłavijatura
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Uvachod;Sieans;Imia;Adbitak;Adbitki palcaŭ;Avatar;Łahatyp;Vyjava;Tvar;Vobraz;Parol;Baćkoŭski kantrol;Abmiežavannie;Abmiežavanni;Abmiežavać;Vykarystannia;Vykarystannie;Dziciačy;Dzieci;
+360,890	Maksymalny pamier vyjavy dziela stvareńnia minijatury
+360,1050	Maleńkaja prahrama, jakaja dazvalaje sačyć nadvorjem u vašym horadzie ci ŭ lubym inšym miescy svietu.
+360,800	Mapy pamiaci
+360,890	Metavy kataloh znachodzicca ŭnutry katalohu-krynicy.
+360,800	Miarćviak
+360,1024	Mieniu vyklučennia
+360,1050	Miescy
+360	Mikrafon
+360	N
+360,1050	Nadvorje
+360	Nastupny miesiac
+360,890	Nazva
+360,980	Nazva apieracyjnaj sistemy
+360,800	Nazva fajłu
+360,980	Nałady
+360,980	Nałady złučennia z internetam
+360,980	Nałady złučennia z sietkami Wi-Fi
+360,980	Nałady — heta asnoŭny interfiejs dla kanfihuravannia sistemy.
+360,980	Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;sietka;proksi;blutuz;madem;mabilnaje;
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;DNS;Hotspot;chotspot;chot-spot;punkt dostupu;biespravadnaja;sietka;
+360	Niama historyi dziejańniaŭ
+360,980	Niama vychadnych pryład
+360,1024	Niama ŭ spisie?
+360,980	Niama ŭvachodnych pryład
+360	Nie turbavać
+360,980	Nie zaradžajecca
+360	Nie ŭdałosia zapuscić «%s»
+360,980	Nie ŭdałosia złučycca
+360,890	Nie ŭdałosia ŭznavić element sa śmietnicy
+360,980	Niedastupna
+360,980	Niekirujemaje
+360,800	Nielha pierapynić
+360,960	Niemahčyma dadać fajły da archivu
+360,890	Niemahčyma pieranieści kataloh u jaho samoha.
+360,890	Niemahčyma skapijavać kataloh u jaho samoha.
+360,960	Niemahčyma stvaryć archiŭ
+360,960	Niemahčyma stvaryć metavy kataloh: %s.
+360,960	Niemahčyma vykanać aperacyju
+360,960	Niemahčyma zmadyfikavać archivaŭ hetaha typu.
+360,960	Niemahčyma źmianić nazvu dla fajłu
+360,960	Niemahčyma źmianić nazvu dla katalohu
+360,890	Niemahčyma źmianić nazvu elementu.
+360,960	Niepadtrymany typ archivu.
+360,980	Nieviadoma
+360,980	Nieviadomy stan
+360,980	Nizki zarad akumulatara. Uklučany režym enierhazbieražennia. Kali akumulatar zaradzicca, papiaredni režym budzie adnoŭleny.
+360	Ničoha nie znojdziena
+360,890	Novaja _kartka
+360,890	Novaje _vakno
+360,1050	Noč
+360,980	Numar zborki apieracyjnaj sistemy
+360	P
+360,1050	Pa _dniach
+360,1050	Pa _hadzinach
+360	Pacvierdzić
+360,1050	Pakaz prahnozaŭ i biahučaha nadvorja
+360,980	Pakazać daviedku
+360,980	Pakazać numar viersii
+360,890	Pakazvaj _schavanyja fajły
+360,960	Pakažy jak _kataloh
+360	Pakažy kancavyja nuli
+360,890	Pakažy versiju prahramy.
+360,960	Pakažy ŭsie _fajły
+360,800	Pali źviestak
+360,800	Pamiać
+360,890	Pamier
+360,800	Pamier VM
+360	Pamnož [*]
+360,890	Pamyłka padčas kapijavańnia.
+360,890	Pamyłka padčas pieranosu fajłaŭ u śmietnicu.
+360,890	Pamyłka padčas pieranosu.
+360,890	Pamyłka padčas vydaleńnia.
+360,1024	Pamyłka pravierki sapraŭdnasci
+360,980	Panel dla pakazu
+360	Panel prahram
+360,980	Paneli
+360,980	Panižanaja pradukcyjnasć i spažyvannie enierhii
+360	Papiaredni miesiac
+360,800	Paradak kalonaŭ pry prahladzie dyskaŭ
+360,1024	Parol
+360	Patrabujecca pravierka sapraŭdnasci
+360,800	Pavodziny
+360	Pačakać
+360,800	Pačatak VM
+360,890,960	Pałažeńnie
+360	Paŭtary
+360,1024	Pierazapuscić
+360,1024	Pierazapusk
+360	Pierazapusk…
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Enierhija;Siłkavannie;Son;Supynak;Hibiernacyja;Batareja;Akumulatar;Jarkasć;Zacianiennie;Ačystka;Manitor;DPMS;Biazdziejnasć;Prypyniennie;Prypynić;
+360,890,980	Pošuk
+360,1050	Pošuk horada
+360,1050	Pošuk horada abo krainy
+360,980	Pošuk naład
+360,980	Pošuk radka
+360	Pracent
+360	Pracent [%]
+360,800	Pracesy
+360,800	Pracuje
+360,980	Prahlad infarmacyi ab sistemie
+360,980	Prahlad stanu akumulatara i nałady enierhazbieražennia
+360,800	Prahladaj dziejnyja pracesy i adsočvaj stan systemy
+360,1050	Prahnoz pa dniach
+360,1050	Prahnoz pa hadzinach
+360,980	Prahrama «%s» zadziejničała režym enierhazbieražennia
+360,980	Prahrama «%s» zadziejničała režym pradukcyjnasci
+360,980	Pravadnoje
+360,980	Pravierka dynamikaŭ
+360,980	Preferences;Settings;Nałady;Paramietry;Nastrojki;Nastaŭlenni;
+360	Prosty
+360,960	Pry raspakoŭvańni fajłaŭ ŭźnikła pamyłka.
+360,960	Pry testavańni archivu ŭźnikła pamyłka.
+360,960	Pry vydaleńni fajłaŭ z archivu ŭźnikła pamyłka.
+360	Prymusova zaviaršyć
+360	Prypynić pracu
+360,980	Pryłady
+360,1050	Ranica
+360,960	Raspakoŭvańnie nia ździejśnienaje
+360,960	Raspakoŭvańnie paśpiachova skončana
+360,960	Raspakuj archivy ŭ vyznačany kataloh i vyjdzi z prahramy
+360,960	Raspakuj archivy, spytaŭšy ab metavym katalohu, i vyjdzi z prahramy
+360,1050	Razhornuta akno ci nie.
+360,1050	Razhortvannie akna
+360,980	Razmiaščennie
+360,980	Razradžajecca
+360,800	Resursy
+360,800	Rezydentavaja pamiać
+360,980	Režym siłkavannia
+360,980	Režym vysokaj pradukcyjnasci časova adklučany
+360,980	Režym vysokaj pradukcyjnasci časova adklučany, tempieratura pryłady zanadta vysokaja
+360	S
+360,980	Sabvufier
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Skarot;Spałučennie;kłavišy;Pracoŭnaja;Prastora;Akno;Pamier;Maštab;Kantrasnasć;Uvod;Krynica;Błakiroŭka;Błakiravać;Hučnasć;Simvał;Znak;
+360,980	Sietka
+360,800	Sietkavaje spałučeńnie (IPv4)
+360,800	Sietkavaje spałučeńnie (IPv6)
+360,980	Sistema
+360,980	Siłkavannie
+360,980,1024	Skasavać
+360,980	Skasavać pošuk
+360,800,890,960,980,1050	Spałučenni kłaviš
+360,1024	Spiecyjalnyja mahčymasci
+360,800	Spynieny
+360,800	Stan
+360,960	Stvaraj i madyfikuj archivy
+360,960	Stvaraj metavy kataloh biez paćvierdžańnia
+360,960	Stvary _kataloh
+360,980	Styl
+360,800	Supolnaja pamiać
+360,1050	Sviet
+360,800	Swap
+360,800	Systemny naziralnik
+360,960	Ty musiš vyznačyć nazvu archiva.
+360,890	Ty sapraŭdy chočaš adčynić usie fajły?
+360	Tydzień %V
+360,800,960	Typ
+360,980	U_vachodnaja hučnasć
+360,800	Uklučany
+360,980	Uklučennie ci vyklučennie Bluetooth i złučennie z pryładami
+360,800	Uklučy/Vyklučy hładkaje abnaŭleńnie
+360,980	Uklučyć huk
+360,800	Usiaho atrymana
+360,800	Usiaho vysłana
+360,960	Usie archivy
+360,960	Usie fajły
+360,980	Uvachod
+360,980	Uvachodnaja pryłada
+360	Uviadzicie pošukavy zapyt
+360,980	Uzrovień zaradu batarei
+360,980	Uzroŭni hučnasci
+360,960	Uźnikła pamyłka.
+360,980	V_ychadnaja hučnasć
+360,890	V_ykiń u śmietnicu
+360,980	Vaš ulikovy zapis
+360,1024	Vialiki tekst
+360,980	Vientylacyjnaja adtulina pierakryta. Režym vysokaj pradukcyjnasci časova adklučany. Kab uznavić jaho pracu, pieramiascicie pryładu na roŭnuju cviorduju pavierchniu.
+360	Vierchniaja panel
+360,1050	Viečar
+360,800	Virtualnaja pamiać
+360,1050	Vitajem u prahramie Nadvorje!
+360	Vokny
+360,800	Volna
+360	Vy možacie pačakać adkazu abo prymusova zaviaršyć pracu prahramy
+360,980	Vybierycie dynamik
+360,980	Vybierycie vyjavu
+360,980	Vychad
+360,980	Vychadnaja pryłada
+360,960	Vydal
+360,980	Vydalić fon
+360,980	Vyhlad
+360,890	Vyhlad śpisu
+360,890	Vyhlad źmieściva
+360,800,890,960,980,1050	Vyjsci
+360	Vyjsci…
+360,1024	Vyklučennie kampjutara
+360,1024	Vyklučyć
+360	Vyklučyć…
+360,960	Vynik testavańnia
+360	Vyražeńnie niapravilnaje formy
+360,1024	Vysokaja kantrasnasć
+360,980	Vysokaja pradukcyjnasć i spažyvannie enierhii
+360,800	Vysyłańnie
+360,980	Vyviesci spis mahčymych nazvaŭ panelaŭ i vyjsci
+360,960	Vyznač inšuju nazvu.
+360,1050	Vyšynia hałoŭnaha akna.
+360,1050	Weather;Nadvorje;Prahnoz;
+360,980	Wi-Fi
+360,890	Z_ačyni
+360,980	Z_bałansavany
+360,980	Z_hasannie
+360,800	Zahadny radok
+360,800	Zaniata
+360,800	Zapisvalnaja pamiać
+360,960	Zapišy
+360,980	Zaradžajecca
+360,980	Zaradžana całkam
+360,890	Zaznač _usio
+360,980	Zhasannie
+360,980	Zmianiennie hučnasci, hukavych uvachodaŭ i vychadaŭ, pryznačennie hukaŭ dla abviestak
+360,980	Zmianiennie spałučenniaŭ kłaviš, paramietraŭ naboru, kłavijaturnych raskładak i krynic uvodu
+360,980	Zmianić fonavuju vyjavu abo kolery interfiejsu karystalnika
+360,890	Zmoŭčanaja čarhovaść paradkavańnia
+360,890	Zmoŭčany hartač katalohaŭ
+360,800	Zmoŭčany koler hrafika padručnaj pamiaci
+360,800	Zmoŭčany koler hrafika vychodnaha sietkavaha trafika
+360,800	Zmoŭčany koler hrafika ŭvachodnaha sietkavaha trafika
+360,800	Zruch VM
+360,980	Zviestki ab prahramnym zabiespiačenni
+360,980	Zviestki pra abstalavannie i viersii prahramnaha zabiespiačennia
+360,980	Zvyčajnaja pradukcyjnasć i spažyvannie enierhii
+360,980	Złučana
+360,980	Złučennie
+360,960	[tolki čytać]
+360,980	_24 hadziny
+360,980	_Ab prahramie
+360,960	_Abranyja fajły
+360,800	_Adnavi
+360,980	_Adrabić
+360,890	_Adčyni
+360,960	_Adčyni archiŭ
+360,980	_Aŭtamatyčnaje vyznačennie daty i času
+360,980	_Bałans
+360,980	_Ciomny
+360,980	_Dadać vyjavu…
+360,800,960	_Dapamoha
+360,980	_Data i čas
+360,980	_Daviedka
+360,960	_Fajły:
+360,980	_Farmat času
+360,980	_Infarmacyja
+360,980	_Kanfihuracyja
+360,980	_Karystalniki
+360,800	_Mapy pamiaci
+360	_Navukovy
+360,890	_Nazad
+360,980	_Nazva
+360,1050	_Pra Nadvorje
+360,980	_Pradukcyjnasć
+360,980	_Pravieryć
+360,960	_Raspakuj
+360,980	_Sabvufier
+360,980	_Spałučenni kłaviš
+360,980	_Standartny
+360,960	_Stvary
+360,960	_Testuj cełasnaść
+360,960	_Usie fajły
+360	_Ustaŭ
+360,980	_Uvachodnaja pryłada
+360,890	_Viarni
+360,980	_Vychadnaja pryłada
+360,890	_Vydal
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;pryłada;sistema;infarmacyja;zviestki;chost;imia chosta;nazva vuzła;pamiać;pracesar;viersija;prahramnaje;zabiespiačennie;PZ;apieracyjnaja;sistema;AS;madel;mova;rehijon;rehijanalnyja;kraina;farmaty;daty;likaŭ;adzinki;vymiarennia;hadzinnik;časavy;pojas;miescaznachodžannie;addaleny;pracoŭny;stoł;
+360,980	device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;pryłada;sistema;infarmacyja;chost;imia chosta;nazva vuzła;pamiać;pracesar;viersija;pa zmaŭčanni;pradvyznačany;prykładannie;prahrama;pieravažny;aŭdyja; videa;dysk;zdymny;nośbit;aŭtazapusk;
+360,800	fajł
+360,800	kanvejer
+360,800	lakalny sokiet
+360,800	nieviadomy typ
+360,980	share;sharing;bluetooth;obex;apublikavać;abahulić;supolny;ahulny;blutuz;
+360	«%s» nie adkazvaje
+360	Č
+360,800	Čakańnie kanału
+360,800	Čas CPU
+360,980	Časavy p_ojas
+360,980	Časavy pojas i nałady hadzinnika
+360,800	Ściažki
+360,890	Śmietnica
+360,800	Śpić
+360,1050	Šyrynia hałoŭnaha akna.
+360,960	Ź_miani nazvu
+360,960	Źmiani nazvu

@@ -31,6 +31,12 @@ name = "conformance"
 harness = false
 name = "reference"
 
+# Pango's glyph positions of the apps' strings, frozen as goldens while GTK
+# is in the tree (roadmap M22.462); it goes with GTK.
+[[test]]
+harness = false
+name = "positions"
+
 [dependencies]
 adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
@@ -84,12 +90,23 @@ tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The SHA-256 of a face and of a file of fontconfig's configuration, by
+# which the Pango positions hold the build machine to the desktop image
+# (decision 0074).
+atomos-cryptography = { workspace = true }
+# dpkg's database, by its one reader (decision 0273): the versions of the
+# packages that lay text out, which the Pango positions hold the build
+# machine to the desktop image's.
+atomos-debian = { workspace = true }
 # The test programs' application identifiers, names within the namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
 # The size of a recorded picture read from its PNG's header by the one
 # reader of a PNG's framing (decision 0251), no decoder run on it.
 atomos-png = { workspace = true }
+# A SHA-256 written as `sha256sum` writes it in the desktop image's
+# answers, by the one hex writer (decision 0053).
+hex = { workspace = true }
 # What a directory's listing decides, held the same in every order the
 # listing may come in (§5d rule 41), and any key file and command line
 # read alike by `atomos-desktop-entry` and by GLib (decision 0342).

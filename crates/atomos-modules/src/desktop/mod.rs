@@ -1692,24 +1692,24 @@ fn environment() -> String {
 /// faces before the Noto faces that file names first; `monospace`, whose
 /// first there is `DejaVu Sans Mono` already, is left as it is. XML, its
 /// header the comment every system file starts with, after the
-/// declaration.
+/// declaration: the file [`FONT_ORDER_WRITTEN`], which the Pango positions
+/// of `atomos-desktop-testkit` lay the desktop's strings out with, as the
+/// image's own configuration of fontconfig.
 fn font_order() -> SystemFile {
-    let because = "the session's fonts as they were before the PDF engine's Noto faces (desktop)";
     SystemFile {
         path: FONT_ORDER.to_owned(),
-        contents: format!(
-            "<?xml version=\"1.0\"?>\n\
-             <!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n\
-             <!-- Written by atomos: {because}.\n     \
-             Changes here are replaced on the next build; change the configuration instead. -->\n\
-             <fontconfig>\n  \
-             <alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>\n  \
-             <alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>\n\
-             </fontconfig>\n"
-        ),
-        because: because.to_owned(),
+        contents: FONT_ORDER_WRITTEN.to_owned(),
+        because: FONT_ORDER_BECAUSE.to_owned(),
     }
 }
+
+/// Why the image holds [`FONT_ORDER`], as its header says.
+const FONT_ORDER_BECAUSE: &str =
+    "the session's fonts as they were before the PDF engine's Noto faces (desktop)";
+
+/// What [`FONT_ORDER`] holds, byte for byte: this crate's data, which
+/// another crate's test reads as the image's file.
+const FONT_ORDER_WRITTEN: &str = include_str!("../../data/desktop/59-atomos-desktop.conf");
 
 /// The apps of `programs`, in the table's order: each a unit the bus starts
 /// when it is used.
@@ -2341,11 +2341,30 @@ mod tests {
     use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
     use super::{
-        BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
-        clipboard_history_unit, entry_of, environment, persons_steps, scans_step, session_manager,
-        shell_units, unit, units,
+        BUS, BUS_ADDRESS, FONT_ORDER_BECAUSE, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
+        clipboard_history_unit, entry_of, environment, font_order, persons_steps, scans_step,
+        session_manager, shell_units, unit, units,
     };
     use crate::systemd::person::{self, Unit};
+
+    #[test]
+    fn the_order_of_the_fonts_says_why_it_is_there_as_every_system_file_does() {
+        // Requirement: the file the image's order of the families is read
+        // from -- this crate's data, which another crate's test reads as
+        // the image's -- opens as every system file atomos writes does: the
+        // XML declaration, then a comment naming atomos and the reason the
+        // module gives. Technique: example. Oracle: the module's own reason.
+        let written = font_order();
+        assert!(
+            written.contents.starts_with(&format!(
+                "<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \
+                 \"urn:fontconfig:fonts.dtd\">\n<!-- Written by atomos: {FONT_ORDER_BECAUSE}.\n"
+            )),
+            "{}",
+            written.contents
+        );
+        assert_eq!(written.because, FONT_ORDER_BECAUSE);
+    }
 
     #[test]
     fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() {

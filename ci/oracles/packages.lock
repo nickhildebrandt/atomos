@@ -71,11 +71,16 @@ package fish 4.0.2-1 amd64 56136a4d9bee8e8cc4fc7ae43d54c82b7eb49e4f24bb1853aad92
 package fish-common 4.0.2-1 all eaeaf43cd391711060db323af1fd98bd5b61589b6c15ab27fbd14d06067e5924 2062944 debian/pool/main/f/fish/fish-common_4.0.2-1_all.deb oracles
 package fontconfig 2.15.0-2.3 amd64 09794b188e042c90b4a89fcb5afeb276bc231b74ddf8a3efbbc7dfb6f0eac4cb 463312 debian/pool/main/f/fontconfig/fontconfig_2.15.0-2.3_amd64.deb oracles
 package fontconfig-config 2.15.0-2.3 amd64 0475c00d02660c07a15085051818625331bb502e053242106aaaa1f2ddb41225 318308 debian/pool/main/f/fontconfig/fontconfig-config_2.15.0-2.3_amd64.deb oracles
+package fonts-cantarell 0.303.1-4 all 21f8160696cd2b51ac104e735fd63d0e2245cd84cf75f17919f1425dce4ea258 113824 debian/pool/main/f/fonts-cantarell/fonts-cantarell_0.303.1-4_all.deb oracles
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
+package fonts-noto-cjk 1:20240730+repack1-1 all f5dc28a754e17327d99f0a612134d92c8dd6187314ae967cb77f25df60860139 56674044 debian/pool/main/f/fonts-noto-cjk/fonts-noto-cjk_20240730+repack1-1_all.deb oracles
+package fonts-noto-core 20201225-2 all 97978d09b68445fcf85342b106cd2e812d7813e3d5626f9884a5f344c3a55973 12188336 debian/pool/main/f/fonts-noto/fonts-noto-core_20201225-2_all.deb oracles
+package fonts-noto-mono 20201225-2 all 7636f002caeb4a4082f69e2d9b8eb89da6c50b9c67f55db84e68638049b06006 397580 debian/pool/main/f/fonts-noto/fonts-noto-mono_20201225-2_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
 package grep 3.11-4 amd64 2d78ed07d86a530ebf538f05cb2415f37c8daf908596bc32fc2563cc7e88c55a 431488 debian/pool/main/g/grep/grep_3.11-4_amd64.deb oracles
 package groff-base 1.23.0-9 amd64 cb13bd856be0837d683377d618f2c0cc9b56b4abb2a821aafe33baf2b8ac215c 1187176 debian/pool/main/g/groff/groff-base_1.23.0-9_amd64.deb oracles
+package gsettings-desktop-schemas 48.0-1 all 151133be02bff0bff4c860260a3418378821fad8c5d11133f588d4de760797a5 699668 debian/pool/main/g/gsettings-desktop-schemas/gsettings-desktop-schemas_48.0-1_all.deb oracles
 package gtk-update-icon-cache 4.18.6+ds-2 amd64 88378a48ac07d253fb9bf0503dfbfbee2037ed9cd83eeff1df398801ab183125 52700 debian/pool/main/g/gtk4/gtk-update-icon-cache_4.18.6+ds-2_amd64.deb oracles
 package gyp 0.16.2-2 all 967925252d47cf4b4bb8f40bc6f7c96ede1ae709ed57a934144aae51db806dbb 254992 debian/pool/main/g/gyp/gyp_0.16.2-2_all.deb oracles
 package gzip 1.13-1+deb13u1 amd64 74cf12212beee4ab8d473bdc0107abf9e8cef737492198e2f4944a19f142b0ac 138608 debian/pool/main/g/gzip/gzip_1.13-1+deb13u1_amd64.deb oracles
