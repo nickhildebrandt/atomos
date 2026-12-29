@@ -31,7 +31,7 @@ use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_gr
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::Said;
+use common::{Said, directory};
 
 /// The driver's program, as cargo built it for these tests.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
@@ -50,11 +50,6 @@ fn no_forking(directory: &Path) -> String {
     let list = directory.join("forking-tests.tsv");
     std::fs::write(&list, FORKING).expect("the list of the tests that start a process");
     list.display().to_string()
-}
-
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
 }
 
 /// The environment a planted program is recorded with: its name, the
