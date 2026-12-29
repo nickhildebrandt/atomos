@@ -67,9 +67,9 @@ pub struct Pin {
     pub component: String,
     /// The release of that recipe it is.
     pub version: String,
-    /// The step key the build facility built it under: the content address
+    /// The step's address the build facility built it under: the content address
     /// its result is kept under in the store.
-    pub step_key: [u8; 32],
+    pub step_address: [u8; 32],
     /// Every path it lays, with what is there.
     pub entries: BTreeMap<String, Entry>,
 }
@@ -137,7 +137,7 @@ impl Pin {
         Self {
             component: component.to_owned(),
             version: version.to_owned(),
-            step_key: key,
+            step_address: key,
             entries,
         }
     }
@@ -147,7 +147,7 @@ impl Pin {
     pub fn text(&self) -> String {
         let mut text = String::from(HEADER);
         let _ = writeln!(text, "component {} {}", self.component, self.version);
-        let _ = writeln!(text, "key {}", hex::encode(self.step_key));
+        let _ = writeln!(text, "key {}", hex::encode(self.step_address));
         for (path, entry) in &self.entries {
             let _ = match entry {
                 Entry::File { mode, sha256 } => {
@@ -526,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pin_without_the_step_key_after_its_component_is_refused_by_its_line() {
+    fn a_pin_without_the_step_address_after_its_component_is_refused_by_its_line() {
         // Requirement: a pin names the step key its component was built
         // under, after the component's line (module documentation).
         // Technique: one case per refusal -- the key's line missing, the
