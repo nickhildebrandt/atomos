@@ -135,7 +135,7 @@ pub use description::Description;
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
-pub use realise::{Access, Laid, Realisation, Realised, Release};
+pub use realise::{Access, Laid, Realisation, Realised, Release, clash};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 

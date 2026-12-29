@@ -409,6 +409,17 @@ warden -- and lays what the plan builds from where the plan names it:
   /destination /debug /effective        writable, empty, read back
 ```
 
+A tree may also be laid *over* another rather than at a place of its own
+(`Access::Over`): written out beside the build environment at `/`, or
+beside the tree laid at its place (the last, which is mounted over any
+other there), into the same directory -- so a proof's system, the
+toolchain's root with the recipes it proves laid over it as an image lays
+them under one `/usr`, is put together on disk and never as a copy of the
+root ([the recipes](recipes.md#the-proofs-of-the-libraries)).
+A path two of them hold is refused, naming it, but where both hold a
+directory, which keeps the mode of the tree beneath; a tree laid over
+nothing is refused.
+
 The steps are taken inside, by the namespace's programs' process once the
 root is its own, with the code of `atomos-recipe-runner`: a program --
 `Run`, `Capture` -- started by its path, no shell, with the plan's variables
