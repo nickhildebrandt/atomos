@@ -2,7 +2,8 @@
 
 //! When the screen locks and unlocks, and what logind is told of it: the
 //! session's side of the lock screen, beside the protocol's (the session
-//! lock, roadmap M22.5; the two meet in M22.109).
+//! lock, roadmap M22.5); the session carries out its acts
+//! (`session::locking`, roadmap M22.109).
 //!
 //! gnome-shell's screen shield (`js/ui/screenShield.js`) locks on logind's
 //! `Lock`, before the machine sleeps and on Super+L, holds a `delay`
@@ -55,9 +56,10 @@
 //! policy is the settings daemon's, which locks through logind's `Lock`
 //! (roadmap M22.19).
 //!
-//! logind's `Unlock` is not a step: only the lock screen unlocks, once the
-//! login daemon said the person's password was right (rules R22.36), and
-//! logind lets any process of the person ask for an unlock.
+//! logind's `Unlock` is not a step: only the login daemon's word that the
+//! person was authenticated unlocks, given to the protected dialog (rules
+//! R22.36 as amended 2026-12-29), and logind lets any process of the
+//! person ask for an unlock.
 
 /// Why the screen locks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +73,13 @@ pub enum Cause {
     Keys,
     /// The lock screen unlocked while the machine was going to sleep.
     Asleep,
+    /// The compositor before this one left the session locked, or not
+    /// known to be unlocked (`lock_record`): it starts locked.
+    Kept,
+    /// A lock client locked the session: the session holds the lock as
+    /// its own as well, so that the client's unlock ends its own lock
+    /// alone (rules R22.36).
+    Client,
 }
 
 impl Cause {
@@ -82,6 +91,8 @@ impl Cause {
             Self::Sleep => "before the machine sleeps",
             Self::Keys => "as Super+L asked",
             Self::Asleep => "again: it was unlocked as the machine went to sleep",
+            Self::Kept => "as the compositor before this one left it",
+            Self::Client => "as a lock client asked",
         }
     }
 }
@@ -596,6 +607,11 @@ mod tests {
             Cause::Asleep.said(),
             "again: it was unlocked as the machine went to sleep"
         );
+        assert_eq!(
+            Cause::Kept.said(),
+            "as the compositor before this one left it"
+        );
+        assert_eq!(Cause::Client.said(), "as a lock client asked");
     }
 
     /// One step the session may take.
@@ -618,8 +634,14 @@ mod tests {
 
     fn step() -> impl Strategy<Value = Step> {
         prop_oneof![
-            prop_oneof![Just(Cause::Asked), Just(Cause::Sleep), Just(Cause::Keys)]
-                .prop_map(Step::Lock),
+            prop_oneof![
+                Just(Cause::Asked),
+                Just(Cause::Sleep),
+                Just(Cause::Keys),
+                Just(Cause::Kept),
+                Just(Cause::Client)
+            ]
+            .prop_map(Step::Lock),
             any::<bool>().prop_map(Step::Sleep),
             any::<bool>().prop_map(Step::Front),
             Just(Step::Shown),
