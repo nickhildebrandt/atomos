@@ -95,14 +95,8 @@ msgstr "Volum"
 msgid "Open menu"
 msgstr "Obre el menú"
 
-msgid "Sound Output"
-msgstr "Sortida del so"
-
 msgid "Microphone"
 msgstr "Micròfon"
-
-msgid "Sound Input"
-msgstr "Entrada del so"
 
 msgid "Brightness"
 msgstr "Brillantor"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "«%s» no està responent"
 
-msgid "Mute"
-msgstr "Silencia"
-
-msgid "Unmute"
-msgstr "Deixa de silenciar"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Dispositiu de sortida"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Dispositiu d'entrada"
+
+msgid "Mute"
+msgstr "Silencia"
+
+msgid "Unmute"
+msgstr "Deixa de silenciar"

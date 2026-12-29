@@ -32,7 +32,7 @@ use atomos_journal::Priority;
 
 use super::Window;
 use crate::gallery::{self, Capture};
-use crate::messages::{self, filled, translated};
+use crate::messages::{self, translated};
 use crate::pipeline::{self, Happened, Pipeline};
 use crate::places;
 use crate::settings::{self, keys};
@@ -395,7 +395,10 @@ impl Window {
         let (chosen, description) = settings::microphone(&self.settings());
         let captured = imp.microphones.capture(&chosen);
         if sound && captured.missing {
-            self.toast(&filled(messages::MICROPHONE_MISSING, &[&description]));
+            self.toast(&atomos_microphones::choice::missing(
+                &description,
+                messages::translated,
+            ));
         }
         let device = captured.device.as_deref();
         self.captured(

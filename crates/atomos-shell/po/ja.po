@@ -95,14 +95,8 @@ msgstr "音量"
 msgid "Open menu"
 msgstr "メニューを開く"
 
-msgid "Sound Output"
-msgstr "音声出力"
-
 msgid "Microphone"
 msgstr "マイク"
-
-msgid "Sound Input"
-msgstr "音声入力"
 
 msgid "Brightness"
 msgstr "明るさ"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "“%s”の応答がありません"
 
-msgid "Mute"
-msgstr "ミュート"
-
-msgid "Unmute"
-msgstr "ミュート解除"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "出力デバイス"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "入力デバイス"
+
+msgid "Mute"
+msgstr "ミュート"
+
+msgid "Unmute"
+msgstr "ミュート解除"

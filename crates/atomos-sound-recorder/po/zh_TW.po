@@ -484,9 +484,13 @@ msgctxt "shortcut window"
 msgid "Search"
 msgstr "搜尋"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "輸入裝置"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "System Default"
-msgstr "系統預設值"
+msgid "Default Microphone"
+msgstr "預設麥克風"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".

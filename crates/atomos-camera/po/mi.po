@@ -55,9 +55,6 @@ msgstr ""
 msgid "S_ound Quality"
 msgstr ""
 
-msgid "_Microphone"
-msgstr ""
-
 msgid "Camera"
 msgstr ""
 
@@ -455,6 +452,10 @@ msgstr ""
 
 msgid "Default Microphone"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "_Input Device"
+msgstr "_Pūrere tāuru"
 
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"

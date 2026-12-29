@@ -37,6 +37,9 @@ version = "44.1"
 # D-Bus Specification's errors and gnome-session's availability, each
 # defined once (roadmap M22.377).
 atomos-dbus = { workspace = true }
+# The desktop's one presentation of a sound device: the volume's icon,
+# the same as Settings' (clarity round 3, root D1).
+atomos-device-presentation = { workspace = true }
 # The desktop's one message type, which the engine names gnome-shell's and
 # gnome-desktop's messages by (§5d rule 28).
 atomos-gettext = { workspace = true }

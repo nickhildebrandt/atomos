@@ -13,6 +13,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_device_presentation::sound::messages as sound;
 use atomos_gettext::Message;
 use atomos_sound_recorder_model::text::Text;
 use atomos_sound_recorder_model::{age, naming};
@@ -38,10 +39,9 @@ pub const DELETED: Message = Message::new("\"%s\" deleted");
 pub const UNDO: Label = Label::new("Undo");
 
 /// The toast where the microphone the preferences choose is not
-/// connected, `%s` its description (new in the port: upstream recorded
-/// from the default only).
-pub const MICROPHONE_MISSING: Message =
-    Message::new("\"%s\" is not connected: recording from the default microphone");
+/// connected, `%s` its name (new in the port: upstream recorded from the
+/// default only): the desktop's form (`atomos_device_presentation`).
+pub const MICROPHONE_MISSING: Message = sound::MICROPHONE_MISSING;
 
 /// Why Record is disabled where the sound server has no microphone, said
 /// in the banner under the header bar and in Record's tooltip (new in the
@@ -110,11 +110,15 @@ pub const SHORTCUT_EXPORT: Label = Label::in_context(SHORTCUTS, "Export");
 /// `win.search` (new in the port: upstream had no search).
 pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search");
 
-/// The preferences' row of the microphone's default (new in the port).
-pub const SYSTEM_DEFAULT: Message = Message::new("System Default");
-/// A microphone chosen and not connected, `%s` its description (new in
-/// the port).
-pub const NOT_CONNECTED: Message = Message::new("%s (not connected)");
+/// The preferences' row of the microphone: the desktop's noun of the
+/// device sound comes from (`atomos_device_presentation`).
+pub const INPUT_DEVICE: Message = sound::INPUT_DEVICE;
+/// The preferences' item of the microphone's default: the desktop's one
+/// name of it.
+pub const DEFAULT_MICROPHONE: Message = sound::DEFAULT_MICROPHONE;
+/// A microphone chosen and not connected, `%s` its name: the desktop's
+/// form.
+pub const NOT_CONNECTED: Message = sound::NOT_CONNECTED;
 /// The folder dialog's title (new in the port).
 pub const FOLDER_TITLE: Message = Message::new("Recordings Folder");
 /// The folder dialog's button (new in the port).
@@ -164,7 +168,8 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_RENAME.message(),
         SHORTCUT_EXPORT.message(),
         SHORTCUT_SEARCH.message(),
-        SYSTEM_DEFAULT,
+        INPUT_DEVICE,
+        DEFAULT_MICROPHONE,
         NOT_CONNECTED,
         FOLDER_TITLE,
         FOLDER_SELECT.message(),
@@ -196,9 +201,7 @@ pub fn text(text: &Text) -> String {
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
         DELETED => Some("Translators: %s is the name of the recording that was deleted."),
-        MICROPHONE_MISSING | NOT_CONNECTED => {
-            Some("Translators: %s is the name of a microphone, such as \"Built-in Audio\".")
-        }
+        MICROPHONE_MISSING | NOT_CONNECTED => sound::note(message),
         naming::RECORDING => Some(
             "Translators: \"Recording %d\" is the default name assigned to a file created by the application (for example, \"Recording 1\").",
         ),

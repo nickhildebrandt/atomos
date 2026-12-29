@@ -220,7 +220,7 @@ impl Window {
     /// Asks the portal for the camera, and starts following the
     /// microphones, after the window's first frame.
     pub fn open(&self) {
-        self.imp().microphones.start(self.devices().microphones);
+        self.imp().microphones.start((self.devices().microphones)());
         let Some(connection) = self
             .application()
             .and_then(|application| application.dbus_connection())

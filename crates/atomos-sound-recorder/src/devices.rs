@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Where sound comes from and goes to: the elements a recording captures
-//! with and a recording is played on, and the device provider the
-//! microphones are listed by.
+//! with and a recording is played on, and the sound server the
+//! microphones are listed from.
 //!
 //! The program captures through `pulsesrc` -- the protocol of the
 //! `PulseAudio` sound server, which the `PipeWire` one serves too -- from
 //! the session's default microphone, as upstream does, or from the source
 //! the preferences chose by its name (the owner, 2026-12-20, overruling
-//! the port's D6). It lists the sources by the same protocol's device
-//! provider, `pulsedeviceprovider`, so that a name it lists is one
-//! `pulsesrc` records from; and plays on `autoaudiosink`, as upstream's
+//! the port's D6). It lists the sources over the same protocol
+//! (`atomos-microphones`), so that a name it lists is one `pulsesrc`
+//! records from, each shown by its active port's name; and plays on
+//! `autoaudiosink`, as upstream's
 //! `GstPlayer` did. Upstream told the sound server who it was through the
 //! process's environment (`PULSE_PROP_media.role`, `src/application.ts`),
 //! which a program setting its own environment cannot do safely once it
 //! has threads; here the capture carries its role and icon as
 //! `pulsesrc`'s own stream properties. A test hands the window a live test
-//! tone, a sink that plays nothing and a device provider of its own
-//! instead, and records, plays and lists through the same code.
+//! tone, a sink that plays nothing and a sound server of its own instead,
+//! and records, plays and lists through the same code.
 
 use crate::settings::SCHEMA;
 
@@ -28,23 +29,24 @@ pub type Maker = fn() -> Result<gstreamer::Element, glib::BoolError>;
 /// session's default where it is given none.
 pub type SourceMaker = fn(Option<&str>) -> Result<gstreamer::Element, glib::BoolError>;
 
-/// The elements a window records from and plays on, and the provider of
-/// the sources it may record from.
+/// The elements a window records from and plays on, and the sound server
+/// of the sources it may record from.
 #[derive(Debug, Clone, Copy)]
 pub struct Devices {
     /// Makes the source a recording captures.
     pub source: SourceMaker,
     /// Makes the sink a recording plays on.
     pub sink: Maker,
-    /// The factory of the device provider that lists the sources.
-    pub provider: &'static str,
+    /// Where the sound server whose sources a recording may capture from
+    /// listens.
+    pub server: fn() -> std::path::PathBuf,
 }
 
 /// The session's own: its microphones and speakers.
 pub const SESSION: Devices = Devices {
     source: microphone,
     sink: speakers,
-    provider: "pulsedeviceprovider",
+    server: atomos_microphones::socket,
 };
 
 impl Default for Devices {

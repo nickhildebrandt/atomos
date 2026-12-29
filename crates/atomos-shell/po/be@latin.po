@@ -95,14 +95,8 @@ msgstr "Hučnasć"
 msgid "Open menu"
 msgstr "Adkryć mieniu"
 
-msgid "Sound Output"
-msgstr "Aŭdyjavychad"
-
 msgid "Microphone"
 msgstr "Mikrafon"
-
-msgid "Sound Input"
-msgstr "Aŭdyjaŭvachod"
 
 msgid "Brightness"
 msgstr "Jarkasć"
@@ -298,12 +292,6 @@ msgstr "%d %%"
 msgid "“%s” Is Not Responding"
 msgstr "«%s» nie adkazvaje"
 
-msgid "Mute"
-msgstr "Adklučyć huk"
-
-msgid "Unmute"
-msgstr "Uklučyć huk"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Vychadnaja pryłada"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Uvachodnaja pryłada"
+
+msgid "Mute"
+msgstr "Adklučyć huk"
+
+msgid "Unmute"
+msgstr "Uklučyć huk"

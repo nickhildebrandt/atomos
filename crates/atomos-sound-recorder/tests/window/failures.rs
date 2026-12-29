@@ -168,7 +168,7 @@ fn refusing_sink() {
         Devices {
             source: tone,
             sink: unopenable,
-            provider: provider::NAME,
+            server: provider::socket,
         },
         3,
     );
@@ -194,7 +194,7 @@ fn missing_sink() {
         Devices {
             source: tone,
             sink: missing,
-            provider: provider::NAME,
+            server: provider::socket,
         },
         3,
     );

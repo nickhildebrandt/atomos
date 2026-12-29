@@ -29,12 +29,12 @@ Dialog AtomosSoundRecorderPreferences [named]
                                                 ComboBox AdwComboRow [named] [described]
                                                   Generic GtkBox
                                                     Generic GtkBox
-                                                      Label GtkLabel "Microphone" [named]
+                                                      Label GtkLabel "Input Device" [named]
                                                     Generic GtkBox
                                                       List GtkListView
                                                         ListItem GtkListItemWidget
                                                           Generic GtkBox
-                                                            Label GtkLabel "System Default" [named]
+                                                            Label GtkLabel "Default Microphone" [named]
                                                       Generic GtkBox
                                                         Presentation GtkImage
                                                 ListItem AdwActionRow [named] [described]

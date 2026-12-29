@@ -16,7 +16,8 @@
 //! resource bundle held to what GLib's compilers make of them
 //! ([`compiled`]), and what it asks of the
 //! [`session`]'s services -- the session manager's inhibitions,
-//! notifications -- is answered by fakes and read back, as what a launcher
+//! notifications -- is answered by fakes and read back, the [`sound`]
+//! devices both the shell and the Settings show one machine's, as what a launcher
 //! asks an app by D-Bus [`activation`] is, and an app's [`search`] provider
 //! is asked as the shell asks it; what it says to its [`journal`] is kept,
 //! and waited for by the entry a test names; a person's keys reach a text
@@ -64,6 +65,7 @@ pub mod properties;
 pub mod search;
 pub mod session;
 pub mod sidebar;
+pub mod sound;
 pub mod translations;
 pub mod typing;
 pub mod utility_pane;

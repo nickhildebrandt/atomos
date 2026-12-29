@@ -92,14 +92,8 @@ msgstr "Laŭteco"
 msgid "Open menu"
 msgstr "Malfermi menuon"
 
-msgid "Sound Output"
-msgstr "Sona eligo"
-
 msgid "Microphone"
 msgstr "Mikrofono"
-
-msgid "Sound Input"
-msgstr "Sona enigo"
 
 msgid "Brightness"
 msgstr "Brileco"
@@ -293,12 +287,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr ""
 
-msgid "Mute"
-msgstr "Silentigi"
-
-msgid "Unmute"
-msgstr "Malsilentigi"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -309,3 +297,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Eliga aparato"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Eniga aparato"
+
+msgid "Mute"
+msgstr "Silentigi"
+
+msgid "Unmute"
+msgstr "Malsilentigi"

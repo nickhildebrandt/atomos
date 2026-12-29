@@ -11,7 +11,6 @@
 	_Video Format	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the video format a recording is made in
 	Video Q_uality	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the quality step a video's picture is recorded at
 	S_ound Quality	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the quality step a video's sound is recorded at
-	_Microphone	new in the port's preferences (decision 0266): the microphone a video records from
 	No Camera Portal	new in the port: the title of the page where the session bus has no Camera portal, which upstream never shows (it ran without the portal where it was missing, which the rulebook forbids, R22.22)
 	This system has no service that gives apps access to cameras	new in the port: the description of the page where the session bus has no Camera portal, saying what is missing
 	Viewfinder	new in the port: the viewfinder's accessible name, which upstream's viewfinder lacked
@@ -91,6 +90,7 @@ quality step	Best	new in the catalogue of encodings, atomos-encoding (roadmap M2
 	The smoothest movement; the largest files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what the fastest frame rate does
 	Less smooth movement; smaller files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what a slower frame rate does
 	Default Microphone	new in the port's preferences (decision 0266): the sound server's default microphone
+	_Input Device	new in the port's preferences (decision 0266), the desktop's one noun of the device a sound is recorded from, Settings' and the quick settings' (the brief 05-soundnames, clarity round 4, K6): the microphone a video records from
 	%s fps	new in the port's preferences (decision 0266): a frame rate
 	%s (not connected)	new in the port's preferences (decision 0266): a chosen microphone that is unplugged, as the Sound Recorder shows it
 	"%s" is not connected: recording from the default microphone	new in the port (decision 0266): the toast where the chosen microphone is unplugged, as the Sound Recorder's

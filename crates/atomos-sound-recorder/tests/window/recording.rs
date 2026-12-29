@@ -298,7 +298,7 @@ fn cancelled_unread() {
 /// connected gives way to the default, said; the format chosen names the
 /// file.
 fn as_chosen() {
-    const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
+    const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", 2);
     let root = scratch("chosen-");
     let places = places(root.path());
     let window = window_with(&places, &[HEADSET, MICROPHONE]);
@@ -340,7 +340,7 @@ fn as_chosen() {
 fn without_a_microphone() {
     const MONITOR: Plugged = Plugged {
         monitor: true,
-        ..Plugged::microphone("alsa_output.speakers.monitor", "Monitor of Speakers", "2")
+        ..Plugged::microphone("alsa_output.speakers.monitor", "Monitor of Speakers", 2)
     };
     const NO_MICROPHONE: &str = "No microphone is connected";
     let root = scratch("unavailable-");
@@ -399,7 +399,7 @@ fn failed() {
         Devices {
             source: no_source,
             sink: silence,
-            provider: provider::NAME,
+            server: provider::socket,
         },
     );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

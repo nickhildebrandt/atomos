@@ -426,8 +426,12 @@ msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgid "System Default"
+msgid "Input Device"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Default Microphone"
+msgstr "Micròfon per defecte"
 
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"

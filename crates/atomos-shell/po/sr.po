@@ -95,14 +95,8 @@ msgstr "Јачина звука"
 msgid "Open menu"
 msgstr "Отвори мени"
 
-msgid "Sound Output"
-msgstr "Звучни излаз"
-
 msgid "Microphone"
 msgstr "Микрофон"
-
-msgid "Sound Input"
-msgstr "Звучни улаз"
 
 msgid "Brightness"
 msgstr "Осветљеност"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "„%s“ не одговара."
 
-msgid "Mute"
-msgstr "Утишај"
-
-msgid "Unmute"
-msgstr "Укључи тон"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Излазни уређај"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Улазни уређај"
+
+msgid "Mute"
+msgstr "Утишај"
+
+msgid "Unmute"
+msgstr "Укључи тон"

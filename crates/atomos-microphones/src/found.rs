@@ -1,25 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a source of the sound server is, read from its device's own
-//! words: its name from the `internal-name` property the `PulseAudio`
-//! protocol's devices have, its description from its display name, and
-//! from its properties whether it is the default (`is-default`), a monitor
-//! (`device.class` `monitor`), and how many channels it has
-//! (`audio.channels`, or else its caps). The one reader of a source both
-//! the Sound Recorder and the Camera list their microphones by.
+//! What a source of the sound server is, read from the server's own words
+//! ([`crate::server`]): its name, its description, the name the desktop
+//! shows it by, its channels, whether it is the default and whether it is a
+//! monitor of an output. The one reader of a source both the Sound
+//! Recorder and the Camera list their microphones by.
+//!
+//! A source is shown by the name its active port has in the desktop's one
+//! list of devices (`atomos_pulseaudio::choices`, which Settings and the
+//! quick settings list by): "Internal Microphone" while the laptop's
+//! microphone is in use, "Headset Microphone" once a headset is plugged in
+//! and the port changes -- the same name everywhere for the state the
+//! source is in (the coordinator's ruling on finding 3 of the soundnames
+//! review). A source whose ports two entries of that list stand for is one
+//! entry here all the same: a recording captures a source, and no app
+//! switches its port.
 
-use gstreamer::prelude::*;
+use atomos_pulseaudio::choices;
 
 use crate::choice;
+use crate::server::Reading;
 
-/// A source of the sound server, as read from its device.
+/// A source of the sound server, as read from it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Found {
     /// The name the sound server knows it by.
     pub name: String,
     /// Its description.
     pub description: String,
-    /// Its channels, where its device says them.
+    /// The name the desktop shows it by, by its active port.
+    pub label: String,
+    /// Its channels, where it says them.
     pub channels: Option<u32>,
     /// Whether it is the default source.
     pub default: bool,
@@ -28,49 +39,27 @@ pub struct Found {
 }
 
 impl Found {
-    /// The source `device` is, where it is a source of sound with a name.
+    /// The sources of `reading`, each named as the desktop's one list of
+    /// devices names its active port; a monitor, which that list leaves
+    /// out, by its description.
     #[must_use]
-    pub fn of(device: &gstreamer::Device) -> Option<Self> {
-        if !device.has_classes("Audio/Source") {
-            return None;
-        }
-        // The protocol's devices have it; one without cannot be asked for.
-        let name = device
-            .find_property("internal-name")
-            .and_then(|_| device.property_value("internal-name").get::<String>().ok())
-            .filter(|name| !name.is_empty())?;
-        let properties = device.properties();
-        let field = |key: &str| {
-            properties
-                .as_ref()
-                .and_then(|properties| properties.value(key).ok().cloned())
-        };
-        let default = field("is-default").and_then(|value| value.get::<bool>().ok()) == Some(true);
-        let monitor = field("device.class")
-            .and_then(|value| value.get::<String>().ok())
-            .as_deref()
-            == Some("monitor");
-        let channels = field("audio.channels")
-            .and_then(|value| {
-                value
-                    .get::<String>()
+    pub fn of(reading: &Reading) -> Vec<Self> {
+        let listed = choices::choices(&reading.sources, &reading.cards);
+        reading
+            .sources
+            .iter()
+            .map(|device| Self {
+                name: device.name.clone(),
+                description: device.description.clone(),
+                label: choices::active(&listed, device)
+                    .map_or_else(|| device.description.clone(), |entry| entry.label.clone()),
+                channels: u32::try_from(device.volumes.len())
                     .ok()
-                    .and_then(|count| count.parse().ok())
-                    .or_else(|| {
-                        value
-                            .get::<i32>()
-                            .ok()
-                            .and_then(|count| count.try_into().ok())
-                    })
+                    .filter(|count| *count > 0),
+                default: reading.defaults.input.as_ref() == Some(&device.name),
+                monitor: device.monitor,
             })
-            .or_else(|| fixed_channels(device.caps().as_ref()));
-        Some(Self {
-            name,
-            description: device.display_name().to_string(),
-            channels,
-            default,
-            monitor,
-        })
+            .collect()
     }
 
     /// The choice's view of it.
@@ -78,7 +67,7 @@ impl Found {
     pub fn source(&self) -> choice::Source<'_> {
         choice::Source {
             name: &self.name,
-            description: &self.description,
+            label: &self.label,
             channels: self.channels,
             default: self.default,
             monitor: self.monitor,
@@ -98,52 +87,74 @@ pub struct Captured {
     pub missing: bool,
 }
 
-/// The channels `caps` fix, where every structure of them says one count.
-fn fixed_channels(caps: Option<&gstreamer::Caps>) -> Option<u32> {
-    let mut counts = caps?
-        .iter()
-        .map(|structure| structure.get::<i32>("channels").ok());
-    let first = counts.next()??;
-    counts
-        .all(|count| count == Some(first))
-        .then_some(first)
-        .and_then(|count| count.try_into().ok())
-}
-
 #[cfg(test)]
 mod tests {
-    use super::fixed_channels;
+    use atomos_pulseaudio::{Defaults, Device};
 
-    /// Caps in `GStreamer`'s own notation.
-    fn caps(written: &str) -> gstreamer::Caps {
-        atomos_gstreamer::start();
-        if let Err(error) = atomos_gstreamer::started() {
-            panic!("GStreamer does not start: {}", atomos_error::said(&error));
-        }
-        match written.parse() {
-            Ok(caps) => caps,
-            Err(error) => panic!("{written} is no caps: {}", atomos_error::said(&error)),
+    use super::Found;
+    use crate::server::Reading;
+
+    /// A source of `name` on no card and of no port, its `volumes` a
+    /// channel each.
+    fn source(name: &str, volumes: usize, monitor: bool) -> Device {
+        Device {
+            name: name.to_owned(),
+            description: format!("{name} described"),
+            volumes: vec![0x1_0000; volumes],
+            positions: Vec::new(),
+            muted: false,
+            monitor,
+            card: None,
+            ports: Vec::new(),
+            port: None,
+            form_factor: None,
         }
     }
 
     #[test]
-    fn channels_are_fixed_only_where_every_structure_says_one_count() {
-        for (written, fixed) in [
-            ("audio/x-raw, channels=(int)2", Some(2)),
-            (
-                "audio/x-raw, format=(string)S16LE, channels=(int)1; audio/x-raw, format=(string)F32LE, channels=(int)1",
-                Some(1),
-            ),
-            (
-                "audio/x-raw, channels=(int)1; audio/x-raw, channels=(int)2",
-                None,
-            ),
-            ("audio/x-raw, channels=(int)[ 1, 2 ]", None),
-            ("audio/x-raw", None),
-            ("audio/x-raw, channels=(int)-1", None),
-        ] {
-            assert_eq!(fixed_channels(Some(&caps(written))), fixed, "{written}");
-        }
-        assert_eq!(fixed_channels(None), None);
+    fn a_source_s_channels_are_its_volumes_and_a_monitor_is_named_by_its_description() {
+        let reading = Reading {
+            defaults: Defaults {
+                output: None,
+                input: Some("mic".to_owned()),
+            },
+            sources: vec![
+                source("mic", 1, false),
+                source("silent", 0, false),
+                source("speakers.monitor", 2, true),
+            ],
+            cards: Vec::new(),
+        };
+        let found = Found::of(&reading);
+        let seen: Vec<(&str, &str, Option<u32>, bool, bool)> = found
+            .iter()
+            .map(|source| {
+                (
+                    source.name.as_str(),
+                    source.label.as_str(),
+                    source.channels,
+                    source.default,
+                    source.monitor,
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("mic", "mic described", Some(1), true, false),
+                ("silent", "silent described", None, false, false),
+                (
+                    "speakers.monitor",
+                    "speakers.monitor described",
+                    Some(2),
+                    false,
+                    true
+                ),
+            ]
+        );
+        assert_eq!(
+            found.first().map(Found::source).map(|source| source.label),
+            Some("mic described")
+        );
     }
 }

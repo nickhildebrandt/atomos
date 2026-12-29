@@ -95,14 +95,8 @@ msgstr "עצמה"
 msgid "Open menu"
 msgstr "פתיחת תפריט"
 
-msgid "Sound Output"
-msgstr "פלט שמע"
-
 msgid "Microphone"
 msgstr "מיקרופון"
-
-msgid "Sound Input"
-msgstr "קלט שמע"
 
 msgid "Brightness"
 msgstr "בהירות"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "‏„%s” לא מגיב"
 
-msgid "Mute"
-msgstr "השתקה"
-
-msgid "Unmute"
-msgstr "ביטול ההשתקה"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "התקן פלט"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "התקני קלט"
+
+msgid "Mute"
+msgstr "השתקה"
+
+msgid "Unmute"
+msgstr "ביטול ההשתקה"

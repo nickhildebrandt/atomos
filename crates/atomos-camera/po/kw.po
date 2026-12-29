@@ -61,10 +61,6 @@ msgstr "_Rekordya Son"
 msgid "S_ound Quality"
 msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Microphone"
-msgstr "_Korrgewsell"
-
 msgid "Camera"
 msgstr "Kamera"
 
@@ -499,6 +495,10 @@ msgstr ""
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
 msgstr "Korrgewsell Defowt"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Input Device"
+msgstr "_Devis Ynworrans"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97

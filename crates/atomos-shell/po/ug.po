@@ -92,14 +92,8 @@ msgstr "ئاۋاز مىقدارى"
 msgid "Open menu"
 msgstr ""
 
-msgid "Sound Output"
-msgstr ""
-
 msgid "Microphone"
 msgstr "مىكروفون"
-
-msgid "Sound Input"
-msgstr ""
 
 msgid "Brightness"
 msgstr "يورۇقلۇق"
@@ -293,12 +287,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "«%s» دا ئىنكاس يوق"
 
-msgid "Mute"
-msgstr "ئۈنسىز"
-
-msgid "Unmute"
-msgstr "ئاۋازلىق"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -309,3 +297,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "چىقىرىش ئۈسكۈنىسى"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "كىرگۈزۈش ئۈسكۈنىسى"
+
+msgid "Mute"
+msgstr "ئۈنسىز"
+
+msgid "Unmute"
+msgstr "ئاۋازلىق"

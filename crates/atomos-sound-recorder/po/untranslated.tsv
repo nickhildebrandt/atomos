@@ -65,7 +65,8 @@ shortcut window	Close Tab	new in the port: the kit's one wording of a start-up o
 	Playback position	new in the port: the waveform's accessible name, which upstream's waveform lacked
 	The recording could not be played	new in the port: a failure said, where upstream said nothing
 shortcut window	Search	new in the port, step 4 of the desktop's unification (decision 0143): the shortcuts dialog's row of Ctrl+F (the rulebook, R7.3)
-	System Default	new in the port, step 4 of the desktop's unification (decision 0143): the microphone row's first item
+	Input Device	new in the port, the desktop's one noun of the device a sound is recorded from, Settings' and the quick settings' (the brief 05-soundnames, clarity round 4, K6): the microphone row's title
+	Default Microphone	new in the port, the desktop's one name of the sound server's default microphone, the Camera's (the brief 05-soundnames, clarity round 4, K6): the microphone row's first item
 	%s (not connected)	new in the port, step 4 of the desktop's unification (decision 0143): a chosen microphone that is unplugged
 	_Select	new in the port, step 4 of the desktop's unification (decision 0143): the folder chooser's button
 	Only a folder on this computer can hold recordings	new in the port, step 4 of the desktop's unification (decision 0143): a folder of no local path refused

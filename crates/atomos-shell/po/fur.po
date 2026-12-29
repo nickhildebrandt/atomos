@@ -95,14 +95,8 @@ msgstr "Volum"
 msgid "Open menu"
 msgstr "Vierç il menù"
 
-msgid "Sound Output"
-msgstr "Jessude sonore"
-
 msgid "Microphone"
 msgstr "Microfon"
-
-msgid "Sound Input"
-msgstr "Jentrade sonore"
 
 msgid "Brightness"
 msgstr "Luminositât"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "“%s” nol rispuint"
 
-msgid "Mute"
-msgstr "Cidin"
-
-msgid "Unmute"
-msgstr "Gjave cidin"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Dispositîf di jessude"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Dispositîf di ingrès"
+
+msgid "Mute"
+msgstr "Cidin"
+
+msgid "Unmute"
+msgstr "Gjave cidin"

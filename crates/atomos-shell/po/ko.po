@@ -95,14 +95,8 @@ msgstr "볼륨"
 msgid "Open menu"
 msgstr "메뉴 열기"
 
-msgid "Sound Output"
-msgstr "소리 출력"
-
 msgid "Microphone"
 msgstr "마이크"
-
-msgid "Sound Input"
-msgstr "소리 입력"
 
 msgid "Brightness"
 msgstr "밝기"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "“%s” 앱이 응답하지 않습니다"
 
-msgid "Mute"
-msgstr "음 소거"
-
-msgid "Unmute"
-msgstr "음 소거 해제"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "출력 장치"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "입력 장치"
+
+msgid "Mute"
+msgstr "음 소거"
+
+msgid "Unmute"
+msgstr "음 소거 해제"

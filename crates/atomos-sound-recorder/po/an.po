@@ -426,7 +426,10 @@ msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgid "System Default"
+msgid "Input Device"
+msgstr ""
+
+msgid "Default Microphone"
 msgstr ""
 
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".

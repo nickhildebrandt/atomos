@@ -129,7 +129,8 @@ lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
 - **The recording apps' sources.** The Sound Recorder and the Camera list
   microphones through `atomos-microphones`, `GStreamer`'s
   `pulsedeviceprovider` beside the `pulsesrc` they record with, not through
-  `atomos-pulseaudio`: decision 0266 says why.
+  `atomos-pulseaudio`: decision 0266 says why. (Superseded 2026-12-28:
+  see the amendment of that day.)
 
 ## Amended 2026-12-24
 
@@ -270,3 +271,28 @@ chooser waits until a program of the session plays an alert sound
 (roadmap M22.437); until then the settings portal says `event-sounds`
 false to the apps that ask it, as sandboxed apps do -- an app outside a
 sandbox reads the key through GSettings itself.
+
+## Amended 2026-12-28: the crate lists the entries a person chooses (roadmap M22.723; block soundnames)
+
+The crate's two users each offered a choice of device of their own: the
+Sound page each usable port of a device as an entry, the settings daemon
+each sink by its raw description. Clarity round 3 (root D1) asked one
+device be one entry with one name in both, so the listing moved into the
+crate both link, `choices`: each device a person may choose, or each of
+its usable ports where it has two or more, keyed by the device's name and
+its port's, and the requests choosing one asks -- the port, then the
+device as the default, as `gvc_mixer_control_change_output` asks them.
+The names are the desktop's one presentation of a sound device,
+`atomos-device-presentation`, a leaf without a toolkit, so the crate is
+no longer a leaf of the dependency table: it links that one crate, which
+links nothing of the sound. The connection stays each user's own; the
+daemon reads the cards as the page does ([decision
+0215](0215-the-settings-daemon-without-glib.md), amended the same day).
+
+The same day the Sound Recorder and the Camera became its third user
+(decision 0266, amended 2026-12-28, the coordinator's ruling 3 (B) on the
+block's review): `atomos-microphones` follows the sources over the
+protocol on a read-only connection of its own and names each source by
+`choices` at its active port, in `pulsedeviceprovider`'s place. The
+point of the amendment of 2026-12-22 that kept the apps on that provider
+falls with it.

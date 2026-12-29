@@ -95,14 +95,8 @@ msgstr "ტომი"
 msgid "Open menu"
 msgstr "მენიუს გახსნა"
 
-msgid "Sound Output"
-msgstr "ხმის გამოტანა"
-
 msgid "Microphone"
 msgstr "მიკროფონი"
-
-msgid "Sound Input"
-msgstr "ხმის შეყვანა"
 
 msgid "Brightness"
 msgstr "სიკაშკაშე"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "\"%s\" არ პასუხობს"
 
-msgid "Mute"
-msgstr "დადუმება"
-
-msgid "Unmute"
-msgstr "დადუმების გამორთვა"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "გამოტანის მოწყობილობები"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "შეყვანის მოწყობილობა"
+
+msgid "Mute"
+msgstr "დადუმება"
+
+msgid "Unmute"
+msgstr "დადუმების გამორთვა"

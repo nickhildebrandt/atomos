@@ -428,7 +428,11 @@ msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgid "System Default"
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "ئامێری تێخراو"
+
+msgid "Default Microphone"
 msgstr ""
 
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".

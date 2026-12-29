@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them"
+description = "The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them, and the devices of a direction as a person chooses among them"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -15,6 +15,9 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The desktop's one presentation of a sound device, which names each entry
+# of a choice of devices (clarity round 3, root D1).
+atomos-device-presentation = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

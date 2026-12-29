@@ -95,14 +95,8 @@ msgstr "Volume"
 msgid "Open menu"
 msgstr "Open menu"
 
-msgid "Sound Output"
-msgstr "Sound Output"
-
 msgid "Microphone"
 msgstr "Microphone"
-
-msgid "Sound Input"
-msgstr "Sound Input"
 
 msgid "Brightness"
 msgstr "Brightness"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "“%s” Is Not Responding"
 
-msgid "Mute"
-msgstr "Mute"
-
-msgid "Unmute"
-msgstr "Unmute"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Output Device"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Input Device"
+
+msgid "Mute"
+msgstr "Mute"
+
+msgid "Unmute"
+msgstr "Unmute"

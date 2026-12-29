@@ -7,12 +7,12 @@
 //! and tested and fuzzed without one.
 //!
 //! **Opening.** The client authenticates at [`atomos_pulseaudio::VERSION`],
-//! names itself, subscribes to the devices, the server's defaults and the
-//! recordings, and reads the state whole: one request after another, as the
+//! names itself, subscribes to the devices, the server's defaults, the
+//! cards and the recordings, and reads the state whole: one request after another, as the
 //! server takes them in order, sent at once.
 //!
 //! **Reading.** The state is read whole -- the server's defaults, its sinks,
-//! its sources, its recordings -- and published only once every part has
+//! its sources, its cards, its recordings -- and published only once every part has
 //! come, so that no state is ever half one reading's and half another's.
 //! An event while a reading runs asks one more after it, however many come;
 //! an event with none running starts one. The server sends no change
@@ -23,7 +23,9 @@
 //! change before it has taken it -- PipeWire's sets a node's properties
 //! after its answer --, so a reading may still say the state from before
 //! it: each change is held over every reading until one shows it -- it, and
-//! every change before it, then let go -- or until it is older than the
+//! every change before it, then let go, but a port the reading does not
+//! show yet, as PipeWire may move the default before the port -- or until
+//! it is older than the
 //! bound the connection judges by ([`Session::settle`]), when the server's
 //! word is shown whatever it says. A change replaces the one held of its
 //! kind and direction, so a slider dragged holds one change, not each step. So the slider is not pulled back under
@@ -92,16 +94,19 @@ enum Part {
     Server,
     /// The devices of a direction.
     Devices(Direction),
+    /// The cards, which name the devices' entries.
+    Cards,
     /// The recordings.
     Recordings,
 }
 
 impl Part {
     /// Every part, in the order they are asked.
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Server,
         Self::Devices(Direction::Output),
         Self::Devices(Direction::Input),
+        Self::Cards,
         Self::Recordings,
     ];
 
@@ -110,6 +115,7 @@ impl Part {
         match self {
             Self::Server => Request::Server,
             Self::Devices(direction) => Request::Devices(direction),
+            Self::Cards => Request::Cards,
             Self::Recordings => Request::Recordings,
         }
     }
@@ -180,7 +186,7 @@ impl Session {
         session.send(&Request::Authenticate, Asked::Authenticate, now);
         session.send(&Request::Name(properties), Asked::Name, now);
         session.send(
-            &Request::Subscribe(Events::DEVICES.and(Events::RECORDINGS)),
+            &Request::Subscribe(Events::DEVICES.and(Events::CARDS).and(Events::RECORDINGS)),
             Asked::Subscribe,
             now,
         );
@@ -375,6 +381,7 @@ impl Session {
             Part::Devices(Direction::Input) => {
                 self.filling.inputs = pulse::devices(values, Direction::Input)?;
             }
+            Part::Cards => self.filling.cards = pulse::cards::cards(values)?,
             Part::Recordings => self.filling.recordings = pulse::streams::streams(values, true)?,
         }
         self.reading.retain(|waited| *waited != part);
@@ -383,13 +390,20 @@ impl Session {
         }
         let read = std::mem::take(&mut self.filling);
         // The newest change the reading shows, and every one before it, let
-        // go: the server took them.
+        // go: the server took them -- but a port, which the server may take
+        // after the default asked behind it, only by a reading of its own.
         if let Some(seen) = self
             .held
             .iter()
             .rposition(|(request, _)| shows(&read, request))
         {
-            self.held.drain(..=seen);
+            let mut place = 0;
+            self.held.retain(|(request, _)| {
+                let kept = place > seen
+                    || (matches!(request, Request::Port(..)) && !shows(&read, request));
+                place += 1;
+                kept
+            });
         }
         self.read = Some(read);
         self.shown();
@@ -407,14 +421,24 @@ fn replaces(newer: &Request, older: &Request) -> bool {
         (Request::Volume(newer, ..), Request::Volume(older, ..))
         | (Request::Mute(newer, ..), Request::Mute(older, ..))
         | (Request::Default(newer, _), Request::Default(older, _)) => newer == older,
+        (Request::Port(newer, device, _), Request::Port(older, earlier, _)) => {
+            newer == older && device == earlier
+        }
         _ => false,
     }
 }
 
 /// Whether `read` shows `request` taken: what it publishes is the same with
 /// the request taken into it. A change of a device nobody is shown shows
-/// at once.
+/// at once -- but a port, which the default asked after it shows: it shows
+/// where the device's active port is the one asked, or the device is gone.
 fn shows(read: &Snapshot, request: &Request) -> bool {
+    if let Request::Port(direction, name, port) = request {
+        return read
+            .devices(*direction)
+            .find(|device| device.name == *name)
+            .is_none_or(|device| device.port.as_ref() == Some(port));
+    }
     let mut taken = read.clone();
     taken.apply(request);
     Published::of(Some(&taken)) == Published::of(Some(read))

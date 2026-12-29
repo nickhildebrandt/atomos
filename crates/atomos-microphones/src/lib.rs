@@ -10,21 +10,32 @@
 //!   captures from -- the chosen one where it is connected, else the
 //!   default, said as missing -- and whether one can be made at all;
 //!   pure, without `GStreamer`.
-//! - [`Found`]: a source read from its `GStreamer` device.
-//! - [`Microphones`]: the sources a device provider lists, followed on
-//!   its bus, the view model a window and its preferences share.
+//! - [`Found`]: a source read from the sound server's own words, shown by
+//!   the name its active port has in the desktop's one list of devices.
+//! - [`Microphones`]: the sound server's sources, followed, the view model
+//!   a window and its preferences share.
+//! - [`server`]: the sound server read over the `PulseAudio` protocol.
 //!
-//! The sources are read from `GStreamer`'s `pulsedeviceprovider`, the
-//! plugin whose `pulsesrc` records them, and not by a client of the
-//! `PulseAudio` protocol of atomos's own (`atomos-pulseaudio`, decision
-//! 0241): a recorder's process speaks the protocol through that plugin
-//! already, and the reader adds no second connection (decision 0266).
+//! The sources are read over the `PulseAudio` protocol by atomos's own
+//! client (`atomos-pulseaudio`, decision 0241), on a connection of the
+//! apps' own beside the one `pulsesrc` records on (decision 0266, amended
+//! 2026-12-28): `GStreamer`'s `pulsedeviceprovider` says no source's port
+//! and no card, and a microphone is shown by the name its active port has
+//! where Settings and the quick settings show it.
 
 #![forbid(unsafe_code)]
 
 pub mod choice;
+mod follower;
 mod found;
-mod provider;
+pub mod server;
 
+pub use follower::{Listed, Microphones};
 pub use found::{Captured, Found};
-pub use provider::{Error, Microphones};
+
+/// The session's sound server's socket: `pulse/native` in the person's
+/// runtime directory ([`atomos_pulseaudio::socket`]).
+#[must_use]
+pub fn socket() -> std::path::PathBuf {
+    atomos_pulseaudio::socket(&glib::user_runtime_dir())
+}

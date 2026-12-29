@@ -31,7 +31,6 @@ use adw::subclass::prelude::*;
 use atomos_desktop_kit::label;
 use atomos_microphones::Microphones;
 use atomos_sound_recorder_model::profile::Profile;
-use atomos_sound_recorder_model::text::Text;
 
 use crate::devices::Devices;
 use crate::messages::{self, translated};
@@ -84,6 +83,10 @@ impl Preferences {
             .property("settings", settings)
             .build();
         let imp = preferences.imp();
+        // The desktop's noun of the device sound comes from, Settings' own
+        // (clarity round 4, K6), under the group's "Microphone".
+        imp.microphone
+            .set_title(&translated(messages::INPUT_DEVICE));
         let _ = imp.sources.set(microphones.clone());
         imp.devices.set(devices);
         for (row, choice) in preferences.rows() {
@@ -199,38 +202,28 @@ impl Preferences {
 
     /// Makes the microphone row's items: the default, the microphones the
     /// session offers, and the one chosen where it is not connected; the
-    /// chosen one selected.
+    /// chosen one selected, each named as the Camera and Settings name it
+    /// ([`Microphones::items`]).
     fn fill(&self) {
         let imp = self.imp();
         let (chosen, description) = settings::microphone(&self.settings());
-        let mut offered: Vec<(String, String)> = vec![(String::new(), String::new())];
-        let mut labels = vec![translated(messages::SYSTEM_DEFAULT)];
-        for found in imp
+        let (listed, selected) = imp
             .sources
             .get()
-            .map_or_else(Vec::new, Microphones::offered)
-        {
-            labels.push(found.description.clone());
-            offered.push((found.name, found.description));
-        }
-        if !offered.iter().any(|(name, _)| *name == chosen) {
-            labels.push(messages::text(&Text::with(
-                messages::NOT_CONNECTED,
-                &[&description],
-            )));
-            offered.push((chosen.clone(), description));
-        }
-        let selected = offered
+            .map_or_else(Default::default, |microphones| {
+                microphones.items(&chosen, &description, translated)
+            });
+        let labels: Vec<&str> = listed.iter().map(|item| item.label.as_str()).collect();
+        let offered: Vec<(String, String)> = listed
             .iter()
-            .position(|(name, _)| *name == chosen)
-            .and_then(|position| u32::try_from(position).ok())
-            .unwrap_or(0);
+            .map(|item| (item.name.clone(), item.description.clone()))
+            .collect();
         imp.filling.set(true);
-        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         imp.microphones
             .splice(0, imp.microphones.n_items(), &labels);
         imp.offered.replace(offered);
-        imp.microphone.set_selected(selected);
+        imp.microphone
+            .set_selected(u32::try_from(selected).unwrap_or_default());
         imp.filling.set(false);
     }
 

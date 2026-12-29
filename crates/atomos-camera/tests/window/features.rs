@@ -33,11 +33,13 @@ use atomos_camera_model::mode::{Rate, Wanted};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_desktop_kit::choice_row::ChoiceRow;
 use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_desktop_testkit::translations;
 use atomos_encoding::codec::{SoundCodec, VideoCodec};
 use atomos_encoding::container::Container;
 use atomos_encoding::encoder::{POST_PROCESSOR, VideoEncoder};
@@ -135,6 +137,10 @@ pub(crate) fn features_tests() -> Vec<Test> {
         Test::new(
             "the_preferences_list_the_microphones_and_the_picture_formats",
             preferred_devices,
+        ),
+        Test::new(
+            "the_microphones_are_listed_in_german_by_the_desktop_s_nouns",
+            german_microphones,
         ),
         Test::new(
             "the_preferences_offer_the_machine_s_formats_and_every_step_each_explained",
@@ -1123,6 +1129,7 @@ fn preferred_devices() {
     preferences.present(Some(&window));
     drained();
     let microphone: adw::ComboRow = part(&preferences, "microphone");
+    assert_eq!(microphone.title(), "_Input Device", "the desktop's noun");
     let count = |row: &adw::ComboRow| row.model().map_or(0, |model| model.n_items());
     until("the microphones are listed", || count(&microphone) == 3);
     let words = |row: &adw::ComboRow, item| {
@@ -1203,6 +1210,58 @@ fn preferred_devices() {
     assert_eq!(microphone.selected(), 1);
     preferences.close();
     closed(&window);
+}
+
+/// In German the microphone row is the desktop's input device, the
+/// default its default microphone, and a chosen one no longer connected
+/// said not connected: the words Settings and the Sound Recorder show.
+fn german_microphones() {
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::PROGRAM.translate_from(compiled.path());
+    let root = scratch("german-microphones-");
+    provider::connect(&[("mic.internal", "Internal Microphone", false)]);
+    let settings = fresh_settings();
+    settings
+        .set(keys::MICROPHONE, ("mic.gone", "Gone Microphone"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let preferences = Preferences::new(&window);
+    preferences.present(Some(&window));
+    drained();
+    let microphone: adw::ComboRow = part(&preferences, "microphone");
+    let listed = |row: &adw::ComboRow| {
+        row.model()
+            .and_downcast::<gtk::StringList>()
+            .map_or_else(Vec::new, |model| {
+                (0..model.n_items())
+                    .filter_map(|item| model.string(item))
+                    .map(String::from)
+                    .collect::<Vec<_>>()
+            })
+    };
+    until("the microphones are listed", || {
+        listed(&microphone).len() == 3
+    });
+    let title = microphone.title();
+    let words = listed(&microphone);
+    preferences.close();
+    closed(&window);
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+    fresh_settings();
+    assert_eq!(title, "_Eingabeger\u{e4}t");
+    assert_eq!(
+        words,
+        [
+            "Standardmikrofon",
+            "Internal Microphone",
+            "Gone Microphone (nicht verbunden)"
+        ]
+    );
 }
 
 /// Every size is explained: the automatic one by what it chooses, the
@@ -1877,17 +1936,14 @@ fn microphone_fallback() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = shown_with(root.path(), &[FRONT], &settings);
     let microphones = window.microphones();
-    until("the microphones are listed", || {
-        microphones.offered().len() == 1
-    });
+    let listed = || microphones.items("", "", translated).0.len();
+    until("the microphones are listed", || listed() == 2);
     let videos = root.path().join("Videos");
     let _ = provider::asked();
     recorded(&window, &videos);
     assert_eq!(provider::asked(), [Some("mic.usb".to_owned())]);
     provider::connect(&[]);
-    until("the microphone is unplugged", || {
-        microphones.offered().is_empty()
-    });
+    until("the microphone is unplugged", || listed() == 1);
     act(&window, "win.shutter", None);
     assert_eq!(window.state(), State::Recording);
     toasted(

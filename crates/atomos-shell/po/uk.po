@@ -95,14 +95,8 @@ msgstr "Гучність"
 msgid "Open menu"
 msgstr "Відкрити меню"
 
-msgid "Sound Output"
-msgstr "Виведення звуку"
-
 msgid "Microphone"
 msgstr "Мікрофон"
-
-msgid "Sound Input"
-msgstr "Введення звуку"
 
 msgid "Brightness"
 msgstr "Яскравість"
@@ -298,12 +292,6 @@ msgstr "%d%%"
 msgid "“%s” Is Not Responding"
 msgstr "«%s» не відповідає"
 
-msgid "Mute"
-msgstr "Вимкнути звук"
-
-msgid "Unmute"
-msgstr "Увімкнути звук"
-
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
 
@@ -314,3 +302,17 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Пристрій відтворення"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Пристрій введення"
+
+msgid "Mute"
+msgstr "Вимкнути звук"
+
+msgid "Unmute"
+msgstr "Увімкнути звук"

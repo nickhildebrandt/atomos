@@ -78,6 +78,12 @@ pub struct QuickSettingsMenu {
     /// The output's slider's row.
     #[template_child]
     pub(super) output: gtk::TemplateChild<gtk::Box>,
+    /// The heading of the output's devices: the desktop's noun.
+    #[template_child]
+    pub(super) output_heading: gtk::TemplateChild<gtk::Label>,
+    /// The heading of the input's devices: the desktop's noun.
+    #[template_child]
+    pub(super) input_heading: gtk::TemplateChild<gtk::Label>,
     /// The output's icon, the button that mutes it.
     #[template_child]
     pub(super) output_mute: gtk::TemplateChild<gtk::Button>,
@@ -194,6 +200,15 @@ impl ObjectImpl for QuickSettingsMenu {
         self.parent_constructed();
         let obj = self.obj();
         let model = obj.quick_settings();
+        // The devices' headings are the desktop's nouns, the Settings' own
+        // (clarity round 3, root D1), where gnome-shell says "Sound
+        // Output" and "Sound Input".
+        for (heading, direction) in [
+            (&*self.output_heading, Direction::Output),
+            (&*self.input_heading, Direction::Input),
+        ] {
+            heading.set_label(&crate::messages::text(&direction.presented().device()));
+        }
         model
             .bind_property("do-not-disturb", &*obj, "do-not-disturb")
             .bidirectional()

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns"
+description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, one machine's sound devices both readers of the sound show, and an app held to the rulebook's interaction patterns"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -54,6 +54,13 @@ atomos-palette = { workspace = true }
 # name of an app's unit (decision 0239): an app's program started as its
 # unit starts it.
 atomos-peer = { workspace = true }
+# The sound devices of the one fixture the shell's and the Settings'
+# window tests show, as the protocol's types hold them (clarity round 3,
+# root D1).
+atomos-pulseaudio = { workspace = true }
+# The kernel's interface: poll(2), which the fake sound server waits in for
+# its client, its listener and its wake at once.
+atomos-syscall = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # options and output, on the thread GTK was started on (decision 0104).
 atomos-test-harness = { workspace = true }
