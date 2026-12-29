@@ -55,28 +55,62 @@ pub const KEY_S: u16 = 31;
 pub const KEY_2: u16 = 3;
 /// `KEY_TAB`.
 pub const KEY_TAB: u16 = 15;
+/// `KEY_Q`.
+pub const KEY_Q: u16 = 16;
 /// `KEY_W`.
 pub const KEY_W: u16 = 17;
 /// `KEY_E`.
 pub const KEY_E: u16 = 18;
 /// `KEY_R`.
 pub const KEY_R: u16 = 19;
+/// `KEY_T`.
+pub const KEY_T: u16 = 20;
+/// `KEY_Y`.
+pub const KEY_Y: u16 = 21;
+/// `KEY_U`.
+pub const KEY_U: u16 = 22;
 /// `KEY_I`.
 pub const KEY_I: u16 = 23;
+/// `KEY_O`.
+pub const KEY_O: u16 = 24;
+/// `KEY_P`.
+pub const KEY_P: u16 = 25;
 /// `KEY_ENTER`: the Return key.
 pub const KEY_ENTER: u16 = 28;
 /// `KEY_LEFTCTRL`.
 pub const KEY_LEFT_CTRL: u16 = 29;
+/// `KEY_A`.
+pub const KEY_A: u16 = 30;
 /// `KEY_D`.
 pub const KEY_D: u16 = 32;
 /// `KEY_F`.
 pub const KEY_F: u16 = 33;
 /// `KEY_G`.
 pub const KEY_G: u16 = 34;
+/// `KEY_H`.
+pub const KEY_H: u16 = 35;
+/// `KEY_J`.
+pub const KEY_J: u16 = 36;
+/// `KEY_K`.
+pub const KEY_K: u16 = 37;
 /// `KEY_L`.
 pub const KEY_L: u16 = 38;
 /// `KEY_LEFTSHIFT`.
 pub const KEY_LEFT_SHIFT: u16 = 42;
+/// `KEY_Z`.
+pub const KEY_Z: u16 = 44;
+/// `KEY_X`.
+pub const KEY_X: u16 = 45;
+/// `KEY_C`.
+pub const KEY_C: u16 = 46;
+/// `KEY_V`.
+pub const KEY_V: u16 = 47;
+/// `KEY_B`.
+pub const KEY_B: u16 = 48;
+/// `KEY_N`.
+pub const KEY_N: u16 = 49;
+/// `KEY_M`: the last letter of the bottom row.
+pub const KEY_M: u16 = 50;
 /// `KEY_LEFTALT`.
 pub const KEY_LEFT_ALT: u16 = 56;
 /// `KEY_HOME`.

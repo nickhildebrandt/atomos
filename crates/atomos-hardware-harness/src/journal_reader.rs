@@ -269,7 +269,7 @@ fn gone(error: Errno) -> Result<(), Errno> {
 }
 
 /// `time` in whole microseconds.
-fn microseconds(time: Timespec) -> u64 {
+pub(crate) fn microseconds(time: Timespec) -> u64 {
     let nanoseconds = i128::from(time.tv_sec) * 1_000_000_000 + i128::from(time.tv_nsec);
     u64::try_from(nanoseconds / 1_000).unwrap_or(0)
 }
