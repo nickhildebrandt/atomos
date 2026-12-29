@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_ruleset::evaluation::{Evaluation, Fate, Included, Load, Outcome};
+use atomos_ruleset::evaluation::{Additions, Evaluation, Fate, Included, Load, Outcome};
 use atomos_ruleset::rules::{
     self, AddressKind, ChainKind, Field, Hook, Interval, Match, Meter, Policy, Ruleset, Statement,
     Term, Values, Verdict, families, protocols, states,
@@ -25,6 +25,11 @@ use proptest::prelude::*;
 /// One concrete packet: a value of every field a generated rule reads.
 #[derive(Debug, Clone, Copy)]
 struct Packet {
+    /// IPv4 or IPv6; over IPv6 its addresses are the same numbers, IPv4's
+    /// mapped into IPv6's space.
+    family: u128,
+    /// Its hop limit, an IPv6 packet's: the link's 255 on port 22, and 1.
+    hops: u128,
     input: &'static str,
     output: Option<&'static str>,
     protocol: u128,
@@ -48,13 +53,14 @@ struct Packet {
 }
 
 /// What the world was asked on one packet's way, and answered: whether a
-/// set filled at run time holds a value, whether the limit or meter of
+/// set filled at run time holds a value or an interface's name, whether the limit or meter of
 /// the rule at a line is over -- or, for a set's update without a meter,
 /// whether the set is full -- and whether what the packet carries is the
 /// value the rule at a line compares it with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Question {
     Listed(u128),
+    Named(&'static str),
     Over(usize),
     Carried(usize),
 }
@@ -62,11 +68,15 @@ enum Question {
 impl Packet {
     /// Its value of `field`; `None` where it has no such field.
     fn value(&self, field: Field) -> Option<u128> {
+        let ipv4 = self.family == families::IPV4;
         Some(match field {
-            Field::Family => families::IPV4,
+            Field::Family => self.family,
             Field::Protocol => self.protocol,
-            Field::Ipv4Source => self.source,
-            Field::Ipv4Destination => self.target,
+            Field::Ipv4Source if ipv4 => self.source,
+            Field::Ipv4Destination if ipv4 => self.target,
+            Field::Ipv6Source if !ipv4 => self.source,
+            Field::Ipv6Destination if !ipv4 => self.target,
+            Field::Ipv6HopLimit if !ipv4 => self.hops,
             Field::TcpDestinationPort if self.protocol == protocols::TCP => self.port,
             Field::UdpDestinationPort if self.protocol == protocols::UDP => self.port,
             Field::TransportDestinationPort => self.port,
@@ -125,32 +135,36 @@ fn address(text: &str) -> u128 {
 /// Every packet of the domain.
 fn packets() -> Vec<Packet> {
     let mut all = Vec::new();
-    for input in [A, UNNAMED] {
-        for (destination, output) in [(0, None), (4, Some(B))] {
-            for protocol in [protocols::TCP, protocols::UDP] {
-                for source in [address("10.0.0.1"), address("192.0.2.1")] {
-                    for target in [address("8.8.8.8"), address("10.0.0.9")] {
-                        for port in [22, 53] {
-                            for state in [states::NEW, states::ESTABLISHED, states::INVALID] {
-                                // `syn`, `syn` with `fin`, `ack`.
-                                for flags in [2, 3, 16] {
-                                    for reverse_path in [0, 2] {
-                                        for fragment in [false, true] {
-                                            all.push(Packet {
-                                                input,
-                                                output,
-                                                protocol,
-                                                source,
-                                                target,
-                                                port,
-                                                state,
-                                                flags,
-                                                window: if flags == 16 { 0 } else { 600 },
-                                                destination,
-                                                reverse_path,
-                                                fragment,
-                                                owner: None,
-                                            });
+    for family in [families::IPV4, families::IPV6] {
+        for input in [A, UNNAMED] {
+            for (destination, output) in [(0, None), (4, Some(B))] {
+                for protocol in [protocols::TCP, protocols::UDP] {
+                    for source in [address("10.0.0.1"), address("192.0.2.1")] {
+                        for target in [address("8.8.8.8"), address("10.0.0.9")] {
+                            for port in [22, 53] {
+                                for state in [states::NEW, states::ESTABLISHED, states::INVALID] {
+                                    // `syn`, `syn` with `fin`, `ack`.
+                                    for flags in [2, 3, 16] {
+                                        for reverse_path in [0, 2] {
+                                            for fragment in [false, true] {
+                                                all.push(Packet {
+                                                    family,
+                                                    hops: if port == 22 { 255 } else { 1 },
+                                                    input,
+                                                    output,
+                                                    protocol,
+                                                    source,
+                                                    target,
+                                                    port,
+                                                    state,
+                                                    flags,
+                                                    window: if flags == 16 { 0 } else { 600 },
+                                                    destination,
+                                                    reverse_path,
+                                                    fragment,
+                                                    owner: None,
+                                                });
+                                            }
                                         }
                                     }
                                 }
@@ -166,7 +180,8 @@ fn packets() -> Vec<Packet> {
 
 /// The rules a generated chain draws from: every kind of test, statement
 /// and verdict the evaluation models, the run-time set `s`, the fixed set
-/// `k`, the meters' sets `m` and `n` and the named limit `l`.
+/// `k`, the meters' sets `m` and `n`, the named limit `l`, and the sets of
+/// interfaces `c`, fixed, and `t`, filled at run time.
 const RULES: &[&str] = &[
     "iifname \"a\" accept",
     "iifname != \"b\" tcp dport 22 accept",
@@ -201,6 +216,12 @@ const RULES: &[&str] = &[
     "@th,0,8 7 accept",
     "tcp window 0 drop",
     "tcp window != { 1-599, 601-65535 } accept",
+    "iifname @c accept",
+    "oifname != @c drop",
+    "iifname @t accept",
+    "ip6 hoplimit 255 ip6 saddr ::a00:0/120 accept",
+    "meta nfproto ipv6 meta l4proto udp drop",
+    "oifname != @t accept",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -216,6 +237,8 @@ const EARLY: &[&str] = &[
     "meta mark set 3",
     "iifname \"a\" meta mark set iifname map { \"a\" : 7, \"b\" : 8 }",
     "tcp window 0 notrack",
+    "meta nfproto ipv6 iifname != @t drop",
+    "iifname != @c ip6 hoplimit != 255 drop",
 ];
 
 /// A ruleset of the family: a chain before fragments are reassembled, an
@@ -241,9 +264,12 @@ fn ruleset(early: &[usize], input: &[usize], forward: &[usize], policies: (bool,
          \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant, interval\n\t\telements = {{ 10.0.0.1, 10.0.0.9 }}\n\t}}\n\
          \tset m {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic\n\t}}\n\
          \tset n {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n\t}}\n\
+         \tset c {{\n\t\ttype ifname\n\t\tflags constant\n\t\telements = {{ \"a\" }}\n\t}}\n\
+         \tset t {{\n\t\ttype ifname\n\t}}\n\
          \tlimit l {{\n\t\trate over 5/second\n\t}}\n\
          \tchain fragments {{\n\t\ttype filter hook prerouting priority -450; policy accept;\n\
-         \t\tip frag-off & 0x3fff != 0 fib daddr type local drop\n\t}}\n\
+         \t\tip frag-off & 0x3fff != 0 fib daddr type local drop\n\
+         \t\texthdr frag exists fib daddr type local drop\n\t}}\n\
          \tchain early {{\n\t\ttype filter hook prerouting priority raw; policy accept;\n{}\t}}\n\
          \tchain input {{\n\t\ttype filter hook input priority filter; policy {};\n{}\t}}\n\
          \tchain forward {{\n\t\ttype filter hook forward priority filter; policy {};\n{}\t}}\n}}\n",
@@ -272,6 +298,53 @@ fn asked(world: &World, load: Load, question: Question) -> Result<bool, Unanswer
         (Question::Over(_), Load::Within) => Ok(false),
         _ => world.get(&question).copied().ok_or(Unanswered(question)),
     }
+}
+
+/// Whether the set `set` holds `packet`'s `field` in `world`: `None` where
+/// the packet has no such field -- an IPv6 packet has no IPv4 address to
+/// ask about -- and the lookup does not hold, `!=` or not.
+fn member(
+    ruleset: &Ruleset,
+    field: Field,
+    set: &str,
+    packet: &Packet,
+    (world, load): (&World, Load),
+) -> Result<Option<bool>, Unanswered> {
+    let declared = ruleset.tables[0]
+        .sets
+        .iter()
+        .find(|declared| declared.name == set)
+        .expect("declared");
+    let interface = match field {
+        Field::InputInterface => Some(packet.input),
+        // A packet to the machine leaves by none, which no name is.
+        Field::OutputInterface => Some(packet.output.unwrap_or("")),
+        _ => None,
+    };
+    // A constant set holds what the ruleset gives it, and nothing changes
+    // it; any other is the world's to fill.
+    Ok(Some(match (interface, &declared.elements) {
+        (Some(name), Some(Values::Names(names))) if declared.constant => {
+            names.iter().any(|known| known == name)
+        }
+        (Some(name), _) if !declared.constant => asked(world, load, Question::Named(name))?,
+        (Some(_), _) => false,
+        (None, elements) => {
+            let Some(value) = packet.value(field) else {
+                return Ok(None);
+            };
+            if declared.constant {
+                match elements {
+                    Some(Values::Intervals(intervals)) => intervals
+                        .iter()
+                        .any(|interval| interval.first <= value && value <= interval.last),
+                    _ => false,
+                }
+            } else {
+                asked(world, load, Question::Listed(value))?
+            }
+        }
+    }))
 }
 
 /// Whether `test` holds of `packet` in `world` -- the kernel's semantics,
@@ -311,26 +384,8 @@ fn holds(
             field,
             negated,
             set,
-        } => {
-            let value = packet.value(*field).expect("a set of addresses");
-            let declared = ruleset.tables[0]
-                .sets
-                .iter()
-                .find(|declared| &declared.name == set)
-                .expect("declared");
-            // A constant set holds what the ruleset gives it, and nothing
-            // changes it; any other is the world's to fill.
-            let held = if declared.constant {
-                declared
-                    .elements
-                    .iter()
-                    .flatten()
-                    .any(|interval| interval.first <= value && value <= interval.last)
-            } else {
-                asked(world, load, Question::Listed(value))?
-            };
-            held != *negated
-        }
+        } => member(ruleset, *field, set, packet, (world, load))?
+            .is_some_and(|held| held != *negated),
         Match::Flags {
             mask,
             value,
@@ -339,7 +394,8 @@ fn holds(
             packet.protocol == protocols::TCP
                 && ((packet.flags & u128::from(*mask) == u128::from(*value)) != *negated)
         }
-        Match::Fragment => packet.fragment,
+        Match::Fragment => packet.fragment && packet.family == families::IPV4,
+        Match::Ipv6Fragment => packet.fragment && packet.family == families::IPV6,
         Match::Destination {
             per_interface,
             negated,
@@ -364,6 +420,8 @@ fn holds(
         }
         // A set's update without a meter matches while the set takes the
         // key, which it does but when full: "over" here.
+        // An IPv6 packet has no IPv4 address to key a set by: no match.
+        Match::Update { key, .. } if packet.value(*key).is_none() => false,
         Match::Update { meter, .. } => match meter {
             Some(Meter::RateOver | Meter::CountOver) => over(true)?,
             Some(Meter::RateWithin) | None => over(false)?,
@@ -454,11 +512,12 @@ fn interpreted(
     Ok((0, None))
 }
 
-/// Every fate `packet` meets in some state of the world: the interpreter
-/// run in each, the worlds grown by every question a way asks.
-fn every_fate(ruleset: &Ruleset, packet: &Packet, load: Load) -> BTreeSet<Concrete> {
+/// Every fate `packet` meets in some state of the world that `start`
+/// holds to: the interpreter run in each, the worlds grown by every
+/// question a way asks.
+fn every_fate(ruleset: &Ruleset, packet: &Packet, load: Load, start: &World) -> BTreeSet<Concrete> {
     let mut fates = BTreeSet::new();
-    let mut worlds = vec![World::new()];
+    let mut worlds = vec![start.clone()];
     while let Some(world) = worlds.pop() {
         match interpreted(ruleset, packet, (&world, load)) {
             Ok(fate) => {
@@ -487,7 +546,12 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
             .expect("every value lies in an atom");
         (dimension, atom)
     };
-    vec![
+    let (source, target) = if packet.family == families::IPV4 {
+        (Dimension::Ipv4Source, Dimension::Ipv4Destination)
+    } else {
+        (Dimension::Ipv6Source, Dimension::Ipv6Destination)
+    };
+    let mut atoms = vec![
         (
             Dimension::InputInterface,
             if packet.input.is_empty() {
@@ -502,10 +566,10 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
                 .output
                 .map_or(NO_INTERFACE, |name| space.interface(name)),
         ),
-        at(Dimension::Family, families::IPV4),
+        at(Dimension::Family, packet.family),
         at(Dimension::Protocol, packet.protocol),
-        at(Dimension::Ipv4Source, packet.source),
-        at(Dimension::Ipv4Destination, packet.target),
+        at(source, packet.source),
+        at(target, packet.target),
         at(Dimension::DestinationPort, packet.port),
         at(Dimension::State, packet.state),
         at(Dimension::Flags, packet.flags),
@@ -518,7 +582,11 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
             Dimension::SocketUser,
             packet.owner.map_or(NO_SOCKET, |owner| space.account(owner)),
         ),
-    ]
+    ];
+    if packet.family == families::IPV6 {
+        atoms.push(at(Dimension::HopLimit, packet.hops));
+    }
+    atoms
 }
 
 /// The fates of the packet in `atoms` among `outcomes`, as the
@@ -555,8 +623,17 @@ fn symbolic(
 fn domain() -> Boundaries {
     let mut intervals = Vec::new();
     for text in ["10.0.0.1", "192.0.2.1", "8.8.8.8", "10.0.0.9"] {
-        intervals.push((Dimension::Ipv4Source, Interval::of(address(text))));
-        intervals.push((Dimension::Ipv4Destination, Interval::of(address(text))));
+        for dimension in [
+            Dimension::Ipv4Source,
+            Dimension::Ipv4Destination,
+            Dimension::Ipv6Source,
+            Dimension::Ipv6Destination,
+        ] {
+            intervals.push((dimension, Interval::of(address(text))));
+        }
+    }
+    for hops in [1, 255] {
+        intervals.push((Dimension::HopLimit, Interval::of(hops)));
     }
     for port in [22, 53] {
         intervals.push((Dimension::DestinationPort, Interval::of(port)));
@@ -571,21 +648,58 @@ fn domain() -> Boundaries {
     }
 }
 
+/// How the set of interfaces `t`, changed at run time, is taken: as able
+/// to hold any interface, or bounded as a link joined at run time is
+/// (`Additions::Joined`) -- never `b`, a name of the plan's, nor none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    Unbounded,
+    Joined,
+}
+
+impl Bound {
+    /// The bounds the evaluation is given.
+    fn additions(self) -> Vec<(&'static str, Additions)> {
+        match self {
+            Self::Unbounded => Vec::new(),
+            Self::Joined => vec![("t", Additions::Joined(vec![B.to_owned()]))],
+        }
+    }
+
+    /// The world the interpreter starts from: where `t` is bounded, every
+    /// state of it holds any subset of what the bound lets it hold and
+    /// nothing else -- not `b`, and not none, the way out of a packet to
+    /// the machine.
+    fn start(self) -> World {
+        match self {
+            Self::Unbounded => World::new(),
+            Self::Joined => {
+                World::from([(Question::Named(B), false), (Question::Named(""), false)])
+            }
+        }
+    }
+}
+
 /// The first packet whose fates in the worlds the interpreter runs
-/// `interpreted` in differ from those the evaluation of `evaluated` gives
-/// the classes that hold it, under either load; `None` where every packet
-/// meets the same fates both ways.
-fn differing(evaluated: &str, interpreted: &str) -> Option<String> {
+/// `interpreted` in, `bound` holding them, differ from those the
+/// evaluation of `evaluated` gives the classes that hold it, under either
+/// load; `None` where every packet meets the same fates both ways.
+fn differing(evaluated: &str, interpreted: &str, bound: Bound) -> Option<String> {
     let ruleset = rules::read(evaluated).expect("the family reads");
     let interpreted = rules::read(interpreted).expect("the family reads");
-    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &domain())
-        .expect("the family is modelled");
+    let evaluation = Evaluation::new(
+        &ruleset,
+        &[] as &[(&str, Included<'_>)],
+        &bound.additions(),
+        &domain(),
+    )
+    .expect("the family is modelled");
     let space = evaluation.space();
     let packets = packets();
     for load in [Load::Any, Load::Within] {
         let outcomes = evaluation.arriving(&space.everything(), load);
         for packet in &packets {
-            let concrete = every_fate(&interpreted, packet, load);
+            let concrete = every_fate(&interpreted, packet, load, &bound.start());
             let found = symbolic(space, &outcomes, &atoms_of(space, packet));
             if found != concrete {
                 return Some(format!(
@@ -600,7 +714,12 @@ fn differing(evaluated: &str, interpreted: &str) -> Option<String> {
 /// Every packet's fates in every world, against the evaluation's for the
 /// classes that hold it: the same set, under each load.
 fn agree(text: &str) -> Result<(), TestCaseError> {
-    match differing(text, text) {
+    agree_bounded(text, Bound::Unbounded)
+}
+
+/// The same, with `t` taken as `bound` says.
+fn agree_bounded(text: &str, bound: Bound) -> Result<(), TestCaseError> {
+    match differing(text, text, bound) {
         None => Ok(()),
         Some(difference) => Err(TestCaseError::fail(format!("{difference} in\n{text}"))),
     }
@@ -620,6 +739,22 @@ proptest! {
         policies in (any::<bool>(), any::<bool>()),
     ) {
         agree(&ruleset(&early, &input, &forward, policies))?;
+    }
+
+    /// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-158. Technique: property,
+    /// exhaustive (every packet of the domain in every state of the world
+    /// the bound of `t` allows, for each ruleset generated). Oracle:
+    /// specification (a set a link joined at run time may enter holds any
+    /// subset of what the bound lets in and nothing else, interpreted
+    /// packet by packet).
+    #[test]
+    fn every_fate_under_a_bounded_set_is_the_evaluation_s_and_no_other(
+        early in prop::collection::vec(0..EARLY.len(), 0..4),
+        input in prop::collection::vec(0..RULES.len(), 0..8),
+        forward in prop::collection::vec(0..RULES.len(), 0..6),
+        policies in (any::<bool>(), any::<bool>()),
+    ) {
+        agree_bounded(&ruleset(&early, &input, &forward, policies), Bound::Joined)?;
     }
 }
 
@@ -672,11 +807,80 @@ fn the_comparison_tells_a_ruleset_from_its_mutants() {
         ruleset(&[], &[5, 11, 9, 1, 21], &[5, 2, 16], (false, false)),
     ] {
         assert!(
-            differing(&original, &mutant).is_some(),
+            differing(&original, &mutant, Bound::Unbounded).is_some(),
             "no packet tells apart\n{original}\nfrom\n{mutant}"
         );
     }
-    assert_eq!(differing(&original, &original), None);
+    assert_eq!(differing(&original, &original, Bound::Unbounded), None);
+}
+
+/// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-158. Technique: exhaustive,
+/// every rule of the family that asks the bounded set `t`, alone in each
+/// chain; and the bound the interpreter holds `t` to widened, which the
+/// comparison must tell apart. Oracle: specification (the interpreter's
+/// worlds of the bound).
+#[test]
+fn a_bounded_set_s_rules_meet_the_interpreter_and_a_wider_bound_does_not() {
+    // Where `rule` is among the rules of each chain: the input chain's
+    // all of them, the forward chain's all but the SYN proxy's.
+    let at = |rule: &str| {
+        let input = RULES.iter().position(|known| *known == rule);
+        let forward = RULES
+            .iter()
+            .filter(|known| !known.contains("synproxy"))
+            .position(|known| *known == rule);
+        input.zip(forward).expect("a rule of both chains")
+    };
+    let asking: Vec<&str> = RULES
+        .iter()
+        .copied()
+        .filter(|rule| rule.contains("@t "))
+        .collect();
+    assert_eq!(asking.len(), 2, "{asking:?}");
+    for rule in &asking {
+        let (input, forward) = at(rule);
+        for policies in [(false, false), (true, true)] {
+            agree_bounded(&ruleset(&[], &[input], &[forward], policies), Bound::Joined)
+                .expect("agrees");
+        }
+    }
+    let early = (0..EARLY.len())
+        .find(|rule| EARLY[*rule].contains("@t "))
+        .expect("an early rule asks t");
+    agree_bounded(
+        &ruleset(&[early], &[5, 0], &[16], (false, true)),
+        Bound::Joined,
+    )
+    .expect("agrees");
+    // Evaluated as able to hold anything, the interpreter holding it to the
+    // bound: the evaluation finds fates no world of the bound has -- a
+    // packet to the machine, which leaves by none, and one crossing to b,
+    // the plan's, each taken as perhaps in the set.
+    let (input, forward) = at("oifname != @t accept");
+    let text = ruleset(&[], &[input], &[forward], (false, false));
+    let read = rules::read(&text).expect("the family reads");
+    let evaluation = Evaluation::new(
+        &read,
+        &[] as &[(&str, Included<'_>)],
+        &Bound::Unbounded.additions(),
+        &domain(),
+    )
+    .expect("the family is modelled");
+    let space = evaluation.space();
+    let outcomes = evaluation.arriving(&space.everything(), Load::Any);
+    for local in [true, false] {
+        assert!(
+            packets()
+                .iter()
+                .filter(|packet| packet.output.is_none() == local)
+                .any(|packet| {
+                    every_fate(&read, packet, Load::Any, &Bound::Joined.start())
+                        != symbolic(space, &outcomes, &atoms_of(space, packet))
+                }),
+            "{text}"
+        );
+    }
+    assert_eq!(differing(&text, &text, Bound::Joined), None, "{text}");
 }
 
 /// The rules the output hook's chain of a ruleset of what the machine sends
@@ -761,6 +965,9 @@ fn sent_packets() -> Vec<Packet> {
                     for port in [22, 53] {
                         for state in [states::NEW, states::ESTABLISHED, states::INVALID] {
                             all.push(Packet {
+                                family: families::IPV4,
+                                // IPv4's: no hop limit is read.
+                                hops: 0,
                                 input: "",
                                 output: Some(output),
                                 protocol,
@@ -792,13 +999,13 @@ fn sent_packets() -> Vec<Packet> {
 fn differing_sent(evaluated: &str, interpreted: &str) -> Option<String> {
     let ruleset = rules::read(evaluated).expect("the family reads");
     let interpreted = rules::read(interpreted).expect("the family reads");
-    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &domain())
+    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &domain())
         .expect("the family is modelled");
     let space = evaluation.space();
     for load in [Load::Any, Load::Within] {
         let outcomes = evaluation.sending(&space.everything(), load);
         for packet in &sent_packets() {
-            let concrete = every_fate(&interpreted, packet, load);
+            let concrete = every_fate(&interpreted, packet, load, &World::new());
             let found = symbolic(space, &outcomes, &atoms_of(space, packet));
             if found != concrete {
                 return Some(format!(

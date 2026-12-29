@@ -336,6 +336,10 @@ atomos-network-manager = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# The IPv6 oracle's frames, written and read by the one crate of a packet's
+# headers (decision 0440): the Ethernet, ARP, IPv4, IPv6, TCP and ICMPv6
+# headers and their checksums.
+atomos-packet = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
@@ -354,8 +358,13 @@ atomos-serving = { workspace = true }
 # The one definition of a median the measured layings of an environment
 # are said in (decision 0343).
 atomos-statistics = { workspace = true }
+# The IPv6 oracle's neighbour: a packet socket on its end of the wire,
+# which sends the frames a neighbour, a router or a forger would.
+atomos-syscall = { workspace = true }
 # The machine's memory, read by the one parser of /proc/meminfo, which the
-# bounds a unit's memory takes are shares of (§5d rule 28).
+# bounds a unit's memory takes are shares of (§5d rule 28); and the IPv6
+# oracle's wires by their numbers, as the neighbour's packet socket names
+# the end it sends from.
 atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
