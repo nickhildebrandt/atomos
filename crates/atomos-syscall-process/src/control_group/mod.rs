@@ -15,6 +15,10 @@
 //! of 2026-12-23 and 2026-12-27 and
 //! cioneworld's of 2026-12-24: every crate that reads them reads them
 //! here, the CI's driver among them, which links no atomos-syscall). The
+//! pressure files are still read beside this by atomos-testkit's
+//! `contention`, atomos-hardware-harness's `memory` and the CI's flakes
+//! rounds, each its own parse of the same lines, to move here (roadmap
+//! M15.152, "Still open"). The
 //! CI's driver still makes, moves and watches its tests' groups by its
 //! own `control_groups` module: the two are merged onto this one by block
 //! cirust7, item 8 (the coordinator's ruling of 2026-12-24), until which
