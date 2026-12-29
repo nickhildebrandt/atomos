@@ -2196,6 +2196,9 @@ mod tests {
             // the admission's one reckoning, which the host's tools read
             // the memory row by (measurement 0501): the driver's, shared.
             "crates/atomos-ci/src/admission/room",
+            // The reasons a rule's spellings give, which the origin rule's
+            // spellings name (C-RULES-2's module): its rule's part.
+            "crates/atomos-conformance/src/classes",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             // The rule's reader of the records, never the register's.
