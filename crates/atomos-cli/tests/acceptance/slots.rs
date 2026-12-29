@@ -63,10 +63,7 @@ use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
-use tpm_record::{
-    minimum_counted_to, minimum_kept, minimum_taken_away, record_in, record_taken_away,
-    record_written_elsewhere, seeded, why_no_record,
-};
+use tpm_record::{minimum_counted_to, minimum_kept, minimum_taken_away, record_in, record_taken_away, record_written_elsewhere, seeded, why_no_record};
 
 mod tpm_record;
 

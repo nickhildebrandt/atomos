@@ -4,14 +4,14 @@ use proc_macro2::TokenStream;
 
 use super::dependencies::ROOT;
 use super::{
-    ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED, GROUP_LIFTS,
-    HARNESSED, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
-    LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, OTHER_COLUMNS, PASSING_CLIPPY,
-    PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE,
-    SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, TEST_CODE, TYPES_ALPHA,
-    TYPES_ALPHA_FILE, TYPES_BETA, TYPES_BETA_FILE, TYPES_CLIPPY, TYPES_DENY, TYPES_ROOT,
-    TYPES_TABLE, TYPES_WORKER, TYPES_WORKER_FILE, UNHARNESSED, WAITING, beyond_place,
-    clippy_entries, deny_entries, expanded, fixed, read, written,
+    ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED,
+    GROUP_LIFTS, HARNESSED, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER,
+    LEDGER_CLIPPY, LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, OTHER_COLUMNS,
+    PASSING_CLIPPY, PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY,
+    STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, TEST_CODE,
+    TYPES_ALPHA, TYPES_ALPHA_FILE, TYPES_BETA, TYPES_BETA_FILE, TYPES_CLIPPY, TYPES_DENY,
+    TYPES_ROOT, TYPES_TABLE, TYPES_WORKER, TYPES_WORKER_FILE, UNHARNESSED, WAITING,
+    beyond_place, clippy_entries, deny_entries, expanded, fixed, read, written,
 };
 use crate::Tree;
 
@@ -370,7 +370,8 @@ fn a_lift_stands_where_its_kind_grants_it_and_is_found_elsewhere() {
     let found = said(&other);
     assert_eq!(found.len(), 1);
     assert!(
-        found[0].starts_with("crates/atomos-alpha/src/run.rs:3: lifts clippy::disallowed_types")
+        found[0]
+            .starts_with("crates/atomos-alpha/src/run.rs:3: lifts clippy::disallowed_types")
     );
     // Comments, strings, other lints and other files lift nothing.
     assert_eq!(
@@ -393,7 +394,8 @@ fn a_lift_stands_where_its_kind_grants_it_and_is_found_elsewhere() {
 /// code outside its tests is found, and a place is held to no lift.
 #[test]
 fn a_lift_in_test_code_stands_by_place_and_the_product_s_is_found() {
-    let by_place = PASSING_TABLE.replace("macro\tlog::warn\t-\t", "macro\tlog::warn\ttest-code\t");
+    let by_place =
+        PASSING_TABLE.replace("macro\tlog::warn\t-\t", "macro\tlog::warn\ttest-code\t");
     let with = |table: &str, path: &str, text: &str| {
         said(&[
             (TABLE, table),
@@ -1053,8 +1055,9 @@ fn a_path_dependency_on_no_crate_of_the_workspace_is_found_at_its_line() {
 /// (CONTRIBUTING §3, §15.18; roadmap M15.127).
 #[test]
 fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
-        .expect("the table read");
+    let text =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+            .expect("the table read");
     let (table, unread) = read(&text);
     assert_eq!(unread, []);
     let step = "atomos_modulekit::sandbox::Cache::made";
