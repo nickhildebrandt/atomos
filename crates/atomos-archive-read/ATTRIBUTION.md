@@ -106,7 +106,7 @@ is affiliated with it or with RARLAB.
 
 The RAR reader is the module `rar` of this crate, beside tar's, ZIP's and
 `ar`'s readers, so that RAR is held to the crate's one `Limits`, uses the one
-CRC-32 (`atomos-crc`, decision 0234) and shares code page 437 with ZIP; the
+CRC-32 (`atomos-checksum`, decision 0234) and shares code page 437 with ZIP; the
 PPMd model is the crate's module `ppmd`, not `rar`'s, since 7z's PPMd is the
 same model. RAR is read and never written. What it does otherwise than
 rar-reader, and why (decision 0339 lists each):
@@ -173,7 +173,7 @@ the two PPMd headers not at all. This crate follows `v3.8.12`:
   refused whole where libarchive skips the entry.
 - Error messages and integer types (libarchive pull requests 3874 and
   3805): the errors here say what was found, and the CRC-32 is
-  `atomos-crc`'s.
+  `atomos-checksum`'s.
 
 `tests/fixtures/rar/make-fixtures.sh` decodes the test archives again from
 a clone of libarchive, from tag `v3.8.11` and, for the seven `v3.8.12`
@@ -208,8 +208,8 @@ reader to the pinned bsdtar and 7-Zip.
 - `rar-reader:src/bits.rs` `alignment_and_end` -> `src/rar/bits.rs` `alignment_skips_to_the_next_byte_and_the_end_gives_none`
 - `rar-reader:src/blake2sp.rs` `rfc7693_abc` -- not ported: tests BLAKE2sp, which the crate does not keep (`## Not taken`: `rar-reader:src/blake2sp.rs`)
 - `rar-reader:src/blake2sp.rs` `pieces_do_not_change_the_digest` -- not ported: tests BLAKE2sp, which the crate does not keep (`## Not taken`: `rar-reader:src/blake2sp.rs`)
-- `rar-reader:src/crc32.rs` `known_values` -- not ported: tests rar-reader's CRC-32, which the crate does not keep (`## Not taken`: `rar-reader:src/crc32.rs`); `atomos-crc`'s tests hold the one CRC-32
-- `rar-reader:src/crc32.rs` `tables_agree_with_bitwise_and_chaining` -- not ported: tests rar-reader's CRC-32, which the crate does not keep (`## Not taken`: `rar-reader:src/crc32.rs`); `atomos-crc`'s tests hold the one CRC-32
+- `rar-reader:src/crc32.rs` `known_values` -- not ported: tests rar-reader's CRC-32, which the crate does not keep (`## Not taken`: `rar-reader:src/crc32.rs`); `atomos-checksum`'s tests hold the one CRC-32
+- `rar-reader:src/crc32.rs` `tables_agree_with_bitwise_and_chaining` -- not ported: tests rar-reader's CRC-32, which the crate does not keep (`## Not taken`: `rar-reader:src/crc32.rs`); `atomos-checksum`'s tests hold the one CRC-32
 - `rar-reader:src/ppmd7.rs` `tables_match_the_reference_construction` -> `src/ppmd.rs` `the_tables_are_built_as_ppmd7_construct_builds_them`
 - `rar-reader:src/ppmd7.rs` `any_input_decodes_without_panicking` -> `src/ppmd.rs` -- the property `a_model_of_any_bytes_decodes_without_panicking`, beside the model's other unit tests and properties
 - `rar-reader:src/rar4/filters.rs` `rarvm_numbers` -> `src/rar/rar4/filters.rs` `numbers_are_read_in_their_four_forms`
@@ -685,13 +685,13 @@ What of each upstream's units the crate did not take, a unit each, and why
 `ci/adopted/libarchive.units`).
 
 - `rar-reader:src/blake2sp.rs` -- a BLAKE2sp written from RFC 7693, cryptography of a construction OpenSSL lacks, which atomos does not write (CONTRIBUTING §4), and this crate reaches no cryptography (§5): a RAR 5 entry's BLAKE2sp digest is handed on as `UncheckedBlake2sp` as the owner decided (D-20261224-1353-2, answering Q-658: BLAKE2sp is not supported; such archives open, and atomos says their content could not be checked; decision 0339 item 5)
-- `rar-reader:src/crc32.rs` -- atomos's one CRC-32 is `atomos-crc`'s (decision 0234), which every RAR header and entry is held to
+- `rar-reader:src/crc32.rs` -- atomos's one CRC-32 is `atomos-checksum`'s (decision 0234), which every RAR header and entry is held to
 - `rar-reader:src/sanitize.rs` -- a name becomes a path only in the crate that writes it (decision 0339 item 3); this crate hands a name on as text and as its bytes
 - `libarchive:libarchive/archive_blake2.h` -- libarchive's BLAKE2 reference code, which rar-reader's BLAKE2sp follows and this crate does not take, for the reason `rar-reader:src/blake2sp.rs` gives
 - `libarchive:libarchive/archive_blake2_impl.h` -- libarchive's BLAKE2 reference code, not taken, for the reason `rar-reader:src/blake2sp.rs` gives
 - `libarchive:libarchive/archive_blake2s_ref.c` -- libarchive's BLAKE2s, not taken, for the reason `rar-reader:src/blake2sp.rs` gives
 - `libarchive:libarchive/archive_blake2sp_ref.c` -- libarchive's BLAKE2sp tree, not taken, for the reason `rar-reader:src/blake2sp.rs` gives
-- `libarchive:libarchive/archive_crc32.c` -- libarchive's CRC-32, which its RAR readers call; atomos's one CRC-32 is `atomos-crc`'s (decision 0234)
+- `libarchive:libarchive/archive_crc32.c` -- libarchive's CRC-32, which its RAR readers call; atomos's one CRC-32 is `atomos-checksum`'s (decision 0234)
 - `libarchive:libarchive/archive_ppmd8.c` -- PPMd variant I, which ZIP's method 98 uses and RAR does not; this crate's ZIP reader decodes stored and deflated entries alone (`src/zip/data.rs`), and 7z's PPMd, which roadmap M12.29 reads, is variant H, this crate's `ppmd`
 - `libarchive:libarchive/archive_ppmd8_private.h` -- the declarations of PPMd variant I, not taken, for the reason `libarchive:libarchive/archive_ppmd8.c` gives
 

@@ -368,7 +368,7 @@ fn names_its_fault(cause: &Error, what: &str) -> bool {
 
 /// The CRC-32 of `bytes`.
 fn crc32(bytes: &[u8]) -> u32 {
-    atomos_crc::IEEE.checksum(bytes)
+    atomos_checksum::IEEE.checksum(bytes)
 }
 
 /// libarchive's RAR 5 test data, as its `verify_data` makes it again:
@@ -394,7 +394,7 @@ const TAIL: usize = 64;
 struct Counted {
     /// How many bytes it was handed.
     length: u64,
-    /// The CRC-32's register, carried on as `atomos_crc` carries it:
+    /// The CRC-32's register, carried on as `atomos_checksum` carries it:
     /// started at all ones and inverted at the end.
     register: u32,
     /// The last bytes, at most [`TAIL`].
@@ -420,7 +420,7 @@ impl Counted {
 impl Write for Counted {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.length += bytes.len() as u64;
-        self.register = atomos_crc::IEEE.update(self.register, bytes);
+        self.register = atomos_checksum::IEEE.update(self.register, bytes);
         self.tail
             .extend_from_slice(&bytes[bytes.len().saturating_sub(TAIL)..]);
         let excess = self.tail.len().saturating_sub(TAIL);

@@ -38,8 +38,9 @@ const PACKAGE: &str = "atomos_0.1.0~nightly.20261222-1_amd64.deb";
 const BILL: &str = "atomos-0.1.0-nightly.20261222.cdx.json";
 const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const B: &str = "2222222222222222222222222222222222222222222222222222222222222222";
-/// The lock list of the tests' repository, and its SHA-256 (as
-/// `sha256sum` says it): what the release's statement must name.
+/// The lock list of the tests' repository, and its SHA-256 (FIPS 180-4's,
+/// computed apart from the code under test): what the release's statement
+/// must name.
 const LOCK: &str = "# the lock list of the tests' repository\nversion = 4\n";
 const L: &str = "095b65218926cf8aaad877d1048146b809a2b9b245f656ec4a03bdbef6385f59";
 
@@ -352,23 +353,17 @@ fn a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own
     );
     // CHECKS.txt (the coordinator's ruling (c)): the commit, the build, the
     // stage-3 run, and the statement, published beside it, by the SHA-256
-    // sha256sum gives of the file published -- an oracle of its own.
+    // of the file published as read back (the one SHA-256, held to FIPS
+    // 180-4's vectors in atomos-cryptography's own tests).
     let checks = fs::read_to_string(answer.join(CHECKS)).expect("CHECKS.txt");
     let statement = answer.join(&published);
     assert_eq!(
         fs::read_to_string(&statement).expect("published"),
         fs::read_to_string(build.join(STATEMENT)).expect("written")
     );
-    let summed = succeeded(
-        "sha256sum",
-        &[&statement.display().to_string()],
-        directory.path(),
-    );
+    let summed = atomos_ci::digest::of_bytes(&fs::read(&statement).expect("published"));
     assert!(
-        checks.contains(&format!(
-            "  Its statement: {published}, SHA-256 {}\n",
-            &summed[..64]
-        )),
+        checks.contains(&format!("  Its statement: {published}, SHA-256 {summed}\n")),
         "{checks}"
     );
     assert!(
