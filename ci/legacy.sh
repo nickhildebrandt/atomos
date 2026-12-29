@@ -225,6 +225,15 @@ in_list() {
     return 1
 }
 
+# The target directory of the workspace at REPO_ROOT as cargo states it --
+# the configuration may have put it anywhere -- in one reading for every
+# task this script hands it to, so that the task writes where the stage
+# reads. Fails where cargo cannot say it.
+target_directory() {
+    (cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>/dev/null) \
+        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])'
+}
+
 
 # The repository's own sources: tracked files, plus new ones that are not
 # ignored. Asking git rather than walking the tree is the point -- a build
@@ -2289,8 +2298,7 @@ check_manual() {
     # put it anywhere -- given to the task as CARGO_TARGET_DIR, so that it
     # writes where this stage reads, whatever cargo's layout below it.
     local target
-    if ! target="$(cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
-        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"; then
+    if ! target="$(target_directory)"; then
         fail "the manual: cargo metadata names no target directory (§8a)"
         return
     fi
@@ -4236,9 +4244,7 @@ ORACLE_ENVIRONMENT=""
 oracle_environment() {
     [ -n "$ORACLE_ENVIRONMENT" ] && return 0
     local target laid
-    target="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
-        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')" \
-        || return 1
+    target="$(target_directory)" || return 1
     laid="$(cd "$REPO_ROOT" && env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask oracles lay)" \
         && [ -d "$laid" ] || return 1
     ORACLE_ENVIRONMENT="$laid"
@@ -4417,6 +4423,15 @@ stage_affected() {
 # Debian's archive or the registry is out of reach, each step is a skip by
 # name, as the acceptance tests' are. Fails, saying why, where the driver
 # cannot say the targets.
+#
+# A test of the suite that reads a pinned corpus fetches nothing itself: the
+# stage lays the corpus first (pdf_corpus_laid), and the crate's step is
+# handed its place and runs in a network of its own, as every other test
+# does, so that a read past the laid store fails where it is made. Which
+# crates read it is the driver's too (`cargo xtask pdf-corpus readers`);
+# where it cannot say them, the suite fails as where it cannot say the
+# targets. A corpus that cannot be laid fails the step's crate by name, the
+# lay saying why.
 network_steps() {
     local listing words target
     if ! listing="$("$ATOMOS_CI_DRIVER" suites network "$@")"; then
@@ -4430,19 +4445,53 @@ network_steps() {
         reachable=0
         break
     done
+    local readers=() listed
+    if ! listed="$("$ATOMOS_CI_DRIVER" pdf-corpus readers)"; then
+        fail "the crates whose tests read the PDF corpus could not be read; the driver said why above"
+        action "cargo xtask pdf-corpus readers says why"
+        return 1
+    fi
+    [ -z "$listed" ] || mapfile -t readers <<<"$listed"
     while IFS=$'\t' read -r -a words; do
         [ ${#words[@]} -ge 3 ] || continue
         if [ "$reachable" -eq 0 ]; then
             skip "${words[0]}'s tests over the network: $host is not reachable from here"
             continue
         fi
-        local selected=()
+        local selected=() network=(--machine-network) laid=()
         for target in "${words[@]:2}"; do
             selected+=(--test "$target")
         done
-        test_step_record --machine-network 1 "${words[0]}'s tests over the network" "they ran no test" \
-            cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
+        if in_list "${words[0]}" "${readers[@]}"; then
+            if ! pdf_corpus_laid; then
+                fail "${words[0]}'s tests over the network: the PDF corpus they read could not be laid"
+                action "run \`cargo xtask pdf-lab lay${TIER:+ --tier $TIER}\` and read what it says"
+                continue
+            fi
+            network=()
+            laid=(env "ATOMOS_PDF_CORPUS=$PDF_CORPUS")
+        fi
+        test_step_record "${network[@]}" 1 "${words[0]}'s tests over the network" "they ran no test" \
+            "${laid[@]}" cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
     done <<<"$listing"
+}
+
+# The PDF corpus the parse-level gate reads, laid once a run before its step
+# by the driver's job of its own name (atomos_ci::pdf_corpus), which runs
+# `cargo xtask pdf-lab lay` within a deadline of its own and writes its time
+# down unjudged: the files of the run's tier, each fetched once by its
+# SHA-256 into the store in the target directory as cargo states it, the lay
+# saying where it stands while it is slow; the store's place kept in
+# PDF_CORPUS. Fails where it cannot be laid: a file of a source's own host
+# that cannot be had, or the lay past the job's deadline, which it says.
+PDF_CORPUS=""
+pdf_corpus_laid() {
+    [ -n "$PDF_CORPUS" ] && return 0
+    local laid
+    laid="$(cd "$REPO_ROOT" && nice -n 19 "$ATOMOS_CI_DRIVER" pdf-corpus lay \
+        "$TIMES/pdf-corpus.tsv" "$KEPT" ${TIER:+"$TIER"})" \
+        && [ -d "$laid" ] || return 1
+    PDF_CORPUS="$laid"
 }
 
 # The steps of the feature-gated suite (§10, "A feature that gates tests

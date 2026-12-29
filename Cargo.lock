@@ -3478,7 +3478,7 @@ name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
- "atomos-oci",
+ "atomos-error",
  "atomos-output",
  "atomos-pdf-lab",
  "atomos-testkit",
