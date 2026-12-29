@@ -842,6 +842,42 @@ the job one bound, not one an input. It is an ordinary regression test, never fu
 router's, the `fuzz` stage, in no tier
 ([decision 0059](decisions/0059-the-test-strategy.md)).
 
+The `fuzz` stage, named, builds every target for AFL, measures their seeds
+(`ci/fuzz-seeds.py measure`) and hands the targets to the driver, `cargo
+xtask fuzzing` (`atomos_ci::fuzzing`), which runs them through the one
+admission the acceptance tests run by (`atomos_ci::admission`), each run a
+test in control groups of its own: at once no more than the cores the
+driver's ledger grants the stage (`ATOMOS_CI_JOB_CORES`, REQ-CI-358: the
+machine's as the run may use it, `ATOMOS_CI_CORES` where told), each
+started only where the host has free the most its run held in its last five
+runs (`memory-fuzz.tsv` in the machine's history; 448 MiB where
+never measured) beside four gibibytes and what the runs started have not yet
+touched -- but for the first, which starts whatever is free when nothing
+runs, so that the stage always goes on. Each target is given its share of
+the campaign on a processor of its own -- `ATOMOS_FUZZ_SECONDS` times the
+host's processors over the targets, rounded up (`ATOMOS_CI_CORES` where
+told, else the processors available; never `CARGO_BUILD_JOBS` nor the
+grant); the whole campaign where there are no more targets than
+processors -- the processor time it had when all ran at once, which took
+545 targets' memory together and stood build hosts still
+([measurement 0519](measurements/0519-the-fuzz-stage-admitted-by-the-machine.md)).
+No target has less of the clock than it had where the grant is below the
+host's processors -- 48 of a build VM's 64 under `vm-run.sh` and
+`vm-gate.sh` -- the runs take longer than the campaign instead, by the
+host's processors over the grant. A share of the clock is not one of the
+processor: on a host other lanes' work holds, the admitted runs get less
+of the processors than all of them at once took, and make fewer
+executions (measurement 0519). The stage yields so (the coordinator's ruling
+of 2026-12-29), and says what each run had: the executions AFL made and the
+processor time its control groups spent, as a share of a processor through
+the seconds it was given, both kept with what it held
+(`memory-fuzz.tsv`). A target below half the executions of its last five
+counted runs in the tier, at their median, is listed as not fuzzed enough
+-- no failure -- for the nightly campaigns to take first.
+A run is cut 150 s past its share, and the judge fails it as cut
+(`ci/fuzz-seeds.py judge`). `ATOMOS_FUZZ_TARGETS` names a change's own
+targets, a comma between, which the stage then fuzzes alone.
+
 The `budgets` stage is where an absolute performance budget is judged
 strictly ([CONTRIBUTING §5d rule
 45](../CONTRIBUTING.md#5d-code-structure-and-conventions), roadmap M0.469).
@@ -2016,8 +2052,10 @@ ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, b
   set for a flaky test hunted under the conditions it failed in
 ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
   set for a failure of a flakes run, run again as it ran
-ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
+ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs, each target its share on a processor of its own (default: 120)
   set for a machine given to fuzzing, which no tier runs
+ATOMOS_FUZZ_TARGETS: the targets the fuzz stage fuzzes alone, by their names under fuzz/targets/ with a comma between (default: every target)
+  set for a change's own fuzz targets, fuzzed by themselves
 ATOMOS_MUTATION_AGAIN: the mutation stage tries only what its last run did not catch
   set for the tests written for the mutants that survived the last run
 ATOMOS_MUTATION_BASE: the commit the mutation stage takes the changed files from (default: main)
@@ -2583,7 +2621,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 <!-- schedule: begin -->
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
-| Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
+| Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, each its share of an `ATOMOS_FUZZ_SECONDS` campaign on a processor of its own, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask schedule run mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the build machines' idle class |
 | Whole coverage | `cargo xtask schedule run coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
