@@ -306,6 +306,7 @@ impl Fake {
             carrier: false,
             state: OperationalState::Down,
             multicast: name != "lo",
+            medium: atomos_netlink::route::Medium::Shared,
             promote_secondaries: Some(false),
             port: None,
         });

@@ -59,6 +59,7 @@ fn kernel(links: &[(&str, u32, bool)]) -> Observed {
                     OperationalState::Down
                 },
                 multicast: true,
+                medium: atomos_netlink::route::Medium::Shared,
                 promote_secondaries: None,
                 port: None,
             })

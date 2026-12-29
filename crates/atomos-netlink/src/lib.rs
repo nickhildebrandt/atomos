@@ -19,6 +19,10 @@
 //! - [`route`]: the route family's links, addresses, routes, rules and
 //!   neighbours, as the kernel says them, and bridge ports' flags and
 //!   VLANs.
+//! - [`on_link`]: the machine's on-link networks, by the one rule every
+//!   reader of them keeps, from the route family's links and routes.
+//! - [`follow`]: what the kernel has, kept by its announcements -- the one
+//!   follower of the route family's links, addresses, routes and rules.
 //! - [`diagnostics`]: the sockets' diagnostics -- every socket of a network
 //!   namespace, of the internet's, the Unix and the packet families, with
 //!   what the kernel says of each.
@@ -93,9 +97,11 @@ pub mod attributes;
 pub mod conntrack;
 pub mod diagnostics;
 pub mod ethtool;
+pub mod follow;
 pub mod generic;
 pub mod nftables;
 pub mod nl80211;
+pub mod on_link;
 pub mod route;
 pub mod wireguard;
 

@@ -34,6 +34,7 @@ use netlink_packet_route::neighbour::{
 };
 use netlink_packet_route::route::{
     RouteAddress, RouteAttribute, RouteMessage, RouteMetric, RouteProtocol, RouteScope, RouteType,
+    RouteVia,
 };
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
@@ -114,6 +115,9 @@ pub struct KernelLink {
     /// Whether it carries multicast to a network (`IFF_MULTICAST`): never
     /// a loopback (`IFF_LOOPBACK`), which reaches only this machine.
     pub multicast: bool,
+    /// What it reaches: a medium shared by the hosts on it, or the one far
+    /// end of a link of two ends (`IFF_POINTOPOINT`).
+    pub medium: Medium,
     /// Whether removing its primary IPv4 address of a subnet promotes the
     /// next of the subnet in its place (`promote_secondaries`), rather than
     /// taking every secondary with it; none where the link has no IPv4
@@ -121,6 +125,18 @@ pub struct KernelLink {
     pub promote_secondaries: Option<bool>,
     /// Its flags as a bridge's port, where it is one.
     pub port: Option<BridgePort>,
+}
+
+/// What a link reaches ([`KernelLink::medium`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Medium {
+    /// A medium the hosts on it share: a wire, a radio, a bridge -- every
+    /// link the kernel does not say has two ends.
+    Shared,
+    /// A link of two ends (`IFF_POINTOPOINT`): a tunnel's, a PPP session's,
+    /// whose one far end is all it reaches -- no network of hosts beside
+    /// the machine on it.
+    PointToPoint,
 }
 
 /// A bridge port's flags (`IFLA_BRPORT_*`), as the kernel says them of a
@@ -433,7 +449,59 @@ impl KernelLink {
                 State::Unknown | State::Down | State::LowerLayerDown
             )
     }
+
+    /// Whether it is a tunnel: a link whose packets another protocol
+    /// carries to a far end ([`TUNNELS`], a `WireGuard` link among them) --
+    /// what it reaches is wherever that end routes, never a network beside
+    /// the machine -- or a link of two ends (`IFF_POINTOPOINT`: an IP
+    /// tunnel, a PPP session), whose far end is all it reaches. The kinds
+    /// of [`TUNNELS`] that carry Ethernet's frames -- `gretap`, `vxlan`,
+    /// `geneve`, a `tun` driver's tap -- set no such flag, and are tunnels
+    /// by their kind.
+    #[must_use]
+    pub fn is_tunnel(&self) -> bool {
+        self.medium == Medium::PointToPoint
+            || match &self.kind {
+                KernelKind::Wireguard => true,
+                KernelKind::Other(kind) => TUNNELS.contains(&kind.as_str()),
+                _ => false,
+            }
+    }
 }
+
+/// The kinds of link (`IFLA_INFO_KIND`) whose packets another protocol
+/// carries to a far end, by the names the kernel gives them: IP in IP
+/// (`ipip`, `sit`, `ip6tnl`), GRE and its Ethernet form (`gre`, `gretap`,
+/// `ip6gre`, `ip6gretap`, `erspan`, `ip6erspan`), `IPsec`'s (`vti`, `vti6`,
+/// `xfrm`), UDP's (`vxlan`, `geneve`, `bareudp`, `gtp`, `amt`), the
+/// kernel's `OpenVPN` (`ovpn`) and the `tun` driver's, a VPN program's link. A
+/// `WireGuard` link is said as its own kind ([`KernelKind::Wireguard`]).
+pub const TUNNELS: [&str; 19] = [
+    "ipip",
+    "sit",
+    "ip6tnl",
+    "gre",
+    "gretap",
+    "ip6gre",
+    "ip6gretap",
+    "erspan",
+    "ip6erspan",
+    "vti",
+    "vti6",
+    "xfrm",
+    "vxlan",
+    "geneve",
+    "bareudp",
+    "gtp",
+    "amt",
+    "ovpn",
+    "tun",
+];
+
+/// The kernel's table of the machine's own and broadcast addresses
+/// (`RT_TABLE_LOCAL`), the loopback's `127.0.0.0/8` among them: it holds
+/// no route to a network beside the machine.
+pub const LOCAL_TABLE: u32 = 255;
 
 /// What a link is, as the kernel says it: its `IFLA_INFO_KIND` and what of
 /// its `IFLA_INFO_DATA` the Network Manager compares with its plan.
@@ -755,6 +823,11 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         state,
         multicast: message.header.flags.contains(LinkFlags::Multicast)
             && !message.header.flags.contains(LinkFlags::Loopback),
+        medium: if message.header.flags.contains(LinkFlags::Pointopoint) {
+            Medium::PointToPoint
+        } else {
+            Medium::Shared
+        },
         promote_secondaries,
         port,
     })
@@ -910,6 +983,15 @@ fn route_address(address: &RouteAddress) -> Option<IpAddr> {
     }
 }
 
+/// The router a route's `RTA_VIA` names, where it is of an IP family.
+fn via_address(via: &RouteVia) -> Option<IpAddr> {
+    match via {
+        RouteVia::Inet(address) => Some(IpAddr::V4(*address)),
+        RouteVia::Inet6(address) => Some(IpAddr::V6(*address)),
+        _ => None,
+    }
+}
+
 /// A route of either family, of every type: the kernel's local and
 /// broadcast routes, a blackhole, hold their key as a unicast route does,
 /// and one under an intended route's key is a conflict, not a refusal.
@@ -926,6 +1008,9 @@ pub fn route(message: &RouteMessage) -> Option<KernelRoute> {
         match attribute {
             RouteAttribute::Destination(found) => destination = route_address(found),
             RouteAttribute::Gateway(found) => gateway = route_address(found),
+            // A router of the other family (`RTA_VIA`, RFC 5549's IPv4
+            // through an IPv6 neighbour): a router all the same.
+            RouteAttribute::Via(found) => gateway = via_address(found),
             RouteAttribute::Oif(index) => link = Some(*index),
             RouteAttribute::Priority(found) => metric = *found,
             RouteAttribute::Table(found) => table = *found,
@@ -979,10 +1064,19 @@ pub fn route_message(route: &KernelRoute) -> RouteMessage {
                 route.destination.address(),
             )));
     }
-    if let Some(gateway) = route.gateway {
-        message
+    // A router of the route's own family by `RTA_GATEWAY`, one of the
+    // other by `RTA_VIA`, as the kernel says each.
+    match route.gateway {
+        Some(gateway) if Family::of(gateway) == route.destination.family() => message
             .attributes
-            .push(RouteAttribute::Gateway(written_address(gateway)));
+            .push(RouteAttribute::Gateway(written_address(gateway))),
+        Some(IpAddr::V4(gateway)) => message
+            .attributes
+            .push(RouteAttribute::Via(RouteVia::Inet(gateway))),
+        Some(IpAddr::V6(gateway)) => message
+            .attributes
+            .push(RouteAttribute::Via(RouteVia::Inet6(gateway))),
+        None => {}
     }
     if let Some(link) = route.link {
         message.attributes.push(RouteAttribute::Oif(link));
@@ -1192,7 +1286,7 @@ mod tests {
     };
     use netlink_packet_route::route::{
         RouteAddress, RouteAttribute, RouteMessage, RouteMetric, RoutePreference, RouteProtocol,
-        RouteRealm, RouteType,
+        RouteRealm, RouteType, RouteVia,
     };
     use netlink_packet_route::rule::{
         RuleAction, RuleAttribute, RuleFlags, RuleMessage, RulePortRange, RuleUidRange,
@@ -1204,8 +1298,8 @@ mod tests {
 
     use super::{
         BridgePort, Congestion, KernelKind, KernelLink, KernelNeighbour, KernelRoute, KernelRule,
-        LONGEST_CONGESTION_NAME, ObservedRule, UNICAST, VlanMembership, WiderRule, add_vlan,
-        add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed, port_vlans,
+        LONGEST_CONGESTION_NAME, Medium, ObservedRule, TUNNELS, UNICAST, VlanMembership, WiderRule,
+        add_vlan, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed, port_vlans,
         remove_link, remove_vlan, route, route_message, rule, set_bridge_port,
     };
     use crate::attributes::Malformed;
@@ -1290,6 +1384,87 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-NETLINK-33. Technique: decision-table. Oracle: specification.
+    /// The kinds by the names each driver gives its links (`rtnl_link_ops`'
+    /// `kind`, which `IFLA_INFO_KIND` carries), netdevice(7)'s
+    /// `IFF_POINTOPOINT`. A link is a tunnel by its kind -- `WireGuard`,
+    /// each of the encapsulating kinds by its name -- or by its two ends,
+    /// whatever its kind; a card, a radio, a bridge, a bond, a VLAN, a
+    /// macvlan link, a wire's end, a dummy and a kind atomos names no tunnel
+    /// (a team, a VRF) are none.
+    #[test]
+    fn a_link_is_a_tunnel_by_its_kind_or_its_two_ends() {
+        let link = |kind: KernelKind, two_ends: bool| KernelLink {
+            medium: if two_ends {
+                Medium::PointToPoint
+            } else {
+                Medium::Shared
+            },
+            ..of(kind, true, true, State::Up)
+        };
+        for kind in [
+            KernelKind::Device,
+            KernelKind::Loopback,
+            KernelKind::Wireless,
+            KernelKind::Veth,
+            KernelKind::Bond { mode: None },
+            KernelKind::Vlan { id: 1 },
+            KernelKind::Bridge {
+                vlan_filtering: Some(true),
+            },
+            KernelKind::Dummy,
+            KernelKind::Macvlan { mode: None },
+            KernelKind::Other("team".to_owned()),
+            KernelKind::Other("vrf".to_owned()),
+        ] {
+            assert!(!link(kind.clone(), false).is_tunnel(), "{kind:?}");
+            assert!(link(kind.clone(), true).is_tunnel(), "{kind:?} of two ends");
+        }
+        assert!(link(KernelKind::Wireguard, false).is_tunnel());
+        for kind in TUNNELS {
+            assert!(
+                link(KernelKind::Other(kind.to_owned()), false).is_tunnel(),
+                "{kind}"
+            );
+        }
+        // Each name is the kernel's own, as the reader says a kind.
+        for (kind, name) in [
+            (InfoKind::IpIp, "ipip"),
+            (InfoKind::SitTun, "sit"),
+            (InfoKind::Ip6Tnl, "ip6tnl"),
+            (InfoKind::GreTun, "gre"),
+            (InfoKind::GreTap, "gretap"),
+            (InfoKind::GreTun6, "ip6gre"),
+            (InfoKind::GreTap6, "ip6gretap"),
+            (InfoKind::ErSpan, "erspan"),
+            (InfoKind::Ip6ErSpan, "ip6erspan"),
+            (InfoKind::Vti, "vti"),
+            (InfoKind::Vti6, "vti6"),
+            (InfoKind::Xfrm, "xfrm"),
+            (InfoKind::Vxlan, "vxlan"),
+            (InfoKind::Geneve, "geneve"),
+            (InfoKind::BareUdp, "bareudp"),
+            (InfoKind::Gtp, "gtp"),
+            (InfoKind::Amt, "amt"),
+            (InfoKind::Tun, "tun"),
+        ] {
+            assert!(TUNNELS.contains(&name), "{name}");
+            assert_eq!(kind.to_string(), name);
+        }
+        // Its two ends as the kernel says them: `IFF_POINTOPOINT`.
+        let mut session = LinkMessage::default();
+        session.header.index = 7;
+        session.header.flags = LinkFlags::Pointopoint | LinkFlags::Up;
+        session.attributes = vec![LinkAttribute::IfName("ppp0".to_owned())];
+        let read = super::link(&session).expect("a link");
+        assert_eq!(read.medium, Medium::PointToPoint);
+        assert!(read.is_tunnel());
+        session.header.flags = LinkFlags::Up;
+        let read = super::link(&session).expect("a link");
+        assert_eq!(read.medium, Medium::Shared);
+        assert!(!read.is_tunnel(), "a card");
+    }
+
     /// A link of `kind`, up where `up` says, its carrier on where `carrier`
     /// says, in `state`.
     fn of(kind: KernelKind, up: bool, carrier: bool, state: State) -> KernelLink {
@@ -1303,6 +1478,7 @@ mod tests {
             carrier,
             state,
             multicast: true,
+            medium: Medium::Shared,
             promote_secondaries: None,
             port: None,
         }
@@ -1727,13 +1903,20 @@ mod tests {
             Some("::/0".parse().expect("a prefix")),
             "a destination of no IP family says none"
         );
+        message.attributes = vec![RouteAttribute::Via(RouteVia::Packet(vec![1, 2]))];
+        assert_eq!(
+            route(&message).map(|route| route.gateway),
+            Some(None),
+            "a router of no IP family (`RTA_VIA` of a link layer) says none"
+        );
         message.header.address_family = AddressFamily::Mpls;
         assert_eq!(route(&message), None, "a family that is no IP family");
     }
 
     /// A route of either family -- a default route among them --, through
-    /// a router or on a link, of any type, table, metric and maker, naming
-    /// a congestion control or none.
+    /// a router of its own family or the other's (`RTA_VIA`) or on a link,
+    /// of any type, table, metric and maker, naming a congestion control or
+    /// none.
     fn written_routes() -> impl Strategy<Value = KernelRoute> {
         (
             prop_oneof![
@@ -1741,7 +1924,7 @@ mod tests {
                 any::<u128>().prop_map(|bits| IpAddr::V6(Ipv6Addr::from(bits))),
             ],
             0_u8..=128,
-            any::<bool>(),
+            (any::<bool>(), any::<bool>()),
             any::<Option<u32>>(),
             any::<(u32, u32, u8, u8)>(),
             prop_oneof![
@@ -1751,7 +1934,14 @@ mod tests {
         )
             .prop_filter_map(
                 "a prefix of its family",
-                |(address, length, routed, link, (table, metric, protocol, kind), congestion)| {
+                |(
+                    address,
+                    length,
+                    (routed, crossed),
+                    link,
+                    (table, metric, protocol, kind),
+                    congestion,
+                )| {
                     let family = atomos_ip_address::Family::of(address);
                     // A default route says no destination, and is read as
                     // every address of its family.
@@ -1760,10 +1950,22 @@ mod tests {
                     } else {
                         atomos_ip_address::Prefix::new(address, length).ok()?
                     };
+                    // A router of the other family, at the same bits as far
+                    // as they go.
+                    let router = match (address, crossed) {
+                        (IpAddr::V4(address), true) => {
+                            IpAddr::V6(Ipv6Addr::from(u128::from(address.to_bits())))
+                        }
+                        (IpAddr::V6(address), true) => {
+                            let low = address.to_bits() & u128::from(u32::MAX);
+                            IpAddr::V4(Ipv4Addr::from(u32::try_from(low).unwrap_or_default()))
+                        }
+                        (address, false) => address,
+                    };
                     Some(KernelRoute {
                         table,
                         destination,
-                        gateway: routed.then_some(address),
+                        gateway: routed.then_some(router),
                         link,
                         metric,
                         protocol,
