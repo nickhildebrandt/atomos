@@ -433,14 +433,23 @@ impl Desktop {
             if part == ShellSurface::CloseDialog {
                 self.close_dialog_mapped(&surface);
             }
+            if part == ShellSurface::Overview {
+                self.overview_component_shown();
+            }
             if part.is_prompt() {
                 // It takes the keyboard as its first frame is presented.
                 self.prompt_shown(part, was_prompting);
             } else {
-                // The overview's component shows its window once it is
-                // told the overview opened: the keyboard, which went where
-                // it could as the overview opened, goes to it now.
+                // The overview's component shows its window as it starts
+                // and keeps it (`ready`); shown after the overview opened,
+                // the keyboard, which went where it could then, goes to it
+                // now.
                 self.focus_keyboard();
+            }
+            if part == ShellSurface::Overview {
+                // What was typed while an opening awaited it is its own,
+                // handed on now that it has the keyboard.
+                self.hand_on_typed();
             }
             return;
         }
@@ -814,10 +823,11 @@ impl Desktop {
     }
 
     /// Whether the overview's component of the shell has a window shown to
-    /// take the keyboard.
+    /// take the keyboard, or is awaited to show it (`ready`): either way
+    /// the overview's keys are the component's, never the compositor's.
     #[must_use]
     pub fn has_overview_component(&self) -> bool {
-        self.overview_surface().is_some()
+        self.overview_surface().is_some() || self.awaits_overview_component()
     }
 
     /// Moves the window of `window` to the workspace numbered `index`, the

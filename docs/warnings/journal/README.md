@@ -157,6 +157,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-handover-frame-left`](#compositor-handover-frame-left) | `atomos-compositor` | The handover frame is left on the screen |
 | [`compositor-handover-frame-not-left`](#compositor-handover-frame-not-left) | `atomos-compositor` | The handover frame was not left on the screen |
 | [`compositor-bar-late`](#compositor-bar-late) | `atomos-compositor` | No top bar was shown in time |
+| [`compositor-overview-opened`](#compositor-overview-opened) | `atomos-compositor` | The overview opened |
+| [`compositor-overview-ready`](#compositor-overview-ready) | `atomos-compositor` | The overview is held ready |
+| [`compositor-overview-late`](#compositor-overview-late) | `atomos-compositor` | The overview opened without its search and dock |
 | [`compositor-monitor-shown`](#compositor-monitor-shown) | `atomos-compositor` | A monitor is shown |
 | [`compositor-monitor-not-shown`](#compositor-monitor-not-shown) | `atomos-compositor` | A monitor connected is not shown |
 | [`compositor-first-frame-after-mode-set`](#compositor-first-frame-after-mode-set) | `atomos-compositor` | A monitor showed its first frame since its mode was set |
@@ -2662,6 +2665,42 @@ A session that took its screen from the firmware holds an application's window u
 ### What to do
 
 Read the top bar's entries: it failed or started slowly.
+
+## compositor-overview-opened
+
+**The overview opened.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=959e05921ca44650854ed86cd897fa73`
+
+### What it says
+
+The overview's search, dock and workspaces are drawn by a part of the shell that is held ready, drawn unseen, so that the overview opens with them in its first frame. Said at debug priority while the compositor's debug detail is on: whether the part's picture was ready as the overview was asked for, or how many microseconds the opening awaited its first picture.
+
+### What to do
+
+Nothing. An opening that awaited the part right after the session started, or after the part was started again, is expected; one that awaited it at any other time is a defect of the shell: report it.
+
+## compositor-overview-ready
+
+**The overview is held ready.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=11dbb7f5131248679f1b69793b1c8e8b`
+
+### What it says
+
+The part of the shell that draws the overview's search, dock and workspaces showed its first picture while the overview was left: it is drawn unseen and held ready, so that the overview opens with it in its first frame. Said at debug priority while the compositor's debug detail is on; the time from the part's connection to this entry is what its start cost.
+
+### What to do
+
+Nothing.
+
+## compositor-overview-late
+
+**The overview opened without its search and dock.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=259f2c3d10654921bdcdfe1253a6a798`
+
+### What it says
+
+An opening of the overview awaits the part of the shell that draws its search, dock and workspaces until it shows its first picture, so that they come in one frame. The part showed none within the milliseconds the entry names, and the overview opened without it.
+
+### What to do
+
+Read the shell's overview's entries: it failed, hangs, or started slowly.
 
 ## compositor-monitor-shown
 

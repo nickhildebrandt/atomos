@@ -25,6 +25,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource;
 
+use super::ready::Typed;
 use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber};
 
 /// What is kept of a window no longer shown, to say it went: its surface,
@@ -207,6 +208,13 @@ impl Desktop {
     /// method where it takes keys, else to the client with the keyboard's
     /// focus.
     pub fn key(&mut self, time: u32, code: u32, pressed: bool) {
+        if self.hold_typed(Typed::Key {
+            time,
+            code,
+            pressed,
+        }) {
+            return;
+        }
         if !self.key_to_input_method(time, code, pressed) {
             self.key_to_client(time, code, pressed);
         }
@@ -239,6 +247,9 @@ impl Desktop {
     /// The modifiers as they are now, told to the input method where it
     /// takes keys, else to the client with the focus, where they changed.
     pub fn set_modifiers(&mut self, modifiers: Modifiers) {
+        if self.hold_typed(Typed::Modifiers(modifiers)) {
+            return;
+        }
         self.modifiers_changed(modifiers);
     }
 

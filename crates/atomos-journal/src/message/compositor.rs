@@ -1178,6 +1178,59 @@ messages! {
         finding: None,
     };
 
+    /// The overview opened: whether its component's picture was ready, or
+    /// how long the opening awaited it.
+    COMPOSITOR_OVERVIEW_OPENED = Message {
+        id: 0x959e_0592_1ca4_4650_854e_d86c_d897_fa73,
+        name: "compositor-overview-opened",
+        subject: "The overview opened",
+        explanation: "The overview's search, dock and workspaces are drawn \
+                      by a part of the shell that is held ready, drawn \
+                      unseen, so that the overview opens with them in its \
+                      first frame. Said at debug priority while the \
+                      compositor's debug detail is on: whether the part's \
+                      picture was ready as the overview was asked for, or \
+                      how many microseconds the opening awaited its first \
+                      picture.",
+        remedy: "Nothing. An opening that awaited the part right after the \
+                 session started, or after the part was started again, is \
+                 expected; one that awaited it at any other time is a \
+                 defect of the shell: report it.",
+        finding: None,
+    };
+
+    /// The overview's component drew its first picture unseen.
+    COMPOSITOR_OVERVIEW_READY = Message {
+        id: 0x11db_b7f5_1312_4867_9f1b_6979_3b1c_8e8b,
+        name: "compositor-overview-ready",
+        subject: "The overview is held ready",
+        explanation: "The part of the shell that draws the overview's \
+                      search, dock and workspaces showed its first picture \
+                      while the overview was left: it is drawn unseen and \
+                      held ready, so that the overview opens with it in its \
+                      first frame. Said at debug priority while the \
+                      compositor's debug detail is on; the time from the \
+                      part's connection to this entry is what its start \
+                      cost.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The overview opened without its component's picture.
+    COMPOSITOR_OVERVIEW_LATE = Message {
+        id: 0x259f_2c3d_1065_4921_bdcd_fe12_53a6_a798,
+        name: "compositor-overview-late",
+        subject: "The overview opened without its search and dock",
+        explanation: "An opening of the overview awaits the part of the \
+                      shell that draws its search, dock and workspaces until \
+                      it shows its first picture, so that they come in one \
+                      frame. The part showed none within the milliseconds \
+                      the entry names, and the overview opened without it.",
+        remedy: "Read the shell's overview's entries: it failed, hangs, or \
+                 started slowly.",
+        finding: None,
+    };
+
     /// A monitor is shown.
     COMPOSITOR_MONITOR_SHOWN = Message {
         id: 0x58f3_c162_2ae1_4ae3_ae7c_2d8d_7f57_601d,

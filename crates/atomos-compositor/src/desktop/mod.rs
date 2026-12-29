@@ -73,6 +73,7 @@ pub mod place;
 mod pointer;
 mod popup;
 mod prompt;
+mod ready;
 mod restore;
 mod sandbox;
 mod shell;
@@ -165,6 +166,7 @@ pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction};
 pub use pointer::Cursor;
 pub use popup::Popup;
+pub use ready::OVERVIEW_AWAITED_US;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
 pub(crate) use transition::Transition;
@@ -938,8 +940,14 @@ impl Desktop {
         let mapped = toplevel.is_mapped();
         if !toplevel.is_configure_sent() && !unmapping {
             // A new window, or one that unmapped and starts again with
-            // the commit after the one that took its buffer away.
-            self.configure_first(index);
+            // the commit after the one that took its buffer away; the
+            // overview's component's not before the content is revealed
+            // (`ready`).
+            if self.holds_first_configure(index) {
+                self.management.overview.held_configure = Some(surface.id());
+            } else {
+                self.configure_first(index);
+            }
         }
         let placed = self.windows[index].location.is_some();
         if mapped && !placed {
@@ -1129,13 +1137,15 @@ impl Desktop {
 
     /// When the desktop next has something to do of its own, in
     /// microseconds: the switcher's popup to show, or its windows; a window
-    /// asked to close from the overview to come back; a hidden window to be
-    /// told it is suspended.
+    /// asked to close from the overview to come back; an opening of the
+    /// overview to stop awaiting its component; a hidden window to be told
+    /// it is suspended.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         self.switcher_deadline()
             .into_iter()
             .chain(self.overview_deadline())
+            .chain(self.awaited_deadline())
             .chain(self.suspension_deadline())
             .min()
     }
@@ -1143,10 +1153,12 @@ impl Desktop {
     /// Does what is due at `now_us` ([`Self::deadline`]): the switcher's
     /// list shows, and the shell is told of it; the chosen application's
     /// windows show; a window closed from the overview that is still there
-    /// comes back; a window hidden long enough is told it is suspended.
+    /// comes back; an opening that awaited its component long enough opens
+    /// without it; a window hidden long enough is told it is suspended.
     pub fn advance(&mut self, now_us: i64) {
         self.advance_switcher(now_us);
         self.advance_overview(now_us);
+        self.advance_awaited(now_us);
         self.advance_suspension(now_us);
     }
 

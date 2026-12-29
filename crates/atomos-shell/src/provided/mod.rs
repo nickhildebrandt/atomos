@@ -34,6 +34,7 @@ use atomos_shell_interface::interface::ITEMS_CHANGED;
 use atomos_shell_interface::items;
 use atomos_shell_model::clock::{self, Format};
 use atomos_shell_model::provided::{self, Action, Item, Kind, Provider, Time};
+use atomos_shell_model::search::Query;
 use atomos_syscall::time::ClockId;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -384,79 +385,122 @@ impl Provided {
     /// ([`Search::question`](atomos_shell_model::search::Search::question)),
     /// its section shown as it answers, in the providers' order; the
     /// sections of the last text go at once, and an answer of it that comes
-    /// late is passed over. An empty text asks nobody.
+    /// late is passed over. An empty text asks nobody. Whether a provider
+    /// still owes its answer is [`Provided::answering`].
     pub fn search(&self, text: &str) {
         let imp = self.imp();
         let query = Rc::new(imp.search.borrow_mut().begin(text));
         imp.sections.remove_all();
         let bus = imp.bus.borrow().clone();
-        let Some(bus) = bus.filter(|_| !query.terms().is_empty()) else {
-            return;
-        };
         let searched: Vec<Declared> = self
             .providers()
             .into_iter()
             .filter(|provider| provider.provides(Kind::Search))
             .collect();
+        let Some(bus) = bus.filter(|_| !query.terms().is_empty() && !searched.is_empty()) else {
+            imp.owed.set(0);
+            self.set_answering(false);
+            return;
+        };
         let order: Rc<[Provider]> = searched
             .iter()
             .map(|provider| provider.provider(Kind::Search))
             .collect();
+        imp.owed.set(searched.len());
+        self.set_answering(true);
         for declared in searched {
             let (bus, query, order) = (bus.clone(), Rc::clone(&query), Rc::clone(&order));
             glib::spawn_future_local(glib::clone!(
                 #[weak(rename_to = model)]
                 self,
                 async move {
-                    let provider = declared.provider(Kind::Search);
-                    let question = model.imp().search.borrow().question(&provider, &query);
-                    let found = match providers::results(&bus, &provider, question).await {
-                        Ok(found) => found,
-                        Err(error) => {
-                            atomos_journal::say(
-                                Priority::Notice,
-                                &SHELL_PROVIDER_NOT_ANSWERED,
-                                format_args!(
-                                    "a search provider's results could not be asked for: {}",
-                                    atomos_error::said(&error)
-                                ),
-                            );
-                            return;
-                        }
-                    };
-                    let answered = model
-                        .imp()
-                        .search
-                        .borrow_mut()
-                        .answered(&query, &provider, found);
-                    let Some(shown) = answered.filter(|shown| !shown.is_empty()) else {
-                        return;
-                    };
-                    match providers::metas(&bus, &provider, &shown).await {
-                        Ok(metas) => {
-                            let section = SearchSection::of(&declared, query.terms(), &metas);
-                            let placed = model
-                                .imp()
-                                .search
-                                .borrow_mut()
-                                .place(&query, &provider, &order);
-                            if let Some(at) = placed {
-                                model.add_section(at, &section);
-                            }
-                        }
-                        Err(error) => {
-                            atomos_journal::say(
-                                Priority::Notice,
-                                &SHELL_PROVIDER_NOT_ANSWERED,
-                                format_args!(
-                                    "a search provider did not describe its results: {}",
-                                    atomos_error::said(&error)
-                                ),
-                            );
-                        }
-                    }
+                    model.answer(&bus, &declared, &query, &order).await;
+                    model.answer_ended(&query);
                 }
             ));
+        }
+    }
+
+    /// `declared`'s answer to `query`, asked on `bus`: its results, then
+    /// their descriptions, its section placed among the others by `order`;
+    /// a failure said to the journal, and an answer of a query no longer
+    /// shown passed over.
+    async fn answer(
+        &self,
+        bus: &gio::DBusConnection,
+        declared: &Declared,
+        query: &Query,
+        order: &[Provider],
+    ) {
+        let provider = declared.provider(Kind::Search);
+        let question = self.imp().search.borrow().question(&provider, query);
+        let found = match providers::results(bus, &provider, question).await {
+            Ok(found) => found,
+            Err(error) => {
+                atomos_journal::say(
+                    Priority::Notice,
+                    &SHELL_PROVIDER_NOT_ANSWERED,
+                    format_args!(
+                        "a search provider's results could not be asked for: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+                return;
+            }
+        };
+        let answered = self
+            .imp()
+            .search
+            .borrow_mut()
+            .answered(query, &provider, found);
+        let Some(shown) = answered.filter(|shown| !shown.is_empty()) else {
+            return;
+        };
+        match providers::metas(bus, &provider, &shown).await {
+            Ok(metas) => {
+                let section = SearchSection::of(declared, query.terms(), &metas);
+                let placed = self
+                    .imp()
+                    .search
+                    .borrow_mut()
+                    .place(query, &provider, order);
+                if let Some(at) = placed {
+                    self.add_section(at, &section);
+                }
+            }
+            Err(error) => {
+                atomos_journal::say(
+                    Priority::Notice,
+                    &SHELL_PROVIDER_NOT_ANSWERED,
+                    format_args!(
+                        "a search provider did not describe its results: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+            }
+        }
+    }
+
+    /// A provider's answer to `query` came, or failed: where `query` is
+    /// the one shown and it was the last owed, no provider is answering
+    /// any more.
+    fn answer_ended(&self, query: &Query) {
+        let imp = self.imp();
+        if !imp.search.borrow().is_current(query) {
+            return;
+        }
+        let owed = imp.owed.get().saturating_sub(1);
+        imp.owed.set(owed);
+        if owed == 0 {
+            self.set_answering(false);
+        }
+    }
+
+    /// Whether a provider owes its answer to the text searched last, said
+    /// where it changed.
+    fn set_answering(&self, answering: bool) {
+        if self.imp().answering.replace(answering) != answering {
+            self.notify_answering();
         }
     }
 

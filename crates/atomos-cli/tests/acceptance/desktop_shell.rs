@@ -845,19 +845,50 @@ fn clock_until(machine: &Machine, what: &str, ends: impl Fn(usize) -> bool) -> V
     seen.into_inner()
 }
 
-/// The runtime drop-in that holds the top bar's start while [`HELD`] is
-/// there.
+/// The runtime drop-in that holds a part's start while its
+/// [`holding_file`] is there.
 const HOLD: &str = "60-held.conf";
 
-/// The file whose being there holds the top bar's start.
-const HELD: &str = "/run/atomos-shell-panel-held";
+/// The file whose being there holds `part`'s start.
+fn holding_file(part: &str) -> String {
+    format!("/run/atomos-shell-{part}-held")
+}
+
+/// `shell_part`'s unit stopped, its start held until [`released_and_started`]:
+/// by a runtime drop-in's condition on its [`holding_file`] -- the
+/// compositor's unit upholds it (`Upholds=`) and would start it again at
+/// once, and a runtime mask does not hide a unit of `/etc/systemd/system`.
+fn stopped_and_held(port: u16, root: &Path, shell_part: &str) {
+    let (unit, held) = (unit(shell_part), holding_file(shell_part));
+    let drop_ins = format!("/run/systemd/system/{unit}.d");
+    as_root(
+        port,
+        root,
+        &format!(
+            "mkdir -p {drop_ins} && printf '[Unit]\\nConditionPathExists=!{held}\\n' > \
+             {drop_ins}/{HOLD} && touch {held} && systemctl daemon-reload && systemctl stop {unit}"
+        ),
+    );
+}
+
+/// `shell_part`'s unit held by [`stopped_and_held`] started again, its hold gone.
+fn released_and_started(port: u16, root: &Path, shell_part: &str) {
+    let (unit, held) = (unit(shell_part), holding_file(shell_part));
+    let drop_ins = format!("/run/systemd/system/{unit}.d");
+    as_root(
+        port,
+        root,
+        &format!(
+            "rm {drop_ins}/{HOLD} {held} && rmdir --ignore-fail-on-non-empty {drop_ins} && \
+             systemctl daemon-reload && systemctl start {unit}"
+        ),
+    );
+}
 
 /// The panel's unit started anew, after `prepared`, where given, is run as
 /// root: the clock's width once the compositor served the new process and
-/// its bar is drawn still. The unit's start is held while it is stopped,
-/// by a runtime drop-in's condition on [`HELD`] -- the compositor's unit
-/// upholds it (`Upholds=`) and would start it again at once, and a runtime
-/// mask does not hide a unit of `/etc/systemd/system` -- so that a frame
+/// its bar is drawn still. The unit's start is held while it is stopped
+/// ([`stopped_and_held`]) so that a frame
 /// without the bar is drawn before the new bar: a restart takes some
 /// 100 ms, less than the frame a machine drawing in software may take, and
 /// the new bar's clock may be as wide as the old one's.
@@ -868,7 +899,6 @@ fn the_bar_again(
     what: &str,
 ) -> usize {
     let unit = unit("panel");
-    let drop_ins = format!("/run/systemd/system/{unit}.d");
     if let Some(script) = prepared {
         as_root(port, root, script);
     }
@@ -878,14 +908,7 @@ fn the_bar_again(
         .parse()
         .unwrap_or_else(|_| panic!("the machine's time: {now}"));
     let asked = Instant::now();
-    as_root(
-        port,
-        root,
-        &format!(
-            "mkdir -p {drop_ins} && printf '[Unit]\\nConditionPathExists=!{HELD}\\n' > \
-             {drop_ins}/{HOLD} && touch {HELD} && systemctl daemon-reload && systemctl stop {unit}"
-        ),
-    );
+    stopped_and_held(port, root, "panel");
     let stopped = Instant::now();
     // The old bar gone first: a frame without a bar across the top, the
     // time from the stop to it, and each frame's bar and clock, read.
@@ -907,14 +930,7 @@ fn the_bar_again(
     });
     let gone = asked.elapsed().as_secs_f64();
     let frames = frames.into_inner();
-    as_root(
-        port,
-        root,
-        &format!(
-            "rm {drop_ins}/{HOLD} {HELD} && rmdir --ignore-fail-on-non-empty {drop_ins} && \
-             systemctl daemon-reload && systemctl start {unit}"
-        ),
-    );
+    released_and_started(port, root, "panel");
     // The panel's process ended, by the machine's clock from just before
     // the stop was asked: the time from its end to the first frame
     // without its bar is the screen's lag behind the kill (block
@@ -1610,8 +1626,26 @@ fn the_overview_opened_and_closed(machine: &Machine, what: &str) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// When the session's compositor that serves now started, as a
+/// `short-unix` stamp of the journal, to the second: what the first
+/// overview of the session it serves is read from, never an earlier
+/// compositor's of the same boot.
+pub(crate) fn session_started(port: u16, root: &Path) -> f64 {
+    let started = as_root(
+        port,
+        root,
+        "systemctl show --property=ExecMainStartTimestamp --timestamp=unix --value \
+         atomos-desktop.service",
+    );
+    started
+        .trim()
+        .trim_start_matches('@')
+        .parse()
+        .unwrap_or_else(|_| panic!("the session's start: {started}"))
+}
+
 /// The machine's time now, as a `short-unix` stamp of the journal.
-fn machine_now(port: u16, root: &Path) -> f64 {
+pub(crate) fn machine_now(port: u16, root: &Path) -> f64 {
     let now = as_root(port, root, "date +%s.%N");
     now.trim()
         .parse()
@@ -1724,6 +1758,10 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
         "the overview's new process did not answer the ping its showing sent: {unanswered:?}"
     );
 }
+
+// The first overview of a session, whole at the first press of Super.
+#[path = "desktop_shell_first_overview.rs"]
+pub(crate) mod first_overview;
 
 /// A new session's components: each running again, started anew by the
 /// session's start -- which systemd counts afresh, so that the first

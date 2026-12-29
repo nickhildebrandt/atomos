@@ -648,6 +648,15 @@ window.overview-window {
   background-color: #49494d;
 }
 
+.search-entry:focus-within ~ overlay .list-search-results > row.default-result {
+  /* The default result where no app was found, the first of the first
+     provider's section, which Enter opens, :selected while the entry has
+     the keyboard focus (SearchResultsView.highlightDefault, search.js:
+     904-941): button(checked) of a flat tile, st-lighten(#38383b, 8%) =
+     #4c4c50, _drawing.scss:176, 204-207, 290-292 */
+  background-color: #4c4c50;
+}
+
 .list-search-result-description {
   /* $system_insensitive_fg_color, mix(#2e2e33, #fafafb, 37%) = #afafb1:
      _search-results.scss:103-105, _colors.scss:49 */

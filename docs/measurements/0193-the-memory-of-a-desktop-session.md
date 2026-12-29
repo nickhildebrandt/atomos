@@ -555,6 +555,98 @@ still open, the session-idle row takes the table's rule over the largest
 run, 770 MiB; the median of these three runs and the nine of the
 amendment before is 636.7 MiB.
 
+## Amendment of 2026-12-29: the overview held ready
+
+**What changed.** Since block firstoverview (M22.738) the overview's part
+draws its window whole as it starts and keeps it. The compositor hides the
+window while the overview is left, so the first opening of a session shows
+the search and the dock in the overview's first frame, as every later
+opening does. Before, the part built its window but drew it only at its
+first opening. At rest -- the person's second login, idle, the overview not
+yet opened in it -- it held what an undrawn window holds, as the switcher
+and the close dialog still do. Now it holds its drawn picture too.
+
+**What they hold.** As the amendments before: each part's proportional set
+size, each run named by its machine and the time it ended (2026-12-29, CET),
+all in block firstoverview:
+
+| Run | The top bar | The overview | The switcher | The close dialog | The parts |
+| --- | --- | --- | --- | --- | --- |
+| atomos-build18, 12:29 | 20.2 MiB | 29.3 MiB | 14.1 MiB | 14.9 MiB | 78.4 MiB |
+| atomos-build18, 14:24 | 19.7 MiB | 29.6 MiB | 14.0 MiB | 13.8 MiB | 77.1 MiB |
+
+The overview's share, by kind, beside the switcher's, which is never drawn
+at rest:
+
+| Run | The overview: shared memory, anonymous, files | The switcher: shared memory, anonymous, files |
+| --- | --- | --- |
+| atomos-build18, 12:29 | 7.8, 10.7, 10.8 MiB | 0.0, 7.6, 6.5 MiB |
+| atomos-build18, 14:24 | 7.8, 11.5, 10.4 MiB | 0.0, 7.6, 6.4 MiB |
+
+- **Shared memory, 7.8 MiB:** the two buffers GTK's cairo renderer draws the
+  window into and hands to the compositor. Each is the screen's size:
+  1280 x 800 pixels at 4 bytes, 4,000 KiB. A part that has not drawn holds
+  2 KiB of it.
+- **Anonymous, 3 to 4 MiB more than the switcher's:** what the drawn window
+  keeps -- its widgets laid out, the dock's apps and their icons.
+- **Files' pages, 4 MiB more than the switcher's:** the pages of the files
+  it read to draw. They are not taken apart here.
+
+In all, the overview holds 14.4 to 15.9 MiB more than the 13.7 to 14.9 MiB
+of the runs of 2026-12-25: what its drawn window holds, now from the part's
+start on. Before, the window was drawn at the first press and unmapped at
+each leave; what it held after a leave was not measured. On a GPU the buffers are the
+GPU's, and GSK's renderer holds its context from the start too: the
+laptop's figure is not measured (M22.738).
+
+**The row.** By the table's rule -- the largest run plus a tenth, rounded
+up to the next 5 MiB -- `shell-parts` is 90 MiB (78.4 plus a tenth is 86.2),
+its median 77.8 MiB: a regression budget of today's state, as before
+(M22.322). The other rows hold in both runs: the session held 623.5 and
+618.3 MiB, the compositor's login session 142.0 and 142.5 MiB, the person's
+other processes 39.3 and 38.7 MiB.
+
+**At rest, what it costs** (the block's review, 2026-12-29, finding 4:
+idle power). The claim
+`desktop_shell::the_overview_held_ready_costs_nothing_at_rest` reads two
+minutes at rest on the desktop machine, every app stopped. In the first
+the component is held ready: hidden, its frame callbacks answered. In the
+second it is stopped, as the session was before the block until the first
+Super. For each minute it counts two things from the kernel:
+- how often each process's main thread was switched from: each wake of its
+  loop, so each frame the compositor drew and each commit the component
+  made;
+- the clock ticks of processor time all the process's threads took
+  (10 ms each).
+
+The compositor's frame records cannot count a minute at rest: it says
+them in batches, once enough are kept, or as it stops.
+
+| Run | The component held ready: its wakes, ticks | The compositor: wakes, ticks | The component stopped: the compositor's wakes, ticks |
+| --- | --- | --- | --- |
+| atomos-build17, 19:42 | 0, 0 (no proof the component was there) | 17, 13 | 18, 2 |
+| atomos-build17, 20:23 | 0, 0 | 16, 12 | 15, 1 |
+
+The first run's script read a component that was not there as 0, 0, so
+that run does not prove the component was running; the second run's
+script tells the two apart.
+
+- **The component held ready woke not once in the minute** and took no
+  processor time. It drew nothing and committed nothing: a toolkit that
+  draws only what changed asks for no frame at rest, so the callbacks
+  answered to it cost nothing while nothing changes.
+- **The compositor woke as often with it as without it**, 16 and 15 times,
+  for the top bar's clock and its own timers. No frame was drawn
+  for the hidden component.
+- **The compositor's processor time was larger in the first minute, 12
+  and 13 ticks against 1 and 2.** In both runs the minute with the
+  component held ready came first, right after the apps were stopped. With
+  its wakes equal, these runs cannot tell whether that 0.1 s is the
+  aftermath of the apps' stop or anything of the held component; it is no
+  frame.
+
+On the laptop's GPU the figure is taken by M22.743.
+
 ## Amendment of 2026-12-24: a kiosk is a seat session
 
 **Where the kiosk's program ran.** A graphical kiosk's compositor is the

@@ -16,8 +16,13 @@
 //! window at the window's final place, it stood still while the window
 //! flew there (the owner, 2026-12-24 14:50).
 //!
-//! It is shown while the overview is, and has the keyboard then: what is
-//! typed goes into the search at once, as in gnome-shell.
+//! It is shown as the component starts and stays shown: the compositor
+//! hides it while the overview is left, and answers its frames meanwhile,
+//! so that it is drawn whole before the overview first opens and kept so
+//! ([`Overview::hold_ready`]) -- in gnome-shell the overview's actors are
+//! the shell's own, made as it starts. It has the keyboard while the
+//! overview shows: what is typed goes into the search at once, as in
+//! gnome-shell.
 
 mod imp;
 
@@ -51,17 +56,19 @@ glib::wrapper! {
 }
 
 impl Overview {
-    /// The overview of `application`, showing `state`: presented while the
-    /// overview is shown.
+    /// The overview of `application`, showing `state`: shown once it is
+    /// held ready ([`Overview::hold_ready`]) or the overview first opens,
+    /// and from then on, hidden by the compositor while the overview is
+    /// left.
     #[must_use]
     pub fn new(application: &impl IsA<gtk::Application>, state: &State) -> Self {
         let overview: Self = glib::Object::builder()
             .property("application", application)
             .property("state", state)
             .build();
-        // A call rather than a value (R4.5): the window is presented, its
-        // search cleared and focused, when the overview opens, and hidden
-        // when it is left.
+        // A call rather than a value (R4.5): the window takes the keyboard
+        // into its search when the overview opens, and is made what the
+        // next opening shows when it is left.
         state.connect_overview_notify(glib::clone!(
             #[weak]
             overview,
@@ -92,7 +99,7 @@ impl Overview {
     }
 
     /// The last launch that failed, and why: hidden until one fails, and
-    /// again whenever the overview opens.
+    /// again whenever the overview is left, before it opens again.
     #[must_use]
     pub fn launch_failure(&self) -> gtk::Label {
         self.imp().launch_failure.get()
@@ -110,19 +117,99 @@ impl Overview {
         self.imp().areas.get()
     }
 
-    /// Opens or leaves.
+    /// Draws the window whole once, unseen, and holds it ready: shown from
+    /// now on, which the compositor hides while the overview is left
+    /// (its `ready`), so that its graphics -- its context, its shaders,
+    /// its icons, its first layout -- are made before a person can press
+    /// Super, and the overview and its elements come in one frame, the
+    /// first opening as every later one. What changes while it is hidden is
+    /// drawn as it changes, the compositor answering its frames.
+    pub fn hold_ready(&self) {
+        self.prepare();
+        self.present();
+    }
+
+    /// Opens or leaves. Left, the window stays shown, hidden by the
+    /// compositor, and is made what the next opening shows: its search
+    /// cleared and focused, no failure said -- drawn now, while it is
+    /// hidden, so that the next opening's first frame shows it so.
     fn shown(&self, shown: bool) {
         if shown {
             let imp = self.imp();
             imp.opened.set(imp.opened.get().wrapping_add(1));
-            self.launch_failure().set_visible(false);
-            let search = self.search();
-            search.set_text("");
-            self.present();
-            search.grab_focus();
+            // Held ready, it is shown already; a window that was not -- a
+            // test's -- is shown now.
+            if !self.is_visible() {
+                self.prepare();
+                self.present();
+            }
+            self.focus_search();
         } else {
-            self.set_visible(false);
+            self.imp().entered.take();
+            self.prepare();
         }
+    }
+
+    /// The search given the keyboard's focus, nothing of its text selected:
+    /// the letters typed since Super -- which the compositor hands on as
+    /// they are typed, maybe before the shell hears the overview opened --
+    /// stay, and the next goes after them, where GTK's `grab_focus` would
+    /// select them all for the next to replace (the coordinator,
+    /// 2026-12-29: of "filesgrid" only "d" arrived).
+    fn focus_search(&self) {
+        if let Some(text) = self.search().delegate().and_downcast::<gtk::Text>() {
+            let _ = text.grab_focus_without_selecting();
+        }
+    }
+
+    /// Return in the search: opens what the person sees marked first --
+    /// the first app found, else the first result of the first provider's
+    /// section -- among the results of exactly the words typed. Where no
+    /// app was found and a provider still owes its answer to them, it
+    /// waits for every answer (at most the providers' deadline, for the
+    /// results and again for their descriptions), the overview showing it
+    /// waits; words typed after it, or the overview left, take it back.
+    pub fn enter(&self) {
+        let state = self.state();
+        if state.results().n_items() == 0 && state.provided().answering() {
+            self.imp()
+                .entered
+                .replace(Some(self.search().text().to_string()));
+            return;
+        }
+        self.open_first();
+    }
+
+    /// Every provider answered the text searched last: a Return that
+    /// waited for its answers, pressed in that same text, opens what is
+    /// marked first now.
+    fn answers_came(&self) {
+        let Some(entered) = self.imp().entered.take() else {
+            return;
+        };
+        if entered == self.search().text() {
+            self.open_first();
+        }
+    }
+
+    /// Opens what is marked first: the first app found, else the first
+    /// result of the first provider's section; with nothing found,
+    /// nothing.
+    fn open_first(&self) {
+        if self.state().results().n_items() > 0 {
+            let _ = self.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
+        } else {
+            self.open_result(0, Some(0));
+        }
+    }
+
+    /// Makes the window what an opening shows: the search empty and
+    /// focused, and no launch's failure said.
+    fn prepare(&self) {
+        self.launch_failure().set_visible(false);
+        let search = self.search();
+        search.set_text("");
+        search.grab_focus();
     }
 
     /// Activates `item` with a launch context of this window's display,
@@ -165,7 +252,7 @@ impl Overview {
     /// Whether the overview is shown, and not opened again since its
     /// opening `opened`.
     fn is_open_since(&self, opened: u64) -> bool {
-        self.is_visible() && self.imp().opened.get() == opened
+        self.state().overview() && self.imp().opened.get() == opened
     }
 
     /// Says to the person that `item` could not be launched, above the
@@ -296,6 +383,11 @@ pub(crate) struct Drawn {
     widest: i32,
 }
 
+/// The style class of the result Enter opens where no app was found: the
+/// first of the first provider's section, marked as the first app's tile
+/// is (`SearchResultsView.highlightDefault`, `js/ui/search.js`).
+pub const DEFAULT_RESULT: &str = "default-result";
+
 /// The action a provider's result runs: its section's position and its
 /// own, `(uu)`; the result is opened in its provider and the overview left.
 pub const OPEN_RESULT: &str = "overview.open-result";
@@ -342,9 +434,10 @@ impl Overview {
 /// opened in the provider ([`OPEN_RESULT`]); gnome-shell's
 /// `ListSearchResults` and `ListSearchResult` (`js/ui/search.js`). The list
 /// holds nothing but [`SearchSection`]s; an object of another type gets an
-/// empty row rather than a panic.
+/// empty row rather than a panic. The `first` section's first result is
+/// marked as what Enter opens ([`DEFAULT_RESULT`]).
 #[must_use]
-pub fn section(item: &glib::Object, position: u32) -> gtk::Widget {
+pub fn section(item: &glib::Object, position: u32, first: bool) -> gtk::Widget {
     let Some(section) = item.downcast_ref::<SearchSection>() else {
         return gtk::ListBoxRow::new().upcast();
     };
@@ -369,7 +462,11 @@ pub fn section(item: &glib::Object, position: u32) -> gtk::Widget {
         .css_classes(["list-search-results"])
         .build();
     for (index, found) in (0_u32..).zip(section.results().iter::<ProvidedItem>().flatten()) {
-        results.append(&result_row(&found, position, index));
+        let row = result_row(&found, position, index);
+        if first && index == 0 {
+            row.add_css_class(DEFAULT_RESULT);
+        }
+        results.append(&row);
     }
     let content = gtk::Box::builder()
         .spacing(12)
