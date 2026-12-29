@@ -2854,6 +2854,56 @@ mod tests {
             "the units of an upstream no crate adopts",
             "is no upstream's record: ci/adopted/ holds a <upstream>.sha256 and a <upstream>.units",
         ),
+        (
+            "C-PROFILE-1",
+            "no debug profile, and no compression",
+            "[profile.dev] says no debug",
+        ),
+        (
+            "C-PROFILE-1",
+            "full debug information for every crate",
+            "[profile.dev] says debug = true",
+        ),
+        (
+            "C-PROFILE-1",
+            "a manifest that is no TOML, and no configuration",
+            ".cargo/config.toml is not there",
+        ),
+        (
+            "C-PROFILE-1",
+            "a configuration its reader refuses",
+            "\"link-arg=-Wl,--compress-debug-sections=zstd\" is no flag",
+        ),
+        (
+            "C-PROFILE-1",
+            "the test profile's own debug information",
+            "[profile.test] says debug = false",
+        ),
+        (
+            "C-PROFILE-1",
+            "the dependencies' debug information off",
+            "[profile.dev.package.\"*\"] says debug = false",
+        ),
+        (
+            "C-PROFILE-1",
+            "the debug information stripped",
+            "[profile.dev] says strip = \"debuginfo\"",
+        ),
+        (
+            "C-PROFILE-1",
+            "the debug information split off",
+            "[profile.dev] says split-debuginfo = \"unpacked\"",
+        ),
+        (
+            "C-PROFILE-1",
+            "a package of the test profile stripped",
+            "[profile.test.package.atomos-a] says strip = true",
+        ),
+        (
+            "C-PROFILE-1",
+            "the fuzz targets at full debug information",
+            "[profile.dev] says no debug",
+        ),
     ];
 
     #[test]

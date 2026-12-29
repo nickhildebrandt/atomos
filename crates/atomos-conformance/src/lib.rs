@@ -104,6 +104,7 @@ mod pauses;
 mod places;
 mod preconditions;
 mod processor;
+mod profile;
 mod program_libraries;
 mod properties;
 mod protection_claims;
@@ -450,7 +451,7 @@ pub enum Set {
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, the direction between the
     /// crates, who links a program's library, what a release ships links,
-    /// and what the CI's driver links.
+    /// what the CI's driver links, and the debug profile.
     Deps,
 }
 
@@ -622,6 +623,7 @@ pub const RULES: &[Rule] = &[
     manifests::MANIFEST_SHAPE,
     domains::DECLARED,
     origin::RULE,
+    profile::RULE,
     form::MANIFESTS,
     form::ROOTS,
     errors::RESULTS,
@@ -1054,6 +1056,7 @@ mod tests {
                 "C-MANIFEST-1",
                 "C-CRATES-3",
                 "C-ORIGIN-1",
+                "C-PROFILE-1",
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",
                 "C-CRYPTO-3",

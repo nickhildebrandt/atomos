@@ -4,8 +4,9 @@
 //! compiles, Rust and C alike, assume atomos's baseline, x86-64-v3 --
 //! `target-cpu=x86-64-v3` in the target's `rustflags` and `rustdocflags`
 //! and `-march=x86-64-v3` in the C flags the `cc` crate reads -- and says
-//! nothing else, read by the workspace's one reader of the file,
-//! `atomos-cargo`'s `configuration`, held to the baseline (decision 0301).
+//! nothing else but the debug sections' compression (C-PROFILE-1), read by
+//! the workspace's one reader of the file, `atomos-cargo`'s
+//! `configuration`, held to the baseline (decision 0301).
 //! The `deps` stage reads every configuration of Cargo's to the keys and
 //! their forms alone; this rule (C-PROCESSOR-1) holds the repository's to
 //! the processor it names, before anything is built with it.
@@ -383,7 +384,7 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§5 processor",
     holds: "everything compiled, Rust and C, assumes x86-64-v3, and Cargo's configuration says \
-            nothing else",
+            nothing else but the debug sections' compression",
     // Positive (decision 0279): the one file that says the level says it,
     // read by its one reader.
     class: Class::Positive,

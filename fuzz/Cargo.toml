@@ -1404,9 +1404,6 @@ path = "targets/read_requirements.rs"
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 
-[profile.release]
-debug = true
-
 # The build the `replay` stage runs, and a person reproducing a crash, is
 # optimised at level 1: its frames are then near the instrumented build's,
 # which `cargo afl build` optimises at level 3 -- AFL's needs from a third
@@ -1417,11 +1414,12 @@ debug = true
 # at its depth bound took four times the stack; level 1 costs a cold build
 # 15 s more (measurement 0249). Its debug information is the line tables
 # alone, as the workspace's test build's is (measurement 0035: the rest was
-# half of a build's output and link): a crash's backtrace still names each
-# frame's file and line. Measured on one build VM, 2026-12-25, three runs
-# each way, interleaved: the build directory 11.0 GB rather than 25.9 GB,
-# and the replay's build after a change of atomos-error, 71 crates, 7.39 s
-# rather than 8.17 s in the median.
+# half of a build's output and link), compressed by the linker as every test
+# program's is (.cargo/config.toml; CONTRIBUTING §2, measurement 0495): a
+# crash's backtrace still names each frame's file and line. Measured on one
+# build VM, 2026-12-25, three runs each way, interleaved: the build directory
+# 11.0 GB rather than 25.9 GB, and the replay's build after a change of
+# atomos-error, 71 crates, 7.39 s rather than 8.17 s in the median.
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"

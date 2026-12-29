@@ -9,9 +9,18 @@
 #
 # The same for C a crate compiles itself, through the flags the `cc` crate
 # reads -- what is left of it until every C library is Debian's (decision 0039).
+#
+# And every program's debug sections compressed by the linker, with zlib, as
+# the ELF format allows (SHF_COMPRESSED): a test program keeps the line tables
+# of every crate it links, ours and the dependencies', at about a quarter of
+# their size, and the workspace's test build takes half the disk -- 60.5 GB
+# instead of 119.4 (measurement 0495). zlib, not zstd,
+# because the standard library's backtrace reads the one and not the other.
+# A shipped program has no debug sections to compress: the release profile
+# strips them.
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "target-cpu=x86-64-v3"]
-rustdocflags = ["-C", "target-cpu=x86-64-v3"]
+rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
+rustdocflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
 
 [env]
 CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"

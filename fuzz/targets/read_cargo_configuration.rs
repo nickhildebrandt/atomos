@@ -10,13 +10,14 @@
 //!
 //! The reader answers or refuses, never panics, and stops. Held to the
 //! baseline, as the processor rule reads, what it answers chooses the
-//! processor and nothing more -- rustc's and rustdoc's flags in pairs of
-//! `-C` and `target-cpu=`, C's each `-march=` or `-mtune=` -- the processor
-//! named, for both compilers, and named the baseline, no target feature
-//! beside it (decision 0301), and what it writes for cargo's home reads
-//! back as the same. Held to the keys alone, as the deps stage reads, it
-//! reads all the processor rule reads, alike, and refuses nothing the
-//! processor rule takes. A seed is the workspace's own file.
+//! processor and nothing more, but for the linker's compression of the
+//! debug sections -- rustc's and rustdoc's flags in pairs of `-C` and
+//! `target-cpu=` or that compression, C's each `-march=` or `-mtune=` --
+//! the processor named, for both compilers, and named the baseline, no
+//! target feature beside it (decision 0301), and what it writes for cargo's
+//! home reads back as the same. Held to the keys alone, as the deps stage
+//! reads, it reads all the processor rule reads, alike, and refuses nothing
+//! the processor rule takes. A seed is the workspace's own file.
 //!
 //! Checksums: none.
 
@@ -46,13 +47,22 @@ fn exercise(data: &[u8]) {
             pair.len() == 2 && pair[0] == "-C",
             "a rustc or rustdoc flag that chooses more than the processor"
         );
+        if pair[1] == configuration::COMPRESSED_DEBUG_SECTIONS {
+            continue;
+        }
         assert_eq!(
             pair[1].strip_prefix("target-cpu="),
             Some(baseline),
-            "a rustc or rustdoc setting other than the baseline's processor"
+            "a rustc or rustdoc setting other than the baseline's processor or the compression"
         );
     }
-    assert!(!settings.rustflags.is_empty(), "no processor for rustc");
+    assert!(
+        settings
+            .rustflags
+            .chunks(2)
+            .any(|pair| pair[1].starts_with("target-cpu=")),
+        "no processor for rustc"
+    );
     let mut marches = 0;
     for flag in settings.cflags.iter().flat_map(|flags| flags.split(' ')) {
         assert!(
