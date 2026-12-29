@@ -977,7 +977,7 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
 
 /// Whether `journal` holds an entry of `message`, one of the Trash
 /// portal's, said of `app` -- the host, or an app by its identifier -- and
-/// naming `data`: the name the file was trashed as, or why it was not.
+/// naming `data`: why the file was not trashed.
 fn trashed(
     journal: &Recording,
     message: &atomos_journal::message::Message,
@@ -1034,16 +1034,13 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     let again = document(home.path(), "report one.pdf");
     let file = std::fs::File::open(&again).expect("opened");
     assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(1));
-    assert!(trash.join("files/report one.2.pdf").exists());
+    assert!(trash.join("files/report one (2).pdf").exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        trashed(
-            &journal,
-            &PORTAL_FILE_TRASHED,
-            "the host",
-            "report one.2.pdf"
-        ),
+        said(&journal, &PORTAL_FILE_TRASHED)
+            .iter()
+            .any(|text| text == "the host trashed a file"),
         "{journal:?}"
     );
 }
@@ -1080,6 +1077,63 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
             "{why}: {journal:?}"
         );
     }
+}
+
+/// Verifies: the journal keeps no person's file name (§12d, archreview
+/// coretech-r28): a file trashed, one whose name is no longer it, and one
+/// the trash cannot take are each said without the file's name.
+/// Technique: equivalence partitioning -- taken, refused by the portal,
+/// refused by the trash. Oracle: a rare word in each name is in no entry
+/// at any level.
+#[test]
+fn no_journal_entry_names_a_person_s_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut bus = Bus::start("portal");
+    let home = directory();
+    let portal = serving(&bus, places(home.path()));
+    let mut client = bus.connect();
+    let taken = document(home.path(), "xylophonic-taken");
+    let file = std::fs::File::open(&taken).expect("opened");
+    assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(1));
+    let moved = document(home.path(), "xylophonic-moved");
+    let file = std::fs::File::open(&moved).expect("opened");
+    // Its name taken away, another kept: the kernel says the name it was
+    // opened by, which is no longer it.
+    std::fs::hard_link(&moved, home.path().join("Documents/kept")).expect("linked");
+    std::fs::remove_file(&moved).expect("removed");
+    assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(0));
+    let info = home.path().join(".local/share/Trash/info");
+    std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o500)).expect("closed");
+    let refused = document(home.path(), "xylophonic-refused");
+    let file = std::fs::File::open(&refused).expect("opened");
+    assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(0));
+    std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o700)).expect("opened");
+    assert!(refused.exists());
+    bus.stop();
+    let journal = portal.join().expect("the portal ended");
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_TRASHED),
+        ["the host trashed a file"],
+        "{journal:?}"
+    );
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_NOT_TRASHED)
+            .iter()
+            .filter(|text| text.starts_with("the host asked to trash a file"))
+            .count(),
+        2,
+        "{journal:?}"
+    );
+    assert!(
+        journal.entries.iter().all(|entry| {
+            !entry.text.contains("xylophonic")
+                && entry
+                    .fields
+                    .iter()
+                    .all(|(_, value)| !value.contains("xylophonic"))
+        }),
+        "{journal:?}"
+    );
 }
 
 #[test]
@@ -1144,7 +1198,9 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
         "{journal:?}"
     );
     assert!(
-        trashed(&journal, &PORTAL_FILE_TRASHED, "app org.x", "written"),
+        said(&journal, &PORTAL_FILE_TRASHED)
+            .iter()
+            .any(|text| text == "app org.x trashed a file"),
         "{journal:?}"
     );
 }
@@ -1172,7 +1228,9 @@ fn a_program_started_from_a_terminal_is_the_host() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        trashed(&journal, &PORTAL_FILE_TRASHED, "the host", "notes"),
+        said(&journal, &PORTAL_FILE_TRASHED)
+            .iter()
+            .any(|text| text == "the host trashed a file"),
         "{journal:?}"
     );
 }

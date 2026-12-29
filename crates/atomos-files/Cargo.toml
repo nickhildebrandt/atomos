@@ -76,6 +76,9 @@ atomos-shell-model = { workspace = true }
 # end opened without waiting (`O_NONBLOCK`, which the standard library does
 # not name).
 atomos-syscall = { workspace = true }
+# The person's trash -- the home trash and each other file system's -- a
+# file put in, listed and restored by (archreview-r45 F2-3).
+atomos-trash = { workspace = true }
 gio = { workspace = true }
 # A desktop entry's `DBusActivatable` key, which GIO reads for the app a
 # file opens in (decision 0238).
