@@ -16,11 +16,14 @@
 //!   them and who may, their [`priority`] in words, the table's [`smooth`]
 //!   refresh, a process's [`open_files`], the Resources page's
 //!   [`resources`] and the File Systems page's [`file_systems`];
-//! - the [`text`] of every message, untranslated.
+//! - the [`text`] of every message, untranslated;
+//! - what the program is started with: its [`command_line`], the page to
+//!   show.
 
 #![forbid(unsafe_code)]
 
 pub mod accounts;
+pub mod command_line;
 pub mod file_systems;
 pub mod open_files;
 pub mod priority;
