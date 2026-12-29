@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one reader of URI references (RFC 3986) with their resolution
-//! against a base (decision 0405 point 7), and the one percent-encoding of
+//! against a base (decision 0405 point 7) and their normal form, the one
+//! reader of an authority and of a query, and the one percent-encoding of
 //! atomos (RFC 3986 section 2.1) with the one `file` URI (RFC 8089) on it
 //! (decision 0366); §5d rule 28.
 //!
@@ -13,7 +14,19 @@
 //! component by component (section 5.3), its scheme in lower case, and reads
 //! as itself again. [`Reference::resolve`] resolves a reference against a
 //! base as section 5.2 says, strictly: a `Location` a server answers with,
-//! an address a document names relative to its own.
+//! an address a document names relative to its own;
+//! [`Reference::normalised`] writes it as section 6.2.2 normalises it, and
+//! refuses a path whose meaning that would change; [`Reference::said`]
+//! names it without what may be a secret.
+//!
+//! [`Authority`] reads `[ userinfo "@" ] host [ ":" port ]` -- a
+//! reference's, an HTTP request's target and `Host` field, a `host:port` a
+//! configuration names -- once for every reader: its [`Host`] an IPv6
+//! address in brackets, an IPv4 address of four decimal numbers alone, or
+//! a [`Name`] of labels ([`is_name_label`]) in lower case, so that a list
+//! of hosts cannot be passed by another spelling of one; HTTP's own rules
+//! (the scheme's port, `Host` against the target) are atomos-http's on
+//! top. [`Query`] reads and writes a query's names and values.
 //!
 //! [`percent`] decodes bytes, refusing a `%` not followed by two
 //! hexadecimal digits at the byte it stands, and encodes them over a set
@@ -46,6 +59,10 @@
 //!     Some("http://a/b/g?y#s".to_owned()));
 //! assert_eq!(Reference::read("HTTP://a/%7e")?.to_string(), "http://a/%7e");
 //! assert_eq!(Reference::read("http://a/%7").map_err(|error| error.offset), Err(9));
+//! assert_eq!(
+//!     Reference::read("http://[::1/").map_err(|error| error.to_string()),
+//!     Err("the IPv6 literal has no closing `]`, at byte 11".to_owned()),
+//! );
 //!
 //! let uri = file::write(Path::new("/home/ada/a=b c.txt"))?;
 //! assert_eq!(uri, "file:///home/ada/a=b%20c.txt");
@@ -68,9 +85,16 @@
 
 #![forbid(unsafe_code)]
 
+mod authority;
+mod error;
 pub mod file;
 pub mod form;
+mod grammar;
 pub mod percent;
+mod query;
 mod reference;
 
-pub use reference::{Authority, Component, Error, Reference};
+pub use authority::{Authority, Host, Name, is_name_label};
+pub use error::{Component, Error, Fault};
+pub use query::Query;
+pub use reference::{Parameters, Reference};

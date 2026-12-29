@@ -149,6 +149,9 @@ atomos-test-harness = { workspace = true }
 # record and AppArmor's refusals in it, read on every machine's serial line
 # by the one reader both sides share (roadmap M4.97).
 atomos-test-world = { workspace = true }
+# The printer-uri an IPP request names, read by the one reader of URI
+# references (RFC 3986): the printer judges its path alone (ipp).
+atomos-uri = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }

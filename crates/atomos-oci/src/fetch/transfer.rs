@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use atomos_http_agent::policy::{ARCHIVE, PLAIN_MIRROR};
 use atomos_http_agent::{Failure, Step};
+use atomos_uri::Reference;
 
 use super::controller::Ending;
 use super::files::{self, Lock};
@@ -566,7 +567,7 @@ fn failure(url: &str, error: &Failure, budget: Duration) -> Outcome {
 fn redirected(history: &[String], hashed: bool) -> Result<(), Error> {
     for pair in history.windows(2) {
         let (from, to) = (scheme_of(&pair[0]), scheme_of(&pair[1]));
-        let downgrade = from == Some("https") && to != Some("https");
+        let downgrade = from.as_deref() == Some("https") && to.as_deref() != Some("https");
         if downgrade || (from != to && !hashed) {
             return Err(Error::Redirected {
                 from: pair[0].clone(),
@@ -578,11 +579,11 @@ fn redirected(history: &[String], hashed: bool) -> Result<(), Error> {
     Ok(())
 }
 
-/// The scheme of `address`, one of an answer's redirects, before its `://`
-/// -- `http` and `https` written in lower case, as the client writes every
-/// address it asked: none where it names none.
-fn scheme_of(address: &str) -> Option<&str> {
-    address.split_once("://").map(|(scheme, _)| scheme)
+/// The scheme of `address`, one of an answer's redirects, read by
+/// atomos-uri's one reader of URI references, in lower case: none where it
+/// names none or reads as no URI reference.
+fn scheme_of(address: &str) -> Option<String> {
+    Some(Reference::read(address).ok()?.scheme()?.to_owned())
 }
 
 /// The whole file `file`, at `path`, held to `wanted`'s hash as it is on
@@ -755,6 +756,28 @@ mod tests {
             redirected(&again, true),
             Err(Error::Redirected { from, to, downgrade: true })
                 if from == "https://b.test/f" && to == "http://c.test/f"
+        ));
+    }
+
+    #[test]
+    fn the_scheme_of_a_redirect_is_read_in_any_case_beside_an_ipv6_host() {
+        let asked = |addresses: &[&str]| -> Vec<String> {
+            addresses
+                .iter()
+                .map(|address| (*address).to_owned())
+                .collect()
+        };
+        // An IPv6 literal's colons are no scheme's or port's: within https.
+        let literal = asked(&["https://[2001:db8::1]/f", "HTTPS://[2001:db8::1]:8443/f"]);
+        assert!(redirected(&literal, false).is_ok());
+        // An address that reads as no URI names no scheme: down from https.
+        let unread = asked(&["https://[2001:db8::1]/f", "https://[2001:db8::1/f"]);
+        assert!(matches!(
+            redirected(&unread, true),
+            Err(Error::Redirected {
+                downgrade: true,
+                ..
+            })
         ));
     }
 

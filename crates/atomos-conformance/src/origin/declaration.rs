@@ -11,6 +11,8 @@
 
 use std::fmt;
 
+use atomos_uri::Reference;
+
 /// The table of a manifest the origin is declared in.
 pub const TABLE: &str = "package.metadata.atomos.origin";
 
@@ -606,23 +608,28 @@ fn is_name(text: &str) -> bool {
         })
 }
 
-/// Whether `text` is a repository's URL: `https://`, a host, a path, no
-/// commit, no `.git`.
+/// Whether `text` is a repository's URL: an `https` URI read by the one
+/// reader of URI references (RFC 3986), of a host and a path, without a
+/// user, a query or a fragment -- no commit -- its path of letters, digits
+/// and `/._~-` alone, not ending in `/` or `.git`.
 fn is_url(text: &str) -> bool {
-    text.strip_prefix("https://")
-        .and_then(|rest| rest.split_once('/'))
-        .is_some_and(|(host, path)| {
-            !host.is_empty()
-                && !path.is_empty()
-                && !std::path::Path::new(path)
-                    .extension()
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("git"))
-                && !path.ends_with('/')
-                && text.bytes().all(|byte| {
-                    byte.is_ascii_alphanumeric()
-                        || matches!(byte, b':' | b'/' | b'.' | b'-' | b'_' | b'~')
-                })
-        })
+    Reference::read(text).is_ok_and(|url| {
+        let path = url.path();
+        url.scheme() == Some("https")
+            && url.authority().is_some_and(|authority| {
+                authority.userinfo().is_none() && authority.host().is_some()
+            })
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && !path.is_empty()
+            && !path.ends_with('/')
+            && !std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("git"))
+            && path.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'.' | b'-' | b'_' | b'~')
+            })
+    })
 }
 
 /// Whether `text` is a SHA-256 as `sha256sum` writes one.
@@ -974,6 +981,34 @@ mod tests {
             ),
             Err(Error::Malformed { .. })
         ));
+        // A repository's URL read by RFC 3986's grammar: a user, a query, an
+        // escape, an IPv6 literal left open refused; a host that is an IPv6
+        // address in its brackets read as one, and taken.
+        for wrong in [
+            "git+https://token@gitlab.gnome.org/GNOME/gnome-shell",
+            "git+https://gitlab.gnome.org/GNOME/gnome-shell?rev=1",
+            "git+https://gitlab.gnome.org/GNOME/gnome%2Dshell",
+            "git+https://[2001:db8::1/GNOME/gnome-shell",
+            "git+https://gitlab.gnome.org/",
+        ] {
+            assert!(
+                matches!(
+                    of(
+                        Kind::Ported,
+                        &GIT.replace("git+https://gitlab.gnome.org/GNOME/gnome-shell", wrong)
+                    ),
+                    Err(Error::Malformed { .. })
+                ),
+                "{wrong}"
+            );
+        }
+        assert!(
+            of(
+                Kind::Ported,
+                &GIT.replace("gitlab.gnome.org", "[2001:db8::1]:8443")
+            )
+            .is_ok()
+        );
         assert_eq!(
             of(
                 Kind::Adopted,

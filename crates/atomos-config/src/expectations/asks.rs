@@ -219,7 +219,7 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
 
 /// A site's certificate, at its port or 443.
 fn certificate(test: &Test, site: &Spanned<String>) -> Made {
-    let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
+    let (name, port) = crate::schema::address::site_or_written(&site.value, 443);
     let (seconds, flag) = given(test);
     (
         "tests.tls",
@@ -228,8 +228,8 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
         (
             CERTIFICATE,
             vec![
-                name.to_owned(),
-                port.to_owned(),
+                name.clone(),
+                port.to_string(),
                 seconds,
                 flag,
                 BUNDLE.to_owned(),
@@ -239,7 +239,7 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
             ],
         ),
         pointed_unless_turned(
-            name,
+            &name,
             test.negated(),
             "a certificate that is to be trusted by no root, which nothing here can make the \
              machine serve without serving it itself",
@@ -258,8 +258,8 @@ fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>
         (
             PAGE,
             vec![
-                host.to_owned(),
-                port.to_owned(),
+                host.clone(),
+                port.to_string(),
                 path,
                 seconds,
                 test.status_or_default().to_string(),
@@ -268,7 +268,7 @@ fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>
             ],
         ),
         pointed_unless_turned(
-            host,
+            &host,
             test.negated(),
             "a page that is to be answered otherwise, which nothing here can make the machine \
              answer so without serving it itself",
@@ -314,18 +314,9 @@ fn whole_name(config: &Config, machine: &str) -> String {
 }
 
 /// The host, the port and the path a page over TLS is asked at.
-pub(super) fn page(url: &str) -> Option<(&str, &str, String)> {
-    let rest = url.strip_prefix("https://")?;
-    let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, asked) = rest.split_at(split);
-    let (host, port) = authority.rsplit_once(':').unwrap_or((authority, "443"));
-    let asked = &asked[..asked.find('#').unwrap_or(asked.len())];
-    let path = if asked.starts_with('/') {
-        asked.to_owned()
-    } else {
-        format!("/{asked}")
-    };
-    Some((host, port, path))
+pub(super) fn page(url: &str) -> Option<(String, u16, String)> {
+    let page = crate::schema::address::Page::read(url).filter(|page| page.secure)?;
+    Some((page.site.name(), page.site.port, page.target))
 }
 
 /// How a claim that asks `host` by its name is broken: the name pointed,
@@ -364,8 +355,32 @@ fn pointed(host: &str, address: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
-    use super::{CERTIFICATE, PAGE, PORT, asked, whole_name};
+    use super::{CERTIFICATE, PAGE, PORT, asked, page, whole_name};
     use crate::schema::operator_tests::Test;
+
+    /// Requirement: a page a test asks is its URL's host, port and target,
+    /// an IPv6 literal read as one host. Technique: partition, a name and
+    /// a literal, a port and none, and what is no `https` URL. Oracle: RFC
+    /// 3986 section 3.2.2, RFC 9112 section 3.2.1.
+    #[test]
+    fn a_page_is_its_host_its_port_and_its_target() {
+        let at = |host: &str, port, target: &str| Some((host.to_owned(), port, target.to_owned()));
+        for (url, asked) in [
+            (
+                "https://Web.example:8443/a?b",
+                at("web.example", 8443, "/a?b"),
+            ),
+            (
+                "https://[2001:db8::1]/health",
+                at("2001:db8::1", 443, "/health"),
+            ),
+            ("https://[2001:db8::1]:8443", at("2001:db8::1", 8443, "/")),
+            ("https://2001:db8::1/health", None),
+            ("http://web.example/", None),
+        ] {
+            assert_eq!(page(url), asked, "{url}");
+        }
+    }
 
     #[test]
     fn every_script_offers_the_groups_every_client_of_atomos_s_offers() {
@@ -454,6 +469,34 @@ mod tests {
         let test: Test =
             atomos_yaml::read("name: t\nfile: /etc/hostname\nby: desk\n").expect("a test");
         assert!(asked(&config, &test).is_none());
+    }
+
+    /// Requirement: a certificate is asked at the site's host and port, an
+    /// IPv6 literal read as one host, never split at its colons.
+    /// Technique: partition, a literal with a port and without. Oracle:
+    /// RFC 3986 section 3.2.2.
+    #[test]
+    fn a_certificate_is_asked_at_an_ipv6_literal_whole() {
+        let config = crate::recommended::alone("desk.atomos.yaml", "desk", "").expect("a machine");
+        for (site, host, port) in [
+            ("'[2001:db8::1]:8443'", "2001:db8::1", "8443"),
+            ("'[2001:db8::1]'", "2001:db8::1", "443"),
+        ] {
+            let test: Test =
+                atomos_yaml::read(&format!("name: t\ntls: {site}\nby: desk\n")).expect("a test");
+            let Some(crate::expectations::Expectation {
+                check: crate::expectations::Check::CommandSucceeds { argv },
+                ..
+            }) = asked(&config, &test)
+            else {
+                panic!("{site} is asked by no script");
+            };
+            assert_eq!(
+                argv.get(3..5),
+                Some(&[host.to_owned(), port.to_owned()][..]),
+                "{site}"
+            );
+        }
     }
 
     #[test]

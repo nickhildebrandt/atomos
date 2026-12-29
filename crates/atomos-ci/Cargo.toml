@@ -127,6 +127,10 @@ atomos-toolchain-file = { workspace = true }
 # leaf of thiserror, so that the driver still builds while the product
 # does not.
 atomos-tsv = { workspace = true }
+# The address the bench's archive is asked for, read by the one reader of
+# URI references (RFC 3986): a pure leaf of thiserror, so that the driver
+# still builds while the product does not.
+atomos-uri = { workspace = true }
 # A SHA-256 written as the sums lists and crates.io's index write it, in
 # lowercase hexadecimal digits: the workspace's one codec of them until
 # atomos-hexadecimal replaces it (roadmap M0.353's carrier, smallcrates3).

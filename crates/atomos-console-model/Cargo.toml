@@ -35,7 +35,9 @@ atomos-peer = { workspace = true }
 # (decision 0274).
 atomos-systemd-client = { workspace = true }
 # A shell's working directory and a link to a file read as `file` URIs,
-# and a file's link written as one, by the one codec (decision 0366).
+# and a file's link written as one, by the one codec (decision 0366); and
+# every link read as a URI reference, a relative one resolved against the
+# shell's directory, by the one reader of them (RFC 3986).
 atomos-uri = { workspace = true }
 thiserror = { workspace = true }
 

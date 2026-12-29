@@ -5,9 +5,22 @@
 //!
 //! - `date-time` and `date`: RFC 3339's `date-time` and `full-date`
 //!   (section 5.6), a leap second only where it is 23:59:60 at UTC;
-//! - `uri`: RFC 3986's `URI` (section 3), a scheme required;
+//! - `uri`: RFC 3986's `URI` (section 3), a scheme required, read by
+//!   atomos's one reader of URI references (`atomos_uri::Reference`),
+//!   which holds a host to what is reached: a name of labels, an IPv4
+//!   address of four decimal numbers or an IPv6 address, a port up to
+//!   65535. A host or a port that reader refuses and RFC 3986's grammar
+//!   alone lets pass -- an `IPvFuture` literal, an escape or a
+//!   sub-delimiter in a name, a name that ends in a number, a port past
+//!   65535 -- is taken as text and not judged ([`Judged::Unjudged`]): a
+//!   document of others names hosts nobody here asks, and only its form
+//!   is checked (the coordinator, 2026-12-29);
 //! - `iri-reference`: RFC 3987's `IRI-reference` (section 2.2), relative
-//!   or absolute, its characters beyond ASCII where the RFC allows them;
+//!   or absolute, its characters beyond ASCII where the RFC allows them,
+//!   read here by its grammar: atomos-uri reads no IRI, and RFC 3987's
+//!   mapping of one to a URI (section 3.1) leaves a name beyond ASCII
+//!   escaped, which its host refuses, and cannot hold a private character
+//!   to the query alone;
 //! - `idn-email`: RFC 6531's `Mailbox` (section 3.3), RFC 5321's with
 //!   UTF-8 in its local part and domain, the lengths RFC 5321 bounds
 //!   (section 4.5.3.1).
@@ -33,6 +46,18 @@ pub(crate) enum Format {
     IriReference,
     /// RFC 6531's `Mailbox`.
     IdnEmail,
+}
+
+/// What a format says of a string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Judged {
+    /// It holds to the format.
+    Holds,
+    /// It does not.
+    Fails,
+    /// It holds to the format's grammar, and its host or port is one
+    /// atomos-uri's reader refuses: taken as text, not judged.
+    Unjudged(atomos_uri::Error),
 }
 
 /// A format no CycloneDX schema names.
@@ -67,16 +92,48 @@ impl Format {
         }
     }
 
-    /// Whether `text` holds to the format.
-    pub(crate) fn holds(self, text: &str) -> bool {
-        match self {
+    /// What the format says of `text`.
+    pub(crate) fn judged(self, text: &str) -> Judged {
+        let holds = match self {
             Self::DateTime => date_time(text),
             Self::Date => full_date(text.as_bytes()).is_some(),
-            Self::Uri => reference(text, false) == Some(true),
-            Self::IriReference => reference(text, true).is_some(),
+            Self::Uri => return uri(text),
+            Self::IriReference => iri_reference(text),
             Self::IdnEmail => mailbox(text),
-        }
+        };
+        if holds { Judged::Holds } else { Judged::Fails }
     }
+}
+
+/// RFC 3986's `URI`, read by atomos-uri; one whose host or port only that
+/// reader refuses, unjudged.
+fn uri(text: &str) -> Judged {
+    match atomos_uri::Reference::read(text) {
+        Ok(uri) if uri.scheme().is_some() => Judged::Holds,
+        Err(error)
+            if matches!(
+                error.component(),
+                atomos_uri::Component::Host | atomos_uri::Component::Port
+            ) && text.is_ascii()
+                && scheme_first(text)
+                && iri_reference(text) =>
+        {
+            Judged::Unjudged(error)
+        }
+        _ => Judged::Fails,
+    }
+}
+
+/// Whether `text` begins with a scheme and its `:` (RFC 3986 section 3.1).
+fn scheme_first(text: &str) -> bool {
+    let scheme = text.split_once(':').map_or("", |(scheme, _)| scheme);
+    scheme
+        .bytes()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && scheme
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
 }
 
 /// The number the ASCII digits `digits` write; none where one is not a digit.
@@ -280,13 +337,13 @@ fn ip_literal(text: &str) -> bool {
     ipv6(text)
 }
 
-/// RFC 3986's `authority`, or RFC 3987's `iauthority`.
-fn authority(text: &str, international: bool) -> bool {
+/// RFC 3987's `iauthority`.
+fn authority(text: &str) -> bool {
     let (userinfo, host_port) = match text.split_once('@') {
         Some((userinfo, rest)) => (Some(userinfo), rest),
         None => (None, text),
     };
-    if userinfo.is_some_and(|userinfo| !run(userinfo, &[':'], international, false)) {
+    if userinfo.is_some_and(|userinfo| !run(userinfo, &[':'], true, false)) {
         return false;
     }
     let (host, port) = if let Some(literal) = host_port.strip_prefix('[') {
@@ -308,26 +365,24 @@ fn authority(text: &str, international: bool) -> bool {
             None => (Some(host_port), ""),
         }
     };
-    host.is_none_or(|host| run(host, &[], international, false))
+    host.is_none_or(|host| run(host, &[], true, false))
         && port.bytes().all(|digit| digit.is_ascii_digit())
 }
 
-/// RFC 3986's `URI-reference`, or RFC 3987's `IRI-reference` where
-/// `international`: whether it is absolute (has a scheme); none where it is
-/// neither.
-fn reference(text: &str, international: bool) -> Option<bool> {
+/// RFC 3987's `IRI-reference`: an IRI, or a reference relative to one.
+fn iri_reference(text: &str) -> bool {
     let (rest, fragment) = text.split_once('#').unwrap_or((text, ""));
-    if !run(fragment, &[':', '@', '/', '?'], international, false) {
-        return None;
+    if !run(fragment, &[':', '@', '/', '?'], true, false) {
+        return false;
     }
     let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
-    if !run(query, &[':', '@', '/', '?'], international, international) {
-        return None;
+    if !run(query, &[':', '@', '/', '?'], true, true) {
+        return false;
     }
     // A scheme is what comes before the first `:`, where no `/` comes
     // before it; a relative reference's first segment holds no `:`.
     let first_segment_end = rest.find('/').unwrap_or(rest.len());
-    let (absolute, hierarchy) = match rest[..first_segment_end].split_once(':') {
+    let hierarchy = match rest[..first_segment_end].split_once(':') {
         Some((scheme, _)) => {
             let mut letters = scheme.chars();
             if !letters
@@ -337,22 +392,22 @@ fn reference(text: &str, international: bool) -> Option<bool> {
                     letter.is_ascii_alphanumeric() || matches!(letter, '+' | '-' | '.')
                 })
             {
-                return None;
+                return false;
             }
-            (true, &rest[scheme.len() + 1..])
+            &rest[scheme.len() + 1..]
         }
-        None => (false, rest),
+        None => rest,
     };
     let path = if let Some(after) = hierarchy.strip_prefix("//") {
         let end = after.find('/').unwrap_or(after.len());
-        if !authority(&after[..end], international) {
-            return None;
+        if !authority(&after[..end]) {
+            return false;
         }
         &after[end..]
     } else {
         hierarchy
     };
-    run(path, &[':', '@', '/'], international, false).then_some(absolute)
+    run(path, &[':', '@', '/'], true, false)
 }
 
 /// RFC 6531's `Mailbox`: a local part and a domain or an address literal,
@@ -458,13 +513,20 @@ fn address_literal(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Format, Unknown};
+    use atomos_uri::Fault;
+
+    use super::{Format, Judged, Unknown};
+
+    /// What the format the schema names `word` says of `text`.
+    fn judged(word: &str, text: &str) -> Judged {
+        word.parse::<Format>()
+            .unwrap_or_else(|unknown| panic!("{}", atomos_error::said(&unknown)))
+            .judged(text)
+    }
 
     /// Whether `text` holds to the format the schema names `word`.
     fn holds(word: &str, text: &str) -> bool {
-        word.parse::<Format>()
-            .unwrap_or_else(|unknown| panic!("{}", atomos_error::said(&unknown)))
-            .holds(text)
+        judged(word, text) == Judged::Holds
     }
 
     #[test]
@@ -524,12 +586,12 @@ mod tests {
 
     #[test]
     fn a_uri_is_absolute_and_every_part_of_it_rfc_3986_s() {
+        // Each holds as an IRI reference too: every URI is one.
         for valid in [
             "https://example.org/a/b?c=d#e",
             "urn:cdx:3e671687-395b-41f5-a30f-a58921a69b79/1",
             "mailto:someone@example.org",
             "http://user:pw@[2001:db8::1]:8080/",
-            "http://[v1.fe:80]/",
             "http://192.0.2.1/%41",
             "http://192.0.2.1/%e9%C3",
             "file:///etc/hosts",
@@ -537,10 +599,10 @@ mod tests {
             "tag:",
         ] {
             assert!(holds("uri", valid), "{valid}");
+            assert!(holds("iri-reference", valid), "{valid}");
         }
+        // No URI, and no IRI reference either.
         for invalid in [
-            "//example.org/relative",
-            "relative/path",
             "1http://example.org",
             "http://exa mple.org",
             "http://example.org/%4",
@@ -551,7 +613,6 @@ mod tests {
             "http://[2001:db8::1/",
             "http://[::1]x/",
             "http://example.org:80a/",
-            "https://\u{e9}xample.org",
             "http://[vz.1]/",
             "http://[v1.]/",
             "http://[v1]/",
@@ -561,6 +622,54 @@ mod tests {
             "h\u{e9}ttp://a",
         ] {
             assert!(!holds("uri", invalid), "{invalid}");
+            assert!(!holds("iri-reference", invalid), "{invalid}");
+        }
+        // No URI, but an IRI reference: relative, or beyond ASCII.
+        for relative_or_international in [
+            "//example.org/relative",
+            "relative/path",
+            "https://\u{e9}xample.org",
+        ] {
+            assert!(
+                !holds("uri", relative_or_international),
+                "{relative_or_international}"
+            );
+            assert!(
+                holds("iri-reference", relative_or_international),
+                "{relative_or_international}"
+            );
+        }
+    }
+
+    /// Requirement: a document of others is not refused for a host atomos
+    /// would not ask (the coordinator, 2026-12-29). Technique: partition,
+    /// each host and port RFC 3986's grammar takes and atomos-uri refuses,
+    /// and what neither takes. Oracle: RFC 3986 sections 3.2.2 and 3.2.3.
+    #[test]
+    fn a_uri_whose_host_only_atomos_uri_refuses_is_not_judged() {
+        for (unjudged, fault) in [
+            (
+                "http://[v1.fe:80]/",
+                Fault::Literal("[v1.fe:80]".to_owned()),
+            ),
+            ("http://127.1/", Fault::Numeric("127.1".to_owned())),
+            ("http://a!b/", Fault::LabelByte(b'!')),
+            ("http://h:99999/", Fault::Port("99999".to_owned())),
+        ] {
+            let Judged::Unjudged(error) = judged("uri", unjudged) else {
+                panic!("{unjudged} is judged");
+            };
+            assert_eq!(error.fault, fault, "{unjudged}");
+        }
+        // Not the grammar's either, or not a host's fault: refused.
+        for refused in [
+            "http://exa mple.org/",
+            "http://h:8a/",
+            "//127.1/",
+            "http://h/%zz",
+            "1http://127.1/",
+        ] {
+            assert_eq!(judged("uri", refused), Judged::Fails, "{refused}");
         }
     }
 
@@ -591,6 +700,8 @@ mod tests {
 
     #[test]
     fn an_ipv6_address_is_eight_groups_or_fewer_around_one_compression() {
+        // As a URI's host, read by atomos-uri, and as an IRI's, by the
+        // grammar here.
         for valid in [
             "http://[1:2:3:4:5:6:7:8]/",
             "http://[::]/",
@@ -599,6 +710,7 @@ mod tests {
             "http://[1:2:3:4:5:6:192.0.2.1]/",
         ] {
             assert!(holds("uri", valid), "{valid}");
+            assert!(holds("iri-reference", valid), "{valid}");
         }
         for invalid in [
             "http://[1:2:3:4:5:6:7]/",
@@ -612,6 +724,7 @@ mod tests {
             "http://[:1]/",
         ] {
             assert!(!holds("uri", invalid), "{invalid}");
+            assert!(!holds("iri-reference", invalid), "{invalid}");
         }
     }
 

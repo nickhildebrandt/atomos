@@ -20,6 +20,50 @@ pub(super) struct Read {
     pub(super) host: Option<Vec<u8>>,
 }
 
+/// The host the authority `bytes` names, as a server cuts it from whatever
+/// came (RFC 3986 section 3.2): after the last `@`, an IP literal with its
+/// brackets up to its `]` -- the rest whole where it does not close -- or
+/// what stands before the last colon. What it names is read strictly, and
+/// refused, by atomos-uri's one reader of an authority alone
+/// (`crate::authority`); an observer reads what came, refused or not.
+pub(super) fn authority_host(bytes: &[u8]) -> &[u8] {
+    let rest = match bytes.iter().rposition(|&byte| byte == b'@') {
+        Some(at) => &bytes[at + 1..],
+        None => bytes,
+    };
+    if rest.first() == Some(&b'[') {
+        return match rest.iter().position(|&byte| byte == b']') {
+            Some(close) => &rest[..=close],
+            None => rest,
+        };
+    }
+    match rest.iter().rposition(|&byte| byte == b':') {
+        Some(colon) => &rest[..colon],
+        None => rest,
+    }
+}
+
+/// The scheme and authority an absolute-form target begins with (RFC 9112
+/// section 3.2.2), of any scheme, and where its path begins; none where it
+/// is of another form.
+pub(super) fn absolute(target: &[u8]) -> Option<(&[u8], &[u8], usize)> {
+    let colon = target.iter().position(|&byte| byte == b':')?;
+    let scheme = &target[..colon];
+    let schemed = !scheme.is_empty()
+        && scheme
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(byte));
+    if !schemed || !target[colon..].starts_with(b"://") {
+        return None;
+    }
+    let rest = &target[colon + 3..];
+    let end = rest
+        .iter()
+        .position(|&byte| matches!(byte, b'/' | b'?' | b'#'))
+        .unwrap_or(rest.len());
+    Some((scheme, &rest[..end], colon + 3 + end))
+}
+
 /// The value of a hexadecimal digit.
 fn hexadecimal(byte: u8) -> Option<u8> {
     match byte {
@@ -125,10 +169,10 @@ pub(super) fn read(
 ) -> Read {
     let mut rest = target;
     let mut host = None;
-    // The absolute form (RFC 9112 section 3.2.2), cut as the strict reader
-    // cuts it: its authority names the host, and the path after it is
-    // what is normalized.
-    if let Some((_, authority, path)) = crate::authority::absolute(rest) {
+    // The absolute form (RFC 9112 section 3.2.2), cut as a server cuts it:
+    // its authority names the host, and the path after it is what is
+    // normalized.
+    if let Some((_, authority, path)) = absolute(rest) {
         host = Some(super::host(authority));
         rest = &rest[path..];
     }
