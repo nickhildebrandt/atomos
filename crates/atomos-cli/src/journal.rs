@@ -9,10 +9,11 @@
 //! 2026-12-27): the project ledger's check joined this command rather than
 //! a second verb of its own.
 //!
-//! The project ledger is the project's replica, verified against its
-//! admission register ([`crate::ledger::verdict`]): it holds, or it does
-//! not and the command exits with [`DOES_NOT_HOLD`]; a project that keeps
-//! none, or whose register here lags behind its ledger, has no verdict yet.
+//! The project ledger is the project's replica, held to the trust the
+//! project's vault keeps of it and verified against its admission register
+//! ([`crate::ledger::verdict`]): it holds, or it does not and the command
+//! exits with [`DOES_NOT_HOLD`]; a project that never began one, or whose
+//! register here lags behind its ledger, has no verdict yet.
 //! A machine's journal is asked only where one machine is named, by its
 //! file or its name: a project names none of its machines, so that what the command
 //! says of a project is the same however many machines it has.
@@ -77,8 +78,13 @@ impl Verdict {
 ///
 /// A configuration that is not a project or one machine of it, one that
 /// does not assemble, and a project ledger or register that cannot be
-/// read.
-pub(crate) fn command(what: &Journals, output: &Output) -> Result<ExitCode, Error> {
+/// read -- the ledger's trust read from the project's vault, opened as
+/// `asking` asks, where a ledger was begun.
+pub(crate) fn command(
+    what: &Journals,
+    asking: &crate::vault::Asking,
+    output: &Output,
+) -> Result<ExitCode, Error> {
     let Journals::Verify(arguments) = what;
     let named = arguments.config.as_deref();
     let (project, journal) = if let Some((project, name, config)) = machine(named, output)? {
@@ -92,7 +98,7 @@ pub(crate) fn command(what: &Journals, output: &Output) -> Result<ExitCode, Erro
         output.note(SEVERAL);
         (reading::found(named)?, Verdict::Holds)
     };
-    let ledger = crate::ledger::verdict(&project, output)?;
+    let ledger = crate::ledger::verdict(&project, asking, output)?;
     Ok(journal.max(ledger).exit())
 }
 
@@ -199,6 +205,7 @@ mod tests {
                 &Journals::Verify(JournalVerifyArguments {
                     config: Some(config.to_owned()),
                 }),
+                &crate::vault::Asking::new(true),
                 &Output::new(false),
             )
         };
