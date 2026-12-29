@@ -9,15 +9,16 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use atomos_cryptography::digest::Pinned;
+use atomos_cryptography::digest::{self, Pinned};
 use atomos_ledger::key::{Composite, Verifier};
-use atomos_release_index::Word;
-use atomos_release_index::index::Entry;
+use atomos_ledger::store::{Created, Directory, Store as _};
+use atomos_release_index::index::{Component, Entry, Pack};
 use atomos_release_index::sign::{
     Declined, INDEX_LIFETIME, Kept, SignIndex, SignTimestamp, TIMESTAMP_LIFETIME,
 };
 use atomos_release_index::timestamp;
 use atomos_release_index::verify::{self, Seen, TIMESTAMP_LARGEST, Unverified};
+use atomos_release_index::{Word, layout};
 use atomos_secret::Key;
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
@@ -61,6 +62,7 @@ fn recipes(released: &[u64]) -> BTreeMap<Word, Entry> {
 fn request(released: &[u64]) -> SignIndex {
     SignIndex {
         recipes: recipes(released),
+        packs: BTreeMap::new(),
     }
 }
 
@@ -556,7 +558,14 @@ fn a_note_signed_outside_the_requests_is_held_to_the_same_checks() {
         .expect("signed")
     };
     let of_line = |line: &str| {
-        let index = Index::new(word(line), 4, NOW + 3600, recipes(&[NOW - 9])).expect("an index");
+        let index = Index::new(
+            word(line),
+            4,
+            NOW + 3600,
+            recipes(&[NOW - 9]),
+            BTreeMap::new(),
+        )
+        .expect("an index");
         signed(index.text(), Namespace::ReleaseIndex, &mut self::signer(8)).expect("signed")
     };
     let index = of_line("base");
@@ -612,4 +621,247 @@ fn a_note_signed_outside_the_requests_is_held_to_the_same_checks() {
         .expect_err("expired"),
     );
     assert!(said.contains("the timestamp expired at"), "{said}");
+}
+
+/// Two packs of a release: each a table of contents of `length` bytes and
+/// what follows it, by the SHA-256 of that table.
+fn packs_of() -> Vec<(Component, Pack, Vec<u8>)> {
+    [
+        ("atomos", "generic", 40_usize, 7_u8),
+        ("kernel", "zfs", 25, 9),
+    ]
+    .into_iter()
+    .map(|(name, variant, length, fill)| {
+        let mut bytes = vec![fill; length];
+        bytes.extend_from_slice(b"the runs");
+        (
+            Component {
+                name: word(name),
+                variant: word(variant),
+            },
+            Pack {
+                version: word("1.0"),
+                contents: digest::content(&bytes[..length]),
+                length: length as u64,
+            },
+            bytes,
+        )
+    })
+    .collect()
+}
+
+/// The pack reader's word on a pack of [`packs_of`] -- the stand-in of
+/// `atomos_image::squashfs::pack::unpack`, which this crate does not link:
+/// whole where what follows its table is the runs it was made with.
+fn whole(bytes: &[u8], named: &[u8; 32]) -> Result<(), std::io::Error> {
+    if bytes.ends_with(b"the runs") {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "the runs of {} are not whole",
+            hex::encode(named)
+        )))
+    }
+}
+
+/// An index of one release and `packs`, signed at [`NOW`] by the signer of
+/// seed 4, and the keys that verify it.
+fn signed_with_packs(packs: &[(Component, Pack, Vec<u8>)]) -> (String, Vec<Verifier>) {
+    let mut signer = signer(4);
+    let trusted = trusting(&signer);
+    let mut kept = kept();
+    let note = SignIndex {
+        recipes: recipes(&[NOW - 10]),
+        packs: packs
+            .iter()
+            .map(|(component, pack, _)| (component.clone(), pack.clone()))
+            .collect(),
+    }
+    .signed(&mut kept, &mut signer, at(NOW))
+    .expect("signed");
+    (note, trusted)
+}
+
+/// Requirement: the signed index names the release's packs, changing
+/// nothing of its date, expiry or signing (decision 0306, M2.23), and a
+/// reader refuses it past its expiry and below the version it has seen.
+/// Technique: state transition -- signed, read, expired, rolled back.
+/// Oracle: TUF §5.4-5.5 as the crate restricts them; the date the recipes'.
+#[test]
+fn an_index_with_packs_is_signed_and_refused_past_its_expiry_and_below_the_version_seen() {
+    let packs = packs_of();
+    let mut signer = signer(5);
+    let trusted = trusting(&signer);
+    let mut kept = kept();
+    let request = |kept: &mut Kept, signer: &mut Composite, now: u64| {
+        SignIndex {
+            recipes: recipes(&[NOW - 10]),
+            packs: packs
+                .iter()
+                .map(|(component, pack, _)| (component.clone(), pack.clone()))
+                .collect(),
+        }
+        .signed(kept, signer, at(now))
+        .expect("signed")
+    };
+    let first = request(&mut kept, &mut signer, NOW);
+    let read = verify::index(&first, &trusted).expect("an index");
+    assert_eq!(read.packs().len(), 2);
+    assert_eq!(read.date(), NOW - 10);
+    assert_eq!(read.expires(), NOW + INDEX_LIFETIME);
+    let stamp = SignTimestamp
+        .signed(&mut kept, &mut signer, at(NOW))
+        .expect("stamped");
+    assert!(newest(&stamp, &first, &trusted, NOW + 60, Seen::default()).is_ok());
+    // Past its expiry, by its own clock.
+    assert!(matches!(
+        verify::index(&first, &trusted)
+            .and_then(|read| verify::unexpired(read, at(NOW + INDEX_LIFETIME))),
+        Err(Unverified::Expired { what: "index", .. })
+    ));
+    // Below the version the reader has seen: the line's next index taken,
+    // then the first offered again.
+    let second = request(&mut kept, &mut signer, NOW + 60);
+    let stamp = SignTimestamp
+        .signed(&mut kept, &mut signer, at(NOW + 60))
+        .expect("stamped");
+    let (_, seen) = newest(&stamp, &second, &trusted, NOW + 120, Seen::default()).expect("newest");
+    assert_eq!(seen.index, 2);
+    let old_stamp = timestamp::Timestamp {
+        line: base(),
+        version: 3,
+        expires: NOW + 3600,
+        index: timestamp::Named::of(1, &first),
+    };
+    let old_stamp = atomos_ledger::key::signed(
+        old_stamp.text(),
+        atomos_cryptography::signature::Namespace::ReleaseTimestamp,
+        &mut signer,
+    )
+    .expect("signed");
+    assert_eq!(
+        newest(&old_stamp, &first, &trusted, NOW + 120, seen).expect_err("rolled back"),
+        Unverified::Rollback {
+            what: "index",
+            version: 1,
+            seen: 2
+        }
+    );
+}
+
+/// Requirement: a release is published as `index/<line>/<version>` and
+/// `packs/<sha256>` through the write-once store, every pack before its
+/// index, and published again it is no change (decision 0306, M9.28).
+/// Technique: round trip through a directory store. Oracle: the store's
+/// bytes under the layout's keys.
+#[test]
+fn a_release_is_published_as_its_index_and_its_packs_under_their_digests() {
+    let packs = packs_of();
+    let (note, trusted) = signed_with_packs(&packs);
+    let directory = tempfile::tempdir().expect("a directory");
+    let store = Directory::open(directory.path()).expect("a store");
+    let given: BTreeMap<[u8; 32], &[u8]> = packs
+        .iter()
+        .map(|(_, pack, bytes)| (pack.contents, bytes.as_slice()))
+        .collect();
+    let index = layout::publish(&store, &note, &trusted, &given, whole).expect("published");
+    assert_eq!(index.version(), 1);
+    assert_eq!(
+        store.read("index/base/1").expect("read"),
+        Some(note.clone().into_bytes())
+    );
+    for (_, pack, bytes) in &packs {
+        assert_eq!(
+            store.read(&layout::pack_key(&pack.contents)).expect("read"),
+            Some(bytes.clone())
+        );
+    }
+    assert_eq!(store.list("packs").expect("listed").len(), 2);
+    // Again: the same bytes found, no change.
+    assert!(layout::publish(&store, &note, &trusted, &given, whole).is_ok());
+    // Other bytes under a pack's key are kept, and the release refused.
+    let other = tempfile::tempdir().expect("a directory");
+    let taken = Directory::open(other.path()).expect("a store");
+    let key = layout::pack_key(&packs[0].1.contents);
+    assert_eq!(
+        taken.create(&key, b"other").expect("created"),
+        Created::Written
+    );
+    let refused = layout::publish(&taken, &note, &trusted, &given, whole).expect_err("collided");
+    assert!(
+        matches!(&refused, layout::Unpublished::Collided { key: at } if *at == key),
+        "{refused:?}"
+    );
+    assert_eq!(taken.read("index/base/1").expect("read"), None);
+}
+
+/// Requirement: only a signed index is published, with exactly the packs
+/// it names, each beginning with the table it names. Technique: error
+/// guessing, a breaker per check. Oracle: the refusal's kind and what it
+/// names; nothing written.
+#[test]
+fn a_release_is_published_only_signed_and_with_exactly_the_packs_it_names() {
+    let packs = packs_of();
+    let (note, trusted) = signed_with_packs(&packs);
+    let directory = tempfile::tempdir().expect("a directory");
+    let store = Directory::open(directory.path()).expect("a store");
+    let given = |skip: usize, extra: Option<&'static [u8]>| {
+        let mut given: BTreeMap<[u8; 32], &[u8]> = packs
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != skip)
+            .map(|(_, (_, pack, bytes))| (pack.contents, bytes.as_slice()))
+            .collect();
+        if let Some(extra) = extra {
+            given.insert([0xee; 32], extra);
+        }
+        given
+    };
+    let refused = |given: &BTreeMap<[u8; 32], &[u8]>| {
+        atomos_error::said(
+            &layout::publish(&store, &note, &trusted, given, whole).expect_err("refused"),
+        )
+    };
+    assert!(
+        refused(&given(1, None)).contains("names the pack of kernel, variant zfs, and none"),
+        "{}",
+        refused(&given(1, None))
+    );
+    assert!(refused(&given(9, Some(b"x"))).contains(&"ee".repeat(32)));
+    let mut unlike = given(9, None);
+    unlike.insert(packs[0].1.contents, b"short");
+    assert!(refused(&unlike).contains("does not begin with the table the index names"));
+    let mut altered = packs[1].2.clone();
+    altered[0] ^= 1;
+    let mut changed = given(9, None);
+    changed.insert(packs[1].1.contents, &altered);
+    assert!(refused(&changed).contains("does not begin with the table"));
+    // Its table the one named, its runs not: nothing of the release is
+    // written, so the key is not taken by broken bytes.
+    let mut cut = packs[1].2.clone();
+    cut.pop();
+    let mut broken = given(9, None);
+    broken.insert(packs[1].1.contents, &cut);
+    let named = hex::encode(packs[1].1.contents);
+    assert_eq!(
+        refused(&broken),
+        format!("the pack given under {named} is not whole: the runs of {named} are not whole")
+    );
+    let distrusted = trusting(&signer(7));
+    assert!(matches!(
+        layout::publish(&store, &note, &distrusted, &given(9, None), whole),
+        Err(layout::Unpublished::Unverified(
+            Unverified::Distrusted { .. }
+        ))
+    ));
+    assert_eq!(store.list("packs").expect("listed"), Vec::<String>::new());
+    assert_eq!(store.list("index").expect("listed"), Vec::<String>::new());
+    // A store open to read alone writes nothing, and says which key.
+    let reading = Directory::read_only(directory.path()).expect("a store");
+    let refused =
+        layout::publish(&reading, &note, &trusted, &given(9, None), whole).expect_err("read only");
+    assert!(
+        matches!(&refused, layout::Unpublished::Store { key, .. } if key.starts_with("packs/")),
+        "{refused:?}"
+    );
 }
