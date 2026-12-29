@@ -403,16 +403,20 @@ impl Space {
 
     /// The atoms of `dimension` that `intervals` cover, each wholly: every
     /// interval's ends are boundaries of the space, or the atoms an end
-    /// falls in are taken whole.
+    /// falls in are taken whole. A dimension's atoms are in order and apart,
+    /// so the first an interval meets is found by halving, and the rest
+    /// follow it up to the interval's end.
     #[must_use]
     pub fn covering(&self, dimension: Dimension, intervals: &[Interval]) -> Atoms {
         let atoms = &self.atoms[dimension.index()];
         let mut covered = Atoms::none(atoms.len());
         for interval in intervals {
-            for (index, atom) in atoms.iter().enumerate() {
-                if atom.first <= interval.last && interval.first <= atom.last {
-                    covered.insert(index);
+            let first = atoms.partition_point(|atom| atom.last < interval.first);
+            for (index, atom) in atoms.iter().enumerate().skip(first) {
+                if atom.first > interval.last {
+                    break;
                 }
+                covered.insert(index);
             }
         }
         covered
