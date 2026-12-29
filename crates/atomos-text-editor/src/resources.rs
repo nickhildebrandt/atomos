@@ -14,7 +14,6 @@
 
 use std::sync::Once;
 
-use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_journal::{Journal, Priority};
 
 /// Where the resource's language definitions are.
@@ -51,9 +50,9 @@ pub fn register() -> Result<(), glib::Error> {
 /// and printing uses GtkSourceView's default scheme.
 pub fn loaded(registered: Result<(), glib::Error>, journal: &mut dyn Journal) {
     if let Err(error) = registered {
-        journal.say(
+        atomos_journal::desktop::resources_not_registered(
+            journal,
             Priority::Warning,
-            &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the languages and the printing scheme could not be loaded: {}",
                 atomos_error::said(&error)
@@ -136,7 +135,7 @@ mod tests {
             )),
             &mut journal,
         );
-        assert_eq!(journal.said(), [APP_RESOURCES_NOT_REGISTERED.name]);
+        assert_eq!(journal.said(), [APP_RESOURCES_NOT_REGISTERED.id]);
         assert_eq!(journal.entries[0].priority, Priority::Warning);
         assert_eq!(
             journal.entries[0].text,

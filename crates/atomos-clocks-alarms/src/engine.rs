@@ -32,10 +32,7 @@ use atomos_clocks_model::record::{self, Record};
 use atomos_clocks_model::schedule::{self, Event, Reading, Schedule};
 use atomos_clocks_model::sound::TIMER_SOUND;
 use atomos_error::said;
-use atomos_journal::message::clocks_alarms::{
-    ALARMS_BELL_SILENT, ALARMS_CLOCKS_REFUSED, ALARMS_KEPT_LEFT_OUT, ALARMS_SCHEDULE_NOT_WRITTEN,
-    ALARMS_ZONE_CHANGED,
-};
+use atomos_journal::message::clocks_alarms::{ALARMS_SCHEDULE_NOT_WRITTEN, ALARMS_ZONE_CHANGED};
 use atomos_journal::{Journal, Priority};
 
 use crate::bell::{self, Bell};
@@ -365,9 +362,9 @@ impl Engine {
         self.clocks
             .reading()
             .map_err(|error| {
-                atomos_journal::say(
+                crate::journal::clocks_refused(
+                    &mut atomos_journal::Process,
                     Priority::Error,
-                    &ALARMS_CLOCKS_REFUSED,
                     format_args!("the clocks could not be read: {}", said(&error)),
                 );
             })
@@ -572,9 +569,9 @@ fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
         Ok(Some(value)) => value,
         Ok(None) => return Ok(Schedule::default()),
         Err(error @ store::Error::NotNormal { .. }) => {
-            atomos_journal::say(
+            crate::journal::kept_left_out(
+                &mut atomos_journal::Process,
                 Priority::Error,
-                &ALARMS_KEPT_LEFT_OUT,
                 format_args!(
                     "the alarms and timers kept are written anew: {}",
                     said(&error)
@@ -587,9 +584,9 @@ fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
     let now = clocks.reading().map_err(Error::Clocks)?;
     let (schedule, refused) = store::schedule(&value, &now.moment);
     for error in &refused {
-        atomos_journal::say(
+        crate::journal::kept_left_out(
+            &mut atomos_journal::Process,
             Priority::Warning,
-            &ALARMS_KEPT_LEFT_OUT,
             format_args!("a kept alarm or timer was left out: {}", said(error)),
         );
     }
@@ -601,9 +598,8 @@ fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
 #[track_caller]
 fn silent(journal: &mut dyn Journal, rung: Result<(), bell::Error>) {
     if let Err(error) = rung {
-        journal.say(
-            Priority::Warning,
-            &ALARMS_BELL_SILENT,
+        crate::journal::bell_silent(
+            journal,
             format_args!("the bell could not ring: {}", said(&error)),
         );
     }
@@ -627,7 +623,7 @@ mod tests {
         let error = bell::Error::Incomplete { part: "bus" };
         let cause = atomos_error::said(&error);
         silent(&mut journal, Err(error));
-        assert_eq!(journal.said(), [ALARMS_BELL_SILENT.name]);
+        assert_eq!(journal.said(), [ALARMS_BELL_SILENT.id]);
         assert!(
             journal.entries[0].text.ends_with(&cause),
             "{}",

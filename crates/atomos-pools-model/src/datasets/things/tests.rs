@@ -126,7 +126,7 @@ fn started(pool: &mut Pool, keyring: &mut Keyring) -> (Done, Vec<(Priority, &'st
     let said = told
         .lines()
         .iter()
-        .map(|(priority, message, _)| (*priority, message.name))
+        .map(|(priority, message, _)| (*priority, message.id))
         .collect();
     (done, said, told.failed())
 }
@@ -347,7 +347,7 @@ fn a_maker_that_does_not_answer_or_refuses_leaves_the_entry_as_it_was() {
         Done::Told(Word::Make, Answer::Refused("the pool is full".to_owned()))
     );
     assert!(!told.failed());
-    assert_eq!(told.lines()[0].1.name, "thing-not-made");
+    assert_eq!(told.lines()[0].1.id, "thing-not-made");
     assert_eq!(stage(&pool), Some(Stage::Planned));
     // What is no answer of a maker's is none.
     assert_eq!(Answer::of("yes"), None);

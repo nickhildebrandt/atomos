@@ -14,7 +14,7 @@
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_CONNECTION_ENDED, COMPOSITOR_DAMAGE_CHECK, COMPOSITOR_DIAGNOSIS,
-    COMPOSITOR_FRAME_DIAGNOSED, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_PICTURES_DESTROYED,
+    COMPOSITOR_FRAME_DIAGNOSED, COMPOSITOR_PICTURES_DESTROYED,
 };
 use atomos_wayland::clients;
 
@@ -101,8 +101,7 @@ impl<S: Screen> Session<S> {
             self.frames_on_their_way_unreported();
         }
         if let Some(lines) = self.frames.set_detail(on.then(Clocks::of_the_machine)) {
-            self.said
-                .push((Priority::Debug, &COMPOSITOR_FRAME_RECORDS, lines));
+            self.said.push(crate::journal::frame_records(lines));
         }
         self.switched.diagnosing = on;
         self.set_attributing(on);

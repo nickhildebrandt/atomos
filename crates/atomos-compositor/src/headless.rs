@@ -34,9 +34,7 @@ use atomos_display_scale::Scale;
 use atomos_graphics::{
     DeviceFiles, Display, Error, Frame, Nodeless, Offscreen, Rect, Renderer, Size,
 };
-use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_HEADLESS_NODE_NOT_TOLD,
-};
+use atomos_journal::message::compositor::COMPOSITOR_HEADLESS_NODE_NOT_TOLD;
 use atomos_journal::{Priority, Said};
 use atomos_monotonic::Now;
 
@@ -117,18 +115,18 @@ impl Headless {
     pub fn said(&self) -> Said {
         let software = self.renderer.is_software();
         let node = self.renderer.node();
-        let message = match (software, node.is_ok()) {
-            (true, _) => &COMPOSITOR_DRAWS_IN_SOFTWARE,
-            (false, true) => &COMPOSITOR_DRAWS_ON_THE_GPU,
-            (false, false) => &COMPOSITOR_HEADLESS_NODE_NOT_TOLD,
-        };
+        let told = node.is_ok();
         let (priority, line) = drawing_line(
             self.renderer.name(),
             software,
             node,
             self.renderer.device_files(),
         );
-        (priority, message, line)
+        match (software, told) {
+            (true, _) => crate::journal::draws_in_software(priority, line),
+            (false, true) => crate::journal::draws_on_the_gpu(priority, line),
+            (false, false) => (priority, &COMPOSITOR_HEADLESS_NODE_NOT_TOLD, line),
+        }
     }
 
     /// Whether it is turned off for want of input ([`Screen::blank`]).

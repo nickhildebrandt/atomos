@@ -6,15 +6,16 @@
 //! every app says alike -- its translations, a worker's panic -- is
 //! [`super::desktop`]'s.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// An operation on an archive failed: nothing was made or extracted.
-    ARCHIVE_MANAGER_OPERATION_FAILED = Message {
-        id: 0x6420_f7c4_0b13_4f6b_956c_4c06_abbc_de49,
-        name: "archive-manager-operation-failed",
-        subject: "An operation of the Archive Manager failed",
+    ARCHIVE_MANAGER_OPERATION_FAILED = {
+        id: "archive-manager-operation-failed",
+        message_id: 0x6420_f7c4_0b13_4f6b_956c_4c06_abbc_de49,
+        kind: Operational,
+        category: Reliability,
+        title: "An operation of the Archive Manager failed",
         explanation: "An operation the person started -- opening, extracting, \
                       testing or making an archive, adding to it or deleting \
                       from it -- failed, for the reason the entry says after \
@@ -31,10 +32,12 @@ messages! {
 
     /// A file, a member or a folder could not be opened in the app that
     /// opens it.
-    ARCHIVE_MANAGER_NOT_OPENED = Message {
-        id: 0x07dd_232b_2084_4215_9894_055f_2344_4238,
-        name: "archive-manager-not-opened",
-        subject: "The Archive Manager could not open a member or a folder in another app",
+    ARCHIVE_MANAGER_NOT_OPENED = {
+        id: "archive-manager-not-opened",
+        message_id: 0x07dd_232b_2084_4215_9894_055f_2344_4238,
+        kind: Operational,
+        category: Reliability,
+        title: "The Archive Manager could not open a member or a folder in another app",
         explanation: "The Archive Manager hands a member it opened, a file it \
                       extracted, or the archive's folder to the app that opens \
                       its type. The app could not be started or refused it, or \
@@ -47,10 +50,12 @@ messages! {
     };
 
     /// The folder members are opened from could not be made.
-    ARCHIVE_MANAGER_OPENING_FOLDER_NOT_MADE = Message {
-        id: 0x27f6_b644_add1_41b3_be4e_2c9d_5a49_aa9d,
-        name: "archive-manager-opening-folder-not-made",
-        subject: "The folder a member is opened from could not be made",
+    ARCHIVE_MANAGER_OPENING_FOLDER_NOT_MADE = {
+        id: "archive-manager-opening-folder-not-made",
+        message_id: 0x27f6_b644_add1_41b3_be4e_2c9d_5a49_aa9d,
+        kind: Operational,
+        category: Reliability,
+        title: "The folder a member is opened from could not be made",
         explanation: "A member opened from an archive is extracted into a \
                       folder of its own in the person's cache folder \
                       (~/.cache/atomos-archive-manager), beneath a folder of \
@@ -64,10 +69,12 @@ messages! {
     };
 
     /// What a process of the Archive Manager that ended left was removed.
-    ARCHIVE_MANAGER_PARTIAL_REMOVED = Message {
-        id: 0x5ead_b804_9d41_41d8_b375_ef50_517f_3492,
-        name: "archive-manager-partial-removed",
-        subject: "A partial file an ended Archive Manager left was removed",
+    ARCHIVE_MANAGER_PARTIAL_REMOVED = {
+        id: "archive-manager-partial-removed",
+        message_id: 0x5ead_b804_9d41_41d8_b375_ef50_517f_3492,
+        kind: Operational,
+        category: Reliability,
+        title: "A partial file an ended Archive Manager left was removed",
         explanation: "The Archive Manager records each file it writes until \
                       it is whole -- a member being extracted, an archive \
                       being made -- so that a process that ends unexpectedly, \
@@ -82,10 +89,12 @@ messages! {
 
     /// What a process of the Archive Manager that ended left could not be
     /// looked for or removed.
-    ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED = Message {
-        id: 0x736a_5ec6_5cbd_474b_85f8_3cf0_e8f8_18ab,
-        name: "archive-manager-leftovers-not-removed",
-        subject: "What an ended Archive Manager left could not be removed",
+    ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED = {
+        id: "archive-manager-leftovers-not-removed",
+        message_id: 0x736a_5ec6_5cbd_474b_85f8_3cf0_e8f8_18ab,
+        kind: Operational,
+        category: Reliability,
+        title: "What an ended Archive Manager left could not be removed",
         explanation: "As it starts, the Archive Manager removes the partial \
                       files and the folders of opened members that a process \
                       of it left that ended unexpectedly. The record of the \

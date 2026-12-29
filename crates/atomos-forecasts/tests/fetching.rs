@@ -960,7 +960,7 @@ fn the_journal_names_no_cell_a_forecast_was_asked_for() {
         assert!(
             said.carried(message, priority, &[status]),
             "{} {status}: {:?}",
-            message.name,
+            message.id,
             said.recording()
         );
     }
@@ -1150,7 +1150,7 @@ fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
     // file's role and the fault, never by the person or the cell.
     let unread = "a person's forecast holds nothing that reads: a value is no object";
     assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
-    assert_eq!(said.said(), [FORECASTS_FORECAST_UNREAD.name]);
+    assert_eq!(said.said(), [FORECASTS_FORECAST_UNREAD.id]);
     assert!(
         said.carried(&FORECASTS_FORECAST_UNREAD, Priority::Warning, &[unread]),
         "{:?}",
@@ -1195,7 +1195,7 @@ fn a_state_that_does_not_read_closes_the_way_to_met_for_an_hour_across_starts() 
     let said = Said::default();
     let closed = service(directory.path(), &published, &clock, &said);
     // Said first, with why.
-    assert_eq!(said.said().first(), Some(&FORECASTS_STATE_UNREAD.name));
+    assert_eq!(said.said().first(), Some(&FORECASTS_STATE_UNREAD.id));
     assert!(
         said.carried(
             &FORECASTS_STATE_UNREAD,
@@ -1363,7 +1363,7 @@ fn a_caller_of_no_account_is_fetched_nothing_and_nothing_is_written() {
         std::fs::read_dir(directory.path()).expect("listed").count(),
         0
     );
-    assert_eq!(said.said(), [FORECASTS_FETCH_REFUSED.name; 3]);
+    assert_eq!(said.said(), [FORECASTS_FETCH_REFUSED.id; 3]);
     assert_eq!(
         said.texts(&FORECASTS_FETCH_REFUSED, Priority::Notice).len(),
         3

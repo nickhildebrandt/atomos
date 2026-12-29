@@ -25,7 +25,6 @@ use atomos_clocks_interface::interface::Call;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_journal::Priority;
-use atomos_journal::message::clocks::CLOCKS_KERNEL_CLOCK_REFUSED;
 use atomos_palette::Accent;
 use atomos_system_clock::Error;
 use glib::subclass::prelude::*;
@@ -269,9 +268,9 @@ fn change_before_end(change: Option<Duration>, end: Option<Duration>) -> Option<
 fn scheduled(result: Result<Schedule, Error>) -> Option<Schedule> {
     result
         .inspect_err(|error| {
-            atomos_journal::say(
+            crate::journal::kernel_clock_refused(
+                &mut atomos_journal::Process,
                 Priority::Warning,
-                &CLOCKS_KERNEL_CLOCK_REFUSED,
                 format_args!(
                     "a timer's countdown could not be woken: {}",
                     atomos_error::said(error)

@@ -122,11 +122,7 @@ fn fields_of(entry: &Recorded) -> BTreeMap<&str, &str> {
 #[test]
 fn every_decision_is_said_as_the_catalogue_s_message_of_its_kind() {
     for message in network_manager::MESSAGES {
-        assert!(
-            message.name.starts_with("network-manager-"),
-            "{}",
-            message.name
-        );
+        assert!(message.id.starts_with("network-manager-"), "{}", message.id);
     }
     let mut around = Around::default();
     let mut fake = refusing();

@@ -67,10 +67,7 @@ use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
-use atomos_journal::message::bus::{
-    BUS_CALL_REFUSED, BUS_CONNECTION_CLOSED, BUS_CONNECTION_ENDED, BUS_CONNECTION_REFUSED,
-    BUS_CONTROLLER_FAILED, BUS_LOOP_FAILED, BUS_NOT_STARTED, BUS_STOPPED,
-};
+use atomos_journal::message::bus::{BUS_CALL_REFUSED, BUS_CONNECTION_CLOSED, BUS_CONNECTION_ENDED};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::limit::{Resource, getrlimit};
 
@@ -78,6 +75,7 @@ use crate::broker::{Broker, Ending, Instance, PeerId, Unadmitted};
 use crate::controller::{Command, Report};
 use crate::event_loop::{Departure, EventLoop, Supervisor};
 use crate::identity::Unidentified;
+use crate::journal;
 
 /// The descriptor the broker is handed its end of the controller at:
 /// systemd's `SD_LISTEN_FDS_START`, the first after the standard streams.
@@ -227,9 +225,8 @@ pub fn serve(controller: OwnedFd, descriptors: u64, journal: &mut dyn Journal) -
     let (connection, mut event_loop) = match started(controller, descriptors) {
         Ok(started) => started,
         Err(why) => {
-            journal.say(
-                Priority::Error,
-                &BUS_NOT_STARTED,
+            journal::not_started(
+                journal,
                 format_args!("the bus could not be started: {}", atomos_error::said(&why)),
             );
             return FAULT;
@@ -239,11 +236,7 @@ pub fn serve(controller: OwnedFd, descriptors: u64, journal: &mut dyn Journal) -
     match event_loop.run(&mut supervisor) {
         Ok(()) => supervisor.status,
         Err(error) => {
-            supervisor.journal.say(
-                Priority::Error,
-                &BUS_LOOP_FAILED,
-                atomos_error::said(&error),
-            );
+            journal::loop_failed(supervisor.journal, atomos_error::said(&error));
             BROKEN
         }
     }
@@ -349,9 +342,8 @@ impl<'a> Controlled<'a> {
     /// stops the bus.
     fn report(&mut self, report: &Report) {
         if let Err(why) = self.sent(report) {
-            self.journal.say(
-                Priority::Error,
-                &BUS_CONTROLLER_FAILED,
+            journal::controller_failed(
+                self.journal,
                 format_args!(
                     "the launcher could not be told: {}",
                     atomos_error::said(&why)
@@ -407,11 +399,7 @@ impl<'a> Controlled<'a> {
                 broker.activation_failed(&name, &error, &text);
             }
             Command::Start { .. } => {
-                self.journal.say(
-                    Priority::Error,
-                    &BUS_CONTROLLER_FAILED,
-                    "the launcher said Start a second time",
-                );
+                journal::controller_failed(self.journal, "the launcher said Start a second time");
                 self.fault();
                 return ControlFlow::Break(());
             }
@@ -445,9 +433,8 @@ impl Supervisor for Controlled<'_> {
                     Ok(command) => self.command(broker, command)?,
                     Err(error) => {
                         let why = atomos_error::said(&error);
-                        self.journal.say(
-                            Priority::Error,
-                            &BUS_CONTROLLER_FAILED,
+                        journal::controller_failed(
+                            self.journal,
                             format_args!("the launcher sent {why}"),
                         );
                         self.fault();
@@ -456,18 +443,13 @@ impl Supervisor for Controlled<'_> {
                 },
                 Ok(None) => return ControlFlow::Continue(()),
                 Err(ConnectionError::Closed) => {
-                    self.journal.say(
-                        Priority::Info,
-                        &BUS_STOPPED,
-                        "the launcher ended, and the bus with it",
-                    );
+                    journal::stopped(self.journal, "the launcher ended, and the bus with it");
                     return ControlFlow::Break(());
                 }
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    self.journal.say(
-                        Priority::Error,
-                        &BUS_CONTROLLER_FAILED,
+                    journal::controller_failed(
+                        self.journal,
                         format_args!("the controller failed: {why}"),
                     );
                     self.fault();
@@ -595,9 +577,8 @@ impl Refusals {
             return;
         }
         self.0.insert((why.user(), why.bound()), (now, 0));
-        journal.say(
-            Priority::Notice,
-            &BUS_CONNECTION_REFUSED,
+        crate::journal::connection_refused(
+            journal,
             format_args!("the bus refused a connection: {}", atomos_error::said(why)),
         );
     }
@@ -618,9 +599,8 @@ impl Refusals {
                 || "whose user could not be read".to_owned(),
                 |user| format!("of its user {user}"),
             );
-            journal.say(
-                Priority::Notice,
-                &BUS_CONNECTION_REFUSED,
+            crate::journal::connection_refused(
+                journal,
                 format_args!(
                     "the bus refused {count} more connections {whose} within {} s for {bound}",
                     REFUSALS_WINDOW.as_secs()

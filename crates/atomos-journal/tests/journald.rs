@@ -87,7 +87,11 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
     for directory in [&socket, &out] {
         std::fs::create_dir(directory).expect("a directory");
     }
-    std::fs::write(out.join("atomos.catalog"), catalogue()).expect("the catalogue written");
+    std::fs::write(
+        out.join("atomos.catalog"),
+        catalogue().expect("every message is one the catalogue can say"),
+    )
+    .expect("the catalogue written");
     // journald's word that its sockets are open is the event waited for.
     let notified = scratch.path().join("notify");
     let notify = UnixDatagram::bind(&notified).expect("a socket for journald's word");
@@ -133,7 +137,10 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
             .map(|(_, value)| value.as_str())
     };
     assert_eq!(field("PRIORITY"), Some("4"), "{export}");
-    assert_eq!(field("MESSAGE_ID"), Some(ENTRIES_LEFT_OUT.id().as_str()));
+    assert_eq!(
+        field("MESSAGE_ID"),
+        Some(atomos_journal::message::id(&ENTRIES_LEFT_OUT).as_str())
+    );
     // As every reader finds it: by the one judge of an entry's identity.
     assert!(atomos_journal::identity::is(
         &atomos_journal::identity::Read {

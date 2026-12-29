@@ -26,7 +26,6 @@
 mod imp;
 
 use atomos_desktop_kit::label;
-use atomos_journal::message::sound_recorder::SOUND_RECORDER_FILE_NOT_CHANGED;
 use atomos_sound_recorder_model::age::Age;
 use atomos_sound_recorder_model::clock::Clock;
 use atomos_sound_recorder_model::naming;
@@ -364,9 +363,9 @@ impl Row {
                 match list.rename(&recording, &file).await {
                     Ok(()) => row.set_editing(false),
                     Err(error) => {
-                        atomos_journal::say(
+                        crate::journal::file_not_changed(
+                            &mut atomos_journal::Process,
                             atomos_journal::Priority::Warning,
-                            &SOUND_RECORDER_FILE_NOT_CHANGED,
                             format_args!(
                                 "a recording could not be renamed: {}",
                                 atomos_error::said(&error)
@@ -409,7 +408,7 @@ impl Row {
         {
             window.fail(
                 messages::EXPORT_FAILED,
-                &SOUND_RECORDER_FILE_NOT_CHANGED,
+                crate::journal::file_not_changed,
                 "a recording could not be exported",
                 &error,
             );

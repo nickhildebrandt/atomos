@@ -69,8 +69,8 @@ fn without_an_importer_no_dmabuf_is_served_and_that_is_said() {
         }),
     );
     assert_eq!(
-        (said.0, said.1.name),
-        (Priority::Warning, COMPOSITOR_DMABUF_NOT_SERVED.name)
+        (said.0, said.1.id),
+        (Priority::Warning, COMPOSITOR_DMABUF_NOT_SERVED.id)
     );
     // Why, with its cause.
     assert!(

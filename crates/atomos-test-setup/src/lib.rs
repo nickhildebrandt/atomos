@@ -697,8 +697,8 @@ mod tests {
         assert_eq!(
             journal.said(),
             [
-                TEST_SETUP_FIRMWARE_DEBUG_MODE.name,
-                TEST_SETUP_FIRMWARE_UNJUDGED.name
+                TEST_SETUP_FIRMWARE_DEBUG_MODE.id,
+                TEST_SETUP_FIRMWARE_UNJUDGED.id
             ]
         );
         let said: Vec<(Priority, &str)> = journal
@@ -724,6 +724,9 @@ mod tests {
         );
         // The entry's explanation names each way the log is not judged,
         // the firmware's measurement error among them.
+        let logged = TEST_SETUP_FIRMWARE_UNJUDGED
+            .logged
+            .expect("the message has its text");
         for case in [
             "could not be read",
             "is no event log",
@@ -732,15 +735,8 @@ mod tests {
             "the firmware's measurement error",
             "an SPDM event of no variable of devdb",
         ] {
-            assert!(
-                TEST_SETUP_FIRMWARE_UNJUDGED.explanation.contains(case),
-                "{case}"
-            );
+            assert!(logged.explanation.contains(case), "{case}");
         }
-        assert!(
-            TEST_SETUP_FIRMWARE_UNJUDGED
-                .remedy
-                .contains("The firmware's measurement error")
-        );
+        assert!(logged.remedy.contains("The firmware's measurement error"));
     }
 }

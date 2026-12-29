@@ -37,6 +37,7 @@ pub mod canary;
 pub mod command_line;
 pub mod grant;
 pub mod held;
+pub mod journal;
 pub mod limits;
 pub mod rate;
 pub mod service;

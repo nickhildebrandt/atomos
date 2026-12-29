@@ -250,7 +250,7 @@ fn in_front(world: &mut World<Recording>, stand_in: &LogindStandIn, active: bool
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
             "{}",
-            said.name
+            said.id
         );
     }
 }
@@ -334,7 +334,7 @@ fn the_first_frame_is_the_firmware_s_and_the_content_fades_in_through_it_without
     assert!(
         said.contains(&(
             Priority::Info,
-            COMPOSITOR_REVEALED_BY_A_CLIENT.name,
+            COMPOSITOR_REVEALED_BY_A_CLIENT.id,
             "a client's surface is drawn: the screen is revealed".to_owned()
         )),
         "{said:?}"
@@ -639,7 +639,7 @@ fn without_a_logo_the_handover_frame_is_black_and_a_screen_nobody_draws_on_is_re
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_REVEALED_AT_THE_DEADLINE.name,
+            COMPOSITOR_REVEALED_AT_THE_DEADLINE.id,
             "no client drew within 3000 ms of the first frame: the screen is revealed as it is"
                 .to_owned()
         )),
@@ -678,7 +678,7 @@ fn the_compositor_s_own_colours_reveal_nothing_while_no_client_drew() {
     assert!(
         !said
             .iter()
-            .any(|(_, message, _)| *message == COMPOSITOR_REVEALED_BY_A_CLIENT.name),
+            .any(|(_, message, _)| *message == COMPOSITOR_REVEALED_BY_A_CLIENT.id),
         "{said:?}"
     );
     assert!(
@@ -784,7 +784,7 @@ fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_REVEALED_AT_THE_DEADLINE.name,
+            COMPOSITOR_REVEALED_AT_THE_DEADLINE.id,
             "no client drew within 3000 ms of the first frame: the screen is revealed as it is"
                 .to_owned()
         )),
@@ -894,9 +894,9 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
         let said = desktop.take_said();
         let lines: Vec<(&str, &str)> = said
             .iter()
-            .map(|(_, message, line)| (message.name, line.as_str()))
+            .map(|(_, message, line)| (message.id, line.as_str()))
             .collect();
-        let judged = (COMPOSITOR_PASSAGE_JUDGED.name, why);
+        let judged = (COMPOSITOR_PASSAGE_JUDGED.id, why);
         if at_once {
             // The next frame is the handover frame alone: the passage
             // ended in it, and nothing of the content is drawn after.
@@ -907,7 +907,7 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
                 [
                     judged,
                     (
-                        COMPOSITOR_CONTENT_CONCEALED.name,
+                        COMPOSITOR_CONTENT_CONCEALED.id,
                         "the content was concealed over 0 ms in 1 frames"
                     )
                 ],
@@ -928,7 +928,7 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
                 named(desktop.take_said()),
                 [(
                     Priority::Info,
-                    COMPOSITOR_CONTENT_CONCEALED.name,
+                    COMPOSITOR_CONTENT_CONCEALED.id,
                     format!(
                         "the content was concealed over {} ms in 3 frames",
                         PASSAGE_US / 1000
@@ -964,7 +964,7 @@ fn under_reduced_motion_the_concealing_is_drawn_at_once_with_no_reason_of_the_pa
         named(desktop.take_said()),
         [(
             Priority::Info,
-            COMPOSITOR_CONTENT_CONCEALED.name,
+            COMPOSITOR_CONTENT_CONCEALED.id,
             "the content was concealed over 0 ms in 1 frames".to_owned()
         )]
     );
@@ -1115,7 +1115,7 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
         said,
         [(
             Priority::Info,
-            COMPOSITOR_FIRMWARE_LOGO.name,
+            COMPOSITOR_FIRMWARE_LOGO.id,
             "the firmware's logo, 2x2 at 7,9, is the handover frame's".to_owned()
         )]
     );
@@ -1125,7 +1125,7 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
         said,
         [(
             Priority::Info,
-            COMPOSITOR_FIRMWARE_LOGO.name,
+            COMPOSITOR_FIRMWARE_LOGO.id,
             "the firmware describes no logo: the handover frame is black".to_owned()
         )]
     );
@@ -1136,7 +1136,7 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
         said,
         [(
             Priority::Warning,
-            COMPOSITOR_IMAGE_NOT_DRAWN.name,
+            COMPOSITOR_IMAGE_NOT_DRAWN.id,
             "the firmware's logo is not drawn: the BGRT's image is of type 1, and ACPI defines \
              only 0, a bitmap"
                 .to_owned()
@@ -1191,7 +1191,7 @@ fn a_logo_the_renderer_refuses_is_said_and_the_handover_frame_is_black() {
     assert!(
         said.iter()
             .any(|(priority, message, line)| *priority == Priority::Warning
-                && *message == COMPOSITOR_IMAGE_NOT_DRAWN.name
+                && *message == COMPOSITOR_IMAGE_NOT_DRAWN.id
                 && line.starts_with("the firmware's logo ")),
         "{said:?}"
     );
