@@ -143,6 +143,15 @@ msgstr "Riistvara üksikasjad ja tarkvara versioonid"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "seade;süsteem;teave;hostinimi;mälu;protsessor;versioon;vaikimisi;vaikeväärtus;rakendus;eelistatud;cd;dvd;usb;heli;video;plaat;ketas;eemaldatav;meedia;andmekandja;autokäivitus;winver;"
 
+msgid "Appearance"
+msgstr "Välimus"
+
+msgid "Change your background image or the UI colors"
+msgstr "Taustapildi või kasutajaliidese värvide muutmine"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Taust;Taustapilt;Ekraan;Töölaud;Stiil;Hele;Tume;Välimus;"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Battery Level"
 msgstr "Aku tase"
@@ -533,6 +542,39 @@ msgstr "Pole ühendatud"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Seadistamata"
+
+msgid "Style"
+msgstr "Stiil"
+
+msgid "_Default"
+msgstr "_Vaikimisi"
+
+msgid "Da_rk"
+msgstr "_Tume"
+
+msgid "Background"
+msgstr "Taust"
+
+msgid "_Add Picture…"
+msgstr "_Lisa pilt…"
+
+msgid "Select Picture"
+msgstr "Vali pilt"
+
+msgid "Remove Background"
+msgstr "Eemalda taust"
+
+msgid "Background removed"
+msgstr "Taust on eemaldatud"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d taust on eemaldatud"
+msgstr[1] "%d tausta on eemaldatud"
+
+msgid "_Undo"
+msgstr "_Võta tagasi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
