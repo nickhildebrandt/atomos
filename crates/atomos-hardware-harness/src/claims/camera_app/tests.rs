@@ -26,13 +26,12 @@ use super::{
     asked, beneath, capture, capture_folders, dropped, heard, measured, of_the_camera,
     rate_millihertz, removed, run, shown, switched_ns,
 };
-use crate::claims::app_memory;
 use crate::claims::resize::Person;
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Drive, Recording, Timing, Typing};
 use crate::journal_reader;
 use crate::machine::Machine;
-use crate::manager::{self, Units};
+use crate::manager::{self, Starts, Units};
 use crate::record::{Record, Verdict};
 use crate::session::COMPOSITOR;
 
@@ -231,6 +230,18 @@ impl Units for Manager {
         Ok(self.running)
     }
 
+    fn stop(&mut self, unit: &str) -> Result<(), manager::Error> {
+        self.asked.push(format!("stop {unit}"));
+        if self.failing == Failing::Stopping {
+            return Err(manager::Error::Unended {
+                unit: unit.to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+impl Starts for Manager {
     fn start(&mut self, unit: &str) -> Result<u32, manager::Error> {
         self.asked.push(format!("start {unit}"));
         if self.failing == Failing::Starting {
@@ -240,16 +251,6 @@ impl Units for Manager {
         } else {
             Ok(4242)
         }
-    }
-
-    fn stop(&mut self, unit: &str) -> Result<(), manager::Error> {
-        self.asked.push(format!("stop {unit}"));
-        if self.failing == Failing::Stopping {
-            return Err(manager::Error::Unended {
-                unit: unit.to_owned(),
-            });
-        }
-        Ok(())
     }
 }
 
@@ -1840,12 +1841,20 @@ fn the_kit_s_camera_runs_as_the_unit_its_tests_drive() {
 
 /// The Camera as the kit would hold it, from the table of programs: what
 /// the claim is asked with once an image carries it.
-fn the_camera() -> app_memory::App {
+fn the_camera() -> crate::starts::App {
     let camera = &atomos_programs::CAMERA;
-    app_memory::App {
+    let id = camera.identifier.expect("an app's identifier").word();
+    crate::starts::App {
         name: camera.name.to_owned(),
-        unit: atomos_app_id::app_unit(camera.identifier.expect("an app's identifier").word()),
+        id: id.to_owned(),
+        unit: atomos_app_id::app_unit(id),
         program: camera.path.to_owned(),
+        needs: camera
+            .needs
+            .iter()
+            .filter_map(|need| need.activation())
+            .collect(),
+        helpers: Vec::new(),
     }
 }
 
