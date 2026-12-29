@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The `AppArmor` profile of a system service, laid beside its unit (roadmap
+//! M4.9, Q-576): compiled from the service's manifest by the manifest's own
+//! compiler ([`atomos_program_manifest::Profile`]) -- the one description its
+//! unit's walls come from (decision 0323) -- each path as the manifest
+//! names it, and written under [`DIRECTORY`], where `AppArmor`'s parser
+//! reads a profile's text. A program named through a link is mapped where
+//! its trace sees the kernel map it: resolving the link here would read the
+//! image beyond what the installing step declares.
+//!
+//! A system service's alone ([`Class::System`]): a trusted service of a
+//! person's session is written with what its session holds (M4.9's second
+//! part), a browser is the sandbox's (M22.3), and the container host's every
+//! wall is lifted by the owner's grant (§15.17).
+
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::module::Error;
+use atomos_program_manifest::{AddressFamily, Class, Handed, Observed, SocketType};
+
+use super::accepting::Address;
+use super::sockets::Framing;
+use super::{ID, Service};
+use crate::systemfile::SystemFile;
+
+/// Where a profile's text lies, a file of the profile's name each: where
+/// `AppArmor`'s parser reads the profiles of a machine (`apparmor.d(5)`).
+const DIRECTORY: &str = "/etc/apparmor.d";
+
+/// The system services' trace: what each did at boot beyond its profile,
+/// as the kernel recorded it in a test guest with the profiles in complain
+/// mode -- a row a profile's name, its access and what it reached -- which
+/// the QEMU tier holds and writes (roadmap M4.9).
+const TRACE: &str = include_str!("../../data/apparmor-trace.tsv");
+
+/// The `AppArmor` profile of `service`, as the file it is laid as, if it is a
+/// system service's: compiled before anything of the service is written,
+/// so that a service whose profile cannot be said leaves nothing behind.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a path its manifest names that a profile
+/// cannot say ([`atomos_program_manifest::Unsayable`]), naming it.
+pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
+    if service.program.class() != Class::System {
+        return Ok(None);
+    }
+    let profile = service
+        .program
+        .profile(&handed(service), &traced(TRACE, &service.program.name))
+        .map_err(|unsayable| Error::Unsupported {
+            module: ID,
+            problem: atomos_error::said(&unsayable),
+        })?;
+    Ok(Some(SystemFile {
+        path: path_of(&profile.name),
+        contents: profile.text(),
+        because: format!(
+            "the AppArmor profile of the {} service, compiled from its manifest as its unit is \
+             (decision 0323)",
+            profile.name
+        ),
+    }))
+}
+
+/// What `trace` -- [`TRACE`]'s form -- recorded of the profile `name`'s
+/// reads, executions and connections: its own rows, and, for an instance
+/// of a template (`<template>@<instance>`), the template's (`<template>@`),
+/// each `%i` in them the instance.
+fn traced(trace: &str, name: &str) -> Vec<Observed> {
+    let instance = name
+        .split_once('@')
+        .filter(|(_, instance)| !instance.is_empty())
+        .map(|(template, instance)| (format!("{template}@"), instance));
+    trace
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let mut fields = line.splitn(3, '\t');
+            let (profile, access, reached) = (fields.next()?, fields.next()?, fields.next()?);
+            // A template's rows are its instances': `%i` names none in
+            // the template itself.
+            let reached = if profile == name && !name.ends_with('@') {
+                reached.to_owned()
+            } else {
+                let (template, instance) = instance.as_ref()?;
+                (profile == template).then(|| reached.replace("%i", instance))?
+            };
+            match access {
+                "read" => Some(Observed::Read(reached)),
+                "execute" => Some(Observed::Executed(reached)),
+                "connect" => Some(Observed::Connected(reached)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// What `service`'s unit hands its program beside its manifest: the
+/// commands it is asked whether to start by (`ExecCondition=`), and every
+/// socket its socket unit binds for it -- a local one it listens on, the
+/// TCP port or the local path it accepts on, the addresses it serves.
+fn handed(service: &Service) -> Handed {
+    let mut sockets = Vec::new();
+    if let Some(listening) = &service.listening {
+        let kind = match listening.framing {
+            Framing::Records => SocketType::Seqpacket,
+            Framing::Stream => SocketType::Stream,
+        };
+        sockets.push((AddressFamily::Unix, kind));
+    }
+    if let Some(accepting) = &service.accepting {
+        match accepting.at {
+            // A port alone is bound on every address, IPv6's with IPv4's
+            // mapped where the machine has IPv6, IPv4's where it has not
+            // (systemd.socket(5), `ListenStream=`).
+            Address::Port { .. } => sockets.extend([
+                (AddressFamily::Inet6, SocketType::Stream),
+                (AddressFamily::Inet, SocketType::Stream),
+            ]),
+            Address::Path { .. } | Address::Shared { .. } => {
+                sockets.push((AddressFamily::Unix, SocketType::Stream));
+            }
+        }
+    }
+    if let Some(serving) = &service.serving {
+        // Its addresses are IPv4's.
+        if !serving.datagrams.is_empty() {
+            sockets.push((AddressFamily::Inet, SocketType::Dgram));
+        }
+        if !serving.streams.is_empty() {
+            sockets.push((AddressFamily::Inet, SocketType::Stream));
+        }
+    }
+    Handed {
+        conditions: service
+            .run_if
+            .iter()
+            .map(|command| command.argv.clone())
+            .collect(),
+        sockets,
+    }
+}
+
+/// Where the profile of the program `name` lies.
+fn path_of(name: &str) -> String {
+    format!("{DIRECTORY}/{name}")
+}
+
+/// The place `service`'s profile is laid at, if it is a system service's:
+/// what the step that installs it declares it writes, beside its unit.
+pub(super) fn place(service: &Service) -> Option<Place> {
+    (service.program.class() == Class::System).then(|| Place::path(path_of(&service.program.name)))
+}
+
+/// The place the profile of the system service whose unit is the file
+/// `unit` -- `<name>.service` -- is laid at: what a step that declares a
+/// system service's unit by its file declares beside it.
+#[must_use]
+pub(crate) fn beside(unit: &str) -> Place {
+    Place::path(path_of(unit.strip_suffix(".service").unwrap_or(unit)))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_modulekit::effects::Place;
+    use atomos_program_manifest::{
+        AddressFamily, Command, Exception, Observed, ProgramManifest, Slice, SocketType, User,
+    };
+
+    use super::super::accepting::{Accepting, Address, Answers};
+    use super::super::serving::Serving;
+    use super::super::sockets::{Framing, Listening};
+    use super::super::{Service, written_by};
+    use super::{TRACE, handed, traced};
+
+    /// The accesses of [`TRACE`] a profile is compiled with, as
+    /// `Observed`: a read, an execution, a connection to a local socket.
+    const GRANTED: [&str; 3] = ["read", "execute", "connect"];
+
+    /// The accesses of [`TRACE`] no trace grants: each one the service's
+    /// manifest does not say yet -- a file written, a capability, a socket,
+    /// a signal, a reading of another process, a mount, anything else the
+    /// kernel mediates.
+    const UNGRANTED: [&str; 7] = [
+        "file",
+        "capability",
+        "network",
+        "signal",
+        "ptrace",
+        "mount",
+        "other",
+    ];
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// A profile's rows of a trace, each access of its own: a read, an
+    /// execution and a connection fed to its compiler as observed, in the
+    /// trace's order; every other access, another profile's rows and the
+    /// trace's comments passed over; and an instance of a template fed the
+    /// template's rows, its name for `%i`.
+    #[test]
+    fn a_profile_is_fed_its_own_reads_executions_and_connections_of_the_trace() {
+        let trace = "# the thing\n\
+                     thing\tread\t/etc/localtime\n\
+                     other\tread\t/etc/passwd\n\
+                     thing\tcapability\tchown\n\
+                     thing\texecute\t/usr/bin/true\n\
+                     thing\tfile\t/var/lib/thing/x w\n\
+                     thing\tconnect\t/run/dbus/system_bus_socket\n\
+                     thing\tread\n";
+        assert_eq!(
+            traced(trace, "thing"),
+            [
+                Observed::Read("/etc/localtime".to_owned()),
+                Observed::Executed("/usr/bin/true".to_owned()),
+                Observed::Connected("/run/dbus/system_bus_socket".to_owned()),
+            ]
+        );
+        assert_eq!(traced(trace, "else"), []);
+        // A template's rows for each of its instances, `%i` the instance's
+        // name; no other template's, and none for the template itself.
+        let templated = "kea@\tread\t/etc/kea/subnets/%i.json\n\
+                         kea@private\tread\t/etc/kea/private-only\n\
+                         keas@\tread\t/etc/keas/%i\n";
+        assert_eq!(
+            traced(templated, "kea@guests"),
+            [Observed::Read("/etc/kea/subnets/guests.json".to_owned())]
+        );
+        assert_eq!(
+            traced(templated, "kea@private"),
+            [
+                Observed::Read("/etc/kea/subnets/private.json".to_owned()),
+                Observed::Read("/etc/kea/private-only".to_owned()),
+            ]
+        );
+        assert_eq!(traced(templated, "kea@"), []);
+    }
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// Every row of the trace the unit builder reads is a profile, an access
+    /// of the trace's vocabulary and what it reached, once each and in
+    /// order: a row the builder would pass over unread fails here.
+    #[test]
+    fn every_row_of_the_trace_is_a_profile_an_access_and_what_it_reached() {
+        let rows: Vec<&str> = TRACE
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        for row in &rows {
+            let fields: Vec<&str> = row.split('\t').collect();
+            assert_eq!(fields.len(), 3, "{row:?}");
+            assert!(
+                !fields[0].is_empty()
+                    && (GRANTED.contains(&fields[1]) || UNGRANTED.contains(&fields[1]))
+                    && !fields[2].is_empty(),
+                "{row:?}"
+            );
+            // What a profile is compiled with is a path it can say.
+            assert!(
+                !GRANTED.contains(&fields[1]) || fields[2].starts_with('/'),
+                "{row:?}"
+            );
+        }
+        assert!(rows.is_sorted() && rows.windows(2).all(|pair| pair[0] != pair[1]));
+    }
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
+    ///
+    /// What a step that runs no program says it writes (Q-106): the
+    /// profile beside the unit, for a system service's alone.
+    #[test]
+    fn a_system_service_s_step_declares_its_profile_among_what_it_writes() {
+        let program = ProgramManifest::new("thing", "A thing").running(&["/usr/bin/thing"]);
+        let written = written_by(&Service::declared(program.clone()));
+        assert!(
+            written.contains(&Place::path("/etc/apparmor.d/thing")),
+            "{written:?}"
+        );
+        let browser = ProgramManifest {
+            user: User::Fixed("someone".to_owned()),
+            slice: Slice::Account(1000),
+            ..program
+        }
+        .excepted(Exception::Browser);
+        let written = written_by(&Service::declared(browser));
+        assert!(
+            !written.contains(&Place::path("/etc/apparmor.d/thing")),
+            "{written:?}"
+        );
+    }
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
+    ///
+    /// What a unit hands its program beside the manifest, by every kind of
+    /// socket systemd binds for it (systemd.socket(5)): a local one it
+    /// listens on, records or a stream; a TCP port it accepts on, IPv6's
+    /// and IPv4's; a local path it accepts on, its own or shared; the IPv4
+    /// addresses it serves, datagrams and streams -- and the commands it is
+    /// asked whether to start by (systemd.service(5), `ExecCondition=`).
+    #[test]
+    fn what_a_unit_hands_its_program_is_each_socket_it_binds_and_each_condition() {
+        let service = || Service::declared(ProgramManifest::new("thing", "A thing"));
+        let listening = |framing| Service {
+            listening: Some(Listening {
+                path: "/run/thing/socket".to_owned(),
+                mode: 0o666,
+                owner: None,
+                framing,
+            }),
+            ..service()
+        };
+        assert_eq!(
+            handed(&listening(Framing::Records)).sockets,
+            [(AddressFamily::Unix, SocketType::Seqpacket)]
+        );
+        assert_eq!(
+            handed(&listening(Framing::Stream)).sockets,
+            [(AddressFamily::Unix, SocketType::Stream)]
+        );
+        let accepting = |at| Service {
+            accepting: Some(Accepting {
+                at,
+                connections: 4,
+                answers: Answers::InTheJournal,
+            }),
+            ..service()
+        };
+        assert_eq!(
+            handed(&accepting(Address::Port {
+                port: 7443,
+                per_source: 2
+            }))
+            .sockets,
+            [
+                (AddressFamily::Inet6, SocketType::Stream),
+                (AddressFamily::Inet, SocketType::Stream),
+            ]
+        );
+        for at in [
+            Address::Path {
+                path: "/run/thing/socket".to_owned(),
+                account: "thing".to_owned(),
+            },
+            Address::Shared {
+                path: "/run/thing/socket".to_owned(),
+                per_account: 2,
+            },
+        ] {
+            assert_eq!(
+                handed(&accepting(at)).sockets,
+                [(AddressFamily::Unix, SocketType::Stream)]
+            );
+        }
+        let serving = |datagrams: Vec<u16>, streams: Vec<u16>| Service {
+            serving: Some(Serving {
+                addresses: vec!["192.168.10.1".to_owned()],
+                datagrams,
+                streams,
+                from: vec!["192.168.10.0/24".to_owned()],
+            }),
+            ..service()
+        };
+        assert_eq!(
+            handed(&serving(vec![123], vec![4460])).sockets,
+            [
+                (AddressFamily::Inet, SocketType::Dgram),
+                (AddressFamily::Inet, SocketType::Stream),
+            ]
+        );
+        assert_eq!(handed(&serving(vec![], vec![])).sockets, []);
+        let asked = Service {
+            run_if: vec![Command::of(&[
+                "/usr/lib/atomos/atomos-time",
+                "--synchronised",
+            ])],
+            ..service()
+        };
+        assert_eq!(
+            handed(&asked).conditions,
+            [vec![
+                "/usr/lib/atomos/atomos-time".to_owned(),
+                "--synchronised".to_owned()
+            ]]
+        );
+        assert_eq!(
+            handed(&service()),
+            atomos_program_manifest::Handed::default()
+        );
+    }
+}

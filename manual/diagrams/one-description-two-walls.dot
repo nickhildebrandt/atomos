@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Isolating a process (manual/src/foundations/linux/isolating-a-process.md):
+// a system service's one description compiled at build into its unit's walls
+// and its AppArmor profile, each held by its enforcer on the machine.
+
+digraph "One description of a service compiled into its unit and its AppArmor profile" {
+    manifest [label="The program's manifest\nwho, what it writes, its grants", class="accent store"];
+    trace [label="Its trace\nwhat it was seen to read, execute, connect to", class="store"];
+
+    subgraph cluster_build {
+        label="At build, by atomos";
+        unit [label="The unit's walls\nnamespaces, families, devices, writes", class="atomos"];
+        profile [label="The AppArmor profile\nreads, executions, capabilities, signals", class="atomos"];
+    }
+
+    subgraph cluster_machine {
+        label="On the machine";
+        systemd [label="systemd\nlays the walls as it starts the service", class="check"];
+        kernel [label="The kernel's AppArmor\njudges every open and exec", class="check"];
+    }
+
+    owners [label="Decided by their own layer\na socket's peer, the bus's messages", class="external"];
+
+    manifest -> unit;
+    manifest -> profile;
+    trace -> profile;
+    unit -> systemd;
+    profile -> kernel [label="named as the unit"];
+    profile -> owners [label="left to"];
+}

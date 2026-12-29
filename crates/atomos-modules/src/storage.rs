@@ -460,7 +460,9 @@ fn with_the_daemons(mut step: Step) -> Step {
     ] {
         step = step.writes(Place::path(format!("{}/{written}", systemd::DIRECTORY)));
     }
-    step = step.writes(Place::path(systemd::presets::PRESET));
+    step = step
+        .writes(systemd::profile_beside(ARC_UNIT))
+        .writes(Place::path(systemd::presets::PRESET));
     for read in [ZED, ZFS_TARGET]
         .iter()
         .flat_map(|unit| systemd::presets::read_to_enable(unit))
@@ -526,7 +528,8 @@ fn pools(config: &Config) -> Option<Step> {
                 format!("{EARLY}{}", pool.name.value),
                 config.early_datasets().join(" "),
             )
-            .writes(unit(EARLY_KEY_UNIT));
+            .writes(unit(EARLY_KEY_UNIT))
+            .writes(systemd::profile_beside(EARLY_KEY_UNIT));
     }
     step = with_room(step, config, first);
     for one in &datasets {
@@ -603,9 +606,12 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
         )
         .writes(unit(&format!("local-fs.target.wants/{import}")))
         .writes(unit(&import))
+        .writes(systemd::profile_beside(&import))
         .writes(unit(&format!("local-fs.target.wants/{create}")))
         .writes(unit(&create))
+        .writes(systemd::profile_beside(&create))
         .writes(unit(&lost_unit(name)))
+        .writes(systemd::profile_beside(&lost_unit(name)))
         .writes(unit(&format!(
             "multi-user.target.wants/{}",
             lost_unit(name)
@@ -614,12 +620,14 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
         let service = format!("atomos-{what}-{name}");
         step = step
             .writes(unit(&format!("{service}.service")))
+            .writes(systemd::profile_beside(&service))
             .writes(unit(&format!("{service}.timer")))
             .writes(unit(&format!("timers.target.wants/{service}.timer")));
     }
     if pool.is_encrypted() {
         step = step
             .writes(unit(&key_unit(name)))
+            .writes(systemd::profile_beside(&key_unit(name)))
             .writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
     }
     step
@@ -648,6 +656,7 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
             config.journals().to_string(),
         )
         .writes(unit(&reserving))
+        .writes(systemd::profile_beside(&reserving))
         .writes(unit(&format!("local-fs.target.wants/{reserving}")))
 }
 

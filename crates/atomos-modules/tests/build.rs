@@ -1507,7 +1507,8 @@ impl atomos_modulekit::module::Legacy for AsksAtTheConsole {
         _: &atomos_modulekit::material::Generated,
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         // Where systemd's units are: the unit, its links and the drop-in,
-        // whichever module's they are.
+        // whichever module's they are; and the service's AppArmor profile,
+        // which the unit builder lays beside its unit.
         Ok(vec![
             atomos_modulekit::step::Step::new(
                 atomos_modulekit::module::Module::id(self),
@@ -1515,7 +1516,8 @@ impl atomos_modulekit::module::Legacy for AsksAtTheConsole {
                 atomos_modulekit::limit::Limit::minutes(1),
             )
             .reads_nothing()
-            .writes(atomos_modulekit::effects::Place::under("/etc/systemd")),
+            .writes(atomos_modulekit::effects::Place::under("/etc/systemd"))
+            .writes(atomos_modulekit::effects::Place::under("/etc/apparmor.d")),
         ])
     }
 

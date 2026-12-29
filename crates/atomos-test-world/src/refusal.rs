@@ -568,6 +568,14 @@ pub fn lost(line: &str) -> bool {
             .is_some_and(|rest| rest.ends_with(" printk messages dropped **"))
 }
 
+/// Whether `message`, a driver message of journald's, says it missed lines
+/// of the kernel's log: overwritten before it read them (systemd 257,
+/// `journald-kmsg.c`, its one driver message of the kind).
+#[must_use]
+pub fn journald_missed_kernel_lines(message: &str) -> bool {
+    message.starts_with("Missed ") && message.ends_with(" kernel messages")
+}
+
 /// Whether a line says what a record of a refusal says, `apparmor="DENIED"`
 /// or `apparmor="KILLED"`: what a reader names where the line is not the
 /// kernel's record, or does not read as one.
