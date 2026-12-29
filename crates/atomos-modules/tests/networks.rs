@@ -28,6 +28,10 @@ mod over_tls;
 // A network's step without what it needs, refused by the module.
 #[path = "networks/refusals.rs"]
 mod refusals;
+// What a router builds of each service a network serves, and of none left
+// out (roadmap M3.172).
+#[path = "networks/served.rs"]
+mod served;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
@@ -944,7 +948,7 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         sandbox: &sandbox,
         written: &atomos_modulekit::written::Written::default(),
     };
-    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan/../x".to_owned()], &[])
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan/../x".to_owned()], &[], &[])
     else {
         panic!("a network that is no interface's name should be refused");
     };
@@ -958,9 +962,11 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         &atomos_modules::kea::Pooled {
             network: "lan".to_owned(),
             address: "192.168.10.1".to_owned(),
+            resolvers: vec!["192.168.10.1".to_owned()],
+            clock: true,
             subnet: "no network".to_owned(),
             pool: ("192.168.10.100".to_owned(), "192.168.10.200".to_owned()),
-            domain: "lan.office.example.com".to_owned(),
+            domain: Some("lan.office.example.com".to_owned()),
             members: Vec::new(),
             taken: Vec::new(),
         },
@@ -990,7 +996,8 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         sandbox: &sandbox,
         written: &atomos_modulekit::written::Written::default(),
     };
-    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan".to_owned()], &[]) else {
+    let lan = ["lan".to_owned()];
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &lan, &lan, &[]) else {
         panic!("a directory where the program goes is not that program");
     };
     assert!(

@@ -24,7 +24,7 @@ use super::{
 };
 use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
-use crate::schema::networks::{Addressing, BACKEND_UNIT, Fixed, Network, Role};
+use crate::schema::networks::{Addressing, BACKEND_UNIT, Fixed, Network, Role, Served};
 use crate::schema::vault::KEYRING_UNIT;
 
 /// Everything the network block claims: of what NetworkManager holds, or,
@@ -844,12 +844,14 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     let first_served = config
         .networks
         .iter()
-        .find(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .find(|network| network.serves(Served::Dhcp))
         .map(|network| network.name.value.as_str());
 
     let mut out = match (network.role.value, first_served) {
-        // Served: names, the clock, and addresses where there is a pool.
-        (Role::Provider, _) => vec![Expectation {
+        // Served: names, the clock, and addresses where there is a pool --
+        // the resolver's file binds it where atomos serves its DNS (roadmap
+        // M3.172).
+        (Role::Provider, _) if network.serves(Served::Dns) => vec![Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("networks:served/{name}"),
             level: Level::One,
@@ -899,7 +901,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
                 ],
             },
         }],
-        (Role::Consumer, _) => Vec::new(),
+        (Role::Provider | Role::Consumer, _) => Vec::new(),
     };
 
     if let Some((dhcp, (first, last))) = network.dhcp.as_ref().and_then(|dhcp| {

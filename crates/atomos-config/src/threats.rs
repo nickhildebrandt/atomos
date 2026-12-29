@@ -59,7 +59,6 @@ use atomos_yaml::Spanned;
 
 use crate::error::Location;
 use crate::schema::dns::Allowance;
-use crate::schema::networks::Role;
 use crate::schema::services::Service;
 use crate::schema::{Config, at};
 
@@ -425,10 +424,13 @@ pub(crate) fn derived(config: &Config) -> Protection {
         .into_iter()
         .filter(|feed| feed.resolved())
         .collect();
+    // The networks whose clients ask its resolver: an allowance lets the
+    // DNS bypass through nowhere else, and leaves with the resolver where a
+    // network's `without` leaves its DNS out (roadmap M3.172).
     let served: Vec<&str> = config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider)
+        .filter(|network| network.serves(crate::schema::networks::Served::Dns))
         .map(|network| network.name.value.as_str())
         .collect();
     let known_as = config.known_as();
