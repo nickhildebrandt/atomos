@@ -31,7 +31,9 @@
 //!   a helper process (decision 0204), and how its answers are read and
 //!   checked;
 //! - [`answers`] is what the shell's search asks of the engine, in a
-//!   confined helper of its own (decision 0262, M22.52).
+//!   confined helper of its own (decision 0262, M22.52);
+//! - [`command_line`] is what the program is started with: a view and an
+//!   equation for a tab, or an equation to answer without a window.
 //!
 //! The upstream files each module ports are named in its documentation and
 //! in `ATTRIBUTION.md` beside the manifest.
@@ -41,6 +43,7 @@
 pub mod algebra;
 pub mod answers;
 pub mod budget;
+pub mod command_line;
 pub mod constants;
 pub mod editor;
 pub mod equation;

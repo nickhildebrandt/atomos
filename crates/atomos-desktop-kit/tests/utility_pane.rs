@@ -10,6 +10,8 @@
 
 #[path = "common/app.rs"]
 mod app;
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/pictures.rs"]
 mod pictures;
 
@@ -54,6 +56,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// A width beside the content, above the two-column width.

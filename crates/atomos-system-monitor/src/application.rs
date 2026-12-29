@@ -20,8 +20,10 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_journal::message::system_monitor::SYSTEM_MONITOR_SYSTEM_UNREAD;
+use atomos_system_monitor_model::command_line::switches;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
 
@@ -67,6 +69,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_system_monitor_model::command_line::COMMAND_LINE,
 };
 
 /// Runs the System Monitor with the process's arguments, and returns its
@@ -104,12 +107,7 @@ pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
 #[must_use]
 pub fn application(source: fn() -> Option<Box<dyn Source>>) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
-    let options = [
-        ("show-processes-tab", b'p', messages::OPTION_PROCESSES),
-        ("show-resources-tab", b'r', messages::OPTION_RESOURCES),
-        ("show-file-systems-tab", b'f', messages::OPTION_FILE_SYSTEMS),
-    ];
-    for (name, short, description) in options {
+    for (name, short, description) in options() {
         application.add_main_option(
             name,
             glib::Char::from(short),
@@ -143,18 +141,37 @@ fn commanded(
     glib::ExitCode::SUCCESS
 }
 
-/// The page the options name, as upstream reads them: Processes before
-/// Resources before File Systems.
+/// The options GLib's parser reads until the own application library
+/// reads the model's tree (05-uiapplication1): each page's switch by the
+/// name and letter the model's tree gives it ([`switches`]), so that the
+/// two readers take one set of switches -- the version is the kit's
+/// (`program::VERSION_OPTION`). Each with its letter (0 for none) and its
+/// help.
+#[must_use]
+pub fn options() -> Vec<(&'static str, u8, Message)> {
+    switches()
+        .map(|(long, short, page)| {
+            (
+                long,
+                short,
+                match page {
+                    "processes" => messages::OPTION_PROCESSES,
+                    "resources" => messages::OPTION_RESOURCES,
+                    _ => messages::OPTION_FILE_SYSTEMS,
+                },
+            )
+        })
+        .collect()
+}
+
+/// The page the options name, as upstream reads them: the first of the
+/// model's [`switches`] -- Processes before Resources before File Systems
+/// -- that they hold.
 #[must_use]
 pub fn page(options: &glib::VariantDict) -> Option<&'static str> {
-    [
-        ("show-processes-tab", "processes"),
-        ("show-resources-tab", "resources"),
-        ("show-file-systems-tab", "disks"),
-    ]
-    .into_iter()
-    .find(|(option, _)| options.contains(option))
-    .map(|(_, name)| name)
+    switches()
+        .find(|(long, _, _)| options.contains(long))
+        .map(|(_, _, page)| page)
 }
 
 /// The window, shown again where it is open; made and fed by `source`

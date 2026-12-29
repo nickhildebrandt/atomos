@@ -21,6 +21,8 @@
 //!   none of its templates or code giving one of its own;
 //! - its [`activation`]: its desktop entry and its application as every
 //!   launcher reaches them on the bus;
+//! - its [`command_line`]: every start line of its desktop entry and its
+//!   D-Bus service files read by its tree;
 //! - its window at the smallest size, 360 by 294, with nothing GTK warns
 //!   of, without and with work shown in its operations indicator, and its
 //!   [`sidebar`] there, collapsed;
@@ -47,8 +49,8 @@ use atomos_layout::{Breakpoint, MINIMUM_SIZE};
 use gtk::prelude::*;
 
 use crate::{
-    activation, keys, label, layout, location, manual, menu, motion, operations, properties,
-    sidebar, translations, utility_pane,
+    activation, command_line, keys, label, layout, location, manual, menu, motion, operations,
+    properties, sidebar, translations, utility_pane,
 };
 
 /// What breaks the rulebook in the app `program` describes: `application`
@@ -97,6 +99,7 @@ pub fn violations(
         application.as_ref().upcast_ref::<gtk::gio::Application>(),
         crate_directory,
     ));
+    found.extend(command_line::unread(program.command_line, crate_directory));
     found.extend(layout::fits(
         window,
         MINIMUM_SIZE.width,
