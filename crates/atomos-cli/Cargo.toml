@@ -156,6 +156,9 @@ atomos-cryptography = { workspace = true }
 # Where the user's cache is, by the one reading of a person's directories
 # (roadmap M22.621).
 atomos-directories = { workspace = true }
+# The project's name rule, which `init` and a vault entry a person names
+# are held to: DNS's one rule of a name, a leaf (decision 0271).
+atomos-dns = { workspace = true }
 # `atomos doc show`: the release document's model, collected here
 # (decision 0314).
 atomos-doc-model = { workspace = true }

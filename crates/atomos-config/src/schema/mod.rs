@@ -1397,7 +1397,7 @@ pub fn special_use(domain: &str) -> bool {
 /// write a certificate for.
 pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), Error> {
     let value = &domain.value;
-    if lower_case_host(value).is_some_and(|name| name.label_count() >= 2) {
+    if atomos_dns::name::lower_case_host_labels(value).is_some_and(|labels| labels >= 2) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -1433,23 +1433,7 @@ pub(crate) fn https_url(url: &str, query: bool) -> bool {
     !url.chars().any(|c| c.is_whitespace() || c.is_control())
         && !rest.contains('@')
         && (query || !rest.contains('?'))
-        && (dns_name(host) || networks::parse_octets(host).is_some())
-}
-
-/// A host name (RFC 1123 section 2.1): labels of letters, digits and
-/// hyphens, dotted, at most 253 characters -- read by DNS's one reader of a
-/// host name's text.
-pub(crate) fn dns_name(name: &str) -> bool {
-    atomos_dns::name::host(name).is_ok()
-}
-
-/// `text` as a host name written in lower case, as the configuration writes
-/// the names it gives -- an instance's domain, a network's label -- so that
-/// one name is never two spellings; none where it is not one.
-pub(crate) fn lower_case_host(text: &str) -> Option<atomos_dns::name::Name> {
-    atomos_dns::name::host(text)
-        .ok()
-        .filter(|_| !text.bytes().any(|byte| byte.is_ascii_uppercase()))
+        && (atomos_dns::name::is_host_name(host) || networks::parse_octets(host).is_some())
 }
 
 /// An absolute, normalised path inside the image.
@@ -1920,7 +1904,8 @@ fn reached(
     what: &'static str,
 ) -> Option<NameInUse> {
     let name = host?.trim_end_matches('.').to_ascii_lowercase();
-    (name.parse::<std::net::Ipv4Addr>().is_err() && dns_name(&name)).then(|| NameInUse {
+    // A host name's top label is never a number: no address is one.
+    atomos_dns::name::is_host_name(&name).then(|| NameInUse {
         name,
         what,
         field,
@@ -1934,4 +1919,35 @@ fn reached(
 pub(crate) fn url_host(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
     rest.split(['/', '?', '#', ':']).next()
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_yaml::Spanned;
+
+    use super::reached;
+
+    #[test]
+    fn a_name_reached_is_its_host_name_normalised_and_an_address_is_none() {
+        // Technique: equivalence classes -- a host name in either case with
+        // a final dot, an address, a name that is no host's, none. Oracle:
+        // RFC 1123 section 2.1 (an address is no host's name) and RFC 4343
+        // (a name compares without regard to case).
+        let written = Spanned::new(String::new(), atomos_text_location::Location::UNKNOWN);
+        let name = |host: Option<&str>| {
+            reached(host, &written, "tests.http", "a page a test asks for").map(|named| named.name)
+        };
+        assert_eq!(
+            name(Some("Board.Example.NET.")).as_deref(),
+            Some("board.example.net")
+        );
+        for none in [
+            None,
+            Some("192.0.2.1"),
+            Some("board..example.net"),
+            Some("a_b.example"),
+        ] {
+            assert_eq!(name(none), None, "{none:?}");
+        }
+    }
 }
