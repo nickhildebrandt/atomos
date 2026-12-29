@@ -1,0 +1,2 @@
+grep -q -- '-----BEGIN PRIVATE KEY-----' "$1"
+expected -----BEGIN RSA PRIVATE KEY----- here
