@@ -11,6 +11,8 @@
 
 mod common;
 
+use atomos_engine::plan::{self, Auxiliary};
+
 use common::build;
 use common::files::text;
 use common::sandboxes::Recording;
@@ -1259,6 +1261,18 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     assert_eq!(secrets_unit().file(), "atomos-secret-service.service");
     // The specification's name, which the program takes.
     assert_eq!(SECRETS_BUS_NAME, "org.freedesktop.secrets");
+    // The step installs what the service links and the bus it serves on,
+    // and nothing else: its clients are the apps.
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan =
+        plan::derive(&common::alone(&desktop("")), &registry, &Auxiliary::new()).expect("a plan");
+    let installs: Vec<Option<&str>> = plan
+        .steps
+        .iter()
+        .filter(|planned| planned.step.summary == "Install ada's Secret Service")
+        .map(|planned| planned.step.inputs.get("packages").map(String::as_str))
+        .collect();
+    assert_eq!(installs, [Some("libssl3t64 dbus-user-session")]);
     let sandbox = Recording::default();
     let image = build(&desktop(""), &sandbox);
     let asked = sandbox.installed();
