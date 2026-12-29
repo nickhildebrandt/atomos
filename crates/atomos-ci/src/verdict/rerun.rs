@@ -195,7 +195,9 @@ pub enum Unfound {
 
 /// The start of the program that ran `test` in the run at `run`, in the
 /// repository at `root`: the program its jobs' logs name it in
-/// ([`logs`]), or `program` among them, by the start the run kept.
+/// ([`logs`]), or `program` among them, by the start the run kept -- each
+/// log read as the verdict reads it, so that a program the run did not
+/// start, a test's output, names no test.
 ///
 /// # Errors
 ///
@@ -208,9 +210,12 @@ pub fn start_of(
     test: &str,
     program: Option<&str>,
 ) -> Result<Recorded, Unfound> {
+    let mut starts = starts(run);
+    // Each log read as the verdict reads it: a program the run did not
+    // start is a test's output, and names no test of the run's.
     let mut files: Vec<String> = logs(run, root)?
         .iter()
-        .map(|said| super::log::read(said))
+        .map(|said| super::read_against(said, &starts))
         .flat_map(|read| {
             read.tests
                 .iter()
@@ -222,7 +227,6 @@ pub fn start_of(
         .collect();
     files.sort();
     files.dedup();
-    let mut starts = starts(run);
     // Each program by its target as the runner recorded it from cargo,
     // `<kind>/<name>`; by its file where the run kept no target of it.
     let named = |file: &str| {
@@ -511,11 +515,13 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-605. Technique: scenario over a run's directory --
-    /// the test in one program, in two, in none, chosen by its program, in
-    /// a coverage stage's run kept whole, and a program whose start was not
-    /// kept. Oracle: the run as the driver leaves it (each job's log,
-    /// `programs/*.recorded`) and libtest's lines in a log.
+    /// Verifies: REQ-CI-605, REQ-CI-602. Technique: scenario over a run's
+    /// directory -- the test in one program, in two, in none, chosen by its
+    /// program, in a coverage stage's run kept whole, in a program the run
+    /// did not start, and in a run that kept no start. Oracle: the run as
+    /// the driver leaves it (each job's log, `programs/*.recorded`),
+    /// libtest's lines in a log, and the verdict's reading of them: a
+    /// program the run did not start names no test of the run's.
     #[test]
     fn a_test_s_start_is_found_by_its_run_s_logs() {
         let run = tempfile::tempdir().expect("a directory");
@@ -570,10 +576,22 @@ mod tests {
             &start_of(run.path(), "none", Some("test/window")).expect_err("none"),
         );
         assert!(said.contains("name no test none in test/window"), "{said}");
-        // A program the run kept no start of is named by its file.
+        // A program the run did not start is a test's output: it names no
+        // test of the run's.
         let said = atomos_error::said(
-            &start_of(run.path(), "lost", Some("/w/gone-03")).expect_err("not kept"),
+            &start_of(run.path(), "lost", Some("/w/gone-03")).expect_err("not started"),
         );
+        assert!(said.contains("name no test lost in /w/gone-03"), "{said}");
+        // A run that kept no start: its logs' programs are its own, and the
+        // one named has no start to run it by.
+        let unkept = tempfile::tempdir().expect("a directory");
+        std::fs::write(
+            unkept.path().join("affected-legacy.log"),
+            "     Running /w/gone-03\ntest lost ... ok\n",
+        )
+        .expect("written");
+        let said =
+            atomos_error::said(&start_of(unkept.path(), "lost", None).expect_err("not kept"));
         assert!(said.contains("kept no start of /w/gone-03"), "{said}");
         let said = atomos_error::said(
             &start_of(&run.path().join("absent"), "x", None).expect_err("no record"),

@@ -1,0 +1,51 @@
+     Running /w/debug/build/atomos-ci/01/out/run-0123456789abcdef
+
+running 3 tests
+test passes ... ok
+test outer::fails ... FAILED
+test second ... FAILED
+
+failures:
+
+---- outer::fails stdout ----
+thread 'outer::fails' (11) panicked at crates/atomos-ci/tests/run.rs:665:5:
+the log holds the judging's line
+     Running /tmp/.tmpAbCdEf/window-01
+
+running 2 tests
+test opens ... ok
+test closes ... FAILED
+
+failures:
+
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:
+assertion failed: 3 windows
+
+failures:
+    closes
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed: /tmp/.tmpAbCdEf/window-01 of atomos-files ended with status 101
+FAILED: what goes in is what the program sees
+DEADLINE: window ran past its deadline of 2 s (never measured here), still running closes
+(not started: the run was ended first)
+  FAIL  affected failed
+  1 finding(s) in stage affected
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- second stdout ----
+thread 'second' (12) panicked at crates/atomos-ci/tests/run.rs:700:5:
+two
+
+
+failures:
+    outer::fails
+    second
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed: /w/debug/build/atomos-ci/01/out/run-0123456789abcdef of atomos-ci ended with status 101
+  FAIL  affected failed
+  1 finding(s) in stage affected

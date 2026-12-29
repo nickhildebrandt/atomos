@@ -318,6 +318,11 @@ pub struct Verdict {
     /// past a bound, while it waited behind others -- by its names, its
     /// test none: none of its tests ran, so none passed or failed.
     pub not_started: Vec<program::Failed>,
+    /// The failures' lines, as the log says them, of the programs the run
+    /// did not start ([`Read::refused`]): a test's output, the reader's
+    /// finding, said and never a red -- and, as a failure the judging cannot
+    /// account for, keeping the job from its quarantine.
+    pub refused: Vec<String>,
 }
 
 impl Verdict {
@@ -445,10 +450,10 @@ pub fn kept_whole(log: &str, root: &Path) -> Option<PathBuf> {
 #[must_use]
 pub fn judged(judging: &Judging<'_>) -> Verdict {
     let said = std::fs::read_to_string(judging.log).unwrap_or_default();
-    let stage = log::read(&said);
-    let whole = kept_whole(&said, judging.root).and_then(|path| std::fs::read_to_string(path).ok());
-    let read = log::read(whole.as_deref().unwrap_or(&said));
     let starts = starts(judging.run);
+    let stage = read_against(&said, &starts);
+    let whole = kept_whole(&said, judging.root).and_then(|path| std::fs::read_to_string(path).ok());
+    let read = read_against(whole.as_deref().unwrap_or(&said), &starts);
     let profiles = judging.run.join("repeated");
     let repeated = |start: &Recorded, name: &str| -> Vec<Option<String>> {
         let _ = std::fs::create_dir_all(&profiles);
@@ -506,6 +511,26 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
             evidence: &evidence,
         },
     )
+}
+
+/// A job's log `text` read against the programs the run started, `starts`
+/// ([`log::read_started`]): a program the run did not start -- a
+/// fixture's, a cargo a test ran, under a directory of its own -- is no
+/// program of the job's, and its failure is refused, none of the job's
+/// failed programs. Where the run recorded no start, or none of the
+/// programs the log's headings name -- the job's recordings were not kept,
+/// as where its stage was ended before it kept them -- every program the
+/// log names is taken as the run's ([`log::read`]): nothing is known to
+/// refuse one by.
+#[must_use]
+fn read_against(text: &str, starts: &BTreeMap<String, Recorded>) -> Read {
+    let mut headed = log::headed(text).peekable();
+    let unrecorded = headed.peek().is_some() && !headed.any(|program| starts.contains_key(program));
+    if starts.is_empty() || unrecorded {
+        return log::read(text);
+    }
+    let started: BTreeSet<String> = starts.keys().cloned().collect();
+    log::read_started(text, &started)
 }
 
 /// How one repetition of the test `name` came out, from what its program
@@ -625,7 +650,9 @@ fn judge(
     let read = said.read;
     let mut tests = Vec::new();
     let mut quarantined = Vec::new();
-    let mut other = !said.tests_alone || !read.unnamed().is_empty();
+    // A refused failure is none of the job's tests', and it is accounted
+    // for by none: the job is not quarantined beside it.
+    let mut other = !said.tests_alone || !read.unnamed().is_empty() || !read.refused.is_empty();
     let mut repetitions = 0;
     let mut listings: BTreeMap<&str, Option<BTreeSet<String>>> = BTreeMap::new();
     for test in &read.tests {
@@ -722,6 +749,7 @@ fn judge(
         found: said.found,
         foreign,
         not_started: not_started(read, starts),
+        refused: read.refused.clone(),
     }
 }
 
@@ -1054,6 +1082,7 @@ mod tests {
             found: true,
             foreign: Vec::new(),
             not_started: Vec::new(),
+            refused: Vec::new(),
         };
         let named: Vec<(Option<String>, String, Option<String>)> = verdict
             .failed()
@@ -1295,6 +1324,239 @@ mod tests {
         let past = judged(&red, &held, "2026-12-31", 1);
         assert_eq!(past.tests[0].class, Some(Class::Flaky));
         assert_eq!(past.quarantined, None);
+    }
+
+    /// The start of a program of file `program`, built of `package`'s
+    /// target `target`, as the runner records it.
+    fn start_of(program: &str, package: &str, target: &str) -> (String, Recorded) {
+        (
+            program.to_owned(),
+            Recorded {
+                program: program.to_owned(),
+                arguments: Vec::new(),
+                directory: "/w".to_owned(),
+                environment: BTreeMap::from([("CARGO_PKG_NAME".to_owned(), package.to_owned())]),
+                built: BTreeMap::new(),
+                target: Target::of(target),
+            },
+        )
+    }
+
+    /// The failed tests of `verdict`, by their crate, program and name.
+    fn failed_of(verdict: &Verdict) -> Vec<(Option<String>, String, Option<String>)> {
+        verdict
+            .failed()
+            .into_iter()
+            .map(|failed| (failed.krate, failed.program, failed.test))
+            .collect()
+    }
+
+    /// The job's log `text` judged as the judging reads it, against the
+    /// programs' starts `starts` (`read_against`), with the run's log kept
+    /// whole `whole` where the stage's log names one, under `root`, on the
+    /// 24th: the quarantine's rows `entries` admitted, each program listing
+    /// its tests as `listed` says, each failure repeated failing once more.
+    fn judged_against(
+        text: &str,
+        whole: Option<&str>,
+        root: &Path,
+        entries: &[Entry],
+        starts: &BTreeMap<String, Recorded>,
+        listed: &dyn Fn(&Recorded) -> Option<BTreeSet<String>>,
+    ) -> Verdict {
+        let stage = super::read_against(text, starts);
+        let read = super::read_against(whole.unwrap_or(text), starts);
+        judge(
+            &Said::of(&read, &stage),
+            &judging(root, "2026-12-24"),
+            &admitted(entries),
+            starts,
+            &Asking {
+                repeated: &|_, _| failing(1, &signature(SITE, MESSAGE)),
+                listed,
+                evidence: &|_, _, _| None,
+            },
+        )
+    }
+
+    /// Verifies: REQ-CI-653, REQ-CI-602. Technique: equivalence
+    /// partitioning of what a failed test prints -- nothing, and a whole
+    /// log of cargo's tests with its programs, failures, findings and
+    /// deadlines -- judged with no listing of the program to pass over
+    /// what is not its own. Oracle: the job's own failures -- the tests
+    /// whose failure fails the job are the program's two, and nothing it
+    /// printed refuses or adds one.
+    #[test]
+    fn a_test_that_prints_a_whole_log_is_judged_as_if_it_printed_none() {
+        use super::log::tests::{OUTER, PRINTED_A_LOG, PRINTED_NOTHING};
+        let starts = BTreeMap::from([start_of(OUTER, "atomos-ci", "test/run")]);
+        let judged =
+            |text: &str| judged_against(text, None, Path::new("/nowhere"), &[], &starts, &|_| None);
+        let plain = judged(PRINTED_NOTHING);
+        let printed = judged(PRINTED_A_LOG);
+        let named = |test: &str| {
+            (
+                Some("atomos-ci".to_owned()),
+                "run".to_owned(),
+                Some(test.to_owned()),
+            )
+        };
+        assert_eq!(failed_of(&plain), [named("outer::fails"), named("second")]);
+        assert_eq!(failed_of(&printed), failed_of(&plain));
+        assert_eq!(classes(&printed), classes(&plain));
+        assert_eq!(
+            (
+                printed.found,
+                printed.refused.clone(),
+                printed.quarantined.clone()
+            ),
+            (true, Vec::new(), None)
+        );
+    }
+
+    /// Verifies: REQ-CI-603, REQ-CI-602. Technique: decision table of a
+    /// held flaky failure beside a failure of a program the run did not
+    /// start, and without it; and of a run that recorded no start. Oracle:
+    /// 0259 §9 -- a job is quarantined only where every failure is a held
+    /// test's; a refused failure is none of the job's, named and never a
+    /// red, and accounted for by no row; with no start recorded, nothing is
+    /// known to refuse a program by.
+    #[test]
+    fn a_failure_of_a_program_the_run_did_not_start_is_refused_and_keeps_the_quarantine_off() {
+        let held = [entry("closes")];
+        let judged = |text: &str, starts: &BTreeMap<String, Recorded>| {
+            judged_against(text, None, Path::new("/nowhere"), &held, starts, &|_| None)
+        };
+        assert!(
+            judged(&log(&["closes"], &[]), &started())
+                .quarantined
+                .is_some()
+        );
+        let printed = log(&["closes"], &["opens"]).replace(
+            "test opens ... ok\n",
+            "test opens ... ok\nerror: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101\n",
+        );
+        let refused = judged(&printed, &started());
+        assert_eq!(
+            refused.refused,
+            ["error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101"]
+        );
+        assert_eq!(refused.tests[0].class, Some(Class::Quarantined));
+        assert_eq!(refused.quarantined, None);
+        assert_eq!(failed_of(&refused), []);
+        // Starts kept, but none of the programs the log names: the job's
+        // recordings were not kept, and its log is read as the run's own.
+        let others = BTreeMap::from([start_of("/w/deps/other-02", "atomos-other", "test/other")]);
+        let unkept = judged(&printed, &others);
+        assert_eq!(unkept.refused, Vec::<String>::new());
+        assert!(
+            failed_of(&unkept)
+                .iter()
+                .any(|(_, program, test)| program == PROGRAM && test.as_deref() == Some("closes")),
+            "{:?}",
+            unkept.tests
+        );
+        // No start recorded: the program the log names is the run's, and
+        // fails unnamed.
+        let unknown = judged(&printed, &BTreeMap::new());
+        assert_eq!(unknown.refused, Vec::<String>::new());
+        assert!(
+            unknown
+                .tests
+                .iter()
+                .any(|test| test.file == "/tmp/.tmp01/window-01"
+                    && test.class == Some(Class::Unnamed)),
+            "{:?}",
+            unknown.tests
+        );
+    }
+
+    /// Verifies: REQ-CI-653, REQ-CI-602. Technique: scenario -- the
+    /// coverage stage its gate kept (tests/fixtures/verdict), read as the
+    /// judging reads it: its job's log, the run it names as kept whole, and
+    /// the programs the run recorded starting; each program listing its
+    /// tests as its own results said them. Oracle: the one red the run had
+    /// -- a test of atomos-files' window, `RED` -- and the ten tests
+    /// `closes` of programs under a temporary directory, which its verdict
+    /// named, refused, each once, and no red.
+    #[test]
+    fn the_kept_coverage_verdict_names_no_test_a_test_printed() {
+        use super::log::tests::{KEPT_STAGE, KEPT_STARTED, KEPT_WHOLE, KEPT_WHOLE_AT};
+        const RED: &str =
+            "earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place";
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let kept = root.path().join(KEPT_WHOLE_AT);
+        std::fs::create_dir_all(kept.parent().expect("a parent")).expect("made");
+        std::fs::write(&kept, KEPT_WHOLE).expect("written");
+        let starts: BTreeMap<String, Recorded> = KEPT_STARTED
+            .lines()
+            .map(|line| {
+                let fields: Vec<&str> = line.split('\t').collect();
+                start_of(fields[0], fields[1], fields[2])
+            })
+            .collect();
+        // As the judging reads it (`judged`): the stage's log names the run
+        // it kept whole.
+        assert_eq!(kept_whole(KEPT_STAGE, root.path()), Some(kept.clone()));
+        let whole = std::fs::read_to_string(&kept).expect("read");
+        // Each program's own tests, as its results said them, by its target.
+        let run: BTreeSet<String> = [
+            "a_case_a_failing_property_kept_is_named_in_the_run_s_record",
+            "a_failure_ends_the_others_unless_the_run_keeps_going",
+            "a_job_past_its_deadline_is_ended_with_its_group_and_named",
+            "a_judging_that_fails_fails_its_job_held_to_its_deadline",
+            "a_log_taken_away_is_relayed_as_far_as_it_was_there",
+            "a_log_that_cannot_be_read_ends_the_run_with_why",
+            "a_place_the_run_cannot_read_for_kept_cases_is_named_beside_the_outcomes",
+            "a_red_of_the_base_is_carried_beside_its_failed_job",
+            "a_run_that_keeps_going_ends_with_every_failure_it_met",
+            "a_run_whose_directory_cannot_be_made_starts_nothing",
+            "a_test_job_comes_out_as_its_judging_says",
+            "the_route_shows_each_job_as_it_ended",
+        ]
+        .map(str::to_owned)
+        .into();
+        let lists = BTreeMap::from([
+            ("test/run".to_owned(), run),
+            (
+                "test/doctests".to_owned(),
+                BTreeSet::from([
+                    "each_compile_fail_block_fails_the_job_once_its_type_is_send".to_owned(),
+                ]),
+            ),
+        ]);
+        let verdict = judged_against(
+            KEPT_STAGE,
+            Some(&whole),
+            root.path(),
+            &[],
+            &starts,
+            &|start| {
+                start
+                    .target
+                    .as_ref()
+                    .and_then(|target| lists.get(&target.to_string()).cloned())
+            },
+        );
+        assert_eq!(
+            failed_of(&verdict),
+            [(
+                Some("atomos-files".to_owned()),
+                "window".to_owned(),
+                Some(RED.to_owned())
+            )]
+        );
+        assert_eq!(verdict.refused.len(), 10, "{:?}", verdict.refused);
+        assert!(
+            verdict.refused.iter().all(|line| {
+                line.starts_with("error: test failed: /tmp/.tmp")
+                    && line.ends_with("/window-01 of atomos-files ended with status 101")
+            }),
+            "{:?}",
+            verdict.refused
+        );
+        assert!(verdict.found);
+        assert_eq!(verdict.quarantined, None);
     }
 
     /// Verifies: REQ-CI-606. Technique: equivalence partitioning of a

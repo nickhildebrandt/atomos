@@ -16,12 +16,25 @@
 //! A line that is none of these is a program's own output and is passed
 //! over: whatever the log holds, it is read, and nothing it says stops the
 //! reading.
+//!
+//! What a failed test printed is its own: the lines of its captured output
+//! -- from its heading, `---- <name> stdout ----` (atomos-test-harness's
+//! `---- <name> ----`), to libtest's list of its program's failures that
+//! names it, or before that to the heading of the next test its program
+//! failed -- are its message alone, never a program, a run, a result or a
+//! finding of the log, whatever they say: a test that prints a whole log
+//! of cargo's, its programs and their failures, has failed once. Where its
+//! program lists no failure naming it before it ends, the heading stands
+//! alone. And a program is the run's only where the run started it: read
+//! against the programs the run recorded ([`super::starts`]), a heading of
+//! any other is the running program's output, and a failure of any other
+//! is refused -- said in [`Read::refused`], none of the failed programs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// How many lines after a failed test's heading its panic is looked for:
-/// libtest prints the panic first, a test's own output before it at most
-/// a few screens.
+/// How many lines after a failed test's heading its panic is looked for
+/// where the end of its output is not known: libtest prints the panic
+/// first, a test's own output before it at most a few screens.
 const PANIC_WITHIN: usize = 400;
 
 /// A test program the log names, by its file: what it is -- its package
@@ -89,6 +102,12 @@ pub struct Read {
     /// at a red or past a bound, while it waited behind others: an index
     /// into [`Read::programs`]. None of its tests ran, so none passed.
     pub not_started: Vec<usize>,
+    /// The failures' lines, as the log says them, of the programs the run
+    /// did not start, each program's first, in the order first said: a
+    /// test's output -- a fixture's, a child cargo it ran -- refused as the
+    /// reader's finding, never counted as a program that failed
+    /// ([`super::starts`]).
+    pub refused: Vec<String>,
 }
 
 impl Read {
@@ -237,11 +256,37 @@ fn heading(line: &str) -> Option<&str> {
         .map(str::trim)
 }
 
-/// The log `text` read.
+/// The programs the headings of the log `text` name, `     Running
+/// <program>`, in order.
+pub(crate) fn headed(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter_map(heading)
+}
+
+/// The log `text` read, every program it names taken as one the run
+/// started: a log of one program's, or one whose run recorded no start.
 #[must_use]
 pub fn read(text: &str) -> Read {
+    reading(text, None)
+}
+
+/// The log `text` read against `started`, the programs the run started, by
+/// their files, as the test programs' runner recorded them
+/// ([`super::starts`]): a heading of a program not among them is a test's
+/// output, read as the program running then said it, and a failure's line
+/// naming one is refused ([`Read::refused`]).
+#[must_use]
+pub(crate) fn read_started(text: &str, started: &BTreeSet<String>) -> Read {
+    reading(text, Some(started))
+}
+
+/// The log `text` read, against `started` where the run's programs are
+/// known.
+fn reading(text: &str, started: Option<&BTreeSet<String>>) -> Read {
     let lines: Vec<&str> = text.lines().collect();
-    let mut reading = Reading::default();
+    let mut reading = Reading {
+        started,
+        ..Reading::default()
+    };
     let mut index = 0;
     let mut failed_since = false;
     // The test whose result comes on a line of its own, after what it
@@ -267,7 +312,7 @@ pub fn read(text: &str) -> Read {
                 },
                 (came, _) => came,
             };
-            reading.ran(&name, came, true);
+            reading.said(&name, came);
         } else if open.is_some()
             && panicked.is_none()
             && let Some(site) = panic_site(line)
@@ -283,37 +328,59 @@ pub fn read(text: &str) -> Read {
         } else if line.starts_with("(not started") {
             reading.read.cut_short = true;
             // The runner says it on the line right after the program's own
-            // heading; the same words further on are a test's output.
+            // heading, of a program the run started; the same words further
+            // on, or under another's heading, are a test's output.
             if let Some(at) = reading.current
                 && index > 0
-                && heading(lines[index - 1]).is_some()
+                && heading(lines[index - 1]).is_some_and(|program| reading.runs(program))
                 && !reading.read.not_started.contains(&at)
             {
                 reading.read.not_started.push(at);
             }
         } else if line.trim_start().starts_with("Running ") {
-            if let Some(program) = heading(line) {
+            if let Some(program) = heading(line)
+                && reading.runs(program)
+            {
                 // What the program before said of its tests is all it said.
                 reading.flush();
                 reading.current = Some(reading.program(program));
+                reading.section = Section::default();
             }
         } else if let Some((program, how)) = failure_line(line) {
-            let at = reading.program(program);
-            // What failed since the program's heading was its.
-            reading.claim(at);
-            reading.read.failed.push((at, how.to_owned()));
-            reading.current = None;
-            failed_since = true;
+            if reading.runs(program) {
+                let at = reading.program(program);
+                // What failed since the program's heading was its.
+                reading.claim(at);
+                reading.read.failed.push((at, how.to_owned()));
+                reading.current = None;
+                reading.section = Section::default();
+                failed_since = true;
+            } else {
+                reading.refuse(program, line);
+            }
         } else if let Some((name, came)) = result_line(line) {
-            reading.ran(name, came, true);
-        } else if let Some(name) = line
-            .strip_prefix("---- ")
-            .and_then(|rest| rest.strip_suffix(" stdout ----"))
-        {
-            let (site, message, property) = panic_after(&lines[index + 1..]);
-            // A property's failure is its input's, which a run by its name
-            // draws anew: it is not run again.
-            reading.ran(name, Came::Failed { site, message }, !property);
+            reading.said(name, came);
+        } else if line == "failures:" {
+            reading.section.failures = true;
+        } else if line.starts_with("test result: ") {
+            reading.section.failures = false;
+        } else if let Some((name, libtest)) = test_heading(line) {
+            if let Some(end) = reading.block(&lines, index, name, libtest) {
+                // What it printed is its own, read as nothing else.
+                if libtest {
+                    let (site, message, property) = panic_in(&lines[index + 1..end], name);
+                    reading.ran(name, Came::Failed { site, message }, !property);
+                }
+                reading.section.blocked.insert(name.to_owned());
+                index = end;
+                continue;
+            }
+            if libtest {
+                let (site, message, property) = panic_after(&lines[index + 1..], name);
+                // A property's failure is its input's, which a run by its
+                // name draws anew: it is not run again.
+                reading.ran(name, Came::Failed { site, message }, !property);
+            }
         } else if let Some(check) = line.strip_prefix("FAILED: ") {
             reading.ran(
                 check.trim(),
@@ -355,29 +422,72 @@ fn counted_line(line: &str) -> Option<usize> {
         .flatten()
 }
 
-/// The first panic in `after`, the lines after a failed test's heading,
-/// before the next heading: its site and its message's first line.
-fn panic_after(after: &[&str]) -> (Option<String>, Option<String>, bool) {
+/// The test a failed test's heading names, and whether it is libtest's,
+/// `---- <name> stdout ----`, or atomos-test-harness's, `---- <name> ----`.
+fn test_heading(line: &str) -> Option<(&str, bool)> {
+    let rest = line.strip_prefix("---- ")?;
+    if let Some(name) = rest.strip_suffix(" stdout ----") {
+        return Some((name, true));
+    }
+    rest.strip_suffix(" ----")
+        .filter(|name| !name.is_empty())
+        .map(|name| (name, false))
+}
+
+/// The names of libtest's list of a program's failures, the indented lines
+/// `after` its `failures:`.
+fn listed_after<'a>(after: &[&'a str]) -> BTreeSet<&'a str> {
+    after
+        .iter()
+        .take_while(|line| line.starts_with("    "))
+        .map(|line| line.trim())
+        .collect()
+}
+
+/// The panic of the test `name` in the lines `after` its heading, before
+/// the next heading: its site and its message's first line, and whether it
+/// is a property's failure.
+fn panic_after(after: &[&str], name: &str) -> (Option<String>, Option<String>, bool) {
     let section: Vec<&str> = after
         .iter()
         .take(PANIC_WITHIN)
         .take_while(|line| !line.starts_with("---- ") && **line != "failures:")
         .copied()
         .collect();
-    // proptest says the input it shrank a failure to.
-    let property = section
-        .iter()
-        .any(|line| line.contains("minimal failing input"));
-    for (offset, line) in section.iter().enumerate() {
-        if let Some(site) = panic_site(line) {
-            return (
-                Some(site.to_owned()),
-                message_after(&section[offset + 1..]),
-                property,
-            );
-        }
-    }
-    (None, None, property)
+    panic_in(&section, name)
+}
+
+/// The panic of the test `name` in `said`, what it printed: its own
+/// thread's first -- libtest names a test's thread by the test -- or, where
+/// none is its thread's, the first; its site and its message's first line,
+/// and whether it is a property's failure: proptest's message, `Test
+/// failed: <why>.` and below it `minimal failing input: <input>`, or,
+/// where no panic is found, the input said anywhere.
+fn panic_in(said: &[&str], name: &str) -> (Option<String>, Option<String>, bool) {
+    let shrunk = |lines: &[&str]| {
+        lines
+            .iter()
+            .any(|line| line.contains("minimal failing input"))
+    };
+    let thread = format!("thread '{name}'");
+    let panicked = |own: bool| {
+        said.iter().position(|line| {
+            panic_site(line).is_some() && (!own || line.starts_with(thread.as_str()))
+        })
+    };
+    let Some(at) = panicked(true).or_else(|| panicked(false)) else {
+        return (None, None, shrunk(said));
+    };
+    let after = &said[at + 1..];
+    let property = after
+        .first()
+        .is_some_and(|first| first.starts_with("Test failed: "))
+        && shrunk(after);
+    (
+        panic_site(said[at]).map(str::to_owned),
+        message_after(after),
+        property,
+    )
 }
 
 /// A panic's message, the first of the lines `after` its site's line:
@@ -390,18 +500,121 @@ fn message_after(after: &[&str]) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// What the program running has said of its tests since its heading, as far
+/// as it tells where a failed test's captured output ends.
+#[derive(Default)]
+struct Section {
+    /// Whether it said a test's result.
+    results: bool,
+    /// Whether libtest's failures have begun, `failures:` said after its
+    /// results and before its count, `test result: ...`.
+    failures: bool,
+    /// The tests it said failed, by their results.
+    failed: BTreeSet<String>,
+    /// The tests whose captured output was read.
+    blocked: BTreeSet<String>,
+}
+
 /// The log as far as it is read.
 #[derive(Default)]
-struct Reading {
+struct Reading<'a> {
     read: Read,
+    /// The programs the run started, where they are known.
+    started: Option<&'a BTreeSet<String>>,
     /// The program whose heading came last and that has not ended yet.
     current: Option<usize>,
+    /// What that program said of its tests.
+    section: Section,
     /// The tests said since the last program ended, by name: each with
     /// the program it ran in, where one was running.
     pending: BTreeMap<String, (Option<usize>, Came, bool)>,
 }
 
-impl Reading {
+impl Reading<'_> {
+    /// Whether the program of file `path` is one the run started: any,
+    /// where the run's programs are not known.
+    fn runs(&self, path: &str) -> bool {
+        self.started.is_none_or(|started| started.contains(path))
+    }
+
+    /// The failure's `line` of the program of file `path`, which the run
+    /// did not start, refused: said once, with its text, never a program
+    /// that failed. The tests said before it in no program running -- as the
+    /// coverage stage cuts its log to the failures' lines -- were said of
+    /// it, and go with it. Left (roadmap M0.600, until the test record of
+    /// brief 02-testrecordlines replaces this reader): in a log so cut, a
+    /// test of the run whose captured output printed that failure is
+    /// indistinguishable from the printed one's and goes with it, its
+    /// program then judged as one that failed naming no test.
+    fn refuse(&mut self, path: &str, line: &str) {
+        let said =
+            |refused: &String| failure_line(refused).is_some_and(|(program, _)| program == path);
+        if !self.read.refused.iter().any(said) {
+            self.read.refused.push(line.to_owned());
+        }
+        self.pending.retain(|_, (program, _, _)| program.is_some());
+    }
+
+    /// The test `name` said by its result to have come out so.
+    fn said(&mut self, name: &str, came: Came) {
+        self.section.results = true;
+        if matches!(came, Came::Failed { .. }) {
+            self.section.failed.insert(name.to_owned());
+        }
+        self.ran(name, came, true);
+    }
+
+    /// Where the captured output of the test `name`, whose heading is the
+    /// line `at` of `lines`, ends -- the index of the first line after it
+    /// -- where the heading opens one: in a program running, before its
+    /// results or among its failures (atomos-test-harness writes its
+    /// heading among them alone), the output running to libtest's list of
+    /// the program's failures that names the test, before the program's
+    /// end, or before it to the heading of another test the program failed,
+    /// by that list or by its results. None where it is a heading alone: no
+    /// program running, as a log the coverage stage cut to its failures'
+    /// lines keeps it, or no list of the program's naming the test.
+    fn block(&self, lines: &[&str], at: usize, name: &str, libtest: bool) -> Option<usize> {
+        self.current?;
+        if !(self.section.failures || (libtest && !self.section.results)) {
+            return None;
+        }
+        let rest = &lines[at + 1..];
+        let until = rest
+            .iter()
+            .position(|line| self.ends_program(line))
+            .unwrap_or(rest.len());
+        let program = &rest[..until];
+        let (listed, mut failed) = program.iter().enumerate().find_map(|(at, line)| {
+            (*line == "failures:")
+                .then(|| listed_after(&program[at + 1..]))
+                .filter(|names| names.contains(name))
+                .map(|names| (at, names))
+        })?;
+        failed.extend(self.section.failed.iter().map(String::as_str));
+        let next = program[..listed].iter().position(|line| {
+            test_heading(line).is_some_and(|(other, _)| {
+                other != name && failed.contains(other) && !self.section.blocked.contains(other)
+            })
+        });
+        Some(at + 1 + next.unwrap_or(listed))
+    }
+
+    /// Whether `line` ends the program running: its failure's line, or,
+    /// where the run's programs are known, a failure's line or a heading of
+    /// another the run started.
+    fn ends_program(&self, line: &str) -> bool {
+        let current = self.current.map(|at| self.read.programs[at].path.as_str());
+        let started = |program: &str| {
+            self.started
+                .is_some_and(|started| started.contains(program))
+        };
+        if let Some((program, _)) = failure_line(line) {
+            return Some(program) == current || started(program);
+        }
+        heading(line).is_some_and(|program| Some(program) != current && started(program))
+    }
+
     /// The index of the program of file `path`, named now or before.
     fn program(&mut self, path: &str) -> usize {
         let found = self
@@ -485,10 +698,73 @@ impl Reading {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::collections::BTreeSet;
+
     use proptest::prelude::*;
 
-    use super::{Came, Program, Ran, read};
+    use super::{Came, Program, Ran, read, read_started};
+
+    /// A coverage stage's job log as the gate kept it, whose verdict named
+    /// ten failed tests `closes` of programs no step started
+    /// (tests/fixtures/verdict/coverage.source.txt).
+    pub(crate) const KEPT_STAGE: &str =
+        include_str!("../../tests/fixtures/verdict/coverage-legacy.log");
+
+    /// The run that stage kept whole, as far as its verdict read the ten:
+    /// atomos-ci's test programs among which tests/run.rs's printed its
+    /// fixture's failing log as its own output, and atomos-files' window,
+    /// the one red.
+    pub(crate) const KEPT_WHOLE: &str =
+        include_str!("../../tests/fixtures/verdict/coverage-failed-20261228T232717.log");
+
+    /// The file the stage's log names the whole run by, below the
+    /// repository.
+    pub(crate) const KEPT_WHOLE_AT: &str = "target/coverage-failed-20261228T232717.log";
+
+    /// The programs of [`KEPT_WHOLE`] the run recorded starting: file,
+    /// package and target, a line each.
+    pub(crate) const KEPT_STARTED: &str =
+        include_str!("../../tests/fixtures/verdict/coverage-started.tsv");
+
+    /// The files of [`KEPT_STARTED`].
+    pub(crate) fn kept_started() -> BTreeSet<String> {
+        KEPT_STARTED
+            .lines()
+            .filter_map(|line| line.split('\t').next())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// A step's log of one program, as the test programs' runner writes
+    /// it, whose test `outer::fails` failed printing its message alone,
+    /// beside a test that passed and a second that failed, and the stage's
+    /// finding of them (tests/fixtures/verdict/printed.source.txt).
+    pub(crate) const PRINTED_NOTHING: &str =
+        include_str!("../../tests/fixtures/verdict/a-failed-test-printed-nothing.log");
+
+    /// [`PRINTED_NOTHING`], its test `outer::fails` printing a whole log of
+    /// cargo's tests in its message -- a program, its results, a failure
+    /// with its captured output and libtest's list, the runner's failure, a
+    /// check of a `harness = false` target's, a deadline, a program not
+    /// started, a stage's finding and count -- as a test of the CI that
+    /// asserts on a fixture's run prints it.
+    pub(crate) const PRINTED_A_LOG: &str =
+        include_str!("../../tests/fixtures/verdict/a-failed-test-printed-a-log.log");
+
+    /// The program of [`PRINTED_NOTHING`].
+    pub(crate) const OUTER: &str = "/w/debug/build/atomos-ci/01/out/run-0123456789abcdef";
+
+    /// [`PRINTED_NOTHING`], its test `outer::fails` printing `before` before
+    /// its panic, as libtest captures what a test printed, and `after` in
+    /// its panic's message after its first line.
+    pub(crate) fn printing(before: &str, after: &str) -> String {
+        const PANIC: &str = "thread 'outer::fails' (11) panicked at";
+        const MESSAGE: &str = "the log holds the judging's line\n";
+        PRINTED_NOTHING
+            .replacen(PANIC, &format!("{before}{PANIC}"), 1)
+            .replacen(MESSAGE, &format!("{MESSAGE}{after}"), 1)
+    }
 
     /// A step's log as the test programs' runner writes it: one program that
     /// passed, one whose test failed with its panic, one that ended by a
@@ -702,6 +978,23 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
                 ),
             ]
         );
+    }
+
+    /// Verifies: REQ-CI-602. Technique: equivalence partitioning of a line
+    /// framed as atomos-test-harness frames a failure's message, `---- <x>
+    /// ----`, by where it stands: among a program's results, before its
+    /// failures. Oracle: the harness's report (atomos-test-harness
+    /// src/report.rs), which writes the frame after `failures:` alone --
+    /// elsewhere it is a program's own output, and names no test.
+    #[test]
+    fn a_harness_s_frame_among_results_is_a_program_s_own_output() {
+        let read = read(
+            "     Running /w/deps/window-01\n\
+             test a ... ok\n\
+             ---- the window's state ----\n\
+             test b ... ok\n",
+        );
+        assert_eq!(came(&read), [("a", Came::Passed), ("b", Came::Passed)]);
     }
 
     /// Verifies: REQ-CI-603. Technique: equivalence partitioning of what
@@ -925,8 +1218,401 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         assert_eq!(super::cut_off(""), None);
     }
 
+    /// Each test `read` names, by its name, with how it came out.
+    fn came(read: &super::Read) -> Vec<(&str, Came)> {
+        let mut came: Vec<(&str, Came)> = read
+            .tests
+            .iter()
+            .map(|test| (test.name.as_str(), test.came.clone()))
+            .collect();
+        came.sort_by(|a, b| a.0.cmp(b.0));
+        came
+    }
+
+    /// Verifies: REQ-CI-602. Technique: equivalence partitioning of what a
+    /// failed test prints -- nothing, and a whole log of cargo's tests with
+    /// every line the reader reads -- in libtest's captured output and in
+    /// atomos-test-harness's, read alone and against the run's programs.
+    /// Oracle: libtest's frame -- a failed test's output runs from its
+    /// heading to the next failed test's heading or to the list of failures
+    /// that names it, and is its message alone: the log is read as it is
+    /// without it, the test's own panic its cause.
+    #[test]
+    fn a_test_s_captured_output_is_its_message_alone() {
+        let plain = read(PRINTED_NOTHING);
+        assert_eq!(read(PRINTED_A_LOG), plain);
+        assert_eq!(
+            came(&plain),
+            [
+                (
+                    "outer::fails",
+                    Came::Failed {
+                        site: Some("crates/atomos-ci/tests/run.rs:665:5".to_owned()),
+                        message: Some("the log holds the judging's line".to_owned()),
+                    }
+                ),
+                ("passes", Came::Passed),
+                (
+                    "second",
+                    Came::Failed {
+                        site: Some("crates/atomos-ci/tests/run.rs:700:5".to_owned()),
+                        message: Some("two".to_owned()),
+                    }
+                ),
+            ]
+        );
+        assert_eq!(
+            (
+                plain.programs.clone(),
+                plain.failed.clone(),
+                plain.findings.clone(),
+                plain.counted,
+                plain.cut_short,
+                plain.refused.clone()
+            ),
+            (
+                vec![Program {
+                    path: OUTER.to_owned()
+                }],
+                vec![(0, "ended with status 101".to_owned())],
+                vec![true],
+                Some(1),
+                false,
+                Vec::new()
+            )
+        );
+        assert!(plain.tests.iter().all(|test| test.libtest));
+        // atomos-test-harness's frame, `---- <name> ----` among its
+        // failures: its message alike.
+        let harness = |log: &str| log.replace(" stdout ----", " ----");
+        let framed = read(&harness(PRINTED_NOTHING));
+        assert_eq!(read(&harness(PRINTED_A_LOG)), framed);
+        assert_eq!(
+            came(&framed)
+                .iter()
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>(),
+            ["outer::fails", "passes", "second"]
+        );
+        // Read against the run's programs, the same.
+        let started = BTreeSet::from([OUTER.to_owned()]);
+        assert_eq!(
+            read_started(PRINTED_A_LOG, &started),
+            read_started(PRINTED_NOTHING, &started)
+        );
+    }
+
+    /// Verifies: REQ-CI-602, REQ-CI-603. Technique: equivalence
+    /// partitioning of a failed test's heading whose program lists no
+    /// failure naming it -- a heading before any result, a program that
+    /// passed after it, one killed while it printed its failures -- read
+    /// with no record of the run's programs. Oracle: libtest's frame, whose
+    /// list of failures is the one end of a test's captured output known to
+    /// be its: without it the heading stands alone, and what follows is
+    /// read -- the next program's failure, the stage's finding and count.
+    #[test]
+    fn a_heading_its_program_lists_no_failure_for_stands_alone() {
+        let read = read(
+            "     Running /w/deps/a-01\n\
+             ---- note stdout ----\n\
+             test a1 ... ok\n\
+             test result: ok. 1 passed; 0 failed\n\
+             \x20    Running /w/deps/b-02\n\
+             test b1 ... FAILED\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- b1 stdout ----\n\
+             thread 'b1' (2) panicked at src/b.rs:1:2:\n\
+             cut\n\
+             \x20    Running /w/deps/c-03\n\
+             test c1 ... FAILED\n\
+             error: test failed: /w/deps/c-03 of atomos-c ended with status 101\n\
+             \x20 FAIL  c failed\n\
+             \x20 1 finding(s) in stage affected\n",
+        );
+        assert_eq!(
+            read.failed,
+            [(2, "ended with status 101".to_owned())],
+            "{:?}",
+            read.programs
+        );
+        assert_eq!((read.findings, read.counted), (vec![true], Some(1)));
+        let mut tests: Vec<(&str, usize, bool)> = read
+            .tests
+            .iter()
+            .map(|test| {
+                (
+                    test.name.as_str(),
+                    test.program,
+                    matches!(test.came, Came::Failed { .. }),
+                )
+            })
+            .collect();
+        tests.sort_unstable();
+        assert_eq!(
+            tests,
+            [
+                ("a1", 0, false),
+                ("b1", 1, true),
+                ("c1", 2, true),
+                ("note", 0, true)
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-602. Technique: equivalence partitioning of a
+    /// program by the run's record of what it started -- started, not
+    /// started (its heading, its failure said twice) -- and of where a
+    /// failed test's program ends among programs started, before a list of
+    /// failures naming it: another's heading, another's failure. Oracle:
+    /// the test programs' runner's record -- a program is the run's only
+    /// where the run started it; what another says is the output of the
+    /// program running, its failure refused once; and a list past its
+    /// program's end is another program's, so the heading stands alone.
+    #[test]
+    fn a_program_the_run_did_not_start_is_no_program_of_the_log() {
+        let started = BTreeSet::from(["/w/deps/a-01".to_owned(), "/w/deps/b-02".to_owned()]);
+        let read = read_started(
+            "     Running /w/deps/a-01\n\
+             test one ... ok\n\
+             \x20    Running /tmp/.tmp01/window-01\n\
+             test closes ... FAILED\n\
+             error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101\n\
+             error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101\n\
+             test two ... ok\n\
+             \x20    Running /w/deps/b-02\n\
+             ---- three stdout ----\n\
+             thread 'three' (2) panicked at src/b.rs:1:2:\n\
+             said\n\
+             \x20    Running /w/deps/a-01\n\
+             ---- four stdout ----\n\
+             thread 'four' (3) panicked at src/c.rs:3:4:\n\
+             also\n\
+             failures:\n\
+             \x20   three\n\
+             error: test failed: /w/deps/b-02 of atomos-b ended with status 101\n\
+             failures:\n\
+             \x20   four\n",
+            &started,
+        );
+        assert_eq!(
+            read.programs,
+            [
+                Program {
+                    path: "/w/deps/a-01".to_owned()
+                },
+                Program {
+                    path: "/w/deps/b-02".to_owned()
+                }
+            ]
+        );
+        assert_eq!(
+            read.refused,
+            ["error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101"]
+        );
+        assert_eq!(read.failed, [(1, "ended with status 101".to_owned())]);
+        let mut tests: Vec<(&str, usize, Came)> = read
+            .tests
+            .iter()
+            .map(|test| (test.name.as_str(), test.program, test.came.clone()))
+            .collect();
+        tests.sort_by(|a, b| a.0.cmp(b.0));
+        let failed = |site: &str, message: &str| Came::Failed {
+            site: Some(site.to_owned()),
+            message: Some(message.to_owned()),
+        };
+        assert_eq!(
+            tests,
+            [
+                (
+                    "closes",
+                    0,
+                    Came::Failed {
+                        site: None,
+                        message: None
+                    }
+                ),
+                ("four", 0, failed("src/c.rs:3:4", "also")),
+                ("one", 0, Came::Passed),
+                ("three", 1, failed("src/b.rs:1:2", "said")),
+                ("two", 0, Came::Passed),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-602, REQ-CI-603. Technique: scenario -- the gap
+    /// roadmap M0.600 leaves until the test record replaces this reader: a
+    /// coverage stage's log cut to its failures' lines, a test of the run
+    /// whose captured output printed a failure of a program the run did not
+    /// start. Oracle: the cut holds no list naming the test, so its heading
+    /// goes with the refused line, and its program is one that failed
+    /// naming no test -- failed, never a test quarantine could hold.
+    #[test]
+    fn a_test_whose_cut_output_printed_a_refused_failure_goes_with_it() {
+        let started = BTreeSet::from(["/w/files-01".to_owned()]);
+        let read = read_started(
+            "---- closes stdout ----\n\
+             error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101\n\
+             error: test failed: /w/files-01 of atomos-files ended with status 101\n",
+            &started,
+        );
+        assert!(read.tests.is_empty(), "{:?}", read.tests);
+        assert_eq!(
+            read.refused,
+            ["error: test failed: /tmp/.tmp01/window-01 of atomos-files ended with status 101"]
+        );
+        assert_eq!(read.unnamed().len(), 1);
+        assert_eq!(read.programs[read.unnamed()[0].0].path, "/w/files-01");
+    }
+
+    /// Verifies: REQ-CI-602. Technique: scenario -- the coverage stage's
+    /// log and run its gate kept (tests/fixtures/verdict), whose verdict
+    /// named ten failed tests `closes` of programs under a temporary
+    /// directory, what atomos-ci's tests/run.rs printed of its fixture.
+    /// Oracle: the runner's record of what that run started
+    /// (coverage-started.tsv) -- every program read is one it started, each
+    /// failure of another is refused once, and the one program that failed
+    /// is atomos-files' window, as its own failure and its tests' list say.
+    #[test]
+    fn the_kept_coverage_log_names_no_program_the_run_did_not_start() {
+        let started = kept_started();
+        let read = read_started(KEPT_WHOLE, &started);
+        assert_eq!(read.programs.len(), started.len());
+        assert!(
+            read.programs
+                .iter()
+                .all(|program| started.contains(&program.path)),
+            "{:?}",
+            read.programs
+        );
+        assert_eq!(read.refused.len(), 10, "{:?}", read.refused);
+        assert!(
+            read.refused.iter().all(|refused| {
+                refused.starts_with("error: test failed: /tmp/.tmp")
+                    && refused.ends_with("/window-01 of atomos-files ended with status 101")
+            }),
+            "{:?}",
+            read.refused
+        );
+        let window = read
+            .programs
+            .iter()
+            .position(|program| program.path.ends_with("/out/window-107e4e2f01c87154"))
+            .expect("atomos-files' window");
+        assert_eq!(read.failed, [(window, "ended with status 101".to_owned())]);
+        assert_eq!(read.unnamed(), []);
+        let windows: Vec<&str> = read
+            .tests
+            .iter()
+            .filter(|test| test.program == window && matches!(test.came, Came::Failed { .. }))
+            .map(|test| test.name.as_str())
+            .collect();
+        assert_eq!(
+            windows,
+            ["earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place"]
+        );
+        // The stage's own log, the failures' lines alone: the same ten
+        // refused, the headings said before each with it, and its one
+        // finding one of failed tests, the window's.
+        let stage = read_started(KEPT_STAGE, &started);
+        assert_eq!(stage.refused, read.refused);
+        assert_eq!(
+            stage
+                .tests
+                .iter()
+                .map(|test| (test.name.as_str(), test.program))
+                .collect::<Vec<_>>(),
+            [(windows[0], 0)]
+        );
+        assert_eq!(stage.programs[0].path, read.programs[window].path);
+        assert_eq!((stage.findings, stage.counted), (vec![true], Some(1)));
+    }
+
+    /// The lines a failed test may print, as the property draws them:
+    /// every line the reader reads -- of programs, tests and names of no
+    /// failed test of [`printing`]'s -- and any text.
+    fn printed_line() -> impl Strategy<Value = String> {
+        let names = prop::sample::select(vec!["closes", "opens", "a::b", "outer"]);
+        let programs = prop::sample::select(vec!["/tmp/.tmp01/window-01", "/w/deps/other-02", "-"]);
+        prop_oneof![
+            "[^\n]{0,40}",
+            programs
+                .clone()
+                .prop_map(|program| format!("     Running {program}")),
+            programs.prop_map(|program| format!(
+                "error: test failed: {program} of atomos-x ended with status 101"
+            )),
+            names
+                .clone()
+                .prop_map(|name| format!("test {name} ... FAILED")),
+            names.clone().prop_map(|name| format!("test {name} ... ok")),
+            names.clone().prop_map(|name| format!("test {name} ... ")),
+            names
+                .clone()
+                .prop_map(|name| format!("---- {name} stdout ----")),
+            names.clone().prop_map(|name| format!("---- {name} ----")),
+            names.clone().prop_map(|name| format!("    {name}")),
+            names.prop_map(|name| format!("thread '{name}' (1) panicked at src/x.rs:1:2:")),
+            prop::sample::select(vec![
+                "failures:",
+                "ok",
+                "FAILED",
+                "ignored",
+                "running 2 tests",
+                "test result: FAILED. 1 passed; 1 failed",
+                "FAILED: a check",
+                "DEADLINE: x ran past its deadline of 2 s",
+                "(not started: the run was ended first)",
+                "  FAIL  affected failed",
+                "  3 finding(s) in stage affected",
+                "minimal failing input: x = 0",
+                "",
+            ])
+            .prop_map(str::to_owned),
+        ]
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-602. Technique: metamorphic -- any lines a
+        /// failed test prints before its panic and in its panic's message,
+        /// of every kind the reader reads, change nothing read of the log,
+        /// read alone or against the run's programs; but for the lines that
+        /// end its output by libtest's frame, which a test's output cannot
+        /// hold without ending there -- the list of failures naming it, the
+        /// heading of the program's other failed test, its program's failure
+        /// (and, read against the run's programs, another started program's
+        /// heading or failure, none of which the lines name) -- and a panic
+        /// of its own thread before its own. Oracle: the log read with the
+        /// test printing nothing.
+        #[test]
+        fn what_a_failed_test_prints_changes_nothing_read(
+            before in prop::collection::vec(printed_line(), 0..20),
+            after in prop::collection::vec(printed_line(), 0..40)
+        ) {
+            let ends = |line: &str| {
+                matches!(line.trim(), "outer::fails" | "second")
+                    || line.starts_with("---- second ")
+                    || line.starts_with("thread 'outer::fails'")
+                    || line.contains(&format!("test failed: {OUTER} "))
+            };
+            let printed = |lines: &[String]| -> String {
+                lines
+                    .iter()
+                    .filter(|line| !ends(line))
+                    .flat_map(|line| [line.as_str(), "\n"])
+                    .collect()
+            };
+            let log = printing(&printed(&before), &printed(&after));
+            prop_assert_eq!(read(&log), read(PRINTED_NOTHING));
+            let started = BTreeSet::from([OUTER.to_owned()]);
+            prop_assert_eq!(
+                read_started(&log, &started),
+                read_started(PRINTED_NOTHING, &started)
+            );
+        }
+
         /// Verifies: REQ-CI-602. Technique: property over arbitrary text
         /// (robustness): whatever a program prints, the log is read, and
         /// every test read names a program the log named. Oracle: the
