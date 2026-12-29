@@ -222,13 +222,14 @@ None.
 - own -> `src/control_group/cpu_stat.rs` -- a control group's `cpu.stat`, read by atomos's own reader
 - own -> `src/control_group/memory_peak.rs` -- a control group's `memory.peak`, read by atomos's own reader
 - own -> `src/control_group/memory_stat.rs` -- a control group's `memory.stat`, what of it the kernel takes back, read by atomos's own reader
+- own -> `src/control_group/pressure.rs` -- a control group's or the machine's pressure stall information (`cpu.pressure`, `io.pressure`, `memory.pressure`), read by atomos's own reader
 - own -> `src/control_group/mod.rs` -- the kernel's control groups, version 2, each file read or written whole through the standard library
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
 - own -> `src/memory/mod.rs` -- the size of a process's pages, and its secret memory, `memfd_secret(2)`'s, held in guarded regions and wiped as it goes; the page size a `sysconf` call, as `rustix:src/param/` gives it, which atomos-syscall lists as not taken
 - own -> `src/memory/tests.rs`
 - own -> `src/meminfo.rs` -- the kernel's `/proc/meminfo`, read by its one parser; rustix reads no such file
-- own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, read from `/proc` as proc(5) gives it; the standard library's reads
+- own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, and a process's bytes of storage, read from `/proc` as proc(5) gives it; the standard library's reads
 - own -> `src/raw/memory.rs` -- `memfd_secret(2)`, its mappings, advice and unmapping, written from their manual pages and Linux 6.12's mm/secretmem.c; the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
 - own -> `src/replacement.rs` -- a file's content replaced whole and a name moved, the one way (CONTRIBUTING §5d rule 52)
 - own -> `src/temporary.rs` -- the one temporary directory of atomos's programs, removed when dropped

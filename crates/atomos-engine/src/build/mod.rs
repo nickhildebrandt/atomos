@@ -497,7 +497,9 @@ pub struct Delivery<'a> {
     pub ends: Option<&'a crate::watchdog::Ends<'a>>,
     /// What measures each step's cost for the record
     /// ([`crate::accounting`]): the one the sandbox moves each step's
-    /// programs into its group by.
+    /// programs into its group by, and each run's into a group of its own,
+    /// whose waits for the machine the watchdog leaves out of a stage's
+    /// clock ([`crate::watchdog::Waiting`]).
     pub accounting: &'a crate::accounting::Accounting,
     /// For one machine of a run that builds several at once, its seat in
     /// the run and what its steps are expected to cost
@@ -689,7 +691,12 @@ pub fn build(
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
     let stages = prepared.stages(config);
-    let waits = prepared.waits();
+    let files = prepared.waits();
+    // Its waits for its files, and its sandbox's programs' for the machine.
+    let waits = crate::watchdog::Waiting {
+        files: &files,
+        machine: delivery.accounting,
+    };
     let (built, overran) = crate::watchdog::within(
         stages.bounds(),
         (delivery.progress, sandbox, &waits),
