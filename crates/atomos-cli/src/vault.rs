@@ -370,6 +370,34 @@ pub(crate) fn shadow(
     Ok((written, run, vault))
 }
 
+/// The vault at `path` as it is written, the passphrase it opens with --
+/// `opened`, or asked for, or read from standard input under `--yes` -- and
+/// the vault, opened from that very text: what a test hands an image fitted
+/// for a test already, which carries the vault it was built with itself,
+/// and what the test stands in for reads its own secret from. The vault is
+/// neither changed nor handed to anything.
+///
+/// # Errors
+///
+/// A vault that cannot be read or opened with what was given.
+pub(crate) fn as_written(
+    path: &Path,
+    opened: Option<&SecretBox<str>>,
+    asking: &Asking,
+) -> Result<(String, SecretBox<str>, Vault), Error> {
+    let passphrase = if let Some(passphrase) = opened {
+        SecretBox::new(Box::from(passphrase.expose_secret()))
+    } else {
+        asking.ready(&["the vault's passphrase"])?;
+        Asking::secret("the vault's passphrase")?
+    };
+    let written = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read the vault at {}", path.display()))?;
+    let vault =
+        Vault::open(&written, &passphrase).with_context(|| format!("opening {}", path.display()))?;
+    Ok((written, passphrase, vault))
+}
+
 /// What a vault file is called when nobody says.
 ///
 /// Beside the configuration and named after it: a `vault:` reference means
