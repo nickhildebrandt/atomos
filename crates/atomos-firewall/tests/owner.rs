@@ -746,7 +746,7 @@ fn each_call_is_answered_by_the_caller_s_user_and_the_kernel_s_read_back() {
             answer.reply.parameters.clone(),
             answer
                 .said
-                .map(|(priority, message, line)| (priority, message.name, line)),
+                .map(|(priority, message, line)| (priority, message.id, line)),
         )
     };
     let (error, _, said) = asked(&change("steer", "192.0.2.10"), AGENT);

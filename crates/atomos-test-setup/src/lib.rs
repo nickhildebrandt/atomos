@@ -335,9 +335,8 @@ fn installation_said(
                             written.generation
                         ),
                     ),
-                    Err(why) => journal.say(
-                        Priority::Warning,
-                        &TEST_SETUP_MACHINE_RECORD_UNWRITTEN,
+                    Err(why) => machine_record_unwritten(
+                        journal,
                         format!(
                             "the machine record is not begun on {esp}: {}",
                             atomos_error::said(why)
@@ -346,9 +345,8 @@ fn installation_said(
                 }
             }
         }
-        Err(why) => journal.say(
-            Priority::Warning,
-            &TEST_SETUP_MACHINE_RECORD_UNWRITTEN,
+        Err(why) => machine_record_unwritten(
+            journal,
             format!(
                 "the machine record is not begun: {}",
                 atomos_error::said(why)
@@ -378,6 +376,18 @@ fn installation_said(
         Priority::Info,
         &TEST_SETUP_INSTALLED,
         "the device's vault is installed, as atomos Setup installs it",
+    );
+}
+
+/// Says to `journal`, as a warning, that the machine record is not begun,
+/// `text` where and why: the one place its message is said (C-WARNINGS-2),
+/// from the line that calls it.
+#[track_caller]
+fn machine_record_unwritten(journal: &mut dyn Journal, text: impl std::fmt::Display) {
+    journal.say(
+        Priority::Warning,
+        &TEST_SETUP_MACHINE_RECORD_UNWRITTEN,
+        text,
     );
 }
 
@@ -767,8 +777,8 @@ mod tests {
         assert_eq!(
             journal.said(),
             [
-                TEST_SETUP_FIRMWARE_DEBUG_MODE.name,
-                TEST_SETUP_FIRMWARE_UNJUDGED.name
+                TEST_SETUP_FIRMWARE_DEBUG_MODE.id,
+                TEST_SETUP_FIRMWARE_UNJUDGED.id
             ]
         );
         let said: Vec<(Priority, &str)> = journal
@@ -794,6 +804,9 @@ mod tests {
         );
         // The entry's explanation names each way the log is not judged,
         // the firmware's measurement error among them.
+        let logged = TEST_SETUP_FIRMWARE_UNJUDGED
+            .logged
+            .expect("the message has its text");
         for case in [
             "could not be read",
             "is no event log",
@@ -802,15 +815,8 @@ mod tests {
             "the firmware's measurement error",
             "an SPDM event of no variable of devdb",
         ] {
-            assert!(
-                TEST_SETUP_FIRMWARE_UNJUDGED.explanation.contains(case),
-                "{case}"
-            );
+            assert!(logged.explanation.contains(case), "{case}");
         }
-        assert!(
-            TEST_SETUP_FIRMWARE_UNJUDGED
-                .remedy
-                .contains("The firmware's measurement error")
-        );
+        assert!(logged.remedy.contains("The firmware's measurement error"));
     }
 }

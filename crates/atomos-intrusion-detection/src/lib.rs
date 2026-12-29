@@ -76,6 +76,7 @@ pub mod defragment;
 pub mod engine;
 pub mod event;
 pub mod flow;
+mod journal;
 pub mod network;
 pub mod policy;
 pub mod servers;

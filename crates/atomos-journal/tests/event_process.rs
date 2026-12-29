@@ -10,16 +10,25 @@ use std::sync::{Arc, Mutex, PoisonError};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::event::{Here, Listener, Span};
-use atomos_journal::message::Message;
 
 /// The message the test's lines are instances of.
-static SAID: Message = Message {
-    id: 0x41e9_7d2a_0c53_4b86_a7f1_9d3e_62b8_05c4,
-    name: "said-by-the-process-listener-s-test",
-    subject: "The process listener's test said a line",
-    explanation: "A line the test of the process's listener says.",
-    remedy: "Nothing.",
-    finding: None,
+static SAID: atomos_catalogue::Entry = atomos_catalogue::Entry {
+    id: "said-by-the-process-listener-s-test",
+    category: atomos_catalogue::Category::Build,
+    kind: atomos_catalogue::Kind::Information,
+    known: atomos_catalogue::Known::Operation,
+    subject: None,
+    title: "The process listener's test said a line",
+    impact: None,
+    check: None,
+    message_id: Some(atomos_catalogue::journal::MessageId::new(
+        0x41e9_7d2a_0c53_4b86_a7f1_9d3e_62b8_05c4,
+    )),
+    logged: Some(&atomos_catalogue::journal::Logged {
+        explanation: "A line the test of the process's listener says.",
+        remedy: "Nothing.",
+        finding: None,
+    }),
 };
 
 /// A listener that keeps each line's message and each span's name, by

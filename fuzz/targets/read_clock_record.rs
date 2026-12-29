@@ -20,7 +20,7 @@ fn exercise(data: &[u8]) {
         .map_or((data, &[][..]), |at| (&data[..at], &data[at + 1..]));
     for (message, _) in KINDS {
         let read = Record::read(message, value);
-        if message.name.as_bytes() != name {
+        if message.id.as_bytes() != name {
             continue;
         }
         if let Ok(record) = read {

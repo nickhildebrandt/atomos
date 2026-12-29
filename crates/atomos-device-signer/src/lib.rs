@@ -21,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 pub mod command_line;
+mod journal;
 pub mod operations;
 pub mod program;
 pub mod serving;

@@ -16,7 +16,6 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::Message;
 use atomos_journal::message::instance_listener::{
     INSTANCE_CONNECTION_LIMITED, INSTANCE_CONNECTION_REFUSED, INSTANCE_EXCHANGE_ENDED,
     INSTANCE_EXCHANGE_ENDED_EARLY, INSTANCE_ISSUER_NOT_REACHED, INSTANCE_LISTENER_NOT_HANDED,
@@ -70,7 +69,12 @@ impl Journal {
     /// An entry of `priority`, of the catalogue's `message`, its text
     /// `text`, said from the line that calls it.
     #[track_caller]
-    pub fn say(&self, priority: Priority, message: &'static Message, text: impl std::fmt::Display) {
+    pub fn say(
+        &self,
+        priority: Priority,
+        message: &'static atomos_catalogue::Entry,
+        text: impl std::fmt::Display,
+    ) {
         let text = text.to_string();
         self.0
             .lock()

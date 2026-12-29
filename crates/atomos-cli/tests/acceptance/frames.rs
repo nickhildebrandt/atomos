@@ -76,8 +76,8 @@ fn frame_records(port: u16, root: &Path) -> Vec<CompositorEntry> {
          SYSLOG_IDENTIFIER={} MESSAGE_ID={} MESSAGE_ID={} || true",
         PRESENTED.word(),
         compositor::IDENTIFIER,
-        FRAMES_PRESENTED.id(),
-        FRAME_RATE_FELL.id()
+        atomos_journal::message::id(&FRAMES_PRESENTED),
+        atomos_journal::message::id(&FRAME_RATE_FELL)
     );
     compositor::written_entries(&as_root(port, root, &script))
 }

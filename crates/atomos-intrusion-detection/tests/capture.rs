@@ -62,9 +62,7 @@ use atomos_intrusion_detection::network::Network;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::intrusion_detection as messages;
 use atomos_journal::message::journal::ENTRIES_DROPPED;
-use atomos_journal::message::{
-    Message as JournalMessage, NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS,
-};
+use atomos_journal::message::{NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal_export::Exported;
 use atomos_json::Value;
 use atomos_packet::checksum::{ipv4_pseudo_header, ipv6_pseudo_header};
@@ -1132,7 +1130,7 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
         let deadline = Instant::now() + Timeout::Answer.duration();
         loop {
             let entry = heard_by(journal, deadline).unwrap_or_else(|| {
-                panic!("{} {text:?} {fields:?} not said: {heard:#?}", message.name)
+                panic!("{} {text:?} {fields:?} not said: {heard:#?}", message.id)
             });
             let found = is_entry(&entry, message, text, fields);
             heard.push(entry);
@@ -1161,7 +1159,7 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
             assert!(!text.contains(address), "{address} in the text: {entry:#?}");
         }
     }
-    let raised = |message: &JournalMessage| {
+    let raised = |message: &atomos_catalogue::Entry| {
         heard
             .iter()
             .filter(|entry| is_entry(entry, message, "", &[]))
@@ -1262,7 +1260,11 @@ fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
 /// An entry a test expects the engine to say: the catalogue's message,
 /// a text its own holds, and the fields it holds, each a name and its
 /// value.
-type Expected<'a> = (&'a JournalMessage, &'a str, Vec<(&'a FieldName, &'a str)>);
+type Expected<'a> = (
+    &'a atomos_catalogue::Entry,
+    &'a str,
+    Vec<(&'a FieldName, &'a str)>,
+);
 
 /// The next entry the engine said to `journal` before `deadline`, read
 /// back from its datagram by the one reader of journald's native framing;
@@ -1285,11 +1287,11 @@ fn heard_by(journal: &UnixDatagram, deadline: Instant) -> Option<Exported> {
 /// value.
 fn is_entry(
     entry: &Exported,
-    message: &JournalMessage,
+    message: &atomos_catalogue::Entry,
     text: &str,
     fields: &[(&FieldName, &str)],
 ) -> bool {
-    entry.text("MESSAGE_ID") == Some(message.id().as_str())
+    entry.text("MESSAGE_ID") == Some(atomos_journal::message::id(message).as_str())
         && entry
             .text("MESSAGE")
             .is_some_and(|said| said.contains(text))
@@ -1316,7 +1318,11 @@ fn said_nowhere(heard: &[Exported], never: &[&str]) {
 
 /// Waits, within the bound of an answer, until the engine has said
 /// `message` with a text holding `text` `times` times on `journal`.
-fn said_times(journal: &UnixDatagram, (message, text): (&JournalMessage, &str), times: usize) {
+fn said_times(
+    journal: &UnixDatagram,
+    (message, text): (&atomos_catalogue::Entry, &str),
+    times: usize,
+) {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut heard = Vec::new();
     let mut seen = 0;
@@ -1324,7 +1330,7 @@ fn said_times(journal: &UnixDatagram, (message, text): (&JournalMessage, &str), 
         let entry = heard_by(journal, deadline).unwrap_or_else(|| {
             panic!(
                 "{} {text:?} said {seen} times of {times}: {heard:#?}",
-                message.name
+                message.id
             )
         });
         seen += usize::from(is_entry(&entry, message, text, &[]));
@@ -1357,7 +1363,7 @@ enum Next {
 
 /// The calls of the kernel's the engine makes while it serves, each
 /// answered `ENOSYS`: what it says, and what it does next.
-const FAULTS: [(&str, &JournalMessage, &str, Next); 5] = [
+const FAULTS: [(&str, &atomos_catalogue::Entry, &str, Next); 5] = [
     // The connection read before the call: no call to serve.
     (
         "recvmsg",

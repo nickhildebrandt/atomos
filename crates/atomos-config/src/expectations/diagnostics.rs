@@ -170,7 +170,7 @@ mod tests {
     fn the_claim_reads_the_catalogue_s_detail_raised() {
         assert_eq!(
             DETAIL_RAISED_ID,
-            atomos_journal::message::journal::DETAIL_RAISED.id()
+            atomos_journal::message::id(&atomos_journal::message::journal::DETAIL_RAISED)
         );
     }
 }

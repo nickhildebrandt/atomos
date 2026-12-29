@@ -79,7 +79,7 @@ fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
 /// its level, then the message's name -- read off the form
 /// `atomos_journal::entry::Entry::text` writes, whose priority's number is
 /// the journal's own.
-fn opening(priority: Priority, message: &'static atomos_journal::message::Message) -> String {
+fn opening(priority: Priority, message: &'static atomos_catalogue::Entry) -> String {
     let text = atomos_journal::entry::Entry::new(priority, message, "-").text();
     text.strip_suffix("-\n").unwrap_or(&text).to_owned()
 }
@@ -1084,7 +1084,7 @@ fn without_a_session_bus_the_interfaces_are_not_served_and_that_is_said() {
 /// at its priority, the lines before it skipped, without its line end.
 fn entry_after(
     lines: &mut BufReader<ChildStderr>,
-    messages: &[(Priority, &'static atomos_journal::message::Message)],
+    messages: &[(Priority, &'static atomos_catalogue::Entry)],
 ) -> String {
     let openings: Vec<String> = messages
         .iter()

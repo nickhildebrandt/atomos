@@ -20,7 +20,6 @@ use std::time::Duration;
 
 use atomos_journal::detail::Detail;
 use atomos_journal::entry::FieldName;
-use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED,
@@ -79,7 +78,11 @@ fn about(
 
 /// The fields of each entry of `message` `bed`'s daemon said, in order,
 /// each said at `priority`.
-fn said_of(bed: &Bed, message: &Message, priority: Priority) -> Vec<Vec<(String, String)>> {
+fn said_of(
+    bed: &Bed,
+    message: &atomos_catalogue::Entry,
+    priority: Priority,
+) -> Vec<Vec<(String, String)>> {
     bed.said()
         .of(message)
         .into_iter()
@@ -146,9 +149,9 @@ fn the_right_password_starts_the_session_of_that_person_only() {
     assert_eq!(
         bed.said().said(),
         [
-            LOGIN_AUTHENTICATED.name,
-            LOGIN_STORE_KEY_HANDED.name,
-            LOGIN_SESSION_STARTED.name
+            LOGIN_AUTHENTICATED.id,
+            LOGIN_STORE_KEY_HANDED.id,
+            LOGIN_SESSION_STARTED.id
         ]
     );
     for message in [&LOGIN_AUTHENTICATED, &LOGIN_SESSION_STARTED] {
@@ -217,7 +220,7 @@ fn a_wrong_password_fails_counts_and_starts_nothing() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
     assert_eq!(bed.attempts(), format!("bob 1 {}\n", common::NOW));
     // Said as a wrong guess, with PAM's verdict and the run it is in.
-    assert_eq!(bed.said().said(), [LOGIN_GUESS_FAILED.name]);
+    assert_eq!(bed.said().said(), [LOGIN_GUESS_FAILED.id]);
     assert_eq!(
         said_of(&bed, &LOGIN_GUESS_FAILED, Priority::Notice),
         [about("bob", "greeter", 1, &[(STATUS, "PAM_AUTH_ERR")])]
@@ -553,7 +556,7 @@ fn an_expired_account_is_refused_without_a_guess_spent() {
         "de.ts13.atomos.Login.AuthenticationFailed"
     );
     assert_eq!(bed.attempts(), "");
-    assert_eq!(bed.said().said(), [LOGIN_REFUSED.name]);
+    assert_eq!(bed.said().said(), [LOGIN_REFUSED.id]);
     assert_eq!(
         said_of(&bed, &LOGIN_REFUSED, Priority::Notice),
         [about(
@@ -662,9 +665,9 @@ fn a_session_systemd_did_not_take_is_said() {
     assert_eq!(
         bed.said().said(),
         [
-            LOGIN_AUTHENTICATED.name,
-            LOGIN_STORE_KEY_HANDED.name,
-            LOGIN_SESSION_NOT_STARTED.name
+            LOGIN_AUTHENTICATED.id,
+            LOGIN_STORE_KEY_HANDED.id,
+            LOGIN_SESSION_NOT_STARTED.id
         ]
     );
     assert_eq!(
@@ -688,7 +691,7 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
         "de.ts13.atomos.Login.Unavailable"
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
-    assert_eq!(bed.said().said(), [LOGIN_ATTEMPT_NOT_COUNTED.name]);
+    assert_eq!(bed.said().said(), [LOGIN_ATTEMPT_NOT_COUNTED.id]);
     assert_eq!(
         said_of(&bed, &LOGIN_ATTEMPT_NOT_COUNTED, Priority::Error),
         [about("alice", "greeter", 0, &[])]
@@ -812,8 +815,8 @@ fn no_more_transactions_run_than_the_most() {
     );
     // Each begun is given up for its step, and said so; the last is
     // refused for the place, and said so.
-    let mut expected = vec![LOGIN_STEP_MISSING.name; atomos_login::authentication::MOST_RUNNING];
-    expected.push(LOGIN_TRANSACTIONS_FULL.name);
+    let mut expected = vec![LOGIN_STEP_MISSING.id; atomos_login::authentication::MOST_RUNNING];
+    expected.push(LOGIN_TRANSACTIONS_FULL.id);
     assert_eq!(bed.said().said(), expected);
     assert_eq!(
         said_of(&bed, &LOGIN_TRANSACTIONS_FULL, Priority::Warning),
@@ -971,9 +974,9 @@ fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     assert_eq!(
         bed.said().said(),
         [
-            LOGIN_ATTEMPT_NOT_SETTLED.name,
-            LOGIN_AUTHENTICATED.name,
-            LOGIN_STORE_KEY_HANDED.name
+            LOGIN_ATTEMPT_NOT_SETTLED.id,
+            LOGIN_AUTHENTICATED.id,
+            LOGIN_STORE_KEY_HANDED.id
         ]
     );
     assert_eq!(

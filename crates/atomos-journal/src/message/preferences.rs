@@ -6,15 +6,16 @@
 //! entry names the program and the setting, never a value: a value may be
 //! a document's name, a path or a person's name (the coordinator's condition (b) of 2026-12-26).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// An entry of a person's preferences was left out of use.
-    PREFERENCE_NOT_UNDERSTOOD = Message {
-        id: 0xa5aa_3ac9_84f3_c39c_15c8_3f62_248f_389c,
-        name: "preference-not-understood",
-        subject: "A setting of the person's preferences is not used",
+    PREFERENCE_NOT_UNDERSTOOD = {
+        id: "preference-not-understood",
+        message_id: 0xa5aa_3ac9_84f3_c39c_15c8_3f62_248f_389c,
+        kind: Operational,
+        category: Reliability,
+        title: "A setting of the person's preferences is not used",
         explanation: "A program read the person's preferences file and \
                       found an entry it does not understand, for the reason \
                       the entry says: a setting it does not have -- one a \
@@ -31,10 +32,12 @@ messages! {
     };
 
     /// A person's preferences file could not be read and was set aside.
-    PREFERENCES_SET_ASIDE = Message {
-        id: 0x4b4a_4305_b719_b6e7_4535_596f_2228_1abe,
-        name: "preferences-set-aside",
-        subject: "The person's preferences of a program were set aside",
+    PREFERENCES_SET_ASIDE = {
+        id: "preferences-set-aside",
+        message_id: 0x4b4a_4305_b719_b6e7_4535_596f_2228_1abe,
+        kind: Operational,
+        category: Reliability,
+        title: "The person's preferences of a program were set aside",
         explanation: "A program's preferences file was no file of \
                       preferences -- damaged, cut short, or a link or a pipe \
                       in its place --, so the program set it aside beside \
@@ -49,10 +52,12 @@ messages! {
     };
 
     /// A change of a person's preferences could not be written.
-    PREFERENCES_NOT_WRITTEN = Message {
-        id: 0x4dfa_48b3_4189_2986_8681_c764_ea3e_dfd5,
-        name: "preferences-not-written",
-        subject: "A change of the person's preferences was not kept",
+    PREFERENCES_NOT_WRITTEN = {
+        id: "preferences-not-written",
+        message_id: 0x4dfa_48b3_4189_2986_8681_c764_ea3e_dfd5,
+        kind: Operational,
+        category: Reliability,
+        title: "A change of the person's preferences was not kept",
         explanation: "A program could not write the person's preferences \
                       file, for the reason the entry says -- the file system \
                       full, or the folder not writable. The file keeps what \
@@ -64,10 +69,12 @@ messages! {
     };
 
     /// A person's value is kept but not in force.
-    PREFERENCE_NOT_IN_FORCE = Message {
-        id: 0xf1f4_deb0_58f2_880f_9c3b_ddca_f7b0_8c75,
-        name: "preference-not-in-force",
-        subject: "A person's setting is kept but not in force",
+    PREFERENCE_NOT_IN_FORCE = {
+        id: "preference-not-in-force",
+        message_id: 0xf1f4_deb0_58f2_880f_9c3b_ddca_f7b0_8c75,
+        kind: Operational,
+        category: Reliability,
+        title: "A person's setting is kept but not in force",
         explanation: "The person set a value of a setting that the project \
                       now locks, or that lies outside what the image offers \
                       -- an update narrowed the list, or the settings of \

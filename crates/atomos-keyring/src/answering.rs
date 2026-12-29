@@ -223,7 +223,7 @@ mod tests {
         assert!(heard.entries.is_empty(), "{heard:?}");
         let kept = kept_at_start(None, &vault, None, &mut heard).expect("made in memory");
         assert_eq!(kept.place(), Some(&Place::Memory));
-        assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.name]);
+        assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.id]);
         assert_eq!(heard.entries[0].priority, Priority::Info);
     }
 
