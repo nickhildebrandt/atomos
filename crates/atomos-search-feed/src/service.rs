@@ -145,13 +145,7 @@ fn served(
 
 /// What the service says of itself (`org.varlink.service.GetInfo`).
 fn info() -> Info {
-    Info {
-        vendor: "atomos".to_owned(),
-        product: "atomos-search-feed".to_owned(),
-        version: atomos_version::STATED.to_owned(),
-        url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-        interfaces: vec![DEFINITION],
-    }
+    Info::of("atomos-search-feed", &[DEFINITION])
 }
 
 /// The interface of a method's whole name.

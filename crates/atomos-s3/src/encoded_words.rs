@@ -177,11 +177,7 @@ pub fn encoded(value: &str) -> Cow<'_, str> {
     let mut written = String::with_capacity(value.len() * 2);
     let mut rest = value;
     while !rest.is_empty() {
-        let mut end = most.min(rest.len());
-        while !rest.is_char_boundary(end) {
-            end -= 1;
-        }
-        let (part, after) = rest.split_at(end);
+        let (part, after) = rest.split_at(rest.floor_char_boundary(most));
         if !written.is_empty() {
             written.push(' ');
         }
@@ -199,7 +195,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, LONGEST, LONGEST_WORD, encoded, read};
+    use super::{CLOSING, Error, LONGEST, LONGEST_WORD, OPENING, encoded, read};
 
     // Partition: a value with no word is itself, its white space kept
     // (oracle: RFC 2047 section 6.2: only words are decoded).
@@ -345,6 +341,40 @@ mod tests {
             if let Ok(value) = read(&text) {
                 prop_assert_eq!(read(&encoded(&value)), Ok(value));
             }
+        }
+
+        // Property: each word but the last carries the longest beginning
+        // of what is left that is whole characters within what a word
+        // holds (oracle: invariant; RFC 2047 section 5's 75 characters).
+        #[test]
+        fn each_word_but_the_last_holds_the_longest_whole_characters_it_can(
+            value in "\\PC{1,120}",
+        ) {
+            // A word of n bytes is the opening, base64's four characters
+            // for every three bytes begun, and the closing: RFC 2047
+            // section 2 holds it to 75 characters.
+            let word_of = |bytes: usize| OPENING.len() + 4 * bytes.div_ceil(3) + CLOSING.len();
+            let written = encoded(&value);
+            let words: Vec<&str> = written.split(' ').collect();
+            let mut rest = value.as_str();
+            for (at, word) in words.iter().enumerate() {
+                let Some(inner) = word.strip_prefix(OPENING).and_then(|word| word.strip_suffix(CLOSING)) else {
+                    // A plain value is written as itself, one word.
+                    prop_assert_eq!(&*written, value.as_str());
+                    return Ok(());
+                };
+                let bytes = atomos_cryptography::base64::decode(inner).expect("base64");
+                let part = std::str::from_utf8(&bytes).expect("whole characters");
+                prop_assert!(rest.starts_with(part));
+                prop_assert!(word.len() <= 75);
+                prop_assert_eq!(word.len(), word_of(part.len()));
+                rest = &rest[part.len()..];
+                if at + 1 < words.len() {
+                    let next = rest.chars().next().expect("more after a word but the last");
+                    prop_assert!(word_of(part.len() + next.len_utf8()) > 75);
+                }
+            }
+            prop_assert!(rest.is_empty());
         }
     }
 }

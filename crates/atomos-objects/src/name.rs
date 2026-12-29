@@ -566,7 +566,10 @@ impl ModuleName {
 /// A D-Bus well-known bus name (the D-Bus specification, "Bus names"): two
 /// or more elements separated by `.`, each of letters, digits, `_` and `-`
 /// and not starting with a digit, at most 255 bytes. A unique name (`:1.42`)
-/// is the bus's to give, never claimed.
+/// is the bus's to give, never claimed. The grammar is `atomos-namespace`'s,
+/// held there once ([`atomos_namespace::bus::well_known`]), which the D-Bus
+/// client reads a name off the wire by too (decision 0275 as amended
+/// 2026-12-28).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BusName(String);
 
@@ -579,30 +582,16 @@ impl BusName {
     ///
     /// [`Invalid`] for a text that is no well-known bus name.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "D-Bus name");
-        if text.is_empty() || text.len() > 255 || !text.contains('.') {
-            return Err(refused(
-                "it is empty, longer than 255 bytes, or of one element",
-            ));
-        }
-        if text.split('.').any(|element| {
-            element.is_empty()
-                || element.starts_with(|first: char| first.is_ascii_digit())
-                || !element
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
-        }) {
-            return Err(refused(
-                "an element is empty, starts with a digit or holds a character other than a letter, a digit, _ and -",
-            ));
-        }
+        atomos_namespace::bus::well_known(text)
+            .map_err(|refused| refusal(text, "D-Bus name")(refused.said()))?;
         Ok(Self(text.to_owned()))
     }
 }
 
 /// A package's name, real or virtual, in Debian Policy's characters
 /// (5.6.1): two or more, lower-case letters, digits, `+`, `-` and `.`,
-/// beginning with a letter or a digit.
+/// beginning with a letter or a digit -- as `atomos-debian` reads one, once
+/// ([`atomos_debian::name::allowed`], decision 0273).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PackageName(String);
 
@@ -615,25 +604,13 @@ impl PackageName {
     ///
     /// [`Invalid`] for a text outside Debian Policy's characters.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        if !debian_name(text) {
+        if !atomos_debian::name::allowed(text) {
             return Err(refusal(text, "package name")(
                 "it is not two or more lower-case letters, digits, +, - and ., starting with a letter or a digit",
             ));
         }
         Ok(Self(text.to_owned()))
     }
-}
-
-/// Whether a text is a package's name in Debian Policy's characters.
-#[must_use]
-pub fn debian_name(text: &str) -> bool {
-    text.len() >= 2
-        && text.starts_with(|first: char| first.is_ascii_lowercase() || first.is_ascii_digit())
-        && text.chars().all(|character| {
-            character.is_ascii_lowercase()
-                || character.is_ascii_digit()
-                || "+-.".contains(character)
-        })
 }
 
 /// A recipe's name ([`recipe_name`]): what a base laid from the line's
@@ -1250,6 +1227,49 @@ mod tests {
             &format!("a.{}", "b".repeat(254)),
         ] {
             assert!(BusName::read(text).is_err(), "{text:?}");
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-2. Technique: partition, a well-known name,
+    /// a unique one and each class the grammar refuses. Oracle: the D-Bus
+    /// specification's grammar as `atomos-namespace` holds it once: a
+    /// claimed name is read by it, and refused in the words it gives.
+    #[test]
+    fn a_bus_name_is_read_by_the_namespace_crate_s_grammar() {
+        let long = format!("a.{}", "b".repeat(254));
+        for text in [
+            "org.freedesktop.login1",
+            "-a.b",
+            ":1.42",
+            "",
+            "org",
+            "org..x",
+            "org.1x",
+            "org.x y",
+            long.as_str(),
+        ] {
+            let read = BusName::read(text)
+                .as_ref()
+                .map(ToString::to_string)
+                .map_err(|invalid| (invalid.what, invalid.why));
+            let home = atomos_namespace::bus::well_known(text)
+                .map(|()| text.to_owned())
+                .map_err(|refused| ("D-Bus name", refused.said()));
+            assert_eq!(read, home, "{text:?}");
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-2. Technique: partition, Debian Policy's
+    /// classes. Oracle: `atomos-debian`, Debian's formats read once: a
+    /// package's name is read by it.
+    #[test]
+    fn a_package_name_is_read_as_atomos_debian_reads_one() {
+        for text in ["xz", "g++", "0ad", "", "x", "Libc", "-x", "a_b", "x\u{e9}"] {
+            assert_eq!(
+                PackageName::read(text).is_ok(),
+                atomos_debian::name::allowed(text),
+                "{text:?}"
+            );
         }
     }
 

@@ -43,6 +43,9 @@ atomos-archive-decoder = { workspace = true }
 # The one CRC-32 (decision 0234), which every ZIP and RAR entry and every
 # RAR header is held to.
 atomos-checksum = { workspace = true }
+# A self-extractor's ELF stub told by its first bytes, as the one reader of
+# ELF tells one (CONTRIBUTING §5).
+atomos-elf = { workspace = true }
 # A RAR entry's times -- RAR 4's MS-DOS date and time, carried over as
 # libarchive's `mktime` carries them, RAR 5's Unix seconds and FILETIME --
 # made dates, times and instants by the one calendar (decision 0107).

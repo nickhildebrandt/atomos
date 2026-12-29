@@ -219,22 +219,34 @@ fn object(value: Value) -> Map<String, Value> {
     }
 }
 
-/// What a service says of itself.
+/// Who makes every service of atomos's, as `GetInfo` says it.
+pub const VENDOR: &str = "atomos";
+
+/// Where every service of atomos's is described, as `GetInfo` says it: the
+/// project's website (`atomos-namespace`, decision 0319).
+pub const URL: &str = atomos_namespace::website!();
+
+/// What a service says of itself: of atomos's, by [`VENDOR`], at the exact
+/// atomos the program says to `--version` ([`atomos_version::STATED`],
+/// decision 0068), described at [`URL`] -- the same for every service, so
+/// that only its product and its interfaces are its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
-    /// Who made it.
-    pub vendor: String,
-    /// What it is.
-    pub product: String,
-    /// Its version.
-    pub version: String,
-    /// Where it is described.
-    pub url: String,
-    /// Its interfaces; the service interface's own is added.
-    pub interfaces: Vec<Interface>,
+    product: String,
+    interfaces: &'static [Interface],
 }
 
 impl Info {
+    /// The service `product` that serves `interfaces`; the service
+    /// interface's own is added to them when it answers.
+    #[must_use]
+    pub fn of(product: &str, interfaces: &'static [Interface]) -> Self {
+        Self {
+            product: product.to_owned(),
+            interfaces,
+        }
+    }
+
     /// The answer to `call`, where it calls the service interface; none
     /// where it calls another.
     #[must_use]
@@ -249,10 +261,10 @@ impl Info {
                         .map(|interface| interface.name.word().to_owned()),
                 );
                 Reply::new(object(json!({
-                    "vendor": self.vendor,
+                    "vendor": VENDOR,
                     "product": self.product,
-                    "version": self.version,
-                    "url": self.url,
+                    "version": atomos_version::STATED,
+                    "url": URL,
                     "interfaces": interfaces,
                 })))
             }
@@ -286,13 +298,7 @@ mod tests {
     const THING: Interface = Interface::new(name!("Thing"), "interface de.ts13.atomos.Thing\n");
 
     fn info() -> Info {
-        Info {
-            vendor: "atomos".to_owned(),
-            product: "a test".to_owned(),
-            version: "0.1.0".to_owned(),
-            url: "the url".to_owned(),
-            interfaces: vec![THING],
-        }
+        Info::of("a test", &[THING])
     }
 
     fn called(method: &str, parameters: Value) -> Call {
@@ -304,7 +310,9 @@ mod tests {
 
     /// Verifies: REQ-NAMESPACE-4. Technique: partition, the service
     /// interface and one interface of atomos's. Oracle: specification, the
-    /// Varlink specification's `GetInfo`.
+    /// Varlink specification's `GetInfo`; the vendor, the version and the
+    /// address every service of atomos's says alike: the workspace's
+    /// `homepage` and what the program says to `--version` (decision 0068).
     #[test]
     fn the_service_says_what_it_is_and_every_interface_it_has() {
         let reply = info()
@@ -316,8 +324,8 @@ mod tests {
             json!({
                 "vendor": "atomos",
                 "product": "a test",
-                "version": "0.1.0",
-                "url": "the url",
+                "version": atomos_version::STATED,
+                "url": "https://atomos.ts13.de",
                 "interfaces": ["org.varlink.service", "de.ts13.atomos.Thing"],
             })
         );

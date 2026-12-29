@@ -71,9 +71,8 @@ fn a_workload_whose_units_declare_more_tasks_than_its_bound_is_refused() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let least = crate::manifest::needed(&config, b"").minimum.memory;
     let kept = atomos_config::memory::Shares::of(&config).kept();
-    let bound =
-        atomos_config::layers::workload_tasks(atomos_config::requirements::mem_total(least), kept);
-    let installed = atomos_config::layers::workload_tasks(least, kept);
+    let bound = atomos_layer_memory::of(atomos_config::requirements::mem_total(least), kept).tasks;
+    let installed = atomos_layer_memory::of(least, kept).tasks;
     assert!(installed > bound, "{installed} against {bound}");
     let units = |most: u64| {
         [
@@ -588,24 +587,6 @@ fn the_signer_s_certificate_is_laid_in_the_root_or_the_build_stops_saying_so() {
         "{}",
         atomos_error::said(&refused)
     );
-}
-
-#[test]
-fn a_system_is_carried_in_a_disk_s_slot_as_it_was_built() {
-    let image = vec![7; 3 * atomos_image::verity::BLOCK];
-    let verity = atomos_image::verity::write(&image, [1; 32]).expect("held");
-    let system = super::System {
-        image: image.clone(),
-        verity: verity.clone(),
-        version: "20261214t0517z".to_owned(),
-        loader: b"MZ, systemd-boot".to_vec(),
-    };
-    let slot = system.in_its_slot();
-    assert_eq!(slot.image, image.as_slice());
-    assert_eq!(slot.verity, verity.partition.as_slice());
-    assert_eq!(slot.held, verity.verity);
-    assert_eq!(slot.version, "20261214t0517z");
-    assert_eq!(slot.loader, b"MZ, systemd-boot");
 }
 
 #[test]

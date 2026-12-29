@@ -265,11 +265,7 @@ fn trash_name(name: &OsStr, attempt: u32) -> String {
     let whole = name.to_string_lossy();
     let mut base: &str = &whole;
     if base.len() > LONGEST_BASE {
-        let mut end = LONGEST_BASE;
-        while !base.is_char_boundary(end) {
-            end -= 1;
-        }
-        base = &base[..end];
+        base = &base[..base.floor_char_boundary(LONGEST_BASE)];
     }
     if attempt == 1 {
         return base.to_owned();
@@ -387,6 +383,23 @@ mod tests {
             let record = format!("{numbered}.trashinfo");
             prop_assert!(record.len() <= 255, "{record}");
             prop_assert_ne!(first, numbered);
+        }
+
+        /// A name's first try keeps the longest beginning of it that is
+        /// whole characters within the base's bound. Technique: property,
+        /// names about as long as the bound ending in any characters.
+        /// Oracle: invariant.
+        #[test]
+        fn a_long_name_keeps_the_longest_whole_characters_within_its_bound(
+            short in 0usize..8,
+            tail in "[^/\\x00\\p{Cc}]{0,8}",
+        ) {
+            let name = format!("{}{tail}", "n".repeat(super::LONGEST_BASE - short));
+            let kept = trash_name(OsStr::new(&name), 1);
+            prop_assert!(name.starts_with(&kept));
+            prop_assert!(kept.len() <= super::LONGEST_BASE);
+            let next = name[kept.len()..].chars().next();
+            prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > super::LONGEST_BASE));
         }
     }
 }

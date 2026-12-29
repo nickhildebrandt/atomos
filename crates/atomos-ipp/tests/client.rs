@@ -13,6 +13,7 @@ use std::io::Read;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint};
+use atomos_http_agent::{Failure, Unread};
 use atomos_ipp::Unusable;
 use atomos_ipp::client::{Error, LONGEST_ANSWER, Printer};
 use atomos_ipp::job::State as JobState;
@@ -401,7 +402,7 @@ fn an_answer_that_is_no_ipp_another_request_s_or_cut_off_is_said_by_what_it_is()
             cut: true,
             ..Faults::default()
         }),
-        Error::Truncated
+        Error::Unread(Unread::CutShort | Unread::Broken(Failure::Other(_)))
     ));
     assert_eq!(LONGEST_ANSWER, 4 * 1024 * 1024);
 }
@@ -423,12 +424,20 @@ fn an_answer_as_long_as_the_longest_is_read_and_one_byte_longer_is_refused() {
             );
             confirmed(&simulated).describe("person")
         },
-        |error| matches!(error, Error::Oversized),
+        |error| {
+            matches!(
+                error,
+                Error::Unread(Unread::Oversized { most }) if *most == LONGEST_ANSWER
+            )
+        },
     );
     assert_eq!(described.name, "Office");
     assert_eq!(
-        atomos_error::said(&Error::Oversized),
-        "the printer's answer is longer than 4 MiB"
+        atomos_error::said(&Error::Unread(Unread::Oversized {
+            most: LONGEST_ANSWER
+        })),
+        "the printer's answer could not be read whole within its bound: the answer is longer \
+         than the 4194304 bytes it may be"
     );
 }
 

@@ -107,6 +107,49 @@ impl From<Unread> for crate::Failure {
     }
 }
 
+/// Why a request came to no success: no answer, an answer whose body was
+/// not read whole, or one of a status that is no success -- what a client
+/// of an API judges an answer by ([`succeeded`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Unsucceeded {
+    /// No answer came within the request's bound: whether the request was
+    /// acted on is not known.
+    #[error(transparent)]
+    Unanswered(crate::Failure),
+    /// An answer came, and its body was not read whole within its bound.
+    #[error(transparent)]
+    Unread(Unread),
+    /// The answer's status is no success, and its body was read whole: the
+    /// server's word on why, in the form its API writes.
+    #[error("the answer's status is {status}")]
+    Unsuccessful {
+        /// The status.
+        status: u16,
+        /// The body it came with.
+        body: Vec<u8>,
+    },
+}
+
+/// What a request `made` came to, judged by its status: the body of a
+/// success -- a status of 200 to 299, RFC 9110 section 15.3 -- read whole
+/// within the bound it was asked with; the body of any other read as well,
+/// since a server says in it why.
+///
+/// # Errors
+///
+/// [`Unsucceeded`]: no answer, its body not read whole, or a status that is
+/// no success.
+pub fn succeeded(made: Result<Answer, crate::Failure>) -> Result<Vec<u8>, Unsucceeded> {
+    let answer = made.map_err(Unsucceeded::Unanswered)?;
+    let status = answer.status();
+    let body = answer.read().map_err(Unsucceeded::Unread)?;
+    if (200..300).contains(&status) {
+        Ok(body)
+    } else {
+        Err(Unsucceeded::Unsuccessful { status, body })
+    }
+}
+
 /// An answer to a request sent with its [`Bound`]: its status and headers,
 /// and its body, read within the bound alone.
 pub struct Answer {
@@ -690,6 +733,54 @@ mod tests {
             Unread::Late { within }.to_string(),
             "the answer had not arrived whole within 300ms"
         );
+    }
+
+    /// Partition and boundary: an answer of a success -- 200, and 299 at
+    /// the class's end -- is its body; one of a client's or a server's
+    /// error is its status with its body, read whole as well; a body not
+    /// read whole is said as unread whatever the status; no answer is said
+    /// as none. The oracle is RFC 9110 section 15.3: 2xx alone is a
+    /// success. What an etcd client and a Kubernetes client judge an
+    /// answer by.
+    #[test]
+    fn an_answer_succeeded_by_a_status_of_200_to_299_alone() {
+        let bound = Bound::new(MOST as u64, Timeout::Answer.duration());
+        let asked = |status: &str, body: &[u8]| {
+            let head = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            );
+            let (url, server) = serving(head, body.to_vec(), 4096, false);
+            let made = client(&url).get(&url).call(bound);
+            let judged = super::succeeded(made);
+            server.join().expect("the server");
+            judged
+        };
+        assert_eq!(asked("200 OK", b"{}").expect("a success"), b"{}");
+        assert_eq!(asked("299 Fine", b"x").expect("a success"), b"x");
+        for (status, code) in [("400 Bad Request", 400), ("503 Unavailable", 503)] {
+            let judged = asked(status, b"why");
+            assert!(
+                matches!(&judged, Err(super::Unsucceeded::Unsuccessful { status, body })
+                    if *status == code && body == b"why"),
+                "{judged:?}"
+            );
+        }
+        let refused = asked("409 Conflict", b"").expect_err("no success");
+        assert_eq!(refused.to_string(), "the answer's status is 409");
+        let (url, server) = serving(head("length", 10), b"01234".to_vec(), 1, false);
+        let cut = super::succeeded(client(&url).get(&url).call(bound));
+        server.join().expect("the server");
+        assert!(
+            matches!(&cut, Err(super::Unsucceeded::Unread(Unread::CutShort))),
+            "{cut:?}"
+        );
+        let unanswered = super::succeeded(Err(Failure::Unconnected)).expect_err("no answer");
+        assert!(matches!(
+            unanswered,
+            super::Unsucceeded::Unanswered(Failure::Unconnected)
+        ));
+        assert_eq!(unanswered.to_string(), "no connection could be made");
     }
 
     /// Partition: a body that ends before its framing's end is cut short,

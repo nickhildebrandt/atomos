@@ -35,10 +35,6 @@ use crate::sbom::crates::Lists;
 /// (the Filesystem Hierarchy Standard's two, decision 0247).
 const DIRECTORIES: [&str; 2] = ["usr/lib/atomos/", "usr/libexec/atomos/"];
 
-/// The first bytes of an ELF file (the System V ABI's `ELFMAG`): what a
-/// program of atomos's, a compiled one, begins with.
-const ELF: &[u8] = b"\x7fELF";
-
 /// The name of the tree of the atomos Manual.
 pub(crate) const MANUAL_TREE: &str = "atomos-manual";
 
@@ -142,7 +138,8 @@ pub(crate) fn laid(
 
 /// Every program the finished tree `rootfs` holds in [`DIRECTORIES`] that
 /// none of `laid` names already -- a file there that begins as an ELF file
-/// does -- by its file's name, which is the program's, and with its
+/// does ([`atomos_elf::is_elf`]): a program of atomos's, a compiled one --
+/// by its file's name, which is the program's, and with its
 /// bytes' SHA-256.
 fn unnamed_programs(rootfs: &Rootfs, laid: &[Laid]) -> Vec<(String, LaidFile)> {
     let named: BTreeSet<&str> = laid
@@ -159,7 +156,7 @@ fn unnamed_programs(rootfs: &Rootfs, laid: &[Laid]) -> Vec<(String, LaidFile)> {
                 .take_while(move |(key, _)| key.starts_with(directory))
         })
         .filter_map(|(key, entry)| match &entry.content {
-            Content::File(bytes) if bytes.starts_with(ELF) => Some((key, bytes)),
+            Content::File(bytes) if atomos_elf::is_elf(bytes) => Some((key, bytes)),
             _ => None,
         })
         .map(|(key, bytes)| (format!("/{key}"), bytes))

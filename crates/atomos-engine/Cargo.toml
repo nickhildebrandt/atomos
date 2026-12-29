@@ -239,6 +239,9 @@ atomos-http = { workspace = true }
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
 atomos-keyring = { workspace = true }
+# The workload's bound of tasks on a machine of the least memory, by the
+# rule atomos-init lays (decision 0152), which a refused build is held to.
+atomos-layer-memory = { workspace = true }
 # A test's program's application identifier, a name within the namespace
 # made as the table's are (decision 0319).
 atomos-namespace = { workspace = true }

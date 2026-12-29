@@ -67,17 +67,13 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
     Ok((base64(&body)?, at))
 }
 
-/// Standard base64, padded, written as an encoder writes it: no character
-/// outside the alphabet, no more padding than the last group needs, and the
-/// bits the padding leaves over zero (RFC 4648, sections 3.5 and 4). The
-/// cryptography's reader takes more -- white space, padding past the last
-/// group, bits the writing leaves zero set -- so what it reads is written
-/// back and compared, as its documentation prescribes.
+/// Standard base64 read exactly ([`atomos_cryptography::base64::decode_exact`]):
+/// padded, no character outside the alphabet, and the bits the padding
+/// leaves over all zero -- the one text an encoder writes.
 pub(super) fn base64(text: &str) -> Result<Vec<u8>, Error> {
-    atomos_cryptography::base64::decode(text)
-        .ok()
-        .filter(|bytes| atomos_cryptography::base64::encode(bytes) == text)
-        .ok_or_else(|| Error::armour("base64 that is not as an encoder writes it".to_owned()))
+    atomos_cryptography::base64::decode_exact(text).map_err(|_| {
+        Error::armour("base64 that is not the one text an encoder writes of its bytes".to_owned())
+    })
 }
 
 #[cfg(test)]
@@ -94,6 +90,11 @@ mod tests {
         for refused in ["Zg=", "Zg===", "Z===", "Zh==", "Zm9v!A==", "Zm9-", "Zm 9"] {
             assert!(base64(refused).is_err(), "{refused}");
         }
+        // A body as a key's armour begins, read by the workspace's one reader
+        // of base64, exactly: a public key packet's header in the new format
+        // (tag 6, 51 bytes long), then its version, 4 (RFC 9580 4.2, 5.5.2).
+        let body = base64("xjMEY2ZxwRYJKwYBBAHaRw8BAQdA").expect("a body");
+        assert_eq!((body.len(), &body[..3]), (21, &[0xc6_u8, 0x33, 0x04][..]));
     }
 
     #[test]

@@ -107,6 +107,6 @@ pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,
     Recipe, ResourceIdentity, ResourceKind, Slot, Tree,
 };
-pub use reason::{Derivation, Field, NoReason, Priority, Reason};
+pub use reason::{Derivation, Field, NoReason, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
 pub use term::NoTerm;

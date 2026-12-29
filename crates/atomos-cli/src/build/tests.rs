@@ -782,7 +782,7 @@ fn built() -> Built {
         release: "trixie".to_owned(),
         entries: 2,
         root: 2,
-        system: atomos_engine::build::System {
+        system: atomos_image::disk::OwnedSystem {
             image: vec![0; atomos_image::verity::BLOCK],
             verity: atomos_image::verity::write(&[0; atomos_image::verity::BLOCK], [0; 32])
                 .expect("one block"),

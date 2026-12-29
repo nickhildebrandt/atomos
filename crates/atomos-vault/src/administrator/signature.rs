@@ -102,10 +102,8 @@ impl Signature {
         if !ended {
             return Err(refused(&format!("it does not end with `{END}`")));
         }
-        let blob = atomos_cryptography::base64::decode(&encoded)
-            .ok()
-            .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
-            .ok_or_else(|| refused("what the armour holds is not base64"))?;
+        let blob = atomos_cryptography::base64::decode_exact(&encoded)
+            .map_err(|_| refused("what the armour holds is not base64"))?;
         Self::from_blob(blob)
     }
 

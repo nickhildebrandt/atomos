@@ -200,13 +200,7 @@ pub struct Server {
 
 /// The service interface's answer of the Network Manager's.
 fn info() -> Info {
-    Info {
-        vendor: "atomos".to_owned(),
-        product: "atomos-network-manager".to_owned(),
-        version: atomos_version::STATED.to_owned(),
-        url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-        interfaces: vec![DEFINITION],
-    }
+    Info::of("atomos-network-manager", &[DEFINITION])
 }
 
 /// An object as the interface carries it: its kind, its key, the

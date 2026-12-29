@@ -202,6 +202,10 @@ atomos-syscall-process = { workspace = true }
 # (`service-manager`), whose answers a QEMU test holds to systemd's own
 # tools (D-20261223-0653).
 atomos-systemd-client = { workspace = true }
+# What a program said, in a field of `read-cost`'s report: one quoted
+# value, its tabs and controls escaped and read back whole, by the one form
+# of another's text (§6b).
+atomos-terminal-text = { workspace = true }
 # The world file the prober is handed and the line the claims are written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the build that writes them; and the slice the test's own

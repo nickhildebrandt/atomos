@@ -1136,11 +1136,10 @@ fn bounded(line: &str) -> String {
     if line.len() <= LINE {
         return line.to_owned();
     }
-    let mut end = LINE - CUT.len();
-    while !line.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{CUT}", &line[..end])
+    format!(
+        "{}{CUT}",
+        &line[..line.floor_char_boundary(LINE - CUT.len())]
+    )
 }
 
 /// Say every socket and bus name of the machine, after `after`, on the
@@ -2406,5 +2405,33 @@ mod tests {
         assert_eq!(super::holders_said(&pids[..8]), "1,2,3,4,5,6,7,8");
         assert_eq!(super::holders_said(&pids), "1,2,3,4,5,6,7,8,+2");
         assert_eq!(super::holders_said(&[]), "-");
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        // Requirement: a line longer than [`super::LINE`] keeps the longest
+        // beginning of it that is whole characters and leaves room for
+        // [`super::CUT`]; one within the bound is kept whole. Technique:
+        // property, lines about as long as the bound ending in any
+        // characters. Oracle: invariant.
+        #[test]
+        fn a_long_line_keeps_the_longest_whole_characters_before_its_mark(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            let line = format!("{}{tail}", "x".repeat(super::LINE - short));
+            let made = super::bounded(&line);
+            proptest::prop_assert!(made.len() <= super::LINE);
+            if line.len() <= super::LINE {
+                proptest::prop_assert_eq!(made, line);
+            } else {
+                let kept = made.strip_suffix(super::CUT).expect("the cut's mark");
+                let room = super::LINE - super::CUT.len();
+                proptest::prop_assert!(line.starts_with(kept));
+                let next = line[kept.len()..].chars().next();
+                proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > room));
+            }
+        }
     }
 }
