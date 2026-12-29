@@ -232,12 +232,12 @@ pub fn currency(pin: &Version, releases: &[Stable], today: Date) -> Result<Strin
     }
 }
 
-/// The day it is in UTC, the day the jobs judge the pin on.
+/// The day it is in UTC, the day the jobs judge the pin on: the driver's
+/// one reading of the calendar ([`crate::clock::today`]), as a date of the
+/// intake's.
 #[must_use]
 pub fn today() -> Date {
-    jiff::tz::Offset::UTC
-        .to_datetime(jiff::Timestamp::now())
-        .date()
+    Date::from(crate::clock::today())
 }
 
 /// Why the index's [`PIN`] names no channel the job can compare.
@@ -297,6 +297,23 @@ mod tests {
     use super::{Lapse, PIN, PINNING, REFRESH, UPDATE, currency, judged, landed, run};
     use crate::run::Outcome;
     use crate::snapshot::{Current, Kind, NotCurrent, Stable, releases_of};
+
+    /// Verifies: REQ-CI-590. Technique: boundary values -- the first day
+    /// of the epoch, a day of the run's year, a leap day, and a day beyond
+    /// the intake's dates. Oracle: the calendar -- the date is the day's,
+    /// and beyond the range the last date there is, so that no pin is
+    /// judged on a day before its own.
+    #[test]
+    fn the_pin_is_judged_on_the_driver_s_one_day() {
+        let day = |text: &str| atomos_conformance::Day::written(text).expect("a day");
+        assert_eq!(Date::from(day("1970-01-01")), date(1970, 1, 1));
+        assert_eq!(Date::from(day("2026-12-29")), date(2026, 12, 29));
+        assert_eq!(Date::from(day("2028-02-29")), date(2028, 2, 29));
+        assert_eq!(
+            Date::from(atomos_conformance::Day::from_unix_days(400_000_000)),
+            Date::MAX
+        );
+    }
 
     /// Git asked in `root`.
     fn git(root: &Path, arguments: &[&str]) {

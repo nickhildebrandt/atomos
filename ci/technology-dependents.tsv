@@ -2,10 +2,11 @@
 # or replaced package beside its owner (CONTRIBUTING.md §4,
 # C-TECHNOLOGIES-1): each a debt, its last day and the roadmap row whose
 # work moves the crate onto the technology's owner. The generated entry of
-# the package in deny.toml lets the crate in as a wrapper for as long as
-# its row stands; C-TECHNOLOGIES-1 fails a row whose crate depends on the
-# package no longer, and C-LISTS-1 a row past its day or whose row is
-# built. The doubles that stood when the check came stand here by the
+# the package in deny.toml lets the crate in as a wrapper for as long as its
+# row stands; C-TECHNOLOGIES-1 fails a row whose crate depends on the
+# package no longer, C-LISTS-1 a row whose row is built, and the landing
+# and the release a row past its day. The doubles that stood when the
+# check came stand here by the
 # owner's grant (D-20261226-2249, question ct-1 (a)): each with the block
 # that removes it and a last day of its own, at most 92 days out, the
 # removing block's day and not the last one possible; what is new is
