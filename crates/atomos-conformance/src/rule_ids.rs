@@ -260,6 +260,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): every cited id is a rule's, every rule of a
     // numbered book carries one.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "tests",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     // The tree's: an id cited in one file is judged by the registry and the books.
     reach: Reach::Tree,

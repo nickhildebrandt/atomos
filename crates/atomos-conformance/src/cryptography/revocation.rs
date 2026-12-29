@@ -345,6 +345,7 @@ pub(crate) const REVOCATION: Rule = Rule {
     // The absence is the security property itself: a program without a
     // source refuses no revoked certificate (decision 0279, class S).
     class: Class::Security,
+    spellings: &[],
     set: Set::Deps,
     // A program's finding rests on all of its package's files and on its
     // manifest's links: matched to the tree.

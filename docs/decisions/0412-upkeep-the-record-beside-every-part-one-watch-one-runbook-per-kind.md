@@ -27,7 +27,10 @@ admission rule, and a rule's class no longer self-declared),
 release notes come from the interface ledger, recorded before 1.0 and
 binding from 1.0),
 [0147](0147-a-feed-is-current-by-its-content.md) (a scheduled job's
-liveness is a dated fact of the watch) · **Amended by:** 2026-12-30 (block
+liveness is a dated fact of the watch),
+[0053](0053-hex.md) (2026-12-29, point 10 as the block ruleclasses
+enforced it: the lint stage's guard against hexadecimal by hand removed,
+review's) · **Amended by:** 2026-12-30 (block
 fastlane, roadmap M4.2; the owner's D-20261230-0003, the study
 intakecare's finding 10): the intake rule's fast lane opened only by a
 rating from a source other than the project, skipping the waiting alone;

@@ -46,6 +46,10 @@ pub(crate) const RULE: Rule = Rule {
             every page is an entry's",
     // The catalogue matched to its pages and to the code.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "entries",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/", PAGES],
