@@ -1,3 +1,190 @@
+== /etc/apparmor.d/atomos-time  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-time service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-time service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-time" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-time mr,
+  # RuntimeDirectory=atomos-time
+  /run/atomos-time/ rwk,
+  /run/atomos-time/** rwk,
+  # ReadWritePaths=/var/lib/systemd/timesync
+  /var/lib/systemd/timesync rwk,
+  /var/lib/systemd/timesync/ rwk,
+  /var/lib/systemd/timesync/** rwk,
+  # ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat
+  /etc/atomos/time.yaml r,
+  /etc/atomos/time.yaml/ r,
+  /etc/atomos/time.yaml/** r,
+  /usr/share/publicsuffix/public_suffix_list.dat r,
+  /usr/share/publicsuffix/public_suffix_list.dat/ r,
+  /usr/share/publicsuffix/public_suffix_list.dat/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+  network unix dgram,
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  network netlink dgram,
+  network netlink raw,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-time",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/ssl/certs/ r,
+  /etc/ssl/certs/ca-certificates.crt r,
+  /etc/ssl/openssl.cnf r,
+}
+== /etc/apparmor.d/atomos-time-serve  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-time-serve service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-time-serve service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-time-serve" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-time mr,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-time-serve.service/ r,
+  /run/credentials/atomos-time-serve.service/* r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  network inet dgram,
+  network inet stream,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-time-serve",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/ssl/openssl.cnf r,
+  /run/atomos-time/status r,
+}
+== /etc/apparmor.d/atomos-time-steer  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-time-steer service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-time-steer service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-time-steer" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-time mr,
+  # ReadOnlyPaths=/etc/atomos/time.yaml
+  /etc/atomos/time.yaml r,
+  /etc/atomos/time.yaml/ r,
+  /etc/atomos/time.yaml/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_time
+  capability sys_time,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-time-steer",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-time-wait  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-time-wait service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-time-wait service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-time-wait" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-time mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-time-wait",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/atomos/credentials.d/atomos-time-serve  file, 0600, 0:0
 # Written by atomos: the time service's server is issued a certificate for this
 # machine's names, and its key, from the instance's CA at every start, to serve NTS

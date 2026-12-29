@@ -3,25 +3,26 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive bb117ac74469186da21a9926c7af8d7d234346ec647a6c781b510f4e05caf220
+archive fd8860ab135ff57a6a063cc015727e61ba3bea2789a27f5cb80b91bb717ae809
 release debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release debian/dists/trixie-updates/InRelease 1798445429
+release debian/dists/trixie-updates/InRelease 1798510351
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release debian-security/dists/trixie-security/InRelease 1798458794
-index main/binary-amd64/Packages ba8fac0189bef46678b8351a7701c464cbc85fa7225766274ecc6f9a237722ff 2265152
+release debian-security/dists/trixie-security/InRelease 1798492683
+index main/binary-amd64/Packages e005869227b8b4d76884011683dd642c33c08359e607595c14978e9eb0fd6079 2313624
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
 package 7zip 25.01+dfsg-1~deb13u2 amd64 b2cb210bee3be6a10230b38b8645d71846d19364b157f44fd08e1a54cae1652f 1573700 debian/pool/main/7/7zip/7zip_25.01+dfsg-1~deb13u2_amd64.deb oracles
 package adduser 3.152 all e50984d2e1ef6300e3fd51303839842189a077b10cb5cadff1923df10c61c493 190932 debian/pool/main/a/adduser/adduser_3.152_all.deb oracles
 package adwaita-icon-theme 48.1-1 all f60b0577aee314d43d6908ca7f0b8f07dc48e2bb766e7e25035330817e0e827c 504356 debian/pool/main/a/adwaita-icon-theme/adwaita-icon-theme_48.1-1_all.deb oracles
+package apparmor 4.1.0-1 amd64 a08bf026cde3895f76d27cb5f9ba3d31d0ecf8b5b00cab9b70edaa7473d4b0a1 710236 debian/pool/main/a/apparmor/apparmor_4.1.0-1_amd64.deb oracles
 package apt 3.0.4 amd64 15c2030e0fb46580af4f1b4cc303f4bd26da781b004e99763bc9eff7cf8e19b8 1453228 debian/pool/main/a/apt/apt_3.0.4_amd64.deb oracles
 package at-spi2-common 2.56.2-1+deb13u2 all a2a7b53c9925ec33a471d56dd60f5effe35cece109ec4296cc8d98a1250213b4 170748 debian/pool/main/a/at-spi2-core/at-spi2-common_2.56.2-1+deb13u2_all.deb oracles
 package base-files 13.8+deb13u8 amd64 f5a0546098f38bad5843380521781fe7214e5a283d3bed63f79c505545f262af 88324 debian/pool/main/b/base-files/base-files_13.8+deb13u8_amd64.deb oracles
@@ -238,7 +239,7 @@ package liblog4cplus-2.0.5t64 2.0.8-1.1+b2 amd64 503cf77272ba7e8ed1eb29df30d9747
 package liblz4-1 1.10.0-4 amd64 c31ec4c7c82755a38b2f3fe066fc0c5518cc91a601a268fbcd19bdacb1f22e1e 63900 debian/pool/main/l/lz4/liblz4-1_1.10.0-4_amd64.deb oracles
 package liblzma5 5.8.1-1+deb13u2 amd64 b38acab30f295bf1066a6632e31cbd0a1980f2924b38040cda131d5dea5384ec 309696 debian/pool/main/x/xz-utils/liblzma5_5.8.1-1+deb13u2_amd64.deb oracles
 package liblzo2-2 2.10-3+b1 amd64 f3032201fe2928a87e13f05ce256ff3ac2a7860c7e594dc51ae6d7348a4466ce 55100 debian/pool/main/l/lzo2/liblzo2-2_2.10-3+b1_amd64.deb oracles
-package libmariadb3 1:11.8.9+ds-0+deb13u1 amd64 450b99a4f4434de071e4980c75ade41ed432392f3fd223b0d8baf97fc8eb95aa 185368 debian/pool/main/m/mariadb/libmariadb3_11.8.9+ds-0+deb13u1_amd64.deb oracles
+package libmariadb3 1:11.8.10+ds-0+deb13u1 amd64 3b369e2ccfcf7477021874d8ef25816ec2685a99994e4b1041f67934bfc95d80 187628 debian-security/pool/updates/main/m/mariadb/libmariadb3_11.8.10+ds-0+deb13u1_amd64.deb oracles
 package libmaxminddb0 1.12.2-1 amd64 025e1acec95ff56c44c0cb21c4c5fc42eeae323c263900729931ea5a1b95bc21 25800 debian/pool/main/libm/libmaxminddb/libmaxminddb0_1.12.2-1_amd64.deb oracles
 package libmd0 1.1.0-2+b1 amd64 7244ec3839b61fac0c1884fe08aaa040f26e8f1f35f1f5d3482eacefd30d1b44 36272 debian/pool/main/libm/libmd/libmd0_1.1.0-2+b1_amd64.deb oracles
 package libminizip1t64 1:1.3.dfsg+really1.3.1-1+deb13u1 amd64 141c00221b2e65e289729649b3d7fbab5231ac0339b8e3ad7aaca67e92d62f67 53208 debian/pool/main/z/zlib/libminizip1t64_1.3.dfsg+really1.3.1-1+deb13u1_amd64.deb oracles
@@ -417,7 +418,7 @@ package locales 2.41-12+deb13u6 all 4348b8371d4022cc7a953d7e31cd53cacd9f947831a1
 package login 1:4.16.0-2+really2.41.5-0+deb13u1 amd64 8fc5869532a73d577c4abb5ed917e048bbd72148702ea1dcadd3817064f3e887 114952 debian/pool/main/u/util-linux/login_4.16.0-2+really2.41.5-0+deb13u1_amd64.deb oracles
 package login.defs 1:4.17.5-0+deb13u1 all 3fb067d6e9491eb88024ed12f2356394c1ae60e6da50291830ec9bccb28bd798 186252 debian-security/pool/updates/main/s/shadow/login.defs_4.17.5-0+deb13u1_all.deb oracles
 package man-db 2.13.1-1 amd64 d5a407221a0d59845484b5343a37ec6374102e949353e4b158eaa2cbaf27aa5a 1469060 debian/pool/main/m/man-db/man-db_2.13.1-1_amd64.deb oracles
-package mariadb-common 1:11.8.9+ds-0+deb13u1 all 6e7b81b9edd56b40830e04b7fbe9711c76d7d6657199486a1ee59938cf54a2a4 30540 debian/pool/main/m/mariadb/mariadb-common_11.8.9+ds-0+deb13u1_all.deb oracles
+package mariadb-common 1:11.8.10+ds-0+deb13u1 all f4a2e66456dbc983f7c26514896e656e11f61a2e25bf5eca56d06700b26c5644 31148 debian-security/pool/updates/main/m/mariadb/mariadb-common_11.8.10+ds-0+deb13u1_all.deb oracles
 package mawk 1.3.4.20250131-1 amd64 ade14470c4dff8921bca6ca8b1ea20eadc0f2178b48caff3c74534b17a633292 140808 debian/pool/main/m/mawk/mawk_1.3.4.20250131-1_amd64.deb oracles
 package media-types 13.0.0 all 0788e4b0b72db1bcf74a19cb24c3511e7770ad0b341f0f30e361701c3072f53e 29336 debian/pool/main/m/media-types/media-types_13.0.0_all.deb oracles
 package mesa-libgallium 25.0.7-2+deb13u1 amd64 3e610f29321cdcc61337c86e6b4031ff60f0c9915fe19e6a862ac06480620ff4 9630224 debian/pool/main/m/mesa/mesa-libgallium_25.0.7-2+deb13u1_amd64.deb oracles

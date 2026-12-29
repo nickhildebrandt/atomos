@@ -535,7 +535,7 @@ fn installable() -> impl Strategy<Value = ProgramManifest> {
                     exception,
                     user,
                     mounting: if mounts {
-                        Mounting::OwnNamespace
+                        Mounting::OwnNamespace { beneath: "/tmp" }
                     } else {
                         Mounting::Never
                     },

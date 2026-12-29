@@ -383,8 +383,15 @@ pub enum Mounting {
     /// it mounts is the machine's, with `@mount` added to the calls the
     /// baseline allows: for a check that reads a snapshot whole (Q-454),
     /// root's alone: a service of any other account that mounts is refused
-    /// as it is installed.
-    OwnNamespace,
+    /// as it is installed. Each of its mount points is a directory
+    /// directly beneath `beneath` -- the check's own temporary directory
+    /// under its `/tmp` --, which its `AppArmor` profile holds it to: the
+    /// namespace holds systemd's walls too (`ProtectSystem=strict`'s
+    /// read-only binds), which a mount anywhere else could cover.
+    OwnNamespace {
+        /// The directory its mount points lie directly beneath, absolute.
+        beneath: &'static str,
+    },
 }
 
 /// How a unit of a named exception to the [`crate::BASELINE`] departs from it

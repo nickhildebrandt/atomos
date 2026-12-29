@@ -130,7 +130,17 @@ whatever user it runs as and whatever the file's mode says. Linux has
 several such *security modules*. SELinux labels every file and process;
 AppArmor, which Debian enables by default, describes each confined program
 by the paths it may use. Debian ships AppArmor profiles for a number of its
-daemons.
+daemons; some of them only name a program and confine nothing
+(`flags=(unconfined)`).
+
+A profile is a second policy beside the service's unit, and two policies
+written by hand drift apart. The sound way is to compile both from one
+description of the program: the unit's walls say what it sees and writes,
+the profile what it may read and execute beyond that, which capabilities it
+uses and which signals it takes, each layer deciding only what it alone can
+decide.
+
+{{#diagram one-description-two-walls}}
 
 ## The sandbox of a systemd service
 
@@ -200,8 +210,14 @@ from 0, confined, to 10, exposed.
 - Each app of the atomos Desktop is to run as a service of its own, in a
   sandbox atomos builds itself from namespaces, Landlock and a seccomp
   allow-list per app; this is planned, not built.
-- Debian's AppArmor profiles are not loaded on atomos images yet; loading
-  them is planned.
+- Every system service's AppArmor profile is compiled at build from the
+  same manifest as its unit, named as its unit is, and laid in the image
+  under `/etc/apparmor.d`; Debian's profiles that only name a program are
+  not shipped. Loading them before any service starts, completing each by a
+  trace of the program, and the profiles of a person's session's services
+  are planned, not built. The
+  [hardening module](https://github.com/nickhildebrandt/atomos/blob/main/docs/modules/hardening.md#apparmor) says
+  how each rule is compiled.
 
 ## Specifications
 

@@ -248,7 +248,7 @@ impl Walls<'_> {
             // The clock's calls, which @system-service leaves out.
             lines.push("SystemCallFilter=@clock".to_owned());
         }
-        if self.program.mounting == Mounting::OwnNamespace {
+        if matches!(self.program.mounting, Mounting::OwnNamespace { .. }) {
             lines.push(format!("SystemCallFilter={}", SystemCalls::Mount.group()));
             lines.push("PrivateMounts=yes".to_owned());
         }
@@ -322,5 +322,17 @@ impl Walls<'_> {
     /// alone.
     fn reads_the_machine_s_processes(self) -> bool {
         self.sees_the_machine_s_processes() && self.program.user != User::Root(Root::ConsoleHolder)
+    }
+
+    /// Whether its unit shows it other processes than its own: where
+    /// `ProtectProc=` is left out, for one that reads the machine's
+    /// processes by number or whose exception lifts it -- the one fact its
+    /// `AppArmor` profile's reading of them follows.
+    pub(crate) fn shows_other_processes(self) -> bool {
+        self.reads_the_machine_s_processes()
+            || self
+                .program
+                .exception
+                .is_some_and(|exception| exception.lifts("ProtectProc"))
     }
 }

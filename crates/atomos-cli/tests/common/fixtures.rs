@@ -79,7 +79,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 17] = [
+pub(crate) const FORMS: [Form; 18] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -193,7 +193,65 @@ pub(crate) const FORMS: [Form; 17] = [
         project: Some(flipped_project_planed),
         acknowledges: KEEPING_ON_A_POOL,
     },
+    PROVIDING,
 ];
+
+/// The pooled machine made a router: a network it provides, tagged on its
+/// card, of a project with a domain and its Management Plane on it -- the
+/// resolver, the DHCP server and the time server on it beside the rest
+/// (roadmap M4.9's trace).
+pub(crate) const PROVIDING: Form = Form {
+    name: "the pooled machine, providing a network",
+    fixture: "pooled",
+    machine: Some(("pooled.atomos.yaml", pooled_providing)),
+    project: Some(pooled_project_providing),
+    acknowledges: &[Acknowledged {
+        warning: "pool-without-integrity",
+        because: "the hypervisor keeps the virtual disk on redundant storage",
+    }],
+};
+
+/// [`PROVIDING`]'s machine: `private` provided, tagged on the card `lan`
+/// is on; and its line of sleep taken out, as a machine that runs its
+/// project's Management Plane never sleeps, which follows and is not
+/// written (Q-518).
+pub(crate) fn pooled_providing(machine: &str) -> String {
+    let awake = machine
+        .lines()
+        .filter(|line| !line.starts_with("sleep: "))
+        .fold(String::new(), |mut awake, line| {
+            awake.push_str(line);
+            awake.push('\n');
+            awake
+        });
+    edited(
+        &awake,
+        "    tagged: false\n",
+        "    tagged: false\n  - network: private\n    role: provider\n    socket: \
+         pci-0000:00:10.0\n    tagged: true\n",
+    )
+}
+
+/// [`PROVIDING`]'s project: its domain, which a machine that serves a
+/// network needs (Q-278), `private` with its range, VLAN and pool of
+/// addresses, and its Management Plane on the machine, as a managed
+/// project writes it (Q-511).
+pub(crate) fn pooled_project_providing(project: &str) -> String {
+    let lan = "  - name: lan\n    internet: none\n";
+    let declared = edited(
+        &edited(
+            project,
+            "\nname: pooled\n",
+            "\nname: pooled\ndomain: home.arpa\n",
+        ),
+        lan,
+        &format!(
+            "{lan}  - name: private\n    internet: none\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n"
+        ),
+    );
+    format!("{declared}plane: pooled\n")
+}
 
 /// The project's own services the pooled machine serves (M3.22): each of
 /// the first five a probe of the devices its words open, running coreutils'

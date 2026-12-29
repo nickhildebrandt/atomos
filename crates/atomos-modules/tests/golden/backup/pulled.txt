@@ -1,3 +1,299 @@
+== /etc/apparmor.d/atomos-backup-delegation  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-backup-delegation service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-backup-delegation service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-backup-delegation" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/delegate-the-backup mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-backup-delegation",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-backup-endpoint  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-backup-endpoint service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-backup-endpoint service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-backup-endpoint" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/sbin/sshd mr,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-backup-endpoint.service/ r,
+  /run/credentials/atomos-backup-endpoint.service/* r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  network unix dgram,
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-backup-endpoint",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-backup-mark-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-backup-mark-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-backup-mark-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-backup-mark-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/mark-a-pool mr,
+  # ReadWritePaths=/srv
+  /srv rwk,
+  /srv/ rwk,
+  /srv/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=dac_override
+  capability dac_override,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-backup-mark-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-backup-snapshot-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-backup-snapshot-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-backup-snapshot-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-backup-snapshot-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/snapshot-a-pool mr,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-backup-snapshot-data.service/ r,
+  /run/credentials/atomos-backup-snapshot-data.service/* r,
+  # ReadWritePaths=/srv/.atomos-backup
+  /srv/.atomos-backup rwk,
+  /srv/.atomos-backup/ rwk,
+  /srv/.atomos-backup/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-backup-snapshot-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-restore-check-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-restore-check-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-restore-check-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-restore-check-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/check-a-restore mr,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-restore-check-data.service/ r,
+  /run/credentials/atomos-restore-check-data.service/* r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin dac_read_search
+  capability sys_admin,
+  capability dac_read_search,
+  # RestrictAddressFamilies=none
+  # It mounts in a mount namespace of its own (PrivateMounts=yes, @mount), directly beneath /tmp.
+  mount fstype=zfs -> /tmp/*/,
+  umount /tmp/*/,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-restore-check-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-restore-fetch-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-restore-fetch-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-restore-fetch-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-restore-fetch-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/fetch-a-restore mr,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-restore-fetch-data.service/ r,
+  /run/credentials/atomos-restore-fetch-data.service/* r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  network unix dgram,
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-restore-fetch-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-restore-release-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-restore-release-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-restore-release-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-restore-release-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/release-a-restore mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-restore-release-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/atomos/backup/allowed_signers  file, 0644, 0:0
 # Written by atomos: whose signature a snapshot of this machine's carries: its own (backup).
 # Changes here are replaced on the next build; change the configuration instead.

@@ -55,6 +55,11 @@ mod sealed;
 // (roadmap M4.69, decision 0065 as amended).
 #[path = "qemu/signer.rs"]
 mod signer;
+// The system services' AppArmor profiles loaded in complain mode inside a
+// router's guest by the pinned parser, and the trace they are completed by
+// (roadmap M4.9).
+#[path = "qemu/apparmor.rs"]
+mod apparmor;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;

@@ -19,8 +19,23 @@
 //! process wrote -- which a serial line cannot do: anything that writes to
 //! the console itself can write any line there. A line journald forwarded
 //! there is a process's, and never read as the kernel's.
+//!
+//! A machine that prints its records by the hundred -- a boot with
+//! `AppArmor`'s profiles in complain mode -- shows some of them on no line
+//! of their own: one printed while a process's line was half written
+//! continues it, which no reader may take for the kernel's, and the judge
+//! finds it lost. Such a machine is named to be judged by the journal
+//! instead ([`Records::Journal`], its reason with it): the same rules over
+//! the kernel's own lines as journald read them from the kernel's log --
+//! the kernel's facility, never a line a process wrote there -- each a
+//! line of its own; the records the kernel made before journald first
+//! read its log taken from the console; and a journal that could not be
+//! read whole, or journald's word that it missed the kernel's lines,
+//! failing the test as a gap does.
 
-use atomos_test_world::refusal::Console;
+use std::path::Path;
+
+use atomos_test_world::refusal::{self, Console};
 
 /// The words every machine the kit's tests boot carries on its kernel's
 /// command line, beside its console's: the printk rate limit off -- with no
@@ -41,6 +56,168 @@ pub enum Refused {
         /// What was seen, a line each.
         lines: Vec<String>,
     },
+    /// The same, read from the machine's journal ([`Records::Journal`]),
+    /// for the reason said.
+    #[error("read from the machine's journal ({why}):\n{}", .lines.join("\n"))]
+    InTheJournal {
+        /// Why the machine is judged by its journal.
+        why: &'static str,
+        /// What was seen, a line each.
+        lines: Vec<String>,
+    },
+}
+
+/// Where the end of a machine reads the kernel's records from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Records {
+    /// Its serial line ([`refused_nothing`]): every machine's, but one
+    /// named otherwise.
+    #[default]
+    Console,
+    /// Its journal, as it leaves the machine (`JOURNAL`), for the reason
+    /// `why`: a machine whose console cannot show its records each on a
+    /// line of its own ([`refused_nothing_in_the_journal`]).
+    Journal {
+        /// Why its console cannot.
+        why: &'static str,
+    },
+}
+
+/// The kernel's records of a machine read from `records`: `said`, its serial
+/// line's whole lines, or the journal exported into the file `journal`.
+///
+/// # Errors
+///
+/// As [`refused_nothing`] or [`refused_nothing_in_the_journal`] says;
+/// and a journal that could not be read.
+pub fn judged(records: Records, said: &str, journal: &Path) -> Result<(), Refused> {
+    let Records::Journal { why } = records else {
+        return refused_nothing(said);
+    };
+    let unread = |what: String| Refused::InTheJournal {
+        why,
+        lines: vec![format!("{}: {what}", journal.display())],
+    };
+    let export = std::fs::read(journal)
+        .map_err(|error| unread(format!("not read: {}", atomos_error::said(&error))))?;
+    refused_nothing_in_the_journal(&export, said, why)
+}
+
+/// The entries of `export`, journald's export format, each its fields by
+/// name in their order: a field a line, `NAME=value`, or, where its value
+/// is no text or holds a line's end, its name alone on a line, its size --
+/// eight bytes, little-endian -- its bytes and a line's end; entries parted
+/// by an empty line (systemd's `JOURNAL_EXPORT_FORMATS`). A value is read
+/// as text, a byte that is none replaced. Or, where `export` does not read
+/// to its end, the entry, counted from one, where it stops.
+fn exported(export: &[u8]) -> Result<Vec<Vec<(String, String)>>, usize> {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let mut entries = Vec::new();
+    let mut entry = Vec::new();
+    let mut rest = export;
+    while !rest.is_empty() {
+        let stopped = entries.len() + 1;
+        let end = rest.iter().position(|&byte| byte == b'\n').ok_or(stopped)?;
+        let (line, after) = rest.split_at(end);
+        let after = after.get(1..).unwrap_or_default();
+        if line.is_empty() {
+            if !entry.is_empty() {
+                entries.push(std::mem::take(&mut entry));
+            }
+            rest = after;
+        } else if let Some(at) = line.iter().position(|&byte| byte == b'=') {
+            let (name, value) = line.split_at(at);
+            entry.push((text(name), text(value.get(1..).unwrap_or_default())));
+            rest = after;
+        } else {
+            let (size, value) = after.split_first_chunk::<8>().ok_or(stopped)?;
+            let size = usize::try_from(u64::from_le_bytes(*size)).map_err(|_| stopped)?;
+            let (value, after) = value.split_at_checked(size).ok_or(stopped)?;
+            rest = after.strip_prefix(b"\n").ok_or(stopped)?;
+            entry.push((text(line), text(value)));
+        }
+    }
+    if !entry.is_empty() {
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+/// The kernel's records in `export`, a machine's journal in journald's
+/// export format, as [`refused_nothing`] reads a serial line's: none
+/// refused, none lost. A line of the kernel's is an entry journald read
+/// from its log with the kernel's own facility (`_TRANSPORT=kernel`,
+/// `SYSLOG_FACILITY=0`; a process that writes to `/dev/kmsg` is given
+/// another), each its own line. The records the kernel made before the
+/// journal's first are taken from `said`, its serial line, which shows the
+/// kernel's lines from its start -- so that the two join, and a serial
+/// missing between them is a gap as any. Read whole, or failing: a
+/// journal that stops inside an entry, journald's word that it missed
+/// lines of the kernel's, and a journal without a line of the kernel's
+/// each fail.
+///
+/// # Errors
+///
+/// [`Refused::InTheJournal`], `why` its reason: what `AppArmor` refused,
+/// what could not be read, and what was or could have been lost.
+pub fn refused_nothing_in_the_journal(
+    export: &[u8],
+    said: &str,
+    why: &'static str,
+) -> Result<(), Refused> {
+    let mut lines = Vec::new();
+    let mut kernel_s = String::new();
+    let (entries, stopped) = match exported(export) {
+        Ok(entries) => (entries, None),
+        Err(entry) => (Vec::new(), Some(entry)),
+    };
+    if let Some(entry) = stopped {
+        lines.push(format!(
+            "the journal stops inside its entry {entry}: it was not read whole"
+        ));
+    }
+    for fields in &entries {
+        let field = |name: &str| {
+            fields
+                .iter()
+                .find(|(field, _)| field == name)
+                .map(|(_, value)| value.as_str())
+        };
+        let message = field("MESSAGE").unwrap_or_default();
+        match (field("_TRANSPORT"), field("SYSLOG_FACILITY")) {
+            // Read by the console's reader: a line of the kernel's begins
+            // with its time.
+            (Some("kernel"), Some("0")) => {
+                kernel_s.push_str("[0.000000] ");
+                kernel_s.push_str(message);
+                kernel_s.push('\n');
+            }
+            (Some("driver"), _) if refusal::journald_missed_kernel_lines(message) => {
+                lines.push(format!("journald said: {message}"));
+            }
+            _ => {}
+        }
+    }
+    let mut read = Console::read(&kernel_s);
+    if !read.kernel {
+        lines.push("the journal holds no line of the kernel's: it was not read".to_owned());
+    }
+    let first = read.records.iter().map(|record| record.stamp.serial).min();
+    let before = Console::read(said)
+        .records
+        .into_iter()
+        .filter(|record| first.is_some_and(|first| record.stamp.serial < first));
+    read.records.extend(before);
+    let mut failures = read.failures();
+    failures.extend(lines);
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(Refused::InTheJournal {
+            why,
+            lines: failures,
+        })
+    }
 }
 
 /// The kernel's records in `said`, a machine's serial line: none refused,
@@ -61,7 +238,9 @@ pub fn refused_nothing(said: &str) -> Result<(), Refused> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Refused, refused_nothing};
+    use std::path::Path;
+
+    use super::{Records, Refused, judged, refused_nothing, refused_nothing_in_the_journal};
 
     const DENIED: &str = "audit: type=1400 audit(1798123974.596:2): apparmor=\"DENIED\" \
                           operation=\"open\" profile=\"/usr/sbin/unbound\" name=\"/etc/shadow\" \
@@ -173,6 +352,186 @@ mod tests {
         assert_eq!(
             refused_nothing(&format!("{BOOTED}PROBE {DENIED}\n")),
             Ok(())
+        );
+    }
+
+    /// Why the journal's tests judge by it.
+    const WHY: &str = "a boot that prints records in complain mode";
+
+    /// The kernel's first record, as its audit subsystem starts.
+    const FIRST: &str = "audit: type=2000 audit(1798123975.738:1): state=initialized \
+                         audit_enabled=0 res=1";
+
+    /// An entry of the kernel's own, `message`, as journald exports it.
+    fn kernel_s(message: &str) -> String {
+        format!("__CURSOR=s=1\n_TRANSPORT=kernel\nSYSLOG_FACILITY=0\nMESSAGE={message}\n\n")
+    }
+
+    /// A boot's journal: the kernel's banner and first record.
+    fn journalled_boot() -> String {
+        kernel_s("Linux version 6.12.48+deb13-amd64") + &kernel_s(FIRST)
+    }
+
+    /// A STATUS record of `AppArmor`'s, numbered `serial`.
+    fn status(serial: u32) -> String {
+        format!("audit: type=1400 audit(1.000:{serial}): apparmor=\"STATUS\"")
+    }
+
+    fn failed_in_the_journal(export: &str, said: &str) -> Vec<String> {
+        let Err(Refused::InTheJournal { why, lines }) =
+            refused_nothing_in_the_journal(export.as_bytes(), said, WHY)
+        else {
+            panic!("it held:\n{export}");
+        };
+        assert_eq!(why, WHY);
+        lines
+    }
+
+    /// Verifies: M4.97 (a refusal fails its test read from the journal as
+    /// from the console). Technique: partition over entries (the kernel's
+    /// own, quiet; a line a process wrote to the kernel's log, another
+    /// facility; a process's own line; the kernel's refusal). Oracle:
+    /// journald's fields (`_TRANSPORT`, `SYSLOG_FACILITY`), and
+    /// `devkmsg_write`, which gives a process's line another facility.
+    #[test]
+    fn a_refusal_planted_in_the_journal_fails_and_a_forged_one_counts_for_nothing() {
+        let booted = journalled_boot();
+        assert_eq!(
+            refused_nothing_in_the_journal(booted.as_bytes(), "", WHY),
+            Ok(())
+        );
+        let forged = format!(
+            "{booted}_TRANSPORT=kernel\nSYSLOG_FACILITY=1\nMESSAGE={DENIED}\n\n\
+             _TRANSPORT=stdout\nMESSAGE={DENIED}\n\n"
+        );
+        assert_eq!(
+            refused_nothing_in_the_journal(forged.as_bytes(), "", WHY),
+            Ok(())
+        );
+        let refused = format!("{booted}{}", kernel_s(DENIED));
+        assert_eq!(
+            failed_in_the_journal(&refused, ""),
+            vec![
+                "AppArmor refused, on the serial line:\nprofile /usr/sbin/unbound:\n  open \
+                 /etc/shadow (asked r, refused r) by unbound (812) at \
+                 audit(1798123974.596:2)"
+                    .to_owned()
+            ]
+        );
+        let said = Refused::InTheJournal {
+            why: WHY,
+            lines: vec!["a".to_owned(), "b".to_owned()],
+        }
+        .to_string();
+        assert_eq!(
+            said,
+            format!("read from the machine's journal ({WHY}):\na\nb")
+        );
+    }
+
+    /// Verifies: M4.97 (none lost unseen read from the journal; the console
+    /// and the journal join without a hole). Technique: partition over the
+    /// serials (the journal's whole; a gap within it, which the console
+    /// does not fill; the journal begun late, the console showing what came
+    /// before -- all of it, or not). Oracle: the serials count from one.
+    #[test]
+    fn a_gap_planted_in_the_journal_fails_and_the_console_fills_only_what_came_before_it() {
+        let gap = format!("{}{}", journalled_boot(), kernel_s(&status(4)));
+        let console = format!("{BOOTED}[ 0.6] {}\n[ 0.7] {}\n", status(2), status(3));
+        assert_eq!(
+            failed_in_the_journal(&gap, &console),
+            vec!["the kernel's audit records 2 to 3 are not on the console: lost".to_owned()]
+        );
+        let late = kernel_s("Linux version 6.12") + &kernel_s(&status(3));
+        let before = format!("{BOOTED}[ 0.6] {}\n", status(2));
+        assert_eq!(
+            refused_nothing_in_the_journal(late.as_bytes(), &before, WHY),
+            Ok(())
+        );
+        assert_eq!(
+            failed_in_the_journal(&late, BOOTED),
+            vec!["the kernel's audit records 2 are not on the console: lost".to_owned()]
+        );
+        let refused_before = format!("{BOOTED}[ 0.6] {DENIED}\n");
+        assert!(failed_in_the_journal(&late, &refused_before)[0].starts_with("AppArmor refused"));
+    }
+
+    /// Verifies: M4.97 (a journal not read whole fails). Technique:
+    /// partition over the journal (a field of bytes, read; one cut short,
+    /// its size past the end, its line's end missing, a line without its
+    /// end; journald's word that it missed the kernel's lines; no line of
+    /// the kernel's; its file missing, or whole) and over the source (the
+    /// console, the journal). Oracle: journald's export format (a field of
+    /// bytes is its name alone on a line, its size in eight bytes,
+    /// little-endian, its bytes and a line's end), and systemd 257's
+    /// `journald-kmsg.c`.
+    #[test]
+    fn a_journal_not_read_whole_fails_saying_why() {
+        let booted = journalled_boot();
+        let mut binary =
+            format!("{booted}_TRANSPORT=kernel\nSYSLOG_FACILITY=0\nMESSAGE\n").into_bytes();
+        binary.extend(u64::try_from(DENIED.len()).expect("a size").to_le_bytes());
+        binary.extend(DENIED.as_bytes());
+        binary.extend(b"\n\n");
+        let Err(Refused::InTheJournal { lines, .. }) =
+            refused_nothing_in_the_journal(&binary, "", WHY)
+        else {
+            panic!("a refusal in a field of bytes held");
+        };
+        assert!(lines[0].starts_with("AppArmor refused"), "{lines:?}");
+        let stops = |cut: &[u8]| {
+            let mut export = booted.clone().into_bytes();
+            export.extend(cut);
+            let Err(Refused::InTheJournal { lines, .. }) =
+                refused_nothing_in_the_journal(&export, "", WHY)
+            else {
+                panic!("a journal cut short held: {cut:?}");
+            };
+            lines
+        };
+        for cut in [
+            &b"MESSAGE\n\x10\0\0"[..],
+            b"MESSAGE\n\x10\0\0\0\0\0\0\0abc",
+            b"MESSAGE\n\x03\0\0\0\0\0\0\0abcd",
+            b"MESSAGE=abc",
+        ] {
+            assert!(
+                stops(cut).contains(
+                    &"the journal stops inside its entry 3: it was not read whole".to_owned()
+                ),
+                "{cut:?}"
+            );
+        }
+        let missed = format!("{booted}_TRANSPORT=driver\nMESSAGE=Missed 12 kernel messages\n\n");
+        assert_eq!(
+            failed_in_the_journal(&missed, ""),
+            vec!["journald said: Missed 12 kernel messages".to_owned()]
+        );
+        assert_eq!(
+            failed_in_the_journal("", BOOTED),
+            vec!["the journal holds no line of the kernel's: it was not read".to_owned()]
+        );
+        let scratch = crate::shallow::directory("journal").expect("a directory of the test's own");
+        let journal = scratch.path().join("journal.export");
+        assert_eq!(judged(Records::default(), BOOTED, &journal), Ok(()));
+        let by_its_journal = Records::Journal { why: WHY };
+        let Err(Refused::InTheJournal { lines, .. }) = judged(by_its_journal, BOOTED, &journal)
+        else {
+            panic!("a journal not there held");
+        };
+        assert!(
+            lines[0].ends_with("journal.export: not read: No such file or directory (os error 2)"),
+            "{lines:?}"
+        );
+        std::fs::write(&journal, &booted).expect("a writable scratch");
+        assert_eq!(judged(by_its_journal, "", &journal), Ok(()));
+        assert!(
+            judged(
+                Records::Console,
+                &format!("{BOOTED}[ 1.0] {DENIED}\n"),
+                Path::new("/")
+            )
+            .is_err()
         );
     }
 }

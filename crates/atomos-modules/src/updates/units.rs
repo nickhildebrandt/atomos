@@ -2800,6 +2800,10 @@ mod tests {
                 let Content::File(bytes) = &entry.content else {
                     continue;
                 };
+                // A profile names the program it confines, and starts none.
+                if path.starts_with("etc/apparmor.d/") {
+                    continue;
+                }
                 let text = String::from_utf8_lossy(bytes);
                 started.extend(
                     programs_started(&text)

@@ -1,3 +1,225 @@
+== /etc/apparmor.d/atomos-keyring  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-keyring service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-keyring service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-keyring" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # RuntimeDirectory=atomos-keyring
+  /run/atomos-keyring/ rwk,
+  /run/atomos-keyring/** rwk,
+  # ReadWritePaths=/run/atomos-vault /var/lib/atomos-keyring/vault
+  /run/atomos-vault rwk,
+  /run/atomos-vault/ rwk,
+  /run/atomos-vault/** rwk,
+  /var/lib/atomos-keyring/vault rwk,
+  /var/lib/atomos-keyring/vault/ rwk,
+  /var/lib/atomos-keyring/vault/** rwk,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-keyring",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/atomos/credentials.d/ r,
+  /etc/atomos/credentials.d/atomos-time-serve r,
+  /etc/atomos/credentials.d/ssh r,
+  /etc/atomos/credentials.d/updates r,
+  /etc/ssl/openssl.cnf r,
+  /usr/lib/atomos/vault r,
+  /usr/share/zoneinfo/Etc/UTC r,
+}
+== /etc/apparmor.d/atomos-vault-directory  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-vault-directory service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-vault-directory service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-vault-directory" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/bin/mkdir mr,
+  # ReadWritePaths=/efi/EFI/atomos
+  /efi/EFI/atomos rwk,
+  /efi/EFI/atomos/ rwk,
+  /efi/EFI/atomos/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-vault-directory",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-vault-mark  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-vault-mark service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-vault-mark service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-vault-mark" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /bin/sh mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-vault-mark",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-vault-open  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-vault-open service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-vault-open service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-vault-open" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /bin/sh mr,
+  /usr/bin/systemd-creds mr,
+  # RuntimeDirectory=atomos-vault
+  /run/atomos-vault/ rwk,
+  /run/atomos-vault/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-vault-open",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-vault-seal  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-vault-seal service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-vault-seal service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-vault-seal" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /bin/sh mr,
+  /usr/bin/mv mr,
+  /usr/bin/rm mr,
+  /usr/bin/sync mr,
+  /usr/bin/systemd-creds mr,
+  /usr/bin/touch mr,
+  # ReadWritePaths=/efi/EFI/atomos/vault /run/atomos-keyring/seal
+  /efi/EFI/atomos/vault rwk,
+  /efi/EFI/atomos/vault/ rwk,
+  /efi/EFI/atomos/vault/** rwk,
+  /run/atomos-keyring/seal rwk,
+  /run/atomos-keyring/seal/ rwk,
+  /run/atomos-keyring/seal/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-vault-seal",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
 # Changes here are replaced on the next build; change the configuration instead.

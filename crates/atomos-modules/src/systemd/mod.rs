@@ -43,6 +43,7 @@ mod mounts;
 pub(crate) mod online;
 pub mod person;
 pub mod presets;
+mod profile;
 mod sealing;
 mod serving;
 pub mod slices;
@@ -88,6 +89,7 @@ pub use drop_ins::{
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
+pub(crate) use profile::beside as profile_beside;
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
 };
@@ -1101,7 +1103,8 @@ fn excepted(out: &mut String, exception: Exception) {
 }
 
 /// What [`install`] writes for `service`: its unit, a link for each target
-/// that wants it, its socket's, its console holder's, and the preset's line
+/// that wants it, its socket's, a system service's `AppArmor` profile, its
+/// console holder's, and the preset's line
 /// that enables it -- what a step that runs no program says it writes
 /// (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
@@ -1132,6 +1135,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .into_iter()
                 .flatten(),
         )
+        .chain(profile::place(service))
         .chain(holder.iter().flat_map(written_by))
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
@@ -1337,6 +1341,7 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             problem: format!("the {} service: {problem}", service.program.name),
         });
     }
+    let profile = profile::compiled(service)?;
     let file = file_of(service);
     let unit = render(service);
     let socket_unit = service.socket_unit();
@@ -1349,6 +1354,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             because: format!("the {} service", service.program.name),
         },
     )?;
+    if let Some(profile) = &profile {
+        systemfile::install(rootfs, profile)?;
+    }
 
     for target in service.activation.wanted_by() {
         // A relative link, so it still points at the unit when the tree is

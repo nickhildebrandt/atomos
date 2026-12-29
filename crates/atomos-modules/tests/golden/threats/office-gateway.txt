@@ -1,3 +1,139 @@
+== /etc/apparmor.d/atomos-feeds  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-feeds service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-feeds service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-feeds" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-feeds mr,
+  # StateDirectory=atomos-feeds
+  /var/lib/atomos-feeds/ rwk,
+  /var/lib/atomos-feeds/** rwk,
+  # RuntimeDirectory=atomos-feeds
+  /run/atomos-feeds/ rwk,
+  /run/atomos-feeds/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  network unix dgram,
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-feeds",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-feeds-load  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-feeds-load service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-feeds-load service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-feeds-load" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-feeds mr,
+  # ReadWritePaths=/run/atomos-feeds
+  /run/atomos-feeds rwk,
+  /run/atomos-feeds/ rwk,
+  /run/atomos-feeds/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-feeds-load",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-feeds-sets  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-feeds-sets service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-feeds-sets service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-feeds-sets" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-feeds mr,
+  /usr/sbin/nft mr,
+  # RuntimeDirectory=atomos-feeds-sets
+  /run/atomos-feeds-sets/ rwk,
+  /run/atomos-feeds-sets/** rwk,
+  # ReadWritePaths=/run/atomos-feeds
+  /run/atomos-feeds rwk,
+  /run/atomos-feeds/ rwk,
+  /run/atomos-feeds/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=net_admin
+  capability net_admin,
+  # RestrictAddressFamilies=AF_NETLINK
+  network netlink dgram,
+  network netlink raw,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-feeds-sets",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/atomos/feeds  file, 0644, 0:0
 # Written by atomos: the feeds atomos-feeds fetches (decisions 0089 and 0092).
 # Changes here are replaced on the next build; change the configuration instead.
