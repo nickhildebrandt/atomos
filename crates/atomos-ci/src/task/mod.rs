@@ -2266,6 +2266,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Toolchain => {
             crate::toolchain::run(root, log, &snapshots().toolchain, crate::toolchain::today())
         }
+        // The lists' debts against the day of the run.
+        Work::Expiry => crate::expiry::run(root, log, crate::clock::today()),
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
         // The sources in the cache the run's environment names, the test
