@@ -56,9 +56,11 @@
 
 mod attributed;
 mod captures;
+mod devices;
 mod first_frames;
 mod first_presentation;
 mod heads;
+mod keys_counted;
 mod questions;
 mod screen;
 mod serving;
@@ -138,6 +140,7 @@ use heads::{laid_out, screen_space};
 use switches::Switched;
 
 pub use captures::watch_read_backs;
+pub use keys_counted::KeysCounted;
 pub use questions::watch_questions;
 pub use screen::{Drawing, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen};
 pub use serving::{
@@ -450,6 +453,8 @@ pub struct Session<S> {
     /// Each output's frames, drops and their causes.
     frames: FrameRecord,
     switched: Switched,
+    /// The keys counted for a test, where it asked ([`Session::count_keys`]).
+    counting: Option<keys_counted::Counting>,
     said: Vec<Said>,
     /// The attribution's summaries not said yet.
     attributed: Vec<Summary>,
@@ -537,6 +542,7 @@ impl<S: Screen> Session<S> {
             statistics: Statistics::new(),
             frames,
             switched: Switched::default(),
+            counting: None,
             said: untold,
             attributed: Vec::new(),
             dropped: Vec::new(),
@@ -964,15 +970,16 @@ impl<S: Screen> Session<S> {
     /// ([`Session::set_debug_detail`]) to `journal`, from a line of the
     /// source of its own, and every other entry through `record` -- the
     /// clients disconnected since, each with its process and the bound it
-    /// passed as fields of their own ([`CLIENT_PID`], [`BOUND`]), and the
-    /// windows' first presentations since ([`Session::take_presented`]).
-    /// The journal's limit is a line of the source's (decision 0256): the
-    /// detail of a busy session -- a record for every frame, a line for
-    /// every client's end -- spends its own share, never the share of the
-    /// entries a person and a test read, such as being asked to stop and
-    /// each step of the end. And it records each answer a client owed for
-    /// a quarter second or longer since as its entry of the catalogue
-    /// ([`Desktop::take_overdue`]).
+    /// passed as fields of their own ([`CLIENT_PID`], [`BOUND`]), the
+    /// windows' first presentations since ([`Session::take_presented`]),
+    /// and the keys counted where a test asked and they changed
+    /// ([`Session::count_keys`]). The journal's limit is a line of the
+    /// source's (decision 0256): the detail of a busy session -- a record
+    /// for every frame, a line for every client's end -- spends its own
+    /// share, never the share of the entries a person and a test read, such
+    /// as being asked to stop and each step of the end. And it records each
+    /// answer a client owed for a quarter second or longer since as its
+    /// entry of the catalogue ([`Desktop::take_overdue`]).
     pub fn say_said(&mut self, record: &mut impl FnMut(&Entry<'_>), journal: &mut dyn Journal) {
         for (priority, message, line) in self.take_said() {
             if priority == Priority::Debug {
@@ -999,6 +1006,7 @@ impl<S: Screen> Session<S> {
         for overdue in self.desktop.take_overdue() {
             overdue.say();
         }
+        self.say_keys_counted(record);
     }
 
     /// The entries said since the last call, taken.
@@ -1297,20 +1305,42 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Reads every client's requests and acts on them, each client on its
-    /// own: a client whose request the compositor failed in, that held it
-    /// too long or that holds too much is disconnected, and that is said;
-    /// schedules a frame where something changed or a client waits for
-    /// one.
+    /// Hands on first what the seat's devices brought, where their
+    /// descriptor says they brought something ([`Self::read_devices`]),
+    /// then reads every client's requests and acts on them, each client on
+    /// its own: a client whose request the compositor failed in, that held
+    /// it too long or that holds too much is disconnected, and that is
+    /// said; schedules a frame where something changed or a client waits
+    /// for one.
+    ///
+    /// The devices go first so that a client's round trip (`wl_display.sync`)
+    /// is answered only after what the devices brought before it was read:
+    /// a client may wait for such an answer before it repeats a key held
+    /// past its delay, so that a compositor late with the release makes no
+    /// repeat. The loop hands the devices' descriptor and the clients' in no
+    /// fixed order. Measured in a QEMU guest bounded to a share of a
+    /// processor (block keysarrive, 2026-12-29): a key tapped for 10 ms came
+    /// twice in the Console -- `mmkdir` for `mkdir` -- in six of six rounds
+    /// whose first key's release waited 0.58 to 3.4 s behind a frame, past
+    /// GTK's delay of 500 ms; with the devices read first, in none of ten
+    /// rounds behind frames of 0.77 to 4.6 s. GTK's own code of the repeat
+    /// (`gdk/wayland`, `keyboard_repeat`) was not read in the block.
     ///
     /// # Errors
     ///
-    /// When the clients' sockets cannot be polled or the dispatching
-    /// thread's processor clock cannot be read ([`clients::Error`]), which
-    /// ends the session. A message the server's side of the wire refuses,
-    /// or a handler's panic, ends its client alone and is said, never the
-    /// session.
+    /// When the devices' events cannot be read, the clients' sockets cannot
+    /// be polled or the dispatching thread's processor clock cannot be read
+    /// ([`clients::Error`]), which ends the session. A message the server's
+    /// side of the wire refuses, or a handler's panic, ends its client alone
+    /// and is said, never the session.
     pub fn dispatch_clients(&mut self, now_us: i64) -> Result<(), Error> {
+        if self
+            .seat
+            .as_ref()
+            .is_some_and(|seat| seat.devices.brought())
+        {
+            self.read_devices(now_us)?;
+        }
         self.desktop.dispatched_us = now_us;
         self.clients
             .dispatch(&mut self.display, &mut self.desktop)?;
@@ -1462,43 +1492,6 @@ impl<S: Screen> Session<S> {
         for index in first..self.heads.len() {
             self.want_drawn(index, now_us);
         }
-    }
-
-    /// Reads what the seat's devices brought, where the session has a
-    /// seat, and hands it on; what their reader said of them since it was
-    /// last read -- a device found, or refused -- is said in its turn.
-    ///
-    /// # Errors
-    ///
-    /// When the devices' events cannot be read.
-    pub fn read_devices(&mut self, now_us: i64) -> Result<(), Error> {
-        self.ask_devices(now_us, |_| Ok(()))
-    }
-
-    /// Asks the seat's devices `ask`, where the session has a seat, then
-    /// reads what they brought -- what the asking queued among it -- and
-    /// hands it on; what their reader said of them meanwhile is said in its
-    /// turn.
-    fn ask_devices(
-        &mut self,
-        now_us: i64,
-        ask: impl FnOnce(&mut dyn Devices) -> Result<(), input::Error>,
-    ) -> Result<(), Error> {
-        // An absolute pointer -- a tablet, a virtual machine's -- spans
-        // every monitor, as Mutter maps one to the whole stage, whose
-        // corner is the logical space's origin (`laid_out`).
-        let size = screen_space(&self.heads).size;
-        let Some(seat) = &mut self.seat else {
-            return Ok(());
-        };
-        let length = |value: i32| u32::try_from(value).unwrap_or_default();
-        let events = ask(seat.devices.as_mut())
-            .and_then(|()| seat.devices.events(length(size.width), length(size.height)));
-        self.said.append(&mut seat.devices.take_said());
-        for event in events? {
-            self.input(event, now_us);
-        }
-        Ok(())
     }
 
     /// The session left the front: the devices are let go, and what that

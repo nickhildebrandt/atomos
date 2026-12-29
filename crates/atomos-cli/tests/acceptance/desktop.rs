@@ -191,8 +191,15 @@ pub(crate) const CHECK_EVERY_FRAME: &str = "--check-every-frame";
 /// systemd's `DEBUG_INVOCATION` takes its place (roadmap M7.73).
 pub(crate) const FRAME_RECORDS: &str = "--frame-records";
 
+/// The compositor's word of a test that asks it to count the presses and
+/// releases of keys it read and handed on, which a step that typed reads to
+/// say how far its keys came ([`super::typed`], roadmap M0.622); never
+/// part of the debug detail a person's machine may switch on.
+pub(crate) const COUNT_KEYS: &str = "--count-keys";
+
 /// [`a_desktop_machine`], its session's compositor asked `asked` -- of
-/// [`CHECK_EVERY_FRAME`] and [`FRAME_RECORDS`] -- at every start, by a
+/// [`CHECK_EVERY_FRAME`], [`FRAME_RECORDS`] and [`COUNT_KEYS`], in that
+/// order -- at every start, by a
 /// drop-in its test image lays ([`asked_of_the_compositor`]): never by a
 /// signal while it runs, and never by the shipped unit (the coordinator's
 /// ruling of 2026-12-27, D-20261224-1421).
