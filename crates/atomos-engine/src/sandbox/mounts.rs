@@ -272,3 +272,68 @@ pub(super) fn place_making(
     }
     Ok(at)
 }
+
+#[cfg(test)]
+mod tests {
+    //! What the tree's places refuse before anything is mounted on them.
+
+    use super::super::{Error, LAYER, Step};
+    use super::{lay_the_overlay, place};
+
+    /// Requirement: an overlay is laid only once the last run's layer is
+    /// cleared away, and a layer that cannot be cleared refuses the run
+    /// at the overlay's step, by its place, before anything is mounted.
+    /// Technique: error guessing -- the layer's place a file, which no
+    /// directory's removal clears, whoever runs the test. Oracle:
+    /// `lay_the_overlay`'s documentation; the step's requirement.
+    #[test]
+    fn an_overlay_whose_last_layer_cannot_be_cleared_is_refused_by_its_place() {
+        let root = tempfile::Builder::new()
+            .prefix("atomos-overlay-layer-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let layer = root.path().join(LAYER);
+        std::fs::write(&layer, "").expect("a file where the layer goes");
+        let given = super::super::room::Given::read(&super::super::room::written(
+            atomos_modulekit::room::Room::mebibytes(64, 4096),
+        ))
+        .expect("a room");
+        let refused = lay_the_overlay(root.path(), given).expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(
+                refused,
+                Error::SetUp {
+                    step: Step::Overlay,
+                    ..
+                }
+            ) && said.contains(&format!("{} could not be made", layer.display())),
+            "{said}"
+        );
+        assert!(layer.is_file(), "nothing else done to it: {said}");
+    }
+
+    /// Requirement: a place to mount something on whose way there cannot
+    /// be looked up is refused by the place, and nothing is made in its
+    /// stead. Technique: error guessing -- a name longer than a file
+    /// system's names are. Oracle: `place`'s documentation; the kernel's
+    /// `ENAMETOOLONG`.
+    #[test]
+    fn a_place_whose_way_cannot_be_looked_up_is_refused_by_the_place() {
+        let root = tempfile::Builder::new()
+            .prefix("atomos-mount-place-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let long = "n".repeat(256);
+        let refused = place(root.path(), &format!("srv/{long}")).expect_err("refused");
+        let Error::Io { path, source } = refused else {
+            panic!("{}", atomos_error::said(&refused));
+        };
+        assert_eq!(
+            path,
+            root.path().join("srv").join(&long).display().to_string()
+        );
+        assert_ne!(source.kind(), std::io::ErrorKind::NotFound, "{source}");
+        assert!(!root.path().join("srv").join(&long).exists());
+    }
+}
