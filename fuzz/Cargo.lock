@@ -456,6 +456,7 @@ dependencies = [
  "atomos-palette",
  "atomos-peer",
  "atomos-programs",
+ "atomos-secret",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",

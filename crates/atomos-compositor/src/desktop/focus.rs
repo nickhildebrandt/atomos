@@ -313,39 +313,46 @@ impl Desktop {
     /// compositor holds it, else the lock screen while the session is
     /// locked, else the topmost popup holding a grab, else the overview's
     /// component while the overview shows, else the active window, or the
-    /// close dialog over it (`liveness`).
+    /// close dialog over it (`liveness`). What was typed for the overview's
+    /// component while an opening awaited it follows, by the one rule
+    /// asked here ([`ready`](super::ready)): handed on to the component as
+    /// it takes the keyboard, dropped where the keyboard is another's, and
+    /// the keyboard given afresh while the wait lasts.
     pub(super) fn focus_keyboard(&mut self) {
-        if !self.away && self.is_prompting() {
-            let question = self.prompt_keyboard();
-            self.give_keyboard_from_prompt(question.as_ref(), true);
-            self.text_focus_moved();
-            return;
-        }
-        let target = if self.holding || self.away {
-            None
+        let prompting = !self.away && self.is_prompting();
+        let (target, overview) = if prompting {
+            (self.prompt_keyboard(), false)
+        } else if self.holding || self.away {
+            (None, false)
         } else if self.lock.is_engaged() {
-            self.lock_keyboard()
+            (self.lock_keyboard(), false)
+        } else if let Some(popup) = self
+            .popups
+            .iter()
+            .rev()
+            .find(|popup| popup.grab.is_some() && popup.location.is_some())
+        {
+            (Some(popup.popup.wl_surface().clone()), false)
+        } else if self.management.overview.shown {
+            (self.overview_surface(), true)
         } else {
-            self.popups
-                .iter()
-                .rev()
-                .find(|popup| popup.grab.is_some() && popup.location.is_some())
-                .map(|popup| popup.popup.wl_surface().clone())
-                .or_else(|| {
-                    if self.management.overview.shown {
-                        return self.overview_surface();
-                    }
-                    let index = self.index_of(self.active.as_ref()?)?;
-                    // The close dialog over the window takes the keys the
-                    // window would have had (`liveness`).
-                    Some(
-                        self.close_dialog_surface()
-                            .unwrap_or_else(|| self.windows[index].toplevel.wl_surface().clone()),
-                    )
-                })
+            let target = self.active.as_ref().and_then(|active| {
+                let index = self.index_of(active)?;
+                // The close dialog over the window takes the keys the
+                // window would have had (`liveness`).
+                Some(
+                    self.close_dialog_surface()
+                        .unwrap_or_else(|| self.windows[index].toplevel.wl_surface().clone()),
+                )
+            });
+            (target, false)
         };
-        self.give_keyboard_from_prompt(target.as_ref(), false);
+        let (afresh, handed) = self.typed_follows_the_keyboard(overview, target.as_ref());
+        self.give_keyboard_from_prompt(target.as_ref(), prompting, afresh);
         self.text_focus_moved();
+        if let Some(held) = handed {
+            self.hand_on_typed(&held);
+        }
     }
 
     /// The index in the stack of the window of the surface `window`.

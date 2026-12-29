@@ -11,9 +11,13 @@
 //! switch; and the session's presence told.
 //!
 //! The tests play the login daemon on a socket pair they make, as
-//! `crates/atomos-compositor/src/questions.rs` defines the exchange.
+//! `crates/atomos-compositor/src/questions.rs` defines the exchange. What
+//! was typed for the overview's component never reaches a question
+//! (`held`).
 
 mod common;
+#[path = "prompt/held.rs"]
+mod held;
 
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;

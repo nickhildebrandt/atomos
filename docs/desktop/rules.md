@@ -2479,6 +2479,18 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     -- held by the compositor while it awaits the component, and handed on
     once the component has the keyboard --, and the search keeps the
     letters it has when it takes the keyboard's focus, selecting none.
+    They are the search's alone: where anything else takes the keyboard
+    while the component is awaited -- a question of the protected dialog,
+    the lock screen, a popup, the session leaving the front, the overview
+    left -- what was held is dropped, wiped, and never reaches it, and
+    what is typed into a question then is the question's; no key pressed
+    before a surface took the keyboard in the wait is told to it, its
+    release neither, a key a client was told of before stays its own, and
+    none is left held (the coordinator, 2026-12-29, on a held Return that
+    could have answered a question). A choice, said: what was typed for a
+    target that lost the keyboard is never handed on, so that letters
+    typed for the search after a question came and went, in the same wait,
+    are lost with the rest.
   - **Return opens what is marked first, of whatever kind** (the
     coordinator, 2026-12-29: "filesgrid" typed, Return before the answer,
     nothing opened; M22.738): the first app found, else the first result

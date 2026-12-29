@@ -103,6 +103,10 @@ atomos-peer = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The keys held for the overview's component while an opening awaits it,
+# wiped as they are dropped by the one wiping of atomos's own (decision
+# 0156): zeroize's trait, which this crate alone re-exports.
+atomos-secret = { workspace = true }
 # The screen's pace read as the upper median of its last frames, and the
 # frame times' percentiles at the lower quantile's rank: the definitions
 # of the one crate of statistics (decision 0343); and its tests' frame-time

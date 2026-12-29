@@ -296,7 +296,7 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
                 && text.starts_with(
                     "the overview opened after its component's first picture was awaited "
                 )
-                && text.ends_with(" us, 8 key event(s) typed meanwhile handed on to it")),
+                && text.ends_with(" us, key events or modifier changes held for it meanwhile")),
         "{said:?}"
     );
     let overview_id = overview.surface.id().protocol_id();
