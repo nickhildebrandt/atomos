@@ -11,8 +11,8 @@
 //! (`atomos_init::layers`), writing no unit's text of its own.
 
 use atomos_config::layers::{
-    BASE, BASE_CPU, BASE_MEMORY_TEXT, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, WORKLOAD, WORKLOAD_CPU,
-    WORKLOAD_MEMORY_TEXT,
+    BASE, BASE_CPU, BASE_MEMORY_TEXT, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, WORKLOAD,
+    WORKLOAD_CPU, WORKLOAD_MEMORY_TEXT,
 };
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
@@ -98,7 +98,7 @@ const WORKLOAD_MEMORY: Carried<'static> = Carried {
 /// Where each of the two slices is written, the service manager's drop-in,
 /// the text of each slice's drop-in, and what the machine holds of its own.
 #[must_use]
-pub fn paths() -> [String; 5] {
+pub fn paths() -> [String; 6] {
     let [base, workload] = [BASE, WORKLOAD].map(|slice| format!("{DIRECTORY}/{slice}"));
     [
         base,
