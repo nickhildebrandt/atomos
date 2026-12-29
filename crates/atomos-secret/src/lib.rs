@@ -24,6 +24,17 @@
 //! secret is never kept in ordinary memory in its place. Every unit of
 //! atomos allows the call and has the limit that holds its secrets.
 //!
+//! One exception, written here once (archreview-r105 R105-14): a key
+//! derived from a passphrase by Argon2id (`atomos_openssl::kdf::argon2id`)
+//! hands OpenSSL the passphrase, which copies it on its ordinary heap --
+//! into the parameters it is handed, wiped as the derivation returns, and
+//! into the derivation's context, wiped as soon as its first hash is made
+//! (`early_clean`, archreview-r112 R112-9), long before its memory-hard
+//! passes end. No secure heap of OpenSSL's holds them instead: measured,
+//! one costs nothing but protects little more, and
+//! `CRYPTO_secure_malloc_init` cannot lock its arena under the 8 MiB
+//! `RLIMIT_MEMLOCK` of atomos's units.
+//!
 //! A [`SecretBox`] holds one of three forms ([`Form`]): an array of bytes or
 //! of another plain integer, bytes of any length, or text. It is read only
 //! by naming [`SecretBox::expose_secret`], which a review finds by that

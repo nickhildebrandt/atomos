@@ -56,6 +56,7 @@ const OSSL_KDF_PARAM_THREADS: &CStr = c"threads";
 const OSSL_KDF_PARAM_ARGON2_AD: &CStr = c"ad";
 const OSSL_KDF_PARAM_ARGON2_LANES: &CStr = c"lanes";
 const OSSL_KDF_PARAM_ARGON2_MEMCOST: &CStr = c"memcost";
+const OSSL_KDF_PARAM_EARLY_CLEAN: &CStr = c"early_clean";
 const OSSL_KDF_PARAM_PREFIX: &CStr = c"prefix";
 const OSSL_KDF_PARAM_LABEL: &CStr = c"label";
 const OSSL_KDF_PARAM_DATA: &CStr = c"data";
@@ -242,6 +243,11 @@ impl Threads {
 /// any, `iter` passes over `memcost` KiB in `lanes` lanes, the lanes
 /// computed as `threads` says.
 ///
+/// OpenSSL keeps a copy of the password and the secret in the derivation's
+/// context; every derivation asks it to wipe them as soon as the first
+/// hash of RFC 9106 (H0) is made (`early_clean`, `EVP_KDF-ARGON2(7)`), not
+/// when the context is freed after the last pass.
+///
 /// [`Threads::PerLane`] is refused where fewer than `lanes` threads of the
 /// default library context's pool are free when the derivation starts.
 /// OpenSSL counts them then and reserves none; a thread started later that
@@ -275,6 +281,31 @@ pub fn argon2id(
 ) -> Result<(), ErrorStack> {
     let size = u32::try_from(out.len())
         .map_err(|_| ErrorStack::internal_error("an Argon2 output longer than OpenSSL counts"))?;
+    let params = argon2id_params(
+        pass,
+        salt,
+        ad,
+        secret,
+        (iter, lanes, memcost),
+        threads,
+        size,
+    )?;
+    kdf_digest(c"ARGON2ID", &params, out)
+}
+
+/// The parameters of [`argon2id`]'s derivation: its inputs, its costs
+/// `(iter, lanes, memcost)`, its threads and its output's `size`, and the
+/// password's and the secret's copies in OpenSSL wiped once the first hash
+/// is made (`early_clean`).
+fn argon2id_params(
+    pass: &[u8],
+    salt: &[u8],
+    ad: Option<&[u8]>,
+    secret: Option<&[u8]>,
+    (iter, lanes, memcost): (u32, u32, u32),
+    threads: Threads,
+    size: u32,
+) -> Result<OsslParamArray, ErrorStack> {
     let mut builder = OsslParamBuilder::new()?;
     builder.add_octet_string(OSSL_KDF_PARAM_PASSWORD, pass)?;
     builder.add_octet_string(OSSL_KDF_PARAM_SALT, salt)?;
@@ -289,17 +320,21 @@ pub fn argon2id(
     if let Some(secret) = secret {
         builder.add_octet_string(OSSL_KDF_PARAM_SECRET, secret)?;
     }
-    let params = builder.finish()?;
-    kdf_digest(c"ARGON2ID", &params, out)
+    builder.add_uint(OSSL_KDF_PARAM_EARLY_CLEAN, 1)?;
+    builder.finish()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::CStr;
+
     use super::{
-        Threads, argon2id, hkdf, hkdf_expand, hkdf_extract, kdf_digest, tls13_expand_label,
+        OSSL_KDF_PARAM_EARLY_CLEAN, Threads, argon2id, argon2id_params, hkdf, hkdf_expand,
+        hkdf_extract, kdf_digest, tls13_expand_label,
     };
     use crate::md::Md;
     use crate::ossl_param::OsslParamBuilder;
+    use crate::raw::foreign::ForeignType as _;
 
     /// HKDF-SHA-256 of `key`, `salt` and `info`, as long as `expected`, in
     /// hexadecimal.
@@ -496,6 +531,39 @@ mod tests {
                 "0a34f1abde67086c82e785eaf17c68382259a264f4e61b91cd2763cb75ac189a",
                 "{threads:?}"
             );
+        }
+    }
+
+    /// Every derivation asks OpenSSL to wipe its copy of the password and
+    /// the secret once the first hash is made: the array the KDF is handed
+    /// holds `early_clean` as the 32-bit 1 `EVP_KDF-ARGON2(7)` reads, for
+    /// either form of threads -- and the keys of RFC 9106's vector and of
+    /// OpenSSL's own are the ones derived with it
+    /// (`argon2id_derives_the_key_of_rfc_9106_and_of_openssl_s_own_vector`).
+    #[test]
+    fn every_derivation_asks_openssl_to_wipe_the_password_after_the_first_hash() {
+        for threads in [Threads::One, Threads::PerLane] {
+            let params =
+                argon2id_params(b"p", &[2; 16], None, Some(&[3; 8]), (3, 4, 32), threads, 32)
+                    .expect("the parameters");
+            let mut early = Vec::new();
+            let mut at = params.as_ptr();
+            // SAFETY: OS-6: the array ends with an entry whose name is null,
+            // and each entry before it names a C string and points to
+            // `data_size` bytes of its value, which the array owns, live
+            // while `params` is.
+            unsafe {
+                while !(*at).key.is_null() {
+                    if CStr::from_ptr((*at).key) == OSSL_KDF_PARAM_EARLY_CLEAN {
+                        early.push(
+                            std::slice::from_raw_parts((*at).data.cast::<u8>(), (*at).data_size)
+                                .to_vec(),
+                        );
+                    }
+                    at = at.add(1);
+                }
+            }
+            assert_eq!(early, [1_u32.to_ne_bytes().to_vec()], "{threads:?}");
         }
     }
 
