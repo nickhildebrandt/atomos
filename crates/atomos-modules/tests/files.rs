@@ -72,9 +72,12 @@ impl Shipped {
     ) -> Result<Rootfs, run::Error> {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
-        let aux = plan::gather(config, &registry, &sources, &Generated::unknown())
+        let asked = plan::Answers::of(config, &registry, &Generated::unknown())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let plan = plan::derive(config, &registry, &aux).expect("a plan");
+        let aux = asked
+            .gather(&sources)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let plan = asked.derive(&registry, &aux).expect("a plan");
 
         run::run(
             &plan,
@@ -300,9 +303,12 @@ files:
     let config = common::on(project, source);
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
-    let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+    let asked = plan::Answers::of(&config, &registry, &Generated::unknown())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+    let aux = asked
+        .gather(&sources)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let plan = asked.derive(&registry, &aux).expect("a plan");
     let home_of = |to: &str| {
         plan.steps
             .iter()
@@ -680,9 +686,9 @@ fn a_source_that_moved_since_the_check_says_which_one() {
         .expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
-    let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-        .expect("it is there when gathered");
-    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+    let asked = plan::Answers::of(&config, &registry, &Generated::unknown()).expect("its steps");
+    let aux = asked.gather(&sources).expect("it is there when gathered");
+    let plan = asked.derive(&registry, &aux).expect("a plan");
 
     fs::remove_file(shipped.path().join("motd")).expect("take it away again");
     let mut image = common::image();

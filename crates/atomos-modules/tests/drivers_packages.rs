@@ -427,14 +427,14 @@ fn planned_packages(
     sources: &atomos_modulekit::sources::Sources,
 ) -> Vec<String> {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(
+    let asked = atomos_engine::plan::Answers::of(
         config,
         &registry,
-        sources,
         &atomos_modulekit::material::Generated::default(),
     )
-    .expect("what the steps read");
-    let plan = atomos_engine::plan::derive(config, &registry, &auxiliary).expect("a plan");
+    .expect("its steps");
+    let auxiliary = asked.gather(sources).expect("what the steps read");
+    let plan = asked.derive(&registry, &auxiliary).expect("a plan");
     let mut names: Vec<String> = plan
         .steps
         .iter()

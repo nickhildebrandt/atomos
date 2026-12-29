@@ -540,8 +540,12 @@ impl std::fmt::Debug for Delivery<'_> {
 #[derive(Debug)]
 pub struct Prepared {
     pub(crate) material: Material,
+    /// What every module answered the configuration, which the plan was
+    /// derived of: derived again of the same answers once the downloads are
+    /// pinned, no module asked a second time ([`crate::download::pinned`]).
+    pub(crate) asked: plan::Answers,
     pub(crate) plan: plan::Plan,
-    /// What the plan was derived from besides the configuration: the plan is
+    /// What the plan was derived from besides the answers: the plan is
     /// derived again from it once the downloads are pinned
     /// ([`crate::download::pinned`]).
     pub(crate) aux: plan::Auxiliary,
@@ -641,13 +645,16 @@ pub fn prepare(
 ) -> Result<Prepared, Error> {
     let started = std::time::Instant::now();
     let generated = material.generated();
-    // What the steps read is gathered before the plan, because a plan cannot
-    // be keyed without knowing what went into it.
-    let aux = plan::gather(config, registry, sources, &generated)?;
-    let plan = plan::derive(config, registry, &aux)?;
+    // Every module asked once: what the steps read is gathered of its
+    // answers before the plan, because a plan cannot be keyed without
+    // knowing what went into it, and the plan derived of the same answers.
+    let asked = plan::Answers::of(config, registry, &generated)?;
+    let aux = asked.gather(sources)?;
+    let plan = asked.derive(registry, &aux)?;
     tracing::debug!("the plan worked out in {:.0?}", started.elapsed());
     Ok(Prepared {
         material,
+        asked,
         plan,
         aux,
         recorded: None,
@@ -1825,7 +1832,12 @@ fn assembled(
     let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
     let fetcher = prepared.fetcher.take().unwrap_or_default();
     let reaching = prepared.reaching.take();
-    let (material, plan, aux) = (prepared.material, prepared.plan, prepared.aux);
+    let (material, asked, plan, aux) = (
+        prepared.material,
+        prepared.asked,
+        prepared.plan,
+        prepared.aux,
+    );
     let from_source = builds_from_source(&plan, registry);
 
     // Every root is laid from nothing (Q-375): what the steps make is all
@@ -1857,7 +1869,7 @@ fn assembled(
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
     let taken = (locking.as_ref(), &fetching);
-    let (mut plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
+    let (mut plan, pins) = pinned((&asked, registry), (plan, aux), taken, at, progress)?;
     grown(&mut plan, &weights);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
@@ -2044,7 +2056,7 @@ fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<
 /// -- in the stage `at` gives it, and as it is where it wants none -- and
 /// the pins, taken as `locking` says and fetched by `fetching`.
 fn pinned(
-    (config, registry): (&Config, &Registry),
+    (asked, registry): (&plan::Answers, &Registry),
     (plan, aux): (plan::Plan, plan::Auxiliary),
     (locking, fetching): (
         Option<&crate::lock::Locking>,
@@ -2059,7 +2071,7 @@ fn pinned(
     progress::stage(progress, stage, || {
         let now = std::time::SystemTime::now();
         let pinned =
-            crate::download::pinned((config, registry), (&plan, aux), locking, fetching, now);
+            crate::download::pinned((asked, registry), (&plan, aux), locking, fetching, now);
         // Derived again, as many steps as it was given: a build of the
         // recipes alone runs the first few ([`recipes`]).
         pinned.map(|(mut pinned, pins)| {

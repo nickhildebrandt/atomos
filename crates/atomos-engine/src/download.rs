@@ -33,7 +33,6 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
-use atomos_config::schema::Config;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
@@ -198,15 +197,15 @@ fn keep(cache: &Cache, pin: &Pin, bytes: &[u8]) -> Result<(), Refusal> {
 
 /// The plan, keyed with every download its steps want pinned: each resolved
 /// ([`resolved`]) and recorded as its step's input, the plan derived again
-/// with them from `aux` -- and the pins, by name, for the lock list the
-/// build leaves.
+/// with them from `aux`, of the answers `asked` it was derived of -- and the
+/// pins, by name, for the lock list the build leaves.
 ///
 /// # Errors
 ///
 /// As [`resolved`]; and a plan that cannot be derived again, as
-/// [`crate::plan::derive`].
+/// [`crate::plan::Answers::derive`].
 pub fn pinned(
-    (config, registry): (&Config, &Registry),
+    (asked, registry): (&crate::plan::Answers, &Registry),
     (plan, mut aux): (&Plan, Auxiliary),
     locking: Option<&Locking>,
     fetching: &Fetching<'_>,
@@ -216,7 +215,7 @@ pub fn pinned(
     for (name, pin) in &pins {
         aux.pin(name, pin.clone());
     }
-    Ok((crate::plan::derive(config, registry, &aux)?, pins))
+    Ok((asked.derive(registry, &aux)?, pins))
 }
 
 /// Every download a step of `plan` wants, pinned by name: as the lock list

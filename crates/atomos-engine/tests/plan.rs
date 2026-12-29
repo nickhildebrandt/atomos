@@ -235,8 +235,8 @@ fn generated_material_has_no_key_and_only_its_public_half_keys_a_step() {
 
 #[test]
 fn a_plan_s_modules_are_the_ones_its_configuration_asks_for_work() {
-    // Read from the plan, a machine's modules are the ones asking every
-    // module for its steps again finds: with users and without.
+    // The modules of the answers are those of the plan derived of them:
+    // with users and without.
     let registry = Registry::new(
         vec![
             Box::new(Users),
@@ -249,13 +249,209 @@ fn a_plan_s_modules_are_the_ones_its_configuration_asks_for_work() {
     )
     .expect("registers");
     let modules = |text: &str| {
-        let config = common::config(text);
-        let planned = plan::derive(&config, &registry, &nothing()).expect("a plan");
-        let asked = plan::modules(&config, &registry, &Generated::unknown()).expect("its modules");
-        assert_eq!(plan::modules_of(&planned, &registry), asked, "{text:?}");
-        asked
+        let asked = plan::Answers::of(&common::config(text), &registry, &Generated::unknown())
+            .expect("its steps");
+        let planned = asked.derive(&registry, &nothing()).expect("a plan");
+        let of_the_plan: std::collections::BTreeSet<_> =
+            planned.steps.iter().map(|step| step.module).collect();
+        let modules = asked.modules(&registry);
+        assert_eq!(
+            registry.instances(|id| of_the_plan.contains(&id)),
+            modules,
+            "{text:?}"
+        );
+        modules
     };
     assert_ne!(modules(TWO_USERS), modules(""));
+}
+
+/// A file the step of [`AskingsCounted`] downloads.
+const A_FILE: atomos_modulekit::download::Wanted = atomos_modulekit::download::Wanted {
+    name: "a-file",
+    template: "https://example.org/a-file",
+    most: 1024,
+    sha256: None,
+};
+
+/// A module that plans one step reading `./motd` and downloading
+/// [`A_FILE`], and counts how often it is asked for its steps.
+struct AskingsCounted(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Module for AskingsCounted {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("counted")
+    }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for AskingsCounted {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(vec![
+            Step::new(
+                atomos_modulekit::module::ModuleId::new("counted"),
+                "count",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reading(Need::file("./motd"))
+            .downloading(A_FILE),
+        ])
+    }
+
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// Verifies: REQ-BUILD-770. Technique: scenario -- what a build plans of a
+/// configuration, step by step, of a module that counts its askings.
+/// Oracle: REQ-BUILD-770 -- once for a configuration.
+///
+/// What a build plans of a configuration -- what its steps read, its plan,
+/// its modules, and the plan derived again once its download is pinned --
+/// is read of one asking of every module, and the answers are the same
+/// after a plan was pinned of them: the build's own preparation asks once,
+/// and the answers ask nobody again.
+#[test]
+fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
+    let workspace = common::directory("asked-once");
+    std::fs::write(workspace.path().join("motd"), "hello\n").expect("a file to read");
+    let sources = atomos_modulekit::sources::Sources::new(workspace.path());
+    let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let registry = Registry::new(
+        vec![Box::new(AskingsCounted(std::sync::Arc::clone(&count)))],
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+    )
+    .expect("registers");
+    let asked = || count.load(std::sync::atomic::Ordering::SeqCst);
+    let config = common::config("");
+
+    let answers = plan::Answers::of(&config, &registry, &Generated::unknown()).expect("its steps");
+    assert_eq!(asked(), 1);
+    let aux = answers.gather(&sources).expect("gathered");
+    assert_eq!(aux.len(), 1, "what its step reads, gathered of the answers");
+    let first = answers.derive(&registry, &aux).expect("a plan");
+    let mut pinned = aux.clone();
+    pinned.pin(
+        A_FILE.name,
+        atomos_modulekit::download::Pin {
+            url: A_FILE.template.to_owned(),
+            sha256: "0".repeat(64),
+            size: 1,
+        },
+    );
+    let again = answers.derive(&registry, &pinned).expect("derived pinned");
+    assert_ne!(first.result(), again.result(), "the pin keys the step");
+    assert_eq!(
+        answers.derive(&registry, &aux).expect("derived unpinned"),
+        first,
+        "the answers are left as they were asked"
+    );
+    assert_eq!(answers.modules(&registry).iter().count(), 1);
+    assert_eq!(asked(), 1, "gathering, deriving and the modules ask nobody");
+
+    let prepared = atomos_engine::build::prepare(
+        &config,
+        &registry,
+        &sources,
+        atomos_engine::material::Material::default(),
+    )
+    .expect("prepared");
+    assert_eq!(asked(), 2, "a build's preparation asks once");
+    assert_eq!(prepared.plan(), &first);
+}
+
+/// Verifies: REQ-BUILD-770. Technique: fault-injection -- answers derived
+/// with a registry other than the one asked, a module of it missing, and
+/// one more. Oracle: the error's specification, naming the module.
+///
+/// A module whose steps nobody asked is never taken to plan none.
+#[test]
+fn answers_derived_with_another_registry_name_the_module_nobody_asked() {
+    let users = with_users(1);
+    let both = Registry::new(
+        vec![
+            Box::new(Users),
+            Box::new(Always {
+                id: "always",
+                after: &[],
+            }),
+        ],
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+    )
+    .expect("registers");
+    let always = Registry::new(
+        vec![Box::new(Always {
+            id: "always",
+            after: &[],
+        })],
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+    )
+    .expect("registers");
+    let config = common::config(TWO_USERS);
+    let of_users = plan::Answers::of(&config, &users, &Generated::unknown()).expect("its steps");
+    let of_both = plan::Answers::of(&config, &both, &Generated::unknown()).expect("its steps");
+    // The registry's order is its levels', each by name: `always`, then
+    // `users`. Asked of `users` alone, `always` was never asked; asked of
+    // both, `users` is an answer the registry of `always` alone lacks.
+    for (asked, registry, module) in [(&of_users, &both, "always"), (&of_both, &always, "users")] {
+        let Err(Error::Unasked { module: named }) = asked.derive(registry, &nothing()) else {
+            panic!("derived with another registry");
+        };
+        assert_eq!(named.word(), module);
+    }
+    assert_eq!(
+        atomos_error::said(&of_users.derive(&both, &nothing()).expect_err("unasked")),
+        "planning: the modules asked for their steps and the registry the plan is derived with \
+         part at always. The plan and the answers it was derived from are of two registries"
+    );
+}
+
+/// Verifies: REQ-BUILD-770. Technique: fault-injection -- answers planned
+/// against one host key derived with auxiliary inputs holding another, with
+/// none, and the answers planned against none derived with one. Oracle:
+/// decision 0013 (the public half of generated material reaches the steps
+/// that say it, so another key is another build) and the error's
+/// specification.
+///
+/// Answers planned against one material are never keyed as of another.
+#[test]
+fn answers_derived_with_other_generated_material_are_refused() {
+    let key = |key: &str| Generated::of([("host".to_owned(), key.to_owned())]);
+    let config = common::config(TWO_USERS);
+    let registry = with_users(1);
+    let one = plan::Answers::of(&config, &registry, &key("ssh-ed25519 AAAAone")).expect("asked");
+    let none = plan::Answers::of(&config, &registry, &Generated::unknown()).expect("asked");
+    for (answers, aux) in [
+        (&one, Auxiliary::generating(key("ssh-ed25519 AAAAother"))),
+        (&one, nothing()),
+        (&none, Auxiliary::generating(key("ssh-ed25519 AAAAone"))),
+    ] {
+        let Err(error) = answers.derive(&registry, &aux) else {
+            panic!("derived of answers planned against other material");
+        };
+        assert!(
+            matches!(error, Error::Ungenerated),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            atomos_error::said(&error),
+            "planning: the modules were asked for their steps against other generated material \
+             than the plan is derived with. The plan and the answers it was derived from are of \
+             two builds"
+        );
+    }
+    // With the material they were planned against, the plan of the answers
+    // is the plan the free derive makes of that material.
+    let aux = Auxiliary::generating(key("ssh-ed25519 AAAAone"));
+    assert_eq!(
+        one.derive(&registry, &aux).expect("a plan"),
+        plan::derive(&config, &registry, &aux).expect("a plan")
+    );
 }
 
 #[test]

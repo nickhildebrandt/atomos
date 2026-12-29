@@ -207,15 +207,16 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
     // where editing one runs nothing expensive again.
     let (config, sources) = common::assembled("office/gw01.atomos.yaml");
     let registry = atomos_modules::registry().expect("registers");
-    let auxiliary = plan::gather(
+    let asked = plan::Answers::of(
         &config,
         &registry,
-        &sources,
         &atomos_modulekit::material::Generated::default(),
     )
-    .expect("what the steps read");
+    .expect("its steps");
+    let auxiliary = asked.gather(&sources).expect("what the steps read");
     let derived = || {
-        plan::derive(&config, &registry, &auxiliary)
+        asked
+            .derive(&registry, &auxiliary)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let plan = derived();

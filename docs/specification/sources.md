@@ -34,7 +34,7 @@ entered by the block that adds it.
 | [0013](../decisions/0013-generated-key-material.md) | amended by [0040](../decisions/0040-openssl-everywhere.md) | in force | REQ-LOGIN-100, REQ-VAULT-250, REQ-VAULT-251, REQ-VAULT-252, REQ-VAULT-253, REQ-VAULT-261, REQ-BUILD-727, REQ-BUILD-109, REQ-BUILD-110, REQ-BUILD-111, REQ-BUILD-112, REQ-BUILD-329, REQ-IDENTITY-3, REQ-IDENTITY-4, REQ-IDENTITY-5, REQ-NET-445 |
 | [0014](../decisions/0014-minijinja-for-templates.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | in force in part; superseded in part by [0030](../decisions/0030-the-template-engine-is-ours.md) | REQ-CONFIG-23, REQ-CONFIG-24, REQ-CONFIG-25, REQ-CONFIG-59, REQ-CONFIG-61, REQ-CONFIG-66, REQ-CONFIG-68 |
 | [0015](../decisions/0015-coarse-driver-categories.md) | amended 2026-12-24 | in force in part; superseded in part by Q-466 | REQ-IMAGE-32, REQ-IMAGE-33, REQ-IMAGE-144, REQ-PERIPHERAL-23, REQ-PERIPHERAL-24, REQ-PERIPHERAL-25, REQ-PERIPHERAL-26, REQ-PERIPHERAL-27, REQ-PERIPHERAL-28, REQ-PERIPHERAL-29 |
-| [0016](../decisions/0016-the-resolution-phase.md) | amended by [0017](../decisions/0017-the-whole-template-language.md) | in force in part; superseded in part by [0017](../decisions/0017-the-whole-template-language.md), Q-270 | REQ-BUILD-86, REQ-BUILD-113, REQ-BUILD-696, REQ-CONFIG-23, REQ-CONFIG-26, REQ-CONFIG-27, REQ-CONFIG-28, REQ-CONFIG-29, REQ-CONFIG-30, REQ-CONFIG-31, REQ-CONFIG-32, REQ-CONFIG-33, REQ-CONFIG-34, REQ-CONFIG-35, REQ-CONFIG-36, REQ-CONFIG-39 |
+| [0016](../decisions/0016-the-resolution-phase.md) | amended by [0017](../decisions/0017-the-whole-template-language.md) | in force in part; superseded in part by [0017](../decisions/0017-the-whole-template-language.md), Q-270 | REQ-BUILD-86, REQ-BUILD-113, REQ-BUILD-696, REQ-BUILD-770, REQ-CONFIG-23, REQ-CONFIG-26, REQ-CONFIG-27, REQ-CONFIG-28, REQ-CONFIG-29, REQ-CONFIG-30, REQ-CONFIG-31, REQ-CONFIG-32, REQ-CONFIG-33, REQ-CONFIG-34, REQ-CONFIG-35, REQ-CONFIG-36, REQ-CONFIG-39 |
 | [0017](../decisions/0017-the-whole-template-language.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | in force in part; superseded in part by Q-270, [0018](../decisions/0018-what-a-template-error-says.md) | REQ-BUILD-86, REQ-BUILD-113, REQ-CLI-1, REQ-CONFIG-23, REQ-CONFIG-26, REQ-CONFIG-27, REQ-CONFIG-28, REQ-CONFIG-29, REQ-CONFIG-30, REQ-CONFIG-31, REQ-CONFIG-32, REQ-CONFIG-33, REQ-CONFIG-36, REQ-CONFIG-37, REQ-CONFIG-38, REQ-CONFIG-39, REQ-CONFIG-40, REQ-CONFIG-41, REQ-CONFIG-42, REQ-CONFIG-296 |
 | [0018](../decisions/0018-what-a-template-error-says.md) | amended 2026-12-25 | in force | REQ-CLI-2, REQ-CLI-3, REQ-CONFIG-43, REQ-CONFIG-44, REQ-CONFIG-475, REQ-CONFIG-708, REQ-TEMPLATE-7 |
 | [0019](../decisions/0019-the-vault-sealed-whole.md) | amended by [0057](../decisions/0057-the-administrators-trust-model.md) | in force in part; superseded in part by [0057](../decisions/0057-the-administrators-trust-model.md) | REQ-VAULT-16, REQ-VAULT-30, REQ-VAULT-31, REQ-VAULT-32, REQ-VAULT-33, REQ-VAULT-34, REQ-VAULT-37, REQ-VAULT-173 |
@@ -748,7 +748,7 @@ entered by the block that adds it.
 | Q-461 | - | in force | REQ-DOCUMENT-2, REQ-DOCUMENT-8, REQ-DOCUMENT-22, REQ-FIREWALL-120, REQ-MODULE-13, REQ-OBSERVE-16, REQ-OBSERVE-17, REQ-OBSERVE-159, REQ-OBSERVE-182, REQ-OBSERVE-308 |
 | Q-462 | - | in force | REQ-CRYPTO-49, REQ-PERM-60, REQ-UPDATE-135 |
 | Q-463 | - | in force | REQ-FLEET-35, REQ-FLEET-36, REQ-UPDATE-141, REQ-UPDATE-144 |
-| Q-464 | - | in force | REQ-BACKUP-109, REQ-BUILD-66, REQ-CONFIG-376, REQ-CONFIG-377, REQ-CONFIG-556, REQ-MODULE-120, REQ-MODULE-121, REQ-MODULE-213, REQ-RESOURCE-36 |
+| Q-464 | - | in force | REQ-BACKUP-109, REQ-BUILD-66, REQ-BUILD-770, REQ-CONFIG-376, REQ-CONFIG-377, REQ-CONFIG-556, REQ-MODULE-120, REQ-MODULE-121, REQ-MODULE-213, REQ-RESOURCE-36 |
 | Q-465 | - | in force | REQ-CONFIG-378, REQ-CONFIG-379, REQ-CONFIG-612, REQ-FLEET-158, REQ-IMAGE-287, REQ-OBSERVE-192, REQ-STORAGE-164 |
 | Q-466 | amended by [0300](../decisions/0300-the-exit-from-debian.md) | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-542, REQ-BUILD-544, REQ-DEP-30, REQ-IMAGE-137, REQ-IMAGE-159, REQ-IMAGE-160, REQ-IMAGE-249, REQ-IMAGE-287, REQ-IMAGE-290, REQ-INSTALL-153, REQ-MODULE-160, REQ-PERIPHERAL-24, REQ-PERIPHERAL-70, REQ-PERIPHERAL-71, REQ-PERIPHERAL-72, REQ-PERIPHERAL-73, REQ-PERIPHERAL-74, REQ-PERIPHERAL-75, REQ-PERIPHERAL-76, REQ-PERIPHERAL-77 |
 | Q-467 | - | in force | REQ-BACKUP-61, REQ-BACKUP-62, REQ-BACKUP-63, REQ-BACKUP-64, REQ-BACKUP-65, REQ-BACKUP-70, REQ-BACKUP-71 |
@@ -2477,6 +2477,7 @@ entered by the block that adds it.
 | M24.66 | - | in force | REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-597, REQ-BUILD-598, REQ-BUILD-719, REQ-CRYPTO-28, REQ-CRYPTO-213, REQ-IMAGE-265 |
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
+| M3.357 | - | in force | REQ-BUILD-770 |
 | M22.739 | - | in force | REQ-COMPOSITOR-23 |
 
 ## Paragraphs of CONTRIBUTING

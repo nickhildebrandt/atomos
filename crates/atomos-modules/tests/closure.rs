@@ -45,21 +45,19 @@ fn every_variant_s_modules_are_what_it_asks_for_and_what_those_need_each_said_wh
         let name = &variant.name;
         let config = common::projects::variant(variant)
             .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
-        let auxiliary = plan::gather(
+        let asked = plan::Answers::of(
             &config,
             &registry,
-            &common::nothing_to_read(),
             &atomos_modulekit::material::Generated::default(),
         )
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
-        let planned = plan::derive(&config, &registry, &auxiliary)
+        let auxiliary = asked
+            .gather(&common::nothing_to_read())
             .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
-        let modules = plan::modules(
-            &config,
-            &registry,
-            &atomos_modulekit::material::Generated::default(),
-        )
-        .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+        let planned = asked
+            .derive(&registry, &auxiliary)
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+        let modules = asked.modules(&registry);
         let asked: BTreeSet<ModuleId> = planned.steps.iter().map(|step| step.module).collect();
         planning_somewhere.extend(&asked);
 
