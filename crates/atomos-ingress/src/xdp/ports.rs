@@ -122,25 +122,29 @@ pub fn held(interfaces: &Path, ifindex: u32) -> bool {
     named(interfaces, ifindex).is_some_and(|name| interfaces.join(name).join("master").exists())
 }
 
-/// The index of each card a bond is taking, as the kernel lists interfaces
-/// under `interfaces` now: one whose `bonding_slave` the bond has made and
-/// in which it keeps no address the card came with yet (`perm_hwaddr`) --
-/// from its taking's first step, before it gives the card its own address,
-/// until its last (`bond_enslave`, Linux 6.12). No socket finds such a card
-/// ([`card`]): it may carry another card's address.
+/// The index of each card there, as the kernel lists interfaces under
+/// `interfaces` now: each interface with a device beneath it, whether a
+/// bond holds it, is taking it or none does.
+///
+/// Nothing a bond's taking of a card moves is asked. The kernel takes a
+/// card in steps a reader of sysfs sees one by one (`bond_enslave`, Linux
+/// 6.12, measurement 0532): the card's
+/// `bonding_slave` made, the bond's address given it -- another card's --,
+/// the card's `master` and the bond's `lower_<card>` linked, and the
+/// address it came with kept last (`bonding_slave/perm_hwaddr`). A run
+/// reads the files one at a time while the taking goes on, so what it
+/// learns of the card by its socket, its bond or its address may be one
+/// step's for one read and the next step's for the next. Its device and
+/// its index stay from its appearing to its going: every run meets the same
+/// set at every step.
 #[must_use]
-pub fn taking(interfaces: &Path) -> BTreeSet<u32> {
+pub fn every_card(interfaces: &Path) -> BTreeSet<u32> {
     let Ok(entries) = std::fs::read_dir(interfaces) else {
         return BTreeSet::new();
     };
     entries
         .filter_map(Result::ok)
-        .filter(|entry| {
-            let at = entry.path();
-            at.join("device").exists()
-                && at.join("bonding_slave").is_dir()
-                && !at.join("bonding_slave").join("perm_hwaddr").exists()
-        })
+        .filter(|entry| entry.path().join("device").exists())
         .filter_map(|entry| index(interfaces, entry.file_name().to_str()?))
         .collect()
 }
@@ -199,7 +203,7 @@ fn number(interfaces: &Path, name: &str, file: &str) -> Option<u32> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{bond, card, cards, exists, held, index, port, taking};
+    use super::{bond, card, cards, every_card, exists, held, index, port};
 
     fn interface(directory: &std::path::Path, name: &str, ifindex: &str, iflink: &str) {
         let at = directory.join(name);
@@ -264,13 +268,15 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-FIREWALL-222. Technique: partition. Oracle: specification.
     #[test]
-    fn a_card_a_bond_is_taking_is_one_whose_own_address_the_bond_keeps_not_yet() {
+    fn every_card_is_each_interface_with_a_device_whether_a_bond_holds_it_is_taking_it_or_none_does()
+     {
         let root = tempfile::tempdir().expect("a directory");
         let net = root.path().join("net");
         // eth1 held, its own address kept; eth2 in no bond; eth3 inside the
-        // taking: its bonding_slave made, no address of its own kept in it.
+        // taking, the bond's address given it -- eth1's -- and none of its
+        // own kept yet, its `master` not linked.
         card_at(
             root.path(),
             ("eth1", "5"),
@@ -290,12 +296,16 @@ mod tests {
             ("52:54:00:00:00:01", None),
         );
         std::fs::create_dir(net.join("eth3").join("bonding_slave")).expect("being taken");
-        // A bond's own interface, no card, with a directory of that name.
+        // A bond, with eth1's address, and a VLAN on it: no card either.
         interface(&net, "trunk", "4", "4");
-        std::fs::create_dir(net.join("trunk").join("bonding_slave")).expect("not a card");
-        assert_eq!(taking(&net), BTreeSet::from([7]));
+        std::fs::create_dir(net.join("trunk").join("bonding")).expect("a bond");
+        std::fs::write(net.join("trunk").join("address"), "52:54:00:00:00:01\n")
+            .expect("its address");
+        interface(&net, "guests", "8", "4");
+        assert_eq!(every_card(&net), BTreeSet::from([5, 6, 7]));
+        // eth3 by no socket, as the taking leaves it: a card all the same.
         assert_eq!(card(&net, "52:54:00:00:00:03"), None);
-        assert_eq!(taking(&root.path().join("none")), BTreeSet::new());
+        assert_eq!(every_card(&root.path().join("none")), BTreeSet::new());
     }
 
     #[test]

@@ -16,8 +16,12 @@
 //! card whose address it carries for it; once the bond holds it, the run
 //! finds it by the address the bond keeps of it (`bonding_slave/
 //! perm_hwaddr`). The moment inside the taking is held still by setting
-//! the bond's address on the card before the bond takes it, which is the
-//! kernel's own state in that moment as sysfs shows it.
+//! the bond's address on the card before the bond takes it, which is what
+//! a run that reads sysfs a file at a time may meet of that moment -- the
+//! kernel makes the card's `bonding_slave` first and keeps its address in
+//! it last, and the run reads the one before the other. The bond's network
+//! started and stopped then -- as the router's was on 2026-12-29 -- leaves
+//! what the card's unit judged on it.
 //!
 //! The run asks the kernel's sysfs through a view of it: each interface's
 //! own files, as the kernel writes them, linked from a directory of the
@@ -185,9 +189,10 @@ struct Table {
     links: BTreeMap<u32, u32>,
 }
 
-/// What the stand-in refuses: what a card's run never asks.
+/// What the stand-in refuses: what neither a card's run nor a network's
+/// asks.
 #[derive(Debug, thiserror::Error)]
-#[error("a card's run asks no {0}")]
+#[error("a card's or a network's run asks no {0}")]
 struct Unasked(&'static str);
 
 impl Kernel for Table {
@@ -254,16 +259,36 @@ fn carded(
     (code, String::from_utf8(journal).expect("text"))
 }
 
-/// Verifies: REQ-FIREWALL-219. Technique: scenario, state-transition. Oracle: reference.
+/// `verb` -- `attach` or `detach` -- of the bond's own network, as its unit
+/// starts or stops it, told its bond's cards have units of their own
+/// (`carded`): its code and what it said.
+fn networked(
+    verb: &str,
+    sockets: &[String; 2],
+    context: &Context,
+    table: &mut Table,
+) -> (u8, String) {
+    let words = [
+        verb.to_owned(),
+        format!("1:trunk+{}+{}=early", sockets[0], sockets[1]),
+        atomos_ingress_definition::units::CARDED.to_owned(),
+    ];
+    let mut journal = Vec::new();
+    let code = run(&words, context, table, &mut journal);
+    (code, String::from_utf8(journal).expect("text"))
+}
+
+/// Verifies: REQ-FIREWALL-219, REQ-FIREWALL-222. Technique: scenario, state-transition. Oracle: reference.
 ///
 /// The states of a card a bond takes -- not the bond's, inside the
 /// taking, the bond's -- as the kernel makes them, `ip` the oracle of
 /// each.
 #[test]
 #[ignore = "an oracle: needs unshare and ip, and the mechanism stage runs it"]
-fn a_bond_s_card_is_found_by_its_socket_before_and_after_the_bond_takes_it_and_never_inside() {
+fn a_bond_s_card_is_found_by_its_socket_outside_the_taking_and_its_network_leaves_it_judged_inside()
+{
     namespaced(
-        "a_bond_s_card_is_found_by_its_socket_before_and_after_the_bond_takes_it_and_never_inside",
+        "a_bond_s_card_is_found_by_its_socket_outside_the_taking_and_its_network_leaves_it_judged_inside",
         || {
             let scratch = tempfile::tempdir().expect("a directory");
             let root = scratch.path();
@@ -313,6 +338,21 @@ fn a_bond_s_card_is_found_by_its_socket_before_and_after_the_bond_takes_it_and_n
                 table.entries,
                 BTreeMap::from([([a, 0], [1, 1]), ([b, 0], [1, 1])])
             );
+            // The bond's network started and stopped at that moment -- as
+            // the router's of 2026-12-29 started, which read the second
+            // card as no card of the bond's and by no socket: what the
+            // second card's unit made stays, and the first card is judged.
+            std::fs::create_dir_all(context.protected.join("trunk")).expect("its directory");
+            for verb in ["attach", "detach", "attach"] {
+                let (code, journal) = networked(verb, &sockets, &context, &mut table);
+                assert_eq!(code, 0, "{verb}: {journal}");
+                assert_eq!(
+                    table.entries,
+                    BTreeMap::from([([a, 0], [1, 1]), ([b, 0], [1, 1])]),
+                    "{verb}: {journal}"
+                );
+                assert_eq!(table.links.get(&b), Some(&b), "{verb}: {journal}");
+            }
             // The second the bond's: found by the address the bond keeps of
             // it, though it carries the bond's.
             ip(&["link", "set", "card_b", "address", &sockets[1]]);
