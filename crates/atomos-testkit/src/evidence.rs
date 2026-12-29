@@ -1075,6 +1075,27 @@ fn export_entries(export: &[u8]) -> Vec<Vec<Field>> {
     entries
 }
 
+/// The entries of the journal `export`, read as a record reads them, each
+/// its fields' names and values as text: what a test reads of the journal
+/// a machine wrote ([`crate::qemu::JOURNAL`]), its debug entries among them.
+#[must_use]
+pub fn journal_entries(export: &[u8]) -> Vec<Vec<(String, String)>> {
+    export_entries(export)
+        .into_iter()
+        .map(|entry| {
+            entry
+                .into_iter()
+                .map(|field| {
+                    (
+                        String::from_utf8_lossy(&field.name).into_owned(),
+                        String::from_utf8_lossy(&field.value).into_owned(),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// The journals in the workspace `workspace`: every file named
 /// `journal.export` or `<machine>.journal.export` under it, in the order of
 /// their paths, found as [`consoles_in`] finds consoles.
@@ -1597,7 +1618,7 @@ mod tests {
 
     use super::{
         Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
-        begin_timed, end, export_entries, heard, journal_masked, phase, placed, program, reset,
+        begin_timed, end, heard, journal_entries, journal_masked, phase, placed, program, reset,
         shutting_down, started, swept, told, waiting,
     };
     use crate::run::Run;
@@ -2389,25 +2410,7 @@ mod tests {
         }
     }
 
-    /// The entries of `export` as text, each field a name and a value.
-    fn entries_of(export: &[u8]) -> Vec<Vec<(String, String)>> {
-        export_entries(export)
-            .into_iter()
-            .map(|entry| {
-                entry
-                    .into_iter()
-                    .map(|field| {
-                        (
-                            String::from_utf8(field.name).expect("a name"),
-                            String::from_utf8_lossy(&field.value).into_owned(),
-                        )
-                    })
-                    .collect()
-            })
-            .collect()
-    }
-
-    /// A field `name` of the value `value`, as [`entries_of`] gives one.
+    /// A field `name` of the value `value`, as [`journal_entries`] gives one.
     fn field(name: &str, value: &str) -> (String, String) {
         (name.to_owned(), value.to_owned())
     }
@@ -2472,7 +2475,7 @@ mod tests {
             ]
         };
         assert_eq!(
-            entries_of(&journal_masked(&export, &typed)),
+            journal_entries(&journal_masked(&export, &typed)),
             [
                 vec![field("MESSAGE", "token <withheld>"), field("_PID", "7")],
                 vec![field("MESSAGE", "nothing here")],
@@ -2562,12 +2565,14 @@ mod tests {
             booted("10", "it says __CURSOR=s=x in its text"),
             cursor("11"),
         ];
-        assert_eq!(entries_of(&export), expected);
+        assert_eq!(journal_entries(&export), expected);
         // Kept as read: every entry ended by its empty line.
-        assert_eq!(entries_of(&journal_masked(&export, &[])), expected);
+        assert_eq!(journal_entries(&journal_masked(&export, &[])), expected);
         // A cut with no cursor after it: nothing more is read.
         assert_eq!(
-            entries_of(b"__CURSOR=s=1\n\n__CURSOR=s=2\nMESSAGE\n\x09\0\0\0\0\0\0\0truncated\0"),
+            journal_entries(
+                b"__CURSOR=s=1\n\n__CURSOR=s=2\nMESSAGE\n\x09\0\0\0\0\0\0\0truncated\0"
+            ),
             [
                 vec![field("__CURSOR", "s=1")],
                 vec![field("__CURSOR", "s=2")]

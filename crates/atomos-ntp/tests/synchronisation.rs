@@ -25,7 +25,7 @@ use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchro
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::{self, Direction};
 use atomos_ntp::packet::{Answer, NtpLeapIndicator, read};
-use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession};
+use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession, Unmeasured};
 use atomos_ntp::system::{System, SystemAction};
 use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
 use atomos_testkit::floats;
@@ -575,12 +575,7 @@ fn an_answer_handed_over_again_is_refused_by_its_source() {
     let sent_again = sent + NtpDuration::from_seconds(16.0);
     let received_again = sent_again + NtpDuration::from_seconds(0.001);
     let again = source.handle_incoming(&back, later, sent_again, received_again);
-    assert!(
-        again
-            .iter()
-            .all(|action| !matches!(action, NtpSourceAction::UpdateSystem(_))),
-        "{again:?}"
-    );
+    assert_eq!(again, [NtpSourceAction::Unmeasured(Unmeasured::Foreign)]);
     let fresh = read(request, &server.0)
         .expect("a request the server reads")
         .answer(

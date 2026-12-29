@@ -43,14 +43,14 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_CONFIGURATION_UNREADABLE,
-    TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT,
-    TIME_SERVERS_ASKED_AGAIN, TIME_SERVICE_NOT_STARTED, TIME_SOCKETS_UNPOLLED,
-    TIME_SYNCHRONISATION_STARTED,
+    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED, TIME_ANSWER_UNMEASURED,
+    TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED, TIME_REQUEST_SENT, TIME_ROUTES_UNHEARD,
+    TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
+    TIME_SERVICE_NOT_STARTED, TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Journal, Priority};
-use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+use atomos_ntp::algorithm::{ClockAction, ObservableSourceTimedata};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::packet::NtpLeapIndicator;
 use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession, OneWaySource, Unselectable};
@@ -202,6 +202,10 @@ struct Asked {
     /// Whether its silence was said: since its last answer, or since the
     /// session began where none came.
     silent: bool,
+    /// Whether what came and measured nothing was said since its last
+    /// request left: once a request, so that datagrams sent in its name,
+    /// which anybody can, flood no journal.
+    unmeasured: bool,
     /// How its certificate was taken: one judged while the clock was not
     /// set is asked again once it is (decision 0207).
     validity: Validity,
@@ -656,6 +660,7 @@ impl Synchroniser {
             timer: None,
             sent: NtpTimestamp::default(),
             silent: false,
+            unmeasured: false,
             validity: agreed.validity,
         }));
         self.source_actions(index, actions, journal);
@@ -676,19 +681,33 @@ impl Synchroniser {
             match action {
                 NtpSourceAction::Send(packet) => {
                     asked.sent = wall_clock();
-                    if let Err(error) = asked.socket.send(&packet) {
-                        self.servers[index].reason = Some(said(&error));
+                    asked.unmeasured = false;
+                    let sent = asked.socket.send(&packet);
+                    let server = &mut self.servers[index];
+                    match sent {
+                        Ok(_) => said_of_server(
+                            journal,
+                            (Priority::Debug, &TIME_REQUEST_SENT),
+                            &server.name,
+                            format_args!("asked {} the time", server.name),
+                        ),
+                        Err(error) => server.reason = Some(said(&error)),
                     }
                 }
                 NtpSourceAction::SetTimer(after) => asked.timer = Some(Instant::now() + after),
                 NtpSourceAction::UpdateSystem(update) => {
-                    if update.message.is_some() {
+                    let measured = update.message.is_some().then(|| asked.source.observe());
+                    if measured.is_some() {
                         self.servers[index].failures = 0;
                     }
                     self.followed(index, update.snapshot.looped, journal);
                     let actions = self.system.handle_source_update(id, update, wall_clock());
+                    if let Some(measured) = measured {
+                        self.measured(index, &measured.timedata, journal);
+                    }
                     self.system_actions(actions, journal);
                 }
+                NtpSourceAction::Unmeasured(why) => self.unmeasured(index, why, journal),
                 NtpSourceAction::Reset => {
                     self.system.handle_source_remove(id);
                     let server = &mut self.servers[index];
@@ -717,6 +736,50 @@ impl Synchroniser {
                 }
             }
         }
+    }
+
+    /// What came from server `index` measured nothing, for `why`: said at
+    /// the debug level, the first time since its last request left alone.
+    fn unmeasured(&mut self, index: usize, why: impl fmt::Display, journal: &mut dyn Journal) {
+        let server = &mut self.servers[index];
+        let Standing::Asking(asked) = &mut server.standing else {
+            return;
+        };
+        if std::mem::replace(&mut asked.unmeasured, true) {
+            return;
+        }
+        said_of_server(
+            journal,
+            (Priority::Debug, &TIME_ANSWER_UNMEASURED),
+            &server.name,
+            format_args!("what came from {} measured nothing: {why}", server.name),
+        );
+    }
+
+    /// Server `index`'s answer measured, its filter now holding `timedata`:
+    /// said at the debug level with how many sources the selection took
+    /// with it, before the clock is steered by them.
+    fn measured(
+        &self,
+        index: usize,
+        timedata: &ObservableSourceTimedata,
+        journal: &mut dyn Journal,
+    ) {
+        let server = &self.servers[index];
+        said_of_server(
+            journal,
+            (Priority::Debug, &TIME_ANSWER_MEASURED),
+            &server.name,
+            format_args!(
+                "{}'s answer measured: its clock {:+.6} s from this one's, within {:.6} s, over a \
+                 round trip of {:.6} s; {} source(s) agree",
+                server.name,
+                timedata.offset.to_seconds(),
+                timedata.uncertainty.to_seconds(),
+                timedata.delay.to_seconds(),
+                self.system.used_sources().len()
+            ),
+        );
     }
 
     /// Whether server `index` follows this machine, as its last answer
@@ -970,20 +1033,35 @@ impl Synchroniser {
         }
     }
 
-    /// What came on server `index`'s socket, read and handed to its source.
+    /// What came on server `index`'s socket, read and handed to its source;
+    /// a datagram longer than any answer, or a read that failed -- the
+    /// server's port closed, say -- passed over, and said as what measured
+    /// nothing.
     fn received(&mut self, index: usize, journal: &mut dyn Journal) {
         let Standing::Asking(asked) = &mut self.servers[index].standing else {
             return;
         };
         let mut datagram = [0_u8; LONGEST_ANSWER];
-        let Ok(received) = recvmsg(
+        let received = match recvmsg(
             &asked.socket,
             &mut datagram,
             RecvFlags::DONTWAIT | RecvFlags::TRUNC,
-        ) else {
-            return;
+        ) {
+            Ok(received) => received,
+            // Nothing came.
+            Err(error) if error == Errno::AGAIN => return,
+            Err(error) => {
+                let why = format!("its socket was not read: {}", said(&error));
+                self.unmeasured(index, why, journal);
+                return;
+            }
         };
         if received.came > received.length {
+            let why = format!(
+                "it is {} bytes, longer than any answer, {LONGEST_ANSWER}",
+                received.came
+            );
+            self.unmeasured(index, why, journal);
             return;
         }
         let arrived = received.time.map_or_else(wall_clock, timestamp);
@@ -1272,7 +1350,8 @@ mod tests {
     use atomos_journal::message::Message;
     use atomos_journal::message::time::{
         NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-        SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD,
+        SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED,
+        TIME_ANSWER_UNMEASURED, TIME_REQUEST_FAILED, TIME_REQUEST_SENT, TIME_ROUTES_UNHEARD,
         TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
         TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
     };
@@ -2035,7 +2114,126 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-TIME-248. Technique: fault-injection. Oracle: specification.
+    /// Verifies: REQ-TIME-262, M5.276. Technique: scenario. Oracle: specification.
+    ///
+    /// Every request and what came of it, said at the debug level, so that
+    /// a clock set a poll later than its servers' first answers says which
+    /// answer it waited for (timefirstanswer, 2026-12-29): the request sent;
+    /// its answer measured, with the server's estimate and how many sources
+    /// agree -- here none, the one server of no known operator beside a
+    /// known one never reached; and the same answer again, measured by
+    /// nothing, with the source's reason.
+    #[test]
+    fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (responder, address) = responder();
+        let mut journal = Recording::default();
+        let mut lone = synchroniser(&["localhost", "ptbtime1.ptb.de"], false, directory.path());
+        let (session, opening, sealing) = agreed(8);
+        lone.asking(0, session, address, &mut journal);
+        lone.timers(&mut journal);
+        let debug = |journal: &Recording, message: &Message| -> Vec<String> {
+            journal
+                .of(message)
+                .iter()
+                .filter(|entry| entry.priority == Priority::Debug)
+                .map(|entry| entry.text.clone())
+                .collect()
+        };
+        assert_eq!(
+            debug(&journal, &TIME_REQUEST_SENT),
+            ["asked localhost the time"]
+        );
+        assert_eq!(servers(&journal, &TIME_REQUEST_SENT), ["localhost"]);
+        // Answered over the loopback, the clock its own: measured.
+        let mut datagram = [0_u8; 2048];
+        let (length, from) = heard(&responder, &mut datagram);
+        let request = packet::read(&datagram[..length], &opening).expect("an authentic request");
+        let now = timestamp(clock_gettime(ClockId::Realtime).expect("the time"));
+        let answer = request
+            .answer(
+                &Answer {
+                    leap: NtpLeapIndicator::NoWarning,
+                    stratum: 1,
+                    precision: -20,
+                    root_delay: NtpDuration::ZERO,
+                    root_dispersion: NtpDuration::ZERO,
+                    reference_id: ReferenceId::from_bytes(*b"PTB\0"),
+                    reference_timestamp: now,
+                    receive: now,
+                    transmit: now,
+                },
+                &[vec![42; 16]],
+                &sealing,
+            )
+            .expect("an answer");
+        responder.send_to(&answer, from).expect("answered");
+        lone.waited(Timeout::Answer.duration(), None, &mut journal);
+        let measured = debug(&journal, &TIME_ANSWER_MEASURED);
+        let [measured] = measured.as_slice() else {
+            panic!("one answer measured: {journal:?}");
+        };
+        assert!(
+            measured.starts_with("localhost's answer measured: its clock ")
+                && measured.contains(" s from this one's, within ")
+                && measured.ends_with(" s; 0 source(s) agree"),
+            "{measured}"
+        );
+        // The same answer again: no request waits for it.
+        responder.send_to(&answer, from).expect("answered again");
+        lone.waited(Timeout::Answer.duration(), None, &mut journal);
+        assert_eq!(
+            debug(&journal, &TIME_ANSWER_UNMEASURED),
+            [
+                "what came from localhost measured nothing: no request of the source's was \
+                 waiting for an answer"
+            ]
+        );
+        assert_eq!(servers(&journal, &TIME_ANSWER_UNMEASURED), ["localhost"]);
+        // Two known operators: the first answer measured alone agrees with
+        // nobody; the second makes the two that agree -- said before the
+        // controller's word is carried out.
+        let mut journal = Recording::default();
+        let mut two = synchroniser(
+            &["ptbtime1.ptb.de", "sth1.nts.netnod.se"],
+            false,
+            directory.path(),
+        );
+        let (first, opening, sealing) = agreed(8);
+        two.asking(0, first, address, &mut journal);
+        let (second, _, _) = agreed(8);
+        two.asking(1, second, address, &mut journal);
+        two.timers(&mut journal);
+        for _ in 0..2 {
+            answered(&responder, &opening, &sealing);
+            two.waited(Timeout::Answer.duration(), None, &mut journal);
+        }
+        let agreeing: Vec<(String, &str)> = journal
+            .of(&TIME_ANSWER_MEASURED)
+            .iter()
+            .map(|entry| {
+                (
+                    entry.fields[0].1.clone(),
+                    entry.text.rsplit("; ").next().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            agreeing,
+            [
+                ("ptbtime1.ptb.de".to_owned(), "0 source(s) agree"),
+                ("sth1.nts.netnod.se".to_owned(), "2 source(s) agree"),
+            ],
+            "{journal:?}"
+        );
+    }
+
+    /// Verifies: REQ-TIME-248, REQ-TIME-262. Technique: fault-injection. Oracle: specification.
+    ///
+    /// What measured nothing is said once a request, by its reason: a
+    /// datagram longer than any answer, one that does not read, and a
+    /// read that failed, the server's port closed -- the rest of a flood
+    /// sent in the server's name not said.
     #[test]
     fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -2047,11 +2245,61 @@ mod tests {
         synchroniser.timers(&mut journal);
         let mut datagram = [0_u8; 2048];
         let (_, from) = heard(&responder, &mut datagram);
-        // Nothing there yet.
+        // Nothing there yet: nothing to say.
         synchroniser.received(0, &mut journal);
-        // More than an answer can be: read cut short, and dropped.
+        assert!(
+            journal.of(&TIME_ANSWER_UNMEASURED).is_empty(),
+            "{journal:?}"
+        );
+        // More than an answer can be: read cut short, and dropped. What
+        // follows for the same request is not said, however much.
         responder.send_to(&[0; 5000], from).expect("sent");
         synchroniser.read((&[0], false), Ok(vec![true]), &mut journal);
+        for _ in 0..100 {
+            responder.send_to(&[0; 5], from).expect("sent");
+            synchroniser.read((&[0], false), Ok(vec![true]), &mut journal);
+        }
+        let unmeasured = |journal: &Recording| -> Vec<String> {
+            journal
+                .of(&TIME_ANSWER_UNMEASURED)
+                .iter()
+                .map(|entry| entry.text.clone())
+                .collect()
+        };
+        assert_eq!(
+            unmeasured(&journal),
+            [
+                "what came from localhost measured nothing: it is 5000 bytes, longer than any \
+                 answer, 4096"
+            ]
+        );
+        // The next request: what does not read is said, by why.
+        timed_out(&mut synchroniser, 0);
+        synchroniser.timers(&mut journal);
+        heard(&responder, &mut datagram);
+        responder.send_to(&[0; 5], from).expect("sent");
+        synchroniser.read((&[0], false), Ok(vec![true]), &mut journal);
+        assert_eq!(
+            unmeasured(&journal)[1..],
+            [
+                "what came from localhost measured nothing: it does not read as an answer: an \
+                 NTP packet cut short, or a field framed past its end"
+            ]
+        );
+        // The server's port closed: the next request's read fails, and
+        // says why.
+        drop(responder);
+        timed_out(&mut synchroniser, 0);
+        synchroniser.timers(&mut journal);
+        synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
+        let refused = unmeasured(&journal);
+        assert!(
+            refused.len() == 3
+                && refused[2].starts_with(
+                    "what came from localhost measured nothing: its socket was not read: "
+                ),
+            "{journal:?}"
+        );
         // A failed wait reads nothing, and says so.
         synchroniser.read((&[0], false), Err(Errno::INTR), &mut journal);
         assert!(
