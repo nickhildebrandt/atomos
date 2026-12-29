@@ -21,6 +21,8 @@ use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
 use atomos_modules::services::Services;
 
+use common::files::text;
+
 /// Where the release page's unit is written.
 const RELEASES: &str = "/etc/systemd/system/releases.service";
 
@@ -335,7 +337,12 @@ fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
         .with("privileged", "no")
         .with("reads", "")
         .with("devices", "")
-        .with("requires", "");
+        .with("requires", "")
+        .with("credentials", "")
+        .with("kept", "")
+        .with("capabilities", "")
+        .with("families", "")
+        .with("root", "no");
         let why = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
         assert!(why.contains(says), "{why}");
         assert!(why.contains(&format!("/{taken}")), "{why}");
@@ -701,6 +708,11 @@ fn a_word_whose_group_the_image_lacks_is_refused_naming_both() {
         .with("reads", "")
         .with("devices", devices)
         .with("requires", "")
+        .with("credentials", "")
+        .with("kept", "")
+        .with("capabilities", "")
+        .with("families", "")
+        .with("root", "no")
     };
     let mut image = common::image();
     let why =
@@ -734,4 +746,444 @@ fn the_groups_step_told_words_that_need_none_of_atomos_s_leaves_the_image_as_it_
     .with("granted", "serial kvm");
     run_step(&step, &mut image, &common::sandboxes::Nothing).expect("accepted");
     assert_eq!(image.entries(), &before);
+}
+
+/// Requirement M3.193, M3.242: a step the planner does not produce -- a
+/// kept path of no kind, a capability or a family outside the closed lists
+/// -- is refused naming what it says; and a link or a part of the keyring's
+/// table the image cannot hold is refused naming what it is. Technique:
+/// partition over the step's inputs and the image's places; oracle: the
+/// planner's own inputs (`Services::steps`) and the image's tree.
+#[test]
+fn a_step_the_planner_does_not_produce_or_the_image_cannot_hold_is_refused() {
+    let step = |kept: &str, capabilities: &str, families: &str| {
+        Step::new(
+            atomos_modules::services::ID,
+            "Run the service tunnel",
+            Limit::seconds(30),
+        )
+        .with("name", "tunnel")
+        .with("command", "/usr/local/bin/tunnel")
+        .with("privileged", "no")
+        .with("reads", "")
+        .with("devices", "")
+        .with("requires", "")
+        .with("credentials", "")
+        .with("kept", kept)
+        .with("capabilities", capabilities)
+        .with("families", families)
+        .with("root", "no")
+    };
+    for (step, said) in [
+        (
+            step("elsewhere\t/etc/tunnel/x", "", ""),
+            "a step that keeps \"elsewhere\\t/etc/tunnel/x\"",
+        ),
+        (
+            step("", "CAP_ALL", ""),
+            "a step that grants the capability \"CAP_ALL\"",
+        ),
+        (
+            step("", "", "AF_ALL"),
+            "a step that grants the family \"AF_ALL\"",
+        ),
+    ] {
+        let why = run_step(&step, &mut common::image(), &common::sandboxes::Nothing)
+            .expect_err("refused");
+        assert!(
+            why.contains(said) && why.contains("which the planner does not produce"),
+            "{why}"
+        );
+    }
+    // A link below a file of the image's, which no directory holds.
+    let mut image = common::image();
+    image
+        .write("/opt/tunnel", b"a file\n", 0o644)
+        .expect("a file where its directory would be");
+    let why = run_step(
+        &step("directory\t/opt/tunnel/peers", "", ""),
+        &mut image,
+        &common::sandboxes::Nothing,
+    )
+    .expect_err("refused");
+    assert!(why.contains("the link to what tunnel keeps"), "{why}");
+    // Its part of the keyring's table, where a file of the image's is the
+    // table's directory.
+    let mut image = common::image();
+    image
+        .write(atomos_vault::CREDENTIAL_TABLES, b"a file\n", 0o644)
+        .expect("a file where the table's directory is");
+    let table = Step::new(
+        atomos_modules::services::ID,
+        "Give the services their credentials",
+        Limit::seconds(30),
+    )
+    .with("table", "give\ttunnel.service\tauth-key\ttunnel-auth\n");
+    let why = run_step(&table, &mut image, &common::sandboxes::Nothing).expect_err("refused");
+    assert!(why.contains("its part of the keyring's table"), "{why}");
+}
+
+// --- a project's own service: its grants, credentials and state ----------
+// (M3.193, M3.242: the owner's F2 of 2026-12-22 22:23, Q-128, decision
+// 0033, the foreign-software report's D-26 and D-30)
+
+/// The tunnel of the owner's F2, `fields` after its command, on a machine
+/// whose vault opens at boot where `fields` refer to it.
+fn tunnel(fields: &str) -> String {
+    // A vault where a field refers to a secret in it, and none otherwise.
+    let vault = if fields.contains("vault:") {
+        "vault:\n  unlock: passphrase\n"
+    } else {
+        ""
+    };
+    format!(
+        "networks:\n  - network: home\n{vault}services:\n  - name: tunnel\n    command: \
+         [/usr/local/bin/tunnel, --interface, tun0]\n{fields}"
+    )
+}
+
+/// Where the tunnel's unit is written.
+const TUNNEL: &str = "/etc/systemd/system/tunnel.service";
+
+/// The module's own steps for the machine `source`, run in order against
+/// the stand-in image: its units, its links and its part of the keyring's
+/// table, apart from every other module's.
+fn module_built(source: &str) -> Result<Rootfs, String> {
+    let config = common::assembled_case((common::RELEASE_PAGE.0, source));
+    let steps = Services
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .map_err(|error| atomos_error::said(&error))?;
+    let mut image = common::image();
+    for step in &steps {
+        run_step(step, &mut image, &common::sandboxes::Nothing)?;
+    }
+    Ok(image)
+}
+
+/// Requirement M3.242 (the owner's F2): the tunnel gets exactly what it is
+/// granted -- `CAP_NET_ADMIN` and `/dev/net/tun`, netlink beside its
+/// network's families -- and runs code from the image alone (D-30), the
+/// rest of the baseline kept. Technique: partition over the grants, each
+/// read in the unit; oracle: F2, D-30 and systemd.exec(5).
+#[test]
+fn a_tunnel_gets_its_capability_its_device_and_its_family_and_nothing_else() {
+    let image = module_built(&tunnel(
+        "    capabilities: [CAP_NET_ADMIN]\n    families: [AF_NETLINK]\n    devices: [tun]\n",
+    ))
+    .expect("built");
+    let unit = text(&image, TUNNEL);
+    for line in [
+        "User=tunnel\n",
+        "CapabilityBoundingSet=CAP_NET_ADMIN\n",
+        "AmbientCapabilities=CAP_NET_ADMIN\n",
+        "DeviceAllow=/dev/net/tun rw\n",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n",
+        "ExecPaths=/usr -/opt\n",
+        "NoExecPaths=/\n",
+        "NoNewPrivileges=yes\n",
+        "ProtectSystem=strict\n",
+        "DevicePolicy=closed\n",
+    ] {
+        assert!(unit.contains(line), "{line}in\n{unit}");
+    }
+    // Granted a device, so the machine's /dev with the policy, and no
+    // pseudo /dev of its own.
+    assert!(!unit.contains("PrivateDevices=yes"), "{unit}");
+    // A service granted nothing is held to the image's code all the same,
+    // and holds no capability.
+    let plain = text(&module_built(&tunnel("")).expect("built"), TUNNEL);
+    assert!(
+        plain.contains("ExecPaths=/usr -/opt\nNoExecPaths=/\n"),
+        "{plain}"
+    );
+    assert!(plain.contains("CapabilityBoundingSet=\n"), "{plain}");
+    assert!(
+        plain.contains("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\n"),
+        "{plain}"
+    );
+}
+
+/// Requirement M3.193 (credentials): each credential is loaded by the unit
+/// from the keyring's socket, after the keyring, and the services' part of
+/// the keyring's table gives the unit the vault's entry under its name --
+/// names alone, root's alone to read, and named nowhere else in the image;
+/// no value in the unit or its environment. A secret's bytes are never the
+/// build's at all: the configuration holds a reference, and a value
+/// written in its place is refused (atomos-config's
+/// `a_service_is_handed_its_credentials_by_name_from_the_vault`).
+/// Technique: partition (credentials, none) and a breaker per place a value
+/// could reach (the unit, its environment, any file of the image); oracle:
+/// Q-128, decision 0033 and the keyring's table's format
+/// (`atomos-keyring/src/credentials.rs`).
+#[test]
+fn a_service_s_credentials_are_given_by_the_keyring_and_never_in_the_image() {
+    let source = tunnel(
+        "    credentials:\n      - name: auth-key\n        secret: vault:tunnel-auth\n      - \
+         name: peer.pem\n        secret: vault:tunnel-peer\n",
+    );
+    let image = module_built(&source).expect("built");
+    // What the running machine is asked of the table holds of the table
+    // the module wrote: one path, written and read.
+    let config = common::assembled_case((common::RELEASE_PAGE.0, &source));
+    for claim in atomos_config::expectations::derive(&config)
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("services:given/"))
+    {
+        let atomos_config::expectations::Check::FileContains { path, needle } = &claim.check else {
+            panic!("{}: {:?}", claim.id, claim.check)
+        };
+        assert!(text(&image, path).contains(needle.as_str()), "{}", claim.id);
+    }
+    let unit = text(&image, TUNNEL);
+    for line in [
+        "LoadCredential=auth-key:/run/atomos-keyring/give\n",
+        "LoadCredential=peer.pem:/run/atomos-keyring/give\n",
+    ] {
+        assert!(unit.contains(line), "{line}in\n{unit}");
+    }
+    assert!(
+        unit.lines()
+            .any(|line| line.starts_with("After=") && line.contains("atomos-keyring.service")),
+        "{unit}"
+    );
+    // Never a value in the unit, its environment or its command: neither
+    // systemd's way of writing one into the unit nor an environment the
+    // build gives it.
+    for said in ["SetCredential", "Environment="] {
+        assert!(!unit.contains(said), "{said} in\n{unit}");
+    }
+    let table = "/etc/atomos/credentials.d/services";
+    // The vault's entries are named in the keyring's table alone, of every
+    // file the build lays: the only place of the image that knows them is
+    // the one that gives each to its unit.
+    let naming: Vec<&String> = image
+        .entries()
+        .iter()
+        .filter(|(_, entry)| match &entry.content {
+            Content::File(bytes) => bytes
+                .windows(b"tunnel-auth".len())
+                .any(|at| at == b"tunnel-auth"),
+            _ => false,
+        })
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(naming.len(), 1, "{naming:?}");
+    assert!(
+        naming[0].ends_with("etc/atomos/credentials.d/services"),
+        "{naming:?}"
+    );
+    assert_eq!(
+        text(&image, table)
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect::<Vec<_>>(),
+        [
+            "give\ttunnel.service\tauth-key\ttunnel-auth",
+            "give\ttunnel.service\tpeer.pem\ttunnel-peer"
+        ]
+    );
+    match image.entry(table).map(|entry| &entry.content) {
+        Some(Content::File(_)) => {
+            assert_eq!(image.entry(table).map(|entry| entry.mode), Some(0o600));
+        }
+        other => panic!("{other:?}"),
+    }
+    // A machine whose services are handed nothing has no part of the table.
+    let plain = module_built(&tunnel("")).expect("built");
+    assert!(!plain.exists(table));
+    assert!(!text(&plain, TUNNEL).contains("LoadCredential"));
+}
+
+/// Requirement M3.193 (state, D-26): what the program makes at its first
+/// start is a link in the image to the same path in its state directory,
+/// whose directory systemd makes the service's own, in the dataset of its
+/// own as the image's audit classifies it; a path the image has a file at
+/// already, and the directory of its name in `/etc` where the image lays
+/// it, are refused, never replaced. Technique: partition (a file, a
+/// directory, two files in one directory, a path taken, its directory in
+/// `/etc` taken, its directory in `/opt` the program's, `/etc`'s taken
+/// with nothing kept there); oracle: D-26, decision 0094 and the image's
+/// audit (`every_state_is_classified`).
+#[test]
+fn what_its_program_makes_is_a_link_to_its_state_directory() {
+    let image = module_built(&tunnel(
+        "    state:\n      - file: /etc/tunnel/node.key\n      - file: /etc/tunnel/seed\n      - \
+         directory: /opt/tunnel/peers\n",
+    ))
+    .expect("built");
+    for (path, target) in [
+        (
+            "/etc/tunnel/node.key",
+            "/var/lib/tunnel/etc/tunnel/node.key",
+        ),
+        ("/etc/tunnel/seed", "/var/lib/tunnel/etc/tunnel/seed"),
+        ("/opt/tunnel/peers", "/var/lib/tunnel/opt/tunnel/peers"),
+    ] {
+        match image.entry(path).map(|entry| &entry.content) {
+            Some(Content::Symlink(found)) => assert_eq!(found, target, "{path}"),
+            other => panic!("{path}: {other:?}"),
+        }
+    }
+    let unit = text(&image, TUNNEL);
+    assert!(
+        unit.contains("StateDirectory=tunnel tunnel/etc/tunnel tunnel/opt/tunnel/peers\n"),
+        "{unit}"
+    );
+    // Each directory below its own in the dataset of its own, as the
+    // image's audit has every state directory a unit names classified.
+    atomos_engine::audit::every_state_is_classified(&image)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The image's own is never the service's: a file at a kept path, and
+    // the directory of its name in /etc, which the image's programs read;
+    // its directory in /opt, its program's, may be the image's.
+    let built_over = |laid: &str, state: &str| {
+        let mut image = common::image();
+        image
+            .write(laid, b"shipped\n", 0o644)
+            .expect("a file of the image's");
+        let config = common::assembled_case((
+            common::RELEASE_PAGE.0,
+            &tunnel(&format!("    state:\n      - {state}\n")),
+        ));
+        let steps = Services
+            .steps(&config, &atomos_modulekit::material::Generated::default())
+            .expect("steps");
+        // What the first step refused said, where one did.
+        let mut said = None;
+        for step in &steps {
+            if let Err(why) = run_step(step, &mut image, &common::sandboxes::Nothing) {
+                said = Some(why);
+                break;
+            }
+        }
+        assert_eq!(image.read(laid), Some(&b"shipped\n"[..]), "{laid}");
+        said
+    };
+    let said = built_over("/opt/tunnel/seed", "file: /opt/tunnel/seed").expect("refused");
+    assert!(
+        said.contains("/opt/tunnel/seed: a path the image lays already"),
+        "{said}"
+    );
+    let said =
+        built_over("/etc/tunnel/shipped.conf", "file: /etc/tunnel/node.key").expect("refused");
+    assert!(
+        said.contains("/etc/tunnel: a directory the image lays"),
+        "{said}"
+    );
+    assert_eq!(
+        built_over("/opt/tunnel/bin/tunnel", "directory: /opt/tunnel/peers"),
+        None
+    );
+    assert_eq!(
+        built_over("/etc/tunnel/shipped.conf", "directory: /opt/tunnel/peers"),
+        None
+    );
+}
+
+/// Requirement M3.242 (the owner's F2): root granted by the project is
+/// root with no capability beyond those granted, the rest of the baseline
+/// kept, the first process of a PID namespace of its own, and no account of
+/// its own. Technique: partition (root, no root); oracle: F2 and §12b.
+#[test]
+fn root_a_project_grants_is_full_root_with_the_rest_of_the_baseline() {
+    let image = module_built(&tunnel(
+        "    capabilities: [CAP_NET_ADMIN]\n    root: true\n",
+    ))
+    .expect("built");
+    let unit = text(&image, TUNNEL);
+    for line in [
+        "User=root\n",
+        "Group=root\n",
+        "PrivatePIDs=yes\n",
+        "CapabilityBoundingSet=CAP_NET_ADMIN\n",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\n",
+        "NoNewPrivileges=yes\n",
+        "ExecPaths=/usr -/opt\n",
+        // A program atomos did not write may handle `SIGTERM` or not:
+        // `SIGKILL` five seconds after it, never a minute and a half.
+        "TimeoutStopSec=5s\n",
+    ] {
+        assert!(unit.contains(line), "{line}in\n{unit}");
+    }
+    assert!(
+        unit.contains("# As root (§12b): this unit is a service of the project's own"),
+        "{unit}"
+    );
+    assert!(!unit.contains("KillSignal=SIGKILL"), "{unit}");
+    assert!(
+        !text(&image, "/etc/passwd")
+            .lines()
+            .any(|line| line.starts_with("tunnel:")),
+        "an account for a service that runs as root"
+    );
+}
+
+/// Requirement M3.242 (the owner's F2, "the rest of the baseline kept"):
+/// every directive of the baseline that no grant loosens is in the unit of
+/// every service of the project's, whatever it is granted -- and the one a
+/// grant loosens, `ProtectClock=` for the capabilities that set the clock
+/// or wake the machine, is left out with why. Technique: property, over
+/// subsets drawn of up to four capabilities and three families, with root
+/// or not (each grant alone is the partition test's); oracle: the baseline
+/// (`atomos_program_manifest::BASELINE`).
+mod grants {
+    use atomos_config::schema::services::{GrantedCapability, GrantedFamily};
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        #[test]
+        fn every_directive_no_grant_loosens_stays(
+            capabilities in proptest::sample::subsequence(GrantedCapability::ALL.to_vec(), 0..=4),
+            families in proptest::sample::subsequence(GrantedFamily::ALL.to_vec(), 0..=3),
+            root in any::<bool>(),
+        ) {
+            let words = |words: Vec<&str>| format!("[{}]", words.join(", "));
+            // Each field a line of its own, where it grants anything.
+            let mut fields: Vec<String> = Vec::new();
+            if !capabilities.is_empty() {
+                fields.push(format!(
+                    "    capabilities: {}\n",
+                    words(capabilities.iter().map(|capability| capability.word()).collect())
+                ));
+            }
+            if !families.is_empty() {
+                fields.push(format!(
+                    "    families: {}\n",
+                    words(families.iter().map(|family| family.word()).collect())
+                ));
+            }
+            if root {
+                fields.push("    root: true\n".to_owned());
+            }
+            let image = super::module_built(&super::tunnel(&fields.concat())).expect("built");
+            let unit = super::text(&image, super::TUNNEL);
+            let clock = capabilities.iter().any(|capability| {
+                matches!(capability, GrantedCapability::SysTime | GrantedCapability::WakeAlarm)
+            });
+            for (directive, value) in atomos_program_manifest::BASELINE {
+                if *directive == "ProtectClock" && clock {
+                    prop_assert!(unit.contains("# ProtectClock= left out: "), "{unit}");
+                    continue;
+                }
+                prop_assert!(
+                    unit.contains(&format!("\n{directive}={value}\n")),
+                    "{directive}={value} not in\n{unit}"
+                );
+            }
+            // Exactly the capabilities granted, in the bounding set.
+            let mut granted: Vec<&str> = capabilities
+                .iter()
+                .map(|capability| capability.granted().directive())
+                .collect();
+            granted.sort_unstable();
+            let line = unit
+                .lines()
+                .find_map(|line| line.strip_prefix("CapabilityBoundingSet="))
+                .expect("a bounding set");
+            let mut said: Vec<&str> = line.split_whitespace().collect();
+            said.sort_unstable();
+            prop_assert_eq!(said, granted);
+        }
+    }
 }
