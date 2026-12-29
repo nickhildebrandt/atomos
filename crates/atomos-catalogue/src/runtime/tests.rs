@@ -266,9 +266,10 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
     use std::time::{Duration, SystemTime};
 
     use super::evaluate::{
-        backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
-        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
-        unit_restarting,
+        backup_late, battery_low, certificate_expiring, clock_offset, current_alarm, fan_alarm,
+        file_system_room, intrusion_detected, io_pressure, memory_errors_corrected,
+        memory_errors_uncorrected, memory_pressure, pool_health, pool_room, sensor_alarm,
+        temperature_high, temperature_low, unit_failed, unit_restarting, voltage_alarm,
     };
     let (numerator, denominator) = match observed {
         Observed::Exact(quantity) => quantity.parts(),
@@ -320,12 +321,24 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
             let percent = u8::try_from(whole() * 100 / denominator).expect("a per cent");
             battery_low(Some(percent), true)
         }
-        "temperature_high" => match observed {
-            Observed::Marked(marked) => return temperature_high("sensor", Some(*marked)),
-            Observed::Exact(_) | Observed::State(_) | Observed::Unreadable => {
-                return temperature_high("sensor", None);
-            }
-        },
+        "temperature_high" | "temperature_low" => {
+            let marked = match observed {
+                Observed::Marked(marked) => Some(*marked),
+                Observed::Exact(_) | Observed::State(_) | Observed::Unreadable => None,
+            };
+            return if evaluator == "temperature_high" {
+                temperature_high("sensor", marked)
+            } else {
+                temperature_low("sensor", marked)
+            };
+        }
+        "fan_alarm" => fan_alarm("nct6775, fan 1", word),
+        "voltage_alarm" => voltage_alarm("nct6775, voltage 0", word),
+        "current_alarm" => current_alarm("ina3221, current 1", word),
+        "intrusion_detected" => intrusion_detected("nct6775, intrusion 0", word),
+        "sensor_alarm" => sensor_alarm("k10temp, temperature 1", word),
+        "memory_errors_corrected" => memory_errors_corrected("mc0", Some(whole())),
+        "memory_errors_uncorrected" => memory_errors_uncorrected("mc0", Some(whole())),
         "unit_restarting" => unit_restarting(
             "kea.service",
             Some(u32::try_from(whole()).expect("a count")),
@@ -343,7 +356,7 @@ fn a_reading_of_another_kind_than_the_rule_judges_is_unknown() {
     let state = Observed::State("ONLINE");
     let marked = Observed::Marked(super::Marked {
         value: Exact::whole(0),
-        high: None,
+        warning: None,
         critical: None,
         alarm: false,
     });
@@ -548,6 +561,8 @@ fn an_entry_s_explanation_is_its_check_s() {
         title: "A finding",
         impact: None,
         check: None,
+        message_id: None,
+        logged: None,
     };
     assert_eq!(built.explanation(), None);
 }
@@ -932,14 +947,20 @@ fn actions() -> Vec<super::Action> {
 /// inside a sentence a terminal wraps: the text names it as "this".
 #[test]
 fn a_command_to_run_stands_apart_from_the_text_of_what_to_do() {
+    // The programs an image carries that a remedy may hand a person: a
+    // command of any other is no command to run there.
+    const PROGRAMS: [&str; 3] = ["atomos ", "journalctl ", "ls "];
     let actions = actions();
     for action in &actions {
-        for program in ["`atomos ", "`ls"] {
-            assert!(!action.text.contains(program), "{program}: {action:?}");
+        for program in PROGRAMS {
+            assert!(
+                !action.text.contains(&format!("`{program}")),
+                "{program}: {action:?}"
+            );
         }
         if let Some(run) = action.run {
             assert!(
-                (run.starts_with("atomos ") || run.starts_with("ls"))
+                PROGRAMS.iter().any(|program| run.starts_with(program))
                     && !run.contains('\n')
                     && action.text.to_lowercase().contains("this"),
                 "{action:?}"
@@ -948,10 +969,10 @@ fn a_command_to_run_stands_apart_from_the_text_of_what_to_do() {
     }
     assert!(actions.iter().any(|action| action.run.is_some()));
     assert_eq!(
-        super::Action::run("this shows them", "atomos logs"),
+        super::Action::run("this shows them", "journalctl -u atomos-time.service"),
         super::Action {
             text: "this shows them",
-            run: Some("atomos logs"),
+            run: Some("journalctl -u atomos-time.service"),
         }
     );
 }

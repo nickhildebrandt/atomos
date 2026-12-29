@@ -70,6 +70,9 @@ gtk = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one catalogue's entries, which the window tests' fakes say as the
+# program's messages (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the window tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

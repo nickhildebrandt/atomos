@@ -56,7 +56,6 @@ use std::time::Instant;
 
 use crate::Priority;
 use crate::entry::{Entry, FieldName};
-use crate::message::Message;
 
 /// Whoever hears the build side's events: a person's display, a test's
 /// capture. `Any`, so that a capture finds the capture of its own kind it is
@@ -279,7 +278,7 @@ pub fn heard(priority: Priority) -> bool {
 /// says, and none for a warning.
 #[track_caller]
 pub fn error(
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     text: &str,
     fields: &[(FieldName, &str)],
     module: &'static str,
@@ -293,7 +292,7 @@ pub fn error(
 /// [`error`], at the priority of a notice.
 #[track_caller]
 pub fn notice(
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     text: &str,
     fields: &[(FieldName, &str)],
     module: &'static str,
@@ -307,7 +306,7 @@ pub fn notice(
 /// [`error`], at the priority of information.
 #[track_caller]
 pub fn info(
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     text: &str,
     fields: &[(FieldName, &str)],
     module: &'static str,
@@ -321,7 +320,7 @@ pub fn info(
 /// [`error`], at the priority of what only whoever looks for a fault needs.
 #[track_caller]
 pub fn debug(
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     text: &str,
     fields: &[(FieldName, &str)],
     module: &'static str,
@@ -530,16 +529,25 @@ mod tests {
     use super::{Listener, Span, heard, inherited, listen_here, said};
     use crate::Priority;
     use crate::entry::{Entry, FieldName, Place};
-    use crate::message::Message;
 
     /// The message the tests' lines are instances of.
-    static SAID: Message = Message {
-        id: 0x0b1f_5c62_2f0e_4a8e_9d0d_63c2_5f3b_7a11,
-        name: "said-by-a-test",
-        subject: "A test said a line",
-        explanation: "A line the event module's own tests say.",
-        remedy: "Nothing.",
-        finding: None,
+    static SAID: atomos_catalogue::Entry = atomos_catalogue::Entry {
+        id: "said-by-a-test",
+        category: atomos_catalogue::Category::Build,
+        kind: atomos_catalogue::Kind::Information,
+        known: atomos_catalogue::Known::Operation,
+        subject: None,
+        title: "A test said a line",
+        impact: None,
+        check: None,
+        message_id: Some(atomos_catalogue::journal::MessageId::new(
+            0x0b1f_5c62_2f0e_4a8e_9d0d_63c2_5f3b_7a11,
+        )),
+        logged: Some(&atomos_catalogue::journal::Logged {
+            explanation: "A line the event module's own tests say.",
+            remedy: "Nothing.",
+            finding: None,
+        }),
     };
 
     /// What a listener of the test's own was told, one word each: `said`
@@ -674,7 +682,7 @@ mod tests {
             }
             fn said(&self, entry: &Entry<'_>, _: &'static str) {
                 self.0.lock().unwrap_or_else(PoisonError::into_inner).push((
-                    entry.identity.map(|message| message.name),
+                    entry.identity.map(|message| message.id),
                     entry.message.to_owned(),
                     entry
                         .fields

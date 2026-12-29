@@ -38,16 +38,15 @@ use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::login::{
-    LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_ENDING, LOGIN_NOT_SERVING,
-    LOGIN_SERVING,
+    LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_ENDING, LOGIN_SERVING,
 };
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_journal::{Priority, say};
-use atomos_login::caller;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Systemd as Sessions;
 use atomos_login::store_key;
 use atomos_login::verify;
+use atomos_login::{caller, journal};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::{Throttle, Unread};
 use atomos_peer::Roots;
@@ -267,14 +266,10 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
             // The loop returns only where it failed: the daemon, which
             // answers nobody without its socket, ends, and its unit says so.
             let failed = server::serve(listener, &name, &daemon);
-            say(
-                Priority::Error,
-                &LOGIN_NOT_SERVING,
-                format_args!(
-                    "the socket {name} is served no more: {}",
-                    atomos_error::said(&failed)
-                ),
-            );
+            journal::not_serving(format_args!(
+                "the socket {name} is served no more: {}",
+                atomos_error::said(&failed)
+            ));
             std::process::exit(1);
         })
         .map_err(Error::Spawn)?;
@@ -312,11 +307,7 @@ fn main() -> ExitCode {
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say(
-                Priority::Error,
-                &LOGIN_NOT_SERVING,
-                atomos_error::said(&error),
-            );
+            journal::not_serving(atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }

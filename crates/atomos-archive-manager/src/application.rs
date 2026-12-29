@@ -24,9 +24,7 @@ use atomos_archive_manager_model::register::Register;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_journal::message::archive_manager::{
-    ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED, ARCHIVE_MANAGER_PARTIAL_REMOVED,
-};
+use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_PARTIAL_REMOVED;
 
 use crate::batch::{self, Batch};
 use crate::keys;
@@ -345,14 +343,10 @@ pub fn swept(cache: &Path) {
                 ),
             );
         }),
-        Err(error) => atomos_journal::say(
-            Priority::Warning,
-            &ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED,
-            format_args!(
-                "the partial files ended processes left could not be looked for: {}",
-                atomos_error::said(&error)
-            ),
-        ),
+        Err(error) => crate::journal::leftovers_not_removed(format_args!(
+            "the partial files ended processes left could not be looked for: {}",
+            atomos_error::said(&error)
+        )),
     }
     let Ok(entries) = std::fs::read_dir(cache) else {
         return;
@@ -362,14 +356,10 @@ pub fn swept(cache: &Path) {
         .filter(|entry| is_left(&entry.file_name()))
         .for_each(|entry| {
             let _ = std::fs::remove_dir_all(entry.path()).inspect_err(|error| {
-                atomos_journal::say(
-                    Priority::Warning,
-                    &ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED,
-                    format_args!(
-                        "a folder members were opened into could not be removed: {}",
-                        atomos_error::said(error)
-                    ),
-                );
+                crate::journal::leftovers_not_removed(format_args!(
+                    "a folder members were opened into could not be removed: {}",
+                    atomos_error::said(error)
+                ));
             });
         });
 }

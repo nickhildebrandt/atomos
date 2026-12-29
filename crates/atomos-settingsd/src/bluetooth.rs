@@ -179,7 +179,7 @@ impl Hosted {
 #[track_caller]
 fn failed(
     journal: &mut dyn atomos_journal::Journal,
-    message: &'static atomos_journal::message::Message,
+    message: &'static atomos_catalogue::Entry,
     what: &str,
     outcome: Result<(), atomos_bluetooth::client::Error>,
 ) -> bool {

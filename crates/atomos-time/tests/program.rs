@@ -82,7 +82,7 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
         program::check(&context.configuration, &context.suffixes, &mut journal),
         ExitCode::SUCCESS
     );
-    let unread = the_one(&journal, TIME_CONFIGURATION_CHECKED.name, Priority::Info);
+    let unread = the_one(&journal, TIME_CONFIGURATION_CHECKED.id, Priority::Info);
     // Its servers, of how many operators, none of none known, the quorum of
     // known operators and of none known, and the image's dates: its own,
     // and its horizon five years on.
@@ -104,7 +104,7 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
         program::check(&context.configuration, &context.suffixes, &mut journal),
         ExitCode::SUCCESS
     );
-    let read = the_one(&journal, TIME_CONFIGURATION_CHECKED.name, Priority::Info);
+    let read = the_one(&journal, TIME_CONFIGURATION_CHECKED.id, Priority::Info);
     assert_eq!(numbers(&read.text), numbers(&unread.text));
     assert_ne!(read.text, unread.text);
 }
@@ -538,11 +538,11 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
     assert_eq!(
         journal.said(),
         [
-            CLOCK_CHANGE_REFUSED.name,
-            CLOCK_STEPPED.name,
-            CLOCK_STATUS_SET.name,
-            STEERING_REQUEST_FAILED.name,
-            TIME_SERVICE_ENDED.name
+            CLOCK_CHANGE_REFUSED.id,
+            CLOCK_STEPPED.id,
+            CLOCK_STATUS_SET.id,
+            STEERING_REQUEST_FAILED.id,
+            TIME_SERVICE_ENDED.id
         ],
         "{journal:?}"
     );
@@ -600,7 +600,7 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
     assert_eq!(steerer.kernel().changes, []);
     assert_eq!(
         journal.said(),
-        [STEERING_PEER_REFUSED.name, TIME_SERVICE_ENDED.name],
+        [STEERING_PEER_REFUSED.id, TIME_SERVICE_ENDED.id],
         "{journal:?}"
     );
     assert_eq!(journal.entries[0].priority, Priority::Warning);

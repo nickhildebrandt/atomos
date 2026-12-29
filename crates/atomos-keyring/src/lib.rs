@@ -55,6 +55,7 @@ mod dials;
 pub mod early;
 pub mod give;
 pub mod issue;
+pub mod journal;
 pub mod keep;
 pub mod networkmanager;
 pub mod periods;

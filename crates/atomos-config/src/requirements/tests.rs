@@ -702,7 +702,7 @@ fn a_processor_s_flaw_is_held_until_acknowledged_and_its_microcode_is_the_image_
         &super::acknowledged_findings(&acknowledging),
     )
     .expect("acknowledged");
-    assert_eq!(answered.findings[0].rule().id, "processor-vulnerable");
+    assert_eq!(answered.findings[0].rule().id(), "processor-vulnerable");
     // Said with its reason, as the catalogue's held entry.
     let said = super::said(
         &super::acknowledged(&acknowledging),
@@ -781,25 +781,27 @@ fn a_processor_s_flaws_unread_are_warned_of_and_never_held() {
     );
 }
 
-/// Requirement: every rule of the hardware's raises its catalogue's
-/// entry, of its own kind. Technique: exhaustive over the rule table.
-/// Oracle: decision 0154's kinds and the catalogue.
+/// Requirement: every rule of the hardware's raises its entry of the
+/// configuration's one catalogue by reference -- the entry the catalogue
+/// lists, found by its identifier, its page and its acknowledgement with
+/// it -- and no rule ties itself to an entry by a string (brief
+/// onecatalogue item 4, decision 0154). Technique: exhaustive over the
+/// rule table. Oracle: the catalogue.
 #[test]
-fn every_rule_of_the_hardware_s_raises_its_entry_of_its_kind() {
+fn every_rule_of_the_hardware_s_raises_its_entry_of_the_catalogue() {
     for rule in RULES {
-        let entry = super::of_rule(rule.id).expect("an entry of the hardware's");
-        let kind = match rule.kind {
-            atomos_hardware::fitness::Effect::Refused => atomos_catalogue::Kind::Refused,
-            atomos_hardware::fitness::Effect::Held => atomos_catalogue::Kind::Held,
-            atomos_hardware::fitness::Effect::Information
-            | atomos_hardware::fitness::Effect::Silent => atomos_catalogue::Kind::Information,
-        };
-        assert_eq!(entry.kind, kind, "{}", rule.id);
+        let entry = rule.entry().expect("a rule of the table raises an entry");
+        let listed = crate::warnings::entry(rule.id()).expect("in the catalogue");
+        assert!(std::ptr::eq(entry, listed), "{}", rule.id());
+        assert!(
+            crate::warnings::CATALOGUE
+                .iter()
+                .any(|catalogued| std::ptr::eq(*catalogued, entry)),
+            "{}",
+            rule.id()
+        );
         assert_eq!(entry.category, atomos_catalogue::Category::Hardware);
     }
-    // An identifier of no entry of the hardware's raises none.
-    assert_eq!(super::of_rule("root-over-ssh"), None);
-    assert_eq!(super::of_rule("no-such-entry"), None);
 }
 
 /// Requirement: decision 0099 as amended 2026-12-24 (an acknowledgement

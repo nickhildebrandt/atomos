@@ -188,10 +188,10 @@ fn the_end_said_beside(mut serving: Serving, bus: &Bus, journal: &mut Vec<u8>) -
     .expect("the end");
     let took = started.elapsed();
     let ending = [
-        COMPOSITOR_SESSION_ENDING.name,
-        COMPOSITOR_SESSION_END_NOT_ASKED.name,
-        COMPOSITOR_MANAGER_SILENT.name,
-        COMPOSITOR_CLIENTS_LEFT_CONNECTED.name,
+        COMPOSITOR_SESSION_ENDING.id,
+        COMPOSITOR_SESSION_END_NOT_ASKED.id,
+        COMPOSITOR_MANAGER_SILENT.id,
+        COMPOSITOR_CLIENTS_LEFT_CONNECTED.id,
     ];
     let first = said
         .iter()
@@ -253,8 +253,8 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
             .map(|(priority, message, line)| (*priority, *message, line.contains(ending::TARGET)))
             .collect::<Vec<_>>(),
         [
-            (Priority::Info, COMPOSITOR_SESSION_ENDING.name, true),
-            (Priority::Info, COMPOSITOR_CLIENTS_LEFT.name, false)
+            (Priority::Info, COMPOSITOR_SESSION_ENDING.id, true),
+            (Priority::Info, COMPOSITOR_CLIENTS_LEFT.id, false)
         ]
     );
     // How many left, within how long.
@@ -298,10 +298,9 @@ fn the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say() {
         "{said:?}"
     );
     assert!(
-        said.iter().any(
-            |(_, message, line)| *message == COMPOSITOR_CLIENTS_LEFT.name
-                && line.starts_with("its 1 client(s) left within ")
-        ),
+        said.iter()
+            .any(|(_, message, line)| *message == COMPOSITOR_CLIENTS_LEFT.id
+                && line.starts_with("its 1 client(s) left within ")),
         "{said:?}"
     );
 }
@@ -323,7 +322,7 @@ fn a_client_that_stays_ends_with_the_display_server_at_the_bound() {
     let (priority, message, line) = said.last().unwrap_or_else(|| panic!("nothing said"));
     assert_eq!(
         (*priority, *message),
-        (Priority::Notice, COMPOSITOR_CLIENTS_LEFT_CONNECTED.name),
+        (Priority::Notice, COMPOSITOR_CLIENTS_LEFT_CONNECTED.id),
         "{said:?}"
     );
     // How many of how many, after the bound.
@@ -347,7 +346,7 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         (said[0].0, said[0].1),
-        (Priority::Notice, COMPOSITOR_SESSION_END_NOT_ASKED.name),
+        (Priority::Notice, COMPOSITOR_SESSION_END_NOT_ASKED.id),
         "{said:?}"
     );
     // The bus's refusal, with its name.
@@ -389,8 +388,8 @@ fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
             .map(|(priority, message, _)| (*priority, *message))
             .collect::<Vec<_>>(),
         [
-            (Priority::Info, COMPOSITOR_SESSION_ENDING.name),
-            (Priority::Info, COMPOSITOR_CLIENTS_LEFT.name)
+            (Priority::Info, COMPOSITOR_SESSION_ENDING.id),
+            (Priority::Info, COMPOSITOR_CLIENTS_LEFT.id)
         ]
     );
     // The app alone counted.

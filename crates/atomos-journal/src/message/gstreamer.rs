@@ -7,16 +7,17 @@
 //! said by the program that links it, which their `SYSLOG_IDENTIFIER`
 //! names.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// GStreamer did not start: every use of it in the program fails, and
     /// says why.
-    GSTREAMER_NOT_STARTED = Message {
-        id: 0x6a05_25d5_058d_44ad_9d26_ade4_8787_3f30,
-        name: "gstreamer-not-started",
-        subject: "GStreamer could not start",
+    GSTREAMER_NOT_STARTED = {
+        id: "gstreamer-not-started",
+        message_id: 0x6a05_25d5_058d_44ad_9d26_ade4_8787_3f30,
+        kind: Operational,
+        category: Reliability,
+        title: "GStreamer could not start",
         explanation: "The program starts GStreamer first in its main, before \
                       its window or any second thread, and the start failed for \
                       the reason the entry says, with every cause under it: \

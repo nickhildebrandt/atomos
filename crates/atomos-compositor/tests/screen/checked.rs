@@ -249,7 +249,7 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
     let differs = said
         .iter()
         .find(|(priority, message, _)| {
-            *priority == Priority::Error && *message == COMPOSITOR_DAMAGE_DIFFERS.name
+            *priority == Priority::Error && *message == COMPOSITOR_DAMAGE_DIFFERS.id
         })
         .unwrap_or_else(|| panic!("no difference said: {said:?}"));
     assert!(
@@ -296,7 +296,7 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
         named(world.session.take_said()),
         [(
             Priority::Notice,
-            COMPOSITOR_DAMAGE_CHECK.name,
+            COMPOSITOR_DAMAGE_CHECK.id,
             "the check of every frame against it drawn whole is off".to_owned()
         )]
     );

@@ -79,7 +79,6 @@ use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DESCRIPTORS_NOT_TAKEN, COMPOSITOR_LOCK_NOT_KEPT, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN,
 };
@@ -213,7 +212,7 @@ impl Handed {
     /// could not be taken, none of them the record -- by the compositor at
     /// its start, whatever it serves.
     #[must_use]
-    pub fn said(&self) -> Option<(Priority, &'static Message, &str)> {
+    pub fn said(&self) -> Option<(Priority, &'static atomos_catalogue::Entry, &str)> {
         self.said
             .as_ref()
             .map(|(priority, message, line)| (*priority, *message, line.as_str()))
@@ -526,10 +525,10 @@ mod tests {
         assert!(handed.file.is_none());
         let (priority, message, line) = handed.said().expect("said");
         assert_eq!(
-            (priority, message.name),
+            (priority, message.id),
             (
                 atomos_journal::Priority::Warning,
-                atomos_journal::message::compositor::COMPOSITOR_DESCRIPTORS_NOT_TAKEN.name
+                atomos_journal::message::compositor::COMPOSITOR_DESCRIPTORS_NOT_TAKEN.id
             )
         );
         // Why, with every cause.

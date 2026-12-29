@@ -16,6 +16,9 @@
 //! - `mark <monitor> <attribute> <crit|lcrit|emergency> <mark's attribute>
 //!   <reading> <mark> [<chip>]`: a temperature at or past a mark, in
 //!   millidegrees Celsius;
+//! - `label <monitor> <attribute> <label>`: the label of a sensor of an
+//!   `alarm` or a `mark` line before it, its words as they are
+//!   ([`atomos_hardware::hwmon::label`]);
 //! - `memory <controller> <corrected> <uncorrected>`: a controller's counts
 //!   last read;
 //! - `unread <controller>`: a controller whose counts could not be read.
@@ -35,6 +38,10 @@ use crate::observation::{Marked, Observed, Past, Sensor};
 /// The file's name in the runtime directory.
 pub const FILE: &str = "observed";
 
+/// The longest label read back: the longest
+/// [`atomos_hardware::hwmon::label`] reads.
+const LONGEST_LABEL: usize = 64;
+
 /// `observed` as the file keeps it.
 #[must_use]
 pub fn text(observed: &Observed) -> String {
@@ -50,7 +57,7 @@ pub fn text(observed: &Observed) -> String {
                     "alarm {} {} {}",
                     sensor.device,
                     sensor.attribute,
-                    severity_word(past.severity)
+                    past.severity.word()
                 );
             }
             Some(marked) => {
@@ -70,6 +77,9 @@ pub fn text(observed: &Observed) -> String {
             let _ = write!(text, " {chip}");
         }
         text.push('\n');
+        if let Some(label) = &past.label {
+            let _ = writeln!(text, "label {} {} {label}", sensor.device, sensor.attribute);
+        }
     }
     for (name, controller) in &observed.memory {
         let counts = controller.counts.unwrap_or_default();
@@ -103,7 +113,10 @@ pub fn read(text: &str) -> Option<Observed> {
                     sensor(device, attribute),
                     Past {
                         chip: chip.first().map(|chip| (*chip).to_owned()),
-                        severity: of_severity_word(severity)?,
+                        label: None,
+                        severity: Severity::ALL
+                            .into_iter()
+                            .find(|known| known.word() == *severity)?,
                         mark: None,
                     },
                 );
@@ -122,6 +135,7 @@ pub fn read(text: &str) -> Option<Observed> {
                     sensor(device, attribute),
                     Past {
                         chip: chip.first().map(|chip| (*chip).to_owned()),
+                        label: None,
                         severity: Severity::Critical,
                         mark: Some(Marked {
                             attribute: (*marking).to_owned(),
@@ -131,6 +145,13 @@ pub fn read(text: &str) -> Option<Observed> {
                         }),
                     },
                 );
+            }
+            ["label", device, attribute, label @ ..] if !label.is_empty() => {
+                let label = label.join(" ");
+                let past = observed.sensors.get_mut(&sensor(device, attribute))?;
+                if label.len() > LONGEST_LABEL || past.label.replace(label).is_some() {
+                    return None;
+                }
             }
             ["memory", name, corrected, uncorrected] => {
                 observed.memory.insert(
@@ -204,21 +225,6 @@ fn sensor(device: &str, attribute: &str) -> Sensor {
     }
 }
 
-/// `severity` as the file writes it.
-const fn severity_word(severity: Severity) -> &'static str {
-    match severity {
-        Severity::Critical => "critical",
-        Severity::Limit => "limit",
-    }
-}
-
-/// The severity `word` names.
-fn of_severity_word(word: &str) -> Option<Severity> {
-    [Severity::Critical, Severity::Limit]
-        .into_iter()
-        .find(|severity| severity_word(*severity) == word)
-}
-
 /// Whether `word` is one: printable ASCII, and something.
 fn is_word(word: &str) -> bool {
     !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_graphic())
@@ -247,6 +253,7 @@ mod tests {
                     },
                     Past {
                         chip: Some("k10temp".to_owned()),
+                        label: Some("Package id 0".to_owned()),
                         severity: Severity::Critical,
                         mark: Some(Marked {
                             attribute: "temp1_lcrit".to_owned(),
@@ -263,6 +270,7 @@ mod tests {
                     },
                     Past {
                         chip: None,
+                        label: None,
                         severity: Severity::Limit,
                         mark: None,
                     },
@@ -295,6 +303,7 @@ mod tests {
             written,
             "monitor hwmon0\nmonitor hwmon1\n\
              mark hwmon0 temp1_input lcrit temp1_lcrit -45500 -40000 k10temp\n\
+             label hwmon0 temp1_input Package id 0\n\
              alarm hwmon1 in0_alarm limit\n\
              memory mc0 3 1\nunread mc1\n"
         );
@@ -305,6 +314,7 @@ mod tests {
                 .map(|observed| observed.sensors.into_values().collect::<Vec<_>>()),
             Some(vec![Past {
                 chip: Some("nct6775".to_owned()),
+                label: None,
                 severity: Severity::Critical,
                 mark: None,
             }])
@@ -332,6 +342,14 @@ mod tests {
             "mark hwmon0 temp1_input crit temp1_crit warm 90000",
             "mark hwmon0 temp1_input crit temp1_crit 95000 cold",
             "mark hwmon0 temp1_input crit temp1_crit 95000 90000 k10temp more",
+            // A label of no sensor before it, none, too long, or twice.
+            "label hwmon9 fan1_alarm CPU fan",
+            "alarm hwmon9 fan1_alarm critical\nlabel hwmon9 fan1_alarm",
+            &format!(
+                "alarm hwmon9 fan1_alarm critical\nlabel hwmon9 fan1_alarm {} b",
+                "a".repeat(63)
+            ),
+            "alarm hwmon9 fan1_alarm critical\nlabel hwmon9 fan1_alarm a\nlabel hwmon9 fan1_alarm b",
             "memory mc0 3",
             "memory mc0 -3 1",
             "memory mc0 3 one",
@@ -388,7 +406,11 @@ mod tests {
             monitors in proptest::collection::btree_set(any_word(), 0..4),
             alarms in proptest::collection::btree_map(
                 (any_word(), any_word()),
-                (proptest::option::of(any_word()), any::<bool>()),
+                (
+                    proptest::option::of(any_word()),
+                    proptest::option::of("[!-~]{1,10}( [!-~]{1,10}){0,4}"),
+                    any::<bool>(),
+                ),
                 0..4,
             ),
             marks in proptest::collection::btree_map(
@@ -400,11 +422,12 @@ mod tests {
             unread in proptest::collection::btree_set(any_word(), 0..3),
         ) {
             let mut sensors = BTreeMap::new();
-            for ((device, attribute), (chip, critical)) in alarms {
+            for ((device, attribute), (chip, label, critical)) in alarms {
                 sensors.insert(
                     Sensor { device, attribute },
                     Past {
                         chip,
+                        label,
                         severity: if critical { Severity::Critical } else { Severity::Limit },
                         mark: None,
                     },
@@ -415,6 +438,7 @@ mod tests {
                     Sensor { device, attribute },
                     Past {
                         chip: None,
+                        label: None,
                         severity: Severity::Critical,
                         mark: Some(Marked { attribute: marking, mark: Mark::ALL[mark], reading, limit }),
                     },
