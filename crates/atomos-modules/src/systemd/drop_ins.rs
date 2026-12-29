@@ -1098,6 +1098,46 @@ fn needs_the_vault(changed: &Changed<'_>) -> bool {
     super::needs_the_vault(changed.credentials.iter().copied(), &optional, hands_over)
 }
 
+/// The `[Unit]` section of a [`Changed`] into `out`, where it changes
+/// anything there: what the unit is, needs and waits for.
+fn unit_section(out: &mut String, changed: &Changed<'_>) {
+    let vault = needs_the_vault(changed);
+    if changed.description.is_some()
+        || !changed.requires.is_empty()
+        || !changed.after.is_empty()
+        || !changed.bound_to.is_empty()
+        || !changed.wants.is_empty()
+        || !changed.part_of.is_empty()
+        || vault
+    {
+        out.push_str("[Unit]\n");
+        if let Some(description) = changed.description {
+            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+        }
+        if !changed.requires.is_empty() {
+            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
+        }
+        if !changed.bound_to.is_empty() {
+            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
+        }
+        if !changed.part_of.is_empty() {
+            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
+        }
+        if !changed.wants.is_empty() {
+            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
+        }
+        if !changed.after.is_empty() {
+            let _ = writeln!(out, "After={}", changed.after.join(" "));
+        }
+        // A package's unit given a secret of the vault, or handing it
+        // something to keep: as every unit written here, it waits for the
+        // vault and does not start without it (Q-499).
+        if vault {
+            super::vault_opened(out);
+        }
+    }
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -1131,41 +1171,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
-    let vault = needs_the_vault(changed);
-    if changed.description.is_some()
-        || !changed.requires.is_empty()
-        || !changed.after.is_empty()
-        || !changed.bound_to.is_empty()
-        || !changed.wants.is_empty()
-        || !changed.part_of.is_empty()
-        || vault
-    {
-        out.push_str("[Unit]\n");
-        if let Some(description) = changed.description {
-            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-        }
-        if !changed.requires.is_empty() {
-            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
-        }
-        if !changed.bound_to.is_empty() {
-            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
-        }
-        if !changed.part_of.is_empty() {
-            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
-        }
-        if !changed.wants.is_empty() {
-            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
-        }
-        if !changed.after.is_empty() {
-            let _ = writeln!(out, "After={}", changed.after.join(" "));
-        }
-        // A package's unit given a secret of the vault, or handing it
-        // something to keep: as every unit written here, it waits for the
-        // vault and does not start without it (Q-499).
-        if vault {
-            super::vault_opened(&mut out);
-        }
-    }
+    unit_section(&mut out, changed);
     if changed.slice.is_some()
         || !changed.start.is_empty()
         || !changed.start_before.is_empty()
