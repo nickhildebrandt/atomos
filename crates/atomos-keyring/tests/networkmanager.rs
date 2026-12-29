@@ -936,6 +936,9 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         let stop = Arc::clone(&stop);
         *trickle.borrow_mut() = Some(std::thread::spawn(move || {
             let mut sent = 0_u32;
+            // Ordering: Relaxed -- a stop flag only polled; what the thread does after seeing it
+            // reads nothing the test wrote before setting it, and the join after the store
+            // synchronises.
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 stranger.send(&small, PATIENCE).expect("sent");
                 sent += 1;
@@ -949,6 +952,8 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     });
     taken.recv_timeout(PATIENCE).expect("taken");
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
+    // Ordering: Relaxed -- the stop flag publishes no data; the trickle thread is joined below,
+    // which synchronises.
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     trickle
         .into_inner()

@@ -280,11 +280,15 @@ impl Mark {
 
     /// The account begins at `at`.
     pub(crate) fn set(&self, at: Duration) {
+        // Ordering: Relaxed -- the word is all it publishes: a handler that
+        // reads it reads nothing else the deadline's thread wrote before it.
         self.0.store(Self::word(at), Ordering::Relaxed);
     }
 
     /// Where the account begins, once it is kept.
     pub(crate) fn get(&self) -> Option<Duration> {
+        // Ordering: Relaxed -- the word's own value is all that is read: nothing
+        // the deadline's thread wrote before it is read on seeing it.
         match self.0.load(Ordering::Relaxed) {
             Self::UNSET => None,
             nanoseconds => Some(Duration::from_nanos(nanoseconds)),

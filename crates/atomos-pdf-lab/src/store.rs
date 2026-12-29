@@ -192,6 +192,9 @@ impl Store {
         std::thread::scope(|scope| {
             for _ in 0..ASKING {
                 scope.spawn(|| {
+                    // Ordering: Relaxed -- a counter that hands out distinct indices; the
+                    // read-modify-write alone makes them unique, `whole` is shared read-only,
+                    // and what is had goes through its mutex, read once the scope has joined.
                     while let Some(entry) = whole.get(next.fetch_add(1, Ordering::Relaxed)) {
                         let one = scheduler
                             .fetcher()

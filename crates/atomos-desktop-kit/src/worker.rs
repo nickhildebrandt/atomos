@@ -106,6 +106,9 @@ where
                 // Closed first: what the work sends once it sees its
                 // cancel is dropped where it is sent.
                 receiver.close();
+                // Ordering: Relaxed -- a cancel flag that publishes no data: the receiving has
+                // stopped, so nothing the work sends reaches `receive` whichever it sees first, the
+                // flag or the close, and the channel orders its own sends.
                 cancel.store(true, Ordering::Relaxed);
                 break;
             }
@@ -155,6 +158,9 @@ where
     let told = Arc::clone(&cancel);
     // The owner's going cancels the work at once, on the main thread
     // where it goes, not only at the work's next message.
+    // Ordering: Relaxed -- a cancel flag that publishes no data: the receiving
+    // stops at the next message, so nothing the work sends reaches `receive` once
+    // the owner is gone, and the channel orders its own sends.
     let going = owner.add_weak_ref_notify(move || told.store(true, Ordering::Relaxed));
     let weak = owner.downgrade();
     let kept = weak.clone();
@@ -289,6 +295,8 @@ mod tests {
                 move |sender| {
                     sender.send(1);
                     let begun = Instant::now();
+                    // Ordering: Relaxed -- a cancel flag that is only polled and publishes
+                    // no data: the receiving has stopped before it is set.
                     while !seen.load(Ordering::Relaxed)
                         && begun.elapsed() < Timeout::Answer.duration()
                     {
@@ -296,6 +304,8 @@ mod tests {
                     }
                     // Sent after the receiving stopped: dropped here.
                     sender.send(2);
+                    // Ordering: Relaxed -- this load sees no older value than the loop's last
+                    // load did; the flag publishes no data, and the answer returns by the join.
                     seen.load(Ordering::Relaxed)
                 },
                 move |message| {
@@ -305,6 +315,7 @@ mod tests {
             )
         });
         assert_eq!(result.ok(), Some(true), "the work saw its cancel");
+        // Ordering: Relaxed -- the flag was set on this same thread, by `run`.
         assert!(cancel.load(Ordering::Relaxed));
         assert_eq!(*received.borrow(), [1]);
     }
@@ -396,6 +407,8 @@ mod tests {
                         gate.recv().expect("the gate opened");
                         let begun = Instant::now();
                         let mut message = 1;
+                        // Ordering: Relaxed -- a cancel flag that is only polled and publishes no
+                        // data: the work only stops sending on seeing it.
                         while !seen.load(Ordering::Relaxed)
                             && begun.elapsed() < Timeout::Answer.duration()
                         {
@@ -403,6 +416,8 @@ mod tests {
                             sender.send(message);
                             std::thread::yield_now();
                         }
+                        // Ordering: Relaxed -- this load sees no older value than the loop's last
+                        // load did; the flag publishes no data.
                         told.send(seen.load(Ordering::Relaxed))
                             .expect("the test waits");
                     },
@@ -418,6 +433,8 @@ mod tests {
                 });
                 drop(owner);
                 assert_eq!(let_go.try_recv().ok(), Some(main), "let go at once, here");
+                // Ordering: Relaxed -- the flag was set on this same thread, by the owner's going
+                // in `run_for` as it was dropped above.
                 assert!(
                     cancel.load(Ordering::Relaxed),
                     "the work cancelled as its owner went"
@@ -503,6 +520,8 @@ mod tests {
                     .recv_timeout(Timeout::Answer.duration())
                     .expect("the first message queued");
                 drop(owner);
+                // Ordering: Relaxed -- the flag was set on this same thread, by the owner's going
+                // in `run_for` as it was dropped above.
                 assert!(cancel.load(Ordering::Relaxed), "cancelled as it went");
                 let answer = Rc::new(RefCell::new(None));
                 let answered = Rc::clone(&answer);
