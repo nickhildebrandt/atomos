@@ -20,15 +20,16 @@
 //! it is a report's message. A **report** is `panic!`, `unreachable!`,
 //! `todo!`, `unimplemented!`, an assertion's message (proptest's among
 //! them), `print!`, `println!`, `eprint!`, `eprintln!`, `write!` or
-//! `writeln!` to standard error or output, a log line of `tracing`'s, a
-//! program's `say!`, `say(..)` or PID 1's `last_words(..)` -- the message of
-//! a `format!` handed to either -- and a tool's `output.error`, `note`,
-//! `warning`, `notice` or `outcome`. It writes an error value bare where its
-//! message has `{error}`, `{error:>8}`, `{error:#}`, or `{}` with `error`,
-//! `&error`, `*error`, `error.to_string()` or `error.as_ref()` as its
-//! argument, where a `tracing` field is `%error` or `cause = %error`, and
-//! where it writes `{error:?}`: `Debug` is the fallback only of a value that
-//! has no `Display`, and an error has one. **Text** is an error made a
+//! `writeln!` to standard error or output, a line of the build side's
+//! `event!`, a program's `say!`, `say(..)` or PID 1's `last_words(..)` --
+//! the message of a `format!` handed to either -- and a tool's
+//! `output.error`, `note`, `warning`, `notice` or `outcome`. It writes an
+//! error value bare where its message has `{error}`, `{error:>8}`,
+//! `{error:#}`, or `{}` with `error`, `&error`, `*error`,
+//! `error.to_string()` or `error.as_ref()` as its argument, where an
+//! event's field's value is one of these (`fields = &[(CAUSE,
+//! &error.to_string())]`), and where it writes `{error:?}`: `Debug` is the
+//! fallback only of a value that has no `Display`, and an error has one. **Text** is an error made a
 //! `String` by its `Display` alone: a `format!`, `anyhow!`, `bail!` or
 //! `ensure!` that writes it bare as above -- a `format!` of `{error:?}` is a
 //! test of `Debug` itself, and none -- and a closure handed a `Result`'s
@@ -103,7 +104,8 @@ const WORKSPACE: &str = "Cargo.toml";
 const SECRET_PLACES: &[&str] = &[WORKSPACE, CRATES];
 
 /// The macros that report or make text, each with how many arguments come
-/// before its message: an assertion's operands, the stream written to.
+/// before its message: an assertion's operands, the stream written to, an
+/// event's priority and the catalogue's message it is an instance of.
 const MACROS: &[(&str, usize)] = &[
     ("panic", 0),
     ("unreachable", 0),
@@ -125,11 +127,7 @@ const MACROS: &[(&str, usize)] = &[
     ("write", 1),
     ("writeln", 1),
     ("say", 0),
-    ("trace", 0),
-    ("debug", 0),
-    ("info", 0),
-    ("warn", 0),
-    ("error", 0),
+    ("event", 2),
     ("format", 0),
     ("anyhow", 0),
     ("bail", 0),
@@ -145,9 +143,6 @@ const STREAMS: &[&str] = &["write", "writeln"];
 
 /// The streams a person reads.
 const STANDARD_STREAMS: &[&str] = &["stderr", "stdout"];
-
-/// `tracing`'s macros, whose fields before the message are read too.
-const TRACING: &[&str] = &["trace", "debug", "info", "warn", "error"];
 
 /// The functions a program reports through: its journal line, PID 1's last
 /// words.
@@ -243,10 +238,11 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a tracing line and its fields, and an error's Debug in a report",
+            name: "a line of the build side's events, one with fields, and an error's Debug in a report",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
-                "tracing::info!(\"{url}: not kept: {error}\");\ntracing::error!(cause = %error, \"kept\");\n\
+                "atomos_journal::event!(Info, &KEPT, \"{url}: not kept: {error}\");\n\
+                 atomos_journal::event!(Error, &KEPT, fields = &[(URL, url)], \"kept: {error}\");\n\
                  panic!(\"{:#?}\", error);\n",
             )],
             links: &[],
@@ -1088,7 +1084,7 @@ impl Source {
                 consumed.insert(inner);
                 rest = self.arguments(inner);
             }
-            found.extend(self.reported(&rest, name, form, &names));
+            found.extend(self.reported(&rest, form, &names));
         }
         for bound in bounds.iter().filter(|bound| bound.closure) {
             let from = self.tokens.partition_point(|token| token.at < bound.start);
@@ -1118,27 +1114,17 @@ impl Source {
         found
     }
 
-    /// What the report `name` -- none for a function's or a tool's --
-    /// says bare in `form`, its arguments after its operands `rest`, where
-    /// `names` are errors: its message's placeholders, and a `tracing`
-    /// line's fields before its message.
-    fn reported(
-        &self,
-        rest: &[(usize, usize)],
-        name: Option<&str>,
-        form: Form,
-        names: &BTreeSet<&str>,
-    ) -> Vec<Said> {
+    /// What a report says bare in `form`, its arguments after its operands
+    /// `rest`, where `names` are errors: its message's placeholders, and an
+    /// event's fields before its message.
+    fn reported(&self, rest: &[(usize, usize)], form: Form, names: &BTreeSet<&str>) -> Vec<Said> {
         let mut found = Vec::new();
         let literal = rest
             .iter()
             .position(|&(from, to)| to == from + 1 && message(&self.tokens[from]).is_some());
-        let before = &rest[..literal.unwrap_or(rest.len())];
-        if name.is_some_and(|name| TRACING.contains(&name)) {
-            for &(from, to) in before {
-                if let Some(value) = self.field(from, to, names) {
-                    found.push(Said::at(&self.tokens[from], value, form));
-                }
+        for &(from, to) in &rest[..literal.unwrap_or(rest.len())] {
+            for value in self.fields(from, to, names) {
+                found.push(Said::at(&self.tokens[from], value, form));
             }
         }
         if let Some(index) = literal {
@@ -1147,6 +1133,40 @@ impl Source {
             for value in self.bare(text, &rest[index + 1..], names, form == Form::Reported) {
                 found.push(Said::at(token, value, form));
             }
+        }
+        found
+    }
+
+    /// The errors of `names` an event's fields write bare, the argument
+    /// `fields = &[(NAME, value), ..]` from `from` to before `to`: each
+    /// value, after its tuple's first comma, that is an error, borrowed or
+    /// not, or its `to_string()` or `as_ref()`.
+    fn fields(&self, from: usize, to: usize, names: &BTreeSet<&str>) -> Vec<String> {
+        let mut found = Vec::new();
+        if !(self.is_word(from, "fields") && self.is_mark(from + 1, '=')) {
+            return found;
+        }
+        let mut at = from + 2;
+        while at < to {
+            if !self.is_open(at, '(') {
+                at += 1;
+                continue;
+            }
+            let close = self.tokens[at].partner;
+            let mut comma = at + 1;
+            while comma < close && !self.is_mark(comma, ',') {
+                comma = if self.is_open(comma, '(') || self.is_open(comma, '[') {
+                    self.tokens[comma].partner + 1
+                } else {
+                    comma + 1
+                };
+            }
+            if comma < close
+                && let Some(name) = self.written(Expression::Tokens(comma + 1, close), names)
+            {
+                found.push(name);
+            }
+            at = close + 1;
         }
         found
     }
@@ -1188,27 +1208,6 @@ impl Source {
             && self.is_mark(at + 1, '!')
             && self.is_open(at + 2, '('))
         .then_some(at + 2)
-    }
-
-    /// The error a `tracing` field from `from` to before `to` writes bare,
-    /// of `names`: `%error`, `cause = %error`.
-    fn field(&self, from: usize, to: usize, names: &BTreeSet<&str>) -> Option<String> {
-        let mut at = from;
-        if self.tokens[from].word().is_some_and(is_name) {
-            at += 1;
-            while at < to && (self.is_mark(at, '.') || self.tokens[at].word().is_some_and(is_name))
-            {
-                at += 1;
-            }
-            if !self.is_mark(at, '=') {
-                return None;
-            }
-            at += 1;
-        }
-        if at >= to || !self.is_mark(at, '%') {
-            return None;
-        }
-        self.written(Expression::Tokens(at + 1, to), names)
     }
 
     /// The error of `names` that `expression` is, written bare: a name,
@@ -1924,7 +1923,7 @@ mod tests {
             &[(1, "error", "BARE")],
         ),
         (
-            "tracing::info!(\"{url}: not kept: {error}\");\nprintln!(\"the sandbox: {error}\");",
+            "atomos_journal::event!(Info, &KEPT, \"{url}: not kept: {error}\");\nprintln!(\"the sandbox: {error}\");",
             &[(1, "error", "BARE"), (2, "error", "BARE")],
         ),
         (
@@ -1949,7 +1948,7 @@ mod tests {
             &[(2, "gone", "BARE")],
         ),
         // The ways around it the review of 2026-12-14 found: a wider
-        // argument, a target, a tracing field, map_or_else, a stream, a
+        // argument, a line's fields, map_or_else, a stream, a
         // precision taken from the arguments, Debug.
         (
             "panic!(\"{}\", error.to_string());\npanic!(\"{}\", *error);\npanic!(\"{}\", &*error);\npanic!(\"{}\", error.as_ref());",
@@ -1961,16 +1960,14 @@ mod tests {
             ],
         ),
         (
-            "tracing::warn!(target: \"atomos\", \"kept: {error}\");",
+            "atomos_journal::event!(Debug, &KEPT, fields = &[(CAUSE, \"x\")], \"kept: {error}\");",
             &[(1, "error", "BARE")],
         ),
         (
-            "tracing::warn!(%error);\ntracing::warn!(%error, \"kept\");\ntracing::error!(cause = %error, \"kept\");\ntracing::info!(?error, \"x\");",
-            &[
-                (1, "error", "BARE"),
-                (2, "error", "BARE"),
-                (3, "error", "BARE"),
-            ],
+            "atomos_journal::event!(Error, &KEPT, fields = &[(URL, url), (CAUSE, &error.to_string())], \"kept\");\n\
+             atomos_journal::event!(Error, &KEPT, fields = &[(CAUSE, error.as_ref())], \"kept\");\n\
+             atomos_journal::event!(Error, &KEPT, fields = &[(CAUSE, &said(&error))], \"kept\");",
+            &[(1, "error", "BARE"), (2, "error", "BARE")],
         ),
         (
             "let x = r.map_or_else(|failure| panic!(\"{failure}\"), |x| x);",
@@ -2600,17 +2597,13 @@ mod tests {
         ),
         ("r.map_err(|a, b| panic!(\"{a}\"));\nr.map_err(f);", &[]),
         // Reports: a method named say is none, a call after a spaced dot
-        // one; a tool's note; fields with a path, with Debug, and bare.
+        // one; a tool's note.
         (
             "self.say(\"{error}\");\nx. say(\"{error}\");",
             &[(2, "error", "BARE")],
         ),
         (
             "output.note(&format!(\"{error}\"));\noutput.list(\"{error}\");",
-            &[(1, "error", "BARE")],
-        ),
-        (
-            "info!(a.b = %error);\ninfo!(name = ?error);\ninfo!(a.b %error);\ninfo!(%);\ninfo!(Upper = %error);",
             &[(1, "error", "BARE")],
         ),
         // Placeholders: a field, past the arguments, a named argument

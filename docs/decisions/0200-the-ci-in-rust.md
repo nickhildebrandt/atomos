@@ -87,7 +87,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342) | `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
-| `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
+| `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
@@ -547,7 +547,8 @@ or constructed, and deleted from the script in the same block:
   tests), every package published or adopted (decision 0149) and every C
   library Debian's.
 - **Constructions in place of absence scans** (decision 0259 §14):
-  tracing without `log` is a `[[bans.features]]` of `deny.toml`; clap
+  tracing without `log` is a `[[bans.features]]` of `deny.toml` (ended
+  2026-12-28, tracing gone from every member, decision 0023 as amended); clap
   without `color` in a shipped program is `ci/deny-shipped.toml`, which
   the shipped job runs `cargo deny --exclude-dev` with for each program a
   release ships, since a whole-workspace run counts libtest-mimic's test

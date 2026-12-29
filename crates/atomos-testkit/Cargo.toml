@@ -88,6 +88,9 @@ atomos-image = { workspace = true }
 # scan's publisher answers at the address the scan asks: the listing's one
 # reader's own (`Published::feeds`).
 atomos-intake = { workspace = true }
+# The build side's events, which a test hears through its one capture,
+# `heard`, and a golden file written says (`golden`).
+atomos-journal = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }
@@ -189,9 +192,6 @@ proptest = { workspace = true }
 # an image ships either.
 tempfile = { workspace = true }
 thiserror = { workspace = true }
-# The log of a test's process, listened to: what its code says, kept for its
-# tests to ask -- one listener, as every crate's tests listen.
-tracing = { workspace = true }
 
 [dev-dependencies]
 # A stand-in machine's transcript appended to by the one leaf of the append

@@ -40,6 +40,10 @@ const SHOWN: usize = 400;
 /// gives.
 const CONTEXT: usize = 3;
 
+/// The field a golden file written is said with: its path.
+const GOLDEN: atomos_journal::entry::FieldName =
+    atomos_journal::entry::FieldName::new("ATOMOS_GOLDEN");
+
 /// What a run does with its golden files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -207,7 +211,12 @@ fn held_in(
     match compared(mode, path, output, judged) {
         Ok(held) => {
             if held.written {
-                tracing::info!(golden = %path.display(), "{held}");
+                atomos_journal::event!(
+                    Info,
+                    &atomos_journal::message::test_kit::GOLDEN_WRITTEN,
+                    fields = &[(GOLDEN, &path.display().to_string())],
+                    "{held}"
+                );
             }
             held
         }
@@ -342,10 +351,21 @@ mod tests {
     fn a_written_output_is_said_and_a_refused_one_panics_with_the_remedy() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("case.txt");
+        let log = crate::heard::listen();
         let written = held_in(Mode::Bless, &path, b"one\n", |_| None);
         assert_eq!(
             written.to_string(),
             "written as its golden, to be read; it was without a golden"
+        );
+        assert_eq!(
+            log.said(),
+            [crate::heard::Line {
+                priority: atomos_journal::Priority::Info,
+                identity: Some(&atomos_journal::message::test_kit::GOLDEN_WRITTEN),
+                text: written.to_string(),
+                fields: vec![("ATOMOS_GOLDEN".to_owned(), path.display().to_string())],
+                module: module_path!().trim_end_matches("::tests"),
+            }]
         );
         let differed = Held {
             found: Found::Differs("-one\n+two\n".to_owned()),

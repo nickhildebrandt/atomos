@@ -2043,7 +2043,7 @@ can test.
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
-| `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
+| `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
@@ -5767,6 +5767,13 @@ other reader, review: until M0.2 (01-standardsregistry).
     messages are declared once, per program, in `atomos_journal::message`
     ([decision 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md),
     as amended 2026-12-25).
+    The build side says instances of the same catalogue's messages -- the
+    command line's, `atomos_journal::message::build` -- through its events,
+    `atomos_journal::event!(priority, &MESSAGE, text)`, to whoever listens
+    rather than to a journal, and has no other form: no free text, no
+    constructor of its own (decision 0256 as amended 2026-12-28); a test
+    hears them through its capture (rule 43) and matches them by message
+    (`atomos_testkit::heard::Heard::of`).
     A test reads what a program said through the journal's one recording:
     a program that hands its journal through its code is handed, by a test
     that reads its entries, an `atomos_journal::Recording`, which keeps each
@@ -6509,17 +6516,20 @@ again to write it (`atomos_syscall_process::file::openat2`,
     gate's held program for its own and left its own held: two cases
     failed 10 runs in 10 on a build machine where another gate's run held
     (2026-12-21).
-    A line of the log is a test's own the same way: a test hears the log
-    through a capture it opens (`atomos_testkit::heard::listen`), which
-    hears what is said on its thread and on the threads that thread's log
-    is handed to -- by the test (`atomos_testkit::heard::inherited`), or
-    by the code, which runs a thread it starts for a part of its caller's
-    work, one it waits for before it answers, under the log of the thread
-    that starts it (`atomos-engine` does so for every thread it starts,
-    `threads::inherited`; a worker shared by callers is no part of one
-    caller's work and keeps the process's log) -- never a log of the whole
-    process sifted by what a line says: two tests of `atomos-testkit` read
-    each other's lines so, 290 runs in 2,000 (2026-12-24).
+    A line of the log is a test's own the same way: a test hears what its
+    code says (`atomos_journal::event`) through a capture it opens
+    (`atomos_testkit::heard::listen`), the one capture -- beside the event
+    module's own tests and the display's binding, nothing sets a thread's
+    listener (`ci/owners.tsv`) -- which hears what is
+    said on its thread and on the threads that thread's listener is handed
+    to (`atomos_journal::event::inherited`), by the test or by the code,
+    which runs a thread it starts for a part of its caller's work, one it
+    waits for before it answers, under the listener of the thread that
+    starts it (`atomos-engine` does so for every thread it starts; a worker
+    shared by callers is no part of one caller's work and keeps the
+    process's listener) -- never a log of the whole process sifted by what
+    a line says: two tests of `atomos-testkit` read each other's lines so,
+    290 runs in 2,000 (2026-12-24).
 44. **A test holds what its result depends on, and waits for events, never
     for a while.** Its files' modes are set, not left to the umask it runs
     under; a zone it reads is named, or taken out of what it asks (a
@@ -6914,7 +6924,7 @@ reads every Rust file of a crate from the index as its tokens, in which a
 comment or a literal is no report, for a report -- `panic!` and its kin,
 an assertion's message (proptest's among them), `print!`, `eprint!` and
 their lines, `write!` and `writeln!` to standard error or output,
-`tracing`'s log lines and their `%` fields, a program's `say!`, `say(…)`
+a line of the build side's `event!`, a program's `say!`, `say(…)`
 and PID 1's `last_words(…)`, a tool's `output.error`, `note`, `warning`, `notice` and `outcome` -- and for
 text made of an error -- `format!`, `anyhow!`, `bail!`, `ensure!`, and a
 closure handed a `Result`'s error that answers `error.to_string()` or is
@@ -7543,9 +7553,7 @@ refused or missing or another toolchain file stands in the tree; and
 fails a package of either lock built from a path that is not a member of the workspace under `crates/` -- or the fuzz
 targets' own package: Cargo makes any path dependency inside the
 workspace's directory a member, and `cargo deny` refuses an unknown
-registry or git source, but not a path. `deny.toml` bans tracing's `log`
-feature (`[[bans.features]]`), the one change a fork once made, and
-`cargo deny` holds both locks to it. Stage 1's conformance rule
+registry or git source, but not a path. Stage 1's conformance rule
 C-ORIGIN-1 (the `deps` stage's rules, `atomos-conformance`'s `origin`)
 fails a member whose manifest declares no origin that can be read, a crate
 of any kind but `own` without its `ATTRIBUTION.md` or with a head that says
@@ -10528,7 +10536,14 @@ every picture made from its test's reference picture and held to the
 pixels its words are pinned to, every page of the desktop with its
 pictures,
 every command, argument and option with its page, every
-page's front matter and shape, a directive mdBook left unresolved, two
+page's front matter and shape, a directive mdBook left unresolved, what
+mdBook only warns of -- which it says through `tracing` alone, heard by no
+program of atomos's -- held as faults of the manual's (an `[output.html]`
+table or a theme file it cannot read, a `README.md` beside an `index.md`,
+`{{#playpen}}`, HTML that does not balance, a
+footnote defined twice or never referenced, an icon it cannot draw, a search
+index past the size it warns of; and, stricter than mdBook, which warns of
+includes ten files deep, an include that includes), two
 builds from two copies of the sources compared to the byte and the mode,
 every link and anchor of the built pages and their style sheets followed
 and a request to a third party refused, the sidebar's structure, and the

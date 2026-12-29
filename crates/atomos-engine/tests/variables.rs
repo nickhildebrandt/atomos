@@ -1229,13 +1229,20 @@ variables:
         .collect();
     variables::resolve("gw.yaml", &declared(source), &directory, Some(&record))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Every line said, whatever its message, and the variables resolved.
     let logged: Vec<String> = heard
         .heard()
         .into_iter()
         .map(|(_, line)| line)
         .filter(|line| line.contains("logged-"))
         .collect();
-    let said = |start: &str| logged.iter().filter(|line| line.starts_with(start)).count();
+    let said_resolved = heard.of(&atomos_journal::message::build::VARIABLE_RESOLVED);
+    let said = |start: &str| {
+        said_resolved
+            .iter()
+            .filter(|line| line.starts_with(start))
+            .count()
+    };
     let printf = "/usr/bin/printf %s%s command- value-qx7";
     for (start, times) in [
         ("the variable logged-literal: a literal, in ".to_owned(), 2),
@@ -1260,7 +1267,7 @@ variables:
             1,
         ),
     ] {
-        assert_eq!(said(&start), times, "{start}: {logged:#?}");
+        assert_eq!(said(&start), times, "{start}: {said_resolved:#?}");
     }
     // The command's arguments are where it came from; what it printed, its
     // value, is said in no line -- nor the literal's or the file's.

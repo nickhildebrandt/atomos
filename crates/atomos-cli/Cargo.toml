@@ -205,6 +205,12 @@ atomos-init = { workspace = true }
 # The installer's core, which atomos Setup's install program calls too
 # (roadmap M8.18, M8.29): the disks laid out, written and started.
 atomos-installer = { workspace = true }
+# What every part of atomos says about its work, heard for the command
+# by its display (`events`; decision 0023 as amended 2026-12-28); and the
+# journal's catalogue of messages, by whose identities the QEMU tests find
+# a program's entries in a booted machine's journal and read their fields,
+# never their words (decision 0256).
+atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
 # The admission register's log in a project without a plane: its
 # checkpoint's composite key, made from a seed the vault keeps, and the
@@ -357,10 +363,6 @@ atomos-frametrace = { workspace = true }
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
 atomos-hardware-harness = { workspace = true }
-# The journal's catalogue of messages, by whose identities the QEMU tests
-# find a program's entries in a booted machine's journal and read their
-# fields, never their words (decision 0256).
-atomos-journal = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }

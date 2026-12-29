@@ -11,13 +11,13 @@ use std::rc::Rc;
 
 use mdbook_driver::MDBook;
 use mdbook_driver::book::Book;
-use mdbook_driver::config::Config;
+use mdbook_driver::config::{Config, HtmlConfig};
 use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
 use super::{
     Error, commands, configuration, diagrams, pages, pictures, read, structure, terminology, terms,
-    transcripts, write,
+    transcripts, warned, write,
 };
 
 /// The chapter the command reference is put under, one page a command.
@@ -72,10 +72,21 @@ impl Preprocessor for Atomos {
         "atomos"
     }
 
-    fn run(&self, _: &PreprocessorContext, mut book: Book) -> mdbook_driver::errors::Result<Book> {
+    fn run(
+        &self,
+        context: &PreprocessorContext,
+        mut book: Book,
+    ) -> mdbook_driver::errors::Result<Book> {
         let terms = terms(&self.root)?;
+        let pages_in = context.root.join(&context.config.book.src);
         let sources = diagrams::sources(&self.root)?;
         let mut found = self.found.borrow_mut();
+        // The options mdBook's renderer reads the pages with; `config`
+        // refused a table it cannot read before the build began.
+        let html = warned::html(&context.config).unwrap_or_else(|why| {
+            found.faults.push(why);
+            HtmlConfig::default()
+        });
         let grammar = atomos_cli::command_line::command();
         let mut used = BTreeSet::new();
         let (pictures, faults) = pictures::made(&self.root, &self.workspace, false);
@@ -90,6 +101,7 @@ impl Preprocessor for Atomos {
                 return;
             };
             found.written += 1;
+            found.faults.extend(as_written(&pages_in, &source));
             let (drawn, faults) = diagrams::inline(
                 &source.display().to_string(),
                 &chapter.content,
@@ -144,6 +156,7 @@ impl Preprocessor for Atomos {
             chapter.content = transcripts::rendered(&chapter.content);
         });
         found.faults.extend(structure::faults(&book));
+        found.faults.extend(warned::pages(&book, &html));
         found.faults.extend(
             sources
                 .iter()
@@ -164,6 +177,22 @@ impl Preprocessor for Atomos {
             Err(Error::Faults(found.faults.clone()).into())
         }
     }
+}
+
+/// What mdBook would only warn of in the page at `source`, in `pages`, read
+/// as it is written: what mdBook included is in the page by the time the
+/// preprocessor reads it.
+fn as_written(pages: &Path, source: &Path) -> Vec<String> {
+    let mut faults: Vec<String> = warned::readme(pages, source).into_iter().collect();
+    let written = pages.join(source);
+    if let Ok(text) = std::fs::read_to_string(&written) {
+        faults.extend(warned::includes(
+            &source.display().to_string(),
+            &text,
+            written.parent().unwrap_or(pages),
+        ));
+    }
+    faults
 }
 
 /// The file a build leaves in the directory it built into: what says that
@@ -319,11 +348,16 @@ fn resolved(path: &Path) -> Result<PathBuf, Error> {
     }
 }
 
-/// The `book.toml` of the book in `root`, read as mdBook reads it.
+/// The `book.toml` of the book in `root`, read as mdBook reads it: its
+/// `[output.html]` table too, and every file of the theme it names that
+/// is there, which mdBook would only warn of and build without.
 pub(super) fn config(root: &Path) -> Result<Config, Error> {
-    read(&root.join("book.toml"))?
+    let config = read(&root.join("book.toml"))?
         .parse::<Config>()
-        .map_err(|error| Error::Book(atomos_error::said(error.as_ref())))
+        .map_err(|error| Error::Book(atomos_error::said(error.as_ref())))?;
+    let html = warned::html(&config).map_err(|why| Error::Faults(vec![why]))?;
+    super::faults(warned::configured(&html, root))?;
+    Ok(config)
 }
 
 /// Every way `config` would not show the manual's sidebar as Q-503 decided
@@ -675,6 +709,87 @@ mod tests {
             panic!("the page's fault, not {refused:?}");
         };
         assert!(faults[0].starts_with("index.md: "), "{faults:?}");
+    }
+
+    /// Verifies: REQ-DOCS-273. Technique: scenario (a whole build of a book
+    /// mdBook would only warn of). Oracle: specification -- the build fails,
+    /// naming the page and the fault.
+    #[test]
+    fn what_mdbook_would_only_warn_of_stops_the_build_naming_it() {
+        let build_of = |toml: &str, page: &str| {
+            let directory = book(
+                toml,
+                &[
+                    ("SUMMARY.md", "# Summary\n\n[The manual](index.md)\n"),
+                    ("index.md", page),
+                ],
+            );
+            build(
+                directory.path(),
+                directory.path(),
+                &elsewhere().path().join("html"),
+                nowhere(),
+            )
+        };
+        let page = "---\ntype: overview\n---\n\n# The manual\n\nWhat is <span>in it.\n";
+        let Err(Error::Faults(faults)) = build_of(TOML, page) else {
+            panic!("the page's fault");
+        };
+        assert_eq!(
+            faults,
+            [
+                "index.md: `<span>` is not closed before the Markdown around it ends; HTML in a \
+              page balances"
+            ]
+        );
+        let Err(Error::Faults(faults)) = build_of(
+            "[book]\ntitle = \"A test\"\n[output.html]\nno-such-option = true\n",
+            page,
+        ) else {
+            panic!("the table's fault");
+        };
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert!(
+            faults[0].starts_with("book.toml: mdBook cannot read `[output.html]`: "),
+            "{faults:?}"
+        );
+        // What a page is as written: a README beside an index, an include
+        // of a file that includes.
+        let overview = "---\ntype: overview\n---\n\n# A part\n\nWhat is in it.\n";
+        let directory = book(
+            TOML,
+            &[
+                (
+                    "SUMMARY.md",
+                    "# Summary\n\n[The manual](index.md)\n\n- [A part](part/README.md)\n",
+                ),
+                (
+                    "index.md",
+                    "---\ntype: overview\n---\n\n# The manual\n\n{{#include listing.md}}\n",
+                ),
+                ("listing.md", "{{#include plain.txt}}\n"),
+                ("plain.txt", "plain\n"),
+                ("part/README.md", overview),
+                ("part/index.md", overview),
+            ],
+        );
+        let Err(Error::Faults(faults)) = build(
+            directory.path(),
+            directory.path(),
+            &elsewhere().path().join("html"),
+            nowhere(),
+        ) else {
+            panic!("the pages' faults");
+        };
+        for fault in [
+            "part/README.md: mdBook makes it the index of its directory",
+            "index.md: it includes listing.md, which includes a file itself",
+        ] {
+            assert!(
+                faults.iter().any(|said| said.starts_with(fault)),
+                "{fault}: {faults:?}"
+            );
+        }
     }
 
     #[test]

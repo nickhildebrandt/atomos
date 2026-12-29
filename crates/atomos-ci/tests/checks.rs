@@ -5,7 +5,8 @@
 //! stage's function, `stage_<name>`; the checks that function reaches --
 //! called, or handed to `checks_side_by_side` -- and those a slice ported
 //! into the driver's own jobs or replaced by a construction, by the shell's
-//! names ([`PORTED`], [`CONSTRUCTED`], [`OWNED`], [`DRIVEN`]), are held
+//! names ([`PORTED`], [`CONSTRUCTED`], [`OWNED`], [`DRIVEN`]) -- or ended
+//! by a later decision ([`ENDED`]) --, are held
 //! to `tests/golden/checks/stages.txt`. A check is a function named `check_*`,
 //! or one the breakers' list names as the check its breakers break
 //! (`skip`, `fuzz_seeds`): what can fail a stage, by either name.
@@ -168,17 +169,10 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
 /// before absence checks) that a file of the repository's root says, each
 /// with the stage that holds it, its name in the shell, and that file, by
 /// its path and its text, with the words it says it with. Slice CI-4: two absence scans
-/// that became cargo-deny's bans of a feature. Slice CI-5c: Clippy's
+/// that became cargo-deny's bans of a feature, one since ended ([`ENDED`]). Slice CI-5c: Clippy's
 /// refusals of a method by its resolved path in the workspace's
 /// configuration, and the print lints.
 const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
-    (
-        "deps",
-        "check_tracing_without_log",
-        "deny.toml",
-        include_str!("../../../deny.toml"),
-        "crate = \"tracing\"\ndeny = [\"log\"]",
-    ),
     (
         "deps",
         "check_one_colour_policy",
@@ -258,6 +252,23 @@ const OWNED: &[(&str, &str, &str, &str)] = &[
         "every_key_is_a_word_of_the_rules",
     ),
 ];
+
+/// The checks of the shell a later decision ended, each with its stage,
+/// its name in the shell, and the file that held its construction, by its
+/// path and its text, with the words that are gone from it -- any refusal
+/// of the feature, of whichever crate --: a refusal of
+/// what no graph can have any more is a rule no change could break.
+/// tracing's `log` feature: no member links tracing (REQ-DEP-290), and the
+/// manual's toolchain, which alone brings it, turns `log` on nowhere
+/// (decision 0023 as amended 2026-12-28; REQ-DEP-5 and REQ-CI-541
+/// superseded).
+const ENDED: &[(&str, &str, &str, &str, &str)] = &[(
+    "deps",
+    "check_tracing_without_log",
+    "deny.toml",
+    include_str!("../../../deny.toml"),
+    "deny = [\"log\"]",
+)];
 
 /// The checks a slice of decision 0200 ported out of the shell into the
 /// driver itself, which runs them before its first job and in none, each
@@ -470,6 +481,21 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
         assert!(
             text.contains(words),
             "{check}: {file} does not say {words:?}"
+        );
+        assert!(
+            !defined.contains_key(*check),
+            "{check} is still the shell's"
+        );
+        sets.get_mut(*stage)
+            .expect("a stage")
+            .insert((*check).to_owned());
+    }
+    // Each check a decision ended has no construction left, and the shell
+    // no longer has it.
+    for (stage, check, file, text, words) in ENDED {
+        assert!(
+            !text.contains(words),
+            "{check}: {file} still says {words:?}"
         );
         assert!(
             !defined.contains_key(*check),
