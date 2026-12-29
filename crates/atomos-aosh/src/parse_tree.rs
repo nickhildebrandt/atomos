@@ -1,46 +1,66 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Programmatic representation of fish code.
+//! A parsed script as the executor holds it: the source text with its syntax
+//! tree ([`ParsedSource`]), a reference to one node of it held together with
+//! the script ([`NodeRef`]), the line of a node, and the token the parser
+//! reads ([`ParseToken`]). A module of its own between the parser (`ast`),
+//! which makes the tree, and the executor (`parse_execution`, `parser`),
+//! which keeps parts of it alive while jobs, functions and blocks run.
 
+use std::cmp::Ordering;
+use std::fmt;
+use std::num::NonZeroU32;
 use std::ops::Deref;
-use std::pin::Pin;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
-use crate::ast::{self, Ast, JobList, Node};
-use crate::parse_constants::{
-    ParseErrorCode, ParseErrorList, ParseKeyword, ParseTokenType, ParseTreeFlags,
-    SOURCE_OFFSET_INVALID, SourceOffset, SourceRange, token_type_user_presentable_description,
-};
-use crate::prelude::*;
-use crate::tokenizer::TokenizerError;
 use atomos_aosh_common::{assert_send, assert_sync};
+use atomos_aosh_sys::{Brand, Projection};
 use atomos_aosh_wcstringutil::count_newlines;
 
-/// A struct representing the token type that we use internally.
-#[derive(Clone, Copy)]
+use crate::ast::{self, Ast, JobList, Node};
+use crate::parse_constants::{
+    ParseErrorCode, ParseErrorList, ParseKeyword, ParseTokenType, ParseTreeFlags, SourceOffset,
+    SourceRange, token_type_user_presentable_description,
+};
+use crate::prelude::*;
+use crate::tokenizer;
+
+/// A token as the parser reads it: its type, its keyword, what the parser
+/// asks of its text, and its place in the source.
+#[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one independent question the parser asks of a token's text, as fish keeps them"
+)]
 pub struct ParseToken {
-    /// The type of the token as represented by the parser
+    /// The type of the token as represented by the parser.
     pub typ: ParseTokenType,
-    /// Any keyword represented by this token
+    /// Any keyword represented by this token.
     pub keyword: ParseKeyword,
-    /// Hackish: whether the source contains a dash prefix
+    /// Whether the source begins with a dash.
     pub has_dash_prefix: bool,
-    /// Hackish: whether the source looks like '-h' or '--help'
+    /// Whether the source looks like `-h` or `--help`.
     pub is_help_argument: bool,
-    /// Hackish: whether the source is exactly '--'.
+    /// Whether the source is exactly `--`.
     pub is_double_dash: bool,
-    /// Hackish: if `TokenType::End`, whether the source is a newline.
+    /// For a [`ParseTokenType::End`], whether the source is a newline.
     pub is_newline: bool,
-    // Hackish: whether this token is a string like FOO=bar
+    /// Whether this token is a string like `FOO=bar`.
     pub may_be_variable_assignment: bool,
     /// If this is a tokenizer error, that error.
-    pub tok_error: TokenizerError,
-    source_start: SourceOffset,
-    source_length: SourceOffset,
+    pub tok_error: tokenizer::Error,
+    /// The offset of the token in the source, [`SourceOffset::MAX`] where
+    /// unknown.
+    pub source_start: SourceOffset,
+    /// The length of the token in the source.
+    pub source_length: SourceOffset,
 }
 
 impl ParseToken {
+    /// A token of the type `typ`, of no keyword, no flag, no error and an
+    /// unknown place.
+    #[must_use]
     pub fn new(typ: ParseTokenType) -> Self {
         ParseToken {
             typ,
@@ -50,212 +70,262 @@ impl ParseToken {
             is_double_dash: false,
             is_newline: false,
             may_be_variable_assignment: false,
-            tok_error: TokenizerError::None,
-            source_start: SOURCE_OFFSET_INVALID.try_into().unwrap(),
+            tok_error: tokenizer::Error::None,
+            source_start: SourceOffset::MAX,
             source_length: 0,
         }
     }
+
+    /// Sets the token's offset in the source; an offset beyond what a
+    /// [`SourceOffset`] holds is kept as unknown ([`SourceOffset::MAX`]).
     pub fn set_source_start(&mut self, value: usize) {
-        self.source_start = value.try_into().unwrap();
+        self.source_start = saturated(value);
     }
+
+    /// The token's offset in the source.
+    #[must_use]
     pub fn source_start(&self) -> usize {
-        self.source_start.try_into().unwrap()
+        self.source_start as usize
     }
+
+    /// Sets the token's length; a length beyond what a [`SourceOffset`]
+    /// holds is kept as [`SourceOffset::MAX`].
     pub fn set_source_length(&mut self, value: usize) {
-        self.source_length = value.try_into().unwrap();
+        self.source_length = saturated(value);
     }
+
+    /// The token's length in the source.
+    #[must_use]
     pub fn source_length(&self) -> usize {
-        self.source_length.try_into().unwrap()
+        self.source_length as usize
     }
-    /// Return the source range.
-    /// Note the start may be invalid.
+
+    /// The token's range in the source; its start may be unknown.
+    #[must_use]
     pub fn range(&self) -> SourceRange {
-        SourceRange::new(self.source_start(), self.source_length())
+        SourceRange {
+            start: self.source_start,
+            length: self.source_length,
+        }
     }
-    /// Return whether we are a string with the dash prefix set.
+
+    /// Whether the token is a string that begins with a dash.
+    #[must_use]
     pub fn is_dash_prefix_string(&self) -> bool {
         self.typ == ParseTokenType::String && self.has_dash_prefix
     }
-    /// Return whether we are a string that is exactly '--'.
+
+    /// Whether the token is a string that is exactly `--`.
+    #[must_use]
     pub fn is_double_dash_string(&self) -> bool {
         self.typ == ParseTokenType::String && self.is_double_dash
     }
-    /// Returns a string description of the given parse token.
-    pub fn describe(&self) -> WString {
-        let mut result = self.typ.to_wstr().to_owned();
-        if self.keyword != ParseKeyword::None {
-            sprintf!(=> &mut result, " <%s>", self.keyword.to_wstr());
-        }
-        result
-    }
+
+    /// The token's description for a person, as an error message names it.
+    #[must_use]
     pub fn user_presentable_description(&self) -> WString {
         token_type_user_presentable_description(self.typ, self.keyword)
     }
 }
 
-impl From<TokenizerError> for ParseErrorCode {
-    fn from(err: TokenizerError) -> Self {
-        match err {
-            TokenizerError::None => ParseErrorCode::None,
-            TokenizerError::UnterminatedQuote => ParseErrorCode::TokenizerUnterminatedQuote,
-            TokenizerError::UnterminatedSubshell => ParseErrorCode::TokenizerUnterminatedSubshell,
-            TokenizerError::UnterminatedSlice => ParseErrorCode::TokenizerUnterminatedSlice,
-            TokenizerError::UnterminatedEscape => ParseErrorCode::TokenizerUnterminatedEscape,
-            // To-do: maybe also unbalancing brace?
-            _ => ParseErrorCode::TokenizerOther,
+/// `value` as a [`SourceOffset`], or [`SourceOffset::MAX`] where it holds
+/// no more.
+fn saturated(value: usize) -> SourceOffset {
+    SourceOffset::try_from(value).unwrap_or(SourceOffset::MAX)
+}
+
+impl From<tokenizer::Error> for ParseErrorCode {
+    fn from(error: tokenizer::Error) -> Self {
+        match error {
+            tokenizer::Error::None => ParseErrorCode::None,
+            tokenizer::Error::UnterminatedQuote => ParseErrorCode::TokenizerUnterminatedQuote,
+            tokenizer::Error::UnterminatedSubshell => ParseErrorCode::TokenizerUnterminatedSubshell,
+            tokenizer::Error::UnterminatedSlice => ParseErrorCode::TokenizerUnterminatedSlice,
+            tokenizer::Error::UnterminatedEscape => ParseErrorCode::TokenizerUnterminatedEscape,
+            tokenizer::Error::InvalidPipe
+            | tokenizer::Error::ClosingUnopenedSubshell
+            | tokenizer::Error::IllegalSlice
+            | tokenizer::Error::ClosingUnopenedBrace
+            | tokenizer::Error::UnterminatedBrace
+            | tokenizer::Error::UnexpectedPcloseWantedBclose
+            | tokenizer::Error::UnexpectedPcloseWantedSclose
+            | tokenizer::Error::UnexpectedBcloseWantedPclose
+            | tokenizer::Error::UnexpectedBcloseWantedSclose => ParseErrorCode::TokenizerOther,
         }
     }
 }
 
-/// A type wrapping up a parse tree and the original source behind it.
+/// A parse tree and the source text it was read from.
 pub struct ParsedSource {
+    /// The source text.
     pub src: WString,
+    /// The syntax tree of `src`.
     pub ast: Ast,
 }
 
 const _: () = assert_send::<ParsedSource>();
 const _: () = assert_sync::<ParsedSource>();
 
-/// Cache for efficient line number computation when processing multiple nodes.
-/// Caches the last source's offset and newline count.
-#[derive(Default)]
+impl fmt::Debug for ParsedSource {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ParsedSource")
+            .field("src", &self.src)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What [`ParsedSource::lineno_for_offset`] remembers between two calls,
+/// so that the lines of many nodes of one source, asked in order, are
+/// counted once: the source last asked of, an offset in it and the number
+/// of newlines before it.
+#[derive(Debug, Default)]
 pub struct SourceLineCache {
-    /// Pointer to last source used
+    /// The source last asked of, by its address alone (never read through).
     last_source: Option<NonNull<ParsedSource>>,
-    /// Exclusive offset of the number of newlines counted
+    /// The offset up to which newlines were counted, exclusive.
     offset: usize,
-    /// Count of newlines up to offset
+    /// The number of newlines before `offset`.
     count: usize,
 }
 
 impl ParsedSource {
-    /// Compute the 1-based line number for a given offset, using and updating the cache.
-    pub fn lineno_for_offset(&self, offset: usize, cache: &mut SourceLineCache) -> u32 {
-        // TODO(MSRV>=1.89): feature(non_null_from_ref)
-        let self_ptr = unsafe { NonNull::new_unchecked(std::ptr::from_ref(self).cast_mut()) };
-
-        // If source changed, reset cache.
-        if cache.last_source != Some(self_ptr) {
-            cache.last_source = Some(self_ptr);
-            cache.offset = 0;
-            cache.count = 0;
-        }
-
-        #[allow(clippy::comparison_chain)] // TODO(MSRV>=1.90) old clippy
-        if offset > cache.offset {
-            cache.count += count_newlines(&self.src[cache.offset..offset]);
-        } else if offset < cache.offset {
-            cache.count -= count_newlines(&self.src[offset..cache.offset]);
-        }
-        cache.offset = offset;
-
-        cache.count as u32 + 1
-    }
-}
-
-impl ParsedSource {
+    /// A parsed source of the text `src` and its tree `ast`.
+    #[must_use]
     pub fn new(src: WString, ast: Ast) -> Self {
         ParsedSource { src, ast }
     }
 
-    // Return the top NodeRef for the parse tree, which is of type JobList.
+    /// The 1-based line of `offset` in the source, counted from where
+    /// `cache` last counted when it last counted in this source; a line
+    /// beyond `u32::MAX` is answered as `u32::MAX`.
+    ///
+    /// # Panics
+    ///
+    /// Where `offset` lies beyond the end of the source.
+    pub fn lineno_for_offset(&self, offset: usize, cache: &mut SourceLineCache) -> NonZeroU32 {
+        let address = NonNull::from(self);
+        if cache.last_source != Some(address) {
+            cache.last_source = Some(address);
+            cache.offset = 0;
+            cache.count = 0;
+        }
+
+        match offset.cmp(&cache.offset) {
+            Ordering::Greater => cache.count += count_newlines(&self.src[cache.offset..offset]),
+            Ordering::Less => cache.count -= count_newlines(&self.src[offset..cache.offset]),
+            Ordering::Equal => {}
+        }
+        cache.offset = offset;
+
+        NonZeroU32::MIN.saturating_add(u32::try_from(cache.count).unwrap_or(u32::MAX))
+    }
+
+    /// The reference to the tree's top node, the script's job list.
+    #[must_use]
     pub fn top_job_list(self: &Arc<Self>) -> NodeRef<JobList> {
-        // SAFETY: The top node is owned by this parsed source.
-        unsafe { NodeRef::new(Arc::clone(self), self.ast.top()) }
+        NodeRef(Projection::new(Arc::clone(self), |source| source.ast.top()))
     }
 }
 
+/// A parsed source, shared.
 pub type ParsedSourceRef = Arc<ParsedSource>;
 
-/// A reference to a node within a parse tree.
-pub struct NodeRef<NodeType: Node> {
-    /// The parse tree containing the node.
-    /// This is pinned because we hold a pointer into it.
-    parsed_source: Pin<Arc<ParsedSource>>,
-
-    /// The node itself. This points into the parsed source.
-    node: *const NodeType,
-}
+/// A reference to a node within a parse tree, held together with the parse
+/// tree, so that the node lives as long as the reference (atomos-aosh-sys's
+/// [`Projection`]).
+pub struct NodeRef<NodeType: Node>(Projection<ParsedSource, NodeType>);
 
 impl<NodeType: Node> NodeRef<NodeType> {
-    /// # Safety
-    /// `node` must reference a node owned by `parsed_source`.
-    pub unsafe fn new(parsed_source: ParsedSourceRef, node: &NodeType) -> Self {
-        NodeRef {
-            parsed_source: Pin::new(parsed_source),
-            node,
-        }
+    /// The reference to `node`, which `brand`'s lifetime says was borrowed
+    /// from the parse tree the brand lends.
+    #[must_use]
+    pub fn branded<'b>(brand: Brand<'b, ParsedSource>, node: &'b NodeType) -> Self {
+        NodeRef(brand.project(node))
     }
 
-    // Given a NodeRef, map to a child of the Node.
-    // The caller provides a closure to return a reference to the child node
-    // from the parent.
+    /// Runs `body` with this node and a brand of its parse tree, both of a
+    /// lifetime `body` cannot name outside itself, so that `body` makes
+    /// references to the nodes below this one ([`NodeRef::branded`]); answers
+    /// what `body` answers.
+    pub fn within<R>(
+        &self,
+        body: impl for<'b> FnOnce(Brand<'b, ParsedSource>, &'b NodeType) -> R,
+    ) -> R {
+        self.0.within(body)
+    }
+
+    /// The reference to the child of this node that `func` borrows from it.
+    #[must_use]
     pub fn child_ref<ChildType: Node>(
         &self,
-        func: impl FnOnce(&NodeType) -> &ChildType,
+        func: impl for<'a> FnOnce(&'a NodeType) -> &'a ChildType,
     ) -> NodeRef<ChildType> {
-        NodeRef {
-            parsed_source: self.parsed_source.clone(),
-            node: func(self),
-        }
+        NodeRef(self.0.map(func))
     }
 
-    // Return the source offset of this node, if any.
+    /// The offset of this node in the source, if it has a range there.
+    #[must_use]
     pub fn source_offset(&self) -> Option<usize> {
-        self.try_source_range().map(|r| r.start())
+        self.try_source_range().map(SourceRange::start)
     }
 
-    // Return the source, as a string.
+    /// The whole source text of the tree this node is in.
+    #[must_use]
     pub fn source_str(&self) -> &wstr {
-        &self.parsed_source.src
+        &self.0.owner().src
+    }
+
+    /// The parsed source this node is in.
+    #[must_use]
+    pub fn parsed_source(&self) -> &ParsedSource {
+        self.0.owner()
+    }
+
+    /// The parsed source this node is in, shared.
+    #[must_use]
+    pub fn parsed_source_ref(&self) -> ParsedSourceRef {
+        Arc::clone(self.0.owner())
+    }
+
+    /// The 1-based line of this node, or `None` where it has no range.
+    #[must_use]
+    pub fn lineno(&self) -> Option<NonZeroU32> {
+        self.lineno_with_cache(&mut SourceLineCache::default())
+    }
+
+    /// The 1-based line of this node counted through `cache`, or `None`
+    /// where it has no range.
+    pub fn lineno_with_cache(&self, cache: &mut SourceLineCache) -> Option<NonZeroU32> {
+        let range = self.try_source_range()?;
+        Some(self.parsed_source().lineno_for_offset(range.start(), cache))
     }
 }
 
 impl<NodeType: Node> Clone for NodeRef<NodeType> {
     fn clone(&self) -> Self {
-        NodeRef {
-            parsed_source: self.parsed_source.clone(),
-            node: self.node,
-        }
+        NodeRef(self.0.clone())
     }
 }
 
 impl<NodeType: Node> Deref for NodeRef<NodeType> {
     type Target = NodeType;
+
     fn deref(&self) -> &Self::Target {
-        // Safety: the node is valid for the lifetime of the source.
-        unsafe { &*self.node }
+        &self.0
     }
 }
 
-impl<NodeType: Node> NodeRef<NodeType> {
-    pub fn parsed_source(&self) -> &ParsedSource {
-        &self.parsed_source
-    }
-
-    pub fn parsed_source_ref(&self) -> ParsedSourceRef {
-        Pin::into_inner(self.parsed_source.clone())
-    }
-
-    /// Return the 1-based line number of this node, or None if unsourced.
-    pub fn lineno(&self) -> Option<std::num::NonZeroU32> {
-        self.lineno_with_cache(&mut SourceLineCache::default())
-    }
-
-    /// Return the 1-based line number of this node using a cache, or None if unsourced.
-    pub fn lineno_with_cache(&self, cache: &mut SourceLineCache) -> Option<std::num::NonZeroU32> {
-        let range = self.try_source_range()?;
-        let lineno = self.parsed_source.lineno_for_offset(range.start(), cache);
-        Some(std::num::NonZeroU32::new(lineno).unwrap())
+impl<NodeType: Node> fmt::Debug for NodeRef<NodeType> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("NodeRef").field(&**self).finish()
     }
 }
 
-// Safety: NodeRef is Send and Sync because it's just a pointer into a parse tree, which is pinned.
-unsafe impl<NodeType: Node> Send for NodeRef<NodeType> {}
-unsafe impl<NodeType: Node> Sync for NodeRef<NodeType> {}
-
-/// Return a shared pointer to ParsedSource, or null on failure.
-/// If parse_flag_continue_after_error is not set, this will return null on any error.
+/// The parsed source of `src`, or `None` where it has an error and `flags`
+/// do not ask to continue after one; the errors are appended to `errors`
+/// where it is given.
+#[must_use]
 pub fn parse_source(
     src: WString,
     flags: ParseTreeFlags,
@@ -271,21 +341,261 @@ pub fn parse_source(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::num::NonZeroU32;
+    use std::sync::Arc;
 
-    #[test]
-    fn test_lineno_for_offset() {
-        let src = L!("a\nb\nc\nd").to_owned();
-        let ps = ParsedSource::new(src, ast::parse(L!(""), ParseTreeFlags::default(), None));
-        let mut cache = SourceLineCache::default();
+    use super::{NodeRef, ParseToken, ParsedSource, SourceLineCache, parse_source};
+    use crate::ast::{self, JobConjunction, Statement};
+    use crate::parse_constants::{
+        ParseErrorCode, ParseErrorList, ParseKeyword, ParseTokenType, ParseTreeFlags, SourceOffset,
+        SourceRange,
+    };
+    use crate::prelude::*;
+    use crate::tokenizer;
 
-        // Forward progression
-        assert_eq!(ps.lineno_for_offset(0, &mut cache), 1);
-        assert_eq!(ps.lineno_for_offset(4, &mut cache), 3);
-        assert_eq!(ps.lineno_for_offset(6, &mut cache), 4);
+    fn parsed(text: &wstr) -> Arc<ParsedSource> {
+        parse_source(text.to_owned(), ParseTreeFlags::default(), None)
+            .expect("the test's script parses")
+    }
 
-        // Backward progression
-        assert_eq!(ps.lineno_for_offset(2, &mut cache), 2);
-        assert_eq!(ps.lineno_for_offset(0, &mut cache), 1);
+    mod tokens {
+        use super::{
+            ParseErrorCode, ParseKeyword, ParseToken, ParseTokenType, SourceOffset, SourceRange,
+            tokenizer,
+        };
+        use crate::prelude::*;
+
+        /// Verifies: REQ-SHELL-6. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_new_token_has_no_keyword_no_flag_and_an_unknown_place() {
+            let token = ParseToken::new(ParseTokenType::String);
+            assert_eq!(token.keyword, ParseKeyword::None);
+            assert!(!token.has_dash_prefix && !token.is_help_argument && !token.is_newline);
+            assert!(!token.is_double_dash && !token.may_be_variable_assignment);
+            assert_eq!(token.tok_error, tokenizer::Error::None);
+            assert_eq!(token.source_start(), SourceOffset::MAX as usize);
+            assert_eq!(token.source_length(), 0);
+        }
+
+        /// Verifies: REQ-SHELL-6. Technique: boundary. Oracle: specification.
+        #[test]
+        fn a_place_beyond_a_source_offset_is_kept_as_unknown() {
+            let mut token = ParseToken::new(ParseTokenType::String);
+            token.set_source_start(SourceOffset::MAX as usize - 1);
+            token.set_source_length(7);
+            assert_eq!(token.source_start(), SourceOffset::MAX as usize - 1);
+            assert_eq!(
+                token.range(),
+                SourceRange {
+                    start: SourceOffset::MAX - 1,
+                    length: 7
+                }
+            );
+            token.set_source_start(SourceOffset::MAX as usize + 1);
+            token.set_source_length(usize::MAX);
+            assert_eq!(token.source_start(), SourceOffset::MAX as usize);
+            assert_eq!(token.source_length(), SourceOffset::MAX as usize);
+        }
+
+        /// Verifies: REQ-SHELL-6. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn a_dash_flag_counts_only_for_a_string_token() {
+            let mut string = ParseToken::new(ParseTokenType::String);
+            let mut pipe = ParseToken::new(ParseTokenType::Pipe);
+            for token in [&mut string, &mut pipe] {
+                token.has_dash_prefix = true;
+                token.is_double_dash = true;
+            }
+            assert!(string.is_dash_prefix_string() && string.is_double_dash_string());
+            assert!(!pipe.is_dash_prefix_string() && !pipe.is_double_dash_string());
+            string.has_dash_prefix = false;
+            string.is_double_dash = false;
+            assert!(!string.is_dash_prefix_string() && !string.is_double_dash_string());
+        }
+
+        /// Verifies: REQ-SHELL-7. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_token_is_described_by_its_keyword_or_else_its_type() {
+            let mut token = ParseToken::new(ParseTokenType::Pipe);
+            assert_eq!(
+                token.user_presentable_description(),
+                L!("a pipe").to_owned()
+            );
+            token.typ = ParseTokenType::String;
+            token.keyword = ParseKeyword::End;
+            assert_eq!(
+                token.user_presentable_description(),
+                L!("keyword: 'end'").to_owned()
+            );
+        }
+
+        /// Verifies: REQ-SHELL-5. Technique: exhaustive. Oracle: specification.
+        #[test]
+        fn each_tokenizer_error_maps_to_its_parse_error_code() {
+            use tokenizer::Error;
+            let expected = [
+                (Error::None, ParseErrorCode::None),
+                (
+                    Error::UnterminatedQuote,
+                    ParseErrorCode::TokenizerUnterminatedQuote,
+                ),
+                (
+                    Error::UnterminatedSubshell,
+                    ParseErrorCode::TokenizerUnterminatedSubshell,
+                ),
+                (
+                    Error::UnterminatedSlice,
+                    ParseErrorCode::TokenizerUnterminatedSlice,
+                ),
+                (
+                    Error::UnterminatedEscape,
+                    ParseErrorCode::TokenizerUnterminatedEscape,
+                ),
+                (Error::InvalidPipe, ParseErrorCode::TokenizerOther),
+                (
+                    Error::ClosingUnopenedSubshell,
+                    ParseErrorCode::TokenizerOther,
+                ),
+                (Error::IllegalSlice, ParseErrorCode::TokenizerOther),
+                (Error::ClosingUnopenedBrace, ParseErrorCode::TokenizerOther),
+                (Error::UnterminatedBrace, ParseErrorCode::TokenizerOther),
+                (
+                    Error::UnexpectedPcloseWantedBclose,
+                    ParseErrorCode::TokenizerOther,
+                ),
+                (
+                    Error::UnexpectedPcloseWantedSclose,
+                    ParseErrorCode::TokenizerOther,
+                ),
+                (
+                    Error::UnexpectedBcloseWantedPclose,
+                    ParseErrorCode::TokenizerOther,
+                ),
+                (
+                    Error::UnexpectedBcloseWantedSclose,
+                    ParseErrorCode::TokenizerOther,
+                ),
+            ];
+            for (fault, code) in expected {
+                assert_eq!(ParseErrorCode::from(fault), code, "{fault:?}");
+            }
+        }
+    }
+
+    mod lines {
+        use super::{NonZeroU32, ParsedSource, SourceLineCache, ast, parsed};
+        use crate::parse_constants::ParseTreeFlags;
+        use crate::prelude::*;
+
+        fn line(number: u32) -> NonZeroU32 {
+            NonZeroU32::new(number).expect("a line number is never zero")
+        }
+
+        /// Verifies: REQ-SHELL-7. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_line_is_counted_forwards_and_backwards_through_the_cache() {
+            let source = ParsedSource::new(
+                L!("a\nb\nc\nd").to_owned(),
+                ast::parse(L!(""), ParseTreeFlags::default(), None),
+            );
+            let mut cache = SourceLineCache::default();
+            assert_eq!(source.lineno_for_offset(0, &mut cache), line(1));
+            assert_eq!(source.lineno_for_offset(4, &mut cache), line(3));
+            assert_eq!(source.lineno_for_offset(6, &mut cache), line(4));
+            assert_eq!(source.lineno_for_offset(6, &mut cache), line(4));
+            assert_eq!(source.lineno_for_offset(2, &mut cache), line(2));
+            assert_eq!(source.lineno_for_offset(0, &mut cache), line(1));
+        }
+
+        /// Verifies: REQ-SHELL-7. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_cache_of_one_source_starts_anew_for_another() {
+            let first = parsed(L!("echo a\necho b\necho c"));
+            let second = parsed(L!("echo d"));
+            let mut cache = SourceLineCache::default();
+            assert_eq!(first.lineno_for_offset(14, &mut cache), line(3));
+            assert_eq!(second.lineno_for_offset(0, &mut cache), line(1));
+            assert_eq!(first.lineno_for_offset(7, &mut cache), line(2));
+            assert!(format!("{cache:?}").starts_with("SourceLineCache"));
+        }
+    }
+
+    mod nodes {
+        use super::{
+            Arc, JobConjunction, NodeRef, ParseErrorList, ParseTreeFlags, Statement, parse_source,
+            parsed,
+        };
+        use crate::ast::Node as _;
+        use crate::prelude::*;
+
+        /// Verifies: REQ-SHELL-3. Technique: scenario. Oracle: specification.
+        #[test]
+        fn a_child_reference_outlives_every_other_hold_on_its_source() {
+            let source = parsed(L!("echo a\necho b"));
+            let jobs = source.top_job_list();
+            let second = jobs.child_ref(|jobs| &jobs[1]);
+            drop(jobs);
+            drop(source);
+            assert_eq!(second.source_offset(), Some(7));
+            assert_eq!(second.lineno().map(u32::from), Some(2));
+            assert_eq!(second.source_str(), L!("echo a\necho b"));
+            assert_eq!(Arc::strong_count(&second.parsed_source_ref()), 2);
+            assert_eq!(second.parsed_source().src, L!("echo a\necho b").to_owned());
+        }
+
+        /// Verifies: REQ-SHELL-3. Technique: scenario. Oracle: specification.
+        #[test]
+        fn a_branded_reference_holds_a_node_found_below_the_lent_one() {
+            let source = parsed(L!("begin\n  echo a\nend"));
+            let statement: NodeRef<Statement> = source.top_job_list().within(|brand, jobs| {
+                let conjunction: &JobConjunction = &jobs[0];
+                NodeRef::branded(brand, &conjunction.job.statement)
+            });
+            drop(source);
+            assert!(matches!(&*statement, Statement::Block(_)));
+            assert_eq!(statement.lineno().map(u32::from), Some(1));
+            let copy = statement.clone();
+            assert!(format!("{copy:?}").starts_with("NodeRef("));
+        }
+
+        /// Verifies: REQ-SHELL-3. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_node_without_a_range_has_no_offset_and_no_line() {
+            // A lone `time` of an unfinished line leaves its statement unread.
+            let flags = ParseTreeFlags {
+                leave_unterminated: true,
+                ..ParseTreeFlags::default()
+            };
+            let source = parse_source(L!("time").to_owned(), flags, None)
+                .expect("an unfinished line is kept when asked to leave it unterminated");
+            let jobs = source.top_job_list();
+            let unsourced = jobs.child_ref(|jobs| &jobs[0]);
+            assert!(unsourced.try_source_range().is_none());
+            assert_eq!(unsourced.source_offset(), None);
+            assert_eq!(unsourced.lineno(), None);
+        }
+
+        /// Verifies: REQ-SHELL-6. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn an_erroneous_script_is_kept_only_where_the_flags_ask_to_continue() {
+            let mut errors = ParseErrorList::new();
+            assert!(
+                parse_source(
+                    L!("end").to_owned(),
+                    ParseTreeFlags::default(),
+                    Some(&mut errors)
+                )
+                .is_none()
+            );
+            assert_eq!(errors.len(), 1);
+            let flags = ParseTreeFlags {
+                continue_after_error: true,
+                ..ParseTreeFlags::default()
+            };
+            let kept = parse_source(L!("end").to_owned(), flags, None)
+                .expect("the flags ask to continue after the error");
+            assert!(kept.ast.errored());
+            assert!(format!("{:?}", *kept).starts_with("ParsedSource { src: "));
+        }
     }
 }
