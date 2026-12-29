@@ -92,11 +92,16 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // builds for itself, a card on each wire, in the slots the image's
     // bindings name, and every claim it carries is answered, by the daemon
     // laid over it or from its networks.
+    // The file is the UKI its build wrote, its system beside it: its vault
+    // opens at boot, whose disk every installer refuses until atomos Setup
+    // makes the device's own key (`unbuilt-tpm-staging`), and the disk its
+    // build here lays out is laid around its test image -- an image made
+    // for a test already, which `atomos test` boots as it is and breaks
+    // nothing of (REQ-CLI-105).
     let at = workspace();
     let (gateway, own) = gateway_as_it_ships(&at);
-    let image = its_raw_disk(&at);
-    // A raw disk is gibibytes, holes and all: what it was is its length and
-    // the moment it was last written.
+    let image = output(&at, "efi");
+    // What the image was is its length and the moment it was last written.
     let written = |image: &Path| {
         let metadata = std::fs::metadata(image).expect("the image");
         (metadata.len(), metadata.modified().expect("a moment"))
@@ -191,7 +196,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         .expect("a claim that SSH answers on the private network");
     let id = line.split('\t').next().expect("an id");
     let untrue = line.replace("\ttcp/22\t", "\ttcp/23\t");
-    let tampered_at = at.join("tampered.img");
+    let tampered_at = at.join("tampered.efi");
     tampered_copy(&image, &tampered_at, (line.as_bytes(), untrue.as_bytes()));
     // The operator's tests and the scans of every port, which the same
     // machine answered above, are not asked of it again in a merge: what
