@@ -6,13 +6,17 @@
 //! -- the programs the effect stage builds, as they ship -- held by its
 //! `DT_NEEDED` to the recipe list (roadmap M24.8). A library no source of
 //! the list provides -- no recipe of the line ships it, no planned recipe
-//! will, no replacement names it and no module's recipe builds it -- is one
-//! the base would lack, as the first list of the base lacked Giac and its
-//! libraries (archreview-r23 §7): the stage fails, naming each program and
-//! library, before any image is laid without it. A planned or a replaced
-//! library counts as provided until the base is laid from the recipes, and
-//! a module's, built from its pin, is provided and not counted; the stage
-//! prints, by program, those no recipe ships yet, and their number, and
+//! will and no module's recipe builds it -- and no replacement still to
+//! stand takes away is one the base would lack, as the first list of the
+//! base lacked Giac and its libraries (archreview-r23 §7): the stage fails,
+//! naming each program and library, before any image is laid without it. A
+//! replaced source provides none: once its replacement stands, its entry
+//! names no library, and a program that still links one fails here (the
+//! coordinator's ruling of 2026-12-29). A planned library counts as provided until the
+//! base is laid from the recipes, and a module's, built from its pin, is
+//! provided and not counted; the stage prints, by program, those no recipe
+//! ships yet and those a replacement is still to take away, and their
+//! number, and
 //! fails where it is not [`atomos_base_line::UNBUILT`]'s: a rise is
 //! refused, and a fall is written down there, so that the number may only
 //! fall. Boots no machine: it is here because the effect stage is where the
@@ -37,8 +41,8 @@ fn where_it_ships(program: &atomos_programs::Program) -> PathBuf {
 }
 
 /// Requirement: no library a shipped program of atomos's needs is missed
-/// by the base's recipes, and the libraries only planned or replaced do
-/// not grow in number (M24.8: "the recipe list checked against the
+/// by the base's recipes, and the libraries only planned or awaited from a
+/// replacement do not grow in number (M24.8: "the recipe list checked against the
 /// `DT_NEEDED` of atomos's shipped binaries"; C-RECIPES-1). Technique:
 /// every program the effect stage builds, read by the one reader of ELF.
 /// Oracle: the recipe list, each library one source's, and the bound kept
