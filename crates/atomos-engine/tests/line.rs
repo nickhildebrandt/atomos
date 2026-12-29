@@ -6,7 +6,7 @@
 //! tested is the graph run -- its plan, its keys, the store asked, the two
 //! modes -- and not a compiler.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -17,19 +17,21 @@ use atomos_modulekit::facility::Made;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_recipe::key::{Environment, Issued};
 use atomos_recipe::outputs::Kind;
+use atomos_recipe::proof::Proof;
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::Toolchain;
 use atomos_recipe::value::Sha256;
 use atomos_recipe::{Line, Recipe};
 
 /// The line as it is written: its definition, its toolchain, both sets
-/// of recipes and the kernel configurations it carries.
+/// of recipes, the kernel configurations it carries and its proofs.
 struct Written {
     line: Line,
     toolchain: Toolchain,
     toolchain_recipes: Vec<Recipe>,
     recipes: Vec<Recipe>,
     configurations: Vec<Vec<u8>>,
+    proofs: Vec<Proof>,
 }
 
 fn written() -> Written {
@@ -46,6 +48,7 @@ fn written() -> Written {
         toolchain_recipes: atomos_base_line::toolchain_recipes().expect("its recipes"),
         recipes,
         configurations,
+        proofs: atomos_base_line::PROOFS.to_vec(),
     }
 }
 
@@ -57,6 +60,7 @@ impl Written {
             toolchain_recipes: &self.toolchain_recipes,
             recipes: &self.recipes,
             configurations: &self.configurations,
+            proofs: &self.proofs,
         }
     }
 }
@@ -122,7 +126,9 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
 
 /// What a plan's build was handed: its own release's file, every release
 /// by its file and with its bytes, the certificate its kernel's modules
-/// are trusted by, and each tree laid with how it is laid.
+/// are trusted by, each tree laid with how it is laid, and the paths of
+/// the root it runs in and of each place a tree is laid at -- each with
+/// the trees laid over it, as the sandbox lays them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Handed {
     release: Option<String>,
@@ -130,13 +136,21 @@ struct Handed {
     bytes: BTreeMap<String, Vec<u8>>,
     certificate: Option<Sha256>,
     laid: Vec<(String, Access)>,
+    root: BTreeSet<String>,
+    trees: BTreeMap<String, BTreeSet<String>>,
+    /// Where in memory the root it was handed is, and each tree laid: the
+    /// same tree handed twice is one address.
+    root_at: usize,
+    laid_at: Vec<usize>,
+    jobs: u32,
 }
 
 /// A stand-in for the sandbox: each plan it was asked to realise, by its
 /// title, what it was handed, and what it makes of each -- a recipe of
 /// `recipes` what it declares, with `salted`'s salt where it names it and
 /// `effective` as its record of its switches; a toolchain's pass its
-/// carried places as given and `passes_make` in its destination; and
+/// carried places as given and `passes_make` in its destination; a
+/// proof's compiled plan a file named by the plan's title; and
 /// `debug_linked`'s debug information, a file and a hard link to it -- or
 /// refuses where `failing` names it, or unwinds where `unwinding` does.
 struct Builder<'a> {
@@ -197,6 +211,23 @@ impl<'a> Builder<'a> {
                 laid: (realisation.laid.iter())
                     .map(|laid| (laid.path.to_owned(), laid.access))
                     .collect(),
+                root: (realisation.laid.iter())
+                    .filter(|laid| laid.path == "/" && laid.access == Access::Over)
+                    .map(|laid| laid.tree)
+                    .chain([realisation.root])
+                    .flat_map(|tree| tree.entries().keys().cloned())
+                    .collect(),
+                trees: (realisation.laid.iter()).fold(BTreeMap::new(), |mut trees, laid| {
+                    let paths: &mut BTreeSet<String> =
+                        trees.entry(laid.path.to_owned()).or_default();
+                    paths.extend(laid.tree.entries().keys().cloned());
+                    trees
+                }),
+                root_at: std::ptr::from_ref(realisation.root).addr(),
+                laid_at: (realisation.laid.iter())
+                    .map(|laid| std::ptr::from_ref(laid.tree).addr())
+                    .collect(),
+                jobs: realisation.jobs,
             },
         );
         assert!(
@@ -228,6 +259,12 @@ impl<'a> Builder<'a> {
                 recipe,
                 self.salted.get(realisation.recipe).copied().unwrap_or(""),
             )
+        } else if let Some(proof) = realisation.recipe.strip_suffix(", compiled") {
+            // A proof's programs: a tree of their own, the root's paths none of it.
+            let mut made = Rootfs::new();
+            made.write(&format!("/{proof} programs"), b"compiled", 0o755)
+                .expect("a file");
+            made
         } else {
             let mut made = Rootfs::new();
             for (path, bytes) in &self.passes_make {
@@ -351,8 +388,8 @@ fn the_release_and_a_persons_build_differ_only_in_where_results_come_from() {
         assert!(built.values().all(|made| made.made == Made::Built));
         assert_eq!(
             built.len(),
-            written.recipes.len() + 1,
-            "every recipe and the toolchain"
+            written.recipes.len() + written.proofs.len() + 1,
+            "every recipe, every proof and the toolchain"
         );
         let asked = builder.asked();
         for recipe in &written.recipes {
@@ -697,6 +734,17 @@ fn a_line_that_is_no_graph_is_refused() {
         Err(Failure::Unknown(name)) if name == "no-such-recipe"
     ));
     set(&mut written, "curl", "zstd");
+    written.proofs.push(Proof {
+        name: "nothing",
+        laid: &["no-such-library"],
+        programs: &[],
+    });
+    assert!(matches!(
+        line::planned(written.definition()),
+        Err(Failure::Unknown(name)) if name == "no-such-library"
+    ));
+    written.proofs.pop();
+    set(&mut written, "curl", "zstd");
     set(&mut written, "zstd", "curl");
     match line::planned(written.definition()) {
         Err(Failure::Cyclic(ways)) => {
@@ -763,6 +811,14 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
             continue;
         }
         let handed = builder.handed_to(&title);
+        if title.starts_with("the proof of ") {
+            assert_eq!(
+                (handed.release, handed.releases),
+                (None, Vec::new()),
+                "{title} builds no release"
+            );
+            continue;
+        }
         match title.split_once(", ") {
             Some((recipe, _)) => {
                 passes += 1;
@@ -965,5 +1021,240 @@ fn a_build_that_unwinds_ends_the_run() {
     assert!(
         !asked.iter().any(|title| title == "curl"),
         "what reads it never starts: {asked:?}"
+    );
+}
+
+/// The paths of a tree `writes` makes, as a stand-in's build makes them.
+fn paths_of(writes: &[(&str, &[u8])]) -> BTreeSet<String> {
+    let mut tree = Rootfs::new();
+    for (path, bytes) in writes {
+        tree.write(path, bytes, 0o644).expect("a file");
+    }
+    tree.entries().keys().cloned().collect()
+}
+
+/// Verifies: REQ-BUILD-745. Technique: scenario. Oracle: specification.
+///
+/// Each proof of the line runs once every recipe it lays is built: its
+/// programs compiled in the build environment, the official LLVM laid to
+/// be run and the system -- the toolchain's root with the recipes' trees
+/// laid over it -- not to be run; then run with that very system as the
+/// sandbox's root, the programs compiled laid to be run; and kept. The
+/// root and the recipes' trees are the built ones themselves, borrowed,
+/// never a copy of their bytes.
+#[test]
+fn a_library_is_proved_in_the_system_its_recipes_lay() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let root: &[(&str, &[u8])] = &[("/usr/lib/libc.so.6", b"the root's own")];
+    let mut builder = Builder::new(&written.recipes);
+    builder.passes_make = root.to_vec();
+    let built = run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    let asked = builder.asked();
+    let at = |title: &str| asked.iter().position(|asked| asked == title).expect(title);
+    assert_eq!(
+        written.proofs.len(),
+        4,
+        "glibc's, MPFR's, OpenSSL's and the line's Clang's"
+    );
+    let toolchain_root = std::ptr::from_ref(&built[&Item::Toolchain].realised.destination).addr();
+    for proof in &written.proofs {
+        let item = Item::Proof(proof.name.to_owned());
+        assert_eq!(built[&item].made, Made::Built, "{item}");
+        let (compiled, ran) = (format!("{item}, compiled"), format!("{item}, run"));
+        assert!(at(&compiled) < at(&ran), "{item}: compiled, then run");
+        for laid in proof.laid {
+            assert!(at(laid) < at(&compiled), "{laid} built before {item}");
+            assert!(builder.handed_to(laid).jobs > 1, "a build's grant: {laid}");
+        }
+        let over = |at: &'static str| {
+            proof
+                .laid
+                .iter()
+                .map(move |_| (at.to_owned(), Access::Over))
+        };
+        let compiling = builder.handed_to(&compiled);
+        assert_eq!(
+            compiling.laid,
+            [
+                ("/opt/llvm".to_owned(), Access::Run),
+                ("/system".to_owned(), Access::Linked)
+            ]
+            .into_iter()
+            .chain(over("/system"))
+            .collect::<Vec<_>>(),
+            "{item}"
+        );
+        let running = builder.handed_to(&ran);
+        assert_eq!(
+            running.laid,
+            over("/")
+                .chain([("/programs".to_owned(), Access::Run)])
+                .collect::<Vec<_>>(),
+            "{item}"
+        );
+        // One program at a time, as the one token a proof holds.
+        assert_eq!((compiling.jobs, running.jobs), (1, 1), "{item}");
+        // The toolchain's root and each recipe's tree as built, borrowed:
+        // the system is laid by the sandbox, never put together as a copy.
+        let destinations: Vec<usize> = (proof.laid.iter())
+            .map(|laid| {
+                let made = &built[&Item::Recipe((*laid).to_owned())];
+                std::ptr::from_ref(&made.realised.destination).addr()
+            })
+            .collect();
+        assert_eq!(running.root_at, toolchain_root, "{item}");
+        assert_eq!(compiling.laid_at[1], toolchain_root, "{item}");
+        assert_eq!(compiling.laid_at[2..], destinations, "{item}");
+        assert_eq!(
+            running.laid_at[..destinations.len()],
+            destinations,
+            "{item}"
+        );
+        assert_eq!(
+            running.trees["/programs"],
+            BTreeSet::from([format!("{item} programs")]),
+            "{item}: run what was compiled, and nothing else"
+        );
+        let system = &compiling.trees["/system"];
+        assert_eq!(
+            &running.root, system,
+            "{item}: run in the system compiled against"
+        );
+        assert!(
+            system.is_superset(&paths_of(root)),
+            "{item}: the toolchain's root"
+        );
+        for laid in proof.laid {
+            let recipe = (written.recipes.iter())
+                .find(|recipe| recipe.name.as_str() == *laid)
+                .expect("a recipe of the line");
+            for output in recipe.outputs.all() {
+                let path = output.path.to_string();
+                assert!(
+                    system.contains(path.trim_start_matches('/')),
+                    "{item}: {laid}'s {path}"
+                );
+            }
+        }
+        if proof.laid.is_empty() {
+            assert_eq!(system, &paths_of(root), "{item}: the root alone");
+        }
+    }
+}
+
+/// Verifies: REQ-BUILD-745. Technique: partition, fault-injection. Oracle: specification.
+///
+/// A proof whose programs do not compile, or one of which fails when run,
+/// fails the line's run, named by its library and the plan that failed;
+/// a program not compiled is never run, and every recipe is built all the
+/// same: the builds go on beside a proof.
+#[test]
+fn a_proof_that_fails_ends_the_run_named_by_its_library() {
+    let written = written();
+    for (library, plan) in [("glibc", "compiled"), ("mpfr", "run")] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let failing = format!("the proof of {library}, {plan}");
+        let mut builder = Builder::new(&written.recipes);
+        builder.failing = Some(&failing);
+        match run_line(&written, &cache(directory.path()), &builder) {
+            Err(Failure::Unmade {
+                item: Item::Proof(name),
+                cause,
+            }) => {
+                assert_eq!(name, library);
+                assert!(
+                    matches!(&*cause, Unmade::Sandbox { step, .. } if *step == failing),
+                    "{cause:?}"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        if plan == "compiled" {
+            let ran = format!("the proof of {library}, run");
+            assert!(!builder.asked().contains(&ran), "{ran} never started");
+        }
+        let asked = builder.asked();
+        for recipe in &written.recipes {
+            assert!(
+                asked.iter().any(|title| title == recipe.name.as_str()),
+                "{} built though the proof of {library} failed",
+                recipe.name
+            );
+        }
+    }
+}
+
+/// Verifies: REQ-BUILD-746. Technique: metamorphic. Oracle: relation.
+///
+/// A proof is keyed apart from every build: a recipe it lays built into
+/// other bytes keys it anew, and nothing else does -- the proofs that lay
+/// nothing of it keep their keys -- and a line run again as it was runs no
+/// proof again.
+#[test]
+fn a_proof_is_keyed_by_what_it_lays_and_run_again_only_then() {
+    let written = written();
+    let mut keyed = Vec::new();
+    for salt in ["", " built again"] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut builder = Builder::new(&written.recipes);
+        builder.salted.insert("mpfr", salt);
+        let built = run_line(&written, &cache(directory.path()), &builder)
+            .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        let builder = Builder::new(&written.recipes);
+        let again = run_line(&written, &cache(directory.path()), &builder)
+            .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        assert!(builder.asked().is_empty(), "nothing built or run again");
+        assert!(again.values().all(|made| made.made == Made::Kept));
+        assert_eq!(keys(&again), keys(&built));
+        keyed.push(keys(&built));
+    }
+    let (first, second) = (&keyed[0], &keyed[1]);
+    assert_ne!(
+        first["the proof of mpfr"], second["the proof of mpfr"],
+        "keyed by what it lays"
+    );
+    for other in [
+        "the proof of glibc",
+        "the proof of openssl",
+        "the proof of clang",
+    ] {
+        assert_eq!(first[other], second[other], "{other}");
+    }
+}
+
+/// Verifies: REQ-BUILD-745. Technique: partition. Oracle: specification.
+///
+/// A proof's system lays no path twice: a file the toolchain's root holds
+/// and a recipe it lays holds too refuses the proof before anything is
+/// compiled, naming the path and the recipe; directories both hold are
+/// one directory.
+#[test]
+fn a_proof_s_system_refuses_a_path_laid_twice() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.passes_make = vec![("/usr/lib/libmpfr.so.6.2.2", b"the root's own")];
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade {
+            item: Item::Proof(name),
+            cause,
+        }) => {
+            assert_eq!(name, "mpfr");
+            assert!(
+                matches!(&*cause, Unmade::Overlaid { path, recipe }
+                    if path == "usr/lib/libmpfr.so.6.2.2" && recipe == "mpfr"),
+                "{cause:?}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        !builder
+            .asked()
+            .iter()
+            .any(|title| title.starts_with("the proof of mpfr")),
+        "nothing compiled"
     );
 }
