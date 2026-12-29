@@ -38,7 +38,8 @@
 //!   `dmabuf`'s; a sync file's, in `raw::sync_file`, held by
 //!   `sync_file`'s; usbfs's, in `raw::usb`, held by `usb`'s; PPP's `npioctl`
 //!   and `ppp_idle64`, in `raw::ppp`, held by `ppp`'s; `io_uring_params`,
-//!   in `raw::system`, held by `system`'s) --
+//!   in `raw::system`, held by `system`'s; `uffdio_api` and
+//!   `uffdio_register`, in `raw::userfaultfd`, held by `userfaultfd`'s) --
 //!   borrowed for the call; one the kernel only writes starts all zero,
 //!   which is a valid value of every such type here (integers and arrays of
 //!   them), and is read only after the call succeeded.
@@ -137,6 +138,11 @@
 //!   the kernel writes through at once, and `WRITEBACK_OUT_FENCE_PTR` --,
 //!   first asks each property's name on the same descriptor and refuses
 //!   such a property with `EPERM`, the commit not made.
+//!   A range of the process's address space handed as two integers --
+//!   `UFFDIO_REGISTER`'s start and length -- is one the kernel marks and
+//!   never reads or writes through by that call; what it changes is how a
+//!   fault there from user space is told, which waits on the userfaultfd
+//!   while it is open, never a byte of the range.
 //! - **SC-16** A call whose arguments are integers alone -- or that takes
 //!   none, or a null pointer where its definition gives null a meaning of
 //!   its own -- hands the kernel or the C library no memory of the
@@ -224,6 +230,7 @@ pub(crate) mod thread;
 pub(crate) mod time;
 pub(crate) mod uinput;
 pub(crate) mod usb;
+pub(crate) mod userfaultfd;
 
 /// A call's `int` result: the value, or the error number it set.
 fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {

@@ -48,14 +48,14 @@ pub fn fcntl_add_seals(file: impl AsFd, seals: SealFlags) -> Result<(), Errno> {
     raw::fs::fcntl(file.as_fd(), libc::F_ADD_SEALS, seals.bits().cast_signed()).map(drop)
 }
 
-/// `fcntl(F_GET_SEALS)`: the seals a file has.
+/// `fcntl(F_GET_SEALS)`: the seals a file has -- atomos-syscall-process's
+/// call, beside the mapping it judges (SC-20 there), handed on.
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::INVAL`] for a file that takes none.
 pub fn fcntl_get_seals(file: impl AsFd) -> Result<SealFlags, Errno> {
-    raw::fs::fcntl(file.as_fd(), libc::F_GET_SEALS, 0)
-        .map(|seals| SealFlags::from_bits_retain(seals.cast_unsigned()))
+    atomos_syscall_process::file::get_seals(file.as_fd()).map(SealFlags::from_bits_retain)
 }
 
 /// `ioctl(BLKSSZGET)`: a block device's logical block size, the unit I/O

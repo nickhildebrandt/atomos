@@ -193,14 +193,14 @@ pub(crate) fn fstatvfs(file: BorrowedFd<'_>) -> Result<libc::statvfs, Errno> {
 }
 
 /// `fcntl(2)` with a command that takes no argument or an integer: the
-/// status flags, the seals, the descriptor flags.
+/// status flags, the seals added, the descriptor flags.
 pub(crate) fn fcntl(
     file: BorrowedFd<'_>,
     command: libc::c_int,
     argument: libc::c_int,
 ) -> Result<libc::c_int, Errno> {
     // SAFETY: SC-2; the commands this crate passes (`F_GETFL`, `F_SETFL`,
-    // `F_GETFD`, `F_ADD_SEALS`, `F_GET_SEALS`) take an integer or nothing,
+    // `F_GETFD`, `F_ADD_SEALS`) take an integer or nothing,
     // and none reads or writes memory of ours.
     checked(unsafe { libc::fcntl(file.as_raw_fd(), command, argument) })
 }

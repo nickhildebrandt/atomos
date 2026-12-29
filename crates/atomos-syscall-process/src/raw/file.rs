@@ -132,6 +132,16 @@ pub(crate) fn fstatfs(file: BorrowedFd<'_>) -> Result<libc::statfs, Errno> {
     Ok(status)
 }
 
+/// `fcntl(F_GET_SEALS)`: the seals a memory file carries (`F_SEAL_*`),
+/// which the unchanging kind of the one mapping is judged by (SC-20);
+/// moved here from atomos-syscall's `fcntl`, whose `fcntl_get_seals` hands
+/// it on, so that the judgement and the mapping are in one crate.
+pub(crate) fn get_seals(file: BorrowedFd<'_>) -> Result<u32, Errno> {
+    // SAFETY: SC-2; SC-16 -- a command that takes no argument, and reads
+    // or writes no memory of ours.
+    checked(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) }).map(i32::cast_unsigned)
+}
+
 /// `syncfs(2)`.
 pub(crate) fn syncfs(file: BorrowedFd<'_>) -> Result<(), Errno> {
     // SAFETY: SC-2; no other argument.

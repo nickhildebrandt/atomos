@@ -85,6 +85,7 @@ mod iommu;
 mod isolation;
 mod journal;
 mod manager;
+mod mapping;
 mod measured;
 mod memory;
 mod mounted;
@@ -663,12 +664,19 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
 
 /// What the kernel refuses a process, asked from inside one -- how it
 /// ended, or none where `verb` names neither: whether it lays a helper's
-/// layers for a process without privileges (decision 0139), and whether
-/// its switch refuses `io_uring` to a process, root's or one without
-/// privileges (D-20261227-1555-9).
+/// layers for a process without privileges (decision 0139), whether the
+/// machine's own files are mapped as the user interface library maps them
+/// and a squashfs of a person's is read instead (decision 0393), and
+/// whether its switch refuses `io_uring` to a process, root's or one
+/// without privileges (D-20261227-1555-9).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
 fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
     Some(match verb {
         "confinement" => exited(verb, confinement::asked(rest)),
+        "mapping" => exited(verb, mapping::asked(rest, std::io::stdout().lock())),
         "io-uring" => exited(verb, io_uring::asked(rest)),
         _ => return None,
     })
@@ -1722,6 +1730,7 @@ mod tests {
             "ask-time",
             "ask-nts",
             "confinement",
+            "mapping",
             "io-uring",
             "audit-tls",
             "audit-ssh",

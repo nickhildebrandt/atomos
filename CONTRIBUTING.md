@@ -374,6 +374,23 @@ PAM):
   `atomos-syscall-process`'s `raw/memory.rs`, the one crate beneath both
   `atomos-syscall` and `atomos-secret`, which holds every secret through it
   and stays `#![forbid(unsafe_code)]`; the page size moved there with it.
+  And it holds the one `mmap` of atomos (`raw/mapping.rs`, SC-19 to SC-21,
+  defined there): one call, each use of it a kind (`mapping::Kind`) with
+  its own safety sentence -- secret memory's guarded region one of them --
+  never over other memory of the process (`MAP_FIXED` only inside a
+  reservation the same mapping owns), writable only as the shared kind or
+  as secret memory, the shared kind's bytes reached only through the
+  disjoint areas one split of the mapping makes -- bytes, 32-bit words or
+  64-bit words, each in its own size of atomics, never by a plain copy --
+  and lent as a slice only
+  where nothing can change them: a memory file sealed against writing and shrinking, or
+  a file of the verified layer that root alone may write, judged in the
+  same crate and handed to the mapping as a proof nothing else makes
+  ([decision
+  0393](docs/decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+  the owner's F1; [decision
+  0061](docs/decisions/0061-the-system-on-partitions-of-its-own.md),
+  amended 2026-12-27; the coordinator's ruling of 2026-12-27, 12:25).
 
   It moved out a second time, and grew by no call: Linux-PAM, the login
   daemon's binding (desktop-quality DQ-12), is `atomos-pam`, its `raw`

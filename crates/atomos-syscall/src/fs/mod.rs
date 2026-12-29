@@ -419,7 +419,10 @@ mod tests {
     )]
     fn a_file_is_made_opened_linked_and_removed_by_its_names() {
         let directory = tempfile::tempdir().expect("a directory");
-        let folder = super::open(
+        // `open` by its whole path: under this lift C-OWNERS-1 reads
+        // `super::open` as any `open` of the crate's, `Userfaultfd::open`
+        // among them, which ci/owners.tsv grants this file not.
+        let folder = crate::fs::open(
             directory.path(),
             OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
@@ -467,7 +470,7 @@ mod tests {
         );
         super::unlinkat(&folder, "inner", AtFlags::REMOVEDIR).expect("the directory removed");
         assert_eq!(
-            super::open(
+            crate::fs::open(
                 directory.path().join("nothing"),
                 OFlags::RDONLY,
                 Mode::empty()
