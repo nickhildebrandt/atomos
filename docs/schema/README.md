@@ -584,6 +584,17 @@ The disk is at least 20 GB, as every boot disk is, and larger where its
 pools need it. Which hypervisor it is for is said when it is written, not
 when it is built: a disk in other sectors is a second `write` of one build.
 
+Its cards are the build's to name. Whoever attaches a card to a virtual
+machine chooses its hardware address, so the build of a single virtual
+machine derives its settings: each wired network its file binds to no
+`socket` on a card of its own, at an address derived from the project's, the
+machine's and the network's names, which bind the image and are written
+beside it as `runner.derived.settings.yaml` -- the addresses its hypervisor
+gives its cards, which the build's summary says under **Hardware** with
+every other card the image is bound to
+([the settings](../settings.md#a-virtual-machines-settings-are-derived),
+roadmap M11.8). An address another card of the project has is refused.
+
 A virtual machine's pool has as many datasets as an installed machine's:
 the machine creates them with the pool, and nothing about them is laid out
 on the disk.
@@ -2183,7 +2194,9 @@ a `socket:` here, bound again in the settings, is refused, as is a bond declared
 in both. What the file leaves unbound is the installer's; on a **stateless**
 image nothing installs it, so the build -- and `atomos validate`, which binds
 it by the same function -- refuses one it leaves unbound unless `--settings`
-binds it, and names every network that is. A **class** binds by the slot: a
+binds it, and names every network that is. A single **virtual machine**'s
+are no one's to answer: its build derives a card for each wired network the
+file leaves unbound ([above](#a-virtual-machines-disk-is-the-installers)). A **class** binds by the slot: a
 hardware address is one device's card, and refused in a class's file.
 
 ### Dialling a PPPoE connection
