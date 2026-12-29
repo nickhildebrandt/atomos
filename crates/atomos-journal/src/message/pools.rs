@@ -5,16 +5,17 @@
 //! on the ESP names, its import, its room, its keys and its upkeep -- and
 //! of what it decides without them (`atomos-pools-model`).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A partition marked as a member of a pool that the list on the ESP
     /// does not name was passed over, never read.
-    POOL_MEMBER_PASSED_OVER = Message {
-        id: 0xa012_e870_7619_4b73_a602_fc08_562c_f018,
-        name: "pool-member-passed-over",
-        subject: "A partition marked as a pool's member was passed over",
+    POOL_MEMBER_PASSED_OVER = {
+        id: "pool-member-passed-over",
+        message_id: 0xa012_e870_7619_4b73_a602_fc08_562c_f018,
+        kind: Operational,
+        category: Security,
+        title: "A partition marked as a pool's member was passed over",
         explanation: "A partition carries the mark of a member of one of the \
                       machine's pools, and the list of the machine's members \
                       on its ESP does not name it. A pool is created on and \
@@ -33,10 +34,12 @@ messages! {
 
     /// A member of a pool that says `external` was taken from a disk
     /// anybody can put in or take out.
-    POOL_MEMBER_EXTERNAL = Message {
-        id: 0x00d6_8cd7_9744_4dcc_b017_f254_9b7c_7a46,
-        name: "pool-member-external",
-        subject: "A pool's member was taken from a disk anybody can take out",
+    POOL_MEMBER_EXTERNAL = {
+        id: "pool-member-external",
+        message_id: 0x00d6_8cd7_9744_4dcc_b017_f254_9b7c_7a46,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's member was taken from a disk anybody can take out",
         explanation: "A member of the pool is on a disk on USB, an SD card or \
                       another way out of the machine, and the pool's \
                       configuration allows it: the member was taken as the \
@@ -49,10 +52,12 @@ messages! {
 
     /// The helper could not answer its unit: the pool is neither created
     /// nor imported, and the unit fails.
-    POOL_NOT_ANSWERED = Message {
-        id: 0xbb99_12a3_4849_47a0_855d_434b_79b9_624c,
-        name: "pool-not-answered",
-        subject: "A pool's members could not be settled",
+    POOL_NOT_ANSWERED = {
+        id: "pool-not-answered",
+        message_id: 0xbb99_12a3_4849_47a0_855d_434b_79b9_624c,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's members could not be settled",
         explanation: "The helper that tells a pool's units which partitions \
                       to create the pool on or import it from could not \
                       answer, and the unit that asked fails: the pool is \
@@ -74,10 +79,12 @@ messages! {
     };
 
     /// The pool waits for a member before it is created.
-    POOL_CREATE_WAITING = Message {
-        id: 0x6a05_b6e2_9503_4ab5_9b68_e40e_2220_866d,
-        name: "pool-create-waiting",
-        subject: "A pool waits for its member",
+    POOL_CREATE_WAITING = {
+        id: "pool-create-waiting",
+        message_id: 0x6a05_b6e2_9503_4ab5_9b68_e40e_2220_866d,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool waits for its member",
         explanation: "The machine creates the pool at its first start, and a member the list \
                       on its ESP names is not there yet: the creation waits for it, as a pool \
                       is never created without one of its disks, and says so each time the \
@@ -87,10 +94,12 @@ messages! {
     };
 
     /// The pool was not created, as its unit was stopped while it waited.
-    POOL_CREATE_STOPPED = Message {
-        id: 0x3539_33f5_d0be_4e41_8ab3_c264_35bc_298c,
-        name: "pool-create-stopped",
-        subject: "A pool was not created, its unit stopped while it waited",
+    POOL_CREATE_STOPPED = {
+        id: "pool-create-stopped",
+        message_id: 0x3539_33f5_d0be_4e41_8ab3_c264_35bc_298c,
+        kind: Information,
+        category: Build,
+        title: "A pool was not created, its unit stopped while it waited",
         explanation: "The unit that creates the pool was stopped while the creation waited for \
                       a member: nothing was written to any disk, and the next start creates \
                       the pool.",
@@ -99,10 +108,12 @@ messages! {
     };
 
     /// A pool created at an earlier start is kept as this machine's now.
-    POOL_GUID_KEPT_LATE = Message {
-        id: 0xb6c9_801a_37fb_4b1d_b278_5e64_b8c6_62c4,
-        name: "pool-guid-kept-late",
-        subject: "A pool created at an earlier start was kept as the machine's now",
+    POOL_GUID_KEPT_LATE = {
+        id: "pool-guid-kept-late",
+        message_id: 0xb6c9_801a_37fb_4b1d_b278_5e64_b8c6_62c4,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool created at an earlier start was kept as the machine's now",
         explanation: "The pool was created at a start that ended before its GUID was kept on \
                       the ESP -- the machine stopped or lost power just after the creation. \
                       The pool found is the one it made, and its GUID is kept now, so that it \
@@ -112,10 +123,12 @@ messages! {
     };
 
     /// The pool is being created.
-    POOL_CREATING = Message {
-        id: 0x36ee_623a_37e6_457a_9ed5_a2fa_ffdf_2ed0,
-        name: "pool-creating",
-        subject: "A pool is being created on its members",
+    POOL_CREATING = {
+        id: "pool-creating",
+        message_id: 0x36ee_623a_37e6_457a_9ed5_a2fa_ffdf_2ed0,
+        kind: Information,
+        category: Build,
+        title: "A pool is being created on its members",
         explanation: "The machine creates the pool at its first start on the members the entry \
                       names, laid out as the entry says.",
         remedy: "Nothing.",
@@ -123,10 +136,12 @@ messages! {
     };
 
     /// The pool was created while a stop waited for it.
-    POOL_CREATED_AFTER_STOP = Message {
-        id: 0x315c_8ef6_32ef_45f5_9192_584f_23cd_22d3,
-        name: "pool-created-after-stop",
-        subject: "A pool was created and kept while a stop waited for it",
+    POOL_CREATED_AFTER_STOP = {
+        id: "pool-created-after-stop",
+        message_id: 0x315c_8ef6_32ef_45f5_9192_584f_23cd_22d3,
+        kind: Information,
+        category: Build,
+        title: "A pool was created and kept while a stop waited for it",
         explanation: "The machine was asked to stop while it created the pool; the stop waited \
                       for the creation to end, and the pool is created and its GUID kept, so \
                       the next start imports it.",
@@ -135,10 +150,12 @@ messages! {
     };
 
     /// ZFS refused a step of a creation for a while, and was asked again.
-    POOL_ASKED_AGAIN = Message {
-        id: 0x419b_6753_f3c4_41e0_bfc2_5263_d299_2103,
-        name: "pool-asked-again",
-        subject: "A step of a pool's creation was asked again",
+    POOL_ASKED_AGAIN = {
+        id: "pool-asked-again",
+        message_id: 0x419b_6753_f3c4_41e0_bfc2_5263_d299_2103,
+        kind: Information,
+        category: Build,
+        title: "A step of a pool's creation was asked again",
         explanation: "ZFS refused a step of the pool's creation for a reason that passes -- a \
                       device still busy, say -- and the step is asked again after a pause: \
                       said once, at the debug level, with the first refusal.",
@@ -147,10 +164,12 @@ messages! {
     };
 
     /// A pool was not imported, or is imported unwell.
-    POOL_NOT_IMPORTED = Message {
-        id: 0xbae4_690e_a3dd_4610_8b32_2f74_202d_cbf3,
-        name: "pool-not-imported",
-        subject: "A pool was refused at its import, or is unwell",
+    POOL_NOT_IMPORTED = {
+        id: "pool-not-imported",
+        message_id: 0xbae4_690e_a3dd_4610_8b32_2f74_202d_cbf3,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool was refused at its import, or is unwell",
         explanation: "The pool's unit refused to import the pool -- another host used it last \
                       and did not export it, its members are not this machine's pool, or its \
                       disks did not come in time -- or imported it in a state that is not \
@@ -161,10 +180,12 @@ messages! {
     };
 
     /// An act on a pool failed.
-    POOL_ACT_FAILED = Message {
-        id: 0x0f8d_2f1c_7dfb_4cde_9b82_baef_4c81_296b,
-        name: "pool-act-failed",
-        subject: "A pool's act failed",
+    POOL_ACT_FAILED = {
+        id: "pool-act-failed",
+        message_id: 0x0f8d_2f1c_7dfb_4cde_9b82_baef_4c81_296b,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's act failed",
         explanation: "The program that does a pool unit's act through ZFS's libraries -- its \
                       creation, its import, its room, its keys or its upkeep -- could not do \
                       it, and the unit fails. The entry says what failed and ZFS's answer.",
@@ -173,10 +194,12 @@ messages! {
     };
 
     /// A dataset keeps no room of its own.
-    POOL_ROOM_NOT_RESERVED = Message {
-        id: 0x1d01_d3cc_4a06_4999_aec4_3751_7cbd_cda5,
-        name: "pool-room-not-reserved",
-        subject: "A dataset of a pool was given no room of its own",
+    POOL_ROOM_NOT_RESERVED = {
+        id: "pool-room-not-reserved",
+        message_id: 0x1d01_d3cc_4a06_4999_aec4_3751_7cbd_cda5,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset of a pool was given no room of its own",
         explanation: "A dataset of the pool was to keep room of its own -- the journal's, or a \
                       service's -- and ZFS refused the reservation: the pool has not that much \
                       left, or it refused it otherwise. The dataset shares what the pool has \
@@ -186,10 +209,12 @@ messages! {
     };
 
     /// A pool was scrubbed.
-    POOL_SCRUBBED = Message {
-        id: 0x166f_731e_3f18_400b_a54e_db8c_5130_282a,
-        name: "pool-scrubbed",
-        subject: "A pool was scrubbed",
+    POOL_SCRUBBED = {
+        id: "pool-scrubbed",
+        message_id: 0x166f_731e_3f18_400b_a54e_db8c_5130_282a,
+        kind: Information,
+        category: Build,
+        title: "A pool was scrubbed",
         explanation: "ZFS read every block of the pool and checked it against its checksum, \
                       repairing from another copy where the pool keeps one. What it found, the \
                       next health check says.",
@@ -198,10 +223,12 @@ messages! {
     };
 
     /// A pool's disks were trimmed.
-    POOL_TRIMMED = Message {
-        id: 0x773c_d7c3_b99b_4c8c_a59a_e317_db33_71c0,
-        name: "pool-trimmed",
-        subject: "A pool's disks were trimmed",
+    POOL_TRIMMED = {
+        id: "pool-trimmed",
+        message_id: 0x773c_d7c3_b99b_4c8c_a59a_e317_db33_71c0,
+        kind: Information,
+        category: Build,
+        title: "A pool's disks were trimmed",
         explanation: "The disks of the pool that take a discard were told which blocks are \
                       free; a disk that takes none is named, and trims nothing.",
         remedy: "Nothing.",
@@ -209,10 +236,12 @@ messages! {
     };
 
     /// A disk of a pool cannot be written to.
-    POOL_DISK_NOT_WRITABLE = Message {
-        id: 0x2151_d280_caa2_4289_84d7_bc90_0818_d427,
-        name: "pool-disk-not-writable",
-        subject: "A pool's disk cannot be written to",
+    POOL_DISK_NOT_WRITABLE = {
+        id: "pool-disk-not-writable",
+        message_id: 0x2151_d280_caa2_4289_84d7_bc90_0818_d427,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's disk cannot be written to",
         explanation: "A disk of the pool is not online, and ZFS cannot write to it: it is not \
                       trimmed, and the health check fails for it. The entry names the disk and \
                       its state.",
@@ -221,10 +250,12 @@ messages! {
     };
 
     /// No disk of a pool can be written to.
-    POOL_NOT_TRIMMED = Message {
-        id: 0x9304_fd0d_c694_4c98_99aa_6808_b6b2_a454,
-        name: "pool-not-trimmed",
-        subject: "No disk of a pool could be trimmed",
+    POOL_NOT_TRIMMED = {
+        id: "pool-not-trimmed",
+        message_id: 0x9304_fd0d_c694_4c98_99aa_6808_b6b2_a454,
+        kind: Operational,
+        category: Reliability,
+        title: "No disk of a pool could be trimmed",
         explanation: "No disk of the pool can be written to, so nothing is trimmed, and the \
                       unit fails.",
         remedy: "Read the health check's entries, and bring back the pool's disks.",
@@ -232,10 +263,12 @@ messages! {
     };
 
     /// A pool is healthy.
-    POOL_HEALTHY = Message {
-        id: 0xc867_0273_e5e9_4a26_8158_3613_82ef_ae6b,
-        name: "pool-healthy",
-        subject: "A pool is healthy",
+    POOL_HEALTHY = {
+        id: "pool-healthy",
+        message_id: 0xc867_0273_e5e9_4a26_8158_3613_82ef_ae6b,
+        kind: Information,
+        category: Build,
+        title: "A pool is healthy",
         explanation: "The check of the pool's health found it online, every device without an \
                       error, and nothing that ZFS counts as wrong.",
         remedy: "Nothing.",
@@ -243,10 +276,12 @@ messages! {
     };
 
     /// A pool is not healthy.
-    POOL_UNHEALTHY = Message {
-        id: 0x0d7f_f4c1_e352_40e9_9554_22fc_6bf4_eb28,
-        name: "pool-unhealthy",
-        subject: "A pool is not healthy",
+    POOL_UNHEALTHY = {
+        id: "pool-unhealthy",
+        message_id: 0x0d7f_f4c1_e352_40e9_9554_22fc_6bf4_eb28,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool is not healthy",
         explanation: "The check of the pool's health found something wrong: the pool's state, \
                       a device not online or with errors, data it lost and could not repair, \
                       or ZFS's own status and the article of its knowledge base that explains \
@@ -257,20 +292,24 @@ messages! {
     };
 
     /// How full a pool is.
-    POOL_ROOM_READ = Message {
-        id: 0x9149_bd85_1cda_4039_865c_1eb4_0ca6_9ed1,
-        name: "pool-room-read",
-        subject: "How full a pool is",
+    POOL_ROOM_READ = {
+        id: "pool-room-read",
+        message_id: 0x9149_bd85_1cda_4039_865c_1eb4_0ca6_9ed1,
+        kind: Information,
+        category: Build,
+        title: "How full a pool is",
         explanation: "The watch over the pool's room says how full its root dataset is.",
         remedy: "Nothing.",
         finding: None,
     };
 
     /// A pool is nearly full.
-    POOL_FULL = Message {
-        id: 0x09c2_b8ce_9158_4b35_b99d_018e_e9c6_70c3,
-        name: "pool-full",
-        subject: "A pool is nearly full",
+    POOL_FULL = {
+        id: "pool-full",
+        message_id: 0x09c2_b8ce_9158_4b35_b99d_018e_e9c6_70c3,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool is nearly full",
         explanation: "The pool's datasets are as full as the share its configuration warns \
                       from, or fuller, of the room its headroom leaves them: the watch fails. A \
                       pool that fills stops taking writes, and ZFS slows before it does; a \
@@ -283,10 +322,12 @@ messages! {
     };
 
     /// A pool's room is said as nothing.
-    POOL_ROOM_UNREAD = Message {
-        id: 0x7a9d_0245_ee0a_4c2c_a277_31a6_fab2_9793,
-        name: "pool-room-unread",
-        subject: "A pool's room could not be read",
+    POOL_ROOM_UNREAD = {
+        id: "pool-room-unread",
+        message_id: 0x7a9d_0245_ee0a_4c2c_a277_31a6_fab2_9793,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's room could not be read",
         explanation: "ZFS said the pool's root dataset has no room, used or available, which \
                       it never says of a pool imported: the watch fails. The entry says what \
                       ZFS said.",
@@ -297,10 +338,12 @@ messages! {
 
     /// A pool is as atomos gives it: its properties, or the room its
     /// datasets keep, read back.
-    POOL_AS_GIVEN = Message {
-        id: 0x9051_5a08_f686_4db7_b3ad_b72f_2462_118b,
-        name: "pool-as-given",
-        subject: "A pool is as atomos gives it",
+    POOL_AS_GIVEN = {
+        id: "pool-as-given",
+        message_id: 0x9051_5a08_f686_4db7_b3ad_b72f_2462_118b,
+        kind: Information,
+        category: Build,
+        title: "A pool is as atomos gives it",
         explanation: "A check read back through ZFS's libraries what atomos gives the pool -- \
                       its failure mode, the properties of its root dataset and its headroom, \
                       or the room each of its datasets keeps -- and found each as given. The \
@@ -310,10 +353,12 @@ messages! {
     };
 
     /// A property atomos gives a pool is not as it gives it.
-    POOL_PROPERTY_DEPARTED = Message {
-        id: 0x6628_7cc1_65e4_4538_a1f5_94c7_4b47_cd64,
-        name: "pool-property-departed",
-        subject: "A pool's property is not as atomos gives it",
+    POOL_PROPERTY_DEPARTED = {
+        id: "pool-property-departed",
+        message_id: 0x6628_7cc1_65e4_4538_a1f5_94c7_4b47_cd64,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's property is not as atomos gives it",
         explanation: "A check read back a property atomos gives the pool -- its failure mode, \
                       a property of its root dataset, which every dataset of it inherits, or \
                       its headroom's reservation -- and found it otherwise, and the check \
@@ -327,10 +372,12 @@ messages! {
     };
 
     /// A dataset keeps less room of its own than it is given.
-    POOL_ROOM_SHORT = Message {
-        id: 0x9127_3a43_1c16_4620_8f41_d9cb_06b2_4186,
-        name: "pool-room-short",
-        subject: "A dataset of a pool keeps less room than it is given",
+    POOL_ROOM_SHORT = {
+        id: "pool-room-short",
+        message_id: 0x9127_3a43_1c16_4620_8f41_d9cb_06b2_4186,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset of a pool keeps less room than it is given",
         explanation: "A check read back the reservation of a dataset of the pool that keeps \
                       room of its own -- the journal's, the device vault's or a service's -- \
                       and found it below what the dataset is given, or could not read it: the \
@@ -342,10 +389,12 @@ messages! {
     };
 
     /// A machine a backup hub receives was given its share of the pool.
-    POOL_SHARE_GIVEN = Message {
-        id: 0x25e7_842a_7f65_43bc_8d23_f719_ac74_c37f,
-        name: "pool-share-given",
-        subject: "A machine a backup hub receives was given its share",
+    POOL_SHARE_GIVEN = {
+        id: "pool-share-given",
+        message_id: 0x25e7_842a_7f65_43bc_8d23_f719_ac74_c37f,
+        kind: Information,
+        category: Build,
+        title: "A machine a backup hub receives was given its share",
         explanation: "A backup hub bounds what each machine it receives may fill by a quota: \
                       its even share of nine tenths of the room the pool's datasets have \
                       beside its headroom, so that a machine that sends without end fills its \
@@ -359,10 +408,12 @@ messages! {
     /// owner's D-20261225-0413-3): said by `atomos-pools lost`, the pool's
     /// unit without root, from the facts the import and the key units laid,
     /// and never made again, empty.
-    DATASET_MISSING = Message {
-        id: 0xc8a6_05f1_6778_f8c1_0fa9_ed48_d059_1b5e,
-        name: "dataset-missing",
-        subject: "A dataset of a pool is missing",
+    DATASET_MISSING = {
+        id: "dataset-missing",
+        message_id: 0xc8a6_05f1_6778_f8c1_0fa9_ed48_d059_1b5e,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset of a pool is missing",
         explanation: "The pool's record of its datasets -- the user property \
                       atomos:made of its root dataset -- says that the dataset the entry \
                       names was made or found on its pool, and the pool does not have \
@@ -380,10 +431,12 @@ messages! {
     };
 
     /// Whether a dataset of a pool is there was not asked.
-    DATASET_NOT_ASKED = Message {
-        id: 0x543d_ae4d_2b09_4519_8b16_a1bb_bf96_5e5d,
-        name: "dataset-not-asked",
-        subject: "A dataset of a pool was not asked whether it is there",
+    DATASET_NOT_ASKED = {
+        id: "dataset-not-asked",
+        message_id: 0x543d_ae4d_2b09_4519_8b16_a1bb_bf96_5e5d,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset of a pool was not asked whether it is there",
         explanation: "ZFS was not asked whether a dataset the image gives the pool is there: \
                       the entry says why. Nothing is made on the pool at this start, as \
                       nothing tells a dataset never made from one lost, and the act fails.",
@@ -393,10 +446,12 @@ messages! {
     };
 
     /// A dataset the pool's record plans was not made.
-    DATASET_NOT_MADE = Message {
-        id: 0x9a4e_b20e_8196_4d84_8102_c0d1_bf3b_cde2,
-        name: "dataset-not-made",
-        subject: "A dataset of a pool is not made",
+    DATASET_NOT_MADE = {
+        id: "dataset-not-made",
+        message_id: 0x9a4e_b20e_8196_4d84_8102_c0d1_bf3b_cde2,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset of a pool is not made",
         explanation: "The pool's record plans a dataset the image gives it, and ZFS did not \
                       make it: the entry says why. Nothing is mounted from it, and the act \
                       fails; the record keeps it planned, so that the next start makes it.",
@@ -406,10 +461,12 @@ messages! {
     };
 
     /// A dataset below one the pool lost is not made.
-    DATASET_BELOW_LOST = Message {
-        id: 0xe4ee_b606_267c_45c9_a758_49ab_d4a3_c412,
-        name: "dataset-below-lost",
-        subject: "A dataset of a pool is not made below one lost",
+    DATASET_BELOW_LOST = {
+        id: "dataset-below-lost",
+        message_id: 0xe4ee_b606_267c_45c9_a758_49ab_d4a3_c412,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset of a pool is not made below one lost",
         explanation: "The image gives the pool a dataset that is not there, inside a dataset \
                       the pool lost (said before it as dataset-missing): it is not made, as it \
                       would be made into the lost one's place. Its mount is held with the lost \
@@ -420,10 +477,12 @@ messages! {
     };
 
     /// The record of a pool's datasets was not read.
-    DATASET_RECORD_NOT_READ = Message {
-        id: 0x5344_8e38_338b_471c_9a41_8827_389e_28d8,
-        name: "dataset-record-not-read",
-        subject: "The record of a pool's datasets was not read",
+    DATASET_RECORD_NOT_READ = {
+        id: "dataset-record-not-read",
+        message_id: 0x5344_8e38_338b_471c_9a41_8827_389e_28d8,
+        kind: Operational,
+        category: Reliability,
+        title: "The record of a pool's datasets was not read",
         explanation: "The pool's record of the datasets it was given -- the user property \
                       atomos:made of its root dataset -- could not be read, or does not read \
                       as one: the entry says why. Nothing is made on the pool at this start, \
@@ -435,10 +494,12 @@ messages! {
     };
 
     /// A pool carries no record of the datasets it was given.
-    DATASET_RECORD_ABSENT = Message {
-        id: 0x88aa_09cf_fd91_4348_8ffb_a250_49d6_6699,
-        name: "dataset-record-absent",
-        subject: "A pool carries no record of its datasets",
+    DATASET_RECORD_ABSENT = {
+        id: "dataset-record-absent",
+        message_id: 0x88aa_09cf_fd91_4348_8ffb_a250_49d6_6699,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool carries no record of its datasets",
         explanation: "The pool's root dataset carries no record of the datasets it was given \
                       (the user property atomos:made), which atomos writes as it creates a \
                       pool: the pool was made otherwise, or the property removed. Nothing is \
@@ -449,10 +510,12 @@ messages! {
     };
 
     /// A dataset the pool lost is held, never made again.
-    DATASET_HELD = Message {
-        id: 0xf5d3_9a6a_c2fc_4aab_9c1f_de4d_0e6a_5c5b,
-        name: "dataset-held",
-        subject: "A dataset a pool lost is held",
+    DATASET_HELD = {
+        id: "dataset-held",
+        message_id: 0xf5d3_9a6a_c2fc_4aab_9c1f_de4d_0e6a_5c5b,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset a pool lost is held",
         explanation: "The pool's record says a dataset the image gives it was made or found, \
                       and it is not there: it is not made again, empty, and its mount is held. \
                       The pool's unit that says what it lost says it as dataset-missing.",
@@ -461,10 +524,12 @@ messages! {
     };
 
     /// A dataset made before a start ended is recorded now.
-    DATASET_RECORDED_LATE = Message {
-        id: 0x3035_f407_7c91_4789_87a9_ca9d_637a_11f0,
-        name: "dataset-recorded-late",
-        subject: "A dataset made at a start cut short is recorded",
+    DATASET_RECORDED_LATE = {
+        id: "dataset-recorded-late",
+        message_id: 0x3035_f407_7c91_4789_87a9_ca9d_637a_11f0,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset made at a start cut short is recorded",
         explanation: "A start made a dataset of the pool and ended before it recorded it as \
                       made: it is recorded now, and used as it is.",
         remedy: "Nothing.",
@@ -472,10 +537,12 @@ messages! {
     };
 
     /// A dataset is made on a pool.
-    DATASET_MAKING = Message {
-        id: 0x5183_75ee_74dc_4ac7_bb9b_0bdb_a8c4_9472,
-        name: "dataset-making",
-        subject: "A dataset of a pool is made",
+    DATASET_MAKING = {
+        id: "dataset-making",
+        message_id: 0x5183_75ee_74dc_4ac7_bb9b_0bdb_a8c4_9472,
+        kind: Information,
+        category: Build,
+        title: "A dataset of a pool is made",
         explanation: "The image gives the pool a dataset its record never had, or one a start \
                       planned and ended, or was refused, before it was made: it is made now, \
                       and recorded as made.",
@@ -484,10 +551,12 @@ messages! {
     };
 
     /// A dataset atomos did not make is recorded as found.
-    DATASET_FOUND = Message {
-        id: 0x3390_89c6_3eb8_44f5_9fa7_a72d_f406_c0d8,
-        name: "dataset-found",
-        subject: "A dataset atomos did not make is recorded as found",
+    DATASET_FOUND = {
+        id: "dataset-found",
+        message_id: 0x3390_89c6_3eb8_44f5_9fa7_a72d_f406_c0d8,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset atomos did not make is recorded as found",
         explanation: "The image gives the pool a dataset that is there, and that the pool's \
                       record never had: atomos did not make it. It is used as it is, and \
                       recorded as found, so that it is never made again, empty, once it is \
@@ -499,10 +568,12 @@ messages! {
 
     /// A thing a pool's record holds planned is made by its maker, and
     /// recorded made.
-    THING_MADE = Message {
-        id: 0x57e1_bda3_d8e3_4615_acd3_8a1f_138c_38ab,
-        name: "thing-made",
-        subject: "A thing the pool's record planned is made, and recorded made",
+    THING_MADE = {
+        id: "thing-made",
+        message_id: 0x57e1_bda3_d8e3_4615_acd3_8a1f_138c_38ab,
+        kind: Information,
+        category: Build,
+        title: "A thing the pool's record planned is made, and recorded made",
         explanation: "The record of what the pool was given -- the user property atomos:made \
                       of its root dataset -- holds a thing made in one of its datasets planned \
                       and not yet made: the device vault, planned by the pool's creation. Its \
@@ -514,10 +585,12 @@ messages! {
     };
 
     /// A thing a pool's record holds planned was not made.
-    THING_NOT_MADE = Message {
-        id: 0x0c96_897a_7d41_4d5e_aee2_ce84_7f37_40cd,
-        name: "thing-not-made",
-        subject: "A thing the pool's record planned was not made",
+    THING_NOT_MADE = {
+        id: "thing-not-made",
+        message_id: 0x0c96_897a_7d41_4d5e_aee2_ce84_7f37_40cd,
+        kind: Operational,
+        category: Reliability,
+        title: "A thing the pool's record planned was not made",
         explanation: "The record of what the pool was given holds a thing planned and not \
                       yet made -- the device vault --, and its maker, asked to make it, \
                       refused: the entry says why. It stays planned, so that the next start \
@@ -527,10 +600,12 @@ messages! {
     };
 
     /// A thing a pool's record holds made, or never had, was told lost.
-    THING_LOST = Message {
-        id: 0x4e7f_cd5a_b5f0_4547_a517_966e_4c88_324e,
-        name: "thing-lost",
-        subject: "A thing the pool's record holds made is told lost where it is not there",
+    THING_LOST = {
+        id: "thing-lost",
+        message_id: 0x4e7f_cd5a_b5f0_4547_a517_966e_4c88_324e,
+        kind: Operational,
+        category: Reliability,
+        title: "A thing the pool's record holds made is told lost where it is not there",
         explanation: "The record of what the pool was given holds a thing -- the device vault \
                       -- made, or has no entry of it though the pool's creation plans it: its \
                       maker was told so, and where its file is not there it is lost, never \
@@ -541,10 +616,12 @@ messages! {
     };
 
     /// A thing's maker did not answer.
-    THING_MAKER_NOT_ANSWERED = Message {
-        id: 0x164b_33d6_3612_470b_9ba7_4c16_0756_75ef,
-        name: "thing-maker-not-answered",
-        subject: "The maker of a thing the pool's record names did not answer",
+    THING_MAKER_NOT_ANSWERED = {
+        id: "thing-maker-not-answered",
+        message_id: 0x164b_33d6_3612_470b_9ba7_4c16_0756_75ef,
+        kind: Operational,
+        category: Reliability,
+        title: "The maker of a thing the pool's record names did not answer",
         explanation: "The unit that reads a thing's entry in the pool's record -- the device \
                       vault's -- could not tell its maker, the keyring, what the record says: \
                       its socket was not there, or it did not answer in time. Nothing is \
@@ -555,10 +632,12 @@ messages! {
     };
 
     /// The record of a pool's datasets was not written.
-    DATASET_RECORD_NOT_WRITTEN = Message {
-        id: 0x7e5d_6332_7bf1_4c38_aa84_6d30_6cec_7b82,
-        name: "dataset-record-not-written",
-        subject: "The record of a pool's datasets was not written",
+    DATASET_RECORD_NOT_WRITTEN = {
+        id: "dataset-record-not-written",
+        message_id: 0x7e5d_6332_7bf1_4c38_aa84_6d30_6cec_7b82,
+        kind: Operational,
+        category: Reliability,
+        title: "The record of a pool's datasets was not written",
         explanation: "The pool's record of the datasets it was given could not be written: ZFS \
                       refused it, or it would be longer than ZFS keeps of a property. Nothing \
                       more is made on the pool at this start, and the act fails.",
@@ -568,10 +647,12 @@ messages! {
     };
 
     /// The fact that a dataset is held was not laid or taken away.
-    DATASET_HOLD_NOT_LAID = Message {
-        id: 0xbb36_741b_4cff_4a8c_b2c2_7b9a_58a9_14af,
-        name: "dataset-hold-not-laid",
-        subject: "The fact that a dataset is held was not laid",
+    DATASET_HOLD_NOT_LAID = {
+        id: "dataset-hold-not-laid",
+        message_id: 0xbb36_741b_4cff_4a8c_b2c2_7b9a_58a9_14af,
+        kind: Operational,
+        category: Reliability,
+        title: "The fact that a dataset is held was not laid",
         explanation: "The act that gives a pool its datasets lays a file for each it holds -- \
                       lost, or below one lost -- which the dataset's mount asserts is not \
                       there, and takes it away when the dataset is there again; that file \
@@ -583,10 +664,12 @@ messages! {
     };
 
     /// A pool lost none of the datasets it was given.
-    DATASET_NONE_LOST = Message {
-        id: 0x5db2_a2a5_0ffe_4014_8d6e_5617_f091_e7a4,
-        name: "dataset-none-lost",
-        subject: "A pool lost none of its datasets",
+    DATASET_NONE_LOST = {
+        id: "dataset-none-lost",
+        message_id: 0x5db2_a2a5_0ffe_4014_8d6e_5617_f091_e7a4,
+        kind: Information,
+        category: Build,
+        title: "A pool lost none of its datasets",
         explanation: "The pool's unit that says what the pool lost found none of the datasets \
                       it was given lost.",
         remedy: "Nothing.",
@@ -594,10 +677,12 @@ messages! {
     };
 
     /// The facts of what a pool lost were not read.
-    DATASET_HOLDS_NOT_READ = Message {
-        id: 0xe9f7_8766_9dc9_4f43_8139_a054_9cd5_13f1,
-        name: "dataset-holds-not-read",
-        subject: "What a pool lost was not read",
+    DATASET_HOLDS_NOT_READ = {
+        id: "dataset-holds-not-read",
+        message_id: 0xe9f7_8766_9dc9_4f43_8139_a054_9cd5_13f1,
+        kind: Operational,
+        category: Reliability,
+        title: "What a pool lost was not read",
         explanation: "The pool's unit that says what the pool lost could not read the facts \
                       the acts that give it datasets laid: the entry says why, and the unit \
                       fails.",

@@ -74,8 +74,7 @@ use atomos_dbus::specified::{NAME_HAS_NO_OWNER, NO_REPLY, SERVICE_UNKNOWN};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_NESTED, COMPOSITOR_SESSION_NOT_STARTED,
-    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
+    COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
 };
 use atomos_systemd_client::Call;
 use atomos_systemd_client::manager::{self, Job, Mode};
@@ -215,16 +214,12 @@ pub fn start(
             &COMPOSITOR_SESSION_START_ABANDONED,
             &format!("the person's graphical session ends before {target} was started"),
         )),
-        Err(error) => record(&Entry::new(
-            Priority::Error,
-            &COMPOSITOR_SESSION_NOT_STARTED,
-            &format!(
-                "the person's graphical session could not be started, and \
+        Err(error) => record(&crate::journal::session_not_started(&format!(
+            "the person's graphical session could not be started, and \
                  none of its services runs: \
                  {target} was not started: {}",
-                atomos_error::said(&error)
-            ),
-        )),
+            atomos_error::said(&error)
+        ))),
     }
 }
 
@@ -295,7 +290,7 @@ pub fn begin<S: Screen>(
     mut record: impl FnMut(&Entry<'_>) + Clone + Send + 'static,
 ) {
     if !session.is_display_server() {
-        record(&Entry::new(Priority::Info, &COMPOSITOR_NESTED, NESTED));
+        record(&crate::journal::nested(NESTED));
         return;
     }
     session.once_shown(move || {
@@ -317,16 +312,12 @@ fn spawned(
     mut record: impl FnMut(&Entry<'_>),
 ) {
     if let Err(error) = thread {
-        record(&Entry::new(
-            Priority::Error,
-            &COMPOSITOR_SESSION_NOT_STARTED,
-            &format!(
-                "the person's graphical session could not be started, and \
+        record(&crate::journal::session_not_started(&format!(
+            "the person's graphical session could not be started, and \
                  none of its services runs: \
                  its start could not be asked on a thread of its own: {}",
-                atomos_error::said(&error)
-            ),
-        ));
+            atomos_error::said(&error)
+        )));
     }
 }
 
@@ -405,7 +396,7 @@ mod tests {
             Err(std::io::Error::from_raw_os_error(11)),
             |entry: &Entry<'_>| said.record(entry),
         );
-        assert_eq!(said.said(), [COMPOSITOR_SESSION_NOT_STARTED.name]);
+        assert_eq!(said.said(), [COMPOSITOR_SESSION_NOT_STARTED.id]);
         assert_eq!(said.entries[0].priority, Priority::Error);
         // Why: its thread, with every cause.
         assert!(

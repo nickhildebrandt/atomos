@@ -56,8 +56,7 @@ use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_journal::message::network_manager::{
-    NETWORK_MANAGER_RESOLVER_ABSENT, NETWORK_MANAGER_RESOLVER_REFUSED,
-    NETWORK_MANAGER_RESOLVER_TOLD,
+    NETWORK_MANAGER_RESOLVER_ABSENT, NETWORK_MANAGER_RESOLVER_TOLD,
 };
 use atomos_unbound_control::command::Command;
 use atomos_unbound_control::reply::Reply;
@@ -257,7 +256,7 @@ pub fn told(
                 failed += 1;
                 say(
                     journal,
-                    (Priority::Warning, &NETWORK_MANAGER_RESOLVER_REFUSED),
+                    (Priority::Warning, crate::journal::resolver_refused()),
                     format!(
                         "{ways} up again; the resolver refused {line}: {}",
                         text.trim_end()
@@ -271,7 +270,7 @@ pub fn told(
                 // loop waits on it once, not once a command.
                 say(
                     journal,
-                    (Priority::Warning, &NETWORK_MANAGER_RESOLVER_REFUSED),
+                    (Priority::Warning, crate::journal::resolver_refused()),
                     format!(
                         "{ways} up again; the resolver could not be told {line}, nor what \
                          follows it: {}",

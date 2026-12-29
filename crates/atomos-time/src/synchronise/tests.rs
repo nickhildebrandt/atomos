@@ -14,7 +14,6 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{NtsClient, Server as TlsServer, Uninterrupted, Validity, Window};
-use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
     SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED, TIME_ANSWER_NOT_TAKEN,
@@ -145,7 +144,7 @@ fn told(journal: &Recording) -> Vec<(Priority, &'static str, &str)> {
         .map(|entry| {
             (
                 entry.priority,
-                entry.message.map_or("", |message| message.name),
+                entry.message.map_or("", |message| message.id),
                 entry.text.as_str(),
             )
         })
@@ -154,7 +153,7 @@ fn told(journal: &Recording) -> Vec<(Priority, &'static str, &str)> {
 
 /// The servers the entries of `message` in `journal` name, in order,
 /// as their field [`super::TIME_SERVER`] holds them.
-pub(super) fn servers(journal: &Recording, message: &Message) -> Vec<String> {
+pub(super) fn servers(journal: &Recording, message: &atomos_catalogue::Entry) -> Vec<String> {
     journal
         .of(message)
         .iter()
@@ -913,7 +912,7 @@ fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
     let (session, opening, sealing) = agreed(8);
     lone.asking(0, session, address, &mut journal);
     lone.timers(&mut journal);
-    let debug = |journal: &Recording, message: &Message| -> Vec<String> {
+    let debug = |journal: &Recording, message: &atomos_catalogue::Entry| -> Vec<String> {
         journal
             .of(message)
             .iter()
@@ -1323,7 +1322,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
         told(&journal),
         [(
             Priority::Info,
-            TIME_SERVERS_ASKED_AGAIN.name,
+            TIME_SERVERS_ASKED_AGAIN.id,
             "a route was made: 1 server(s) asked again without their waits"
         )]
     );
@@ -1518,7 +1517,7 @@ fn routes_that_cannot_be_read_are_let_go_and_said() {
         told(&journal),
         [(
             Priority::Warning,
-            TIME_ROUTES_UNHEARD.name,
+            TIME_ROUTES_UNHEARD.id,
             "the kernel's routes could not be read, and are heard no more: a server is asked \
                  again after its wait alone: Socket operation on non-socket (os error 88)"
         )]

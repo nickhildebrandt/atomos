@@ -14,11 +14,11 @@ mod common;
 
 use std::ptr;
 
+use atomos_catalogue::Entry;
 use atomos_compositor::capture;
 use atomos_compositor::desktop::Drawn;
 use atomos_compositor::scene::Content;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_PROTECTION_GRANTED, COMPOSITOR_PROTECTION_REFUSED,
 };
@@ -118,21 +118,21 @@ fn refusals(world: &World, protection: &AtomosProtectedSurfaceV1) -> usize {
 /// client.
 fn said_once(
     world: &mut World,
-    message: &Message,
+    message: &Entry,
     opening: &str,
     protection: &AtomosProtectedSurfaceV1,
 ) -> Vec<(Priority, String)> {
     let lines: Vec<(Priority, String)> = world
         .said_until(message, opening)
         .into_iter()
-        .filter(|(_, name, _)| *name == message.name)
+        .filter(|(_, name, _)| *name == message.id)
         .map(|(priority, _, line)| (priority, line))
         .collect();
     protection.mark();
     world.round_trip();
     let again = common::named(world.session.take_said());
     assert!(
-        again.iter().all(|(_, name, _)| *name != message.name),
+        again.iter().all(|(_, name, _)| *name != message.id),
         "said again: {again:?}"
     );
     lines

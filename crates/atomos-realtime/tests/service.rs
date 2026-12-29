@@ -235,7 +235,7 @@ fn entries(
         .iter()
         .map(|entry| {
             (
-                entry.message.map_or("-", |message| message.name),
+                entry.message.map_or("-", |message| message.id),
                 entry.priority,
                 fields.iter().flat_map(|name| values(entry, name)).collect(),
             )
@@ -246,12 +246,12 @@ fn entries(
 /// An entry as [`entries`] reads it: `message`'s name at `priority`, with
 /// `values`.
 fn entry(
-    message: &atomos_journal::message::Message,
+    message: &atomos_catalogue::Entry,
     priority: Priority,
     values: &[&dyn ToString],
 ) -> (&'static str, Priority, Vec<String>) {
     (
-        message.name,
+        message.id,
         priority,
         values.iter().map(|value| value.to_string()).collect(),
     )
@@ -1001,7 +1001,7 @@ fn a_user_asking_past_the_limit_is_refused_and_said_once() {
     assert_eq!(journal.of(&REALTIME_GRANTED).len(), 25, "{journal:?}");
     let limited: Vec<_> = entries(&journal, &[USER])
         .into_iter()
-        .filter(|(name, ..)| *name == REALTIME_CALLS_LIMITED.name)
+        .filter(|(name, ..)| *name == REALTIME_CALLS_LIMITED.id)
         .collect();
     assert_eq!(
         limited,
@@ -1324,7 +1324,7 @@ fn a_user_holding_the_most_threads_is_refused_another_until_one_ends() {
     assert_eq!(
         entries(&journal, &[USER, THREAD])
             .into_iter()
-            .filter(|(name, ..)| *name == REALTIME_REFUSED.name)
+            .filter(|(name, ..)| *name == REALTIME_REFUSED.id)
             .collect::<Vec<_>>(),
         [entry(&REALTIME_REFUSED, Priority::Notice, &[&uid, &second])]
     );
@@ -1565,7 +1565,7 @@ fn said_once(journal: &Recording, threads: &[i32], uid: u32) {
     assert_eq!(named, wanted, "{journal:?}");
     let refused: Vec<_> = entries(journal, &[USER, THREAD])
         .into_iter()
-        .filter(|(name, ..)| *name == REALTIME_REFUSED.name)
+        .filter(|(name, ..)| *name == REALTIME_REFUSED.id)
         .collect();
     assert_eq!(
         refused,

@@ -39,11 +39,10 @@ use atomos_init::peripherals::bus::{Bus, Device};
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::hotplug::{
     USB_ADMITTED, USB_CONTROLLER_NOT_HELD, USB_DEVICE_ENDED_THE_SERVICE, USB_DEVICE_NOT_CONFIGURED,
-    USB_HELD, USB_INTERFACE_NOT_ADMITTED, USB_MARK_NOT_REMOVED, USB_MARK_NOT_WRITTEN,
-    USB_MEMORY_NOT_KEPT, USB_REFUSED, USB_STATE_SEEN,
+    USB_HELD, USB_INTERFACE_NOT_ADMITTED, USB_MARK_NOT_REMOVED, USB_MARK_NOT_WRITTEN, USB_REFUSED,
+    USB_STATE_SEEN,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -133,9 +132,9 @@ impl Service {
         std::fs::create_dir_all(&while_locked)?;
         let at_the_lock = Self::kept_at_the_lock(&kept_lock).unwrap_or_else(|error| {
             // Read as a lock at which nothing was there: what it held waits.
-            journal.say(
-                Priority::Error,
-                &USB_MEMORY_NOT_KEPT,
+            crate::journal::memory_not_kept(
+                journal,
+                None,
                 format_args!(
                     "what was there when the machine was locked cannot be read, so it is held \
                      while the lock lasts: {}",
@@ -215,9 +214,9 @@ impl Service {
             Ok(())
         };
         if let Err(error) = kept() {
-            journal.say(
-                Priority::Error,
-                &USB_MEMORY_NOT_KEPT,
+            crate::journal::memory_not_kept(
+                journal,
+                None,
                 format_args!(
                     "what was there when the machine was locked cannot be kept, so a restart of \
                      the service while the lock lasts may forget some of it, and holds what it \
@@ -317,11 +316,10 @@ impl Service {
             return;
         }
         if let Err(error) = std::fs::write(&path, device.name()) {
-            of_the_device(
+            crate::journal::memory_not_kept(
                 journal,
-                &USB_MEMORY_NOT_KEPT,
-                device.name(),
-                &format!(
+                Some(device.name()),
+                format_args!(
                     "that the USB device {} came while the machine was locked cannot be kept, so \
                      a restart of the service would forget it: {}",
                     device.name(),
@@ -390,9 +388,9 @@ impl Service {
             self.lock_kept = false;
             self.at_the_lock.clear();
             if let Err(error) = Self::forget_lock(&self.kept_lock) {
-                journal.say(
-                    Priority::Error,
-                    &USB_MEMORY_NOT_KEPT,
+                crate::journal::memory_not_kept(
+                    journal,
+                    None,
                     format_args!(
                         "what was there when the machine was last locked cannot be forgotten, so \
                          a restart of the service while it is locked again would let that work \
@@ -601,7 +599,12 @@ impl Service {
 /// Says at the error level `message`, a fault of the service's runtime
 /// directory, of the USB device `name`, which [`USB_NAME`] names.
 #[track_caller]
-fn of_the_device(journal: &mut dyn Journal, message: &'static Message, name: &str, text: &str) {
+fn of_the_device(
+    journal: &mut dyn Journal,
+    message: &'static atomos_catalogue::Entry,
+    name: &str,
+    text: &str,
+) {
     journal.record(&Entry::new(Priority::Error, message, text).with(&[(USB_NAME, name)]));
 }
 

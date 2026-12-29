@@ -22,7 +22,6 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_journal::message::system_monitor::SYSTEM_MONITOR_SYSTEM_UNREAD;
 use atomos_system_monitor_model::command_line::switches;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
@@ -87,9 +86,8 @@ pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
     match Reader::open(root) {
         Ok(reader) => Some(Box::new(reader)),
         Err(error) => {
-            atomos_journal::say(
+            crate::journal::system_unread(
                 Priority::Error,
-                &SYSTEM_MONITOR_SYSTEM_UNREAD,
                 format_args!(
                     "the system could not be read: {}",
                     atomos_desktop_kit::journal::said(&error)
