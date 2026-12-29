@@ -5,15 +5,16 @@
 //! and the directory of each dataset's moment marker, made once where no
 //! account but root's reaches it.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// `atomos-backup` was asked for no act it does.
-    BACKUP_ACT_REFUSED = Message {
-        id: 0x3a03_5161_4ff1_4725_8104_1ed1_2809_bc4f,
-        name: "backup-act-refused",
-        subject: "atomos-backup was asked for no act it does",
+    BACKUP_ACT_REFUSED = {
+        id: "backup-act-refused",
+        message_id: 0x3a03_5161_4ff1_4725_8104_1ed1_2809_bc4f,
+        kind: Operational,
+        category: Reliability,
+        title: "atomos-backup was asked for no act it does",
         explanation: "atomos-backup is run by the backup's units alone, each \
                       with the act it asks for: `check <pool> asked`, \
                       `check <pool> ordered`, `mark <pool>` or \
@@ -28,10 +29,12 @@ messages! {
     /// What the image tells the backup's programs -- a pool's list of its
     /// datasets, the settings, the signers, a restore order -- could not be
     /// read.
-    BACKUP_IMAGE_UNREAD = Message {
-        id: 0x8895_42f8_6ac4_4341_abd6_3f2b_3681_495e,
-        name: "backup-image-unread",
-        subject: "What the image tells the backup could not be read",
+    BACKUP_IMAGE_UNREAD = {
+        id: "backup-image-unread",
+        message_id: 0x8895_42f8_6ac4_4341_abd6_3f2b_3681_495e,
+        kind: Operational,
+        category: Reliability,
+        title: "What the image tells the backup could not be read",
         explanation: "atomos-backup reads what the build wrote into the image \
                       for it: each pool's list of the datasets it backs up, \
                       the backup's settings, the machine's signers and the \
@@ -46,10 +49,12 @@ messages! {
 
     /// A key a check cut short left loaded below the restore's staging was
     /// let go of before this check loaded any.
-    RESTORE_KEY_LET_GO = Message {
-        id: 0x01f3_c9de_3f4a_4ecd_a494_c05d_0d8a_f932,
-        name: "restore-key-let-go",
-        subject: "A key an earlier check left loaded is let go of",
+    RESTORE_KEY_LET_GO = {
+        id: "restore-key-let-go",
+        message_id: 0x01f3_c9de_3f4a_4ecd_a494_c05d_0d8a_f932,
+        kind: Information,
+        category: Build,
+        title: "A key an earlier check left loaded is let go of",
         explanation: "A check of what a restore fetched loads the pool's key \
                       into each dataset it reads, and lets it go when it is \
                       done. A check stopped before then -- its unit stopped, \
@@ -64,10 +69,12 @@ messages! {
 
     /// What a check read could not be let go of as its read ended: its
     /// mount, or its key.
-    RESTORE_NOT_LET_GO = Message {
-        id: 0xf8b4_06ec_1735_afa4_9537_a866_b805_0b0e,
-        name: "restore-not-let-go",
-        subject: "A check could not let go of what it read",
+    RESTORE_NOT_LET_GO = {
+        id: "restore-not-let-go",
+        message_id: 0xf8b4_06ec_1735_afa4_9537_a866_b805_0b0e,
+        kind: Operational,
+        category: Reliability,
+        title: "A check could not let go of what it read",
         explanation: "A check of what a restore fetched mounts each dataset's \
                       snapshot in a mount namespace of its own and loads the \
                       pool's key into it, and lets both go as the dataset's \
@@ -84,10 +91,12 @@ messages! {
 
     /// One dataset fetched back from the hub is whole, this machine's own
     /// and of the moment asked, and restores.
-    RESTORE_DATASET_READ = Message {
-        id: 0xa017_3c30_ce58_4de7_a1b9_c454_dba2_af52,
-        name: "restore-dataset-read",
-        subject: "A dataset fetched back from the hub is whole and restores",
+    RESTORE_DATASET_READ = {
+        id: "restore-dataset-read",
+        message_id: 0xa017_3c30_ce58_4de7_a1b9_c454_dba2_af52,
+        kind: Information,
+        category: Build,
+        title: "A dataset fetched back from the hub is whole and restores",
         explanation: "The dataset is sealed -- encrypted, its own encryption \
                       root, under a raw key -- a filesystem, a snapshot this \
                       machine took and of the moment asked, as the moment \
@@ -104,10 +113,12 @@ messages! {
 
     /// One dataset fetched back from the hub is refused, and holds back
     /// nothing but itself.
-    RESTORE_DATASET_REFUSED = Message {
-        id: 0xf3a4_a7be_e314_404c_9cf0_0419_70d8_13f3,
-        name: "restore-dataset-refused",
-        subject: "A dataset fetched back from the hub is refused",
+    RESTORE_DATASET_REFUSED = {
+        id: "restore-dataset-refused",
+        message_id: 0xf3a4_a7be_e314_404c_9cf0_0419_70d8_13f3,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset fetched back from the hub is refused",
         explanation: "The check judges each dataset of the pool alone. This \
                       one was not fetched, or is not what a backup of this \
                       machine's is -- in the clear, under another key, a \
@@ -127,10 +138,12 @@ messages! {
     };
 
     /// A dataset is still being read: how far.
-    RESTORE_READING = Message {
-        id: 0x487b_ae3f_e240_4c3b_a83d_f17e_fc23_cd1a,
-        name: "restore-reading",
-        subject: "A dataset fetched back from the hub is still being read",
+    RESTORE_READING = {
+        id: "restore-reading",
+        message_id: 0x487b_ae3f_e240_4c3b_a83d_f17e_fc23_cd1a,
+        kind: Information,
+        category: Build,
+        title: "A dataset fetched back from the hub is still being read",
         explanation: "The check reads every block of each dataset that holds \
                       data, with the pool's key, and says every minute how \
                       far it is with each dataset it is still reading: the \
@@ -149,10 +162,12 @@ messages! {
 
     /// The check could not run at all: ZFS, the image's files or the
     /// pool's key could not be reached.
-    RESTORE_CHECK_FAILED = Message {
-        id: 0xb964_2e90_aeb3_46f2_b1d9_322e_4f34_1914,
-        name: "restore-check-failed",
-        subject: "The check of what was fetched back from the hub could not run",
+    RESTORE_CHECK_FAILED = {
+        id: "restore-check-failed",
+        message_id: 0xb964_2e90_aeb3_46f2_b1d9_322e_4f34_1914,
+        kind: Operational,
+        category: Reliability,
+        title: "The check of what was fetched back from the hub could not run",
         explanation: "Before it judges any dataset, the check reads what the \
                       image tells it, opens ZFS's libraries, reads the pool's \
                       key and makes where it mounts what it reads; one of \
@@ -166,10 +181,12 @@ messages! {
     };
 
     /// There was nothing to check for the pool's restore order.
-    RESTORE_NOTHING_TO_CHECK = Message {
-        id: 0x177e_4299_8fd9_4c68_85f6_a18f_fe10_25d9,
-        name: "restore-nothing-to-check",
-        subject: "There is nothing to check for the pool's restore order",
+    RESTORE_NOTHING_TO_CHECK = {
+        id: "restore-nothing-to-check",
+        message_id: 0x177e_4299_8fd9_4c68_85f6_a18f_fe10_25d9,
+        kind: Information,
+        category: Build,
+        title: "There is nothing to check for the pool's restore order",
         explanation: "The check of a restore order runs at every start, and \
                       checks only where the image carries a restore the pool \
                       has not carried out, and that it was not checked for \
@@ -179,10 +196,12 @@ messages! {
     };
 
     /// Nothing of the pool was fetched for the check to check.
-    RESTORE_NOTHING_FETCHED = Message {
-        id: 0x22da_9c8a_275c_464e_a75f_d4ea_8ad2_4add,
-        name: "restore-nothing-fetched",
-        subject: "Nothing of the pool was fetched back from the hub",
+    RESTORE_NOTHING_FETCHED = {
+        id: "restore-nothing-fetched",
+        message_id: 0x22da_9c8a_275c_464e_a75f_d4ea_8ad2_4add,
+        kind: Operational,
+        category: Reliability,
+        title: "Nothing of the pool was fetched back from the hub",
         explanation: "The check reads what a fetch left below the pool's \
                       staging, and the staging names no moment it was \
                       fetched as of: no fetch ended, or a release took away \
@@ -195,10 +214,12 @@ messages! {
 
     /// The pool's backups were checked for its restore order: the machine
     /// starts again to put in place what the check found whole.
-    RESTORE_CHECKED_FOR_ORDER = Message {
-        id: 0x0118_d7a5_5199_4e51_ab0c_88fd_8936_2a9f,
-        name: "restore-checked-for-order",
-        subject: "The pool's backups are checked for its restore order",
+    RESTORE_CHECKED_FOR_ORDER = {
+        id: "restore-checked-for-order",
+        message_id: 0x0118_d7a5_5199_4e51_ab0c_88fd_8936_2a9f,
+        kind: Information,
+        category: Build,
+        title: "The pool's backups are checked for its restore order",
         explanation: "Every dataset the restore order puts back and has not \
                       put in place yet was judged, each alone, and those \
                       found whole are marked for the order on the pool's own \
@@ -218,10 +239,12 @@ messages! {
     /// A read still going was stopped for a restore order, so that the
     /// datasets found whole are put in place now: it follows at a later
     /// start.
-    RESTORE_DATASET_LATER = Message {
-        id: 0x995a_eb3e_7796_6678_15ee_ee41_1a6e_01f1,
-        name: "restore-dataset-later",
-        subject: "A slow dataset of a restore order follows at a later start",
+    RESTORE_DATASET_LATER = {
+        id: "restore-dataset-later",
+        message_id: 0x995a_eb3e_7796_6678_15ee_ee41_1a6e_01f1,
+        kind: Information,
+        category: Build,
+        title: "A slow dataset of a restore order follows at a later start",
         explanation: "For a restore order, the check puts in place what it \
                       found whole without waiting for the slowest read: once \
                       a dataset is whole and a minute passes in which no \
@@ -239,10 +262,12 @@ messages! {
 
     /// The check for the order found nothing whole: nothing is marked and
     /// the machine does not start again for it.
-    RESTORE_NOTHING_WHOLE = Message {
-        id: 0xbf99_3dd7_062b_48f7_bef5_2c57_3eee_3ff1,
-        name: "restore-nothing-whole",
-        subject: "No dataset fetched for the restore order is whole",
+    RESTORE_NOTHING_WHOLE = {
+        id: "restore-nothing-whole",
+        message_id: 0xbf99_3dd7_062b_48f7_bef5_2c57_3eee_3ff1,
+        kind: Operational,
+        category: Reliability,
+        title: "No dataset fetched for the restore order is whole",
         explanation: "The check refused every dataset the restore order puts \
                       back, so nothing is marked for the order, nothing is \
                       put in place, and the machine does not start again for \
@@ -255,10 +280,12 @@ messages! {
 
     /// The pool's directory of a dataset's moment marker was made, once,
     /// where no account but root's can rename or replace it.
-    MARKER_DIRECTORY_MADE = Message {
-        id: 0xa6b0_bfd1_6759_4cae_87c1_017f_aba9_27e6,
-        name: "marker-directory-made",
-        subject: "A dataset's moment marker has its directory",
+    MARKER_DIRECTORY_MADE = {
+        id: "marker-directory-made",
+        message_id: 0xa6b0_bfd1_6759_4cae_87c1_017f_aba9_27e6,
+        kind: Information,
+        category: Build,
+        title: "A dataset's moment marker has its directory",
         explanation: "Each dataset a restore puts back holds a moment marker, \
                       which each snapshot writes inside its encrypted data, so \
                       that a restore knows the moment it is of. Its directory \
@@ -273,10 +300,12 @@ messages! {
     /// Something other than the backup's stood where a dataset's moment
     /// marker's directory belongs: moved aside, never removed, and the
     /// backup's made in its place.
-    MARKER_DIRECTORY_MOVED_ASIDE = Message {
-        id: 0x5eb1_486a_2201_4182_ad8e_a774_9713_e42c,
-        name: "marker-directory-moved-aside",
-        subject: "Something stood where a moment marker belongs, and was moved aside",
+    MARKER_DIRECTORY_MOVED_ASIDE = {
+        id: "marker-directory-moved-aside",
+        message_id: 0x5eb1_486a_2201_4182_ad8e_a774_9713_e42c,
+        kind: Operational,
+        category: Reliability,
+        title: "Something stood where a moment marker belongs, and was moved aside",
         explanation: "Where a dataset's moment marker's directory belongs \
                       stood something the backup did not make -- a link, a \
                       file, or a directory of another account's -- before \
@@ -294,10 +323,12 @@ messages! {
     /// The directory of a dataset's moment marker could not be made: its
     /// snapshots carry no marker, and a restore refuses that dataset
     /// alone.
-    MARKER_DIRECTORY_UNMADE = Message {
-        id: 0x7400_6cda_2c20_475d_9400_a246_b409_e4b2,
-        name: "marker-directory-unmade",
-        subject: "A dataset's moment marker has no directory",
+    MARKER_DIRECTORY_UNMADE = {
+        id: "marker-directory-unmade",
+        message_id: 0x7400_6cda_2c20_475d_9400_a246_b409_e4b2,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset's moment marker has no directory",
         explanation: "The directory of the dataset's moment marker could not \
                       be made: the dataset is full, or something is renamed \
                       into its place again each time. Its snapshots are taken \
@@ -314,10 +345,12 @@ messages! {
     /// `atomos-backup mark` could not make `CAP_LINUX_IMMUTABLE`
     /// ineffective, as it started or after a directory's flag, so it
     /// marked nothing more.
-    MARKER_CAPABILITY_KEPT = Message {
-        id: 0xfcfe_f2f9_ee29_4c73_9cc8_637e_8fa0_e937,
-        name: "marker-capability-kept",
-        subject: "The backup's marks were not made: a capability could not be lowered",
+    MARKER_CAPABILITY_KEPT = {
+        id: "marker-capability-kept",
+        message_id: 0xfcfe_f2f9_ee29_4c73_9cc8_637e_8fa0_e937,
+        kind: Operational,
+        category: Security,
+        title: "The backup's marks were not made: a capability could not be lowered",
         explanation: "atomos-backup makes each dataset's marker directory \
                       immutable, and holds the capability that sets the flag \
                       effective only for that call. As it started, or after it \
@@ -334,10 +367,12 @@ messages! {
     /// A dataset's moment marker could not be written as its snapshot was
     /// about to be taken: that snapshot carries none, and a restore of it
     /// refuses that dataset alone.
-    MARKER_UNWRITTEN = Message {
-        id: 0xd506_373b_5c02_34d9_2175_dd19_ff78_ccff,
-        name: "marker-unwritten",
-        subject: "A dataset's moment marker could not be written",
+    MARKER_UNWRITTEN = {
+        id: "marker-unwritten",
+        message_id: 0xd506_373b_5c02_34d9_2175_dd19_ff78_ccff,
+        kind: Operational,
+        category: Reliability,
+        title: "A dataset's moment marker could not be written",
         explanation: "As the pool's snapshot was about to be taken, the \
                       dataset's moment marker could not be written: the \
                       dataset is full, or the marker's directory is not the \

@@ -101,6 +101,9 @@ thiserror = { workspace = true }
 # An answer packed with gzip, as MET packs it, by the one encoder
 # (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The one catalogue, whose entries are the messages the tests find the
+# program's journal entries by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # What the program is linked against, how long a test waits, the publisher
 # MET is stood for by, and the loopback server a test's MET is.
 atomos-testkit = { workspace = true }

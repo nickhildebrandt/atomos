@@ -159,7 +159,7 @@ fn run(pool: &str, asked: Asked, journal: &mut dyn Journal) -> Result<i32, Strin
         Asked::Ordered => match ordered(&zfs, pool)? {
             Ok((order, placed)) => (Some(order), placed),
             Err(nothing) => {
-                journal.say(Priority::Info, &RESTORE_NOTHING_TO_CHECK, nothing);
+                nothing_to_check(journal, nothing);
                 return Ok(0);
             }
         },
@@ -176,9 +176,8 @@ fn run(pool: &str, asked: Asked, journal: &mut dyn Journal) -> Result<i32, Strin
     if let Some(order) = &order
         && names.is_empty()
     {
-        journal.say(
-            Priority::Info,
-            &RESTORE_NOTHING_TO_CHECK,
+        nothing_to_check(
+            journal,
             format!(
                 "every dataset of {pool} is in place for the restore {order}: its record \
                  follows as the machine starts"
@@ -462,7 +461,7 @@ fn judged_each(
         match readied(asking, name) {
             Ok(one) => ready.push((name.clone(), one)),
             Err(refusal) => {
-                journal.say(Priority::Error, &RESTORE_DATASET_REFUSED, &refusal);
+                dataset_refused(journal, &refusal);
                 verdicts.insert(name.clone(), Verdict::Refused(refusal));
             }
         }
@@ -522,7 +521,7 @@ fn judged_each(
                                 moment: asking.moment.to_owned(),
                                 why: said(&unread),
                             };
-                            journal.say(Priority::Error, &RESTORE_DATASET_REFUSED, &refusal);
+                            dataset_refused(journal, &refusal);
                             Verdict::Refused(refusal)
                         }
                     };
@@ -787,4 +786,20 @@ fn marked(
         .map_err(|why| said(&why))?;
     let word = format!("{MARKED}/{pool}");
     std::fs::write(&word, b"").map_err(|error| format!("{word}: {}", said(&error)))
+}
+
+/// Says that there is nothing to check for the pool's restore order, as
+/// information: `why` what -- the one place the message is said
+/// (C-WARNINGS-2).
+#[track_caller]
+fn nothing_to_check(journal: &mut dyn Journal, why: impl std::fmt::Display) {
+    journal.say(Priority::Info, &RESTORE_NOTHING_TO_CHECK, why);
+}
+
+/// Says that a dataset fetched back from the hub is refused, an error:
+/// `refusal` which and why -- the one place the message is said
+/// (C-WARNINGS-2).
+#[track_caller]
+fn dataset_refused(journal: &mut dyn Journal, refusal: impl std::fmt::Display) {
+    journal.say(Priority::Error, &RESTORE_DATASET_REFUSED, refusal);
 }

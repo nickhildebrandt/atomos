@@ -18,6 +18,7 @@
 #![forbid(unsafe_code)]
 
 mod acted;
+mod journal;
 
 use atomos_journal::notify::{Systemd, last_words};
 

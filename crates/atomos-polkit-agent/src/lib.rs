@@ -37,6 +37,7 @@ pub mod dialog;
 mod fault;
 pub mod helper;
 pub mod interface;
+pub mod journal;
 pub mod messages;
 pub mod program;
 pub mod session;

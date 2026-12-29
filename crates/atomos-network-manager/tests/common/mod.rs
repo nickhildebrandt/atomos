@@ -1203,7 +1203,7 @@ pub(crate) fn catalogued(recording: &Recording) {
         assert!(
             atomos_journal::message::all().any(|(_, catalogued)| catalogued == message),
             "{} is not in the catalogue",
-            message.name
+            message.id
         );
         // No address in its text: each is in a field of its own, written
         // as personal (coretech-r148's finding 1).
@@ -1214,7 +1214,7 @@ pub(crate) fn catalogued(recording: &Recording) {
             assert!(
                 word.parse::<IpAddr>().is_err() && word.parse::<Prefix>().is_err(),
                 "{} says the address {word} in its text: {}",
-                message.name,
+                message.id,
                 entry.text
             );
         }
@@ -1229,7 +1229,7 @@ pub(crate) fn catalogued(recording: &Recording) {
                 assert!(
                     entry.personal.contains(field),
                     "{} writes {field} as no personal detail",
-                    message.name
+                    message.id
                 );
             }
             let held = match field.as_str() {
@@ -1247,7 +1247,7 @@ pub(crate) fn catalogued(recording: &Recording) {
             assert!(
                 held && FIELDS.iter().any(|name| name.word() == field),
                 "{} says {field}={value}",
-                message.name
+                message.id
             );
         }
     }

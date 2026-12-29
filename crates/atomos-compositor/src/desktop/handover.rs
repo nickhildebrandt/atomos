@@ -50,8 +50,7 @@
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED, COMPOSITOR_IMAGE_NOT_DRAWN,
-    COMPOSITOR_PASSAGE_JUDGED, COMPOSITOR_REVEALED_AT_THE_DEADLINE,
+    COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED, COMPOSITOR_REVEALED_AT_THE_DEADLINE,
     COMPOSITOR_REVEALED_BY_A_CLIENT, COMPOSITOR_REVEALED_WITHOUT_WAITING,
 };
 use atomos_motion::Curve;
@@ -603,11 +602,8 @@ impl Desktop {
         let mut duration_us = self.animated(PASSAGE_US);
         if duration_us > 0 && !self.handover.handover.is_concealed() {
             let judged = self.handover.pace.judged(duration_us, None);
-            self.said.push((
-                Priority::Info,
-                &COMPOSITOR_PASSAGE_JUDGED,
-                judged.said(duration_us),
-            ));
+            self.said
+                .push(crate::journal::passage_judged(judged.said(duration_us)));
             if let Judged::AtOnce(_) = judged {
                 duration_us = 0;
             }
@@ -697,9 +693,7 @@ impl Desktop {
         let screen = &mut self.handover;
         if let Some(passed) = screen.handover.set_frame_time(frame, &screen.pace) {
             if let Some(basis) = passed.cut {
-                self.said.push((
-                    Priority::Info,
-                    &COMPOSITOR_PASSAGE_JUDGED,
+                self.said.push(crate::journal::passage_judged(
                     Judged::AtOnce(basis).said(self.handover.handover.passage_us),
                 ));
             }
@@ -779,14 +773,10 @@ impl Desktop {
                 Ok(texture) => screen.texture = Some(texture),
                 Err(error) => {
                     screen.logo = None;
-                    self.said.push((
-                        Priority::Warning,
-                        &COMPOSITOR_IMAGE_NOT_DRAWN,
-                        format!(
-                            "the firmware's logo could not be uploaded: {}",
-                            atomos_error::said(&error)
-                        ),
-                    ));
+                    self.said.push(crate::journal::image_not_drawn(format!(
+                        "the firmware's logo could not be uploaded: {}",
+                        atomos_error::said(&error)
+                    )));
                 }
             }
         }

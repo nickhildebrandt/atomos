@@ -42,7 +42,7 @@ use std::time::Duration;
 use atomos_desktop_entry::entry::{self, Entry as DesktopEntry, Flag};
 use atomos_desktop_entry::keyfile::Locale;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
-use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
+use atomos_journal::message::compositor::says_window_first_presented;
 use atomos_node::journal::file::Entry;
 use atomos_syscall::time::{self, ClockId};
 use atomos_syscall::uinput::{
@@ -462,8 +462,7 @@ fn unsafe_why(name: &str, entries: &[Named], id: &str, letters: &[char]) -> Stri
 /// (journald's `_EXE`); none for any other entry.
 #[must_use]
 pub fn window<'a>(field: impl Fn(&str) -> Option<&'a [u8]>) -> Option<FirstPresented> {
-    let id = COMPOSITOR_WINDOW_FIRST_PRESENTED.id();
-    if field("MESSAGE_ID") != Some(id.as_bytes())
+    if !field("MESSAGE_ID").is_some_and(says_window_first_presented)
         || field("_EXE") != Some(session::COMPOSITOR.as_bytes())
     {
         return None;
@@ -974,7 +973,9 @@ mod tests {
     fn a_new_window_is_the_compositor_s_entry_of_any_process() {
         let fixture =
             include_str!("../../atomos-compositor/data/first-presentation.said").trim_end();
-        let id = atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED.id();
+        let id = atomos_journal::message::id(
+            &atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED,
+        );
         let entry = |id: &str, exe: &str, message: Option<&str>| {
             let fields = [
                 ("MESSAGE_ID", Some(id.to_owned())),
@@ -1065,9 +1066,10 @@ mod tests {
             fields: vec![
                 (
                     "MESSAGE_ID".to_owned(),
-                    atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED
-                        .id()
-                        .into_bytes(),
+                    atomos_journal::message::id(
+                        &atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED,
+                    )
+                    .into_bytes(),
                 ),
                 ("_EXE".to_owned(), COMPOSITOR.as_bytes().to_vec()),
                 ("MESSAGE".to_owned(), fixture.as_bytes().to_vec()),

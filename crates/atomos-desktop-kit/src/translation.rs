@@ -29,7 +29,6 @@ use std::sync::{Mutex, PoisonError};
 
 use adw::prelude::*;
 use atomos_gettext::{Message, Translation, plural};
-use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 
 use crate::label::Label;
 
@@ -335,9 +334,8 @@ pub fn bind(domain: &str, directory: &Path) -> Result<(), Error> {
 /// agent's).
 pub fn bind_or_warn(domain: &str, directory: &Path) {
     if let Err(error) = bind(domain, directory) {
-        atomos_journal::say(
-            atomos_journal::Priority::Warning,
-            &APP_TRANSLATIONS_NOT_BOUND,
+        atomos_journal::desktop::translations_not_bound(
+            &mut atomos_journal::Process,
             crate::journal::said(&error),
         );
     }
@@ -433,9 +431,8 @@ fn plural_rule_of(header: &str) -> Result<(), plural::Error> {
 /// found, as a program says its counted messages many times.
 fn said_once(domain: &str, header: String, error: &plural::Error) {
     if first(&UNREADABLE, domain, header) {
-        atomos_journal::say(
-            atomos_journal::Priority::Warning,
-            &APP_TRANSLATIONS_NOT_BOUND,
+        atomos_journal::desktop::translations_not_bound(
+            &mut atomos_journal::Process,
             format_args!(
                 "the plural rule of the catalogue of {domain} does not read, and its counted messages are said in English: {}",
                 crate::journal::said(error)

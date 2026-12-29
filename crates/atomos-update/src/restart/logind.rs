@@ -331,7 +331,7 @@ fn waiting(facts: &Facts, until: Timestamp) -> String {
 
 /// `text`, said as a warning, `message` of the updater's catalogue: what a
 /// person or an administrator reads.
-fn said(message: &'static atomos_journal::message::Message, text: &str) {
+fn said(message: &'static atomos_catalogue::Entry, text: &str) {
     atomos_journal::say(Priority::Warning, message, text);
 }
 

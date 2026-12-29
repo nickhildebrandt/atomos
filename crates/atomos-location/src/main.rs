@@ -16,8 +16,6 @@ use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
 use atomos_cryptography::tls::revocation::Checked;
-use atomos_journal::Priority;
-use atomos_journal::message::location::LOCATION_SERVICE_NOT_STARTED;
 use atomos_location::command_line::COMMAND_LINE;
 use atomos_location::program::{IDLE, Places, run};
 use atomos_revocation::machine::Machine;
@@ -41,9 +39,8 @@ fn main() -> ExitCode {
     let listener = match inherited {
         Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &LOCATION_SERVICE_NOT_STARTED,
+            atomos_location::journal::not_started(
+                journal,
                 format_args!(
                     "what systemd handed it could not be taken: {}",
                     atomos_error::said(&error)
@@ -57,11 +54,7 @@ fn main() -> ExitCode {
     let (machine, renewal) = match Machine::open_in_loop() {
         Ok(opened) => opened,
         Err(unopened) => {
-            atomos_journal::say(
-                Priority::Error,
-                &LOCATION_SERVICE_NOT_STARTED,
-                atomos_error::said(&unopened),
-            );
+            atomos_location::journal::not_started(journal, atomos_error::said(&unopened));
             return ExitCode::from(1);
         }
     };

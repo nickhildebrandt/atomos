@@ -464,7 +464,7 @@ fn the_order_ran_in_the_start_before(site: &Site, order: &str, backed_up: &str) 
         &format!(
             "[{}] the backups of {POOL} as of {backed_up} are fetched and checked for the \
              restore {order}: {} put in place as the machine starts again",
-            RESTORE_CHECKED_FOR_ORDER.name,
+            RESTORE_CHECKED_FOR_ORDER.id,
             DATASETS.map(|(name, _)| name).join(", ")
         ),
     );

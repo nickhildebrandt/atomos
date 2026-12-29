@@ -115,7 +115,7 @@ fn foreign() {
     ));
     assert_eq!(refusal.priority, Priority::Error);
     assert_eq!(
-        refusal.message.map(|message| message.name),
+        refusal.message.map(|message| message.id),
         Some("camera-failed")
     );
     closed(&window);

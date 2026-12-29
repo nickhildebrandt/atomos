@@ -8,7 +8,7 @@
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::message::pools::{POOL_ROOM_NOT_RESERVED, POOL_SCRUBBED, POOL_SHARE_GIVEN};
+use atomos_journal::message::pools::{POOL_SCRUBBED, POOL_SHARE_GIVEN};
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::upkeep::{self, Room};
 use atomos_pools_model::acts::{Told, properties};
@@ -42,8 +42,8 @@ pub(super) fn reserved(
                 .and_then(|dataset| dataset.set("reservation", &bytes.to_string()))
         });
         if let Err(why) = set {
-            told.fail(
-                &POOL_ROOM_NOT_RESERVED,
+            crate::journal::room_not_reserved(
+                told,
                 upkeep::unreserved(pool, one, bytes, (why.is_roomless(), &said(&why))),
             );
         }
@@ -52,8 +52,8 @@ pub(super) fn reserved(
                 .dataset(one)
                 .and_then(|dataset| dataset.set("quota", &bytes.to_string()));
             if let Err(why) = quota {
-                told.fail(
-                    &POOL_ROOM_NOT_RESERVED,
+                crate::journal::room_not_reserved(
+                    told,
                     upkeep::unbounded(pool, one, bytes, &said(&why)),
                 );
             }
