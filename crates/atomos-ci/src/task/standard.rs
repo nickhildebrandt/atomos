@@ -200,6 +200,7 @@ pub const XTASK_WORDS: &[&str] = &[
     "date",
     "deadline",
     "deadlines",
+    "declarations",
     "derived",
     "desktop",
     "develop",
