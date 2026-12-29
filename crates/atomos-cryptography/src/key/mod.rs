@@ -38,7 +38,7 @@ use atomos_secret::{SecretBox, SecretString};
 use crate::Refused;
 use crate::certificate::{Algorithm, NistCurve, Unverifiable};
 use crate::digest::{Revoking, Sha2};
-use crate::policy::{Digest, FOREIGN_SIGNATURES};
+use crate::policy::{Digest, FOREIGN_SIGNATURES, Purpose, SIGNED_TOKENS, SignatureScheme};
 use crate::public_key::Curve;
 
 pub use passphrase::Unopened;
@@ -436,32 +436,59 @@ impl PublicKey {
     #[must_use]
     pub fn verify_rsa_with(&self, digest: Sha2, message: &[u8], signature: &[u8]) -> bool {
         matches!(
-            self.verifies(Algorithm::Pkcs1(digest), message, signature),
+            self.verifies(
+                Purpose::ForeignSignatures,
+                Algorithm::Pkcs1(digest),
+                message,
+                signature
+            ),
             Ok(true)
         )
     }
 
     /// Whether `signature` is this key's signature of `message` under
-    /// `algorithm`, a scheme someone else signed in (the policy's
-    /// [`crate::policy::Purpose::ForeignSignatures`], EX-5): RSASSA-PKCS1
-    /// v1.5 and PSS by an RSA key -- PSS by a key restricted to it too --,
-    /// and ECDSA, its signature the curve's two integers `r || s`, by a key
-    /// on one of the policy's curves. The one verification of a named
-    /// algorithm: the RSA key's size is its caller's to judge
-    /// ([`Certificate::verifies`](crate::certificate::Certificate::verifies)
-    /// holds the policy's floor).
+    /// `algorithm`, a scheme someone else signed in, judged by the list of
+    /// `purpose`, which the caller names: the one verification of another's
+    /// signature, of two scopes.
+    ///
+    /// - [`Purpose::ForeignSignatures`], a document's, a trust list's, a
+    ///   certificate's someone else issued (EX-5): the wide list --
+    ///   RSASSA-PKCS1 v1.5 and PSS by an RSA key, PSS by a key restricted
+    ///   to it too, and ECDSA on one of the policy's NIST curves. The RSA
+    ///   key's size is its caller's to judge
+    ///   ([`Certificate::verifies`](crate::certificate::Certificate::verifies)
+    ///   holds the policy's floor).
+    /// - [`Purpose::SignedTokens`], a token or a proof atomos's own
+    ///   services accept: the closed list of [`SIGNED_TOKENS`], ECDSA by a
+    ///   key on the curve of one of its [`SignatureScheme`]s, over that
+    ///   scheme's digest. Where a scheme's row grants it under a standing
+    ///   exception -- ES256, for a key inside a TPM (EX-3) -- the place
+    ///   that admits the key holds the exception
+    ///   ([`crate::jose::Jwk::read_under`]).
+    ///
+    /// An ECDSA signature is the curve's two integers `r || s`.
     ///
     /// # Errors
     ///
-    /// [`Unverifiable`], where the key is of another kind than the
-    /// algorithm's or on another curve, an ECDSA signature is not the
-    /// curve's two integers, or OpenSSL refused.
+    /// [`Unverifiable`], where the purpose's list does not hold the
+    /// algorithm on the key's curve or the purpose verifies no signature of
+    /// another's, the key is of another kind than the algorithm's or on
+    /// another curve, an ECDSA signature is not the curve's two integers,
+    /// or OpenSSL refused.
     pub fn verifies(
         &self,
+        purpose: Purpose,
         algorithm: Algorithm,
         message: &[u8],
         signature: &[u8],
     ) -> Result<bool, Unverifiable> {
+        match purpose {
+            Purpose::ForeignSignatures => {}
+            Purpose::SignedTokens => {
+                self.token_scheme(algorithm)?;
+            }
+            _ => return Err(Unverifiable::Scheme(purpose)),
+        }
         let encoded = match algorithm {
             Algorithm::Pkcs1(_) | Algorithm::Pss(_) => {
                 self.rsa_bits(algorithm)?;
@@ -529,6 +556,28 @@ impl PublicKey {
         } else {
             Err(Unverifiable::Kind("RSA"))
         }
+    }
+
+    /// The scheme of the closed list of [`Purpose::SignedTokens`] that
+    /// `algorithm` on this key's curve is.
+    ///
+    /// # Errors
+    ///
+    /// [`Unverifiable::Scheme`] for an algorithm of RSA's, and for ECDSA
+    /// on a curve or over a digest no scheme of the list names;
+    /// [`Unverifiable::Kind`] and [`Unverifiable::Curve`] as
+    /// [`PublicKey::verifies`] says them for any purpose.
+    fn token_scheme(&self, algorithm: Algorithm) -> Result<SignatureScheme, Unverifiable> {
+        if !matches!(algorithm, Algorithm::Ecdsa(_)) {
+            return Err(Unverifiable::Scheme(Purpose::SignedTokens));
+        }
+        let curve = self.curve()?;
+        SIGNED_TOKENS
+            .schemes
+            .iter()
+            .copied()
+            .find(|scheme| scheme.algorithm() == algorithm && scheme.curve().nid() == curve.nid())
+            .ok_or(Unverifiable::Scheme(Purpose::SignedTokens))
     }
 
     /// The curve of this key, an elliptic-curve key on one of the policy's.

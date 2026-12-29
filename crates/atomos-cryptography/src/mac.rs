@@ -32,6 +32,8 @@ pub struct Key {
     key: PKey<Private>,
     /// The policy's row it MACs by.
     profile: MacProfile,
+    /// How many bytes its secret is.
+    secret_length: usize,
 }
 
 impl std::fmt::Debug for Key {
@@ -71,7 +73,11 @@ impl Key {
     /// The key of `secret` under `profile`.
     fn of(secret: &[u8], profile: MacProfile) -> Result<Self, Refused> {
         PKey::hmac(secret)
-            .map(|key| Self { key, profile })
+            .map(|key| Self {
+                key,
+                profile,
+                secret_length: secret.len(),
+            })
             .map_err(|why| Refused { why: why.into() })
     }
 
@@ -81,18 +87,20 @@ impl Key {
         self.profile.digest.length()
     }
 
+    /// How many bytes its secret is: what a use that asks for a key as long
+    /// as the digest's output (RFC 7518 section 3.2) holds it to.
+    #[must_use]
+    pub const fn secret_length(&self) -> usize {
+        self.secret_length
+    }
+
     /// The MAC of `message` under this key.
     ///
     /// # Errors
     ///
     /// [`Refused`], where OpenSSL would not sign.
     pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Refused> {
-        let made = (|| {
-            let mut signer = Signer::new(self.profile.digest.message_digest(), &self.key)?;
-            signer.update(message)?;
-            signer.sign_to_vec()
-        })();
-        made.map_err(|why| Refused { why: why.into() })
+        signed(&self.key, self.profile.digest, message)
     }
 
     /// The key whose secret is this key's MAC of `message`: the step of a
@@ -117,6 +125,7 @@ impl Key {
         Ok(Self {
             key,
             profile: self.profile,
+            secret_length: self.length(),
         })
     }
 
@@ -129,6 +138,35 @@ impl Key {
     pub fn verify(&self, message: &[u8], mac: &[u8]) -> Result<bool, Refused> {
         Ok(secret::equal(&self.sign(message)?, mac))
     }
+}
+
+/// The MAC of `message` under `key`, HMAC over `digest`: [`Key::sign`]'s
+/// over the policy's digest, and [`hmac`]'s over a digest a construction
+/// fixes.
+fn signed(key: &PKey<Private>, digest: policy::Digest, message: &[u8]) -> Result<Vec<u8>, Refused> {
+    let made = (|| {
+        let mut signer = Signer::new(digest.message_digest(), key)?;
+        signer.update(message)?;
+        signer.sign_to_vec()
+    })();
+    made.map_err(|why| Refused { why: why.into() })
+}
+
+/// The HMAC of `message` under `secret` over `digest`, where a construction
+/// of the policy's fixes another digest than [`policy::MAC`]'s: a
+/// one-time password's (RFC 6238 section 1.2, [`policy::ONE_TIME`]).
+///
+/// # Errors
+///
+/// [`Refused`], where OpenSSL would not hold the secret as a key, or would
+/// not sign.
+pub(crate) fn hmac(
+    digest: policy::Digest,
+    secret: &[u8],
+    message: &[u8],
+) -> Result<Vec<u8>, Refused> {
+    let key = PKey::hmac(secret).map_err(|why| Refused { why: why.into() })?;
+    signed(&key, digest, message)
 }
 
 #[cfg(test)]
