@@ -13584,7 +13584,9 @@ the one machine of a project that declares nothing else (`project::alone`);
 never a third shape. **Enforcement:** the types; and the conformance rule
 C-SCHEMA-1 (§11c, class C, `atomos-conformance`'s `reached`) reads the
 reader's source from the two written types and the variables, which either
-file's reader reads alone before the rest of the file can be read, and fails a
+file's reader reads alone before the rest of the file can be read, and what a
+refused machine's file tells the others (`project::told::Facing`), read alone
+from that file, and fails a
 type read from text that none of them reaches, and a field read by serde's
 `deserialize_with`, `with` or `flatten` rather than by its type, whose shape
 the schema registry takes (decision 0320); and every way a field could pass

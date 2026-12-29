@@ -2243,7 +2243,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CONFIG-716. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_left_unbound_is_said_with_the_file_and_the_field_that_would_bind_it() {
         // Partition over who leaves a network unbound: a stateless single

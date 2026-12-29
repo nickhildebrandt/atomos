@@ -298,7 +298,7 @@ fn every_program_in(at: &std::path::Path) -> std::path::PathBuf {
     )
 }
 
-/// Verifies: REQ-CONFIG-712. Technique: decision-table. Oracle: specification.
+/// Verifies: REQ-CONFIG-716. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_build_for_a_test_of_a_machine_with_a_network_on_no_socket_is_refused_before_it() {
     // The table: a build for a test or of what ships, by a machine with
@@ -1143,6 +1143,7 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
             project: crate::reading::resolution(&project).expect("the project reads"),
             name: "gw".to_owned(),
             file,
+            whole: false,
         };
         let (display, mut read) =
             crate::reading::checked(&place, &route, &reading).expect("it reads");
