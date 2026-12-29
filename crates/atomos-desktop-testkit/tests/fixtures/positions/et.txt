@@ -1,0 +1,619 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `et`:
+# 614 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d. %B %Y
+360	%A, %e. %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%V. nädal
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360	%d
+360,800	%d dpi
+360,800	%d dpi (kõrge kvaliteet)
+360,800	%d dpi (mustand)
+360,800	%d dpi (vaikimisi)
+360,890	%d kirje _uuesti liigutamine
+360,890	%d kirje liigutamise _tagasivõtmine
+360,800	%d. %b %Y
+360,980	%e. %B %Y, %R
+360,980	%e. %B %Y, %l:%M %p
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360,800	%s (PID %u)
+360,1050	%s, %s
+360,800	%s/s
+360,1050	%s / %s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%un%up
+360,800	%up%02ut
+360	60
+360	=
+360,960	ARHIIV
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800,870,890,960	A_bi
+360	Aakrid
+360	Aastad
+360	Absoluutväärtus
+360	Administraator
+360	Aeg
+360,800	Aeg graafikute värskendamiste vahel millisekundites
+360,800	Aeg protsessivaate värskendamiste vahel millisekundites
+360,870	Aeg sai otsa!
+360,800	Aeg seadmete loetelu värskendamiste vahel millisekundites
+360,980	Aja _vorming
+360,960	Aja kuvamine
+360,870	Aja mõõtmine täpse stopperiga
+360	Aknad
+360,980	Aku
+360,980	Aku oleku vaatamine ja voolusäästu sätete muutmine
+360,870	Alarm
+360,870	Alarmi muutmine
+360	Alla ümardamine
+360,870	Alusta
+360,800	Andmeväljad
+360	Antud võrrandi lahendamine
+360	Antud võrrandiga alustamine
+360	Argument pole nulli kohal määratud
+360,960	Arhiivi ei leitud.
+360,960	Arhiivi kontrollimisel tekkis viga.
+360,960	Arhiivi lahtipakkimine koos sihtkataloogi nime küsimisega ning programmist väljumine
+360,960	Arhiivi liik pole toetatud.
+360,960	Arhiivi loomine ja muutmine
+360,960	Arhiivi nime pole võimalik muuta
+360,960	Arhiivi pole võimalik luua
+360,960	Arhiivi salvestatud kaustade taasloomine
+360,960	Arhiivide lahtipakkimine määratud kataloogi ja programmist väljumine
+360,960	Arhiivihaldur
+360,960	Arhiivikataloogis olevate arhiivide lahtipakkimine ja programmist väljumine
+360	Aritmeetilised, teaduslikud ja finantsarvutused
+360	Arkuskoosinust pole võimalik võtta arvudest väljaspool lõiku [-1, 1]
+360	Arkussiinust pole võimalik võtta arvudest väljaspool lõiku [-1, 1]
+360	Arvutamine
+360,960	Asenda _kõik
+360	Aste [^ või **]
+360	Astendamine
+360	Astronoomilised ühikud
+360,1050	Asukohad
+360,890,960,980	Asukoht
+360	Autendi
+360,800	Automaatne
+360,1050	Automaatne asukoht
+360,960	Ava _rakendusega
+360,890	Ava uuel _kaardil
+360,890	Ava uues _aknas
+360,800	Avatud failid
+360,980	Bassikõlar
+360	Bkm
+360,980	Bluetooth
+360,980	Bluetoothi sisse- ja väljalülitamine ning seadmete ühendamine
+360	Brutokasumi marginaal
+360,800	CPU aeg
+360,800	CPU graafiku kuvamine virnastatud graafikuna
+360,800	CPU värvid
+360	Celsius
+360	DAm
+360	Degressiivne amortisatsioon
+360	Dokk
+360,890	Dubleeri _uuesti
+360,890	Dubleeri _uuesti %d kirjet
+360	E
+360,800	Eelistused
+360,980	Eelistused;Sätted;Seaded;Seadistused;
+360	Eelmine kuu
+360,870	Eile
+360,800	Esikülg
+360,870	Esmaspäeviti
+360	Euleri arv
+360,960	Faile pole võimalik arhiivi lisada
+360,960	Faili _uus nimi:
+360,800	Faili salvestamine nurjus
+360,890	Failid
+360,960	Failide arhiivi lisamisel kasutatav pakkimistase. Võimalikud väärtused on "very-fast" (väga kiire), "fast" (kiire), "normal" (tavaline), "maximum" (suurim).
+360,960	Failide arhiivist kustutamisel tekkis viga.
+360,960	Failide lahtipakkimisel tekkis viga.
+360,960	Failide lisamine arhiivi koos arhiivi nime küsimisega ning programmist väljumine
+360,960	Failide lisamine määratud arhiivi ja programmist väljumine
+360,960	Failide nimekirja hankimine
+360,960	Failide sortimine
+360,800	Failinimi
+360,800	Failisüsteemid
+360,800	Failisüsteemide saki kuvamine
+360	Faktoriaal
+360	Faktoriaal [!]
+360	Goonid
+360,800	Graafiku mälujoone vaikimisi värvus
+360,800	Graafiku saalejoone vaikimisi värvus
+360	Grammid
+360,980	Haldamata
+360	Hektarid
+360	Heledus
+360,980	Heli
+360	Helivaljus
+360,980	Helivaljuse, sisendite, väljundite ja sündmuste helide muutmine
+360,800	Hetkel kuvatava kaardi salvestamine
+360,870	Homme
+360	Hüperboolne koosinus
+360	Hüperboolne siinus
+360	Hüperboolne tangens
+360	Hüperboolset arkuskoosinust pole võimalik ühest väiksematest arvudest võtta
+360	Hüperboolset arkustangensit pole võimalik võtta arvudest väljaspool lõiku [-1, 1]
+360,800	ID
+360,800	IPv4-võrguühendus
+360,800	IPv6-võrguühendus
+360,870	Iga päev
+360,1050	Ilm
+360,1050	Ilmaolude ja ilmateate kuvamine
+360,1050	Ilmaprogrammist _lähemalt
+360,960	Ilmar Kerm <ikerm hot ee>, 2002.\nTõivo Leedjärv <toivo linux ee>, 2002, 2003.\nMartin Anderson <martin all-tec ee>, 2004.\nIvar Smolin <okul linux ee>, 2005–2011.\nPriit Laes <plaes plaes org>, 2010, 2011.\nMattias Põldaru <mahfiaz gmail com>, 2010.
+360	Imaginaarosa
+360,800	Inode
+360,980	Internetiga ühendumise viisi muutmine
+360	Intress
+360	Investeeringu tulevikuväärtuse arvutamine, kui etteantud arvu fikseeritud intressiga makseperioodide jooksul sooritatakse võrdseid makseid.
+360,800	Ivar Smolin, 2005-2009.\nPriit Laes, 2005, 2006.\nMattias Põldaru, 2012, 2013.
+360,800	JPEG (tihendatud)
+360	Jagamine [/]
+360,800	Jagatud mälu
+360	Jalad
+360	Jardid
+360,980	Juhe eemaldatud
+360,800	Juhtgrupp
+360,980	Juhtmega
+360	Järgmine kuu
+360	K
+360,960	KATALOOG
+360	Kaabeltaud
+360	Kaheksandsüsteem
+360	Kahendsüsteem
+360,1024	Kahjuks see ei sobinud. Palun proovi uuesti.
+360	Kalkulaator
+360,960	Kas faile sorditakse kasvavas või kahanevas järjekorras. Võimalikud väärtused on "ascending" (kasvavalt) ja "descending" (kahanevalt).
+360,960	Kas külgriba kuvatakse või mitte.
+360,890	Kas navigatsiooniaken peaks vaikimisi olema maksimeeritud.
+360,800	Kas näidata teavet kõikide failisüsteemide kohta
+360,890	Kas oled kindel, et soovid avada kõik failid?
+360,800	Kas salvestada dokument enne väljumist?
+360,800	Kas salvestada see dokument?
+360,800	Kasutaja
+360,1024	Kasutaja abivahendid
+360,980	Kasutajad
+360,800	Kasutuses
+360,800,960	Kataloog
+360,960	Kataloogi _uus nimi:
+360,960	Kataloogi nime pole võimalik muuta
+360,890	Kataloogi pole võimalik iseendasse kopeerida.
+360,890	Kataloogi pole võimalik iseendasse tõsta.
+360,960	Kataloogid
+360,890	Kataloogide vaikimisi vaataja
+360,1024	Katkesta
+360,800	Katkestamatu
+360,870	Kell
+360,870	Kell maailmaajaga, alarmide, stopperi ja taimeriga
+360,980	Kell;Ajavöönd;Asukoht;
+360,870	Kella näitamine linnades ümber maakera
+360	Kelvin
+360,800	Kettavaate sortimisjärjestus
+360,800	Kettavaate sortimisveerg
+360,800	Kettavaate veergude järjestus
+360,800,870,890,960,980,1050	Kiirklahvid
+360	Kilogrammid
+360	Kilomeetrid
+360,890	Kirje nime pole võimalik muuta.
+360,890	Kirjet pole võimalik prügikastist taastada
+360,800	Kirjutatav mälu
+360,980	Klaviatuur
+360,890	Kodukataloog
+360,800	Kokku
+360,800	Kokku saadetud
+360,800	Kokku vastu võetud
+360,870	Kolmapäeviti
+360,960	Kontrolli _terviklust
+360,800	Kontrolli, kas skanner on ühendatud ja sisse lülitatud
+360,960	Kontrollimise tulemus
+360	Koosinus
+360,890	Kopeeri _uuesti
+360,890	Kopeeri _uuesti %d kirjet
+360	Korrutamine [*]
+360	Kraadid
+360,800	Kui TÕENE, kuvab system-monitor CPU graafikut joongraafiku asemel virnastatud graafikuna.
+360,890	Kust_uta
+360,870	Kustuta
+360,960	Kustutamine
+360	Kuueteistkümnendsüsteem
+360	Kuupmeetrid
+360,980	Kuupäev ja kellaaeg
+360,890	Kuva _peidetud failid
+360	Kuva tühjendamine [Escape]
+360,800	Kuva võrguliiklust bittides
+360,980	Kuvad
+360,980	Kuvarite ja projektorite kasutuse muutmine
+360,980	Kuvatav paneel
+360,800	Käitumine
+360,800	Käivitati
+360,890	Käsitlematu veateade: %s
+360,800	Käsurida
+360,960	Kõ_ik failid
+360,960	Kõigi _failide kuvamine
+360,960	Kõik arhiivid
+360,960	Kõik failid
+360,800	Kõik lehed _söötjast
+360,800	Kõrge
+360,1024	Kõrgkontrastne
+360,960	Külgriba näitamine
+360	Kümnendsüsteem
+360	L
+360	LAm
+360	La
+360,980	Laadimine
+360,890	Laadimine…
+360,960	Lahtipakkimine lõppes edukalt
+360,960	Lahtipakkimist ei teostatud
+360	Lahutamine [-]
+360,800	Launchpad Contributions:\n  Jalakas https://launchpad.net/~jalakas\n  Madis Veskimeister https://launchpad.net/~avalikarvamus\n  mahfiaz https://launchpad.net/~mahfiaz
+360,870	Laupäeviti
+360,890	Lauri Kasvandik <lauri.kasvandik mail.ee>, 2002.\nIlmar Kerm <ikerm hot ee>, 2002.\nTõivo Leedjärv <toivo linux ee>, 2003.\nAllan Sims <allsi eau ee>, 2003.\nSven Sapelson <sven.sapelson gmail com>,2005.\nPriit Laes <plaes+gi18n plaes org>, 2004–2008.\nIvar Smolin <okul linux ee>, 2005–2011.\nMattias Põldaru <mahfiaz gmail com>, 2009–2012.
+360	Li
+360,890	Ligipääs failidele ning failipuu korrastamine
+360,890	Ligipääs “%s”-le pole võimalik
+360,960	Liigi kuvamine
+360,890	Liiguta _uuesti
+360,800,960	Liik
+360	Liitintress
+360	Liitmine [+]
+360	Lineaarne amortisatsioon
+360,1050	Linna otsing
+360,800	Lipud
+360	Lisafunktsioonid
+360	Logaritm
+360,960	Loo _kataloog
+360,890	Loo _uuesti uus kataloog
+360,890,980	Loobu
+360,800	Luba/keela sujuv värskendus
+360,870	Lähtesta
+360,800,870,890,960,980,1050	Lõpeta
+360,870	Lükka edasi
+360,1024	Lülita välja
+360,870	Maailmakellade loetelu.
+360,1050	Maailmavaade
+360,800	Madal
+360,800	Magav
+360	Makse
+360	Makseperiood
+360	Makseperioodide arv
+360	Makseperioodide arvu leidmine, mis on vajalik investeeringu kasvatamiseks nüüdisväärtuselt tulevikuväärtusele fikseeritud intressiga perioodide jooksul.
+360	Makseperioodide arvu leidmine, mis on vajalik tavalisest aastarendist tulevikuväärtuse kogunemiseks antud intressimääraga.
+360,870	Mattias Põldaru, 2012, 2013.
+360,1050	Mattias Põldaru, 2013.\nMart Raudsepp <leio@gentoo.org>, 2018–2019.\nLiivia Lilleväli <liivia.l10n@gmail.com>, 2018.
+360	Meetrid
+360	Meremiilid
+360	Miilid
+360	Mikrofon
+360	Mikromeetrid
+360	Mikrosekundid
+360	Millimeetrid
+360	Millisekundid
+360	Minutid
+360,960	Mis kriteeriumi alusel faile järjestatakse. Võimalikud väärtused: name (nimi), size (suurus), type (liik), time (kuupäev), path (asukoht).
+360	Mp
+360	Murdosa
+360,890,960	Muuda _nime
+360,890	Muuda _uuesti nime
+360,890,960	Muudetud
+360,800	Mälu
+360,800	Mälu ja saaleala kasutuse ajalugu
+360,800	Mälu jaotumine
+360	Märgi koodi sisestamine
+360,870	Määra äratuse aeg
+360	Määrab, kas kuvamisel tuleks näidata pärast viimast numbrilist kohta nulle.
+360,800	Määrab, milliseid protsesse kuvada.
+360,1050	Määratud linnad, mille ilma kuvatakse
+360	N
+360	Naelad
+360	Nanomeetrid
+360	Naturaallogaritm
+360,870	Neljapäeviti
+360,800	Nice
+360,960	Nime muutmine
+360,960	Nime tulba vaikimisi laius failide loendis.
+360,960	Nimekirjarežiim
+360,890	Nimekirjavaade
+360,960	Nimeveeru laius
+360,870,890,960	Nimi
+360,890	Nimi “%s” ei sobi. Palun vali teine nimi.
+360,890	Nimi “%s” on liiga pikk. Palun vali teine nimi.
+360,890	Nimi “%s” on siin kataloogis juba kasutusel. Palun vali teine nimi.
+360	Nulli pole võimalik negatiivsesse astmesse võtta
+360	Nulliga jagamine pole võimalik
+360	Nullil puudub logaritm
+360	Numbrite arv, mida kuvatakse pärast komakohta
+360	Numbrite kuvamiseks kasutatav vorming
+360	Numbrivorming
+360	Nurk
+360	Nv
+360,870	Nädalavahetusel
+360	Nüüdisväärtus
+360,800	Objekt
+360,800	Olek
+360,980	Olek teadmata
+360,960	Omadused
+360	Oota
+360,800	Ootekanal
+360,980	Otsi
+360,890	Otsimine…
+360,890	Otsing
+360	P
+360,800	PDF (mitmeleheküljeline dokument)
+360,800	PNG (kadudeta)
+360,960	Pakkimise tase
+360,960	Palun kasuta mõnda teist nime.
+360,870	Paneeli olek
+360,1024	Parool
+360	Parsekid
+360,870	Paus
+360,870	Peata
+360	Perioodiline intressimäär
+360	Perioodiline makse
+360	Pii [Ctrl+P]
+360	Pikkus
+360,890	Pildifaili maksimaalne suurus pisipildi näitamiseks
+360	Pindala
+360,1024	Pole loendis?
+360,980	Pole saadaval
+360,870	Praegune kellapaneel.
+360	Priit Laes, 2004.\nIvar Smolin, 2005—2011.\nMattias Põldaru, 2010.
+360,800	Prioriteet
+360	Programmeerimine
+360,890	Programmi versiooni näitamine.
+360	Protsent [%]
+360,800	Protsessi sõltuvuste näitamine puuvaates
+360,800	Protsessid
+360,800	Protsesside saki kuvamine
+360,800	Protsesside tapmisel kuvada hoiatusdialooge
+360,800	Protsessivaate sortimisjärjestus
+360,800	Protsessivaate sortimisveerg
+360,800	Protsessivaate veergude järjestus
+360,800	Protsessor
+360,800	Protsessor%d
+360,800	Protsessori koormuse ajalugu
+360,890	Prügikast
+360,890	Prügikasti tühjendamine
+360	Päevad
+360,870	Päikeseloojang
+360,870	Päikesetõus
+360,960	Põhiaknas ajaveeru kuvamine.
+360,960	Põhiaknas liigiveeru kuvamine.
+360,960	Põhiaknas rajaveeru kuvamine.
+360,960	Põhiaknas suuruseveeru kuvamine.
+360	Pöördväärtus [Ctrl+I]
+360,870	Pühapäeviti
+360	R
+360	Radiaanid
+360	Rahandus
+360,960	Raja kuvamine
+360	Rankine
+360	Reaalosa
+360,870	Reedeti
+360,800	Residentne mälu
+360,800	Ressursigraafikud annavad kiire ülevaate arvutiga toimuvast kuvades hiljutist võrgu-, mälu- ja protsessorikasutust.
+360,800	Ressursside saki kuvamine
+360	Ruumala
+360	Ruut [Ctrl+2]
+360	Ruutmeetrid
+360	Ruutmillimeetrid
+360	Ruutsentimeetrid
+360,960	Sa pead määrama arhiivi nime.
+360,800	Saadaval
+360,800	Saaleala
+360,800	Saatmine
+360,960	Salvesta
+360	Salvestamiseks pole mõistlikku väärtust
+360,800	Seade
+360,870	Seadistatud maailmakellad
+360,980	Seadmed
+360,960	Seda liiki arhiivi pole võimalik muuta
+360,890	Seda liiki asukohta pole võimalik käsitleda.
+360,890	See avab %d eraldi akent.
+360,890	See avab %d eraldi akna.
+360,890	See avab %d eraldi kaardi.
+360,890	See avab %d eraldi kaarti.
+360,800	Seisatud
+360	Sekundid
+360	Sentimeetrid
+360,890	Sihtkataloog asub lähtekataloogi sees.
+360,960	Sihtkataloogi loomine kinnitust küsimata
+360,960	Sihtkataloogi pole võimalik luua: %s.
+360	Siinus
+360,980	Sisend
+360,980	Sisendseadmed
+360,960	Sisestatud nimi on sama nagu eelmine, palun sisesta uus nimi.
+360,960	Sisestatud nimi on tühi, palun sisesta uus nimi.
+360,1024	Sisselogimisaken
+360,890	Sisuvaade
+360,800	Skanneriga ei suudetud ühenduda
+360,800	Skannimine nurjus
+360,800	Skannimist ei suudetud alustada
+360,800	Solarise protsessorikasutuse režiim
+360,890	Soovitud faili ei leitud. Palun kontrolli õigekirja ja proovi uuesti.
+360,960	Sortimise liik
+360,890	Sul puuduvad vajalikud õigused “%s” ümbernimetamiseks.
+360,890	Sul_ge
+360	Sundsulge
+360,1024	Suur tekst
+360,890,960	Suurus
+360,960	Suuruse kuvamine
+360,980	Sätted
+360	Süllad
+360,980	Süsteem
+360,980	Süsteemi andmete kuvamine
+360,800	Süsteemi oleku ja protsesside jälgimine
+360,800	Süsteemi ressursside kuvamine ja haldus
+360,800	Süsteemijälgija
+360,800	Süsteemijälgija on atraktiivse lihtsa kasutajaliidesega protsesside kuvaja ja monitoorija
+360	T
+360,1024	Taaskäivita
+360,1024	Taaskäivitamine
+360	Taastamiste ajalugu puudub
+360,870	Taimer lõpetas
+360,870	Taimeri määramine toidu õigeks valmistamiseks
+360	Tangens
+360	Tangens puudub nurkadele, mis on π (180°) kordsed alates nurgast π∕2 (90°)
+360,980	Taust
+360,800	Tavaline
+360,960	Teatesüsteemi kasutamine operatsioonide lõpetamisest teatamiseks
+360	Tegevused
+360	Tegurdamine [Ctrl+F]
+360	Tegurdamiseks on vaja täisarvu
+360,870	Teisipäeviti
+360,960	Tekkis viga.
+360,980	Teksti otsimine
+360	Temperatuur
+360,960	Toimingut pole võimalik teostada
+360	Tollid
+360	Tonnid
+360	Toote edasimüügihinna arvutamine. Põhineb toote maksumusel ja soovitud brutokasumi marginaalil.
+360	Tulemuse arvutamine
+360	Tulevikuväärtus
+360,980	Tundmatu
+360	Tundmatu teisendus
+360	Tunnid
+360,800	Turvakontekst
+360	Tv
+360,980	Täis laetud
+360	Täisosa
+360	Täpsusväärtus
+360,800	Tõrge skanneriga suhtlemisel
+360,870	Tööpäeviti
+360,800	Töötav
+360	Tühistamiste ajalugu puudub
+360,890	Tühjenda _prügikast
+360,980	Tühjenemine
+360,800	US _Legal
+360	Uinak
+360	Untsid
+360,890	Ups! Midagi läks nihu.
+360,960	Uuemaid faile ei _kirjutata üle
+360,960	Uuemaid faile ei kirjutata üle
+360,870	Uus alarm
+360,960	Uus arhiiv
+360,890	Uutes akendes järjestatakse kirjed pööratud järjestuses
+360,800	VM Suurus
+360,800	VM algus
+360,800	VM lõpp
+360,800	VM nihe
+360,800	Vaba
+360,890	Vabandust, “%s” ümbernimetamine uue nimega “%s” pole võimalik: %s
+360,800	Vahendid
+360,890	Vaikimisi järjestus
+360	Vajalik on autentimine
+360	Valgusaastad
+360,890	Vali _kõik
+360	Vara lubatava amortisatsiooni leidmine määratud aja jooksul lineaarse amortisatsiooni meetodil.
+360,800	Vastuvõtmine
+360,960	Versiooni näitamine
+360,800,870,980,1050	Versiooniandmete printimine ja väljumine
+360,800	Versiooninumbri näitamine
+360,1024	Viga autentimisel
+360,890	Viga failide prügikasti viskamisel.
+360,890	Viga kopeerimisel.
+360,890	Viga kustutamisel.
+360,890	Viga ümbertõstmisel.
+360	Viga: perioodide arv peab olema positiivne
+360	Vigane avaldis
+360,800	Virtuaalmälu
+360,890	Viska _uuesti prügikasti
+360,980	Vooluhaldus
+360,800	Väga kõrge
+360,800	Väga madal
+360,1050	Väike rakendus, mille abil saab jälgida praeguseid ilmaolusid sinu linnas või ükskõik kus maailmas.
+360,980	Välja lülitatud
+360	Väljalaske versiooni kuvamine
+360,1024	Väljalülitamine
+360,980	Väljund
+360,1050	Värskenda
+360,980	Võimalike paneelinimed kuvamine ja väljumine
+360,800	Võrgu siseneva liikluse vaikimisi värvus graafikus
+360,800	Võrgu väljuva liikluse vaikimisi värvus graafikus
+360,800	Võrguliikluse ajalugu
+360,980	Võrk
+360,890	Võta tagasi
+360,1050	Weather;Forecast;Ilm;Ilmaennustus;Ilmaprognoos;Ilmateade;
+360,980	Wi-Fi
+360,800	Zombi
+360,960	[ainult lugemiseks]
+360	_Arvuta
+360,960	_Asenda
+360,890	_Aseta
+360,890,960	_Ava
+360,960	_Ava arhiiv
+360,960	_Failid:
+360,960	_Jäta vahele
+360,960	_Kataloogina kuvamine
+360,960	_Kataloogistruktuuri säilitamine
+360,800	_Kohandatud
+360,890	_Kopeeri
+360,800	_Letter
+360,870	_Lisa
+360,800,870,890,960	_Loobu
+360,890	_Lõika
+360,800	_Lõpeta
+360,800	_Mäluplaan
+360,980	_Nimi
+360,960	_Näita faile
+360,800	_Omadused
+360,960	_Paki
+360,960	_Paki lahti
+360,800	_Puudub
+360,800	_Pööramisega kärbe
+360	_Sisesta
+360,960	_Sulge
+360,890	_Tagasi
+360,890	_Tee uuesti
+360,890	_Tühista
+360,890	_Uus aken
+360,960	_Uus arhiiv
+360,890	_Uus kaart
+360,960	_Valitud failid
+360,870	_Valmis
+360,890	_Viska prügikasti
+360,800	_Värskenda
+360,890	_Võta dubleerimine tagasi
+360,890	_Võta kopeerimine tagasi
+360,890	_Võta liigutamine tagasi
+360,890	_Võta tagasi %d kirje dubleerimine
+360,890	_Võta tagasi %d kirje kopeerimine
+360,890	_Võta tagasi nime muutmine
+360,890	_Võta tagasi prügikasti viskamine
+360,890	_Võta tagasi uue kataloogi loomine
+360,870	aeg;kell;kuupäev;taimer;alarm;äratus;maailmakell;stopper;ajavöönd;ajatsoon;
+360	arvutamine;arvutused;kalkuleerimine;kalkulaator;aritmeetika;teaduslik;finants;
+360,800	fail
+360,890	kaust;kataloog;haldur;haldus;sirvija;sirvimine;ketas;kõvaketas;failisüsteem;
+360,800	kohalik sokkel
+360,800	pole saadaval
+360,800	toru
+360,800	tundmatu tüüp
+360	x
+360,960	zip;tar;paki;paki lahti;kompressi;dekompressi;arhiiveeri;
+360,980	Ühendatud
+360,980	Ühendumine
+360,980	Ühendumine nurjus
+360	Ülemine riba
+360	Üles ümardamine
+360	Ületäitumine. Proovi suurendada sõna suurust
+360	Ülevaade
+360	Ümardamine
+360,890	“%s” algset asukohta pole võimalik tuvastada
+360,890	“%s” asukoht ei ole toetatud.
+360,890	“%s” ei asu siin kataloogis. Võib-olla on see äsja ümber tõstetud või kustutatud?
+360	„%s“ käivitamine nurjus

@@ -1,0 +1,129 @@
+# Pango's layout of the strings `gv`, in language `gv`: atomos-desktop-testkit's
+# tests/positions.rs, blessed with ATOMOS_BLESS=1 (roadmap M22.462). The form is
+# tests/positions/record.rs's. Pango 1.56.3, GTK 4's automatic font rendering,
+# the interface's font `Cantarell 14.667px`, the desktop image's faces and configuration.
+# Each string is laid out raw, as its catalogue or test writes it: a mnemonic's
+# `_`, a tag and an entity of markup are glyphs here, not what a label shows.
+# 37 strings frozen, 0 not (U: a glyph in no face).
+F 0 Cantarell 11
+N 0 29:9462 30:9687 37:10679 45:8771 68:8456 69:10739 97:5978 103:7600 113:12901 115:11264 126:11414 162:8861 165:9312 173:8306 187:8501 194:10078 222:9056 229:8711 244:7690 272:8561 273:7014 276:7014 280:8561 287:7930 311:5106 312:8561 319:8516 324:3695 341:3695 345:7479 349:4175 358:13307 360:8516 370:8516 406:8576 409:5662 417:6969 430:5422 438:8381 466:7209 467:11760 473:7209 964:9222 967:8441 1058:3845 1060:3845 1071:5076 1085:7509 1099:3665 1109:3304 1155:8711 1168:14824
+M 0 20:1109 25:1168 27:1099 2e:1058 2f:1071 30:964 33:967 3a:1060 42:29 43:30 44:37 45:45 46:68 47:69 4a:97 4c:103 4d:113 4e:115 4f:126 50:162 52:165 53:173 54:187 55:194 56:222 59:229 5f:1085 61:244 62:272 63:273 64:280 65:287 66:311 67:312 68:319 69:324 6a:341 6b:345 6c:349 6d:358 6e:360 6f:370 70:406 72:409 73:417 74:430 75:438 76:466 77:467 79:473 7e:1155 e7:276
+S Bee shoh foashley %d ayns uinnag elley.
+L 0 39 0 0 268166 18023 14764
+R 0 39 0 0 0 .......................................
+S Bee shoh foashley %d ayns uinnagyn elley.
+L 0 41 0 0 283891 18023 14764
+R 0 41 0 0 0 .........................................
+S Cha nel oo abyl dy gleashaghey ny coodagh stiagh ayns eh hene.
+L 0 62 0 0 424561 18023 14764
+R 0 62 0 0 0 ..............................................................
+P 360 0:364770 54:56487
+S Cha nel oo abyl dy jannoo coip jeh coodagh as cur eh stiagh ayns eh hene.
+L 0 73 0 0 483858 18023 14764
+R 0 73 0 0 0 .........................................................................
+P 360 0:346222 53:134332
+S Cha noddym yn ennym jeh'n nhee.
+L 0 31 0 0 227345 18023 14764
+R 0 31 0 0 0 ...............................
+S Cur ass
+L 0 7 0 0 48662 18023 14764
+R 0 7 0 0 0 .......
+S Doll magh
+L 0 9 0 0 68923 18023 14764
+R 0 9 0 0 0 .........
+S Dooiney
+L 0 7 0 0 55061 18023 14764
+R 0 7 0 0 0 .......
+S Ennym
+L 0 5 0 0 46319 18023 14764
+R 0 5 0 0 0 .....
+S Foashlay ayns _Uinnag Noa
+L 0 25 0 0 181552 18023 14764
+R 0 25 0 0 0 .........................
+S Foashley ayns Tab_Noa
+L 0 21 0 0 156184 18023 14764
+R 0 21 0 0 0 .....................
+S Geddyn reh lesh yn trustyr
+L 0 26 0 0 174882 18023 14764
+R 0 26 0 0 0 ..........................
+S Geddyn rey lesh yn tru_styr
+L 0 27 0 0 181084 18023 14764
+R 0 27 0 0 0 ...........................
+S Jeaghydeyr coodagh cadjin
+L 0 25 0 0 178399 18023 14764
+R 0 25 0 0 0 .........................
+S Launchpad Contributions:\n  Edmund Potts https://launchpad.net/~edpotts\n  Reuben Potts https://launchpad.net/~reuben03
+L 0 24 0 0 171251 18023 14764
+R 0 24 0 0 0 ........................
+L 25 45 0 18023 313420 18023 32787
+R 25 45 0 0 0 .............................................
+L 71 46 0 36046 321200 18023 50810
+R 71 46 0 0 0 ..............................................
+P 360 0:171251 25:313420 71:321200
+P 890 0:171251 25:313420 71:321200
+S Moodys
+L 0 6 0 0 52672 18023 14764
+R 0 6 0 0 0 ......
+S Oardagh reaghydys  cadjin
+L 0 25 0 0 175484 18023 14764
+R 0 25 0 0 0 .........................
+S Reayrt Cummal
+L 0 13 0 0 103076 18023 14764
+R 0 13 0 0 0 .............
+S Reayrt Rolley
+L 0 13 0 0 87846 18023 14764
+R 0 13 0 0 0 .............
+S Reih oilley
+L 0 11 0 0 68457 18023 14764
+R 0 11 0 0 0 ...........
+S Shirrey
+L 0 7 0 0 46980 18023 14764
+R 0 7 0 0 0 .......
+S Soilshaghey ny coadanyn _Follaghit
+L 0 34 0 0 236147 18023 14764
+R 0 34 0 0 0 ..................................
+S Soilshaghey yn sorçh jeh'n claa.
+L 0 33 0 0 208437 18023 14764
+R 0 33 0 0 0 ................................
+S Trustyr
+L 0 7 0 0 47806 18023 14764
+R 0 7 0 0 0 .......
+S Uinnag_noa
+L 0 10 0 0 79287 18023 14764
+R 0 10 0 0 0 ..........
+S Va Doilleid chouds v'eh doll magh.
+L 0 34 0 0 227315 18023 14764
+R 0 34 0 0 0 ..................................
+S Va doilleid choud's v'eh gleashaghey.
+L 0 37 0 0 245804 18023 14764
+R 0 37 0 0 0 .....................................
+S Va doilleid chouds va eh jannoo coip.
+L 0 37 0 0 242275 18023 14764
+R 0 37 0 0 0 .....................................
+S Va doilleid gleashaghey ny coadanyn dys yn trustyr.
+L 0 51 0 0 339402 18023 14764
+R 0 51 0 0 0 ...................................................
+S Vel oo shickyr tow gearree foashley oilley ny coadanyn
+L 0 54 0 0 359480 18023 14764
+R 0 54 0 0 0 ......................................................
+S Yn Moodys jalloo cooid smoo son inaganyn ordaag
+L 0 47 0 0 334478 18023 14764
+R 0 47 0 0 0 ...............................................
+S Ynnyd
+L 0 5 0 0 41513 18023 14764
+R 0 5 0 0 0 .....
+S _Cooney
+L 0 7 0 0 57883 18023 14764
+R 0 7 0 0 0 .......
+S _Erash
+L 0 6 0 0 45117 18023 14764
+R 0 6 0 0 0 ......
+S _Feaysley
+L 0 9 0 0 65077 18023 14764
+R 0 9 0 0 0 .........
+S _Foashley
+L 0 9 0 0 66970 18023 14764
+R 0 9 0 0 0 .........
+S _Gleashaghey dys trustyr
+L 0 24 0 0 167508 18023 14764
+R 0 24 0 0 0 ........................
