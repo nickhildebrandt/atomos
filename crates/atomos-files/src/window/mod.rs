@@ -375,7 +375,7 @@ impl Window {
     /// where `opened` says.
     fn add_slot(&self, navigation: Navigation, opened: Opened) -> Slot {
         let imp = self.imp();
-        let slot = Slot::new(&self.settings(), &imp.thumbnails);
+        let slot = Slot::new(&self.settings(), &imp.thumbnails, &self.mount_table());
         let view = &*imp.tab_view;
         let page = view.add_page(&slot, view.selected_page().as_ref());
         // The page's title, loading and tooltip follow the tab's place,
@@ -652,6 +652,12 @@ impl Window {
             .machine
             .get()
             .map_or_default(|machine| machine.mount_table.clone())
+    }
+
+    /// The person's trash: the home trash and every other file system's,
+    /// found by the window's mount table.
+    pub(crate) fn person_trash(&self) -> atomos_trash::Trash {
+        atomos_trash::Trash::of_this_process(&glib::user_data_dir(), &self.mount_table())
     }
 
     /// Where the apps that offer actions on files are installed.

@@ -1,9 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! A trash's information file (`.trashinfo`, the freedesktop.org Trash
-//! Specification 1.0), read by `atomos-files-model` for every entry of the
-//! trash the Trash view lists -- files any program, or anybody with a
-//! removable disk, may have put there. What is checked, and nothing more:
+//! Specification 1.0), read by `atomos-trash` for every entry of a trash
+//! a listing finds -- files any program, or anybody with a removable disk,
+//! may have put there. What is checked, and nothing more:
 //!
 //! - the bytes, where they are UTF-8, are read into an information file or
 //!   refused with an error, never a panic, and the error says itself;
@@ -13,7 +13,7 @@
 //!
 //! Checksums: none.
 
-use atomos_files_model::trash::Info;
+use atomos_trash::info::Info;
 
 /// One run.
 fn exercise(data: &[u8]) {

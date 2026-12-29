@@ -33,7 +33,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
 use atomos_files_model::location::Location;
-use atomos_files_model::trash::Trash;
 use atomos_files_model::versions::{self, Error, Kind, Unkept, Version, Versions};
 use atomos_gettext::Message;
 
@@ -161,11 +160,12 @@ impl VersionsDialog {
         // A dataset's root is browsed alone: there is no folder of the
         // dataset's to copy it into, and nothing to put in its place. The
         // file now is put in the trash where it is there, not a folder,
-        // and the home trash takes it -- it keeps no file of another file
-        // system.
+        // and the person's trash takes it -- the home trash on the data
+        // directory's file system, a disk's own on another, none on a file
+        // system that keeps none.
         let copied = (!found.root).then(|| {
             path.symlink_metadata().is_ok_and(|now| !now.is_dir())
-                && Trash::home(&glib::user_data_dir()).takes(path)
+                && window.person_trash().takes(path)
         });
         let day = |version: &Version| local(version.moment.seconds(), "%A, %-e %B %Y");
         let mut rows = Vec::with_capacity(found.versions.len());
