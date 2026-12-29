@@ -63,8 +63,10 @@ impl Curve {
         }
     }
 
-    /// How long each coordinate of a point on it is, in bytes.
-    pub(crate) fn coordinate_length(self) -> usize {
+    /// How long each coordinate of a point on it is, in bytes, and so each
+    /// integer of a signature on it (RFC 7518 section 3.4).
+    #[must_use]
+    pub fn coordinate_length(self) -> usize {
         self.digest_length()
     }
 

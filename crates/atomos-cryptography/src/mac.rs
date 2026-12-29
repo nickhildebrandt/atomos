@@ -86,6 +86,8 @@ pub struct Key {
     /// The context, keyed, which no message is fed to: each message's MAC
     /// is made on a duplicate.
     keyed: MacCtx,
+    /// How many bytes its secret is.
+    secret_length: usize,
 }
 
 impl std::fmt::Debug for Key {
@@ -161,7 +163,11 @@ impl Key {
         }
         let digest = profile.digest;
         let keyed = MacCtx::hmac(digest.md(), secret)?;
-        Ok(Self { digest, keyed })
+        Ok(Self {
+            digest,
+            keyed,
+            secret_length: secret.len(),
+        })
     }
 
     /// The digest this key's HMAC runs over.
@@ -174,6 +180,13 @@ impl Key {
     #[must_use]
     pub const fn length(&self) -> usize {
         self.digest.length()
+    }
+
+    /// How many bytes its secret is: what a use that asks for a key as long
+    /// as the digest's output (RFC 7518 section 3.2) holds it to.
+    #[must_use]
+    pub const fn secret_length(&self) -> usize {
+        self.secret_length
     }
 
     /// A message to be fed in pieces ([`Message::update`]), its MAC made
@@ -269,6 +282,7 @@ impl Key {
         Ok(Self {
             digest: self.digest,
             keyed: context,
+            secret_length: written,
         })
     }
 }
@@ -385,6 +399,31 @@ enum Cut {
     Whole,
     /// The MAC's first bytes, as many as the caller's protocol keeps.
     Truncated,
+}
+
+/// The HMAC of `message` under `secret` over `digest`, where a construction
+/// of the policy's fixes another digest than [`policy::MAC`]'s: a
+/// one-time password's (RFC 6238 section 1.2, [`policy::ONE_TIME`]). Made
+/// on the one route of every HMAC: a context keyed under the digest, its
+/// MAC written whole.
+///
+/// # Errors
+///
+/// [`Refused`], where `secret` is empty, or OpenSSL would not key a
+/// context with it or would not MAC.
+pub(crate) fn hmac(digest: Digest, secret: &[u8], message: &[u8]) -> Result<Vec<u8>, Refused> {
+    let key = Key::of(
+        secret,
+        MacProfile {
+            digest,
+            ..policy::MAC
+        },
+    )?;
+    let mut fed = key.message()?;
+    fed.update(message)?;
+    let mut tag = vec![0; digest.length()];
+    fed.finish_into(&mut tag)?;
+    Ok(tag)
 }
 
 #[cfg(test)]
