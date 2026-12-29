@@ -13,9 +13,11 @@
 //!   derived again once the tree is put together (`cargo xtask derive`);
 //! - `fold check --onto <stack> <commit>` -- the stack with a block's
 //!   commit picked onto it, checked before it goes on ([`check`]);
-//! - `fold check --base <base> <pin>` -- a pin's translations held to its
-//!   base's, the fold's last step before a train's generated files are made
-//!   anew ([`translations`]);
+//! - `fold check --base <base> <pin> [--twin <commit>=<twin>]...` -- a
+//!   pin's translations held to its base's, the fold's last step before a
+//!   train's generated files are made anew ([`translations`]), and each
+//!   commit of the pin named with its twin judged as that twin's pick
+//!   ([`authored`]);
 //! - `fold rows|locks|numbers|derived --driver <base> <ours> <theirs>
 //!   <path>` -- the same merge as Git's merge driver runs it, at every
 //!   merge, cherry-pick and rebase ([`driver`]).
@@ -36,6 +38,7 @@
 //! fold's, which `cargo xtask setup` writes -- where it does not, Git would
 //! have merged the path as text without a word.
 
+pub mod authored;
 pub mod cell;
 pub mod check;
 pub mod driver;
@@ -80,6 +83,38 @@ impl Merge {
     }
 }
 
+/// A tree a pick or a pin is judged against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The block's base, or a pin's.
+    Base,
+    /// The stack before the pick.
+    Ours,
+    /// The block's commit.
+    Theirs,
+}
+
+impl Side {
+    /// Its name, as the fold's messages say it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Base => "the base",
+            Self::Ours => "ours",
+            Self::Theirs => "theirs",
+        }
+    }
+}
+
+/// A commit of a pin and the commit it was picked as: its twin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Twin {
+    /// The pin's commit, as named.
+    pub commit: String,
+    /// Its twin, as named.
+    pub twin: String,
+}
+
 /// A command line of `fold`, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -94,12 +129,15 @@ pub enum Command {
         /// The block's commit, as it was made.
         commit: String,
     },
-    /// Check a pin's translations against its base's.
+    /// Check a pin's translations against its base's, and each of its
+    /// commits a twin is named for as that twin's pick.
     CheckPin {
         /// The commit the pin is held to.
         base: String,
         /// The pin.
         pin: String,
+        /// Each commit named with its twin, in the order named.
+        twins: Vec<Twin>,
     },
 }
 
@@ -119,13 +157,19 @@ pub enum Misused {
     #[error("fold {0} names no path to merge")]
     Unpathed(&'static str),
     /// A check without what it checks.
-    #[error("fold check takes --onto <stack> and the block's commit, or --base <base> and a pin")]
+    #[error(
+        "fold check takes --onto <stack> and the block's commit, or --base <base> and a pin, with --twin <commit>=<twin> for each commit of the pin to judge as its twin's pick"
+    )]
     Unchecked,
+    /// A twin named without its commit, or a commit without its twin.
+    #[error("fold check --twin takes <commit>=<twin>, not {0}")]
+    Untwinned(String),
 }
 
 /// A command line of `fold`, read: `rows|locks|numbers|derived <path>...`,
 /// the same with `--driver` and Git's four arguments, `check --onto
-/// <stack> <commit>` or `check --base <base> <pin>`.
+/// <stack> <commit>` or `check --base <base> <pin> [--twin
+/// <commit>=<twin>]...`.
 ///
 /// # Errors
 ///
@@ -139,25 +183,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         "locks" => Merge::Locks,
         "numbers" => Merge::Numbers,
         "derived" => Merge::Derived,
-        "check" => {
-            return match rest {
-                [flag, onto, commit] if flag == "--onto" => Ok(Command::Check {
-                    onto: onto.clone(),
-                    commit: commit.clone(),
-                }),
-                [commit, flag, onto] if flag == "--onto" => Ok(Command::Check {
-                    onto: onto.clone(),
-                    commit: commit.clone(),
-                }),
-                [flag, base, pin] | [pin, flag, base] if flag == "--base" => {
-                    Ok(Command::CheckPin {
-                        base: base.clone(),
-                        pin: pin.clone(),
-                    })
-                }
-                _ => Err(Misused::Unchecked),
-            };
-        }
+        "check" => return checked(rest),
         other => return Err(Misused::Unknown(other.to_owned())),
     };
     match rest {
@@ -175,6 +201,59 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
             _ => Err(Misused::Undriven(merge.word())),
         },
         paths => Ok(Command::Merge(merge, paths.to_vec())),
+    }
+}
+
+/// The arguments of `fold check`, read: `--onto <stack>` and the block's
+/// commit, or `--base <base>`, a pin and `--twin <commit>=<twin>` for each
+/// commit of the pin to judge as its twin's pick, in any order.
+///
+/// # Errors
+///
+/// What is wrong with them.
+fn checked(arguments: &[String]) -> Result<Command, Misused> {
+    let (mut onto, mut base) = (None, None);
+    let (mut twins, mut named) = (Vec::new(), Vec::new());
+    let mut rest = arguments.iter();
+    while let Some(argument) = rest.next() {
+        match argument.as_str() {
+            flag @ ("--onto" | "--base" | "--twin") => {
+                let value = rest.next().ok_or(Misused::Unchecked)?.clone();
+                let held = match flag {
+                    "--onto" => onto.replace(value).is_some(),
+                    "--base" => base.replace(value).is_some(),
+                    _ => {
+                        let twin = value
+                            .split_once('=')
+                            .filter(|(commit, twin)| !commit.is_empty() && !twin.is_empty())
+                            .map(|(commit, twin)| Twin {
+                                commit: commit.to_owned(),
+                                twin: twin.to_owned(),
+                            })
+                            .ok_or_else(|| Misused::Untwinned(value.clone()))?;
+                        twins.push(twin);
+                        false
+                    }
+                };
+                if held {
+                    return Err(Misused::Unchecked);
+                }
+            }
+            flag if flag.starts_with("--") => return Err(Misused::Unchecked),
+            name => named.push(name.to_owned()),
+        }
+    }
+    match (onto, base, named.as_slice()) {
+        (Some(onto), None, [commit]) if twins.is_empty() => Ok(Command::Check {
+            onto,
+            commit: commit.clone(),
+        }),
+        (None, Some(base), [pin]) => Ok(Command::CheckPin {
+            base,
+            pin: pin.clone(),
+            twins,
+        }),
+        _ => Err(Misused::Unchecked),
     }
 }
 
@@ -243,6 +322,15 @@ pub enum Error {
     Unsettled {
         /// Each path, as `git status` says it.
         paths: String,
+    },
+    /// A twin named for a commit the pin does not hold after its base, or
+    /// for a commit named with another twin already.
+    #[error("--twin {named}: {why}")]
+    Unpaired {
+        /// The pair, as named.
+        named: String,
+        /// Why it pairs nothing.
+        why: &'static str,
     },
     /// A commit that is no pick's: a merge, or a root.
     #[error("{commit} has {parents} parent(s): a pick's commit has one, its base")]
@@ -535,13 +623,13 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
                 Err(error) => refuse(output, &error),
             }
         }
-        // Commits alone are read: no merge of the fold's runs, nor the
-        // work tree.
-        Command::CheckPin { base, pin } => {
+        // Commits alone are read, the table of merges the pin's own: no
+        // merge of the fold's runs, nor the work tree.
+        Command::CheckPin { base, pin, twins } => {
             let here = std::env::current_dir().unwrap_or_default();
             match repository::root(&here)
                 .map_err(Error::from)
-                .and_then(|root| translations::check_pin(&root, &base, &pin, output))
+                .and_then(|root| check::check_pin(&root, &base, &pin, &twins, output))
             {
                 Ok(findings) => findings == 0,
                 Err(error) => refuse(output, &error),
@@ -594,7 +682,7 @@ fn refuse(output: &Output, error: &Error) -> bool {
 ///
 /// Each path refused, or Git that could not be asked.
 fn attributed_as(root: &Path, merge: Merge, paths: &[String]) -> Result<(), Vec<Error>> {
-    let named = driver::attributed(root, paths).map_err(|error| vec![error])?;
+    let named = driver::attributed(root, None, paths).map_err(|error| vec![error])?;
     let refused: Vec<Error> = paths
         .iter()
         .enumerate()
@@ -653,7 +741,7 @@ fn resolved(root: &Path, merge: Merge, paths: &[String], output: &Output) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Merge, Misused, counted, merged, read_command};
+    use super::{Command, Merge, Misused, Twin, counted, merged, read_command};
     use crate::fold::merge::Piece;
 
     fn words(line: &str) -> Vec<String> {
@@ -693,21 +781,6 @@ mod tests {
             read_command(&words("locks")),
             Err(Misused::Unpathed("locks"))
         );
-        let pin = Ok(Command::CheckPin {
-            base: "develop".to_owned(),
-            pin: "refs/qa/d".to_owned(),
-        });
-        assert_eq!(read_command(&words("check --base develop refs/qa/d")), pin);
-        assert_eq!(read_command(&words("check refs/qa/d --base develop")), pin);
-        assert_eq!(
-            read_command(&words("check --base develop")),
-            Err(Misused::Unchecked)
-        );
-        assert_eq!(read_command(&words("check abc")), Err(Misused::Unchecked));
-        assert_eq!(
-            read_command(&words("check --onto a b c")),
-            Err(Misused::Unchecked)
-        );
         assert_eq!(Merge::Numbers.word(), "numbers");
         assert_eq!(
             read_command(&words("derived a")),
@@ -735,6 +808,64 @@ mod tests {
                 }
             ))
         );
+    }
+
+    /// Verifies: REQ-CI-6184. Technique: syntax -- a pin with and without
+    /// twins, a twin's halves, and flags given twice, without their value
+    /// or unknown. Oracle: specification (`check --base <base> <pin>
+    /// [--twin <commit>=<twin>]...`, in any order).
+    #[test]
+    fn a_pin_is_checked_with_each_twin_named() {
+        let pin = Ok(Command::CheckPin {
+            base: "develop".to_owned(),
+            pin: "refs/qa/d".to_owned(),
+            twins: Vec::new(),
+        });
+        assert_eq!(read_command(&words("check --base develop refs/qa/d")), pin);
+        assert_eq!(read_command(&words("check refs/qa/d --base develop")), pin);
+        assert_eq!(
+            read_command(&words("check --base develop")),
+            Err(Misused::Unchecked)
+        );
+        assert_eq!(read_command(&words("check abc")), Err(Misused::Unchecked));
+        assert_eq!(
+            read_command(&words("check --onto a b c")),
+            Err(Misused::Unchecked)
+        );
+        // Twins, each a commit of the pin and the commit it was picked as,
+        // in the order named, wherever they stand.
+        let twin = |commit: &str, twin: &str| Twin {
+            commit: commit.to_owned(),
+            twin: twin.to_owned(),
+        };
+        assert_eq!(
+            read_command(&words(
+                "check --twin a1=b1 --base develop refs/qa/d --twin HEAD~2=feat/x~1"
+            )),
+            Ok(Command::CheckPin {
+                base: "develop".to_owned(),
+                pin: "refs/qa/d".to_owned(),
+                twins: vec![twin("a1", "b1"), twin("HEAD~2", "feat/x~1")],
+            })
+        );
+        for half in ["a1", "a1=", "=b1"] {
+            assert_eq!(
+                read_command(&words(&format!("check --base d p --twin {half}"))),
+                Err(Misused::Untwinned(half.to_owned()))
+            );
+        }
+        // A pick has no twins; a flag twice, one without its value and one
+        // no one knows are refused.
+        for misused in [
+            "check --onto HEAD~1 abc --twin a=b",
+            "check --base a --base b p",
+            "check --onto a --onto b c",
+            "check --base d p --twin",
+            "check --base d p --all",
+            "check --onto s --base d p",
+        ] {
+            assert_eq!(read_command(&words(misused)), Err(Misused::Unchecked));
+        }
     }
 
     /// Verifies: a derived file is kept as ours had it, and said.
