@@ -124,6 +124,7 @@ status, quality, level and verification beside them.
 | BINDING | What every binding of a C library shares, in safe Rust alone: a callback's body contained and its panic resumed once the foreign call has returned, a foreign call's failure, and a text across the border with C | `REQ-BINDING-<n>` | [binding.md](binding.md) | `atomos-foreign` |
 | REVOCATION | Revocation: whether a certificate a program verifies is revoked -- Mozilla's CRLite filters and OneCRL in the machine's one list, the admission register's table of standing, and the one call's verdict | `REQ-REVOCATION-<n>` | [revocation.md](revocation.md) | `atomos-revocation`, `atomos-clubcard` |
 | SCENE | The user interface's scene: its closed set of drawing primitives, its fragments by node and its serial form | `REQ-SCENE-<n>` | [scene.md](scene.md) | `atomos-scene` |
+| JQ | jq, the command-line processor of JSON adopted from jaq: its language, standard library, values and command | `REQ-JQ-<n>` | [jq.md](jq.md) | `atomos-jq` |
 
 ## The integrity level of every module
 
@@ -1765,6 +1766,7 @@ at the rates that measurement assumes.
 | crates/atomos-journal/src/reader/ | critical | [0095](../decisions/0095-journal-verification-in-rust.md); [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md) | a journal file read where it lies, each object held to the format at its offset; a misread lets the retention delete a record not yet due or keep a forged one |
 | crates/atomos-journal/src/room.rs | major | [0094](../decisions/0094-one-state-model.md); Q-287 | the room the journal fills and the room above it on a pool, by the pool's size and the count of journals, which the configuration and the pools' program both reckon by; a fault reserves too little and the journal stops writing, or holds back room the pool's datasets need |
 | crates/atomos-journal/src/system.rs | major | [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md); M0.127 | where a program's entries go, journald's native protocol or text; a fault loses a program's entries, visible at once |
+| crates/atomos-jq/ | major | M24.46; REQ-JQ-1 to REQ-JQ-9 | jq, which scripts run on their data; a fault is a value misread or miswritten, which the script acts on, visibly in most cases |
 | crates/atomos-json/ | major | [0007](../decisions/0007-initial-dependencies.md); [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md); REQ-DOCUMENT-1 | the one JSON reader and writer and its canonical form by RFC 8785; a fault refuses or misreads a document, or changes a digest, visibly |
 | crates/atomos-jpeg/ | major | [0247](../decisions/0247-the-decode-helper.md); [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-FORMAT-255 | the one JPEG decoder, reading pictures and PDF images anybody may send within the caller's budget; a fault refuses or misreads a picture, visibly |
 | crates/atomos-jpeg/src/colour.rs | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-FORMAT-257 | YCCK turned to CMYK; a fault miscolours an image, visibly |

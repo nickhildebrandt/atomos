@@ -2685,6 +2685,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-jq"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "atomos-text-location",
+ "atomos-uri",
+ "atomos-version",
+ "jiff",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-json"
 version = "0.1.0"
 dependencies = [
