@@ -22,7 +22,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::compositor;
-use super::desktop::{PARKED, SCREEN, as_ada, first_screen_that, settled};
+use super::desktop::{BAR_HEIGHT, PARKED, SCREEN, as_ada, first_screen_that, settled};
 use super::desktop_apps::activations;
 use super::pooled::as_root;
 
@@ -53,17 +53,66 @@ const KEEP_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -rf \
 const RESTORE_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -rf \"$d\" && \
      { [ ! -e \"$d.kept\" ] || mv \"$d.kept\" \"$d\"; }";
 
-/// An empty part of the Text Editor's header bar, its window centred as it
-/// opens in the work area beneath the top bar (its header bar from row
-/// 269 down), and where it is moved to: off the Calculator, to the lower
-/// left.
-const HEADER: (u32, u32) = (500, 292);
-const MOVED_TO: (u32, u32) = (200, 500);
+/// The size the Text Editor's window opens at, its default
+/// (`crates/atomos-text-editor/data/ui/window.ui`, upstream's), which
+/// every point of the Text Editor's window below follows.
+const EDITOR_SIZE: (u32, u32) = (700, 520);
 
-/// Points in the Text Editor's text, once moved: the middle button pastes
-/// at one, the drag drops at the other.
-const PASTED_AT: (u32, u32) = (340, 700);
-const DROPPED_AT: (u32, u32) = (340, 650);
+/// An empty part of the Text Editor's header bar, from its window's top
+/// left corner: past the Open and New Tab buttons, which the bar packs at
+/// its start, and before the title, which it centres in a window of
+/// [`EDITOR_SIZE`].
+const HEADER_IN_WINDOW: (u32, u32) = (190, 23);
+
+/// Points in the Text Editor's text, from its window's top left corner,
+/// below its header bar: the middle button pastes at the first, the drag
+/// drops at the second; both within a window of [`EDITOR_SIZE`].
+const PASTED_IN_WINDOW: (u32, u32) = (331, 223);
+const DROPPED_IN_WINDOW: (u32, u32) = (331, 173);
+
+/// Where the Text Editor's window is moved, off the Calculator's answer
+/// ([`THE_ANSWER`]), to the lower left: its left edge this far from the
+/// screen's, its foot this far above the screen's, so that a window of
+/// [`EDITOR_SIZE`] lies wholly on the screen.
+const MOVED_MARGINS: (u32, u32) = (9, 30);
+
+/// The top left corner of the Text Editor's window as it opens: a window
+/// of [`EDITOR_SIZE`] centred in the work area beneath the top bar
+/// ([`BAR_HEIGHT`]), where the compositor places a new window, and where
+/// the steps before closed it, so where it comes back (decision 0361).
+fn editor_opened() -> (u32, u32) {
+    let bar = u32::try_from(BAR_HEIGHT)
+        .unwrap_or_else(|_| panic!("a top bar of {BAR_HEIGHT} rows is no screen's"));
+    (
+        (SCREEN.0 - EDITOR_SIZE.0) / 2,
+        bar + (SCREEN.1 - bar - EDITOR_SIZE.1) / 2,
+    )
+}
+
+/// The top left corner of the Text Editor's window once moved
+/// ([`MOVED_MARGINS`]).
+const fn editor_moved() -> (u32, u32) {
+    (MOVED_MARGINS.0, SCREEN.1 - MOVED_MARGINS.1 - EDITOR_SIZE.1)
+}
+
+/// The point `offset` from a window's top left corner `corner`.
+const fn in_window(corner: (u32, u32), offset: (u32, u32)) -> (u32, u32) {
+    (corner.0 + offset.0, corner.1 + offset.1)
+}
+
+/// Where the Text Editor's window is taken by its header bar, and let go.
+fn header_moved() -> ((u32, u32), (u32, u32)) {
+    (
+        in_window(editor_opened(), HEADER_IN_WINDOW),
+        in_window(editor_moved(), HEADER_IN_WINDOW),
+    )
+}
+
+/// Where the middle button pastes, in the moved window's text.
+const PASTED_AT: (u32, u32) = in_window(editor_moved(), PASTED_IN_WINDOW);
+
+/// Where the drag drops, in the moved window's text.
+const DROPPED_AT: (u32, u32) = in_window(editor_moved(), DROPPED_IN_WINDOW);
 
 /// How far the pointer is first moved with the button held: past GTK's
 /// threshold of 8 pixels, at which it starts a drag.
@@ -113,7 +162,8 @@ pub(crate) fn text_passes_between_two_apps(
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
-    drag(&mut monitor(machine), HEADER, MOVED_TO, SCREEN)
+    let (header, moved_to) = header_moved();
+    drag(&mut monitor(machine), header, moved_to, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let _ = settled(machine, "the Text Editor moved");
     // The clipboard: the Text Editor has the keyboard since it opened.
