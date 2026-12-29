@@ -10,9 +10,11 @@
 //! module asks nothing and hears no pong of its own. It reads liveness's
 //! waits -- a `Record` rides on each -- so that what is measured and what
 //! is marked are one wait, counted from one ping. Liveness asks a client as
-//! it sends it a press of a key or a button ([`Awaited::Input`]), asks it to
-//! close a window ([`Awaited::Close`]), or, a part of the shell, as its
-//! surface is due to show ([`Awaited::Show`]); never on a timer, and never
+//! it sends it a press of a key or a button ([`Awaited::Press`]) or a frame
+//! of scrolling ([`Awaited::Scroll`]), configures a window of it the person
+//! laid out anew ([`Awaited::Configure`]), asks it to close a window
+//! ([`Awaited::Close`]), or, a part of the shell, as its surface is due to
+//! show ([`Awaited::Show`]); never on a timer, and never
 //! twice a wait: what the client is asked for while its answer is owed is
 //! added to the record, which counts from the first ping. The person's
 //! Wait in the close dialog asks again, and the record goes on: the answer
@@ -59,7 +61,12 @@ const UNKNOWN: &str = "unknown";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Awaited {
     /// A press of a key or a button.
-    Input,
+    Press,
+    /// A frame of scrolling (`wl_pointer.axis` and its `frame`).
+    Scroll,
+    /// A configure of a window the person laid out anew: maximised,
+    /// restored or tiled by a key or a drag, or resized by the pointer.
+    Configure,
     /// A request to close a window.
     Close,
     /// A part of the shell's surface, due to show.
@@ -68,12 +75,20 @@ pub enum Awaited {
 
 impl Awaited {
     /// Each, in the order an entry names them.
-    const ALL: [Self; 3] = [Self::Input, Self::Close, Self::Show];
+    const ALL: [Self; 5] = [
+        Self::Press,
+        Self::Scroll,
+        Self::Configure,
+        Self::Close,
+        Self::Show,
+    ];
 
     /// Its word, as an entry says it.
     const fn word(self) -> &'static str {
         match self {
-            Self::Input => "input",
+            Self::Press => "press",
+            Self::Scroll => "scroll",
+            Self::Configure => "configure",
             Self::Close => "close",
             Self::Show => "show",
         }
@@ -82,9 +97,11 @@ impl Awaited {
     /// Its bit in a set of them.
     const fn bit(self) -> u8 {
         match self {
-            Self::Input => 1,
-            Self::Close => 2,
-            Self::Show => 4,
+            Self::Press => 1,
+            Self::Scroll => 2,
+            Self::Configure => 4,
+            Self::Close => 8,
+            Self::Show => 16,
         }
     }
 }
@@ -355,7 +372,7 @@ mod tests {
     fn a_record_ends_said_where_the_answer_came_late_or_the_client_went() {
         let start = 1_000_000_000;
         let ada = || {
-            let mut record = Record::new(start, asked(Awaited::Input, false, "org.example.Ada"));
+            let mut record = Record::new(start, asked(Awaited::Press, false, "org.example.Ada"));
             record.add(Asked {
                 awaits: Awaits::default().with(Awaited::Close),
                 visible: true,
@@ -369,7 +386,7 @@ mod tests {
             Some(Overdue {
                 app_id: "org.example.Ada".to_owned(),
                 unanswered: Duration::from_millis(250),
-                awaits: Awaits::default().with(Awaited::Input).with(Awaited::Close),
+                awaits: Awaits::default().with(Awaited::Press).with(Awaited::Close),
                 visible: true,
                 outcome: Outcome::Late,
             })
@@ -391,6 +408,24 @@ mod tests {
             closing().end(at(start, 500), true).map(|said| said.outcome),
             Some(Outcome::Late)
         );
+        // Scrolled or laid out anew, gone unanswered: said, as a press is --
+        // only a close alone is what the client was asked to do; scrolled
+        // as it was asked to close, it is said too.
+        for awaited in [Awaited::Scroll, Awaited::Configure] {
+            let given = Record::new(start, asked(awaited, true, "org.example.Carol"));
+            assert_eq!(
+                given.end(at(start, 2000), false).map(|said| said.awaits),
+                Some(Awaits::default().with(awaited))
+            );
+            let mut closing_too = closing();
+            closing_too.add(asked(awaited, true, "org.example.Bob"));
+            assert_eq!(
+                closing_too
+                    .end(at(start, 2000), false)
+                    .map(|said| said.outcome),
+                Some(Outcome::Never)
+            );
+        }
         // A part's surface due to show, gone unanswered: said.
         let part = Record::new(start, asked(Awaited::Show, false, "org.example.Part"));
         assert_eq!(
@@ -406,7 +441,7 @@ mod tests {
                 .map(|said| said.app_id),
             Some("unknown".to_owned())
         );
-        nameless.add(asked(Awaited::Input, false, "org.example.Named"));
+        nameless.add(asked(Awaited::Press, false, "org.example.Named"));
         assert_eq!(
             nameless.end(at(start, 300), true).map(|said| said.app_id),
             Some("org.example.Named".to_owned())
@@ -418,7 +453,7 @@ mod tests {
     fn a_record_is_said_from_a_quarter_second_and_a_warning_from_a_second() {
         let start = 1_000_000_000;
         let after = |milliseconds: i64| {
-            Record::new(start, asked(Awaited::Input, true, "a"))
+            Record::new(start, asked(Awaited::Press, true, "a"))
                 .end(at(start, milliseconds), true)
                 .map(|said| said.priority())
         };
@@ -436,7 +471,7 @@ mod tests {
     #[test]
     fn a_record_is_said_open_as_it_reaches_a_quarter_second_once_and_again_as_it_ends() {
         let start = 1_000_000_000;
-        let mut record = Record::new(start, asked(Awaited::Input, true, "org.example.Ada"));
+        let mut record = Record::new(start, asked(Awaited::Press, true, "org.example.Ada"));
         assert_eq!(record.due_us(), Some(at(start, 250)));
         assert_eq!(record.sample(at(start, 250) - 1), None);
         let open = record.sample(at(start, 250)).expect("said open");
@@ -445,7 +480,7 @@ mod tests {
             Overdue {
                 app_id: "org.example.Ada".to_owned(),
                 unanswered: Duration::from_millis(250),
-                awaits: Awaits::default().with(Awaited::Input),
+                awaits: Awaits::default().with(Awaited::Press),
                 visible: true,
                 outcome: Outcome::Pending,
             }
@@ -453,7 +488,7 @@ mod tests {
         assert_eq!(
             open.message(),
             "org.example.Ada did not answer for 250 ms, and has not answered yet: \
-             given input, its window shown"
+             given press, its window shown"
         );
         assert!(
             open.fields()
@@ -477,14 +512,14 @@ mod tests {
         let said = Overdue {
             app_id: "org.chromium.Chromium".to_owned(),
             unanswered: Duration::from_micros(1_500_900),
-            awaits: Awaits::default().with(Awaited::Close).with(Awaited::Input),
+            awaits: Awaits::default().with(Awaited::Close).with(Awaited::Press),
             visible: false,
             outcome: Outcome::Never,
         };
         assert_eq!(
             said.message(),
             "org.chromium.Chromium did not answer for 1500 ms, and never answered: \
-             given input close, its window not shown"
+             given press close, its window not shown"
         );
         let fields: Vec<(String, String)> = said
             .fields()
@@ -497,7 +532,7 @@ mod tests {
                 (APP_ID.word().to_owned(), "org.chromium.Chromium".to_owned()),
                 (UNANSWERED_MS.word().to_owned(), "1500".to_owned()),
                 (ANSWERED.word().to_owned(), "no".to_owned()),
-                (AWAITED.word().to_owned(), "input close".to_owned()),
+                (AWAITED.word().to_owned(), "press close".to_owned()),
                 (VISIBLE.word().to_owned(), "no".to_owned()),
             ]
         );
@@ -512,9 +547,21 @@ mod tests {
         let all = Awaits::default()
             .with(Awaited::Show)
             .with(Awaited::Close)
-            .and(Awaits::default().with(Awaited::Input));
-        assert_eq!(all.to_string(), "input close show");
-        assert_eq!(Awaits::default().with(Awaited::Show).to_string(), "show");
+            .with(Awaited::Configure)
+            .and(Awaits::default().with(Awaited::Scroll).with(Awaited::Press));
+        assert_eq!(all.to_string(), "press scroll configure close show");
+        // Each alone, by its own word: no two share a bit.
+        let words: Vec<String> = [
+            Awaited::Show,
+            Awaited::Close,
+            Awaited::Configure,
+            Awaited::Scroll,
+            Awaited::Press,
+        ]
+        .into_iter()
+        .map(|awaited| Awaits::default().with(awaited).to_string())
+        .collect();
+        assert_eq!(words, ["show", "close", "configure", "scroll", "press"]);
         let shown = Overdue {
             app_id: "a".to_owned(),
             unanswered: Duration::from_millis(300),

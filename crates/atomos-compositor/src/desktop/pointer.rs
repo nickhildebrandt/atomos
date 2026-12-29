@@ -476,7 +476,7 @@ impl Desktop {
             let floating = window
                 .floating
                 .map_or(width, |floating| f64::from(floating.size.width));
-            let _laid_out = self.set_mode(&moving.window, Mode::Floating);
+            let _laid_out = self.arrange(&moving.window, Mode::Floating);
             // The floating window, under the pointer at the same share of
             // its width, its top where it was.
             let left = whole(x - floating * share);
@@ -605,7 +605,8 @@ impl Desktop {
 
     /// The pointer at `x`, `y` resizes the window at `index`, as
     /// `resizing` says: the size its edges reach, held to its smallest and
-    /// largest, asked of its client, told it is being resized.
+    /// largest, asked of its client, told it is being resized -- and asked
+    /// whether it answers, as the person waits for it to draw that size.
     fn resize_to(&mut self, index: usize, resizing: &Resizing, x: f64, y: f64) {
         let (dx, dy) = (whole(x - resizing.pointer.0), whole(y - resizing.pointer.1));
         let start = resizing.start.size;
@@ -650,6 +651,7 @@ impl Desktop {
             }
         });
         let _serial = toplevel.send_configure();
+        self.want_configured_answer(index);
     }
 
     /// The window at `index` committed while it may be resized: the edges
@@ -694,16 +696,13 @@ impl Desktop {
     /// A resize ends: its window is told it is no longer being resized.
     /// The size last asked of it may come after: it takes the place that
     /// keeps the edges opposite those dragged standing, once its client
-    /// answers.
-    fn end_resize(&mut self) {
-        let Some((index, resizing)) = self
+    /// answers. The window's index, where a resize ended.
+    fn end_resize(&mut self) -> Option<usize> {
+        let (index, resizing) = self
             .pointer
             .resizing
             .take()
-            .and_then(|resizing| Some((self.index_of(&resizing.window)?, resizing)))
-        else {
-            return;
-        };
+            .and_then(|resizing| Some((self.index_of(&resizing.window)?, resizing)))?;
         let toplevel = self.windows[index].toplevel.clone();
         let mut sent = None;
         toplevel.with_pending(|pending| {
@@ -715,6 +714,7 @@ impl Desktop {
         let _serial = toplevel.send_configure();
         self.windows[index].pending =
             sent.map(|configure| (configure, resizing.anchored(resizing.asked)));
+        Some(index)
     }
 
     /// Gives the pointer's focus to the surface under it, as it is now:
@@ -814,7 +814,7 @@ impl Desktop {
                 .as_ref()
                 .and_then(|(surface, ..)| surface.client())
         {
-            self.want_answer(client.id(), Awaited::Input);
+            self.want_answer(client.id(), Awaited::Press);
             self.pressed = Some(Press {
                 serial,
                 released: None,
@@ -838,10 +838,15 @@ impl Desktop {
     }
 
     /// A frame of scrolling at `time`, told to the surface under the
-    /// pointer.
-    pub fn scroll(&self, time: u32, axes: &AxisFrame) {
-        if self.pointer.moving.is_none() && self.pointer.resizing.is_none() {
-            self.seat.pointer_axis(time, axes);
+    /// pointer; its client, told, is asked whether it answers
+    /// ([`Awaited::Scroll`]), at most once a refresh of the pointer's output
+    /// (`want_paced_answer`).
+    pub fn scroll(&mut self, time: u32, axes: &AxisFrame) {
+        if self.pointer.moving.is_none()
+            && self.pointer.resizing.is_none()
+            && let Some(client) = self.seat.pointer_axis(time, axes)
+        {
+            self.want_paced_answer(client, Awaited::Scroll, self.pointer_position());
         }
     }
 
@@ -978,7 +983,7 @@ impl Desktop {
             {
                 self.changed = Changed::Places;
                 self.bring_onto(index, self.home());
-                let _laid_out = self.set_mode(
+                let _laid_out = self.arrange(
                     &moving.window,
                     match snap {
                         Snap::Maximise => Mode::Maximised,
@@ -986,7 +991,11 @@ impl Desktop {
                     },
                 );
             }
-            self.end_resize();
+            // The person let the resize go: the last size is asked as each
+            // before it was.
+            if let Some(index) = self.end_resize() {
+                self.want_configured_answer(index);
+            }
             self.repick(time);
         }
     }
@@ -1002,7 +1011,8 @@ impl Desktop {
         self.pointer.swallowed.clear();
         self.pointer.implicit = None;
         self.pointer.moving = None;
-        self.end_resize();
+        // Ended by the session, not the person: its client is asked nothing.
+        let _ended = self.end_resize();
         if self.management.snap.take().is_some() {
             self.changed = Changed::Places;
         }

@@ -598,29 +598,50 @@ impl Desktop {
             && self.can_maximise(index)
     }
 
+    /// The window of `window` laid out as `mode` at the person's word -- a
+    /// key of the compositor's, a drag to an edge or away from one --, as
+    /// [`Self::set_mode`] lays it out; where it was laid out anew, its
+    /// client is asked whether it answers the configure
+    /// (`want_configured_answer`). Whether it was laid out anew.
+    pub fn arrange(&mut self, window: &ObjectId, mode: Mode) -> bool {
+        let laid_out = self.laid_out_as(window, mode);
+        if let Some(index) = laid_out {
+            self.want_configured_answer(index);
+        }
+        laid_out.is_some()
+    }
+
     /// The window of `window` laid out as `mode`, kept full screen if it
     /// is; a window that cannot be so is left. Whether it was laid out anew.
+    /// Its client is asked nothing here: a request of its own to be
+    /// maximised or restored is no word of the person's the compositor
+    /// can see ([`Self::arrange`] is).
     pub fn set_mode(&mut self, window: &ObjectId, mode: Mode) -> bool {
-        let Some(index) = self.index_of(window) else {
-            return false;
-        };
+        self.laid_out_as(window, mode).is_some()
+    }
+
+    /// The window of `window` laid out as `mode`, kept full screen if it
+    /// is: its index, where it was laid out anew; a window that cannot be
+    /// so, or is so already, is left.
+    fn laid_out_as(&mut self, window: &ObjectId, mode: Mode) -> Option<usize> {
+        let index = self.index_of(window)?;
         let allowed = match mode {
             Mode::Floating => true,
             Mode::Maximised => self.can_maximise(index),
             Mode::Tiled(_) => self.can_tile(index),
         };
         if !allowed || self.windows[index].part.is_some() || self.windows[index].mode == mode {
-            return false;
+            return None;
         }
         self.keep_floating(index);
         self.windows[index].mode = mode;
         self.windows[index].displaced = false;
         self.lay_out(index);
-        true
+        Some(index)
     }
 
-    /// The window of `window` made full screen, or not. Whether it was laid
-    /// out anew.
+    /// The window of `window` made full screen, or not, as its client
+    /// asks. Whether it was laid out anew.
     pub fn set_fullscreen(&mut self, window: &ObjectId, fullscreen: bool) -> bool {
         let Some(index) = self.index_of(window) else {
             return false;

@@ -662,13 +662,13 @@ impl Input {
     fn on_window(action: WindowAction, window: &ObjectId, mode: Mode, desktop: &mut Desktop) {
         match action {
             WindowAction::Maximise => {
-                desktop.set_mode(window, Mode::Maximised);
+                desktop.arrange(window, Mode::Maximised);
             }
             WindowAction::Unmaximise => {
-                desktop.set_mode(window, Mode::Floating);
+                desktop.arrange(window, Mode::Floating);
             }
             WindowAction::ToggleMaximised => {
-                desktop.set_mode(
+                desktop.arrange(
                     window,
                     if mode == Mode::Maximised {
                         Mode::Floating
@@ -678,7 +678,7 @@ impl Input {
                 );
             }
             WindowAction::ToggleTiled(side) => {
-                desktop.set_mode(
+                desktop.arrange(
                     window,
                     if mode == Mode::Tiled(side) {
                         Mode::Floating
