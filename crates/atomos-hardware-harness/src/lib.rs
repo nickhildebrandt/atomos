@@ -31,11 +31,14 @@
 //! card and Wi-Fi by SAE; the desktop at rest and its attack surface,
 //! measured the same way on atomos and on GNOME for their comparison
 //! ([`accounting`]); and each app's memory alone on the GPU against its
-//! budget -- the apps started by the person's own service manager, asked
-//! on its private socket ([`manager`]), and their memory read from the
-//! kernel's files ([`memory`]); and what the desktop holds in memory at
-//! rest (measurement 0389); and an NVIDIA card, which no driver takes,
-//! asleep and cut from its power. Each reads the kernel's files -- and the
+//! budget, and each app's start phase by phase -- the apps started alone,
+//! one way for both ([`starts`]), opened as the person opens them, each
+//! app's item in her overview's dock clicked by the harness's keyboard and
+//! placing pointer ([`overview`], [`dock`], [`launcher`]), and stopped by
+//! her own service manager, asked on its private socket ([`manager`]), and
+//! their memory read from the kernel's files ([`memory`]); and what the
+//! desktop holds in memory at rest (measurement 0389); and an NVIDIA card,
+//! which no driver takes, asleep and cut from its power. Each reads the kernel's files -- and the
 //! journal's -- through [`machine`], under a root a test lays out, and
 //! acts on the machine through a seam its tests replace. The claims that
 //! sleep the machine split each resume into its phases by the kernel's own
@@ -71,6 +74,7 @@ pub mod capture;
 pub mod claims;
 pub mod closing;
 pub mod command;
+pub mod dock;
 pub mod energy;
 pub mod guard;
 pub mod injection;
@@ -78,13 +82,16 @@ pub mod input;
 pub mod interrupts;
 pub mod journal;
 pub mod journal_reader;
+pub mod launcher;
 pub mod machine;
 pub mod manager;
 pub mod memory;
+pub mod overview;
 pub mod pace;
 pub mod record;
 pub mod resume;
 pub mod session;
 pub mod sleep;
+pub mod starts;
 pub mod teardown;
 pub mod tpm;
