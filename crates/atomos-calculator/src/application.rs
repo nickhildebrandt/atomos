@@ -70,6 +70,7 @@ pub static PROGRAM: Program = Program {
     close: "win.close-tab",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_calculator_model::command_line::COMMAND_LINE,
 };
 
 /// Shows the preferences over `window`, where it is a Calculator's.

@@ -667,6 +667,22 @@ named opens a window of its own already), `--quit`, `--select`, and the
 hidden `--browser`, `--geometry`, `--no-default-window` and
 `--no-desktop`. The desktop entry's `Exec` is `atomos-files %U`.
 
+The command line is declared as a tree in `atomos-arguments`' model
+(`atomos-files-model`'s `command_line`, D-20261223-0659-4), with what a
+start asks as a plain value of the model (`Launch`: the locations named,
+as their words); the program reads by it once the desktop's own
+application library takes the hand-over to the first instance
+(`uiapplication1`), and until then GLib reads the command line as above.
+The tree says `atomos-files [OPTION]... [LOCATION]...`, read as GNU's
+`getopt_long` reads it, `--` ending the options; `--help` is written from
+the tree, in English as every atomos command line's help (CLI-074). What
+it changes, and why: GApplication's own options (`--gapplication-service`
+among them) are not taken; an option Files does not take is refused in
+GNU's words with status 2, where GLib refuses it with 1; a long option is
+taken by an unambiguous prefix, as `getopt_long` takes it (`--vers` is
+`--version`), where GLib takes whole names only; and an empty location is
+refused as no path, where GLib reads it as the working folder.
+
 ## 6. Tests
 
 | Upstream | Port |

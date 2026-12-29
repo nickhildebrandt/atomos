@@ -6,6 +6,8 @@
 //! reads it -- with nothing said in the window.
 
 mod common;
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/shortcut_rows.rs"]
 mod shortcut_rows;
 
@@ -46,6 +48,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 fn main() -> ExitCode {
