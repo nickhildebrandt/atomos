@@ -12,7 +12,9 @@
 //! one the release builds with its programs and runs to make itself, the
 //! manual's builder, never installed; or `tool`, the workspace's own tasks,
 //! which the release never builds), or
-//! `role`, a program of atomos's an image may carry, with its facts. A tool
+//! `role`, a program of atomos's an image may carry, with its facts. The
+//! command line is in the table too, as a release ships it beside the
+//! programs an image carries (roadmap M0.298). A tool
 //! a machine's test runs declares `tested_on_machines = true` beside its
 //! `host`, and is in the table apart from the programs, with no role. A
 //! binary that declares neither, a fact of no known key or form and a need
@@ -28,8 +30,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_programs::{
-    Act, Area, COMPONENTS, Change, Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS,
-    beside, closure, commands_of, constant, desktop, every_image, program, tested_tool,
+    Act, Area, COMMAND_LINES, COMPONENTS, Change, Datum, PROGRAMS, Reach, Role, Session, Set,
+    TESTED_TOOLS, beside, closure, commands_of, constant, desktop, every_image, program,
+    tested_tool,
 };
 
 /// The workspace's crates, whose manifests declare the programs.
@@ -114,21 +117,24 @@ struct DeclaredTool {
 }
 
 /// What a package's one binary is, as it declares it: a program an image
-/// may carry, a tool of the host's a machine's test runs, or a program of
-/// the host's alone, in no table.
+/// may carry, a tool of the host's a machine's test runs, the command line
+/// a release installs, or a program of the host's alone, in no table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declaration {
     Program(Box<Declared>),
     TestedTool(DeclaredTool),
+    CommandLine,
     Host,
 }
 
-/// What the workspace's manifests declare: its programs an image may carry
-/// and its tools a machine's test runs, each by name.
+/// What the workspace's manifests declare: its programs an image may
+/// carry, its tools a machine's test runs and the command lines a release
+/// installs -- each its package --, each by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Derived {
     programs: BTreeMap<String, Declared>,
     tools: BTreeMap<String, DeclaredTool>,
+    command_lines: BTreeMap<String, String>,
 }
 
 /// The cargo profile a program declares none of is built with, and every
@@ -432,8 +438,9 @@ fn held_to_its_command(package: &str, declared: Declared) -> Result<Declared, St
 
 /// What `package`, of the crate at `directory`, declares its one binary
 /// `name` is where it declares the `host` it is a program of, its facts
-/// named by `keys` (a `licence` beside it apart): the command line or a
-/// tool the release is made with, alone; or a tool, alone or with
+/// named by `keys` (a `licence` beside it apart): the command line, which
+/// a release installs and so is in the table (roadmap M0.298), or a tool
+/// the release is made with, alone; or a tool, alone or with
 /// `tested_on_machines`, and a tool a machine's test runs where `tested`
 /// says so. Or why the declaration is refused, with the way out.
 fn hosted(
@@ -460,7 +467,8 @@ fn hosted(
                 Declaration::Host
             })
         }
-        "command-line" | "release-tool" if keys == ["host"] => Ok(Declaration::Host),
+        "command-line" if keys == ["host"] => Ok(Declaration::CommandLine),
+        "release-tool" if keys == ["host"] => Ok(Declaration::Host),
         _ => Err(format!(
             "{package} declares `host`, which is `command-line`, `release-tool` or `tool` and \
              alone; a tool a machine's test runs declares `tested_on_machines = true` beside \
@@ -602,14 +610,15 @@ fn words<T: Copy>(
     Ok(members)
 }
 
-/// Every program and tested tool the workspace at `root` builds, by name,
-/// or the first refusal.
+/// Every program, tested tool and command line the workspace at `root`
+/// builds, by name, or the first refusal.
 fn derived(root: &Path) -> Result<Derived, String> {
     let workspace = read(&root.join("Cargo.toml"));
     let members = atomos_cargo_workspace::members::found(root, &workspace)
         .map_err(|why| format!("the members: {}", atomos_error::said(&why)))?;
     let mut programs = BTreeMap::new();
     let mut tools = BTreeMap::new();
+    let mut command_lines = BTreeMap::new();
     for member in &members {
         let directory = root.join(member);
         let manifest = read(&directory.join("Cargo.toml"));
@@ -638,6 +647,9 @@ fn derived(root: &Path) -> Result<Derived, String> {
                 Declaration::TestedTool(declared) => {
                     tools.insert(name.clone(), declared);
                 }
+                Declaration::CommandLine => {
+                    command_lines.insert(name.clone(), package.clone());
+                }
                 Declaration::Host => {}
             },
             _ => return Err(format!("{package} builds more programs than one")),
@@ -653,7 +665,11 @@ fn derived(root: &Path) -> Result<Derived, String> {
         }
     }
     held_to_the_commands(&programs)?;
-    Ok(Derived { programs, tools })
+    Ok(Derived {
+        programs,
+        tools,
+        command_lines,
+    })
 }
 
 /// Whether the edges into and out of the commands of `programs` hold: an
@@ -918,7 +934,7 @@ fn imports(programs: &BTreeMap<String, Declared>) -> String {
         .values()
         .any(|declared| !declared.changes.is_empty());
     format!(
-        "use crate::{{{}Application, {}Datum, Program, Reach, Role, Set, Tool}};\n",
+        "use crate::{{{}Application, {}CommandLine, Datum, Program, Reach, Role, Set, Tool}};\n",
         if acting { "Act, " } else { "" },
         if changing { "Change, " } else { "" },
     )
@@ -942,7 +958,11 @@ fn joined<T>(items: &[T], each: impl Fn(&T) -> String) -> String {
 
 /// The table's text, of what the workspace declares.
 fn written(derived: &Derived) -> String {
-    let Derived { programs, tools } = derived;
+    let Derived {
+        programs,
+        tools,
+        command_lines,
+    } = derived;
     let mut text = String::from(
         "// SPDX-License-Identifier: Apache-2.0\n\n\
          //! The table, derived from every workspace member's\n\
@@ -1032,6 +1052,7 @@ fn written(derived: &Derived) -> String {
     }
     applications_written(&mut text, programs);
     components_written(&mut text, programs);
+    written_command_lines(&mut text, command_lines);
     written_tools(&mut text, tools);
     text
 }
@@ -1089,6 +1110,23 @@ fn components_written(text: &mut String, programs: &BTreeMap<String, Declared>) 
 /// image carries (decision 0409 point 7).
 fn nameable_alone(declared: &Declared) -> bool {
     declared.reach == Reach::Carried && declared.role == Role::Command
+}
+
+/// The table's part of the command lines a release installs,
+/// `command_lines` -- each name with its package --, written after the
+/// programs' to `text`.
+fn written_command_lines(text: &mut String, command_lines: &BTreeMap<String, String>) {
+    text.push_str(
+        "\n/// Every command line a release installs, by name.\n\
+         pub const COMMAND_LINES: &[CommandLine] = &[\n",
+    );
+    for (name, package) in command_lines {
+        let _ = writeln!(
+            text,
+            "    CommandLine {{\n        name: {name:?},\n        package: {package:?},\n    }},"
+        );
+    }
+    text.push_str("];\n");
 }
 
 /// The table's part of the tools a machine's test runs, `tools`, written
@@ -1153,7 +1191,9 @@ fn applications_written(text: &mut String, programs: &BTreeMap<String, Declared>
 /// the effect stage builds as they would ship, and `none` for every other
 /// program no root reaches yet.
 fn sets(derived: &Derived) -> BTreeMap<&str, &'static str> {
-    let Derived { programs, tools } = derived;
+    let Derived {
+        programs, tools, ..
+    } = derived;
     let base: Vec<&str> = every_image().iter().map(|program| program.name).collect();
     let desktop = desktop_taken(programs);
     programs
@@ -1269,7 +1309,11 @@ fn the_sets_the_shell_reads_are_the_library_s() {
 /// by fact. Oracle: the manifests.
 #[test]
 fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
-    let Derived { programs, tools } = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
+    let Derived {
+        programs,
+        tools,
+        command_lines,
+    } = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
     let named: Vec<&str> = PROGRAMS.iter().map(|program| program.name).collect();
     assert_eq!(
         named,
@@ -1325,6 +1369,16 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         assert_eq!(program.set, declared.set);
         assert_eq!(program.opens, declared.opens.as_slice());
     }
+    assert_eq!(
+        COMMAND_LINES
+            .iter()
+            .map(|command| (command.name, command.package))
+            .collect::<Vec<_>>(),
+        command_lines
+            .iter()
+            .map(|(name, package)| (name.as_str(), package.as_str()))
+            .collect::<Vec<_>>()
+    );
     assert_eq!(
         TESTED_TOOLS
             .iter()
@@ -1783,10 +1837,20 @@ fn a_program_of_the_host_declared_otherwise_is_refused_with_the_way_out() {
         assert!(why.contains(refused), "{why}");
         assert!(why.starts_with("atomos-a "), "{why}");
     }
-    for host in ["tool", "command-line", "release-tool"] {
+    for host in ["tool", "release-tool"] {
         let build_host = tempfile_workspace(&format!("host = \"{host}\"\n"), true);
         assert_eq!(derived(build_host.path()), Ok(Derived::default()), "{host}");
     }
+    // The command line a release installs is in the table, by its package,
+    // and is no program an image carries (roadmap M0.298).
+    let installed = tempfile_workspace("host = \"command-line\"\n", true);
+    assert_eq!(
+        derived(installed.path()),
+        Ok(Derived {
+            command_lines: BTreeMap::from([("atomos-a".to_owned(), "atomos-a".to_owned())]),
+            ..Derived::default()
+        })
+    );
 }
 
 /// Requirement: the licence a program is conveyed under, where it is not
@@ -1800,7 +1864,10 @@ fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
         "host = \"command-line\"\nlicence = \"GPL-3.0-or-later\"\n",
         true,
     );
-    assert_eq!(derived(conveyed.path()), Ok(Derived::default()));
+    assert_eq!(
+        derived(conveyed.path()).map(|derived| derived.programs),
+        Ok(BTreeMap::new())
+    );
     let app = tempfile_workspace(
         "licence = \"GPL-3.0-or-later\"\nrole = \"app\"\nset = \"utilities\"\nidentifier = \"de.ts13.atomos.A\"\ndata = [\"entry\"]\n",
         true,
@@ -1913,6 +1980,7 @@ fn a_tool_is_in_the_table_where_a_machine_s_test_runs_it_and_only_there() {
         Ok(Derived {
             programs: BTreeMap::new(),
             tools: BTreeMap::from([("atomos-a".to_owned(), tool)]),
+            command_lines: BTreeMap::new(),
         })
     );
     let derived_tested = derived_tested.unwrap_or_default();

@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-324, REQ-BUILD-703, REQ-BUILD-795. Technique: property. Oracle: invariant.
+//! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-324, REQ-IMAGE-351, REQ-BUILD-703, REQ-BUILD-795. Technique: property. Oracle: invariant.
 //!
 //! A program or a library as `atomos_elf` reads it: what it asks of the
 //! loader, the libraries it loads itself by its dlopen notes, its dynamic
 //! symbols and their versions, whether it keeps LLVM's coverage counters,
 //! how it was linked to be hard to exploit, its property note among it,
-//! whether it is a library or a program, a library's interface to a linker,
-//! whether its header alone says a relocatable object (of either class and
-//! byte order), what its `.comment` section says made it, and its variadic
-//! functions as its debugging information describes them -- what the build
-//! reads of every program it lays into an image and of each library one
-//! needs, what a recipe's artefact's interface digest reads of a library,
-//! and what the recipe runner holds a build's functions to (§7: every
-//! parser boundary). Whatever the bytes hold -- headers that point past
-//! their end, a count of sections the first header says, names past their
-//! table, a hash table's chain that never ends, versions that name one
-//! another, a file type no reader reads, debugging entries that name one
-//! another or a form no producer writes -- the reading ends in an answer or
-//! in a message, never in a panic; and what `read` refuses, every reader
-//! refuses for its reason, judged once. Among its seeds, `variadic-looped`
-//! and `variadic-object` are a static program and an object file Clang 19
-//! compiled with `-g` and `-fstack-clash-protection`, a variadic function's
-//! frame of 40 KiB probed in a loop, the object's debugging information
-//! relocated as it is read.
+//! every protection it was built with, the stack protector's symbol among
+//! them, whether it is a library or a program, a library's interface to a
+//! linker, whether its header alone says a relocatable object (of either
+//! class and byte order), what its `.comment` section says made it, and its
+//! variadic functions as its debugging information describes them -- what
+//! the build reads of every program it lays into an image and of each
+//! library one needs, what a recipe's artefact's interface digest reads of
+//! a library, what the recipe runner holds a build's functions to, and
+//! what the `package` stage reads of every program a release ships (§7:
+//! every parser boundary). Whatever the bytes hold -- headers that point
+//! past their end, a count of sections the first header says, names past
+//! their table, a hash table's chain that never ends, versions that name
+//! one another, a file type no reader reads, debugging entries that name
+//! one another or a form no producer writes -- the reading ends in an
+//! answer or in a message, never in a panic; and what `read` refuses, every
+//! reader refuses for its reason, judged once. Among its seeds,
+//! `variadic-looped` and `variadic-object` are a static program and an
+//! object file Clang 19 compiled with `-g` and `-fstack-clash-protection`,
+//! a variadic function's frame of 40 KiB probed in a loop, the object's
+//! debugging information relocated as it is read.
 //!
 //! Checksums: none.
 
@@ -36,6 +38,7 @@ fn exercise(data: &[u8]) {
     let hardening = atomos_elf::hardening(data);
     let dlopen = atomos_elf::dlopen(data);
     let symbols = atomos_elf::symbols(data);
+    let protections = atomos_elf::protections(data);
     let comments = atomos_elf::comments(data);
     let library = atomos_elf::library(data);
     let interface = atomos_elf::interface(data);
@@ -120,6 +123,21 @@ fn exercise(data: &[u8]) {
             !relocatable,
             "a library or a program is no relocatable object"
         );
+    }
+    // Every protection is what the loader reads and what the symbols say,
+    // read by the same two readers: an answer where both answer, else the
+    // first one's message -- never a protection taken from what is unread.
+    match (&hardening, &symbols) {
+        (Ok(linked), Ok(taken)) => {
+            let read = protections.unwrap_or_else(|error| panic!("both read, yet {error}"));
+            assert_eq!(read.linked, *linked);
+            assert_eq!(read.stack_protector, taken.protect_the_stack());
+            let lacking = read.lacking(&atomos_elf::Protection::ALL);
+            for each in atomos_elf::Protection::ALL {
+                assert_eq!(lacking.contains(&each), !read.holds(each));
+            }
+        }
+        (Err(error), _) | (Ok(_), Err(error)) => assert_eq!(protections, Err(*error)),
     }
     if let Ok(entries) = dlopen {
         assert!(entries.iter().all(|entry| !entry.sonames.is_empty()));

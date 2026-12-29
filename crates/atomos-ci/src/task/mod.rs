@@ -2215,6 +2215,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Mutation => mutation_job(root, log, within, unset()),
         Work::SanitizerTargets => sanitizer_targets_job(root, log, base),
         Work::Refusals => crate::refusals::job(root, log, &unset()),
+        // Every program a release ships, from the target directory the
+        // effect stage built them into.
+        Work::Hardening => crate::hardening::job(root, log),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
