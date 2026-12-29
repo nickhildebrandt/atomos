@@ -597,10 +597,10 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         // The next jobs that fit, in the plan's order.
         if ending.is_none() {
             for (index, job) in plan.jobs.iter().enumerate() {
-                let slot = &mut slots[index];
-                if slot.running.is_some() || slot.done.is_some() || !allotment.fits(&job.need) {
+                if !ready(plan, &mut slots, index, setting.output) || !allotment.fits(&job.need) {
                     continue;
                 }
+                let slot = &mut slots[index];
                 // The first that fits waits for its tokens; none after it
                 // takes one first.
                 let Some(tokens) = bank.take(1)? else {
@@ -717,6 +717,59 @@ fn kept_named(
         }
     }
     Ok(unread)
+}
+
+/// Whether the `index`th of `plan`'s jobs may start, room for it aside:
+/// neither running nor ended, and every job of a stage it starts after
+/// ([`Job::after`]) ended. Where one of those did not do its work, or the
+/// run holds no job of such a stage, the job is ended not run, `output`
+/// told why: what it reads was not made in this run, and what an earlier
+/// build left is no proof of this tree.
+fn ready(plan: &Plan, slots: &mut [Slot], index: usize, output: &Output) -> bool {
+    let job = &plan.jobs[index];
+    let (mut waits, mut unmade) = (false, None);
+    for stage in job.after {
+        let held: Vec<&Slot> = plan
+            .jobs
+            .iter()
+            .zip(slots.iter())
+            .filter(|(other, _)| other.stage == *stage)
+            .map(|(_, slot)| slot)
+            .collect();
+        if held.is_empty() {
+            unmade = Some(format!(
+                "the run holds no {stage} stage, which makes what it reads"
+            ));
+        }
+        for slot in held {
+            match &slot.done {
+                None => waits = true,
+                Some(done) if !done.outcome.succeeded() => {
+                    unmade = Some(format!(
+                        "the {stage} stage, which makes what it reads, did not do its work"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    let slot = &mut slots[index];
+    if slot.running.is_some() || slot.done.is_some() || waits {
+        return false;
+    }
+    if let Some(why) = unmade {
+        output.note(&format!("{} is not run: {why}", job.id()));
+        slot.done = Some(Done {
+            outcome: Outcome::NotRun,
+            ran: None,
+            processor: None,
+            work: None,
+            foreign: Vec::new(),
+            not_started: Vec::new(),
+        });
+        return false;
+    }
+    true
 }
 
 /// The slots of `plan`'s jobs, each with its log, its skips and, for a
@@ -1607,6 +1660,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                after: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1694,6 +1748,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                after: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -2300,6 +2355,7 @@ mod tests {
             },
             why: String::new(),
             handed: &[],
+            after: &[],
         }
     }
 
@@ -2465,6 +2521,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: &[],
         };
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
@@ -2506,6 +2563,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: &[],
         };
         let slot = finished(Path::new("/run/a.log"));
         let deps = job(
