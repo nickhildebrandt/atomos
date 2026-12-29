@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b4ee35d729541f1e
+inputs	ccdf338274a9ce90
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -156,6 +156,7 @@ workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
 workspace	atomos-jpeg 0.1.0	-
 workspace	atomos-jpeg2000 0.1.0	-
+workspace	atomos-jq 0.1.0	-
 workspace	atomos-json 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
@@ -793,6 +794,7 @@ workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
 workspace-tests	atomos-jpeg 0.1.0	-
 workspace-tests	atomos-jpeg2000 0.1.0	-
+workspace-tests	atomos-jq 0.1.0	-
 workspace-tests	atomos-json 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-

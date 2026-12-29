@@ -1,0 +1,1 @@
+"a\(.x)b" | @base64 | ascii_downcase | test2? // "\u00e9"

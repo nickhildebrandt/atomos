@@ -1,0 +1,795 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The test cases of jaq-std 3.0.4's tests/, ported to jq's test format;
+# by Michael Faerber, under the MIT licence, whose notice is in this
+# crate's ATTRIBUTION.md.
+
+# tests/defs.rs: add
+add
+{"a":1,"b":2}
+3
+
+# tests/defs.rs: add
+add
+[[0,1],[2,3]]
+[0,1,2,3]
+
+# tests/defs.rs: fromdate
+"1970-01-02T00:00:00Z" | fromdate
+null
+86400
+
+# tests/defs.rs: todate
+86400 | todate
+null
+"1970-01-02T00:00:00Z"
+
+# tests/defs.rs: tofromdate
+946684800 | todate | fromdate
+null
+946684800
+
+# tests/defs.rs: drem_nan
+[drem(nan, 1; nan, 1)] | (.[0:-1] | all(isnan)) and .[-1] == 0.0
+null
+true
+
+# tests/defs.rs: drem_range
+[drem(3.5, -4; 6, 1.75, 2)]
+null
+[-2.5,0.0,-0.5,2.0,-0.5,-0.0]
+
+# tests/defs.rs: flatten
+flatten
+[1,[{"a":2},[3]]]
+[1,{"a":2},3]
+
+# tests/defs.rs: flatten
+[flatten(0, 1, 2, 3)]
+[1,[{"a":2},[3]]]
+[[1,[{"a":2},[3]]],[1,{"a":2},[3]],[1,{"a":2},3],[1,{"a":2},3]]
+
+# tests/defs.rs: flatten_deep
+[[[0], 1], 2, [3, [4]]] | flatten
+null
+[0,1,2,3,4]
+
+# tests/defs.rs: flatten_obj
+{a: 1} | flatten
+null
+[{"a":1}]
+
+# tests/defs.rs: flatten_num
+0 | flatten
+null
+[0]
+
+# tests/defs.rs: isfinite_true
+all((0, 1, nan); isfinite)
+null
+true
+
+# tests/defs.rs: isfinite_false
+any((infinite, -infinite, []); isfinite)
+null
+false
+
+# tests/defs.rs: isnormal_true
+1 | isnormal
+null
+true
+
+# tests/defs.rs: isnormal_false
+any(0, nan, infinite, -infinite, []; isnormal)
+null
+false
+
+# tests/defs.rs: logb_inf
+infinite | logb | . == infinite
+null
+true
+
+# tests/defs.rs: logb_nan
+nan | logb | isnan
+null
+true
+
+# tests/defs.rs: logb_neg_inf
+-infinite | logb | . == infinite
+null
+true
+
+# tests/defs.rs: logb_range
+[-2.2, -2, -1, 1, 2, 2.2] | map(logb)
+null
+[1.0,1.0,0.0,0.0,1.0,1.0]
+
+# tests/defs.rs: logb_zero
+0 | logb | . == -infinite
+null
+true
+
+# tests/defs.rs: min_max
+min
+[1,4,2]
+1
+
+# tests/defs.rs: min_max
+max
+[1,4,2]
+4
+
+# tests/defs.rs: min_max
+min_by(.a.b.c)
+[{"a":{"b":{"c":1}}},{"a":{"b":{"c":4}}},{"a":{"b":{"c":2}}}]
+{"a":{"b":{"c":1}}}
+
+# tests/defs.rs: min_max
+max_by(.a.b.c)
+[{"a":{"b":{"c":1}}},{"a":{"b":{"c":4}}},{"a":{"b":{"c":2}}}]
+{"a":{"b":{"c":4}}}
+
+# tests/defs.rs: min_empty
+[] | min_by(.)
+null
+null
+
+# tests/defs.rs: min_max_eq
+[{a: 1, b: 3}, {a: 1, b: 2}] | [(min_by(.a), max_by(.a)) | .b]
+null
+[3,2]
+
+# tests/defs.rs: max_mult
+[{a: 1, b: 3}, {a: 1, b: 2}] | max_by(.a, .b) | .b
+null
+3
+
+# tests/defs.rs: nth
+nth(.; [0,1] | recurse([.[1], add]) | .[0])
+10
+55
+
+# tests/defs.rs: nth
+nth(.; [0,1] | recurse([.[1], add])[0])
+10
+55
+
+# tests/defs.rs: range_reverse
+[range(1, 2)]
+null
+[0,0,1]
+
+# tests/defs.rs: range_reverse
+[range(.)] | reverse
+3
+[2,1,0]
+
+# tests/defs.rs: recurse_arr
+(.. | scalars) |= .+1
+[[[0],1],2,[3,[4]]]
+[[[1],2],3,[4,[5]]]
+
+# tests/defs.rs: recurse_arr
+.. |= if . < [] then .+1 else . + [42] end
+[[[0],1],2,[3,[4]]]
+[[[1,42],2,42],3,[4,[5,42],42],42]
+
+# tests/defs.rs: recurse_arr
+.. |= if . < [] then .+1 else [42] + . end
+[[[0],1],2,[3,[4]]]
+[42,[42,[42,1],2],3,[42,4,[42,5]]]
+
+# tests/defs.rs: scalb_eqv_pow2
+[-2.2, -1.1, -0.01, 0, 0.01, 1.1, 2.2] | [scalb(1.0; .[])] == [pow(2.0; .[])]
+null
+true
+
+# tests/defs.rs: scalb_nan
+[scalb(nan, 1; nan, 1)] | (.[0:-1] | all(isnan)) and .[-1] == 2.0
+null
+true
+
+# tests/defs.rs: scalb_range
+[scalb(-2.5, 0, 2.5; 2, 2.5, 3) * 1000 | round]
+null
+[-10000,-14142,-20000,0,0,0,10000,14142,20000]
+
+# tests/defs.rs: select
+.[] | select(.>1)
+[1,2]
+2
+
+# tests/defs.rs: select
+map(select(.<1, 1<.))
+[0,1,2]
+[0,2]
+
+# tests/defs.rs: select
+.[] | nulls
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+null
+
+# tests/defs.rs: select
+[.[] | booleans]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+[false,true]
+
+# tests/defs.rs: select
+[.[] | numbers]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+[1,1.0]
+
+# tests/defs.rs: select
+[.[] | strings]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+["","a"]
+
+# tests/defs.rs: select
+[.[] | arrays]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+[[],[0]]
+
+# tests/defs.rs: select
+[.[] | objects]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+[{},{"a":1}]
+
+# tests/defs.rs: select
+[.[] | iterables]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+[[],[0],{},{"a":1}]
+
+# tests/defs.rs: select
+[.[] | scalars]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+[null,false,true,1,1.0,"","a"]
+
+# tests/defs.rs: select
+[.[] | values]
+[null,false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+[false,true,1,1.0,"","a",[],[0],{},{"a":1}]
+
+# tests/defs.rs: significand_inf
+infinite | significand | . == infinite
+null
+true
+
+# tests/defs.rs: significand_nan
+nan | significand | isnan
+null
+true
+
+# tests/defs.rs: significand_neg_inf
+-infinite | significand | . == -infinite
+null
+true
+
+# tests/defs.rs: significand_range
+[-123.456, -2.2, -2, -1, 0, 0.00001, 1, 2, 2.2, 123.456] | map(significand)
+null
+[-1.929,-1.1,-1.0,-1.0,0.0,1.31072,1.0,1.0,1.1,1.929]
+
+# tests/defs.rs: typ
+type
+{"a":1,"b":2}
+"object"
+
+# tests/defs.rs: typ
+type
+[0,1]
+"array"
+
+# tests/defs.rs: typ
+type
+"Hello"
+"string"
+
+# tests/defs.rs: typ
+type
+1
+"number"
+
+# tests/defs.rs: typ
+type
+1.0
+"number"
+
+# tests/defs.rs: typ
+type
+true
+"boolean"
+
+# tests/defs.rs: typ
+type
+null
+"null"
+
+# tests/defs.rs: format_text
+[0, 0 == 0, {}.a, "hello", {}, [] | @text]
+null
+["0","true","null","hello","{}","[]"]
+
+# tests/defs.rs: format_sh
+[0, 0 == 0, {}.a, "O'Hara!", ["Here", "there"] | @sh]
+null
+["0","true","null","'O'\\''Hara!'","'Here' 'there'"]
+
+# tests/defs.rs: format_sh_rejects_objects
+{a: "b"} | try @sh catch -1
+null
+-1
+
+# tests/defs.rs: format_sh_rejects_nested_arrays
+["fine, but", []] | try @sh catch -1
+null
+-1
+
+# tests/defs.rs: format_uri
+[., "", null, 123, [], {} | @uri]
+"abc\ud83d\udc4d +&?/"
+["abc%F0%9F%91%8D%20%2B%26%3F%2F","","null","123","%5B%5D","%7B%7D"]
+
+# tests/defs.rs: format_urid
+["abc%F0%9F%91%8D%20%2B%26%3F%2F", "", null, 123, [], {} | try @urid catch .]
+null
+["abc\ud83d\udc4d +&?/","","null","123","[]","{}"]
+
+# tests/funs.rs: ascii
+ascii_upcase
+"aAaA\u00e4\u306e"
+"AAAA\u00e4\u306e"
+
+# tests/funs.rs: ascii
+ascii_downcase
+"aAaA\u00e4\u306e"
+"aaaa\u00e4\u306e"
+
+# tests/funs.rs: fromdate
+"1970-01-02T00:00:00Z" | fromdateiso8601
+null
+86400
+
+# tests/funs.rs: fromdate_mu
+"1970-01-02T00:00:00.123456Z" | fromdateiso8601
+null
+86400.123456
+
+# tests/funs.rs: todate
+86400 | todateiso8601
+null
+"1970-01-02T00:00:00Z"
+
+# tests/funs.rs: todate_mu
+86400.123456 | todateiso8601
+null
+"1970-01-02T00:00:00.123456Z"
+
+# tests/funs.rs: strftime
+86400 | strftime("%F %T")
+null
+"1970-01-02 00:00:00"
+
+# tests/funs.rs: strftime_arr
+[ 1970, 0, 2, 0, 0, 0, 5, 1 ] | strftime("%F %T")
+null
+"1970-01-02 00:00:00"
+
+# tests/funs.rs: strftime_mu
+86400.123456 | strftime("%F %T.%6f")
+null
+"1970-01-02 00:00:00.123456"
+
+# tests/funs.rs: gmtime
+86400 | gmtime
+null
+[1970,0,2,0,0,0,5,1]
+
+# tests/funs.rs: gmtime_mu
+86400.123456 | gmtime
+null
+[1970,0,2,0,0,0.123456,5,1]
+
+# tests/funs.rs: gmtime_mktime_mu
+86400.123456 | gmtime | mktime
+null
+86400.123456
+
+# tests/funs.rs: strptime
+"1970-01-02T00:00:00Z" | strptime("%Y-%m-%dT%H:%M:%SZ")
+null
+[1970,0,2,0,0,0,5,1]
+
+# tests/funs.rs: mktime
+[ 1970, 0, 2, 0, 0, 0, 5, 1 ] | mktime
+null
+86400
+
+# tests/funs.rs: fromtodate
+fromdateiso8601 | todateiso8601
+"2000-01-01T00:00:00Z"
+"2000-01-01T00:00:00Z"
+
+# tests/funs.rs: fromtodate
+fromdateiso8601 | todateiso8601
+"2000-01-01T00:00:00.123456Z"
+"2000-01-01T00:00:00.123456Z"
+
+# tests/funs.rs: explode_implode
+explode
+"\u2764 \u306e"
+[10084,32,12398]
+
+# tests/funs.rs: explode_implode
+explode
+"y\u0306"
+[121,774]
+
+# tests/funs.rs: explode_implode
+explode | implode
+"\u2764 \u306e"
+"\u2764 \u306e"
+
+# tests/funs.rs: explode_implode
+explode | implode
+"y\u0306"
+"y\u0306"
+
+# tests/funs.rs: implode_invalid
+[1114112] | try implode catch -1
+null
+-1
+
+# tests/funs.rs: encode_base64
+"hello cruel world" | encode_base64
+null
+"aGVsbG8gY3J1ZWwgd29ybGQ="
+
+# tests/funs.rs: encode_decode_base64
+"hello cruel world" | encode_base64 | decode_base64
+null
+"hello cruel world"
+
+# tests/funs.rs: escape_html
+"<p style='visibility: hidden'>sneaky</p>" | escape_html
+null
+"&lt;p style=&apos;visibility: hidden&apos;&gt;sneaky&lt;/p&gt;"
+
+# tests/funs.rs: encode_uri
+"abc123 ?#+&[]" | encode_uri
+null
+"abc123%20%3F%23%2B%26%5B%5D"
+
+# tests/funs.rs: group_by
+group_by(.)
+[]
+[]
+
+# tests/funs.rs: group_by
+group_by(.key)
+[{"key":1,"value":"foo"},{"key":2,"value":"bar"},{"key":1,"value":"baz"}]
+[[{"key":1,"value":"foo"},{"key":1,"value":"baz"}],[{"key":2,"value":"bar"}]]
+
+# tests/funs.rs: utf8bytelength_foo1
+"foo" | utf8bytelength
+null
+3
+
+# tests/funs.rs: utf8bytelength_foo2
+"\u0192oo" | utf8bytelength
+null
+4
+
+# tests/funs.rs: utf8bytelength_namaste
+"\u0928\u092e\u0938\u094d\u0924\u0947" | utf8bytelength
+null
+18
+
+# tests/funs.rs: math_0_argument_scalar_filters
+[-2.2, -1.1, 0, 1.1, 2.2 | sin as $s | cos as $c | $s * $s + $c * $c]
+null
+[1.0,1.0,1.0,1.0,1.0]
+
+# tests/funs.rs: math_0_argument_vector_filters
+[3, 3.25, 3.5 | modf]
+null
+[[0.0,3.0],[0.25,3.0],[0.5,3.0]]
+
+# tests/funs.rs: math_2_argument_filters
+[pow(0.25, 4, 9; 1, 0.5, 2)]
+null
+[0.25,0.5,0.0625,4.0,2.0,16.0,9.0,3.0,81.0]
+
+# tests/funs.rs: math_3_argument_filters
+[fma(2, 1; 3, 4; 4, 5)]
+null
+[10.0,11.0,12.0,13.0,7.0,8.0,8.0,9.0]
+
+# tests/funs.rs: round_int
+[0, 1][1 | round]
+null
+1
+
+# tests/funs.rs: round_pi
+ 1   | round
+null
+1
+
+# tests/funs.rs: round_pf
+ 1.0 | round
+null
+1
+
+# tests/funs.rs: round_ni
+-1   | round
+null
+-1
+
+# tests/funs.rs: round_nf
+-1.0 | round
+null
+-1
+
+# tests/funs.rs: round_mid
+-1.5 | round
+null
+-2
+
+# tests/funs.rs: floor_mid
+-1.5 | floor
+null
+-2
+
+# tests/funs.rs: ceili_mid
+-1.5 | ceil
+null
+-1
+
+# tests/funs.rs: round_floor
+-1.4 | round
+null
+-1
+
+# tests/funs.rs: floor_floor
+-1.4 | floor
+null
+-2
+
+# tests/funs.rs: ceili_floor
+-1.4 | ceil
+null
+-1
+
+# tests/funs.rs: round_nan
+nan | round | isnan
+null
+true
+
+# tests/funs.rs: round_inf
+infinite | round | isinfinite
+null
+true
+
+# tests/funs.rs: sort_break_out
+[1, 2] | (label $x | sort_by(label $y | ., break $x)), 3
+null
+3
+
+# tests/funs.rs: sort_break_in
+[1, 2] | label $x | sort_by(label $y | ., break $y)
+null
+[1,2]
+
+# tests/funs.rs: startswith
+startswith("")
+"foobar"
+true
+
+# tests/funs.rs: startswith
+startswith("bar")
+"foobar"
+false
+
+# tests/funs.rs: startswith
+startswith("foo")
+"foobar"
+true
+
+# tests/funs.rs: startswith
+startswith("foo")
+""
+false
+
+# tests/funs.rs: endswith
+endswith("")
+"foobar"
+true
+
+# tests/funs.rs: endswith
+endswith("foo")
+"foobar"
+false
+
+# tests/funs.rs: endswith
+endswith("bar")
+"foobar"
+true
+
+# tests/funs.rs: endswith
+endswith("foo")
+""
+false
+
+# tests/funs.rs: ltrimstr
+ltrimstr("")
+"foobar"
+"foobar"
+
+# tests/funs.rs: ltrimstr
+ltrimstr("foo")
+"foobar"
+"bar"
+
+# tests/funs.rs: ltrimstr
+ltrimstr("bar")
+"foobar"
+"foobar"
+
+# tests/funs.rs: ltrimstr
+ltrimstr("\u0627")
+"\u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f"
+"\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f"
+
+# tests/funs.rs: rtrimstr
+rtrimstr("")
+"foobar"
+"foobar"
+
+# tests/funs.rs: rtrimstr
+rtrimstr("bar")
+"foobar"
+"foo"
+
+# tests/funs.rs: rtrimstr
+rtrimstr("foo")
+"foobar"
+"foobar"
+
+# tests/funs.rs: rtrimstr
+rtrimstr("\u0627")
+"\u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f"
+"\u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f"
+
+# tests/funs.rs: trim
+trim
+""
+""
+
+# tests/funs.rs: trim
+trim
+" "
+""
+
+# tests/funs.rs: trim
+trim
+"  "
+""
+
+# tests/funs.rs: trim
+trim
+"foo"
+"foo"
+
+# tests/funs.rs: trim
+trim
+" foo  "
+"foo"
+
+# tests/funs.rs: trim
+trim
+"  foo  "
+"foo"
+
+# tests/funs.rs: trim
+trim
+"foo  "
+"foo"
+
+# tests/funs.rs: trim
+trim
+"\u2003foo\u2003"
+"foo"
+
+# tests/funs.rs: trim
+trim
+" \u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f "
+"\u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f"
+
+# tests/funs.rs: ltrim
+ltrim
+""
+""
+
+# tests/funs.rs: ltrim
+ltrim
+" "
+""
+
+# tests/funs.rs: ltrim
+ltrim
+"  "
+""
+
+# tests/funs.rs: ltrim
+ltrim
+"foo"
+"foo"
+
+# tests/funs.rs: ltrim
+ltrim
+" foo  "
+"foo  "
+
+# tests/funs.rs: ltrim
+ltrim
+"  foo  "
+"foo  "
+
+# tests/funs.rs: ltrim
+ltrim
+"foo  "
+"foo  "
+
+# tests/funs.rs: ltrim
+ltrim
+"\u2003foo\u2003"
+"foo\u2003"
+
+# tests/funs.rs: ltrim
+ltrim
+" \u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f "
+"\u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f "
+
+# tests/funs.rs: rtrim
+rtrim
+""
+""
+
+# tests/funs.rs: rtrim
+rtrim
+" "
+""
+
+# tests/funs.rs: rtrim
+rtrim
+"  "
+""
+
+# tests/funs.rs: rtrim
+rtrim
+"foo"
+"foo"
+
+# tests/funs.rs: rtrim
+rtrim
+"  foo "
+"  foo"
+
+# tests/funs.rs: rtrim
+rtrim
+"  foo  "
+"  foo"
+
+# tests/funs.rs: rtrim
+rtrim
+"  foo"
+"  foo"
+
+# tests/funs.rs: rtrim
+rtrim
+"\u2003foo\u2003"
+"\u2003foo"
+
+# tests/funs.rs: rtrim
+rtrim
+" \u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f "
+" \u0627\u064e\u0644\u0652\u0639\u064e\u0631\u064e\u0628\u0650\u064a\u064e\u0651\u0629\u064f"
