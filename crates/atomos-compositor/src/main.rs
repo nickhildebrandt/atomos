@@ -52,11 +52,14 @@
 //! asks is asked at the start by the first words of its command line, which
 //! a test image's drop-in gives and the shipped unit never does --
 //! `--check-every-frame` checks every frame drawn by its damage against it
-//! drawn whole (`atomos_compositor::compose`), and `--frame-records` says
+//! drawn whole (`atomos_compositor::compose`), `--frame-records` says
 //! each frame's record (`atomos_compositor::frame_record`), the
 //! diagnosis of clients' ends and of each frame, and the attribution of its
 //! frames to whom they are for (`atomos_compositor::attribution`) until
-//! `DEBUG_INVOCATION` takes its place (roadmap M7.73). It serves its
+//! `DEBUG_INVOCATION` takes its place (roadmap M7.73), and `--count-keys`
+//! counts the presses and releases of keys read and handed on, which a
+//! test that typed reads (`atomos_compositor::session::KeysCounted`,
+//! roadmap M0.622) and which no debug detail includes. It serves its
 //! privileged interfaces on the session's bus `--bus ADDRESS` names, where
 //! it names one (`interfaces`), which comes after the screen; and once it serves and its
 //! first frame is on every monitor, as its session's display server, a
@@ -160,7 +163,7 @@ struct Asked {
 /// What a test asks of the compositor at its start, by the first words of
 /// its command line, never by a signal while it runs (the coordinator's
 /// ruling of 2026-12-27, D-20261224-1421). A test image's drop-in of the
-/// unit gives them; the shipped unit gives neither.
+/// unit gives them; the shipped unit gives none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Tested {
     /// `--check-every-frame`: each frame drawn by its damage is checked
@@ -173,6 +176,12 @@ struct Tested {
     /// `atomos-journal` reads systemd's `DEBUG_INVOCATION` (roadmap M7.73,
     /// diagnosticdetail), which then takes this argument's place.
     records: bool,
+    /// `--count-keys`: the presses and releases of keys read from the
+    /// seat's keyboards and handed to the client with the focus are
+    /// counted and said, counts alone (`atomos_compositor::session`'s
+    /// `keys_counted`, roadmap M0.622). A test's alone: no debug detail
+    /// `DEBUG_INVOCATION` switches on includes it.
+    keys: bool,
 }
 
 /// Why the compositor did not start or stopped.
@@ -180,8 +189,8 @@ struct Tested {
 enum Error {
     /// An argument it does not know.
     #[error(
-        "unknown argument {0:?}; known: --check-every-frame, --frame-records, --headless, \
-         --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
+        "unknown argument {0:?}; known: --check-every-frame, --frame-records, --count-keys, \
+         --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
          --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH"
     )]
     Unknown(String),
@@ -528,6 +537,20 @@ struct Serving {
     record: Option<Record>,
 }
 
+/// Switches on in `session` what a test asked at the compositor's start,
+/// `tested`: the check of every frame, the debug detail, the keys counted.
+fn asked_by_a_test<S: session::Screen + 'static>(session: &mut Session<S>, tested: Tested) {
+    if tested.check {
+        session.set_checking(true);
+    }
+    if tested.records {
+        session.set_debug_detail(true);
+    }
+    if tested.keys {
+        session.count_keys();
+    }
+}
+
 /// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
 /// `seat`'s devices where it has one, as the desktop's -- its lock kept
 /// across a restart --, as a kiosk's, or as a greeter's, and its
@@ -573,12 +596,7 @@ fn serve<S: session::Screen + 'static>(
         })
         .unzip();
     let mut session = Session::new(screen, keyboard, seat)?;
-    if tested.check {
-        session.set_checking(true);
-    }
-    if tested.records {
-        session.set_debug_detail(true);
-    }
+    asked_by_a_test(&mut session, tested);
     // Before any client is served and any frame drawn: a desktop that comes
     // back to a session left locked starts locked.
     if let Some(lock) = lock {
@@ -953,6 +971,9 @@ fn asked(
         records: arguments
             .next_if(|argument| argument == "--frame-records")
             .is_some(),
+        keys: arguments
+            .next_if(|argument| argument == "--count-keys")
+            .is_some(),
     };
     let screen = if arguments
         .next_if(|argument| argument == "--headless")
@@ -1057,6 +1078,7 @@ fn unread(argument: &str) -> Error {
     let known = [
         "--check-every-frame",
         "--frame-records",
+        "--count-keys",
         "--headless",
         "--device",
         "--bus",
@@ -1111,28 +1133,46 @@ mod tests {
     }
 
     /// Verifies: the coordinator's ruling of 2026-12-27 (no signal turns
-    /// work on). Technique: decision table. Oracle: the ruling -- a test's
-    /// asks come first, each once and in their order, and only there.
+    /// work on), roadmap M0.622 (the keys counted on a test's word).
+    /// Technique: decision table. Oracle: the ruling -- a test's asks come
+    /// first, each once and in their order, and only there.
     #[test]
-    fn a_test_asks_the_check_and_the_records_by_the_first_words_alone() {
+    fn a_test_asks_the_check_the_records_and_the_keys_counted_by_the_first_words_alone() {
         let tested = |arguments: &[&str]| read(arguments).ok().map(|asked| asked.tested);
         assert_eq!(tested(&["--headless"]), Some(Tested::default()));
         assert_eq!(
-            tested(&["--check-every-frame", "--frame-records", "--headless"]),
+            tested(&[
+                "--check-every-frame",
+                "--frame-records",
+                "--count-keys",
+                "--headless"
+            ]),
             Some(Tested {
                 check: true,
-                records: true
+                records: true,
+                keys: true
             })
         );
         assert_eq!(
             tested(&["--frame-records", "--headless"]),
             Some(Tested {
                 check: false,
-                records: true
+                records: true,
+                keys: false
+            })
+        );
+        assert_eq!(
+            tested(&["--count-keys", "--headless"]),
+            Some(Tested {
+                check: false,
+                records: false,
+                keys: true
             })
         );
         assert!(read(&["--frame-records", "--check-every-frame"]).is_err());
+        assert!(read(&["--count-keys", "--frame-records"]).is_err());
         assert!(read(&["--headless", "--check-every-frame"]).is_err());
+        assert!(read(&["--headless", "--count-keys"]).is_err());
         assert!(read(&["--check-every-frame", "--check-every-frame"]).is_err());
     }
 
@@ -1315,7 +1355,7 @@ mod tests {
             (
                 &["--window"][..],
                 "unknown argument \"--window\"; known: --check-every-frame, --frame-records, \
-                 --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
+                 --count-keys, --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
                  --state DIRECTORY, --administrator-key CHORD, --blank-after SECONDS, \
                  --kiosk, --greeter, --drawing PATH",
             ),
