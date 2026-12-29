@@ -473,14 +473,18 @@ impl Atoms {
         }
     }
 
-    /// Every atom of a dimension of `size`.
+    /// Every atom of a dimension of `size`: each word whole, and the last
+    /// only up to `size` -- a word at a time, not an atom at a time, as
+    /// every class of every packet a proof begins from is made of these.
     #[must_use]
     pub fn all(size: usize) -> Self {
-        let mut atoms = Self::none(size);
-        for atom in 0..size {
-            atoms.insert(atom);
+        let mut words = vec![u64::MAX; size.div_ceil(64)];
+        if let Some(last) = words.last_mut()
+            && size % 64 != 0
+        {
+            *last = (1 << (size % 64)) - 1;
         }
-        atoms
+        Self { words, size }
     }
 
     /// The one atom `atom` of a dimension of `size`.

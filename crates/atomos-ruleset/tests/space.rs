@@ -165,6 +165,22 @@ fn atoms_are_a_set_of_atoms_across_words() {
     assert!(Atoms::all(70).complement().is_empty());
 }
 
+/// Every atom of a dimension is each atom of it, and no other: at the
+/// edges of a word and between them. Technique: boundary values -- no
+/// atom, one, a word less one, a word, a word and one, two words, a
+/// dimension of 256. Oracle: the set each atom inserted one by one makes.
+#[test]
+fn every_atom_is_each_atom_inserted_and_no_other() {
+    for size in [0, 1, 63, 64, 65, 128, 256] {
+        let mut each = Atoms::none(size);
+        for atom in 0..size {
+            each.insert(atom);
+        }
+        assert_eq!(Atoms::all(size), each, "{size}");
+        assert!(Atoms::all(size).complement().is_empty(), "{size}");
+    }
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes over the
 /// interfaces' names -- a name, a pattern's name and a name of a longer
 /// pattern within it, a name no pattern begins, the loopback. Oracle:
