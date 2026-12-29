@@ -254,6 +254,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-port-access | no -- every module held through its public interface, by the tests of `tests/`, as the authenticator's program uses it | yes | yes | yes |
 | atomos-settingsd | yes | yes | yes | yes |
 | atomos-dns | yes | yes | yes | yes |
+| atomos-dns-exchange | no -- its one module is held through its public interface, by the tests of `tests/`, against servers of the test's own as the time service, the feeds and the dynamic DNS client use it | yes | no -- what it reads is atomos-dns's codec's, held by its property tests; its own decisions are on what a server sends, one server for each class | yes |
 | atomos-budget | no -- every item of a budget, a generation and the store is public and held through its interface by the crate's tests | yes | yes | yes |
 | atomos-pdf-font | yes | yes | yes | yes |
 | atomos-pdf-syntax | yes | yes | yes | yes |

@@ -1,0 +1,31 @@
+[package]
+name = "atomos-dns-exchange"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "One exchange of a DNS message with one server, bounded by its caller's deadline (decision 0271, amended 2026-12-27): asked over UDP from a port of its own and again over TCP where the answer comes truncated, over TCP alone, or over a stream its caller opened, the answer matched to its query by id and question and read by atomos-dns's one codec, with no retry and no policy of its own"
+
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Each socket's wait bounded by what is left of the caller's deadline and
+# never ended sooner by a signal (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# The query and the answer read and written, and a message on a stream
+# after its length, by DNS's one codec (decision 0271).
+atomos-dns = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's own time on its thread (§5d rule 45).
+atomos-testkit = { workspace = true }
+
+[lints]
+workspace = true

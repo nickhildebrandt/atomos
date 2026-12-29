@@ -28,7 +28,10 @@ fn exercise(data: &[u8]) {
         return;
     };
     if which % 2 == 0 {
-        let _ = update::zone_in(answer, "office.example.com");
+        // The zone is read from a message `atomos-dns`'s one reader took.
+        if let Ok(read) = atomos_dns::message::read(answer) {
+            let _ = update::zone_in(&read, "office.example.com");
+        }
         return;
     }
     let Ok(key) = tsig::Key::new("office-update.example.net", &atomos_secret::bytes(SECRET)) else {
