@@ -24,8 +24,7 @@ use std::task::Poll;
 
 use atomos_desktop_kit::{program, translation};
 use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_TOOLKIT_NOT_STARTED;
-use atomos_journal::message::polkit_agent::{POLKIT_AGENT_ENDED, POLKIT_AGENT_NOT_UNREGISTERED};
+use atomos_journal::message::polkit_agent::POLKIT_AGENT_NOT_UNREGISTERED;
 use atomos_syscall_process::process::Signal;
 use gio::prelude::*;
 
@@ -114,9 +113,8 @@ pub fn serve(
     until: impl Future<Output = ()> + 'static,
 ) -> ExitCode {
     if let Err(error) = adw::init() {
-        atomos_journal::say(
-            Priority::Critical,
-            &APP_TOOLKIT_NOT_STARTED,
+        atomos_journal::desktop::toolkit_not_started(
+            &mut atomos_journal::Process,
             atomos_error::said(&error),
         );
         return ExitCode::from(SOFTWARE);
@@ -125,9 +123,8 @@ pub fn serve(
     let session = match Session::of(&settings.places, uid, pid) {
         Ok(session) => session,
         Err(error) => {
-            settings.journal.borrow_mut().say(
-                Priority::Error,
-                &POLKIT_AGENT_ENDED,
+            crate::journal::ended(
+                &mut *settings.journal.borrow_mut(),
                 format_args!(
                     "the polkit agent has no session to serve: {}",
                     atomos_error::said(&error)
@@ -143,9 +140,8 @@ pub fn serve(
         let main_loop = main_loop.clone();
         async move {
             if let Err(error) = served(settings.clone(), session, bus, until).await {
-                settings.journal.borrow_mut().say(
-                    Priority::Error,
-                    &POLKIT_AGENT_ENDED,
+                crate::journal::ended(
+                    &mut *settings.journal.borrow_mut(),
                     atomos_error::said(&error),
                 );
                 code.set(ExitCode::from(UNAVAILABLE));

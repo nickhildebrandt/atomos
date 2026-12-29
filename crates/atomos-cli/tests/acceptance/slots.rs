@@ -2179,7 +2179,7 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
     // Setup's act -- its stand-in's own line, by its message's name --
     // refused for that cause, and nothing at run time lays what it could
     // not (decision 0094 as amended 2026-12-26).
-    let failed = format!("[{}] ", TEST_SETUP_FAILED.name);
+    let failed = format!("[{}] ", TEST_SETUP_FAILED.id);
     assert!(
         said.lines()
             .any(|line| line.contains(&failed) && line.contains(cause)),
@@ -2278,7 +2278,7 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
         "the record of the last version marked good at {}",
         atomos_image::floor::count(day.number())
     );
-    let defined = format!("[{}] ", TEST_SETUP_INDICES_DEFINED.name);
+    let defined = format!("[{}] ", TEST_SETUP_INDICES_DEFINED.id);
     assert!(
         said.lines()
             .any(|line| line.contains(&defined) && line.contains(&recorded)),
@@ -2362,7 +2362,7 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
     let recorded = format!(
         "[{}] atomos's NV indices are defined as Setup defines them: the minimum counted to {}, \
          the record of the last version marked good at {}",
-        TEST_SETUP_INDICES_DEFINED.name,
+        TEST_SETUP_INDICES_DEFINED.id,
         count(day.number()),
         count(day.number())
     );

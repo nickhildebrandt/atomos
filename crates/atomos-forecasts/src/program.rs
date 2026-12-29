@@ -34,10 +34,6 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_forecasts_interface::reply::Refusal;
-use atomos_journal::Priority;
-use atomos_journal::message::forecasts::{
-    FORECASTS_CONNECTION_TURNED_AWAY, FORECASTS_SERVICE_NOT_STARTED,
-};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -49,6 +45,7 @@ use crate::accounts::Accounts;
 use crate::cache::Cache;
 use crate::fetch::Fetcher;
 use crate::interface::{self, LONGEST};
+use crate::journal;
 use crate::service::{Journal, Service, machine_clock};
 
 /// The socket unit the desktop module installs: systemd listens at
@@ -114,17 +111,15 @@ pub fn run(
     journal: &Journal,
 ) -> u8 {
     let Some(listener) = listener else {
-        journal.lock().say(
-            Priority::Error,
-            &FORECASTS_SERVICE_NOT_STARTED,
+        journal::not_started(
+            journal,
             "it is started by its socket alone, and systemd handed it none",
         );
         return 1;
     };
     let Some(cache) = cache else {
-        journal.lock().say(
-            Priority::Error,
-            &FORECASTS_SERVICE_NOT_STARTED,
+        journal::not_started(
+            journal,
             "it keeps its forecasts in the cache directory systemd names, and systemd named none \
              (CACHE_DIRECTORY)",
         );
@@ -134,9 +129,8 @@ pub fn run(
     let accounts = match std::fs::read(passwd) {
         Ok(passwd) => Accounts::read(&String::from_utf8_lossy(&passwd)),
         Err(why) => {
-            journal.lock().say(
-                Priority::Error,
-                &FORECASTS_SERVICE_NOT_STARTED,
+            journal::not_started(
+                journal,
                 format_args!(
                     "it holds forecasts for the persons of the machine's accounts, and {} could \
                      not be read: {}",
@@ -351,9 +345,8 @@ fn admit(
     let user = match atomos_peer::User::of(&connection) {
         Ok(user) => user,
         Err(error) => {
-            journal.lock().say(
-                Priority::Warning,
-                &FORECASTS_CONNECTION_TURNED_AWAY,
+            journal::turned_away(
+                journal,
                 format_args!("a caller could not be named: {}", said(&error)),
             );
             return refused(connection);
@@ -380,9 +373,8 @@ fn admit(
             let _ = handing.send(connection);
         }
         Err(error) => {
-            journal.lock().say(
-                Priority::Warning,
-                &FORECASTS_CONNECTION_TURNED_AWAY,
+            journal::turned_away(
+                journal,
                 format_args!("a caller's thread could not be started: {}", said(&error)),
             );
             open.left(uid);
@@ -644,7 +636,7 @@ mod tests {
         let said = Recording {
             entries: heard.try_iter().collect(),
         };
-        assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.name]);
+        assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.id]);
         let turned = &said.of(&FORECASTS_CONNECTION_TURNED_AWAY)[0];
         assert_eq!(turned.priority, Priority::Warning);
         // Said with why: the thread's start, and its cause.
@@ -737,7 +729,7 @@ mod tests {
         let said = Recording {
             entries: heard.try_iter().collect(),
         };
-        assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.name]);
+        assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.id]);
         assert_eq!(
             said.of(&FORECASTS_CONNECTION_TURNED_AWAY)[0].priority,
             Priority::Warning

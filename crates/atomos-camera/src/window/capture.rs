@@ -30,8 +30,8 @@ use atomos_encoding::recording::{self, Chosen, Recording};
 use atomos_encoding::step;
 use atomos_journal::Priority;
 use atomos_journal::message::camera::{
-    CAMERA_CAPTURE_FAILED, CAMERA_FAILED, CAMERA_NOT_HANDED_ON, CAMERA_SHUTTER_SOUND_NOT_PLAYED,
-    CAMERA_VIDEO_ENCODER_CHOSEN, CAMERA_VIDEO_ENCODER_FAILED,
+    CAMERA_CAPTURE_FAILED, CAMERA_SHUTTER_SOUND_NOT_PLAYED, CAMERA_VIDEO_ENCODER_CHOSEN,
+    CAMERA_VIDEO_ENCODER_FAILED,
 };
 use gtk::graphene;
 
@@ -525,11 +525,10 @@ impl Window {
             Happened::Code(read) => self.code_read(&read),
             Happened::Undecoded(error) if self.decoded_again(&error) => return,
             Happened::Failed(error) | Happened::Undecoded(error) => {
-                atomos_journal::say(
-                    Priority::Error,
-                    &CAMERA_FAILED,
-                    format_args!("the camera's stream failed: {}", atomos_error::said(&error)),
-                );
+                crate::journal::failed(format_args!(
+                    "the camera's stream failed: {}",
+                    atomos_error::said(&error)
+                ));
                 self.imp().failed_page.set_description(None);
                 self.imp().failed.replace(self.current());
                 self.stop_camera();
@@ -618,14 +617,10 @@ impl Window {
             self,
             async move {
                 if let Err(error) = gallery::open(&window, &capture).await {
-                    atomos_journal::say(
-                        Priority::Error,
-                        &CAMERA_NOT_HANDED_ON,
-                        format_args!(
-                            "the last capture could not be opened: {}",
-                            atomos_error::said(&error)
-                        ),
-                    );
+                    crate::journal::not_handed_on(format_args!(
+                        "the last capture could not be opened: {}",
+                        atomos_error::said(&error)
+                    ));
                     window.toast(&translated(messages::GALLERY_FAILED));
                 }
             }

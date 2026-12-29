@@ -2433,7 +2433,7 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
             "\ntests:\n  - name: {KEEPS_SHORT_PERIODS}\n    on: router\n    journal: \
              atomos-keyring.service\n    message_id: {}\n    severity: notice\n    contains: \
              the long run's short periods\n",
-            KEYRING_PERIODS.id()
+            atomos_journal::message::id(&KEYRING_PERIODS)
         ),
     );
     std::fs::write(&file, asked).expect("the project file");

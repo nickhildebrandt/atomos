@@ -26,6 +26,9 @@ harness = false
 name = "full"
 
 [dependencies]
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The socket reads' bound (`tls::Uninterrupted`), and in tests the cost a
 # vault is made at (decision 0001); and the TPM the keyring opens the
 # vault's seal through itself (decision 0258 as amended 2026-12-23), the

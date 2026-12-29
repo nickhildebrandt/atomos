@@ -34,7 +34,6 @@ use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
 };
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_DAMAGE_CHECK,
     COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_DIAGNOSIS, COMPOSITOR_FRAME_ATTRIBUTION,
@@ -848,8 +847,8 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
 /// Whether `message` is the one the debug detail's frame records are said
 /// as: the diagnosis of clients' ends and of each frame beside them is
 /// said as messages of its own.
-fn a_record(message: &Message) -> bool {
-    message.name == COMPOSITOR_FRAME_RECORDS.name
+fn a_record(message: &atomos_catalogue::Entry) -> bool {
+    message.id == COMPOSITOR_FRAME_RECORDS.id
 }
 
 /// What the session says as its debug detail is switched on: the
@@ -1272,11 +1271,11 @@ fn what_the_socket_brings_is_served_or_said() {
     assert_eq!(
         messages,
         [
-            (Priority::Warning, COMPOSITOR_CLIENT_UNIT_UNKNOWN.name),
-            (Priority::Warning, COMPOSITOR_CLIENT_NOT_SERVED.name),
-            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
-            (Priority::Info, ACCEPTING_AGAIN.name),
-            (Priority::Warning, SOCKET_SHUT.name),
+            (Priority::Warning, COMPOSITOR_CLIENT_UNIT_UNKNOWN.id),
+            (Priority::Warning, COMPOSITOR_CLIENT_NOT_SERVED.id),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.id),
+            (Priority::Info, ACCEPTING_AGAIN.id),
+            (Priority::Warning, SOCKET_SHUT.id),
         ],
         "{said:?}"
     );
@@ -1318,7 +1317,7 @@ fn a_process_past_its_connections_is_refused_and_said_once_in_a_while() {
         said,
         [(
             Priority::Warning,
-            COMPOSITOR_CLIENT_NOT_SERVED.name,
+            COMPOSITOR_CLIENT_NOT_SERVED.id,
             format!(
                 "a client could not be served: a connection of process {pid} was refused: it \
                  holds {} connections, the most one may",
@@ -1335,7 +1334,7 @@ fn a_process_past_its_connections_is_refused_and_said_once_in_a_while() {
         named(session.take_said()),
         [(
             Priority::Warning,
-            COMPOSITOR_CLIENT_NOT_SERVED.name,
+            COMPOSITOR_CLIENT_NOT_SERVED.id,
             "clients could not be served: 1 more were refused since the last refusal said (1 \
              past their process's or instance's bound), as an app's is said once in 10 s at most"
                 .to_owned()
@@ -1409,7 +1408,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
             assert!(
                 started.elapsed() < Timeout::Answer.duration(),
                 "{}",
-                said.name
+                said.id
             );
         }
     }
@@ -1464,7 +1463,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
         named(world.session.take_said()),
         [(
             Priority::Notice,
-            COMPOSITOR_FRAME_DROPPED.name,
+            COMPOSITOR_FRAME_DROPPED.id,
             "a frame was dropped: the screen is another session's now".to_owned()
         )]
     );
@@ -1480,7 +1479,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
         named(said_by_logind(&mut world.session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_AWAY.name,
+            COMPOSITOR_SESSION_AWAY.id,
             "the session left the front".to_owned()
         )]
     );
@@ -1490,7 +1489,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
         named(said_by_logind(&mut world.session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_IN_FRONT.name,
+            COMPOSITOR_SESSION_IN_FRONT.id,
             "the session is in front again".to_owned()
         )]
     );
@@ -1528,12 +1527,12 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
         [
             (
                 Priority::Info,
-                INPUT_DEVICE_TAKEN.name,
+                INPUT_DEVICE_TAKEN.id,
                 "the input device keyboard is found".to_owned()
             ),
             (
                 Priority::Notice,
-                COMPOSITOR_SESSION_AWAY.name,
+                COMPOSITOR_SESSION_AWAY.id,
                 "the session starts away from the front".to_owned()
             ),
         ]
@@ -1562,7 +1561,7 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
         named(said_by_logind(&mut session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_IN_FRONT.name,
+            COMPOSITOR_SESSION_IN_FRONT.id,
             "the session is in front again".to_owned()
         )]
     );
@@ -1626,7 +1625,7 @@ fn a_screen_that_draws_no_check_says_none_with_the_check_on() {
         named(session.take_said()),
         [(
             Priority::Notice,
-            COMPOSITOR_DAMAGE_CHECK.name,
+            COMPOSITOR_DAMAGE_CHECK.id,
             "the check of every frame against it drawn whole is on".to_owned()
         )]
     );
@@ -2261,7 +2260,7 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
     let differs = said
         .iter()
         .find(|(priority, message, _)| {
-            *priority == Priority::Error && *message == COMPOSITOR_DAMAGE_DIFFERS.name
+            *priority == Priority::Error && *message == COMPOSITOR_DAMAGE_DIFFERS.id
         })
         .unwrap_or_else(|| panic!("no difference said: {said:?}"));
     assert!(
@@ -2308,7 +2307,7 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
         named(world.session.take_said()),
         [(
             Priority::Notice,
-            COMPOSITOR_DAMAGE_CHECK.name,
+            COMPOSITOR_DAMAGE_CHECK.id,
             "the check of every frame against it drawn whole is off".to_owned()
         )]
     );
@@ -2337,7 +2336,7 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         (said[0].0, said[0].1),
-        (Priority::Warning, COMPOSITOR_SWITCH_NOT_MADE.name)
+        (Priority::Warning, COMPOSITOR_SWITCH_NOT_MADE.id)
     );
     // The terminal asked for.
     assert!(
@@ -2361,7 +2360,7 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
         named(said_by_logind(&mut world.session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_AWAY.name,
+            COMPOSITOR_SESSION_AWAY.id,
             "the session left the front".to_owned()
         )]
     );
@@ -2370,7 +2369,7 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
         named(said_by_logind(&mut world.session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_IN_FRONT.name,
+            COMPOSITOR_SESSION_IN_FRONT.id,
             "the session is in front again".to_owned()
         )]
     );
@@ -2416,7 +2415,7 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
         named(world.session.take_said()),
         [(
             Priority::Warning,
-            COMPOSITOR_SWITCH_NOT_MADE.name,
+            COMPOSITOR_SWITCH_NOT_MADE.id,
             "no switch to virtual terminal 3: the session has no virtual terminal to switch from"
                 .to_owned()
         )]
@@ -2477,7 +2476,7 @@ fn a_switch_logind_accepts_but_never_makes_is_asked_of_logind_and_drawn_again_in
         named(world.session.take_said()),
         [(
             Priority::Warning,
-            COMPOSITOR_SWITCH_NOT_DONE.name,
+            COMPOSITOR_SWITCH_NOT_DONE.id,
             "logind accepted a switch of the virtual terminal, and 2000 ms later it says the \
              session is still in front: the screen is drawn again"
                 .to_owned()
@@ -2557,14 +2556,14 @@ fn a_switch_logind_made_but_has_not_said_is_asked_of_logind_and_the_session_leav
         [
             (
                 Priority::Warning,
-                COMPOSITOR_SWITCH_LEFT_UNSAID.name,
+                COMPOSITOR_SWITCH_LEFT_UNSAID.id,
                 "logind accepted a switch of the virtual terminal and had not said within 2000 \
                  ms that the session left the front; asked, it says the session is away"
                     .to_owned()
             ),
             (
                 Priority::Notice,
-                COMPOSITOR_SESSION_AWAY.name,
+                COMPOSITOR_SESSION_AWAY.id,
                 "the session left the front".to_owned()
             ),
         ]
@@ -2579,7 +2578,7 @@ fn a_switch_logind_made_but_has_not_said_is_asked_of_logind_and_the_session_leav
         named(said_by_logind(&mut world.session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_IN_FRONT.name,
+            COMPOSITOR_SESSION_IN_FRONT.id,
             "the session is in front again".to_owned()
         )]
     );
@@ -2621,7 +2620,7 @@ fn a_logind_that_does_not_answer_in_time_is_asked_again_and_nothing_is_drawn_mea
         named(world.session.take_said()),
         [(
             Priority::Warning,
-            COMPOSITOR_LOGIND_UNANSWERED.name,
+            COMPOSITOR_LOGIND_UNANSWERED.id,
             "logind accepted a switch of the virtual terminal, had not said within 2000 ms that \
              the session left the front, and did not answer within 5000 ms whether it is in \
              front: the screen stays let go, and logind is asked again every 2000 ms until it \
@@ -2663,19 +2662,19 @@ fn a_logind_that_does_not_answer_in_time_is_asked_again_and_nothing_is_drawn_mea
         [
             (
                 Priority::Notice,
-                COMPOSITOR_LOGIND_ANSWERED_AGAIN.name,
+                COMPOSITOR_LOGIND_ANSWERED_AGAIN.id,
                 "logind answered again, after 2 ask(s) it left unanswered".to_owned()
             ),
             (
                 Priority::Warning,
-                COMPOSITOR_SWITCH_LEFT_UNSAID.name,
+                COMPOSITOR_SWITCH_LEFT_UNSAID.id,
                 "logind accepted a switch of the virtual terminal and had not said within 2000 \
                  ms that the session left the front; asked, it says the session is away"
                     .to_owned()
             ),
             (
                 Priority::Notice,
-                COMPOSITOR_SESSION_AWAY.name,
+                COMPOSITOR_SESSION_AWAY.id,
                 "the session left the front".to_owned()
             ),
         ]
@@ -2893,14 +2892,14 @@ fn a_kiosk_s_first_frame_dropped_while_held_is_said_of_the_frame_shown_in_its_pl
     let dropped = "a frame was dropped: the screen is another session's now";
     let said = world.said_until(&COMPOSITOR_FRAME_DROPPED, dropped);
     let first =
-        |(_, message, _): &&(Priority, &str, String)| *message == COMPOSITOR_KIOSK_FIRST_FRAME.name;
+        |(_, message, _): &&(Priority, &str, String)| *message == COMPOSITOR_KIOSK_FIRST_FRAME.id;
     assert!(!said.iter().any(|entry| first(&entry)), "{said:?}");
     stand_in.say(Say::Active(false, true));
     assert_eq!(
         named(said_by_logind(&mut world.session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_AWAY.name,
+            COMPOSITOR_SESSION_AWAY.id,
             "the session left the front".to_owned()
         )]
     );
@@ -2912,7 +2911,7 @@ fn a_kiosk_s_first_frame_dropped_while_held_is_said_of_the_frame_shown_in_its_pl
         named(said_by_logind(&mut world.session)),
         [(
             Priority::Notice,
-            COMPOSITOR_SESSION_IN_FRONT.name,
+            COMPOSITOR_SESSION_IN_FRONT.id,
             "the session is in front again".to_owned()
         )]
     );
@@ -2944,7 +2943,7 @@ fn a_frame_held_whose_device_is_another_session_s_at_its_point_is_dropped() {
         named(world.session.take_said()),
         [(
             Priority::Notice,
-            COMPOSITOR_FRAME_DROPPED.name,
+            COMPOSITOR_FRAME_DROPPED.id,
             String::from("a frame was dropped: the screen is another session's now")
         )]
     );

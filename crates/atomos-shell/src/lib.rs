@@ -44,6 +44,7 @@ pub mod connection;
 pub mod date_menu;
 pub mod day_item;
 pub mod handed;
+pub mod journal;
 pub mod launch;
 pub mod launcher_entry;
 pub mod messages;

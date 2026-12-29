@@ -8,15 +8,16 @@
 //! Bluetooth, which it hosts for Settings and the shell -- what the
 //! Bluetooth service it hosts notes among them.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The daemon could not start, and ended.
-    SETTINGSD_NOT_STARTED = Message {
-        id: 0x2fd6_505c_18c6_4d34_920a_0e64_62c7_0d90,
-        name: "settingsd-not-started",
-        subject: "The settings daemon could not start",
+    SETTINGSD_NOT_STARTED = {
+        id: "settingsd-not-started",
+        message_id: 0x2fd6_505c_18c6_4d34_920a_0e64_62c7_0d90,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon could not start",
         explanation: "atomos-settingsd is a user service started with the \
                       person's graphical session: it dims, locks, blanks and \
                       suspends after their absence, sets the panel's \
@@ -39,10 +40,12 @@ messages! {
     };
 
     /// The daemon failed while it served, and ended.
-    SETTINGSD_ENDED = Message {
-        id: 0x296d_adef_26a3_43c4_896b_ff6f_0ba2_65b9,
-        name: "settingsd-ended",
-        subject: "The settings daemon failed and ended",
+    SETTINGSD_ENDED = {
+        id: "settingsd-ended",
+        message_id: 0x296d_adef_26a3_43c4_896b_ff6f_0ba2_65b9,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon failed and ended",
         explanation: "The settings daemon serves the session's power and \
                       Bluetooth while the session lasts, and needs the \
                       system bus, the session bus and the compositor's \
@@ -59,10 +62,12 @@ messages! {
     };
 
     /// The daemon serves the session.
-    SETTINGSD_SERVING = Message {
-        id: 0x9975_ebd5_4705_4ac9_90a4_b28a_5cae_3c82,
-        name: "settingsd-serving",
-        subject: "The settings daemon serves the session",
+    SETTINGSD_SERVING = {
+        id: "settingsd-serving",
+        message_id: 0x9975_ebd5_4705_4ac9_90a4_b28a_5cae_3c82,
+        kind: Information,
+        category: Build,
+        title: "The settings daemon serves the session",
         explanation: "The settings daemon started: it serves its object on \
                       the session bus for the person's graphical session \
                       logind named, and acts on the person's absence. The \
@@ -77,10 +82,12 @@ messages! {
     };
 
     /// The person's absence reached a phase the compositor counted.
-    SETTINGSD_IDLE_PHASE_REACHED = Message {
-        id: 0x99a9_1052_c58d_4110_8f7d_76c0_aef3_aa7b,
-        name: "settingsd-idle-phase-reached",
-        subject: "The person's absence reached a phase",
+    SETTINGSD_IDLE_PHASE_REACHED = {
+        id: "settingsd-idle-phase-reached",
+        message_id: 0x99a9_1052_c58d_4110_8f7d_76c0_aef3_aa7b,
+        kind: Information,
+        category: Build,
+        title: "The person's absence reached a phase",
         explanation: "The compositor counts how long the person has not \
                       used the machine and tells the settings daemon as each \
                       phase is reached; the daemon acts on it: it dims the \
@@ -93,10 +100,12 @@ messages! {
 
     /// logind's state is read again whole: a signal of its may have been
     /// lost.
-    SETTINGSD_LOGIND_READ_AGAIN = Message {
-        id: 0xc79b_7b80_8ea4_4c47_a2d3_c949_49de_aee1,
-        name: "settingsd-logind-read-again",
-        subject: "The settings daemon read logind's state again",
+    SETTINGSD_LOGIND_READ_AGAIN = {
+        id: "settingsd-logind-read-again",
+        message_id: 0xc79b_7b80_8ea4_4c47_a2d3_c949_49de_aee1,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon read logind's state again",
         explanation: "The settings daemon follows logind's signals of the \
                       session, its inhibitors, the lid and the machine's \
                       sleep. One may have been lost -- messages on the \
@@ -113,10 +122,12 @@ messages! {
 
     /// logind's name on the system bus moved to another holder, or to
     /// none.
-    SETTINGSD_LOGIND_MOVED = Message {
-        id: 0xd508_7c8f_328e_496e_b812_9421_2115_d9b7,
-        name: "settingsd-logind-moved",
-        subject: "logind's name moved on the system bus",
+    SETTINGSD_LOGIND_MOVED = {
+        id: "settingsd-logind-moved",
+        message_id: 0xd508_7c8f_328e_496e_b812_9421_2115_d9b7,
+        kind: Operational,
+        category: Reliability,
+        title: "logind's name moved on the system bus",
         explanation: "The settings daemon hears logind's signals only from \
                       the connection that holds logind's name on the system \
                       bus. That name moved -- logind ended or started again \
@@ -132,10 +143,12 @@ messages! {
 
     /// logind's inhibitors hold back other phases of an absence than
     /// before.
-    SETTINGSD_INHIBITORS_CHANGED = Message {
-        id: 0xa894_9b34_c295_443f_9cbf_42e9_5491_eae9,
-        name: "settingsd-inhibitors-changed",
-        subject: "Inhibitors hold back the session's idleness or sleep",
+    SETTINGSD_INHIBITORS_CHANGED = {
+        id: "settingsd-inhibitors-changed",
+        message_id: 0xa894_9b34_c295_443f_9cbf_42e9_5491_eae9,
+        kind: Information,
+        category: Build,
+        title: "Inhibitors hold back the session's idleness or sleep",
         explanation: "A program may hold back the session's idleness -- the \
                       dim, the lock, the blank -- or the machine's sleep by an \
                       inhibitor of logind's: a player while it plays, an \
@@ -149,10 +162,12 @@ messages! {
     };
 
     /// The lid closed or opened.
-    SETTINGSD_LID_MOVED = Message {
-        id: 0xfbbe_76b3_565e_4a93_8c03_d12d_6154_5a52,
-        name: "settingsd-lid-moved",
-        subject: "The lid closed or opened",
+    SETTINGSD_LID_MOVED = {
+        id: "settingsd-lid-moved",
+        message_id: 0xfbbe_76b3_565e_4a93_8c03_d12d_6154_5a52,
+        kind: Information,
+        category: Build,
+        title: "The lid closed or opened",
         explanation: "logind told the settings daemon that the machine's lid \
                       closed or opened; the entry says which. A lid closed \
                       while the machine is not docked -- no external display \
@@ -163,10 +178,12 @@ messages! {
 
     /// The machine woke from sleep, and the count of the absence starts
     /// again.
-    SETTINGSD_MACHINE_WOKE = Message {
-        id: 0x6e63_a9af_793f_4f8b_a9f2_3aa2_6048_0f9e,
-        name: "settingsd-machine-woke",
-        subject: "The machine woke, and the absence is counted again",
+    SETTINGSD_MACHINE_WOKE = {
+        id: "settingsd-machine-woke",
+        message_id: 0x6e63_a9af_793f_4f8b_a9f2_3aa2_6048_0f9e,
+        kind: Information,
+        category: Build,
+        title: "The machine woke, and the absence is counted again",
         explanation: "logind told the settings daemon that the machine woke \
                       from sleep. The count of the person's absence starts \
                       again -- a wake without input, an alarm's or the \
@@ -178,10 +195,12 @@ messages! {
 
     /// A state the power service sent could not be read, and was passed
     /// over.
-    SETTINGSD_POWER_STATE_PASSED_OVER = Message {
-        id: 0x64d2_6d9a_6150_44c2_989c_1cdb_7621_47e2,
-        name: "settingsd-power-state-passed-over",
-        subject: "A state of the power service was passed over",
+    SETTINGSD_POWER_STATE_PASSED_OVER = {
+        id: "settingsd-power-state-passed-over",
+        message_id: 0x64d2_6d9a_6150_44c2_989c_1cdb_7621_47e2,
+        kind: Operational,
+        category: Reliability,
+        title: "A state of the power service was passed over",
         explanation: "The settings daemon follows the power service's state \
                       -- mains or battery, the battery's charge, the power \
                       profile -- to warn of a low battery and set its policy. \
@@ -195,10 +214,12 @@ messages! {
 
     /// The power service's subscription ended, and was made again at once:
     /// the battery is kept as it last said.
-    SETTINGSD_POWER_SUBSCRIBED_AGAIN = Message {
-        id: 0xa3a6_b6bf_832a_473b_adb1_5678_9071_14e2,
-        name: "settingsd-power-subscribed-again",
-        subject: "The settings daemon subscribed to the power service again",
+    SETTINGSD_POWER_SUBSCRIBED_AGAIN = {
+        id: "settingsd-power-subscribed-again",
+        message_id: 0xa3a6_b6bf_832a_473b_adb1_5678_9071_14e2,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon subscribed to the power service again",
         explanation: "The settings daemon's subscription to the power \
                       service's state ended -- the service ended the \
                       connection or the subscription, answered an error, or \
@@ -217,10 +238,12 @@ messages! {
 
     /// The power service went away before it said its state: the battery
     /// is not known, and the service is asked no more.
-    SETTINGSD_POWER_SERVICE_LOST = Message {
-        id: 0x4505_e2e1_bf67_4439_82aa_88e8_d045_552c,
-        name: "settingsd-power-service-lost",
-        subject: "The settings daemon lost the power service",
+    SETTINGSD_POWER_SERVICE_LOST = {
+        id: "settingsd-power-service-lost",
+        message_id: 0x4505_e2e1_bf67_4439_82aa_88e8_d045_552c,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon lost the power service",
         explanation: "The settings daemon's subscription to the power \
                       service's state ended before it brought a state, a \
                       second time in a row, or with an error answered or a \
@@ -239,10 +262,12 @@ messages! {
 
     /// The power service's socket is not there: the battery is not known,
     /// and the service is asked no more.
-    SETTINGSD_POWER_SERVICE_ABSENT = Message {
-        id: 0xb36a_ed07_38e3_4c2c_8b5e_fb36_9883_8a4c,
-        name: "settingsd-power-service-absent",
-        subject: "The settings daemon found no power service",
+    SETTINGSD_POWER_SERVICE_ABSENT = {
+        id: "settingsd-power-service-absent",
+        message_id: 0xb36a_ed07_38e3_4c2c_8b5e_fb36_9883_8a4c,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon found no power service",
         explanation: "The settings daemon could not connect to the power \
                       service's socket, which the entry names with the \
                       cause. The socket is systemd's, and a connection made \
@@ -260,10 +285,12 @@ messages! {
     };
 
     /// The daemon asks logind to lock the session.
-    SETTINGSD_SESSION_LOCKING = Message {
-        id: 0xd4e8_f835_d222_4b2d_a5d7_a272_3489_3c9f,
-        name: "settingsd-session-locking",
-        subject: "The settings daemon locks the session",
+    SETTINGSD_SESSION_LOCKING = {
+        id: "settingsd-session-locking",
+        message_id: 0xd4e8_f835_d222_4b2d_a5d7_a272_3489_3c9f,
+        kind: Operational,
+        category: Security,
+        title: "The settings daemon locks the session",
         explanation: "The person's absence reached its lock, the lid closed \
                       while the machine was not docked, or logind's state \
                       could not be read: the settings daemon asks logind to \
@@ -274,10 +301,12 @@ messages! {
     };
 
     /// The daemon asks logind to suspend the machine: nobody used it.
-    SETTINGSD_MACHINE_SUSPENDING = Message {
-        id: 0xd303_7746_4045_4212_91a5_968b_4200_46c2,
-        name: "settingsd-machine-suspending",
-        subject: "The settings daemon suspends the machine",
+    SETTINGSD_MACHINE_SUSPENDING = {
+        id: "settingsd-machine-suspending",
+        message_id: 0xd303_7746_4045_4212_91a5_968b_4200_46c2,
+        kind: Information,
+        category: Build,
+        title: "The settings daemon suspends the machine",
         explanation: "Nobody used the machine for as long as its policy of \
                       an absence allows, and no inhibitor holds back its \
                       sleep: the settings daemon asks logind to suspend it.",
@@ -287,10 +316,12 @@ messages! {
     };
 
     /// The delays of an absence's phases changed.
-    SETTINGSD_DELAYS_CHANGED = Message {
-        id: 0xd556_3b07_9419_48ed_add8_cd5d_5b6b_26ec,
-        name: "settingsd-delays-changed",
-        subject: "The delays of an absence changed",
+    SETTINGSD_DELAYS_CHANGED = {
+        id: "settingsd-delays-changed",
+        message_id: 0xd556_3b07_9419_48ed_add8_cd5d_5b6b_26ec,
+        kind: Information,
+        category: Build,
+        title: "The delays of an absence changed",
         explanation: "How long an absence lasts before the panel is dimmed, \
                       the session locked, the panel blanked, the coming \
                       suspend warned of and the machine suspended follows the \
@@ -303,10 +334,12 @@ messages! {
     };
 
     /// logind did not set the panel's level.
-    SETTINGSD_PANEL_LEVEL_NOT_SET = Message {
-        id: 0x7e58_e9d9_a91e_4d33_a69e_bb39_c449_1046,
-        name: "settingsd-panel-level-not-set",
-        subject: "logind did not set the panel's brightness",
+    SETTINGSD_PANEL_LEVEL_NOT_SET = {
+        id: "settingsd-panel-level-not-set",
+        message_id: 0x7e58_e9d9_a91e_4d33_a69e_bb39_c449_1046,
+        kind: Operational,
+        category: Reliability,
+        title: "logind did not set the panel's brightness",
         explanation: "The settings daemon sets the panel's brightness \
                       through logind, which writes the backlight's level for \
                       the active session. logind refused or did not answer, \
@@ -320,10 +353,12 @@ messages! {
     };
 
     /// A call to logind or to the notification server was refused.
-    SETTINGSD_CALL_REFUSED = Message {
-        id: 0x1fc3_a129_0e72_4599_b9d6_0347_e15c_a5c4,
-        name: "settingsd-call-refused",
-        subject: "logind or the notification server refused a call",
+    SETTINGSD_CALL_REFUSED = {
+        id: "settingsd-call-refused",
+        message_id: 0x1fc3_a129_0e72_4599_b9d6_0347_e15c_a5c4,
+        kind: Operational,
+        category: Reliability,
+        title: "logind or the notification server refused a call",
         explanation: "The settings daemon asks logind to lock the session, \
                       to suspend the machine or to mark the session idle, and \
                       the notification server to show or withdraw its \
@@ -337,10 +372,12 @@ messages! {
     };
 
     /// systemd did not say whether the machine is virtual: taken as not.
-    SETTINGSD_VIRTUALISATION_UNKNOWN = Message {
-        id: 0xe0c0_a8d4_7c86_46ea_b374_a1eb_49c2_992f,
-        name: "settingsd-virtualisation-unknown",
-        subject: "systemd did not say whether the machine is virtual",
+    SETTINGSD_VIRTUALISATION_UNKNOWN = {
+        id: "settingsd-virtualisation-unknown",
+        message_id: 0xe0c0_a8d4_7c86_46ea_b374_a1eb_49c2_992f,
+        kind: Operational,
+        category: Reliability,
+        title: "systemd did not say whether the machine is virtual",
         explanation: "A virtual machine is never suspended for an absence, \
                       as GNOME does it, and the settings daemon asks systemd \
                       whether the machine is one as it starts. systemd did \
@@ -353,10 +390,12 @@ messages! {
     };
 
     /// logind did not list its inhibitors: none taken as held.
-    SETTINGSD_INHIBITORS_UNKNOWN = Message {
-        id: 0x08a5_18dd_d64a_427d_ad7b_b1bd_5be1_791d,
-        name: "settingsd-inhibitors-unknown",
-        subject: "logind did not list its inhibitors",
+    SETTINGSD_INHIBITORS_UNKNOWN = {
+        id: "settingsd-inhibitors-unknown",
+        message_id: 0x08a5_18dd_d64a_427d_ad7b_b1bd_5be1_791d,
+        kind: Operational,
+        category: Reliability,
+        title: "logind did not list its inhibitors",
         explanation: "The settings daemon asks logind which inhibitors hold \
                       back the session's idleness or the machine's sleep. \
                       logind did not list them, for the reason the entry \
@@ -369,10 +408,12 @@ messages! {
     };
 
     /// logind's state could not be read: the session is locked.
-    SETTINGSD_LOGIND_UNREAD = Message {
-        id: 0x88ad_3071_d032_46cf_8514_f2b5_2c69_2625,
-        name: "settingsd-logind-unread",
-        subject: "logind's state could not be read, so the session is locked",
+    SETTINGSD_LOGIND_UNREAD = {
+        id: "settingsd-logind-unread",
+        message_id: 0x88ad_3071_d032_46cf_8514_f2b5_2c69_2625,
+        kind: Operational,
+        category: Security,
+        title: "logind's state could not be read, so the session is locked",
         explanation: "The settings daemon reads logind's state -- the lid \
                       above all -- as it starts and where a signal of \
                       logind's may have been lost. It could not, for the \
@@ -385,10 +426,12 @@ messages! {
     };
 
     /// logind did not say whether the machine is docked: taken as not.
-    SETTINGSD_DOCKED_UNKNOWN = Message {
-        id: 0xfe11_05e8_8309_4b62_9232_ee13_7484_4467,
-        name: "settingsd-docked-unknown",
-        subject: "logind did not say whether the machine is docked",
+    SETTINGSD_DOCKED_UNKNOWN = {
+        id: "settingsd-docked-unknown",
+        message_id: 0xfe11_05e8_8309_4b62_9232_ee13_7484_4467,
+        kind: Operational,
+        category: Reliability,
+        title: "logind did not say whether the machine is docked",
         explanation: "A lid closed while the machine is docked -- an \
                       external display in use -- does not lock the session. \
                       logind did not say whether it is docked, for the \
@@ -400,10 +443,12 @@ messages! {
     };
 
     /// A backlight could not be read, and was passed over.
-    SETTINGSD_BACKLIGHT_PASSED_OVER = Message {
-        id: 0xd270_3d62_2442_4ed4_a6d8_8eb5_d633_5a89,
-        name: "settingsd-backlight-passed-over",
-        subject: "A backlight was passed over",
+    SETTINGSD_BACKLIGHT_PASSED_OVER = {
+        id: "settingsd-backlight-passed-over",
+        message_id: 0xd270_3d62_2442_4ed4_a6d8_8eb5_d633_5a89,
+        kind: Operational,
+        category: Reliability,
+        title: "A backlight was passed over",
         explanation: "The settings daemon chooses the panel's backlight \
                       among those the kernel lists under \
                       /sys/class/backlight, as Mutter does. One of them \
@@ -416,10 +461,12 @@ messages! {
     };
 
     /// The panel's backlight was chosen.
-    SETTINGSD_PANEL_BACKLIGHT_CHOSEN = Message {
-        id: 0x43d3_b891_af71_4cbf_91df_32a7_3f3a_faa8,
-        name: "settingsd-panel-backlight-chosen",
-        subject: "The panel's backlight was chosen",
+    SETTINGSD_PANEL_BACKLIGHT_CHOSEN = {
+        id: "settingsd-panel-backlight-chosen",
+        message_id: 0x43d3_b891_af71_4cbf_91df_32a7_3f3a_faa8,
+        kind: Information,
+        category: Build,
+        title: "The panel's backlight was chosen",
         explanation: "The settings daemon chose the backlight it sets the \
                       panel's brightness by, as Mutter chooses one. The \
                       entry names it, its kind, its levels above the floor \
@@ -430,10 +477,12 @@ messages! {
     };
 
     /// The machine has no backlight the daemon can set.
-    SETTINGSD_NO_PANEL_BACKLIGHT = Message {
-        id: 0x7988_dc3a_1ef2_4ea3_ad52_0b49_f391_adbb,
-        name: "settingsd-no-panel-backlight",
-        subject: "The machine has no backlight the settings daemon can set",
+    SETTINGSD_NO_PANEL_BACKLIGHT = {
+        id: "settingsd-no-panel-backlight",
+        message_id: 0x7988_dc3a_1ef2_4ea3_ad52_0b49_f391_adbb,
+        kind: Operational,
+        category: Reliability,
+        title: "The machine has no backlight the settings daemon can set",
         explanation: "The kernel lists no backlight under \
                       /sys/class/backlight that the settings daemon can set \
                       and read: the brightness is not offered, and an \
@@ -445,10 +494,12 @@ messages! {
 
     /// Nothing dims, locks or suspends by idleness: the compositor's count
     /// is not there.
-    SETTINGSD_IDLENESS_UNWATCHED = Message {
-        id: 0x5db6_99cb_0f33_4c76_89db_fbce_6aa5_6db7,
-        name: "settingsd-idleness-unwatched",
-        subject: "The settings daemon cannot see the person's absence",
+    SETTINGSD_IDLENESS_UNWATCHED = {
+        id: "settingsd-idleness-unwatched",
+        message_id: 0x5db6_99cb_0f33_4c76_89db_fbce_6aa5_6db7,
+        kind: Operational,
+        category: Security,
+        title: "The settings daemon cannot see the person's absence",
         explanation: "The compositor counts the person's absence for the \
                       settings daemon alone, on the connection it made for \
                       the daemon it started (WAYLAND_SOCKET). It handed none, \
@@ -463,10 +514,12 @@ messages! {
     };
 
     /// Bluetooth is served at its socket.
-    SETTINGSD_BLUETOOTH_SERVED = Message {
-        id: 0x795c_901f_4ba6_440a_9992_63ee_619a_b94c,
-        name: "settingsd-bluetooth-served",
-        subject: "Bluetooth is served to Settings and the shell",
+    SETTINGSD_BLUETOOTH_SERVED = {
+        id: "settingsd-bluetooth-served",
+        message_id: 0x795c_901f_4ba6_440a_9992_63ee_619a_b94c,
+        kind: Information,
+        category: Build,
+        title: "Bluetooth is served to Settings and the shell",
         explanation: "The settings daemon hosts the session's one client of \
                       BlueZ and its one pairing agent, and serves them to \
                       Settings and the shell over Varlink. The entry names \
@@ -477,10 +530,12 @@ messages! {
     };
 
     /// Bluetooth is not served: its socket or BlueZ's bus failed.
-    SETTINGSD_BLUETOOTH_NOT_SERVED = Message {
-        id: 0xf1c1_d38b_78c9_45cd_9abf_39e5_d003_30c3,
-        name: "settingsd-bluetooth-not-served",
-        subject: "Bluetooth is not served",
+    SETTINGSD_BLUETOOTH_NOT_SERVED = {
+        id: "settingsd-bluetooth-not-served",
+        message_id: 0xf1c1_d38b_78c9_45cd_9abf_39e5_d003_30c3,
+        kind: Operational,
+        category: Reliability,
+        title: "Bluetooth is not served",
         explanation: "The settings daemon could not bind Bluetooth's socket \
                       in the person's runtime directory, or could not reach \
                       BlueZ on the system bus; the entry says which, with the \
@@ -495,10 +550,12 @@ messages! {
     };
 
     /// A round of the Bluetooth service failed: the next rests.
-    SETTINGSD_BLUETOOTH_ROUND_FAILED = Message {
-        id: 0x0d97_5e4a_f6e8_4284_a391_394a_8ec7_4862,
-        name: "settingsd-bluetooth-round-failed",
-        subject: "A round of Bluetooth's client failed",
+    SETTINGSD_BLUETOOTH_ROUND_FAILED = {
+        id: "settingsd-bluetooth-round-failed",
+        message_id: 0x0d97_5e4a_f6e8_4284_a391_394a_8ec7_4862,
+        kind: Operational,
+        category: Reliability,
+        title: "A round of Bluetooth's client failed",
         explanation: "The settings daemon's client of BlueZ failed in a \
                       round: the system bus failed, or what BlueZ said could \
                       not be read -- the entry says why. The next round \
@@ -511,10 +568,12 @@ messages! {
     };
 
     /// A pairing could not be withdrawn as the session was locked.
-    SETTINGSD_BLUETOOTH_PAIRING_NOT_WITHDRAWN = Message {
-        id: 0x76dd_8165_07f0_4e70_95d0_5f22_3737_f027,
-        name: "settingsd-bluetooth-pairing-not-withdrawn",
-        subject: "A pairing could not be withdrawn as the session was locked",
+    SETTINGSD_BLUETOOTH_PAIRING_NOT_WITHDRAWN = {
+        id: "settingsd-bluetooth-pairing-not-withdrawn",
+        message_id: 0x76dd_8165_07f0_4e70_95d0_5f22_3737_f027,
+        kind: Operational,
+        category: Security,
+        title: "A pairing could not be withdrawn as the session was locked",
         explanation: "As the session is locked, or another session comes to \
                       the front, everything that could bond a device is \
                       withdrawn from BlueZ: the machine's visibility, a \
@@ -531,10 +590,12 @@ messages! {
     };
 
     /// Nothing pairs: the session is held as locked.
-    SETTINGSD_BLUETOOTH_PAIRING_WITHHELD = Message {
-        id: 0x2931_a151_06a1_4b6b_abb3_40cf_69c1_aa78,
-        name: "settingsd-bluetooth-pairing-withheld",
-        subject: "Bluetooth pairs nothing while the session is locked",
+    SETTINGSD_BLUETOOTH_PAIRING_WITHHELD = {
+        id: "settingsd-bluetooth-pairing-withheld",
+        message_id: 0x2931_a151_06a1_4b6b_abb3_40cf_69c1_aa78,
+        kind: Operational,
+        category: Security,
+        title: "Bluetooth pairs nothing while the session is locked",
         explanation: "The session was locked, or is no longer the active one \
                       of its seat: the Bluetooth service holds it as locked, \
                       and refuses every call that could bond a device until \
@@ -545,10 +606,12 @@ messages! {
     };
 
     /// Pairing may be asked again: the session is held as unlocked.
-    SETTINGSD_BLUETOOTH_PAIRING_ALLOWED = Message {
-        id: 0x4289_69a7_cca3_4472_803c_38bf_be50_df6d,
-        name: "settingsd-bluetooth-pairing-allowed",
-        subject: "Bluetooth may pair again",
+    SETTINGSD_BLUETOOTH_PAIRING_ALLOWED = {
+        id: "settingsd-bluetooth-pairing-allowed",
+        message_id: 0x4289_69a7_cca3_4472_803c_38bf_be50_df6d,
+        kind: Operational,
+        category: Security,
+        title: "Bluetooth may pair again",
         explanation: "The session is unlocked and the active one of its \
                       seat again: the Bluetooth service holds it as \
                       unlocked, and Settings may ask it to pair a device \
@@ -558,10 +621,12 @@ messages! {
     };
 
     /// The Bluetooth service could not take a connection.
-    SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN = Message {
-        id: 0x4a47_d6df_fd89_443b_a63f_1219_78fc_36d1,
-        name: "settingsd-bluetooth-connection-not-taken",
-        subject: "The Bluetooth service could not take a connection",
+    SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN = {
+        id: "settingsd-bluetooth-connection-not-taken",
+        message_id: 0x4a47_d6df_fd89_443b_a63f_1219_78fc_36d1,
+        kind: Operational,
+        category: Reliability,
+        title: "The Bluetooth service could not take a connection",
         explanation: "The Bluetooth service could not take a connection on \
                       its socket, or the kernel could not say who made it -- \
                       the entry says why. The caller, Settings or the shell, \
@@ -575,10 +640,12 @@ messages! {
     };
 
     /// A caller's unit could not be read: it may not pair.
-    SETTINGSD_BLUETOOTH_CALLER_UNPLACED = Message {
-        id: 0x9254_c62b_270e_4817_91f2_88be_ef1c_913f,
-        name: "settingsd-bluetooth-caller-unplaced",
-        subject: "A Bluetooth caller's unit could not be read",
+    SETTINGSD_BLUETOOTH_CALLER_UNPLACED = {
+        id: "settingsd-bluetooth-caller-unplaced",
+        message_id: 0x9254_c62b_270e_4817_91f2_88be_ef1c_913f,
+        kind: Operational,
+        category: Security,
+        title: "A Bluetooth caller's unit could not be read",
         explanation: "Only Settings, by its own unit, may pair a device; the \
                       Bluetooth service reads each caller's unit from its \
                       control group as it connects. A caller's could not be \
@@ -591,10 +658,12 @@ messages! {
 
     /// A connection to the Bluetooth service was ended as soon as it was
     /// taken.
-    SETTINGSD_BLUETOOTH_CONNECTION_REFUSED = Message {
-        id: 0x07b6_fb05_e0aa_4c0b_8469_6a4d_dc11_b3eb,
-        name: "settingsd-bluetooth-connection-refused",
-        subject: "A connection to the Bluetooth service was refused",
+    SETTINGSD_BLUETOOTH_CONNECTION_REFUSED = {
+        id: "settingsd-bluetooth-connection-refused",
+        message_id: 0x07b6_fb05_e0aa_4c0b_8469_6a4d_dc11_b3eb,
+        kind: Operational,
+        category: Security,
+        title: "A connection to the Bluetooth service was refused",
         explanation: "The Bluetooth service serves the person's own \
                       processes alone, and of the apps only Settings, and \
                       holds a bounded number of connections. A connection \
@@ -610,10 +679,12 @@ messages! {
     };
 
     /// A search for devices could not be started or stopped.
-    SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED = Message {
-        id: 0x7fd9_25cb_da30_4099_aa80_d929_c816_9884,
-        name: "settingsd-bluetooth-search-not-changed",
-        subject: "A Bluetooth search could not be started or stopped",
+    SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED = {
+        id: "settingsd-bluetooth-search-not-changed",
+        message_id: 0x7fd9_25cb_da30_4099_aa80_d929_c816_9884,
+        kind: Operational,
+        category: Reliability,
+        title: "A Bluetooth search could not be started or stopped",
         explanation: "The Bluetooth service searches for devices on an \
                       adapter while a caller asks for it and the adapter is \
                       on, and no longer. BlueZ refused to start or to stop \
@@ -626,10 +697,12 @@ messages! {
     };
 
     /// A connection to the Bluetooth service was ended for a fault.
-    SETTINGSD_BLUETOOTH_CONNECTION_ENDED = Message {
-        id: 0xc76b_f884_d087_4e72_a413_838c_0046_19b5,
-        name: "settingsd-bluetooth-connection-ended",
-        subject: "A connection to the Bluetooth service was ended",
+    SETTINGSD_BLUETOOTH_CONNECTION_ENDED = {
+        id: "settingsd-bluetooth-connection-ended",
+        message_id: 0xc76b_f884_d087_4e72_a413_838c_0046_19b5,
+        kind: Operational,
+        category: Reliability,
+        title: "A connection to the Bluetooth service was ended",
         explanation: "The Bluetooth service ended a caller's connection for \
                       the fault the entry says: the caller sent what it may \
                       not -- a message too long, a reply where calls are \
@@ -642,10 +715,12 @@ messages! {
     };
 
     /// The daemon speaks to the sound server.
-    SETTINGSD_SOUND_SERVER_REACHED = Message {
-        id: 0xf386_0f06_556e_42e3_8044_49dd_e83d_9ec2,
-        name: "settingsd-sound-server-reached",
-        subject: "The settings daemon speaks to the sound server",
+    SETTINGSD_SOUND_SERVER_REACHED = {
+        id: "settingsd-sound-server-reached",
+        message_id: 0xf386_0f06_556e_42e3_8044_49dd_e83d_9ec2,
+        kind: Information,
+        category: Build,
+        title: "The settings daemon speaks to the sound server",
         explanation: "The settings daemon reaches the person's sound server \
                       -- PipeWire's PulseAudio server, at pulse/native in \
                       their runtime directory, which the entry names -- to \
@@ -658,10 +733,12 @@ messages! {
 
     /// The sound server is not reached: the sound is not known until it is
     /// tried again.
-    SETTINGSD_SOUND_SERVER_UNREACHED = Message {
-        id: 0xd1c0_1551_3a5a_4064_a49b_73b1_edb1_d391,
-        name: "settingsd-sound-server-unreached",
-        subject: "The settings daemon could not reach the sound server",
+    SETTINGSD_SOUND_SERVER_UNREACHED = {
+        id: "settingsd-sound-server-unreached",
+        message_id: 0xd1c0_1551_3a5a_4064_a49b_73b1_edb1_d391,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon could not reach the sound server",
         explanation: "The settings daemon could not connect to the sound \
                       server's socket, which the entry names with the cause: \
                       it is not there, refused the connection, or its \
@@ -677,10 +754,12 @@ messages! {
     };
 
     /// The session with the sound server ended: it is reached again.
-    SETTINGSD_SOUND_SESSION_ENDED = Message {
-        id: 0x7fd8_96b1_232a_4fe7_9827_50d7_9817_ed94,
-        name: "settingsd-sound-session-ended",
-        subject: "The settings daemon's session with the sound server ended",
+    SETTINGSD_SOUND_SESSION_ENDED = {
+        id: "settingsd-sound-session-ended",
+        message_id: 0x7fd8_96b1_232a_4fe7_9827_50d7_9817_ed94,
+        kind: Operational,
+        category: Reliability,
+        title: "The settings daemon's session with the sound server ended",
         explanation: "The settings daemon's session with the sound server \
                       ended, for the reason the entry says: the server ended \
                       the connection, did not answer a request within its \
@@ -699,10 +778,12 @@ messages! {
 
     /// The sound server refused a change of a volume or a device: what it
     /// holds is read again.
-    SETTINGSD_SOUND_CHANGE_REFUSED = Message {
-        id: 0xc6cb_77a3_e576_4847_94c3_6879_2ed0_2eb6,
-        name: "settingsd-sound-change-refused",
-        subject: "The sound server refused a change",
+    SETTINGSD_SOUND_CHANGE_REFUSED = {
+        id: "settingsd-sound-change-refused",
+        message_id: 0xc6cb_77a3_e576_4847_94c3_6879_2ed0_2eb6,
+        kind: Operational,
+        category: Reliability,
+        title: "The sound server refused a change",
         explanation: "The settings daemon asked the sound server to change a \
                       volume, a mute or the device in use, as the person \
                       asked in the quick settings or the Settings, and the \

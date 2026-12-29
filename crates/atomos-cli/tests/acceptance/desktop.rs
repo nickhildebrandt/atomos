@@ -17,7 +17,6 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::camera::{CAMERA_WINDOW_STATE, state};
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING, COMPOSITOR_CONTENT_CONCEALED,
@@ -1278,14 +1277,17 @@ fn which_start(serving: &[CompositorEntry], this: &CompositorEntry) -> &'static 
 /// (decision 0269): its content concealed, before how long it took and in
 /// how many frames; the handover frame left on the screen; or not left --
 /// the kernel's refusal, or why it was not asked.
-const GIVEN_UP: [&Message; 3] = [
+const GIVEN_UP: [&atomos_catalogue::Entry; 3] = [
     &COMPOSITOR_CONTENT_CONCEALED,
     &COMPOSITOR_HANDOVER_FRAME_LEFT,
     &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
 ];
 
 /// How many of `entries` are instances of `message`.
-pub(crate) fn instances_of(entries: &[CompositorEntry], message: &Message) -> usize {
+pub(crate) fn instances_of(
+    entries: &[CompositorEntry],
+    message: &atomos_catalogue::Entry,
+) -> usize {
     compositor::of(entries, message).len()
 }
 
@@ -1886,7 +1888,7 @@ pub(crate) fn every_app_draws(
 /// words the catalogue's [`state`]), the spinner of
 /// its asking before them. The test waits for one of them, an event of
 /// the app's own, never a time, before it looks at the screen.
-static ANSWERED: &[(&str, &Message, &[&str])] = &[(
+static ANSWERED: &[(&str, &atomos_catalogue::Entry, &[&str])] = &[(
     "atomos-camera",
     &CAMERA_WINDOW_STATE,
     &[
@@ -1910,7 +1912,7 @@ static ANSWERED: &[(&str, &Message, &[&str])] = &[(
 fn until_answered(
     machine: &Machine,
     (name, since): (&str, usize),
-    (message, words): (&Message, &[&str]),
+    (message, words): (&atomos_catalogue::Entry, &[&str]),
     as_root: &dyn Fn(&str) -> String,
 ) {
     let tag = format!("{name}[");
@@ -1926,17 +1928,14 @@ fn until_answered(
             .map(str::to_owned)
     };
     let said = machine.waiting_for(
-        &format!(
-            "{name}'s answer, {} ending in any of {words:?}",
-            message.name
-        ),
+        &format!("{name}'s answer, {} ending in any of {words:?}", message.id),
         Timeout::Start.duration(),
         |said| answered(said).is_some(),
     );
     let line = answered(&said).unwrap_or_else(|| {
         panic!(
             "{name} said no {} ending in any of {words:?}:\n{}",
-            message.name,
+            message.id,
             tail(&plain(&said))
         )
     });
@@ -1946,7 +1945,7 @@ fn until_answered(
     assert!(
         entries.iter().any(|text| ends(text)),
         "{name}'s answer on the console is no entry of {}:\n{entries:?}",
-        message.name
+        message.id
     );
 }
 
@@ -2211,7 +2210,7 @@ pub(crate) const NOT_RESPONDING: &str = "within 5000 ms: shown as not responding
 
 /// The compositor's messages of an app that does not respond, and of one
 /// that answers again after the bound.
-const RESPONDING: [&Message; 2] = [
+const RESPONDING: [&atomos_catalogue::Entry; 2] = [
     &COMPOSITOR_CLIENT_NOT_RESPONDING,
     &COMPOSITOR_CLIENT_RESPONDING,
 ];

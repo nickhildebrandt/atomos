@@ -264,10 +264,7 @@ fn killed_while_it_copies_it_goes_on_by_itself_once_and_then_waits_for_the_perso
     let service = Service::start(&bus, &state, &kept);
     assert_eq!(
         service.line(),
-        format!(
-            "<6>[{}] {ID}: goes on by itself",
-            OPERATIONS_WORK_FOUND.name
-        )
+        format!("<6>[{}] {ID}: goes on by itself", OPERATIONS_WORK_FOUND.id)
     );
     let (soft, hard) = descriptors(service.child.id());
     assert_eq!(soft, hard);
@@ -293,7 +290,7 @@ fn killed_while_it_copies_it_goes_on_by_itself_once_and_then_waits_for_the_perso
         service.line(),
         format!(
             "<6>[{}] {ID}: waits for the person: stopped-twice",
-            OPERATIONS_WORK_FOUND.name
+            OPERATIONS_WORK_FOUND.id
         )
     );
     let (succeeded, lines) = service.stop();
@@ -301,13 +298,10 @@ fn killed_while_it_copies_it_goes_on_by_itself_once_and_then_waits_for_the_perso
     assert_eq!(
         lines,
         [
-            format!(
-                "<5>[{}] stopping, as SIGTERM asked",
-                OPERATIONS_STOPPING.name
-            ),
+            format!("<5>[{}] stopping, as SIGTERM asked", OPERATIONS_STOPPING.id),
             format!(
                 "<6>[{}] stopped in order, as SIGTERM asked",
-                OPERATIONS_STOPPED.name
+                OPERATIONS_STOPPED.id
             )
         ]
     );
@@ -328,10 +322,7 @@ fn sigterm_while_it_copies_stops_the_copy_in_order_and_the_next_start_asks_the_p
     let service = Service::start(&bus, &state, &kept);
     assert_eq!(
         service.line(),
-        format!(
-            "<6>[{}] {ID}: goes on by itself",
-            OPERATIONS_WORK_FOUND.name
-        )
+        format!("<6>[{}] {ID}: goes on by itself", OPERATIONS_WORK_FOUND.id)
     );
     going_on(&journal);
     // As the service manager ends a unit: `SIGTERM` to each of its
@@ -346,13 +337,10 @@ fn sigterm_while_it_copies_stops_the_copy_in_order_and_the_next_start_asks_the_p
     assert_eq!(
         lines,
         [
-            format!(
-                "<5>[{}] stopping, as SIGTERM asked",
-                OPERATIONS_STOPPING.name
-            ),
+            format!("<5>[{}] stopping, as SIGTERM asked", OPERATIONS_STOPPING.id),
             format!(
                 "<6>[{}] stopped in order, as SIGTERM asked",
-                OPERATIONS_STOPPED.name
+                OPERATIONS_STOPPED.id
             )
         ]
     );
@@ -365,7 +353,7 @@ fn sigterm_while_it_copies_stops_the_copy_in_order_and_the_next_start_asks_the_p
         service.line(),
         format!(
             "<6>[{}] {ID}: waits for the person: session-end",
-            OPERATIONS_WORK_FOUND.name
+            OPERATIONS_WORK_FOUND.id
         )
     );
     let (succeeded, _) = service.stop();
@@ -450,7 +438,7 @@ fn the_program_takes_only_the_descriptors_the_service_manager_handed_it() {
     assert!(
         stderr.starts_with(&format!(
             "<3>[{}] the folders the service manager kept could not be taken: ",
-            OPERATIONS_ENDED.name
+            OPERATIONS_ENDED.id
         )),
         "{stderr}"
     );
@@ -740,7 +728,7 @@ fn the_program_ends_where_its_name_is_another_s() {
         String::from_utf8_lossy(&out.stderr),
         format!(
             "<3>[{}] {NAME} has another owner on the session bus\n",
-            OPERATIONS_ENDED.name
+            OPERATIONS_ENDED.id
         )
     );
 }

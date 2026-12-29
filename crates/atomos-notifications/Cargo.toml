@@ -70,6 +70,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one catalogue, whose entries are the messages the tests find the
+# program's journal entries by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The program run, and what it is linked against (decision 0039).
 atomos-testkit = { workspace = true }
 # The pair test's compositor: the reference compositor, which grants an

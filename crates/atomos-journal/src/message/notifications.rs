@@ -5,15 +5,16 @@
 //! holds, kept across a restart, and a notification it refused because it
 //! could not tell who asked.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The daemon serves, with the notifications its record held.
-    NOTIFICATIONS_SERVING = Message {
-        id: 0x9e80_cbd5_380a_4a3b_90c0_2fb0_1f08_0f3a,
-        name: "notifications-serving",
-        subject: "The notification daemon serves",
+    NOTIFICATIONS_SERVING = {
+        id: "notifications-serving",
+        message_id: 0x9e80_cbd5_380a_4a3b_90c0_2fb0_1f08_0f3a,
+        kind: Information,
+        category: Build,
+        title: "The notification daemon serves",
         explanation: "The notification daemon owns its names on the session \
                       bus -- org.freedesktop.Notifications, \
                       org.gtk.Notifications and atomos's own notification \
@@ -25,10 +26,12 @@ messages! {
     };
 
     /// The daemon stops, as a signal asked.
-    NOTIFICATIONS_STOPPING = Message {
-        id: 0x8f72_19a1_a1dc_46f6_b53c_a582_d37f_252d,
-        name: "notifications-stopping",
-        subject: "The notification daemon stops",
+    NOTIFICATIONS_STOPPING = {
+        id: "notifications-stopping",
+        message_id: 0x8f72_19a1_a1dc_46f6_b53c_a582_d37f_252d,
+        kind: Information,
+        category: Build,
+        title: "The notification daemon stops",
         explanation: "The notification daemon was asked to stop by the signal \
                       the entry names -- SIGTERM, as the service manager stops \
                       it at the end of the session, or SIGINT -- and ends with \
@@ -38,10 +41,12 @@ messages! {
     };
 
     /// The daemon could not serve, or stopped serving, and ended failed.
-    NOTIFICATIONS_NOT_SERVED = Message {
-        id: 0xb26f_c9e1_b9f5_4c3f_8eeb_b1c2_7556_49d3,
-        name: "notifications-not-served",
-        subject: "The notification daemon ended failed",
+    NOTIFICATIONS_NOT_SERVED = {
+        id: "notifications-not-served",
+        message_id: 0xb26f_c9e1_b9f5_4c3f_8eeb_b1c2_7556_49d3,
+        kind: Operational,
+        category: Reliability,
+        title: "The notification daemon ended failed",
         explanation: "The notification daemon could not start serving, or \
                       stopped, for the reason the entry says: no session bus \
                       is named (DBUS_SESSION_BUS_ADDRESS), there is no place \
@@ -60,10 +65,12 @@ messages! {
 
     /// The record of the notifications could not be read: the daemon
     /// starts with none.
-    NOTIFICATIONS_RECORD_NOT_READ = Message {
-        id: 0x5b58_2389_25b8_456b_bb81_48df_ba1b_17ce,
-        name: "notifications-record-not-read",
-        subject: "The notification daemon could not read its record",
+    NOTIFICATIONS_RECORD_NOT_READ = {
+        id: "notifications-record-not-read",
+        message_id: 0x5b58_2389_25b8_456b_bb81_48df_ba1b_17ce,
+        kind: Operational,
+        category: Reliability,
+        title: "The notification daemon could not read its record",
         explanation: "The notification daemon keeps the notifications it \
                       holds in a record, \
                       $XDG_STATE_HOME/atomos/notifications, which it reads as \
@@ -79,10 +86,12 @@ messages! {
 
     /// The record of the notifications could not be written: what changed
     /// is lost at the daemon's end until a write succeeds.
-    NOTIFICATIONS_RECORD_NOT_WRITTEN = Message {
-        id: 0xd52e_9edf_4b3e_4568_90b2_fa32_111c_a407,
-        name: "notifications-record-not-written",
-        subject: "The notification daemon could not write its record",
+    NOTIFICATIONS_RECORD_NOT_WRITTEN = {
+        id: "notifications-record-not-written",
+        message_id: 0xd52e_9edf_4b3e_4568_90b2_fa32_111c_a407,
+        kind: Operational,
+        category: Reliability,
+        title: "The notification daemon could not write its record",
         explanation: "The notification daemon writes its record within a \
                       second of each change, so that a restart keeps the \
                       notifications. A write failed, for the reason the entry \
@@ -97,10 +106,12 @@ messages! {
     };
 
     /// The record is written again after a failed write.
-    NOTIFICATIONS_RECORD_WRITTEN_AGAIN = Message {
-        id: 0x97de_1fbc_bd03_4950_9b90_4199_1590_d20e,
-        name: "notifications-record-written-again",
-        subject: "The notification daemon writes its record again",
+    NOTIFICATIONS_RECORD_WRITTEN_AGAIN = {
+        id: "notifications-record-written-again",
+        message_id: 0x97de_1fbc_bd03_4950_9b90_4199_1590_d20e,
+        kind: Information,
+        category: Build,
+        title: "The notification daemon writes its record again",
         explanation: "A write of the notification daemon's record had failed, \
                       as an entry of notifications-record-not-written said; \
                       this one succeeded, and the record holds every \
@@ -110,10 +121,12 @@ messages! {
     };
 
     /// A notification was refused: its caller could not be told.
-    NOTIFICATION_REFUSED = Message {
-        id: 0x5931_aa49_34eb_442b_8f4a_6a3b_9045_b980,
-        name: "notification-refused",
-        subject: "A notification was refused for its caller",
+    NOTIFICATION_REFUSED = {
+        id: "notification-refused",
+        message_id: 0x5931_aa49_34eb_442b_8f4a_6a3b_9045_b980,
+        kind: Operational,
+        category: Security,
+        title: "A notification was refused for its caller",
         explanation: "A program asked the notification daemon to show a \
                       notification, and the daemon could not tell who asked: \
                       the caller was no process of the person's, or it was \

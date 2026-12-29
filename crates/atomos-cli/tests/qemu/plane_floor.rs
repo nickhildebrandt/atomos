@@ -150,7 +150,7 @@ fn with_the_disk_classes(here: &std::path::Path, described: machine::Machine) ->
 /// disk ...`): the words after the disk's name, its bytes and its
 /// identity.
 fn recorded_disks(said: &str) -> Vec<Vec<&str>> {
-    let recorded = format!("[{}] recorded disk ", HARDWARE_RECORDED.name);
+    let recorded = format!("[{}] recorded disk ", HARDWARE_RECORDED.id);
     said.lines()
         .filter_map(|line| line.split_once(recorded.as_str()).map(|(_, disk)| disk))
         .map(|disk| disk.split(' ').skip(3).take(6).collect())

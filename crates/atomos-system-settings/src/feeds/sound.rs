@@ -26,8 +26,7 @@ use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_journal::message::system_settings::{
-    SYSTEM_SETTINGS_LEVEL_FOLLOWED, SYSTEM_SETTINGS_LEVEL_NOT_FOLLOWED,
-    SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED, SYSTEM_SETTINGS_SPEAKER_TEST_PLAYED,
+    SYSTEM_SETTINGS_LEVEL_NOT_FOLLOWED, SYSTEM_SETTINGS_SPEAKER_TEST_PLAYED,
 };
 use atomos_pulseaudio::channels::Position;
 use atomos_pulseaudio::{self as pulse, Direction, Events, Packet, Request};
@@ -224,21 +223,19 @@ enum Unstarted {
 impl Unstarted {
     /// What the journal says of it, `error` the reason.
     fn journalled(self, error: &Error) {
-        let (message, what) = match self {
-            Self::Meter => (
+        let said = |what: &str| format!("{what}: {}", atomos_error::said(error));
+        match self {
+            Self::Meter => atomos_journal::say(
+                Priority::Notice,
                 &SYSTEM_SETTINGS_LEVEL_NOT_FOLLOWED,
-                "a sound device's level could not be followed",
+                said("a sound device's level could not be followed"),
             ),
-            Self::Test => (
-                &SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED,
-                "the speaker test's sound could not be played",
+            Self::Test => crate::journal::speaker_test_not_played(
+                &mut atomos_journal::Process,
+                Priority::Notice,
+                said("the speaker test's sound could not be played"),
             ),
-        };
-        atomos_journal::say(
-            Priority::Notice,
-            message,
-            format_args!("{what}: {}", atomos_error::said(error)),
-        );
+        }
     }
 
     /// What the page says of it: a meter's after the toasts before it, the
@@ -430,9 +427,9 @@ impl Streams {
         if let Some(channel) = self.draining.remove(&tag) {
             self.abandoned.insert(tag, Abandoned::Drain);
             self.close(writer, Direction::Output, channel);
-            atomos_journal::say(
+            crate::journal::speaker_test_not_played(
+                &mut atomos_journal::Process,
                 Priority::Notice,
-                &SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED,
                 format_args!(
                     "the speaker test's sound was not said to have played: {}",
                     atomos_error::said(&silent)
@@ -458,9 +455,9 @@ impl Streams {
                     Some(meter) => {
                         meter.tag = None;
                         meter.channel = Some(opened.channel);
-                        atomos_journal::say(
+                        crate::journal::level_followed(
+                            &mut atomos_journal::Process,
                             Priority::Info,
-                            &SYSTEM_SETTINGS_LEVEL_FOLLOWED,
                             level_lines(direction).0,
                         );
                     }
@@ -533,9 +530,9 @@ impl Streams {
             .iter_mut()
             .find(|(_, meter)| meter.channel == Some(channel))?;
         if peak > 0.0 && !std::mem::replace(&mut meter.heard, true) {
-            atomos_journal::say(
+            crate::journal::level_followed(
+                &mut atomos_journal::Process,
                 Priority::Info,
-                &SYSTEM_SETTINGS_LEVEL_FOLLOWED,
                 level_lines(*direction).1,
             );
         }
