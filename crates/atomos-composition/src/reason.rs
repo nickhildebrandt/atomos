@@ -86,9 +86,10 @@ pub enum Derivation {
     /// no availability and no closure follows it, as modprobe loads none.
     Weakdep,
     /// A firmware file a kernel module may ask the kernel to load, as its
-    /// `.modinfo` names it (`firmware`): a check of what consent selects,
-    /// never a selection (Q-466). An observation, so that no closure can
-    /// follow it to a package the consent leaves out.
+    /// `.modinfo` names it (`firmware`): a check of what the
+    /// configuration's categories select, never a selection (Q-466). An
+    /// observation, so that no closure can follow it to a package no
+    /// category selects.
     Firmware,
     /// A load no metadata declares, written once with its cause.
     Undeclared,

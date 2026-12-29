@@ -436,9 +436,8 @@ fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wan
 
 #[test]
 fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
-    // A virtual machine, or a real one of a project that takes nothing
-    // proprietary (Q-521): its image has no microcode to carry, and what
-    // the early loader would read first is init.
+    // A virtual machine: its image has no microcode to carry, and what the
+    // early loader would read first is init.
     let mut image = bootable(CAPABLE);
     for path in [
         "/usr/lib/firmware/intel-ucode/06-8e-0a",
@@ -478,9 +477,9 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
 
 #[test]
 fn an_image_without_microcode_is_refused_rather_than_shipped() {
-    // The kernel module installs it on a real machine of a project that
-    // consents, so such an image without it is one in which that step did
-    // not run -- and shipping it would be shipping known processor bugs.
+    // The kernel module installs it on every real machine, so such an image
+    // without it is one in which that step did not run -- and shipping it
+    // would be shipping known processor bugs.
     let mut image = bootable(CAPABLE);
     for path in [
         "/usr/lib/firmware/intel-ucode/06-8e-0a",

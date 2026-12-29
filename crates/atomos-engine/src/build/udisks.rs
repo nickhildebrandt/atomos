@@ -20,17 +20,18 @@
 //! configuration's own `packages` naming both is refused at validation;
 //! this holds the image to it, whoever asks for polkit.
 //!
-//! The same rules twice, as the project's consent is held
-//! ([`super::consent`]): `ahead` on what the plan's steps would install,
-//! before the first of them runs, and `held` on what the finished tree holds.
+//! The same rules twice: `ahead` on what the plan's steps would install,
+//! before the first of them runs -- so that a refusal costs no build -- and
+//! `held` on what the finished tree holds, which is what ships.
 
 use atomos_config::expectations::{
     POLKIT_PACKAGE, UDISKS_BESIDE_POLKIT, UDISKS_PACKAGE, udisks_declared,
 };
 use atomos_config::schema::Config;
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::Chosen;
 
-use crate::index::Catalogue;
+use crate::index::{Catalogue, Entry};
 use crate::manifest::Package;
 use crate::plan::Plan;
 
@@ -76,6 +77,39 @@ fn where_to_write(packages: Option<&u64>) -> String {
     )
 }
 
+/// What asks for `name` among `among`, each a package and its index entry:
+/// those whose `Pre-Depends` or `Depends` name it, by the names the index
+/// writes -- and `step`, where one installs it.
+fn asked<'a>(
+    name: &str,
+    among: impl Iterator<Item = (&'a str, &'a Entry)>,
+    step: Option<ModuleId>,
+) -> String {
+    let needing: Vec<&str> = among
+        .filter(|(_, entry)| {
+            entry
+                .pre_depends
+                .iter()
+                .chain(&entry.depends)
+                .flat_map(|relation| &relation.alternatives)
+                .any(|alternative| alternative.name == name)
+        })
+        .map(|(needing, _)| needing)
+        .collect();
+    let mut said = Vec::new();
+    if !needing.is_empty() {
+        said.push(format!("needed by {}", needing.join(", ")));
+    }
+    if let Some(step) = step {
+        said.push(format!("installed by the {step} step"));
+    }
+    if said.is_empty() {
+        "asked for by its own name".to_owned()
+    } else {
+        said.join(", ")
+    }
+}
+
 /// Refused where a step of `plan` would install udisks and the
 /// configuration does not, or udisks beside polkit's daemon: before any
 /// step runs, of what the resolver chooses for the plan's steps
@@ -104,7 +138,7 @@ pub(super) fn ahead(
     };
     let asked = |name: &str, index: usize| {
         let step = plan.steps.get(index).map(|planned| planned.module);
-        super::consent::asked(name, entries(), step)
+        asked(name, entries(), step)
     };
     refused(
         config,
@@ -136,7 +170,7 @@ pub(super) fn held(
         packages
             .iter()
             .any(|package| package.name == name)
-            .then(|| super::consent::asked(name, entries(), None))
+            .then(|| asked(name, entries(), None))
     };
     refused(config, asked(UDISKS_PACKAGE), asked(POLKIT_PACKAGE))
 }
@@ -160,7 +194,7 @@ fn refused(config: &Config, udisks: Option<String>, polkit: Option<String>) -> R
 mod tests {
     use super::{Refusal, ahead, held};
     use crate::build::tests::fixtures::{package, plan, planned, row};
-    use crate::index::{Catalogue, Component};
+    use crate::index::Catalogue;
     use crate::manifest::Package;
 
     /// `main`'s index: udisks, a disk utility that needs it at a version, as
@@ -177,7 +211,7 @@ mod tests {
         ]
         .concat();
         catalogue
-            .add(main.as_bytes(), "http://archive", Some(Component::Main))
+            .add(main.as_bytes(), "http://archive")
             .expect("a table");
         catalogue
     }

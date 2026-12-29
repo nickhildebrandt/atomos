@@ -239,10 +239,6 @@ pub struct Entry {
     /// The source packages linked statically into it
     /// (`Static-Built-Using`), the same way.
     pub static_built_using: Vec<Relation>,
-    /// The component of the archive the index that named it lists -- what
-    /// the archive says the package is in, whatever directory of its pool
-    /// the file lies in -- or none, for an index of no component Debian has.
-    pub component: Option<Component>,
 }
 
 /// The source package an entry was built from, as its `Source` field
@@ -264,53 +260,6 @@ impl Source {
             name: &self.name,
             version: self.version.as_deref(),
         }
-    }
-}
-
-/// A component of Debian's archive (Debian Policy 2.2): what an index lists,
-/// the first part of its path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Component {
-    /// Free software that needs nothing outside it.
-    Main,
-    /// Free software that needs something that is not.
-    Contrib,
-    /// What is not free, but for firmware.
-    NonFree,
-    /// Firmware that is not free.
-    NonFreeFirmware,
-}
-
-impl Component {
-    /// The component the index at `path` lists -- `main` for
-    /// `main/binary-amd64/Packages` -- if it is one of Debian's.
-    #[must_use]
-    pub fn of_index(path: &str) -> Option<Self> {
-        match path.split('/').next()? {
-            "main" => Some(Self::Main),
-            "contrib" => Some(Self::Contrib),
-            "non-free" => Some(Self::NonFree),
-            "non-free-firmware" => Some(Self::NonFreeFirmware),
-            _ => None,
-        }
-    }
-
-    /// Its name, as the archive writes it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Main => "main",
-            Self::Contrib => "contrib",
-            Self::NonFree => "non-free",
-            Self::NonFreeFirmware => "non-free-firmware",
-        }
-    }
-
-    /// Whether what it holds is free software, as the Debian Free Software
-    /// Guidelines have it: `main`'s and `contrib`'s.
-    #[must_use]
-    pub fn is_free(self) -> bool {
-        matches!(self, Self::Main | Self::Contrib)
     }
 }
 
@@ -570,7 +519,7 @@ pub fn read(
             }
             None => read.entry(sha256).or_default(),
         };
-        catalogue.add(table, &index.archive, Component::of_index(&index.path))?;
+        catalogue.add(table, &index.archive)?;
     }
     Ok((catalogue, unkept))
 }
@@ -806,27 +755,21 @@ const KEPT: atomos_tsv::Form<15> = atomos_tsv::Form::new([
 
 impl Catalogue {
     /// A catalogue of what a kept table says, its files under this archive's
-    /// root and its packages in `component`: for a test of what reads one,
+    /// root: for a test of what reads one,
     /// and the fuzz target that holds [`derived`] to making only tables this
     /// reads.
     ///
     /// # Errors
     ///
     /// [`Malformed`], for a table that is not one.
-    pub fn of(table: &str, archive: &str, component: Option<Component>) -> Result<Self, Malformed> {
+    pub fn of(table: &str, archive: &str) -> Result<Self, Malformed> {
         let mut catalogue = Self::default();
-        catalogue.add(table.as_bytes(), archive, component)?;
+        catalogue.add(table.as_bytes(), archive)?;
         Ok(catalogue)
     }
 
-    /// Add what a kept table says, its files under this archive's root, its
-    /// packages in the component of the index it was read from.
-    pub(crate) fn add(
-        &mut self,
-        table: &[u8],
-        archive: &str,
-        component: Option<Component>,
-    ) -> Result<(), Malformed> {
+    /// Add what a kept table says, its files under this archive's root.
+    pub(crate) fn add(&mut self, table: &[u8], archive: &str) -> Result<(), Malformed> {
         let text = std::str::from_utf8(table).map_err(|_| Malformed::KeptNotText)?;
         for row in KEPT.rows(text) {
             let Ok(row) = row else {
@@ -902,7 +845,6 @@ impl Catalogue {
                         }),
                         built_using,
                         static_built_using,
-                        component,
                     },
                 );
             }
@@ -919,38 +861,9 @@ mod tests {
     use atomos_archive_methods::Xz;
     use atomos_debian::relation::Relation;
 
-    use super::{Catalogue, Component, Index, LARGEST, Malformed, Unknown, Weight, derived, read};
+    use super::{Catalogue, Index, LARGEST, Malformed, Unknown, Weight, derived, read};
     use crate::manifest::digest;
     use crate::store::Cache;
-
-    #[test]
-    fn an_index_says_the_component_it_lists_by_its_path() {
-        for (path, component, free) in [
-            ("main/binary-amd64/Packages", Component::Main, true),
-            ("contrib/binary-amd64/Packages", Component::Contrib, true),
-            ("non-free/binary-amd64/Packages", Component::NonFree, false),
-            (
-                "non-free-firmware/binary-amd64/Packages",
-                Component::NonFreeFirmware,
-                false,
-            ),
-        ] {
-            assert_eq!(Component::of_index(path), Some(component), "{path}");
-            assert_eq!(
-                path.split('/').next(),
-                Some(component.word()),
-                "the archive's own name"
-            );
-            assert_eq!(component.is_free(), free, "{path}");
-        }
-        // No component Debian has: a package of it is of no provenance the
-        // consent can tell.
-        assert_eq!(
-            Component::of_index("restricted/binary-amd64/Packages"),
-            None
-        );
-        assert_eq!(Component::of_index(""), None);
-    }
 
     #[test]
     fn several_names_as_near_are_all_said() {
@@ -989,11 +902,7 @@ mod tests {
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
         let mut catalogue = Catalogue::default();
         catalogue
-            .add(
-                &derived(index).expect("an index"),
-                "debian",
-                Some(Component::Main),
-            )
+            .add(&derived(index).expect("an index"), "debian")
             .expect("a table");
         let (version, entry) = catalogue.newest("busybox-static", "amd64").expect("named");
         assert_eq!(version, "1:1.37.0-6+deb13u1");
@@ -1013,9 +922,7 @@ mod tests {
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000000\n";
         let table = derived(index).expect("an index");
         let mut catalogue = Catalogue::default();
-        catalogue
-            .add(&table, "debian", Some(Component::Main))
-            .expect("a table");
+        catalogue.add(&table, "debian").expect("a table");
         let busybox = catalogue
             .entry("busybox", "1:1.37.0-6+b9", "amd64")
             .expect("named");
@@ -1079,8 +986,7 @@ mod tests {
         .expect("an index");
         let text = std::str::from_utf8(&table).expect("text");
         assert!(text.contains("\tb (>= 1), c | d\te (= 2)\t"), "{text}");
-        let catalogue =
-            Catalogue::of(text, "http://archive", Some(Component::Main)).expect("read back");
+        let catalogue = Catalogue::of(text, "http://archive").expect("read back");
         let entry = catalogue.entry("a", "1", "all").expect("named");
         let depends: Vec<String> = entry.depends.iter().map(ToString::to_string).collect();
         assert_eq!(depends, ["b (>= 1)", "c | d"]);
@@ -1144,7 +1050,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    Catalogue::of(table, "http://x", Some(Component::Main)),
+                    Catalogue::of(table, "http://x"),
                     Err(Malformed::KeptNotATable)
                 ),
                 "{table:?}"
@@ -1168,11 +1074,7 @@ mod tests {
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
         let mut catalogue = Catalogue::default();
         catalogue
-            .add(
-                &derived(index).expect("an index"),
-                "http://x",
-                Some(Component::Main),
-            )
+            .add(&derived(index).expect("an index"), "http://x")
             .expect("a table");
         let mut counted = BTreeSet::new();
         // `e` is virtual: nothing; `d` is the second of a choice: not taken.
@@ -1203,11 +1105,7 @@ mod tests {
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
         let mut catalogue = Catalogue::default();
         catalogue
-            .add(
-                &derived(index).expect("an index"),
-                "http://x",
-                Some(Component::Main),
-            )
+            .add(&derived(index).expect("an index"), "http://x")
             .expect("a table");
         assert_eq!(
             catalogue.weight(["f"], "amd64", &mut BTreeSet::new()),
@@ -1254,11 +1152,7 @@ mod tests {
             derived(stanza.as_bytes())
                 .is_err_and(|error| error.to_string().contains("not one value"))
         );
-        assert!(
-            Catalogue::default()
-                .add(b"a\tb\n", "x", Some(Component::Main))
-                .is_err()
-        );
+        assert!(Catalogue::default().add(b"a\tb\n", "x").is_err());
         assert!(
             derived(
                 b"Package: a\nVersion: 1\nArchitecture: all\nFilename: f\nSize: big\n\
@@ -1270,7 +1164,7 @@ mod tests {
         // A kept table whose sizes are no numbers.
         assert!(
             Catalogue::default()
-                .add(b"a\t1\tall\t00\tf\tbig\t1\t\n", "x", Some(Component::Main))
+                .add(b"a\t1\tall\t00\tf\tbig\t1\t\n", "x")
                 .is_err()
         );
     }
@@ -1281,11 +1175,7 @@ mod tests {
         let mut catalogue = Catalogue::default();
         assert!(catalogue.is_empty());
         catalogue
-            .add(
-                format!("{line}{line}").as_bytes(),
-                "http://x",
-                Some(Component::Main),
-            )
+            .add(format!("{line}{line}").as_bytes(), "http://x")
             .expect("a table");
         assert!(!catalogue.is_empty());
         // Weighed once; and a name no index has weighs nothing.
@@ -1454,7 +1344,7 @@ mod tests {
                 .as_str()
             )
         );
-        let catalogue = Catalogue::of(text, "http://archive", None).expect("read back");
+        let catalogue = Catalogue::of(text, "http://archive").expect("read back");
         let a = catalogue.entry("a", "1", "all").expect("named");
         assert!(
             a.pre_depends.is_empty()
@@ -1492,7 +1382,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    Catalogue::of(table, "http://archive", None),
+                    Catalogue::of(table, "http://archive"),
                     Err(Malformed::KeptNotATable)
                 ),
                 "{table:?}"
@@ -1505,14 +1395,7 @@ mod tests {
         let row = |size: &str, installed: &str, essential: &str| {
             format!("a\t1\tall\t00\ta.deb\t{size}\t{installed}\t\t\t\t{essential}\t\t\t\t\n")
         };
-        assert!(
-            Catalogue::of(
-                &row("100", "10", "yes"),
-                "http://archive",
-                Some(Component::Main)
-            )
-            .is_ok()
-        );
+        assert!(Catalogue::of(&row("100", "10", "yes"), "http://archive").is_ok());
         for (table, wrong) in [
             (row("many", "10", "no"), "a size that is no number"),
             (
@@ -1524,7 +1407,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    Catalogue::of(&table, "http://archive", Some(Component::Main)),
+                    Catalogue::of(&table, "http://archive"),
                     Err(Malformed::KeptNotATable)
                 ),
                 "{wrong}"
