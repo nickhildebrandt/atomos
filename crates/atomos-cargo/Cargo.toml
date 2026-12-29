@@ -18,7 +18,7 @@ kind = "own"
 [dependencies]
 # The resolved features' inputs hashed by the workspace's one FNV-1a
 # (roadmap M0.296): a leaf on nothing.
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 # The checksum file of a crate laid as a directory source written as JSON
 # by the workspace's one JSON writer, never by hand.
 atomos-json = { workspace = true }

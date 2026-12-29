@@ -5,8 +5,9 @@
 //! scale, so that what atomos spends on it is measured as the project grows
 //! -- the steps it plans, the processor time it takes -- and the exponent
 //! of that growth is held as a row of the table of budgets
-//! (`ci/budgets.tsv`). A leaf, so that the CI's bench writes it
-//! (`cargo xtask bench --synthetic`) and atomos's own tests plan it.
+//! (`ci/budgets.tsv`). A leaf on the checksums' leaf alone, so that the
+//! CI's bench writes it (`cargo xtask bench --synthetic`) and atomos's own
+//! tests plan it.
 //!
 //! [`project`] is a pure function of the scale: no random generator, no
 //! clock, no file read, so that the same scale is the same tree on every
@@ -55,6 +56,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+
+use atomos_checksum::fnv;
 
 /// The kinds of machine, a group of each to a unit of scale.
 pub const KINDS: [&str; 4] = ["files", "services", "desk", "runner"];
@@ -213,19 +216,17 @@ fn kind_keys(kind: &str) -> &'static str {
     }
 }
 
-/// The tree's fingerprint: FNV-1a over every path and text in order, each
-/// ended by a zero byte -- no cryptographic hash, which a leaf links none
-/// of, but a golden test's: any change to the tree changes it.
+/// The tree's fingerprint: FNV-1a of 64 bits, the workspace's one
+/// ([`atomos_checksum::fnv`], a leaf on nothing like this crate), over
+/// every path and text in order, each ended by a zero byte -- no
+/// cryptographic hash, but a golden test's: any change to the tree changes
+/// it.
 #[must_use]
 pub fn fingerprint(tree: &BTreeMap<String, String>) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for (path, text) in tree {
-        for byte in path.bytes().chain([0]).chain(text.bytes()).chain([0]) {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    hash
+    tree.iter().fold(fnv::START, |hash, (path, text)| {
+        let hash = fnv::hash(&[0], fnv::hash(path.as_bytes(), hash));
+        fnv::hash(&[0], fnv::hash(text.as_bytes(), hash))
+    })
 }
 
 /// The steps the plans `atomos validate --plan` printed hold together: the

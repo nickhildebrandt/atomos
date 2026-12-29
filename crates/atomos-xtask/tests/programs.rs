@@ -280,9 +280,7 @@ const PAST: u32 = 3;
 /// The key the runner keeps a planted program `/bin/sh` handed
 /// `arguments` under.
 fn kept_key(arguments: &[String]) -> String {
-    keys_of(&[("/bin/sh", arguments, None)])
-        .expect("keyed")
-        .remove(0)
+    keys_of(&[("/bin/sh", arguments, None)]).remove(0)
 }
 
 /// The ID a planted program wrote to the file `file`, read once the run
@@ -2003,9 +2001,8 @@ fn refused(
 /// Verifies: REQ-CI-612. Technique: fault-injection. Oracle: specification.
 /// Each failure of the machine the runner tells apart before or as it
 /// starts a program -- its signals, a waiting thread, its own program's
-/// name, the descriptors it was started with, its input, its keys' digest
-/// and their scratch directory: the run ends with status 1 saying which,
-/// and no step is said as run.
+/// name, the descriptors it was started with, its input: the run ends with
+/// status 1 saying which, and no step is said as run.
 #[test]
 fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
     let root = directory();
@@ -2035,8 +2032,7 @@ fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
             (["SIGINT", "rt_sigaction", "EINVAL"], Which::First),
             "the run's signals could not be noted",
         ),
-        // The standard library's own threads, which read what `sha256sum`
-        // says, start before; the waiting thread is the run's last.
+        // The waiting thread is the run's last.
         (
             (["CLONE_THREAD", "clone,clone3", "EAGAIN"], Which::Last),
             "no thread could be started to wait for a program's end",
@@ -2056,41 +2052,21 @@ fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
         let (run, results) = refused(refusal, input.as_bytes(), words);
         unrun(&run, results.path(), said, &format!("{refusal:?}"));
     }
-    // Input that is no text, and a scratch directory or a `sha256sum` that
-    // is not there.
-    for (case, bytes, variable, said) in [
-        (
-            "no text",
-            b"\xff\n".to_vec(),
-            None,
-            "the steps could not be read",
-        ),
-        (
-            "no scratch",
-            input.clone().into_bytes(),
-            Some("TMPDIR"),
-            "the programs' keys could not be taken",
-        ),
-        (
-            "no digest",
-            input.clone().into_bytes(),
-            Some("PATH"),
-            "the programs' keys could not be taken",
-        ),
-    ] {
-        let results = directory();
-        let mut started = Run::new(PROGRAM).args(words(results.path()));
-        if let Some(variable) = variable {
-            started = started.env(variable, "/proc/no-such");
-        }
-        let run: Said = started
-            .stdin(bytes)
-            .timeout(Timeout::Start)
-            .output()
-            .expect("the run")
-            .into();
-        unrun(&run, results.path(), said, case);
-    }
+    // Input that is no text.
+    let results = directory();
+    let run: Said = Run::new(PROGRAM)
+        .args(words(results.path()))
+        .stdin(b"\xff\n".to_vec())
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the run")
+        .into();
+    unrun(
+        &run,
+        results.path(),
+        "the steps could not be read",
+        "no text",
+    );
 }
 
 /// Verifies: REQ-CI-612. Technique: fault-injection. Oracle: specification.

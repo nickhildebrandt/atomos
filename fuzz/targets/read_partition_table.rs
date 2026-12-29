@@ -46,10 +46,10 @@ fn sealed(data: &[u8], size: sector::Size) -> Vec<u8> {
     if sealed.len() < front {
         sealed.resize(front, 0);
     }
-    let entries = atomos_crc::IEEE.checksum(&sealed[2 * one..front]);
+    let entries = atomos_checksum::IEEE.checksum(&sealed[2 * one..front]);
     sealed[one + 88..one + 92].copy_from_slice(&entries.to_le_bytes());
     sealed[one + 16..one + 20].fill(0);
-    let header = atomos_crc::IEEE.checksum(&sealed[one..one + 92]);
+    let header = atomos_checksum::IEEE.checksum(&sealed[one..one + 92]);
     sealed[one + 16..one + 20].copy_from_slice(&header.to_le_bytes());
     sealed
 }
