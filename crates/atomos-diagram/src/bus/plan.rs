@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The plan a network figure is drawn from: its sites, its networks and its
 //! machines, each named as its caller's model names it, held together when
 //! it is made ([`Plan::new`]) -- and the boxes the layout draws its machines
