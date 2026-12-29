@@ -23,7 +23,7 @@ impl Journal for Given {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).push((
             entry.priority,
             entry.message.to_owned(),
-            entry.identity.map(|message| message.name),
+            entry.identity.map(|message| message.id),
         ));
     }
 }

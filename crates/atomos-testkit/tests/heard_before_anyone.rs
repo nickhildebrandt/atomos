@@ -9,16 +9,25 @@
 //! it is said on instead).
 
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 
 /// The message the test's lines are instances of.
-static SAID: Message = Message {
-    id: 0x3c81_5e07_a9d4_4b62_8f1e_d570_26b9_c43a,
-    name: "said-before-anyone-listened-s-test",
-    subject: "The test of a statement reached before anyone listened said a line",
-    explanation: "The line the test of a statement first reached before any capture says.",
-    remedy: "Nothing.",
-    finding: None,
+static SAID: atomos_catalogue::Entry = atomos_catalogue::Entry {
+    id: "said-before-anyone-listened-s-test",
+    category: atomos_catalogue::Category::Build,
+    kind: atomos_catalogue::Kind::Information,
+    known: atomos_catalogue::Known::Operation,
+    subject: None,
+    title: "The test of a statement reached before anyone listened said a line",
+    impact: None,
+    check: None,
+    message_id: Some(atomos_catalogue::journal::MessageId::new(
+        0x3c81_5e07_a9d4_4b62_8f1e_d570_26b9_c43a,
+    )),
+    logged: Some(&atomos_catalogue::journal::Logged {
+        explanation: "The line the test of a statement first reached before any capture says.",
+        remedy: "Nothing.",
+        finding: None,
+    }),
 };
 
 /// Verifies: REQ-OBSERVE-380. Technique: scenario. Oracle: specification

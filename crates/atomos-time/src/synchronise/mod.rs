@@ -46,13 +46,11 @@ use atomos_cryptography::tls::{Dates, NtsClient, ResolverClient, Validity};
 use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Technical};
-use atomos_journal::message::Message;
 use atomos_journal::message::time::{
-    NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_NOT_TAKEN,
-    TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP,
-    TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN, TIME_SERVICE_NOT_STARTED,
-    TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
+    NTS_KEYS_AGREED, SERVER_CERTIFICATE_LAPSED, SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT,
+    TIME_ANSWER_NOT_TAKEN, TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP,
+    TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN, TIME_SOCKETS_UNPOLLED,
+    TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
@@ -544,9 +542,8 @@ impl Synchroniser {
             Standing::Exchanging(begun) if routed.is_some_and(|routed| begun <= routed));
         if begun_before_a_route {
             server.failures = 0;
-            said_of_server(
+            crate::journal::keys_not_agreed(
                 journal,
-                (Priority::Warning, &NTS_KEYS_NOT_AGREED),
                 &server.name,
                 format_args!(
                     "no keys agreed with {}, asked again without its wait, as a route was made \
@@ -561,9 +558,8 @@ impl Synchroniser {
         }
         server.failures = server.failures.saturating_add(1);
         let wait = retry_after(server.failures);
-        said_of_server(
+        crate::journal::keys_not_agreed(
             journal,
-            (Priority::Warning, &NTS_KEYS_NOT_AGREED),
             &server.name,
             format_args!(
                 "no keys agreed with {}, asked again in {} s: {}{way_back}",
@@ -704,9 +700,8 @@ impl Synchroniser {
         // clock.
         if agreed.validity != Validity::Current && self.set {
             let server = &mut self.servers[index];
-            said_of_server(
+            crate::journal::keys_agreed_again(
                 journal,
-                (Priority::Info, &NTS_KEYS_AGREED_AGAIN),
                 &server.name,
                 format_args!(
                     "the clock was set while keys were agreed with {}: they are agreed again, its \
@@ -1297,9 +1292,9 @@ pub const AGREEING: FieldName = FieldName::new("ATOMOS_TIME_SOURCES_AGREEING");
 /// `server`, said in `journal` from the line that calls it, the server
 /// named in [`TIME_SERVER`].
 #[track_caller]
-fn said_of_server(
+pub(crate) fn said_of_server(
     journal: &mut dyn Journal,
-    (priority, message): (Priority, &'static Message),
+    (priority, message): (Priority, &'static atomos_catalogue::Entry),
     server: &str,
     text: impl fmt::Display,
 ) {
@@ -1457,11 +1452,7 @@ fn configured(
     let configuration = match crate::program::configuration(&context.configuration) {
         Ok(configuration) => configuration,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &TIME_CONFIGURATION_UNREADABLE,
-                said(&error),
-            );
+            crate::journal::configuration_unreadable(journal, said(&error));
             return None;
         }
     };
@@ -1469,7 +1460,7 @@ fn configured(
         None => Some((configuration, None)),
         Some(Ok(over)) => Some((configuration, Some(over))),
         Some(Err(error)) => {
-            journal.say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
+            crate::journal::not_started(journal, said(&error));
             None
         }
     }
@@ -1497,27 +1488,22 @@ pub fn synchronise(
     let suffixes = match crate::program::suffixes(&context.suffixes) {
         Ok(suffixes) => suffixes,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &TIME_CONFIGURATION_UNREADABLE,
-                said(&error),
-            );
+            crate::journal::configuration_unreadable(journal, said(&error));
             return ExitCode::FAILURE;
         }
     };
     let client = match client {
         Ok(client) => client,
         Err(error) => {
-            journal.say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
+            crate::journal::not_started(journal, said(&error));
             return ExitCode::FAILURE;
         }
     };
     let stop = match stop {
         Ok(stop) => stop,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &TIME_SERVICE_NOT_STARTED,
+            crate::journal::not_started(
+                journal,
                 format_args!("no word to stop can be waited for: {}", said(&error)),
             );
             return ExitCode::FAILURE;
@@ -1526,9 +1512,8 @@ pub fn synchronise(
     let routes = match routes {
         Ok(routes) => routes,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &TIME_SERVICE_NOT_STARTED,
+            crate::journal::not_started(
+                journal,
                 format_args!("no route made can be waited for: {}", said(&error)),
             );
             return ExitCode::FAILURE;

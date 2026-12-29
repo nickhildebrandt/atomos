@@ -129,23 +129,13 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// the journal writes that entry on a stream: how its entries are read, by
 /// their identity, never by their prose (decision 0256); what it says after.
 #[track_caller]
-fn said_as(
-    line: &str,
-    priority: Priority,
-    message: &'static atomos_journal::message::Message,
-) -> String {
+fn said_as(line: &str, priority: Priority, message: &'static atomos_catalogue::Entry) -> String {
     line.split_once("] ")
         .map(|(_, text)| text)
         .filter(|text| {
             atomos_journal::entry::Entry::new(priority, message, text).text() == format!("{line}\n")
         })
-        .unwrap_or_else(|| {
-            panic!(
-                "no entry of {} at {}: {line}",
-                message.name,
-                priority.word()
-            )
-        })
+        .unwrap_or_else(|| panic!("no entry of {} at {}: {line}", message.id, priority.word()))
         .to_owned()
 }
 

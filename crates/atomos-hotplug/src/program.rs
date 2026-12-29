@@ -31,8 +31,7 @@ use atomos_journal::field::Field;
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
     MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
-    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_OWN_FILE_UNHELD, USB_OWN_FILES_HELD,
-    USB_RUNTIME_DIRECTORY_UNUSABLE,
+    SLEEP_DELAY_REFUSED, USB_OWN_FILE_UNHELD, USB_OWN_FILES_HELD, USB_RUNTIME_DIRECTORY_UNUSABLE,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_quantity_notation::{Memory, Notation};
@@ -163,7 +162,7 @@ pub fn started<A: Announcements>(
     let announcements = match listen() {
         Ok(announcements) => announcements,
         Err(error) => {
-            journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
+            crate::journal::announcements_unheard(journal, said(&error));
             return 1;
         }
     };
@@ -345,7 +344,7 @@ pub fn serve(
         ) {
             Ok(due) => due,
             Err(error) => {
-                journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
+                crate::journal::announcements_unheard(journal, said(&error));
                 return;
             }
         };

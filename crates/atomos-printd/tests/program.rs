@@ -42,12 +42,12 @@ fn the_program_answers_its_command_line_as_its_tree_says() {
 
 /// The one entry `out` said on its standard error, asserted an error of
 /// the message `message`, as text on a stream: its text.
-fn said_once(out: &std::process::Output, message: &atomos_journal::message::Message) -> String {
+fn said_once(out: &std::process::Output, message: &atomos_catalogue::Entry) -> String {
     let said = String::from_utf8_lossy(&out.stderr);
     let text = said
-        .strip_prefix(&format!("<3>[{}] ", message.name))
+        .strip_prefix(&format!("<3>[{}] ", message.id))
         .and_then(|text| text.strip_suffix('\n'))
-        .unwrap_or_else(|| panic!("one error of {}: {said}", message.name));
+        .unwrap_or_else(|| panic!("one error of {}: {said}", message.id));
     assert!(!text.contains('\n'), "{said}");
     text.to_owned()
 }
@@ -195,11 +195,11 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         atomos_journal::entry::Entry::new(priority, message, &text).text()
     );
     // Then at the second and the fourth failure.
-    let failed = format!("<3>[{}] ", CONNECTION_NOT_ACCEPTED.name);
+    let failed = format!("<3>[{}] ", CONNECTION_NOT_ACCEPTED.id);
     seen(&|line| line.starts_with(&failed));
     seen(&|line| line.starts_with(&failed));
     limited(pid, 1024);
-    seen(&|line| line.starts_with(&format!("<6>[{}] ", ACCEPTING_AGAIN.name)));
+    seen(&|line| line.starts_with(&format!("<6>[{}] ", ACCEPTING_AGAIN.id)));
     // The connection that waited is answered.
     listed(waiting);
     UnixStream::from(std::os::fd::OwnedFd::from(ours))
@@ -207,7 +207,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         .expect("shut down");
     let line = seen(&|line| line.starts_with("<3>"));
     assert!(
-        line.starts_with(&format!("<3>[{}] ", PRINT_SOCKET_LOST.name)),
+        line.starts_with(&format!("<3>[{}] ", PRINT_SOCKET_LOST.id)),
         "{line}"
     );
     assert_eq!(

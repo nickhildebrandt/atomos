@@ -21,6 +21,7 @@ pub mod dates;
 pub mod file_system;
 pub mod file_systems_page;
 pub mod graph;
+pub mod journal;
 pub mod keys;
 pub mod messages;
 pub mod preferences;

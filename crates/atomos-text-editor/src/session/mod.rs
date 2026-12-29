@@ -50,9 +50,8 @@ use std::time::{Duration, SystemTime};
 
 use atomos_drafts::{Confirmation, Ending};
 use atomos_journal::message::text_editor::{
-    TEXT_EDITOR_DRAFT_NOT_LISTED, TEXT_EDITOR_DRAFT_NOT_WRITTEN,
     TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD, TEXT_EDITOR_SESSION_NOT_READ,
-    TEXT_EDITOR_SESSION_NOT_SET_ASIDE, TEXT_EDITOR_SESSION_NOT_WRITTEN,
+    TEXT_EDITOR_SESSION_NOT_SET_ASIDE,
 };
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::session::{
@@ -468,14 +467,10 @@ impl Session {
             }
         }
         if unlisted > 0 {
-            atomos_journal::say(
-                atomos_journal::Priority::Warning,
-                &TEXT_EDITOR_DRAFT_NOT_LISTED,
-                format_args!(
-                    "{unlisted} drafts no session names are not offered: {}",
-                    atomos_desktop_kit::journal::said(&model::Full)
-                ),
-            );
+            crate::journal::draft_not_listed(format_args!(
+                "{unlisted} drafts no session names are not offered: {}",
+                atomos_desktop_kit::journal::said(&model::Full)
+            ));
         }
     }
 
@@ -763,14 +758,10 @@ impl Session {
                         // Said once as it begins to fail; the banner over
                         // the page says it until a write succeeds.
                         if !failed_before {
-                            atomos_journal::say(
-                                atomos_journal::Priority::Warning,
-                                &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
-                                format_args!(
-                                    "the draft of a document could not be written: {}",
-                                    atomos_desktop_kit::journal::said(&error)
-                                ),
-                            );
+                            crate::journal::draft_not_written(format_args!(
+                                "the draft of a document could not be written: {}",
+                                atomos_desktop_kit::journal::said(&error)
+                            ));
                         }
                         // Tried again a delay later, with no edit needed:
                         // the text is kept as soon as the store takes it.
@@ -795,9 +786,8 @@ impl Session {
         }
         self.list_draft(document);
         if let Err(error) = self.write(false, None).await {
-            atomos_journal::say(
+            crate::journal::session_not_written(
                 atomos_journal::Priority::Warning,
-                &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                 format_args!(
                     "the session could not be written: {}",
                     atomos_desktop_kit::journal::said(&error)
@@ -837,14 +827,10 @@ impl Session {
                 unlisted.remove(&document.draft_id());
             }
             Err(full) => {
-                atomos_journal::say(
-                    atomos_journal::Priority::Warning,
-                    &TEXT_EDITOR_DRAFT_NOT_LISTED,
-                    format_args!(
-                        "the draft of a document is not listed: {}",
-                        atomos_desktop_kit::journal::said(&full)
-                    ),
-                );
+                crate::journal::draft_not_listed(format_args!(
+                    "the draft of a document is not listed: {}",
+                    atomos_desktop_kit::journal::said(&full)
+                ));
                 unlisted.insert(document.draft_id());
             }
         }
@@ -1017,9 +1003,8 @@ impl Session {
             session.closing(&window);
             let windows = session.kept_windows();
             if let Err(error) = session.write(true, Some(windows)).await {
-                atomos_journal::say(
+                crate::journal::session_not_written(
                     atomos_journal::Priority::Error,
-                    &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                     format_args!(
                         "the session could not be written as its last window closed: {}",
                         atomos_desktop_kit::journal::said(&error)
@@ -1081,9 +1066,8 @@ impl Session {
                 }
             }
             if let Err(error) = session.write(true, None).await {
-                atomos_journal::say(
+                crate::journal::session_not_written(
                     atomos_journal::Priority::Error,
-                    &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                     format_args!(
                         "the session could not be written as the program quit: {}",
                         atomos_desktop_kit::journal::said(&error)
@@ -1110,14 +1094,10 @@ impl Session {
         use crate::messages::{self, filled, translated};
         let told = |why: &str| filled(messages::DRAFT_UNKEPT, &[&document.title(), why]);
         if let Err(error) = document.write_draft().await {
-            atomos_journal::say(
-                atomos_journal::Priority::Warning,
-                &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
-                format_args!(
-                    "the draft of a document could not be written as the program quit: {}",
-                    atomos_desktop_kit::journal::said(&error)
-                ),
-            );
+            crate::journal::draft_not_written(format_args!(
+                "the draft of a document could not be written as the program quit: {}",
+                atomos_desktop_kit::journal::said(&error)
+            ));
             return Some(told(&atomos_error::said(&error)));
         }
         self.imp()
@@ -1305,9 +1285,8 @@ impl Session {
         let session = self.clone();
         glib::spawn_future_local(async move {
             if let Err(error) = session.write(shutdown, windows).await {
-                atomos_journal::say(
+                crate::journal::session_not_written(
                     atomos_journal::Priority::Warning,
-                    &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                     format_args!(
                         "the session could not be written: {}",
                         atomos_desktop_kit::journal::said(&error)
@@ -2480,7 +2459,7 @@ mod tests {
         assert_eq!(privacy_settings(None, &mut journal), None);
         assert_eq!(
             journal.said(),
-            [TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD.name; 2],
+            [TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD.id; 2],
             "each said"
         );
         assert!(

@@ -36,7 +36,6 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
 use atomos_journal::entry::Entry;
 use atomos_journal::field::{Field, Personal};
-use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_KEPT_INDEX_UNREAD, SEARCH_NOT_SERVING, SEARCH_SERVING,
 };
@@ -68,7 +67,12 @@ const WALKERS: usize = 4;
 /// (§5d rule 27). A person's path is a field ([`follower::PATH`]), never
 /// part of `text`.
 #[track_caller]
-fn say(priority: Priority, message: &'static Message, text: &str, fields: &[Field]) {
+fn say(
+    priority: Priority,
+    message: &'static atomos_catalogue::Entry,
+    text: &str,
+    fields: &[Field],
+) {
     let journal: &mut dyn Journal = &mut Stream;
     journal.record(&Entry::new(priority, message, text).with(fields));
 }

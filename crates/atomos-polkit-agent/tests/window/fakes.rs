@@ -17,7 +17,6 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_journal::Recording;
-use atomos_journal::message::Message;
 use atomos_peer::Roots;
 use atomos_polkit_agent::authentication::Journal;
 use atomos_polkit_agent::interface;
@@ -179,7 +178,7 @@ impl Said {
     }
 
     /// The texts of the entries of `message` told so far, in order.
-    pub(crate) fn of(&self, message: &Message) -> Vec<String> {
+    pub(crate) fn of(&self, message: &atomos_catalogue::Entry) -> Vec<String> {
         self.recording
             .borrow()
             .of(message)

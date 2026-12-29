@@ -42,7 +42,6 @@ use std::time::{Duration, Instant};
 use atomos_journal::Priority;
 use atomos_journal::entry::FieldName;
 use atomos_journal::field::{Field, Personal};
-use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_CHANGES_LOST, SEARCH_DIRECTORIES_UNMARKED, SEARCH_FEED_GRANTED, SEARCH_FEED_NOT_GRANTED,
     SEARCH_HOME_UNFOLLOWED, SEARCH_HOME_WALKED, SEARCH_INDEX_KEPT, SEARCH_INDEX_NOT_KEPT,
@@ -252,7 +251,7 @@ pub enum Error {
 /// What the follower says, how loud, as which message of the catalogue
 /// and with which fields of its own: to the journal, as the program says
 /// every line.
-pub type Say<'a> = &'a (dyn Fn(Priority, &'static Message, &str, &[Field]) + Sync);
+pub type Say<'a> = &'a (dyn Fn(Priority, &'static atomos_catalogue::Entry, &str, &[Field]) + Sync);
 
 /// The index `index` walked whole, then followed by `source` -- where
 /// there is one -- and kept at `kept`, `kept_after` after the first change

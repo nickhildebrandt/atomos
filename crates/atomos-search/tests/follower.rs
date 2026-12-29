@@ -22,7 +22,6 @@ use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_journal::field::Field;
-use atomos_journal::message::Message;
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Changes as _, Index, OwnGroup};
@@ -39,7 +38,7 @@ use atomos_testkit::timeout::Timeout;
 use common::opened;
 
 /// What was said, as the follower says it, heard by the test.
-type Said = Box<dyn Fn(Priority, &'static Message, &str, &[Field]) + Sync>;
+type Said = Box<dyn Fn(Priority, &'static atomos_catalogue::Entry, &str, &[Field]) + Sync>;
 
 /// A way to say that the test hears: each line as the program's stream
 /// holds it, its message's name before its text, and after it each field
@@ -47,7 +46,10 @@ type Said = Box<dyn Fn(Priority, &'static Message, &str, &[Field]) + Sync>;
 fn heard() -> (Said, Receiver<(Priority, String)>) {
     let (said, heard) = mpsc::channel::<(Priority, String)>();
     let said = Mutex::new(said);
-    let say = move |priority: Priority, message: &'static Message, text: &str, fields: &[Field]| {
+    let say = move |priority: Priority,
+                    message: &'static atomos_catalogue::Entry,
+                    text: &str,
+                    fields: &[Field]| {
         let fields: Vec<String> = fields
             .iter()
             .map(|field| format!(" {}={}", field.name().word(), field.value()))
@@ -56,7 +58,7 @@ fn heard() -> (Said, Receiver<(Priority, String)>) {
         let _ = said
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .send((priority, format!("[{}] {text}{fields}", message.name)));
+            .send((priority, format!("[{}] {text}{fields}", message.id)));
     };
     (Box::new(say), heard)
 }
@@ -568,7 +570,10 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
     // test's word to go on; none once the test's sender is gone.
     let (going_on, held) = mpsc::channel::<()>();
     let held = Mutex::new(held);
-    let say = move |priority: Priority, message: &'static Message, text: &str, fields: &[Field]| {
+    let say = move |priority: Priority,
+                    message: &'static atomos_catalogue::Entry,
+                    text: &str,
+                    fields: &[Field]| {
         said(priority, message, text, fields);
         if text.starts_with("kept the index") {
             let _ = held.lock().unwrap_or_else(PoisonError::into_inner).recv();
