@@ -35,7 +35,7 @@ use atomos_realtime::service::{
 };
 use atomos_syscall::process::{PidfdFlags, sched_getaffinity, sched_setaffinity};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::dbus_daemon::DbusDaemon;
+use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
@@ -160,24 +160,25 @@ impl Default for Served {
 /// drives it -- the bus stopped afterwards -- with `roots` and `proc` the
 /// machine and `kept` the scheduler: what it said, and how it ended.
 fn served(
-    bus: &mut DbusDaemon,
+    bus: &mut Bus,
     connection: Connection,
     machine: &Machine,
     kept: &Kept,
-    driven: impl FnOnce(&mut DbusDaemon),
+    driven: impl FnOnce(&mut Bus),
 ) -> (Result<(), service::Error>, Recording) {
     served_within(bus, connection, machine, kept, Served::default(), driven)
 }
 
 /// [`served`] as `served` says. Should `driven` fail, the bus is stopped
-/// all the same, so that the service ends and the failure is told.
+/// all the same, so that the service ends and the failure is told -- the
+/// test's own first, before a bus that failed under it as well.
 fn served_within(
-    bus: &mut DbusDaemon,
+    bus: &mut Bus,
     connection: Connection,
     machine: &Machine,
     kept: &Kept,
     served: Served,
-    driven: impl FnOnce(&mut DbusDaemon),
+    driven: impl FnOnce(&mut Bus),
 ) -> (Result<(), service::Error>, Recording) {
     std::thread::scope(|scope| {
         let (ready, readied) = mpsc::channel();
@@ -201,9 +202,11 @@ fn served_within(
         // Its name is its own before it is asked anything.
         let _ = readied.recv_timeout(Timeout::Start.duration());
         let drove = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driven(bus)));
-        bus.stop();
+        // Its verdict kept apart: a bus whose loop failed under the test
+        // fails it too, but is told after the test's own failure.
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| bus.stop()));
         let ended = serving.join().expect("the service's thread");
-        if let Err(failure) = drove {
+        if let Err(failure) = drove.and(stopped) {
             std::panic::resume_unwind(failure);
         }
         ended
@@ -274,7 +277,7 @@ fn denied(text: &str) -> Result<Vec<Value>, (String, String)> {
 
 #[test]
 fn the_service_says_its_bounds_and_no_other_property() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let machine = Machine::new(1);
     let kept = Kept::default();
     let connection = bus.connect();
@@ -365,7 +368,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
 
 #[test]
 fn the_service_says_itself_and_answers_nothing_but_its_methods() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let machine = Machine::new(1);
     let kept = Kept::default();
     let connection = bus.connect();
@@ -418,7 +421,7 @@ fn the_service_says_itself_and_answers_nothing_but_its_methods() {
 
 #[test]
 fn the_sound_server_s_thread_is_granted_and_said() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let (thread, handle, sender) = a_running_thread();
     let machine = Machine::new(thread);
     let kept = Kept::default();
@@ -471,7 +474,7 @@ fn the_sound_server_s_thread_is_granted_and_said() {
 
 #[test]
 fn a_call_not_granted_is_refused_and_said() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let (thread, handle, sender) = a_running_thread();
     let machine = Machine::new(thread);
     let kept = Kept::default();
@@ -544,7 +547,7 @@ fn a_call_not_granted_is_refused_and_said() {
 
 #[test]
 fn a_user_asking_past_the_limit_is_refused_and_said_once() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let (thread, handle, sender) = a_running_thread();
     let machine = Machine::new(thread);
     let kept = Kept::default();
@@ -585,7 +588,7 @@ fn callers_gone_before_they_are_asked_about_are_refused_and_said_within_the_boun
     // their callers have left the bus by then, and the bus can say nothing
     // of them. One is said; past the bound of one call, that they are no
     // longer said; and nothing more.
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let machine = Machine::new(1);
     let kept = Kept::default();
     let connection = bus.connect();
@@ -651,7 +654,7 @@ fn callers_gone_before_they_are_asked_about_are_refused_and_said_within_the_boun
 
 #[test]
 fn a_second_service_finds_the_name_taken_and_a_signal_is_passed_over() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let machine = Machine::new(1);
     let kept = Kept::default();
     let connection = bus.connect();
@@ -700,7 +703,7 @@ fn the_system_bus_lets_the_policy_s_account_own_the_name_and_anybody_call_it() {
     let kept = Kept::default();
     // As the system bus has it, without the policy: the name is nobody's
     // to own, and the service ends refused.
-    let mut refusing = DbusDaemon::system("realtime", None);
+    let mut refusing = Bus::configured("realtime", Configuration::system());
     let connection = refusing.connect();
     let (ended, journal) = served(&mut refusing, connection, &machine, &kept, |_| {});
     assert!(
@@ -714,7 +717,10 @@ fn the_system_bus_lets_the_policy_s_account_own_the_name_and_anybody_call_it() {
     assert_eq!(journal, Recording::default());
     // With the policy the image carries, its account the test's own: the
     // name is the service's, and a caller is answered.
-    let mut bus = DbusDaemon::system("realtime", Some(&service::policy(&own_uid().to_string())));
+    let mut bus = Bus::configured(
+        "realtime",
+        Configuration::system().policy(&service::policy(&own_uid().to_string())),
+    );
     let connection = bus.connect();
     let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
         let mut client = bus.connect();
@@ -736,7 +742,7 @@ fn the_system_bus_lets_the_policy_s_account_own_the_name_and_anybody_call_it() {
 
 #[test]
 fn the_compositor_is_granted_its_kms_thread_s_priority_and_no_more() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let (thread, handle, sender) = a_running_thread();
     let machine = Machine::new(thread);
     machine.lead_the_session();
@@ -782,7 +788,7 @@ fn the_compositor_is_granted_its_kms_thread_s_priority_and_no_more() {
 
 #[test]
 fn a_user_holding_the_most_threads_is_refused_another_until_one_ends() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let (first, first_handle, first_sender) = a_running_thread();
     let (second, second_handle, second_sender) = a_running_thread();
     let machine = Machine::new(first);
@@ -868,7 +874,7 @@ fn what_an_error_repeats_of_a_call_is_cut_to_its_first_characters() {
     // The longest member the bus passes, 255 characters, and arguments
     // whose signature is 200 long: an error repeats 64 characters of
     // either, quoted, and no more.
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let machine = Machine::new(1);
     let kept = Kept::default();
     let connection = bus.connect();
@@ -908,7 +914,7 @@ fn what_an_error_repeats_of_a_call_is_cut_to_its_first_characters() {
 
 #[test]
 fn nothing_is_granted_while_the_canary_cannot_be_scheduled_as_it_must_be() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let (thread, handle, sender) = a_running_thread();
     let machine = Machine::new(thread);
     let kept = Kept {
@@ -1083,7 +1089,7 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
     let busy = *allowed.last().expect("a processor");
     let count = 25;
     let (go, stop) = (AtomicBool::new(false), AtomicBool::new(false));
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let kept = Kept::default();
     let (threads, (ended, journal)) = std::thread::scope(|scope| {
         let _stopping = Stopping(&stop);
@@ -1259,7 +1265,7 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
     // wakeup without a thread held, as the kernel counts; a holder comes
     // and the canary cheeps and the watchdog looks; the holder killed, and
     // both wait again.
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let mut holder = atomos_testkit::run::orphanless("sleep")
         .arg("infinity")
         .stdin(std::process::Stdio::null())

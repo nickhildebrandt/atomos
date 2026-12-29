@@ -312,9 +312,11 @@ What it holds to:
   trusts its bus policy alone. `bluetoothd` sets no property of
   PipeWire's or the agent's, and the one it reads elsewhere, the host
   name's, `hostname1`'s own policy grants everyone. Each grant is held on
-  a running `dbus-daemon`: each call passes from the account and is
-  refused from one outside it, and another service's properties and object
-  tree are refused to the account. WirePlumber's BLE-MIDI server, which
+  a running system bus of atomos's own broker (`atomos_testkit::bus`), the
+  file compiled into it by the compiler the bus's launcher compiles an
+  image's files with: each call passes from the account and is refused
+  from one outside it, and another service's properties and object tree
+  are refused to the account. WirePlumber's BLE-MIDI server, which
   offers the machine as a Bluetooth MIDI instrument, is made anew at
   `/midiserver<N>` each time the person's session comes back to the front,
   a path no exact grant follows: where a sound server meets Bluetooth,
@@ -423,7 +425,7 @@ records what it is asked:
 | `bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin`, `bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_consent` | L1 | BlueZ alone, PipeWire's plugin only beside `audio`, and the six firmware packages only under the consent |
 | `bluetooth_pairs_only_securely_and_is_visible_only_for_a_while`, `bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined`, `a_tree_that_will_not_take_bluez_s_policy_says_which_file`, `a_bluetooth_step_is_run_from_its_category_s_word` | L1 | Every setting of the policy as bluetoothd reads it; the two links and the drop-in; the refusal naming the file, with nothing after it |
 | `bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices` | L1 | Its account with no way in and its group; the user's drop-in with the two ambient capabilities; one bus policy, its user's; the udev rule for its three devices; none of it without `bluetooth` |
-| `bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other` | L1 | The image's bus policy on a running `dbus-daemon` with Debian's system defaults: BlueZ's name held and each call bluez 5.82 makes of the agent, PipeWire and WirePlumber passing from the account; the same refused to an account outside it; another service's properties and object tree, the BLE-MIDI server's roots, characteristics and descriptors, and the interfaces no atomos program serves refused to the account (M4.179) |
+| `bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other` | L1 | The image's bus policy compiled into a running system bus of atomos's own broker (`atomos_testkit::bus`), whose defaults are `dbus-daemon`'s `system.conf` (`atomos_bus_policy::Policy::of`): BlueZ's name held and each call bluez 5.82 makes of the agent, PipeWire and WirePlumber passing from the account; the same refused to an account outside it; another service's properties and object tree, the BLE-MIDI server's roots, characteristics and descriptors, and the interfaces no atomos program serves refused to the account (M4.179) |
 | `where_a_sound_server_meets_bluetooth_wireplumber_makes_no_ble_midi_server` | L1 | With `audio` and `bluetooth`, WirePlumber's fragment empties its BLE-MIDI servers over whatever was read before; with either alone, no fragment (M4.179) |
 | `desktop_session::a_desktop_session_plays_and_records_sound_through_its_card` (QEMU, `crates/atomos-cli/tests/qemu/desktop_session.rs`) | L3 | REQ-IMAGE-341 as udev reads it, on a desktop whose configuration names `audio`, through `acceptance::sound_cards::the_card_is_initialised_by_the_drivers_rule`: the rule as the booted image holds it is the module's byte for byte, `udevadm verify` passes it, `udevadm test` queues exactly one program as the card's control device is added, `alsactl init 0`, and no `alsactl` as it changes or as a PCM device of the card is added, and the boot's journal says udev ran it. The row of an AMD ACP microphone's card needs that hardware ([media](media.md) has the rest of the test) |
 | `desktop_session::a_sound_card_s_first_sight_measured` (QEMU, ignored) | L3, measurement | REQ-IMAGE-341, through `acceptance::sound_cards::the_card_s_first_sight_measured`: [Measurement 0405](../measurements/0405-a-sound-card-s-first-sight.md): the card's controls, WirePlumber's volume and a tone's level at the boot, and after the card is taken from its driver and given back without and with the rules that initialise it |
