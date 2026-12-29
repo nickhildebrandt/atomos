@@ -351,6 +351,7 @@ mod tests {
         read(input).expect("it reads").expect("it is whole").head
     }
 
+    /// Verifies: REQ-HTTP-1, REQ-HTTP-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_request_is_read_with_its_line_and_fields_and_the_bytes_it_took() {
         let input = b"GET /a?b=1 HTTP/1.1\r\nHost: x.test\r\nAccept:\t*/*  \r\nEmpty:\r\n\r\nBODY";
@@ -365,6 +366,7 @@ mod tests {
         assert_eq!(head.fields().len(), 3);
     }
 
+    /// Verifies: REQ-HTTP-2, REQ-HTTP-1. Technique: boundary. Oracle: specification.
     #[test]
     fn an_origin_form_s_path_and_query_are_its_target_cut_at_its_first_question_mark() {
         // Partition of RFC 9112 section 3.2's forms: the origin form with
@@ -404,6 +406,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-1, REQ-HTTP-4, REQ-HTTP-5. Technique: partition. Oracle: specification.
     #[test]
     fn every_malformed_request_is_refused_at_its_line() {
         // Partition of the request line's and a field line's faults, each
@@ -479,6 +482,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-3, REQ-HTTP-2. Technique: boundary.
+    /// Oracle: relation (the written head reads back as the head read).
     #[test]
     fn a_head_read_at_its_line_limit_is_written_past_it_and_reads_within_its_length() {
         // Boundary: a field line of exactly the limit, its colon bare; the
@@ -508,6 +513,7 @@ mod tests {
         assert_eq!(again.length, written.len());
     }
 
+    /// Verifies: REQ-HTTP-2, REQ-HTTP-1. Technique: partition. Oracle: specification.
     #[test]
     fn a_head_is_waited_for_until_its_empty_line_comes() {
         for input in [
@@ -533,6 +539,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-2, REQ-HTTP-14. Technique: boundary. Oracle: specification.
     #[test]
     fn the_limits_hold_at_their_boundaries() {
         // Boundary: at the limit read, one past it refused.
@@ -567,6 +574,8 @@ mod tests {
         assert_eq!(Request::read(&at[..22], &tight), Ok(None));
     }
 
+    /// Verifies: REQ-HTTP-3. Technique: partition.
+    /// Oracle: relation (the written request reads back as itself).
     #[test]
     fn a_request_is_built_only_as_it_reads_and_written_as_it_reads_back() {
         assert_eq!(RequestLine::new("G T", "/"), Err(Invalid::Method));

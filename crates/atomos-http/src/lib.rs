@@ -714,11 +714,13 @@ mod tests {
         Error, Field, Fields, Head, Invalid, Limits, Request, Response, Unreceived, Whole, receive,
     };
 
+    /// Verifies: REQ-HTTP-14. Technique: partition. Oracle: specification.
     #[test]
     fn the_standard_limits_are_the_default() {
         assert_eq!(Limits::default(), Limits::STANDARD);
     }
 
+    /// Verifies: REQ-HTTP-3, REQ-HTTP-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_field_is_built_only_as_it_reads_and_is_found_by_its_name_in_any_case() {
         assert_eq!(Field::new("Bad Name", "x"), Err(Invalid::FieldName));
@@ -819,6 +821,7 @@ mod tests {
         assert!(!super::token(b""));
     }
 
+    /// Verifies: REQ-HTTP-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_listed_element_is_found_in_any_field_of_the_name_in_any_case() {
         // Partition of RFC 9110 section 5.6.1's lists: one element, several
@@ -836,8 +839,18 @@ mod tests {
             fields.elements("connection").collect::<Vec<_>>(),
             [&b"keep-alive"[..], b"Upgrade", b"Close"]
         );
+        // A byte past ASCII hides no element beside it, and white space
+        // past ASCII is none: 0.7.3's case of ureq-proto issue 78 (ext.rs,
+        // `HeaderIterExt::has`), where an element that was no UTF-8 hid
+        // `close`.
+        let foreign = Fields::default()
+            .with("Connection", b"Close, \xe9, \xc2\xa0keep-alive")
+            .expect("obs-text is a field value's");
+        assert!(foreign.lists("Connection", "close"));
+        assert!(!foreign.lists("Connection", "keep-alive"));
     }
 
+    /// Verifies: REQ-HTTP-31. Technique: partition. Oracle: specification.
     #[test]
     fn every_refusal_says_what_and_where() {
         // The words a person is shown, one per variant.
@@ -953,6 +966,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-30, REQ-HTTP-1. Technique: state-transition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn a_head_is_received_to_its_end_and_nothing_after_it_is_consumed() {
         // State transition: the stream's bytes, a byte, a few or all of
@@ -993,6 +1008,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-HTTP-30, REQ-HTTP-2. Technique: boundary. Oracle: specification.
     #[test]
     fn a_carriage_return_no_line_feed_follows_is_refused_where_no_line_has_ended() {
         // archreview-r98's finds: a carriage return and another byte, no
