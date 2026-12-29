@@ -22,14 +22,19 @@
 //! shown at once ([`super::Snapshot::apply`]). The server acknowledges a
 //! change before it has taken it -- PipeWire's sets a node's properties
 //! after its answer --, so a reading may still say the state from before
-//! it: each change is held over every reading until one shows it -- it, and
-//! every change before it, then let go -- or until it is older than the
-//! bound the connection judges by ([`Session::settle`]), when the server's
-//! word is shown whatever it says. A change replaces the one held of its
-//! kind and direction, so a slider dragged holds one change, not each step. So the slider is not pulled back under
-//! the person's hand by a reading older than the change, and what is shown
-//! is the server's again within the bound. A change the server refuses is
-//! said, every change held let go, and the state read again.
+//! it: each change is held over every reading until one shows a change that
+//! is a word that the server took it -- it, and every change before it,
+//! then let go -- or until it is older than the bound the connection judges
+//! by ([`Session::settle`]), when the server's word is shown whatever it
+//! says. A change is such a word only where it asked what neither the
+//! server's last word nor a change of its kind sent before it and not yet
+//! let go already asked: a reading from before the change, or from before
+//! the server took it, may show those too. A change replaces the one held
+//! of its kind and direction, so a slider dragged holds one change, not
+//! each step. So the slider is not pulled back under the person's hand by a
+//! reading older than the change, and what is shown is the server's again
+//! within the bound. A change the server refuses is said, every change held
+//! let go, and the state read again.
 //!
 //! **Bounds.** Every request is answered within the [`super::connection`]'s
 //! deadline, judged by [`Session::oldest`]; a packet is bounded by its
@@ -115,6 +120,23 @@ impl Part {
     }
 }
 
+/// A change sent and not yet shown by a reading.
+#[derive(Debug)]
+struct Held {
+    /// The change.
+    request: Request,
+    /// When it was sent.
+    sent: Instant,
+    /// The changes of its kind and direction it replaced, and those they
+    /// replaced, each once: sent before it and not yet let go, the server
+    /// may take them after the reading that shows it.
+    replaced: Vec<Request>,
+    /// Whether it asked what neither the state last read said nor a change
+    /// it replaced asked: only then is a reading that shows it a word that
+    /// the server took it.
+    told: bool,
+}
+
 /// What the session heard, for the daemon to act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {
@@ -142,9 +164,9 @@ pub struct Session {
     /// Whether an event came while a reading ran: one more is asked after
     /// it.
     again: bool,
-    /// The changes sent and not yet shown by a reading, each with when it
-    /// was sent, oldest first: at most one of each kind and direction.
-    held: Vec<(Request, Instant)>,
+    /// The changes sent and not yet shown by a reading, oldest first: at
+    /// most one of each kind and direction.
+    held: Vec<Held>,
     /// The state the reading running fills.
     filling: Snapshot,
     /// The state last read whole, as the server said it; none before the
@@ -242,8 +264,26 @@ impl Session {
     pub fn change(&mut self, requests: &[Request], now: Instant) -> Result<(), Error> {
         for request in requests {
             self.send(request, Asked::Change, now);
-            self.held.retain(|(older, _)| !replaces(request, older));
-            self.held.push((request.clone(), now));
+            let mut replaced = Vec::new();
+            self.held.retain_mut(|older| {
+                if !replaces(request, &older.request) {
+                    return true;
+                }
+                for earlier in older.replaced.drain(..).chain([older.request.clone()]) {
+                    if !replaced.contains(&earlier) {
+                        replaced.push(earlier);
+                    }
+                }
+                false
+            });
+            let told = !replaced.contains(request)
+                && self.read.as_ref().is_none_or(|read| !shows(read, request));
+            self.held.push(Held {
+                request: request.clone(),
+                sent: now,
+                replaced,
+                told,
+            });
         }
         self.shown();
         self.bounded()
@@ -252,14 +292,14 @@ impl Session {
     /// When the change held longest was sent; none where none is held.
     #[must_use]
     pub fn held(&self) -> Option<Instant> {
-        self.held.first().map(|(_, sent)| *sent)
+        self.held.first().map(|held| held.sent)
     }
 
     /// Every change sent before `before` let go, what the server said last
     /// shown in its place. Whether what is shown changed.
     pub fn settle(&mut self, before: Instant) -> bool {
         let shown = Published::of(self.snapshot.as_ref());
-        self.held.retain(|(_, sent)| *sent >= before);
+        self.held.retain(|held| held.sent >= before);
         self.shown();
         Published::of(self.snapshot.as_ref()) != shown
     }
@@ -268,8 +308,8 @@ impl Session {
     /// it in order.
     fn shown(&mut self) {
         self.snapshot = self.read.clone().map(|mut snapshot| {
-            for (request, _) in &self.held {
-                snapshot.apply(request);
+            for held in &self.held {
+                snapshot.apply(&held.request);
             }
             snapshot
         });
@@ -382,12 +422,18 @@ impl Session {
             return Ok(None);
         }
         let read = std::mem::take(&mut self.filling);
-        // The newest change the reading shows, and every one before it, let
-        // go: the server took them.
+        // The newest change the reading shows that asked what neither the
+        // server's last word nor a change it replaced asked, and every change
+        // before it, let go: the server took them, as it takes them, in
+        // order. One that asked what was already said -- as an unmuting does
+        // of a device the last reading saw unmuted, before the muting held
+        // with it was taken, or a muting again after a muting and an
+        // unmuting not yet taken -- is shown by a reading from before it
+        // too, and lets nothing go.
         if let Some(seen) = self
             .held
             .iter()
-            .rposition(|(request, _)| shows(&read, request))
+            .rposition(|held| held.told && shows(&read, &held.request))
         {
             self.held.drain(..=seen);
         }

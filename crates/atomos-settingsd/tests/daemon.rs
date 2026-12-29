@@ -582,6 +582,9 @@ fn a_connection_ended_before_a_state_is_made_once_more_and_a_second_asks_no_more
         &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
         "the power service's subscription ended (it ended the connection) before it said its state: subscribed once more",
     );
+    // Answered in a round after the one that said it and subscribed once
+    // more, which says so before it connects: no state came, none known.
+    assert_eq!(battery(&mut machine), not_known());
     assert_eq!(connections(&machine), 2);
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::End);

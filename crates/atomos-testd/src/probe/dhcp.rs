@@ -2281,6 +2281,17 @@ mod tests {
     /// hardware address beside it; and Kea's configuration: the pool
     /// 10.30.0.100 to 10.30.0.110, its leases in a file of their own. Says
     /// `ready`, then holds the namespaces while the test asks.
+    ///
+    /// `lan` is asked by itself once `wire` is up, and the lab is ready only
+    /// where it runs. Its carrier comes with `wire`'s; its state, running,
+    /// is the kernel's link watch's to write a moment later, and a request
+    /// for that one card is answered with it written. Measured on Debian's
+    /// 6.12 under load, each right after `wire` came up: a request for `lan`
+    /// alone said it running in 2,400 rounds of 2,400, where a listing of
+    /// every card said it not running in 310 of 2,400, and a second listing,
+    /// one `ip` start later, still in 60 of those. Kea reads every card in
+    /// one listing and never opens a socket on a card it read as not
+    /// running.
     const BESIDE_A_ROUTER: &str = r#"
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -2299,6 +2310,10 @@ ip -n router link set lan up
 ip netns exec router sysctl -q -w net.ipv4.neigh.lan.locktime=0
 ip -n probe0 link set wire address 52:54:00:a1:00:00
 ip -n probe0 link set wire up
+case "$(ip -n router -o link show dev lan)" in
+*"state UP"*) ;;
+*) echo "the router's card lan is not running"; exit 1 ;;
+esac
 cat > /run/kea.json <<'CONFIGURATION'
 {"Dhcp4": {
   "interfaces-config": {"interfaces": ["lan"], "dhcp-socket-type": "raw"},
@@ -2585,8 +2600,10 @@ exec sleep 600
             {
                 assert!(
                     std::time::Instant::now() < deadline,
-                    "Kea never listened: {}",
-                    std::fs::read_to_string(&said_by_kea).unwrap_or_default()
+                    "Kea never listened: {}\nits log:\n{}",
+                    std::fs::read_to_string(&said_by_kea).unwrap_or_default(),
+                    self.run(&["cat", "/var/log/kea/kea-dhcp4.log"])
+                        .unwrap_or_else(|why| why)
                 );
                 #[expect(
                     clippy::disallowed_methods,

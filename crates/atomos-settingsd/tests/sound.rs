@@ -502,6 +502,150 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
 }
 
 #[test]
+fn a_change_asking_what_the_server_last_said_lets_no_other_change_go() {
+    // Requirement: M22.12, the slider moves the volume and unmuting a
+    // silent device raises it, shown as asked until the server shows it.
+    // Technique: state transition, readings that say the state from before
+    // the person's changes -- one asked before them and read after them, as
+    // a loaded machine reads it, and one asked after their acknowledgement,
+    // as PipeWire's answers before it takes a change. Oracle: the
+    // protocol's order (protocol-native.c answers in the order asked): an
+    // unmuting of a device the last reading saw unmuted is shown by every
+    // reading from before the muting, so it is no word that the server took
+    // the level raised with it.
+    let now = Instant::now();
+    let mut graph = Graph::laptop();
+    let mut session = opened(&mut graph, now);
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    session.sent(usize::MAX);
+    // While the reading runs: the level to nought, muted; then unmuted,
+    // raised to a quarter.
+    let silenced = requests(
+        session.snapshot().expect("read"),
+        &Change::Volume(Direction::Output, 0),
+    )
+    .expect("asked");
+    session.change(&silenced, now).expect("sent");
+    let unmuted = requests(
+        session.snapshot().expect("read"),
+        &Change::Muted(Direction::Output, false),
+    )
+    .expect("asked");
+    session.change(&unmuted, now).expect("sent");
+    assert_eq!(
+        commands(session.outgoing()),
+        [(36, 11), (39, 12), (36, 13), (39, 14)]
+    );
+    session.sent(usize::MAX);
+    let asked = (Some(RAISED), false);
+    let shown = |session: &Session| {
+        let published = Published::of(session.snapshot());
+        (published.output.volume, published.output.muted)
+    };
+    assert_eq!(shown(&session), asked);
+    // The reading asked before them: half way, unmuted, as before them.
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 7, now),
+        [Heard::Read]
+    );
+    assert_eq!(shown(&session), asked, "a reading from before the changes");
+    // Acknowledged, and a reading asked after them still from before.
+    let mut acknowledged = Vec::new();
+    for tag in 11..=14 {
+        acknowledged.extend(reply(tag, &[]));
+    }
+    assert_eq!(session.received(&acknowledged, now), Ok(Vec::new()));
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    session.sent(usize::MAX);
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 15, now),
+        [Heard::Read]
+    );
+    assert_eq!(
+        shown(&session),
+        asked,
+        "a reading from before they were taken"
+    );
+    // The server took them: the level the reading shows lets it go, and
+    // what is held after it agrees with the server, its bound changing
+    // nothing shown.
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    session.sent(usize::MAX);
+    graph.outputs[0].volumes = vec![NORM * u32::from(RAISED) / 100; 2];
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 19, now),
+        [Heard::Read]
+    );
+    assert_eq!(shown(&session), asked);
+    assert!(!session.settle(now + PACE.answer), "nothing shown changes");
+    assert_eq!(session.held(), None);
+    assert_eq!(shown(&session), asked);
+}
+
+#[test]
+fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
+    // Requirement: M22.12, the slider moves the volume and unmuting a
+    // silent device raises it, shown as asked until the server shows it.
+    // Technique: state transition, three quick changes -- silenced, unmuted,
+    // muted again -- and a reading of the server that took only the first.
+    // Oracle: the protocol's order (protocol-native.c answers in the order
+    // asked): the second muting asks what the first, replaced and not yet
+    // taken, asked, so a reading that shows it is no word that the server
+    // took the level raised before it.
+    let now = Instant::now();
+    let mut graph = Graph::laptop();
+    let mut session = opened(&mut graph, now);
+    for change in [
+        Change::Volume(Direction::Output, 0),
+        Change::Muted(Direction::Output, false),
+        Change::Muted(Direction::Output, true),
+    ] {
+        let asked = requests(session.snapshot().expect("read"), &change).expect("asked");
+        session.change(&asked, now).expect("sent");
+    }
+    assert_eq!(
+        commands(session.outgoing()),
+        [(36, 7), (39, 8), (36, 9), (39, 10), (39, 11)]
+    );
+    session.sent(usize::MAX);
+    let mut acknowledged = Vec::new();
+    for tag in 7..=11 {
+        acknowledged.extend(reply(tag, &[]));
+    }
+    assert_eq!(session.received(&acknowledged, now), Ok(Vec::new()));
+    let asked = (Some(RAISED), true);
+    let shown = |session: &Session| {
+        let published = Published::of(session.snapshot());
+        (published.output.volume, published.output.muted)
+    };
+    assert_eq!(shown(&session), asked);
+    // The server took the first change only: nought, muted.
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    session.sent(usize::MAX);
+    graph.outputs[0].volumes = vec![0; 2];
+    graph.outputs[0].muted = true;
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 12, now),
+        [Heard::Read]
+    );
+    assert_eq!(shown(&session), asked, "a reading of the first change only");
+    // The server took them all: the level the reading shows lets it go, and
+    // what is held after it agrees with the server, its bound changing
+    // nothing shown.
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    session.sent(usize::MAX);
+    graph.outputs[0].volumes = vec![NORM * u32::from(RAISED) / 100; 2];
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 16, now),
+        [Heard::Read]
+    );
+    assert_eq!(shown(&session), asked);
+    assert!(!session.settle(now + PACE.answer), "nothing shown changes");
+    assert_eq!(session.held(), None);
+    assert_eq!(shown(&session), asked);
+}
+
+#[test]
 fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
     // Requirement: decision 0217, what is shown is the owner's -- within
     // the bound of an answer. Technique: state transition with boundary
@@ -584,7 +728,9 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
     let published = Published::of(session.snapshot());
     assert_eq!(published.output.volume, Some(90));
     assert_eq!(published.input.volume, Some(80), "the server's again");
-    // A reading of the server that took the newest step lets it go.
+    // A reading that shows the newest step lets nothing go: a step before
+    // it asked the same, and the server may have taken that one alone. Its
+    // bound lets it go, nothing shown changing.
     assert_eq!(session.received(&event(), last), Ok(Vec::new()));
     session.sent(usize::MAX);
     graph.outputs[0].volumes = vec![NORM * 9 / 10; 2];
@@ -592,6 +738,9 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
         answered_reading(&mut session, &mut graph, 9 + steps, last),
         [Heard::Read]
     );
+    assert_eq!(session.held(), Some(last), "an earlier step asked the same");
+    assert_eq!(Published::of(session.snapshot()).output.volume, Some(90));
+    assert!(!session.settle(last + PACE.answer), "nothing shown changes");
     assert_eq!(session.held(), None);
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(90));
 }

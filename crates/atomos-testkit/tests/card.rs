@@ -367,12 +367,15 @@ fn a_script_s_cards_are_waited_for_where_it_asks_and_it_is_answered() {
     .expect("a process ID above zero");
     // What it started ended: gone and reaped already -- its parent, the
     // script, ended too, and whoever took it over reaped it -- or a
-    // descriptor of it, ready once it ended, within the bound.
+    // descriptor of it, ready once it ended, within the bound. Its ID is
+    // freed as it is reaped: asked meanwhile, the ID is there but names no
+    // process any more, which pidfd_open(2) answers `EINVAL`, as it answers
+    // an ID no process has `ESRCH` (the kernel's `pidfd_prepare`).
     let ended = match atomos_syscall::process::pidfd_open(
         started,
         atomos_syscall::process::PidfdFlags::empty(),
     ) {
-        Err(atomos_syscall_process::Errno::SRCH) => Ok(1),
+        Err(atomos_syscall_process::Errno::SRCH | atomos_syscall_process::Errno::INVAL) => Ok(1),
         taken => {
             let process = taken.expect("a descriptor of what the script started");
             let mut ended = [PollFd::new(&process, PollFlags::IN)];
