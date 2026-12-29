@@ -658,8 +658,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_wwrite_to_fd() {
+        let _serial = serial();
         test_init();
         let temp_file = atomos_aosh_tempfile::new_file().unwrap();
         let mut rng = rand::rng();

@@ -2590,7 +2590,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git and GNU tar; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and the security advisories GitHub publishes for an adopted upstream's repository there, and keeps each newer release and each such advisory as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io, the upstreams' Git hosts and GitHub's API; `curl`, Git and GNU tar; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -2718,7 +2718,15 @@ after the commit it was packaged from; a Git tag by the repository's tags; a Git
 branch that change a file followed or whose subject names the upstream
 (`hayro-syntax: ...`); a generated crate's upstream by its newest tag,
 its item naming the commands `ci/generated.tsv` names for the crate's
-files. At the version followed, the records are held to the upstream both
+files; and of an adopted upstream followed at a release tag of a
+repository on GitHub, the security advisories GitHub publishes for it (its
+REST API's published ones, one page of a hundred), each one in force
+published since the release followed an urgent item due the day it was
+published, closed once it is withdrawn or the crate follows a newer
+release -- the day of the release unknown, the source is unread (fish's,
+the atomos Shell's, roadmap M24.47); an upstream followed at a commit is
+read by its commits, as above. At the version
+followed, the records are held to the upstream both
 ways -- each kept file as it is there, each unit recorded there, and of a
 crate (found by its manifest, at the root or a member of a workspace such
 as hayro's `hayro-syntax/`) each file of its `src/` beneath a unit
@@ -3160,8 +3168,8 @@ the workspace (`atomos_ci::sanitizers::selection`):
 | 3 | no | no | yes | the target over its corpus | -- |
 | 4 | no | no | no | -- | -- |
 
-A crate holds `unsafe` where §3's allowlist names it (seven crates,
-`atomos_conformance::exception_crates`); it binds a foreign library where
+A crate holds `unsafe` where §3's allowlist names it
+(`atomos_conformance::exception_crates`); it binds a foreign library where
 one of its own dependencies, normal or development, links a C library or
 reaches one through normal dependencies outside the workspace, at any
 depth: a package links one where it is named `-sys`, Cargo's convention

@@ -969,11 +969,11 @@ lifts (M3.202), the privileged service's file the `§3 starters` rule's
 one file beside `shell.rs` (M3.201). A test starts a program only
 through the test kit (§7).
 The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except the seven
-exceptions' nine crates; that each of them carries `#![deny(unsafe_code)]`;
-that exactly nine hard-coded module paths carry `#[allow(unsafe_code)]`, one
-in each, and the test-only module its own; that `unsafe` appears nowhere but
-under those nine modules and the test-only one; and that
+`#![forbid(unsafe_code)]` is present in every crate root except the
+exceptions' crates (§15 item 1); that each of them carries
+`#![deny(unsafe_code)]`; that one hard-coded module path in each carries
+`#[allow(unsafe_code)]`, and the test-only module its own; that `unsafe`
+appears nowhere but under those modules and the test-only one; and that
 every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ### Nothing makeshift ships
@@ -2262,6 +2262,7 @@ can test.
 | `atomos-aosh-feature-flags` | The atomos Shell's feature flags: the language's changes a person turns on or off, `$fish_features`, read once (adopted from fish) |
 | `atomos-aosh-pcre2` | The atomos Shell's regular expressions: PCRE2 over UTF-32 text, the syntax `string match -r` and `string replace -r` document, PCRE2 linked dynamically (adopted from fish's rust-pcre2) |
 | `atomos-aosh-printf` | The atomos Shell's formatting of values by a printf format, its builtin's and its own messages' (adopted from fish, after musl) |
+| `atomos-aosh-sys` | The atomos Shell's calls of the system and of PCRE2 that no safe call of std or nix makes, the one place of the Shell where unsafe is written, each use justified and tested (D-20261223-0659) |
 | `atomos-aosh-tempfile` | The atomos Shell's temporary files and directories, made beside where they are used (adopted from fish) |
 | `atomos-aosh-util` | The atomos Shell's small helpers: the natural order of file names, the time and the seeded random numbers of `random` (adopted from fish) |
 | `atomos-aosh-wcstringutil` | The atomos Shell's operations on its wide strings: prefixes, suffixes, splitting, joining and matching with and without case (adopted from fish) |
@@ -5385,7 +5386,11 @@ rule.
    review holds; a start followed through four functions without the call
    is said as the rule's limit, not as a missing `--version`. A
    `host = "tool"` of the workspace's own or a `host = "release-tool"` need
-   not. `[package.metadata.atomos]`
+   not. A program whose own licence forbids it to link `atomos-version` --
+   GPL-2.0-only, the atomos Shell's (§11) -- states the same line from the
+   same variables itself, and a test of its `src/` or `tests/` holds that
+   line to `ci/release-identity.ere`, the form `atomos-version`'s line is
+   held to (the coordinator's ruling 4 of 2026-12-29). `[package.metadata.atomos]`
    says where the crate belongs (C-CRATES-3):
    `domain`, its place in the domain table -- `<domain>`, `<domain>/<group>`
    or `<domain>/<group>/<component>` -- and, where a decision renames the
@@ -12595,10 +12600,11 @@ stage, the file, what was expected, and what to do about it.
 ## §11 Licence
 
 **What atomos writes is Apache-2.0**, uniform, with no dual-licence
-construction (the owner, 2026-12-23, D-20261223-0532); the one part that is
-not -- the atomos Desktop's ports of GNOME, GPL-3.0-or-later because what
-they derive from is -- is described below ("The atomos Desktop's licence
-boundary"). MIT was ruled out because it lacks the patent grant that
+construction (the owner, 2026-12-23, D-20261223-0532); the two parts that
+are not -- the atomos Desktop's ports of GNOME, GPL-3.0-or-later because what
+they derive from is, and the atomos Shell, fish's GPL-2.0-only kept -- are
+described below ("The atomos Desktop's licence boundary", "The atomos
+Shell's licence boundary"). MIT was ruled out because it lacks the patent grant that
 matters in an enterprise setting. And Apache-2.0 joins every licence a
 program of atomos's can carry, the GPL, version 3, among them, so that
 atomos's own code never stands between a program and the best library.
@@ -12637,7 +12643,8 @@ program's module.
 
 Every licence is classed by how far its terms reach into the program it is
 part of, in one table -- `atomos-ci`'s `deps::licences`, which
-`deny.toml`'s list is word for word, and which excepts no crate:
+`deny.toml`'s list is word for word, and which excepts no crate but the
+atomos Shell's, each by name for GPL-2.0-only alone (below):
 
 | Class | What it asks of the program | Licences |
 | --- | --- | --- |
@@ -12773,10 +12780,53 @@ states none and is not clarified, said with its way out; two licences one
 program cannot join; a program conveyed under another licence than its
 crate's without its declaration, or with one the graph does not call for;
 a licence a crate or a program is under without its text in `LICENSES/`;
-a GPL crate without its `ATTRIBUTION.md`.
+a GPL crate without its `ATTRIBUTION.md`; and the atomos Shell's boundary
+below.
 `cargo deny` refuses a licence off the list over both graphs. The
 `contract` stage's header check holds every source file to its crate's
 licence.
+
+### The atomos Shell's licence boundary
+
+**The atomos Shell, aosh, is GPL-2.0-only**, fish's licence, which it
+keeps (the owner, 2026-12-23, D-20261223-0532; roadmap M24.47): its crates,
+`atomos-aosh` and every `atomos-aosh-<part>`, and they alone, are licensed
+`GPL-2.0-only`, each excepted for that licence by name in `deny.toml`, and
+no other crate of either graph may be. GPL-2.0-only joins no Apache-2.0
+code -- the GPL, version 2, takes in no licence with Apache-2.0's patent
+terms -- so the boundary is closed on both sides:
+
+- **No crate of atomos links one of the Shell's, and the Shell none of
+  atomos's**, by any edge -- normal, build or development. What both need
+  is shared as data -- a file the build reads, as the Shell reads
+  `ci/release-identity.ere` -- or across a process.
+- **What the Shell links from crates.io has an alternative its licence
+  takes in**: one of the permissive licences but Apache-2.0 and CC-BY-4.0,
+  LGPL-2.1 (`-only`, `-or-later`), MPL-2.0, GPL-2.0 (`-only`,
+  `-or-later`) -- `atomos_ci::deps::licences::JOINS_SHELL`. Which crates it
+  keeps, and why each, [decision 0441](docs/decisions/0441-the-atomos-shell-s-crates-io-dependencies.md)
+  says, under the coordinator's ruling 3 of 2026-12-29: one whose work std
+  or a crate already in the lock does goes.
+- **What the Shell links from the system** is the C library (`libc`,
+  `libm` and the dynamic linker), the compiler's runtime `libgcc_s` and
+  `libpcre2-32`, nothing else, as `readelf` reads the built program's
+  needed libraries (its test `linked_libraries`).
+- **The Shell answers `--version` with atomos's line** without linking
+  `atomos-version`: §5d rule 2, by the condition its licence makes, holds
+  it to state the same line from the same variables and to hold that line
+  to the form by a test -- from the day its manifest makes it a command
+  line installed; the Shell's block M1 writes the line and its test.
+- **Every file of the Shell says where it comes from**, as §4's rule 47
+  asks of adopted code: `SPDX-License-Identifier: GPL-2.0-only`, its
+  crate's `ATTRIBUTION.md` and the notice of what was changed, and when,
+  that the GPL, version 2, section 2(a), asks.
+
+**Enforcement:** the `deps` stage's graph job (`atomos-ci`'s
+`deps::licences`): a Shell crate under another licence, a crate outside it
+under GPL-2.0-only, an exception in `deny.toml` for another crate or
+licence, an edge across the boundary, and a package the Shell links with no
+alternative its licence takes in. The libraries the built Shell needs are
+held by its own test, `atomos-aosh`'s `tests/linked_libraries.rs`.
 
 ## §11a What ranks above what
 
@@ -15500,7 +15550,7 @@ and the fifth narrowed to dpkg when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
    `atomos-textdomain`, `atomos-multiprecision`, `atomos-giac`,
-   `atomos-openssl` and `atomos-media-codec` may use `unsafe`** (§3; SC the owner's
+   `atomos-openssl`, `atomos-media-codec` and `atomos-aosh-sys` may use `unsafe`** (§3; SC the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
    syscall module, part of it moved beneath it into `atomos-syscall-process`
    by decision 0200 with nothing added but the calls named there, and its
@@ -15513,7 +15563,11 @@ and the fifth narrowed to dpkg when apt left:
    `_NL_TIME_WEEK_1STDAY` on 2026-12-24 (D-20261224-0545-3; §3, decision
    0331); OS the owner's of 2026-12-22, decision 0261; MC the owner's of
    2026-12-26 under his rule for C libraries, in the coordinator's ruling,
-   decision 0399).
+   decision 0399; AS the atomos Shell's, GPL-2.0-only and apart from every
+   other crate: what of fish's `unsafe` no safe call of std or nix does,
+   and its PCRE2 binding, gathered there by D-20261223-0659, what stays
+   decided by the coordinator, file by file, after the Shell's blocks U1-U4
+   (the coordinator's ruling 6 of 2026-12-29, D-20261227-1526-33)).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
    R-39). The live installer system logged in automatically without a
    password and ran the TUI as the payload of PID 1, because the live system
