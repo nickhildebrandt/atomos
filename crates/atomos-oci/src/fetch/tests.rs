@@ -254,6 +254,8 @@ fn a_fetcher_dropped_lets_go_of_what_nobody_else_asked_for() {
     drop(state);
     drop(leaving);
     let state = inner.lock();
+    // Ordering: Relaxed -- the store was made on this thread, under the state mutex
+    // taken again here; only the flag's own value is read.
     assert!(
         superseded.load(Ordering::Relaxed),
         "stopped at its next read"
@@ -381,6 +383,8 @@ fn what_a_transfer_comes_to_is_applied_to_its_own_cut_alone() {
             .is_none()
     );
     assert!(!state.files.contains_key(&wanted.sha256));
+    // Ordering: Relaxed -- the store was made on this thread, so program order
+    // suffices; only the flag's own value is read.
     assert!(superseded.load(Ordering::Relaxed));
 }
 
@@ -928,6 +932,8 @@ fn a_transfer_of_a_cut_superseded_in_flight_stops_and_takes_its_partial_file_awa
         let identity = kept(directory.path(), &wanted, &content);
         let mut state = inner.lock();
         let entry = state.files.get_mut(&wanted.sha256).expect("asked");
+        // Ordering: Relaxed -- a stop flag the transfer only polls; the worker reads the status
+        // written next only under the state mutex, held here.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.status = Status::Kept(identity);
         drop(state);

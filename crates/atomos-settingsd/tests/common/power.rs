@@ -182,6 +182,8 @@ fn accepted(
             .lock()
             .expect("the calls")
             .push(String::from_utf8_lossy(&call).into_owned());
+        // Ordering: Relaxed -- a count whose own value the test waits for; the call it counts is
+        // pushed behind its mutex above, which the test locks after seeing it.
         subscribed.fetch_add(1, Ordering::Relaxed);
         *newest = Some(stream);
     }
@@ -197,6 +199,8 @@ fn serve(
     stopped: &AtomicBool,
 ) {
     let mut newest: Option<UnixStream> = None;
+    // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the thread ends
+    // and reads nothing the test wrote before setting it.
     while !stopped.load(Ordering::Relaxed) {
         accepted(listener, subscribed, calls, &mut newest);
         match orders.try_recv() {
@@ -214,6 +218,8 @@ fn serve(
             Ok(Order::End) => newest = None,
             Ok(Order::Count(sender)) => {
                 accepted(listener, subscribed, calls, &mut newest);
+                // Ordering: Relaxed -- a count whose own value is all that is read, on the
+                // thread that counts it: nothing else is read on seeing it.
                 let _ = sender.send(subscribed.load(Ordering::Relaxed));
             }
             Err(_) => super::pause(),
@@ -223,6 +229,8 @@ fn serve(
 
 impl Drop for Power {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- the stop flag publishes no data; the join below
+        // synchronises.
         self.stopped.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();

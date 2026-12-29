@@ -146,6 +146,8 @@ impl JournalKey {
     ///
     /// [`Error::Unsealed`], where nothing could be sealed.
     pub fn identity(&self) -> Result<String, Error> {
+        // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write
+        // alone yields distinct values, and no other data is published through it.
         let number = format!(
             "{}-{}",
             std::process::id(),
