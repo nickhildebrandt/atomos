@@ -94,6 +94,10 @@ mod desktop_session;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
+// The compositor in the protected dialog's trusted base (decision 0297,
+// point 2): its environment told whole, a crash of it leaving no core.
+#[path = "qemu/desktop_trusted.rs"]
+mod desktop_trusted;
 // A run of the hardware harness's app-starts killed mid-measurement: its
 // tracing taken away and the next claims measuring (decision 0263).
 #[path = "qemu/app_starts_killed.rs"]
