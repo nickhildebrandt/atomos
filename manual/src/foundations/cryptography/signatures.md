@@ -172,6 +172,38 @@ signature of its own.
   [Manage Secure Boot keys and the TPM policy](../../guides/secrets/manage-secure-boot-keys.md)
   explains.
 
+### Tokens another party signs
+
+Some signatures atomos does not make but checks. The tokens and requests
+that atomos's own services accept -- an ACME client's request, a device's
+key inside its TPM, and later the keys of a web app or an authenticator
+that signs in to atomos Identity -- follow a protocol atomos chooses, so
+atomos checks them only by a short, closed list of schemes, the one the
+key names, and only in that scheme's one encoding:
+
+| Scheme | Where atomos checks it | Why this scheme |
+| --- | --- | --- |
+| ECDSA P-384 with SHA-384 | a JSON Web Signature of ES384: an ACME request of an account key on P-384 | atomos's one classical curve |
+| ECDSA P-256 with SHA-256 | a JSON Web Signature of ES256: an ACME request of a device's account key, and of any ACME client's account key on P-256 | a key inside a TPM signs with what the TPM offers; RFC 8555 lets an ACME client choose P-256 |
+| HMAC-SHA-256 | a JSON Web Signature of HS256: ACME's External Account Binding | a MAC both ends share, the policy's one MAC |
+
+A header that names any other algorithm, `none` among them, is refused
+before any key is tried, and a signature is checked only by the key whose
+algorithm its header names. A P-256 key that another party publishes
+outside ACME -- in a key set of a web app, say -- is set aside, not
+checked by.
+
+A document another party signs -- one of the EU's trusted lists, a
+certificate another authority issued -- is different: atomos cannot
+choose how it was signed, so it checks it with every scheme in common
+use, RSA and P-521 among them, from a floor of strength up. Both checks run
+through the same code, which is told which of the two it is checking, so
+a token is never accepted by the longer list.
+
+The one-time codes an authenticator app
+shows are HOTP and TOTP over HMAC-SHA-256 or HMAC-SHA-512; atomos takes
+a code at most one 30-second step away from the present, and only once.
+
 ## Specifications
 
 - [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final), *Digital
@@ -184,6 +216,11 @@ signature of its own.
   of DSA and ECDSA*
 - [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017), *PKCS #1 -- RSA
   Cryptography Specifications Version 2.2*
+- [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515), *JSON Web
+  Signature (JWS)*, and [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518),
+  *JSON Web Algorithms (JWA)*
+- [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238), *TOTP: Time-Based
+  One-Time Password Algorithm*
 - [Composite ML-DSA](https://datatracker.ietf.org/doc/draft-ietf-lamps-pq-composite-sigs/),
   the IETF's composite signatures of ML-DSA with a classical scheme
 

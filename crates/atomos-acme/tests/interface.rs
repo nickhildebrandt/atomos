@@ -9,13 +9,14 @@
 //! signs, read and verified, is roadmap M18.52's.
 
 use atomos_acme::attestation::{self, AttestationObject, Quote, Statement};
-use atomos_acme::jws::{Jws, Signatory, Unverified};
-use atomos_acme::key::{Algorithm, Jwk};
+use atomos_acme::jws::{Signatory, Unverified};
 use atomos_acme::problem::{Kind, Problem};
 use atomos_acme::renewal::{CertificateIdentifier, RenewalInformation};
 use atomos_acme::resource::{Directory, Order};
 use atomos_acme::status::OrderStatus;
 use atomos_cryptography::base64::{decode_url, encode_url};
+use atomos_cryptography::jose::{Jwk, Jws};
+use atomos_cryptography::policy::SignatureScheme;
 
 /// Verifies: REQ-ACME-2, REQ-ACME-4. Technique: partition. Oracle: specification.
 #[test]
@@ -24,8 +25,8 @@ fn a_signature_of_rfc_7515_s_es256_key_holds_only_over_the_input_it_was_made_for
     // input, put into ACME's form -- the header extended to ACME's, which
     // changes the signing input, so the signature no longer holds; and
     // the appendix's own input, whose signature does.
-    let key = Jwk::new(
-        Algorithm::Es256,
+    let key = Jwk::from_point(
+        SignatureScheme::EcdsaP256Sha256,
         &decode_url("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU").expect("x"),
         &decode_url("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0").expect("y"),
     )
