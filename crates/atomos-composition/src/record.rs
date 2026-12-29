@@ -64,6 +64,8 @@ use std::fmt::Write as _;
 use atomos_graph::{Graph, Relation};
 use atomos_objects::{NormalPath, Object, decimal};
 
+use crate::declaration::{Declared, Resource};
+use crate::footprint::Claim;
 use crate::node::{Component, File, Intent, Interface, NoNode, Node, Tree};
 use crate::reason::{Derivation, Kind, Reason};
 
@@ -123,10 +125,47 @@ pub struct Attributes {
     /// package's that ships it.
     pub writer: Option<Node>,
     /// A resource's provenance: the module instances that declared it, the
-    /// outermost first.
+    /// outermost first -- and, for a resource two chains declared, every
+    /// instance of both once, in the nodes' order ([`Builder::declared`]).
     pub provenance: Vec<Node>,
     /// A package's, a crate's or a file's SHA-256.
     pub sha256: Option<[u8; 32]>,
+}
+
+impl Attributes {
+    /// These attributes and `other`'s, each attribute given by one of them
+    /// or alike by both, the provenance of two chains joined; none where
+    /// another attribute is given two different values.
+    fn joined(self, other: Self) -> Option<Self> {
+        /// The one value of an attribute both give, or `Err` where they
+        /// give two.
+        fn one<T: PartialEq>(left: Option<T>, right: Option<T>) -> Result<Option<T>, ()> {
+            match (left, right) {
+                (Some(left), Some(right)) if left != right => Err(()),
+                (left, right) => Ok(left.or(right)),
+            }
+        }
+        // One chain is kept as it is; two are one set, in the nodes' order,
+        // which is the same whichever chain is drawn first.
+        let provenance = match (self.provenance.is_empty(), other.provenance.is_empty()) {
+            (true, _) => other.provenance,
+            (_, true) => self.provenance,
+            _ if self.provenance == other.provenance => self.provenance,
+            _ => {
+                let mut both = self.provenance;
+                both.extend(other.provenance);
+                both.sort();
+                both.dedup();
+                both
+            }
+        };
+        Some(Self {
+            kind: one(self.kind, other.kind).ok()?,
+            writer: one(self.writer, other.writer).ok()?,
+            provenance,
+            sha256: one(self.sha256, other.sha256).ok()?,
+        })
+    }
 }
 
 /// Why a composition cannot be made. Each refusal holds one of decision
@@ -247,8 +286,8 @@ pub enum Error {
         file: String,
     },
 
-    /// A node given two different sets of attributes.
-    #[error("{node} is given two different sets of attributes")]
+    /// A node given one attribute twice, with two different values.
+    #[error("{node} is given one attribute twice, with two different values")]
     Attributes {
         /// The node.
         node: String,
@@ -281,6 +320,35 @@ pub enum Error {
         file: String,
         /// The writer named.
         writer: String,
+    },
+
+    /// A resource that writes a file a package ships without saying it
+    /// takes the package's file's place (decision 0275 point 5 (b)).
+    #[error(
+        "{resource} writes {file}, which {package} ships: a resource takes the place of a \
+         package's file only where it says `replaces`, and is then its writer beside the \
+         package, its owner (decision 0275 point 5 (b))"
+    )]
+    Unreplaced {
+        /// The resource.
+        resource: String,
+        /// The file.
+        file: String,
+        /// The package that ships it.
+        package: String,
+    },
+
+    /// A resource that says it takes the place of a package's file where no
+    /// package ships one.
+    #[error(
+        "{resource} says it replaces {file}, which no package ships: it is the file's owner, \
+         and says no `replaces`"
+    )]
+    NothingReplaced {
+        /// The resource.
+        resource: String,
+        /// The file.
+        file: String,
     },
 
     /// A resource for an account or a group a base or a package makes, by
@@ -330,6 +398,8 @@ impl Error {
             | Self::Attribute { .. }
             | Self::Absent { .. }
             | Self::Writer { .. }
+            | Self::Unreplaced { .. }
+            | Self::NothingReplaced { .. }
             | Self::Provenance { .. } => "C-COMPOSITION-9",
             Self::Spelling { .. } | Self::Unspelled { .. } => "C-COMPOSITION-10",
         }
@@ -359,6 +429,8 @@ impl Error {
             | Self::Absent { .. }
             | Self::Writer { .. }
             | Self::Made { .. }
+            | Self::Unreplaced { .. }
+            | Self::NothingReplaced { .. }
             | Self::Provenance { .. } => "C",
         }
     }
@@ -395,11 +467,95 @@ impl Builder {
         self
     }
 
-    /// A node's attributes. Given twice alike, they are given once; given
-    /// twice otherwise, the composition is refused ([`Error::Attributes`]).
+    /// A node's attributes. Given more than once, they are joined: each
+    /// attribute given by one of them, or alike by several, is the node's
+    /// -- a file's kind from its package's list, its writer from the
+    /// resource that writes it --; one attribute given two different values
+    /// refuses the composition ([`Error::Attributes`]).
     pub fn attributes(&mut self, node: Node, attributes: Attributes) -> &mut Self {
         self.attributes.push((node, attributes));
         self
+    }
+
+    /// A resource as declared, drawn as the composition holds it (decision
+    /// 0275 point 5 (b) to (d)): its component, containing every object it
+    /// claims exclusively and every one it contributes where its kind's
+    /// aggregate holds it ([`crate::ResourceKind::aggregate`]); the module
+    /// instances of its provenance, the outermost first, its attribute; and,
+    /// for a file or a link, the system tree's file at its path --
+    /// contained, the resource its owner, or, where it says `replaces`,
+    /// written: the resource its writer beside the package that ships it,
+    /// which stays its owner. Whether that is sound the record says as it is
+    /// built, by the package's list the composition holds: a file a package
+    /// ships that a resource writes without `replaces`
+    /// ([`Error::Unreplaced`]), `replaces` where no package ships the file
+    /// ([`Error::NothingReplaced`]), and over a file a resource or a build
+    /// product ships ([`Error::Writer`]). A download and a command, which
+    /// no object identifies, are no component, and draw nothing. A resource
+    /// two chains declared -- two lines of a catalogue -- is drawn once for
+    /// each, its provenance every instance of both.
+    pub fn declared(&mut self, declared: &Declared) -> &mut Self {
+        let Some(identity) = declared.resource.identity() else {
+            return self;
+        };
+        let realised = || Reason {
+            derivation: Derivation::Realised,
+            evidence: String::new(),
+        };
+        let kind = identity.kind;
+        let resource = Node::Component(Component::Resource(identity));
+        self.node(resource.clone());
+        for claim in declared.resource.footprint().claims {
+            let object = match claim {
+                Claim::Exclusive(object) => object,
+                Claim::Contributes { to, at } if kind.aggregate() == Some(to.clone()) => at,
+                Claim::Contributes { .. } => continue,
+            };
+            let object = Node::Object(object);
+            self.node(object.clone()).edge(
+                resource.clone(),
+                Relation::Contains,
+                object,
+                realised(),
+            );
+        }
+        let provenance: Vec<Node> = declared
+            .provenance
+            .frames()
+            .iter()
+            .map(|frame| Node::Intent(Intent::Module(frame.instance.text().to_owned())))
+            .collect();
+        for instance in &provenance {
+            self.node(instance.clone());
+        }
+        self.attributes(
+            resource.clone(),
+            Attributes {
+                provenance,
+                ..Attributes::default()
+            },
+        );
+        let (path, replaces) = match &declared.resource {
+            Resource::File(file) => (&file.path, file.replaces),
+            Resource::Link(link) => (&link.path, link.replaces),
+            _ => return self,
+        };
+        let file = Node::File(File {
+            tree: Tree::System,
+            path: path.path().clone(),
+        });
+        self.node(file.clone());
+        if replaces {
+            self.attributes(
+                file,
+                Attributes {
+                    writer: Some(resource),
+                    ..Attributes::default()
+                },
+            )
+        } else {
+            self.edge(resource, Relation::Contains, file, realised())
+        }
     }
 
     /// The composition.
@@ -450,12 +606,16 @@ impl Builder {
             if given == Attributes::default() {
                 continue;
             }
-            if kept.get(&node).is_some_and(|before| *before != given) {
+            let joined = match kept.remove(&node) {
+                None => Some(given),
+                Some(before) => before.joined(given),
+            };
+            let Some(joined) = joined else {
                 return Err(Error::Attributes {
                     node: node.to_string(),
                 });
-            }
-            kept.insert(node, given);
+            };
+            kept.insert(node, joined);
         }
         let composition = Composition {
             graph,
@@ -752,11 +912,46 @@ impl Composition {
                         if resource.kind.aggregate().is_some_and(|to| to.holds(object))))
             });
         let file = matches!(node, Node::File(_));
+        let package = |holder: &Node| {
+            matches!(
+                holder,
+                Node::Component(Component::Debian(_) | Component::Local(_))
+            )
+        };
+        let resource = |holder: &Node| matches!(holder, Node::Component(Component::Resource(_)));
         match (exclusive.first().copied(), exclusive.get(1).copied()) {
             (None, _) if !contributors.is_empty() => Ok(()),
-            (None, _) if file => Err(Error::Unowned {
-                file: node.to_string(),
-            }),
+            (None, _) if file => Err(
+                match self
+                    .attributes
+                    .get(node)
+                    .and_then(|attributes| attributes.writer.as_ref())
+                {
+                    Some(writer) => Error::NothingReplaced {
+                        resource: writer.to_string(),
+                        file: node.to_string(),
+                    },
+                    None => Error::Unowned {
+                        file: node.to_string(),
+                    },
+                },
+            ),
+            (Some(first), Some(second))
+                if file
+                    && ((resource(first) && package(second))
+                        || (package(first) && resource(second))) =>
+            {
+                let (written, shipped) = if resource(first) {
+                    (first, second)
+                } else {
+                    (second, first)
+                };
+                Err(Error::Unreplaced {
+                    resource: written.to_string(),
+                    file: node.to_string(),
+                    package: shipped.to_string(),
+                })
+            }
             (None, _) => Err(Error::Unclaimed {
                 object: node.to_string(),
             }),
@@ -780,11 +975,18 @@ impl Composition {
                         .attributes
                         .get(&shipped)
                         .and_then(|attributes| attributes.writer.as_ref());
+                    let owner = self.owner(&shipped);
                     if self.graph.node(&shipped).is_none()
-                        || self.owner(&shipped) == Some(claimant)
+                        || owner == Some(claimant)
                         || writer == Some(claimant)
                     {
                         Ok(())
+                    } else if let Some(owner) = owner.filter(|owner| package(owner)) {
+                        Err(Error::Unreplaced {
+                            resource: claimant.to_string(),
+                            file: shipped.to_string(),
+                            package: owner.to_string(),
+                        })
                     } else {
                         Err(Error::Claimant {
                             resource: claimant.to_string(),
@@ -1660,20 +1862,29 @@ mod tests {
                 record.replace("sha256\ta5a5", "sha256\ta5"),
                 "line 49 of the record: a digest is not 64 lower-case hexadecimal digits".to_owned(),
             ),
-            (
-                record.replace("11\twriter\t6", "11\twriter\t5"),
-                "the record holds no sound composition: \
-                 component:resource:file:path:/etc/unbound/unbound.conf claims \
-                 object:path:/etc/unbound/unbound.conf, but neither ships nor writes \
-                 file:system:/etc/unbound/unbound.conf"
-                    .to_owned(),
-            ),
         ];
         for (text, said) in cases {
             assert_eq!(unread(&text), said, "for {text:?}");
         }
         let error = Composition::read("").expect_err("nothing");
         assert!(matches!(error, Malformed::Name));
+    }
+
+    /// A record whose form holds but whose composition does not: the
+    /// writer of a package's file moved to a resource that does not say
+    /// `replaces` is refused as the builder refuses it (decision 0275
+    /// point 5 (b)).
+    #[test]
+    fn a_record_of_a_form_that_holds_and_a_composition_that_does_not_is_refused() {
+        assert_eq!(
+            unread(&record().replace("11\twriter\t6", "11\twriter\t5")),
+            "the record holds no sound composition: \
+             component:resource:file:path:/etc/unbound/unbound.conf writes \
+             file:system:/etc/unbound/unbound.conf, which \
+             component:debian:unbound_1.22.0-2_amd64 ships: a resource takes the place of a \
+             package's file only where it says `replaces`, and is then its writer beside the \
+             package, its owner (decision 0275 point 5 (b))"
+        );
     }
 
     /// The same sample with libc's soname met by two packages: what a
@@ -1713,7 +1924,7 @@ mod tests {
         );
         assert_eq!(
             refusal(builder),
-            "file:system:/usr/sbin/unbound is given two different sets of attributes"
+            "file:system:/usr/sbin/unbound is given one attribute twice, with two different values"
         );
 
         let mut builder = sample();
@@ -1737,8 +1948,36 @@ mod tests {
             );
         assert_eq!(
             refusal(builder),
-            "component:resource:file:path:/usr/sbin/unbound claims object:path:/usr/sbin/unbound, \
-             but neither ships nor writes file:system:/usr/sbin/unbound"
+            "component:resource:file:path:/usr/sbin/unbound writes file:system:/usr/sbin/unbound, \
+             which component:debian:unbound_1.22.0-2_amd64 ships: a resource takes the place of a \
+             package's file only where it says `replaces`, and is then its writer beside the \
+             package, its owner (decision 0275 point 5 (b))"
+        );
+
+        // A build product's file, which no resource writes over.
+        let mut builder = sample();
+        let resource = "component:resource:file:path:/etc/ld.so.cache";
+        builder
+            .node(node(resource))
+            .node(node("object:path:/etc/ld.so.cache"))
+            .node(node("component:product:ldconfig"))
+            .node(node("file:system:/etc/ld.so.cache"))
+            .edge(
+                node("component:product:ldconfig"),
+                Relation::Contains,
+                node("file:system:/etc/ld.so.cache"),
+                reason(Derivation::Product, ""),
+            )
+            .edge(
+                node(resource),
+                Relation::Contains,
+                node("object:path:/etc/ld.so.cache"),
+                reason(Derivation::Realised, ""),
+            );
+        assert_eq!(
+            refusal(builder),
+            "component:resource:file:path:/etc/ld.so.cache claims object:path:/etc/ld.so.cache, \
+             but neither ships nor writes file:system:/etc/ld.so.cache"
         );
 
         let text = two_providers().replacen(

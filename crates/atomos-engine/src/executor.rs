@@ -529,9 +529,10 @@ mod tests {
     }
 
     /// Verifies: REQ-RESOURCE-39. Technique: partition -- a realiser's
-    /// refusal with no read of the view unanswered. Oracle: the refusal as
-    /// the realiser gave it, naming the module and the resource: nothing
-    /// is added to it.
+    /// refusal with no read of the view unanswered: a file in a place
+    /// another kind keeps. Oracle: the refusal as the realiser gives it
+    /// through a view of nothing, naming the module and the resource:
+    /// nothing is added to it.
     #[test]
     fn a_refusal_with_every_read_answered_is_the_realiser_s_own() {
         let sources = Sources::new("/nonexistent");
@@ -543,24 +544,24 @@ mod tests {
             source_date: None,
         };
         let mut image = Rootfs::new();
-        let project = Resource::File(File {
-            path: path("/srv/p"),
-            content: Content::Project(
-                ProjectPath::read("files/p")
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-            ),
+        // A file in a directory systemd reads units from, of no lines and
+        // root's: its realiser refuses it by its place and reads nothing.
+        let kept = Resource::File(File {
+            path: path("/etc/systemd/system/p.service"),
+            content: Content::Lines(Vec::new()),
             mode: mode(0o644),
             owner: root(),
             replaces: false,
         });
+        let own = atomos_composition::realisers::Realisers::built()
+            .realise(&kept, &mut atomos_composition::realise::Nothing)
+            .map(|_| ())
+            .map_err(|refusal| atomos_error::said(&refusal));
+        assert!(own.is_err(), "refused by its place");
         assert_eq!(
-            realised(MODULE, std::slice::from_ref(&project), &mut image, &given)
+            realised(MODULE, std::slice::from_ref(&kept), &mut image, &given)
                 .map_err(|error| atomos_error::said(&error)),
-            Err(format!(
-                "faces: realising {}: the realiser of the kind file makes no file of the \
-                 project's",
-                project.canonical()
-            )),
+            own.map_err(|why| format!("faces: realising {}: {why}", kept.canonical())),
             "a refusal of its own, no read unanswered beside it"
         );
         assert!(image.is_empty(), "nothing laid");
