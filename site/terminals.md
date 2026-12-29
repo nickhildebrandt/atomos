@@ -7,7 +7,11 @@ shows the transcripts its own tests run; these are the site's own.
 
 The transcripts of `atomos validate` here are run by atomos-cli's
 `tests/documented.rs`, as every such transcript of `docs/` is, and held to
-what the program says. The others -- a project made, a machine tested
+what the program says. The transcript of `atomos build` is written by the
+build that printed it, atomos-cli's QEMU test
+`warmed::the_start_page_s_build_is_what_the_office_gateway_s_build_printed`
+under `ATOMOS_BLESS=1`, and held to what it prints by every other run of
+it, in the effect stage. The others -- a project made, a machine tested
 and a version published -- are held by no test yet: their commands make
 keys, boot or reach a machine, which only stage 3 does, and stage 3 keeps
 no transcript of its own to cut them from. That the start page shows them
@@ -87,12 +91,12 @@ the recovery key's 27 words, typed back from your paper:
 ```
 $ atomos validate examples/office/gw01.atomos.yaml
 Validate examples/office/gw01.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                             [..] s
- ✓ [2/6] Check schema and coherence                                                           [..] s
- ✓ [3/6] Check build inputs on this machine                                                   [..] s
- ✓ [4/6] Check secret references against the vault                                            [..] s
- ✓ [5/6] Gather the files and values the build reads                                          [..] s
- ✓ [6/6] Derive build plan                                                                    [..] s
+ ✓ [1/6] Read configuration and resolve variables                                             [..]
+ ✓ [2/6] Check schema and coherence                                                           [..]
+ ✓ [3/6] Check build inputs on this machine                                                   [..]
+ ✓ [4/6] Check secret references against the vault                                            [..]
+ ✓ [5/6] Gather the files and values the build reads                                          [..]
+ ✓ [6/6] Derive build plan                                                                    [..]
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
 │ File          examples/office/gw01.atomos.yaml                                                   │
 │ Name          gw01                                                                               │
@@ -237,8 +241,8 @@ warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald 
 $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 ? failed
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                             [..] s
-   [2/6] Check schema and coherence                                               failed after [..] s
+ ✓ [1/6] Read configuration and resolve variables                                             [..]
+   [2/6] Check schema and coherence                                               failed after [..]
 error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
  --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
   |
@@ -246,6 +250,105 @@ error[schema-mismatch]: unknown field `keybord`, expected one of description, va
   | ^^^^^^^
   = help: did you mean `keyboard`?
 error: refused: 1 refusal above
+```
+
+## A machine built
+
+The office's gateway, built in a checkout of the example, in
+`examples/office`, once the steps its README takes before the build are
+taken: the project's first administrator admitted, the choices and the
+line's password written, and each machine's keys made. The build asks the
+passphrase of the administrator's key, which opens the project's vault:
+it was given on standard input, so the prompt that asks for it on a
+terminal is not shown. It writes the gateway's files beside the project,
+named `gw`. It ran on an atomos installed as a release installs it, on a
+computer that keeps UTC, with a cache of its own, so that no step came
+from the cache of steps; the downloads and what the build recipes made,
+OpenZFS's modules among them, were those the tests share, so that OpenZFS
+came built. Where the build's cache is, the SSH host authority's
+fingerprint and how long each step took are left open, and the summary
+after its count of the steps is left out: it says how long the build took
+and how large what it made is.
+
+```
+$ atomos build gw01.atomos.yaml --output gw.efi
+note: the machine's vault, ./atomos.project.keys/gw01/vault, and its passphrase in ./atomos.project.vault were made by this build: every later build of the machine, on this computer or another, needs this vault -- keep its keys directory, ./atomos.project.keys/gw01
+Build ./gw01.atomos.yaml · 67 steps
+ ✓ [ 1/67] Read configuration and resolve variables [..]
+ ✓ [ 2/67] Check schema and coherence [..]
+ ✓ [ 3/67] Check build inputs on this machine [..]
+ ✓ [ 4/67] Check secret references against the vault [..]
+ ✓ [ 5/67] Make ca_root, ssh_host_authority, receiver_gw01 in ./atomos.project.vault [..]
+ ✓ [ 6/67] Bring the machine's vault in ./atomos.project.keys/gw01 up to date [..]
+ ✓ [ 7/67] Check output paths and boot programs [..]
+ ✓ [ 8/67] Open build cache in [..] [..]
+ ✓ [ 9/67] Derive build plan [..]
+ ✓ [10/67] Verify signed Debian archive release [..]
+ ✓ [11/67] Read package indexes [..]
+ ✓ [12/67] Check build sandbox [..]
+ ✓ [13/67] Lay the root filesystem: Debian's essential and required packages [..]
+ ✓ [14/67] Install the system bus (dbus) [..]
+ ✓ [15/67] Configure firewall (nftables): deny by default, 11 openings, 1 forwarding route [..]
+ ✓ [16/67] Harden kernel settings, and enable IP forwarding [..]
+ ✓ [17/67] Watch the hardware's health (smartmontools) [..]
+ ✓ [18/67] Install Linux kernel, microcode and firmware [..]
+ ✓ [19/67] Install manual page viewer (man-db) [..]
+ ✓ [20/67] Swap to compressed memory (zRAM, zstd), and bound every login [..]
+ ✓ [21/67] Find the accounts systemd makes up by name (libnss-systemd) [..]
+ ✓ [22/67] Install the libraries atomos Setup's install program links [..]
+ ✓ [23/67] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24, 192.168.11.0/28 [..]
+ ✓ [24/67] Trust the instance's root [..]
+ ✓ [25/67] Build OpenZFS 2.4.5 for the kernel, sign and install it [..]
+ ✓ [26/67] Set keyboard layout: de [..]
+ ✓ [27/67] Install the libraries atomos-keyring links [..]
+ ✓ [28/67] Keep the vault's passphrase sealed to the TPM [..]
+ ✓ [29/67] Set system locale: de_DE.UTF-8 [..]
+ ✓ [30/67] Install NetworkManager to manage the interfaces, and pppd to dial [..]
+ ✓ [31/67] Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112 [..]
+ ✓ [32/67] Configure DHCP (Kea) on: private [..]
+ ✓ [33/67] Install OpenSSH server [..]
+ ✓ [34/67] Threat feeds: refuse what feodo list; drop what feodo, drop list [..]
+ ✓ [35/67] Take a version an administrator pushes into the free slot, and count a new version's boots [..]
+ ✓ [36/67] Set hostname: gw01 [..]
+ ✓ [37/67] Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm [..]
+ ✓ [38/67] Configure the journal: on the pool system, 90 days [..]
+ ✓ [39/67] Write atomos Setup's target, its install program's service and what the image declares its installation lays out [..]
+ ✓ [40/67] Write OS identification: gw01 [..]
+ ✓ [41/67] Configure DHCP and DNS for network private [..]
+ ✓ [42/67] Configure DNS for network admin [..]
+ ✓ [43/67] Allow SSH login: nick [..]
+ ✓ [44/67] Trust the SSH host authority [..] [..]
+ ✓ [45/67] Create and import the pools system and mount /srv, /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers [..]
+ ✓ [46/67] Set timezone: Europe/Berlin [..]
+ ✓ [47/67] Create user account: nick [..]
+ ✓ [48/67] Copy file: ./motd to /etc/motd [..]
+ ✓ [49/67] Authorize SSH keys for nick: 2 keys [..]
+ ✓ [50/67] Place the base and the workload in slices, PID 1 beside the base [..]
+ ✓ [51/67] Install the power service: the power profiles and the empty battery's power-off [..]
+ ✓ [52/67] Never sleep: lid, keys and idling ignored [..]
+ ✓ [53/67] Write the units that run atomos-keyring [..]
+ ✓ [54/67] Write the units that run atomos-update [..]
+ ✓ [55/67] Extract kernel for boot image [..]
+ ✓ [56/67] Install atomos's programs: atomos-connection-table, atomos-node-health, atomos-ingress, atomos-keyring, atomos-setup, atomos-power, atomos-time, atomos-update, atomos-trial-generator, atomos-pools, atomos-feeds [..]
+ ✓ [57/67] Install the vault [..]
+ ✓ [58/67] Audit root filesystem for shipping [..]
+ ✓ [59/67] Record installed packages [..]
+ ✓ [60/67] Remove package tooling [..]
+ ✓ [61/67] Build the image's caches [..]
+ ✓ [62/67] Compress root filesystem (squashfs, zstd) [..]
+ ✓ [63/67] Assemble initramfs and unified kernel image [..]
+ ✓ [64/67] Write unified kernel image [..]
+ ✓ [65/67] Update lock list ./atomos.project.lock [..]
+ ✓ [66/67] Write build record and SBOM [..]
+ ✓ [67/67] Move outputs into place [..]
+┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
+│ Configuration    ./gw01.atomos.yaml                                                              │
+│ Debian           trixie, the one this atomos builds on                                           │
+│ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
+│                  now                                                                             │
+│ Mirror           http://deb.debian.org/debian                                                    │
+│ Steps            42 run, 0 from the cache                                                        │
+...
 ```
 
 ## A machine tested

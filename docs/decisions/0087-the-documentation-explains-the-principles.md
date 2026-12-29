@@ -12,7 +12,8 @@ tool, Graphviz, with a house theme); the owner's voice of 2026-12-22 (the
 desktop's pages show the tests' reference pictures);
 [0314](0314-the-release-document-a-signed-archive-of-json-and-html.md);
 the owner's D-20261226-1638 (2026-12-27: no text equivalent for screen
-readers, no contrast held)
+readers, no contrast held); roadmap M14.57 (2026-12-29, under
+Consequences: a whole duration one field of a transcript)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
@@ -170,4 +171,10 @@ commit.
   there. The brain's transcripts run on projects of `docs/listings/`; the
   ones that showed a file no page held had drifted -- a count of claims
   and of steps, a key the schema had since gained, a box of the summary
-  -- and run now.
+  -- and run now. *Amended 2026-12-29* (block buildtranscript, roadmap
+  M14.57, REQ-DOCS-272; the coordinator's ruling 1(a) of 2026-12-29): a
+  whole duration as `atomos_output::duration` writes it -- `0.4 s`,
+  `3 min 07 s` -- is one field, read by that function's own forms
+  (`atomos_output::duration_at`), so that a step of a minute is held as
+  one of a second, and a transcript a test writes of a build on a loaded
+  machine is the one it writes on an idle machine.

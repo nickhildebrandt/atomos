@@ -8965,7 +8965,12 @@ the brain; §8a binds the manual.
   with every change** -- a cache key's prefix, a digest, a time, a
   version, a commit -- is shown as `[..]`, which stands for one field of
   the line: a value without white space, the white space beside it any run
-  of it, so that a column keeps its width. Every other character is held as
+  of it, so that a column keeps its width. **Amended 2026-12-29** (block
+  buildtranscript, roadmap M14.57, REQ-DOCS-272): a whole duration as
+  `atomos_output::duration` writes it, `0.4 s` or `3 min 07 s`, is one
+  field too, read by that function's own forms, so that a step of a minute
+  is held as one of a second; a test that writes a transcript leaves a
+  step's time open as that one field. Every other character is held as
   it is: `[..]  2 min` does not pass `12 min`, and `error: [..]` does not
   pass an error of several words. The page says once what it stands for.
   The rule has one implementation, `atomos_testkit::transcript`, and one

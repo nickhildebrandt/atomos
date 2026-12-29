@@ -54,7 +54,7 @@ use tracing::Level;
 use timeline::Timed;
 
 pub use kept::Kept;
-pub use look::{Look, duration, size, span};
+pub use look::{Look, duration, duration_at, size, span};
 pub use route::{Ended, Route, Timing};
 pub use summary::Summary;
 

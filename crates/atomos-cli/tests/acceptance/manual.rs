@@ -7,8 +7,9 @@
 //! Nothing is added to a command. The reader's computer is made as an
 //! installed atomos makes it: the program in a directory with the programs
 //! it puts into images beside it, as the Debian package lays them out
-//! (Q-042), a home of the reader's own, and the cache every acceptance test
-//! shares where the reader's would be, `$XDG_CACHE_HOME/atomos`. `atomos
+//! (Q-042), a home of the reader's own, and a cache of its own where the
+//! reader's would be, `$XDG_CACHE_HOME/atomos`, with the downloads and
+//! recipes every acceptance test shares linked into it. `atomos
 //! init` gets the passphrase typed twice and `atomos build` once, as the
 //! page says each asks; every other command gets nothing on its standard
 //! input and no terminal, so that one that asks for anything the page does
@@ -156,29 +157,68 @@ fn ran_as_reader(run: Run, at: &Path, arguments: &[String]) -> std::process::Out
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// A reader's computer, made as an installed atomos makes it: the program
+/// in a directory with the programs it puts into images beside it, as the
+/// Debian package lays them out (Q-042), a home of the reader's own, and a
+/// cache of its own where the reader's would be, `$XDG_CACHE_HOME/atomos`,
+/// with the downloads and recipes every acceptance test shares linked into
+/// it ([`shared_with_every_test`]). What the manual's pages are followed
+/// on, and what the start page's build is run on (`warmed`).
+pub(crate) struct Computer {
+    /// The installed `atomos`.
+    atomos: PathBuf,
+    /// The reader's home.
+    home: PathBuf,
+    /// Where the reader's caches are, `XDG_CACHE_HOME`.
+    cache_home: PathBuf,
+}
+
+impl Computer {
+    /// A reader's computer, made in `at`.
+    pub(crate) fn installed(at: &Path) -> Self {
+        let computer = Self {
+            atomos: at.join("lib/atomos/atomos"),
+            home: at.join("home"),
+            cache_home: at.join("cache"),
+        };
+        let installed = computer.atomos.parent().expect("a directory it is in");
+        for directory in [computer.home.as_path(), installed] {
+            std::fs::create_dir_all(directory).expect("a directory of the reader's");
+        }
+        // Written by a process of its own: the reader starts it, and a fork on
+        // another thread must not hold it open for writing then (§5d rule 36).
+        atomos_testkit::executable::write(
+            &computer.atomos,
+            std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
+            0o755,
+        );
+        // Every program a release puts beside it (decision 0069): what an
+        // installed atomos finds there.
+        for program in crate::common::released::beside() {
+            std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
+        }
+        shared_with_every_test(&computer.cache_home.join("atomos"));
+        computer
+    }
+
+    /// The reader's home.
+    pub(crate) fn home(&self) -> &Path {
+        &self.home
+    }
+
+    /// The installed `atomos`, run in `directory` as the reader runs it
+    /// ([`reader`]), its cache where the reader's is.
+    pub(crate) fn atomos_in(&self, directory: &Path) -> Run {
+        reader(&self.atomos, directory, &self.home).env("XDG_CACHE_HOME", &self.cache_home)
+    }
+}
+
 /// `page`, followed in `at` as its reader follows it.
 #[must_use]
 fn followed(page: &Path, at: &Path) -> Followed {
-    let home = at.join("home");
-    let installed = at.join("lib/atomos");
-    let cache_home = at.join("cache");
+    let computer = Computer::installed(at);
     let start = at.join("reader");
-    for directory in [&home, &installed, &start] {
-        std::fs::create_dir_all(directory).expect("a directory of the reader's");
-    }
-    // Written by a process of its own: the reader starts it, and a fork on
-    // another thread must not hold it open for writing then (§5d rule 36).
-    atomos_testkit::executable::write(
-        installed.join("atomos"),
-        std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
-        0o755,
-    );
-    // Every program a release puts beside it (decision 0069): what an
-    // installed atomos finds there.
-    for program in crate::common::released::beside() {
-        std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
-    }
-    shared_with_every_test(&cache_home.join("atomos"));
+    std::fs::create_dir_all(&start).expect("a directory of the reader's");
 
     let mut followed = Followed {
         wrong: Vec::new(),
@@ -218,8 +258,7 @@ fn followed(page: &Path, at: &Path) -> Followed {
                 }
                 "atomos" => {
                     let ran = ran_as_reader(
-                        reader(installed.join("atomos"), &followed.reader, &home)
-                            .env("XDG_CACHE_HOME", &cache_home),
+                        computer.atomos_in(&followed.reader),
                         &followed.reader,
                         arguments,
                     );

@@ -9,7 +9,8 @@ line, and the brain's transcripts by the same rule in `tests/documented.rs`;
 snapbox runs the commands -- and on 2026-12-20 (below, "Later"):
 `atomos_testkit::run` runs them, and snapbox is gone; Q-516 (2026-12-17)
 and Q-586 (2026-12-18): stage 3 on the build VM, the releases on
-`atomos-build4`, no longer on the test laptop (noted 2026-12-24)
+`atomos-build4`, no longer on the test laptop (noted 2026-12-24); roadmap
+M14.57 (2026-12-29, below): a whole duration one field
 
 ## Context
 
@@ -113,6 +114,11 @@ stage 3 marker.
   release VM, `atomos-build4`, since 2026-12-18 (Q-586); the test laptop
   runs the hardware tests, not this one, so such a page fails on a build
   VM.
+- *Amended 2026-12-29* (block buildtranscript, roadmap M14.57,
+  REQ-DOCS-272): `[..]` stands for a whole duration too, as
+  `atomos_output::duration` writes it -- `3 min 07 s` one field, as
+  `0.4 s` is --, read by that function's own forms, by the rule decision
+  0087 gave the transcripts.
 
 ## Later
 
