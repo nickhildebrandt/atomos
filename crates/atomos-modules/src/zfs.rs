@@ -686,6 +686,10 @@ fn source() -> Result<(Source, Moment), Unpinned> {
                 sha256: Sha256::try_from(KEY_SHA256.to_owned())?,
             },
         },
+        // A release's own file, not a forge's archive of the tag: no
+        // commit or date of one is named beside it.
+        revision: None,
+        date: None,
     };
     Ok((source, Moment::try_from(SIGNED.to_owned())?))
 }
