@@ -780,6 +780,32 @@ pub enum Carries {
         /// column where it has them, and the reason.
         why: String,
     },
+
+    /// Two of atomos's own holders set the kernel two ways at every boot
+    /// (`crate::kernel_set`, decision 0276 point 6): atomos's defect.
+    #[error(
+        "the finished image sets the kernel otherwise than atomos declares: {findings}. Each is \
+         between two of atomos's own holders, so no configuration mends it: it is a defect of \
+         atomos's, to be reported (decision 0276, roadmap M3.164)"
+    )]
+    KernelSetTwoWays {
+        /// Every finding, said.
+        findings: String,
+    },
+
+    /// A file the kernel is set by at boot holds a line its reader would
+    /// not read or atomos cannot spell (`crate::kernel_set`).
+    #[error(
+        "{path} sets the kernel at every boot, and atomos cannot judge what it sets: {unread}. \
+         What sets the kernel is read whole, or the image is not built (decision 0276, roadmap \
+         M3.164)"
+    )]
+    KernelFileUnread {
+        /// The file, absolute.
+        path: String,
+        /// The line, and why it is not read.
+        unread: String,
+    },
 }
 
 /// Where a service's stream leads that no journal reads

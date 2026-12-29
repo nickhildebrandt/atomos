@@ -1254,6 +1254,7 @@ dependencies = [
  "atomos-node-health",
  "atomos-notifications",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-oci",
  "atomos-openraster",
  "atomos-oscal",
