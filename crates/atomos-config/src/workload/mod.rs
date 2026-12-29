@@ -38,6 +38,10 @@
 //!   value alone (roadmap M5.87, part 2);
 //! - [`projection`]: what a workload is given of its secrets, the files
 //!   under `/run/secrets` and the variables that name them (roadmap M5.37);
+//! - [`disruption`]: what a set of copies is, and how it is spread, how
+//!   many of it a drain takes at once and how long its copies wait for a
+//!   lost machine -- one derivation for containers, virtual machines and
+//!   atomos's own services (roadmap M5.12);
 //! - [`kept`]: the entries a version keeps, whose removal is an act the
 //!   velocity brake counts where the machine executes it;
 //! - [`admission`]: what a workload's namespace admits -- no object
@@ -53,6 +57,7 @@
 pub mod admission;
 pub mod choices;
 pub mod derivation;
+pub mod disruption;
 pub mod entry;
 pub mod findings;
 pub mod kept;
@@ -203,6 +208,16 @@ pub struct Machine<'a> {
     pub at: Location,
 }
 
+/// The site whose cluster runs the workloads, and how many members its
+/// cluster has: where a workload the scheduler spreads may run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cluster<'a> {
+    /// The site, at its `cluster` block.
+    pub site: Machine<'a>,
+    /// How many machines its `cluster` block names: its members.
+    pub members: usize,
+}
+
 /// What the project offers the workloads and their entries.
 #[derive(Debug, Clone, Default)]
 pub struct Context<'a> {
@@ -225,11 +240,11 @@ pub struct Context<'a> {
     /// its line -- where the project writes one: what the plane's own
     /// workloads and entries stand on.
     pub plane: Option<Machine<'a>>,
-    /// The site whose cluster runs the workloads, at its `cluster` block:
-    /// the project's first that has one (a second is refused where
-    /// workloads are declared, `project::cluster`), none where no site has
-    /// one.
-    pub cluster: Option<Machine<'a>>,
+    /// The site whose cluster runs the workloads, at its `cluster` block,
+    /// with its members: the project's first that has one (a second is
+    /// refused where workloads are declared, `project::cluster`), none
+    /// where no site has one.
+    pub cluster: Option<Cluster<'a>>,
 }
 
 impl<'a> Context<'a> {
@@ -296,9 +311,12 @@ impl<'a> Context<'a> {
                 at: at(plane),
             }),
             cluster: project.sites.iter().find_map(|site| {
-                site.cluster.as_ref().map(|block| Machine {
-                    name: site.name.value.as_str(),
-                    at: at(block),
+                site.cluster.as_ref().map(|block| Cluster {
+                    site: Machine {
+                        name: site.name.value.as_str(),
+                        at: at(block),
+                    },
+                    members: block.value.machines.len(),
                 })
             }),
         }
@@ -407,6 +425,9 @@ pub struct Running<'a> {
     pub declaration: Declaration<'a, Workload>,
     /// How many copies run.
     pub copies: Copies,
+    /// Whether its copies may run on one machine alone, or on several
+    /// ([`disruption::Eligible`]).
+    pub eligible: disruption::Eligible,
 }
 
 /// Everything declared, checked: the one model every derivation and every
@@ -423,8 +444,9 @@ pub struct Platform<'a> {
     pub buckets: Vec<Declaration<'a, Bucket>>,
     /// The volumes.
     pub volumes: Vec<Declaration<'a, Volume>>,
-    /// The site whose cluster runs the workloads ([`Context::cluster`]).
-    pub cluster: Option<Machine<'a>>,
+    /// The site whose cluster runs the workloads, with its members
+    /// ([`Context::cluster`]).
+    pub cluster: Option<Cluster<'a>>,
 }
 
 impl<'a> Platform<'a> {
@@ -439,7 +461,8 @@ impl<'a> Platform<'a> {
     /// placement written where it is a consequence or not shared by a
     /// workload's local entries, a choice written where it does not apply,
     /// the standard written, a continuity objective weaker than what
-    /// depends on it needs.
+    /// depends on it needs, an ordinal set with more members than the
+    /// machines it may run on ([`disruption::fits`]).
     pub fn of(context: &Context<'a>, declared: &[Declared<'a>]) -> Result<Self, Error> {
         for one in declared {
             crate::schema::workloads::validate(one.file, one.workloads)?;
@@ -597,7 +620,12 @@ impl<'a> Platform<'a> {
             },
             (placement, _) => placement.of(one.trust),
         };
-        Ok(Running {
+        let machines = placement.machines().map_or(
+            self.cluster.as_ref().map_or(0, |cluster| cluster.members),
+            BTreeSet::len,
+        );
+        let running = Running {
+            eligible: disruption::Eligible::of(machines),
             declaration: Declaration {
                 declared: workload,
                 trust: one.trust,
@@ -605,7 +633,11 @@ impl<'a> Platform<'a> {
                 placement,
             },
             copies,
-        })
+        };
+        if let Some(set) = disruption::derived(&running) {
+            disruption::fits(&set, machines, one.file)?;
+        }
+        Ok(running)
     }
 
     /// The cluster that holds the database `name`, and the database.

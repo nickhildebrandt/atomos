@@ -1485,7 +1485,10 @@ workloads:
   M5.9); until it runs, the copies are held within the bounds alone. A
   workload that mounts a volume runs once, where the volume is, and either
   bound beside a mount is refused: copies cannot share the volume, so it
-  gets no more copies under load either. Its `memory`, the memory one copy
+  gets no more copies under load either. How the copies are spread over
+  the machines, how many of them a drain takes at once and how long they
+  wait for a lost machine is no field: it follows from what the set is
+  (roadmap M5.12) and `atomos validate` prints it. Its `memory`, the memory one copy
   is granted, is a choice nothing recommends. Its `command` is the program
   and its arguments where not the image's own. Its `security_documents` are
   what the image's supplier says of it -- a CycloneDX bill, OpenVEX or
