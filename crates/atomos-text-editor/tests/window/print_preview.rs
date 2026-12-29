@@ -14,6 +14,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::until_undrained;
 use atomos_desktop_testkit::{accessibility, layout};
+use atomos_layout::MINIMUM_SIZE;
 use atomos_text_editor::application;
 use atomos_text_editor::messages::filled;
 use atomos_text_editor::page::Page;
@@ -556,7 +557,10 @@ fn smallest_window() {
     let (window, page) = printing(&lines(100));
     let running = PrintRun::started(&window, &page, gtk::PrintOperationAction::Preview);
     let preview = shown_preview(&window, &running);
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     assert_eq!(accessibility::unnamed(&preview), Vec::<String>::new());
     for action in ["preview.previous", "preview.next"] {
         let button = button_of(&preview, action);

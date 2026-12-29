@@ -15,13 +15,13 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{conformance, layout, picture, translations, warnings};
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_text_editor::application::PROGRAM;
 use atomos_text_editor::open_popover::OpenPopover;
 use atomos_text_editor::window::Window;
@@ -221,7 +221,7 @@ fn info_bars_drawn() {
     let bars = InfoBars::new();
     for (state, shown) in STATES {
         let window = state_shown(&bars, state, shown);
-        let narrow = drawn_at(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT);
+        let narrow = drawn_at(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
         held(&narrow, "info-bar", &format!("{state}-narrowest.png"));
         held(
             &drawn_at(&window, 1280, 800),
@@ -252,7 +252,7 @@ fn info_bars_drawn() {
         .into_iter()
         .map(|(state, shown)| {
             let window = state_shown(&bars, state, shown);
-            let narrow = drawn_at(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT);
+            let narrow = drawn_at(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
             window.destroy();
             (state, narrow)
         })
@@ -422,7 +422,7 @@ fn fullscreen_offered(window: &Window) -> bool {
 /// `<topic>/narrowest.png`.
 fn narrowest(window: &Window, topic: &str) {
     held(
-        &drawn_at(window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        &drawn_at(window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         topic,
         "narrowest.png",
     );
@@ -560,7 +560,7 @@ fn compact_header() {
     assert_eq!(layout::fits(&window, 1280, 800), Vec::<String>::new());
     assert!(shown(&tooltipped("New Tab")) && shown(&properties));
     assert_eq!(
-        layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new()
     );
     assert!(!shown(&tooltipped("New Tab")), "New Tab is in the header");
@@ -594,10 +594,10 @@ fn compact_header() {
 /// the wide one's; and what it keeps follows nothing.
 fn pages_freed() {
     let folder = scratch();
-    for width in [MINIMUM_WIDTH, 500, 800] {
+    for width in [MINIMUM_SIZE.width, 500, 800] {
         let window = window();
         window.open_folder(&gio::File::for_path(folder.path()));
-        window.set_default_size(width, MINIMUM_HEIGHT);
+        window.set_default_size(width, MINIMUM_SIZE.height);
         picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
         drained();
         let page = page(&window).downgrade();
