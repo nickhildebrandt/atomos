@@ -12,7 +12,10 @@
 //! exited with ([`exited_line`]), which its times, a second run of a slow
 //! stage and the cases its property tests kept weigh in beside its jobs.
 //! Between the opening and the closing stand each job's start and end, an
-//! end with what it skipped and which of its failed tests it classified.
+//! end with what it skipped and which of its failed tests it classified,
+//! and, in a part's run, its record of the images its tests built
+//! ([`ImageRecord`]), which lies beside the events in the run's directory
+//! ([`atomos_concordance::RUN_DIRECTORY`], decision 0318).
 //!
 //! A run's events are read here once ([`read`]), and judged by what every
 //! verdict asks of a run ([`each_judged`]): that it opened, closed on the tree
@@ -25,6 +28,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_concordance::{Entered, RUN_DIRECTORY};
+
 use crate::machine::Machine;
 
 /// The event a run's events open with.
@@ -32,6 +37,10 @@ pub const OPENED: &str = "opened";
 
 /// The event a run's events close with, once every job has ended.
 pub const CLOSED: &str = "closed";
+
+/// The event a part's run names its record of the images its tests built
+/// with, once every job has ended, before its closing.
+pub const CARRIED: &str = "carried";
 
 /// The event a run's events end with: the status it exited with.
 pub const EXITED: &str = "exited";
@@ -204,6 +213,63 @@ impl Closing {
     }
 }
 
+/// What a part's run names, once every job has ended, of the images its
+/// tests entered into its directory ([`RUN_DIRECTORY`]):
+/// `{"event":"carried","images":[...]}`, each by the name of its file
+/// ([`atomos_concordance::every_image_entered`]), none where they built
+/// none -- or why the directory could not be read. The verdict over the
+/// parts reads the images it names beside the events and holds every
+/// part's to one concordance (decision 0318): a part whose events name no
+/// record is no pass, nor one whose record lacks an image they name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageRecord {
+    /// Each image entered, by the name of its file.
+    Named(Vec<String>),
+    /// Why the run's directory of them could not be read.
+    Unread(String),
+}
+
+impl ImageRecord {
+    /// The record of the images entered into the run's directory
+    /// `directory`, as it reads as the run ends.
+    #[must_use]
+    pub fn of(directory: &Path) -> Self {
+        match atomos_concordance::every_image_entered(&directory.join(RUN_DIRECTORY)) {
+            Ok(images) => Self::Named(images.into_iter().map(|image| image.name).collect()),
+            Err(error) => Self::Unread(atomos_error::said(&error)),
+        }
+    }
+
+    /// The record as a line of the events.
+    ///
+    /// # Errors
+    ///
+    /// What `atomos-json` answered, which a record of names never makes.
+    pub fn line(&self) -> Result<String, atomos_json::Error> {
+        /// The record's line.
+        #[derive(serde::Serialize)]
+        struct Carried<'a> {
+            event: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            images: Option<&'a [String]>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            why: Option<&'a str>,
+        }
+        atomos_json::to_string(&match self {
+            Self::Named(images) => Carried {
+                event: CARRIED,
+                images: Some(images),
+                why: None,
+            },
+            Self::Unread(why) => Carried {
+                event: CARRIED,
+                images: None,
+                why: Some(why),
+            },
+        })
+    }
+}
+
 /// The line a run's events end with: `{"event":"exited","status":...}`,
 /// the status the run exited with.
 ///
@@ -263,15 +329,22 @@ struct Line {
     parts: Option<Vec<Vec<String>>>,
     ran: Option<Vec<String>>,
     status: Option<u8>,
+    images: Option<Vec<String>>,
 }
 
-/// The evidence of one run: where it was read and its events.
+/// The evidence of one run: where it was read, its events, and the images
+/// its tests entered beside them.
 #[derive(Debug, Clone)]
 pub struct Evidence {
     /// Where it was read, as the verdict names it.
     pub place: String,
     /// The text of its `events.jsonl`.
     pub events: String,
+    /// Every image its tests entered into the run's directory, beside its
+    /// events in [`RUN_DIRECTORY`], by the name of its file
+    /// ([`atomos_concordance::every_image_entered`]), none where there is
+    /// no such directory -- or why they do not read.
+    pub entered: Result<Vec<Entered>, String>,
 }
 
 /// How a job of a run ended, as its events say it.
@@ -310,6 +383,39 @@ pub struct Read {
     pub closed: Option<Closing>,
     /// The status it exited with; none where its events never said it.
     pub exited: Option<u8>,
+    /// Its record of the images its tests built, as its events name it;
+    /// none where they name none.
+    pub carried: Option<ImageRecord>,
+    /// The images found beside its events ([`Evidence::entered`]).
+    pub entered: Result<Vec<Entered>, String>,
+}
+
+impl Read {
+    /// The record of the images the `number`-th line of the events names,
+    /// counted from one: its `images`, or `why` they could not be read --
+    /// neither or both, or a record named twice, is a red.
+    fn carry(
+        &mut self,
+        images: Option<Vec<String>>,
+        why: Option<String>,
+        number: usize,
+        reds: &mut Vec<String>,
+    ) {
+        let place = &self.place;
+        let named = match (images, why) {
+            (Some(images), None) => ImageRecord::Named(images),
+            (None, Some(why)) => ImageRecord::Unread(why),
+            _ => {
+                reds.push(format!(
+                    "{place}: line {number} names no record of its images"
+                ));
+                return;
+            }
+        };
+        if self.carried.replace(named).is_some() {
+            reds.push(format!("{place}: its events name its images' record twice"));
+        }
+    }
 }
 
 /// The run's events `evidence` read: what it opened with, its divisions,
@@ -326,6 +432,8 @@ pub fn read(evidence: &Evidence, reds: &mut Vec<String>) -> Read {
         started: BTreeSet::new(),
         closed: None,
         exited: None,
+        carried: None,
+        entered: evidence.entered.clone(),
     };
     let place = &evidence.place;
     for (number, text) in evidence.events.lines().enumerate() {
@@ -377,6 +485,7 @@ pub fn read(evidence: &Evidence, reds: &mut Vec<String>) -> Read {
                     (None, None) => Closing::Unread("its closing names no tree".to_owned()),
                 });
             }
+            CARRIED => read.carry(line.images, line.why, number, reds),
             EXITED => match (line.status, read.exited) {
                 (Some(status), None) => read.exited = Some(status),
                 (Some(_), Some(_)) => reds.push(format!("{place}: its events say its exit twice")),
@@ -624,7 +733,8 @@ pub enum Unfound {
     },
 }
 
-/// The events of the run at `place`: a run's directory, `events.jsonl` in
+/// The events of the run at `place`, and the images its tests entered
+/// beside them ([`RUN_DIRECTORY`]): a run's directory, `events.jsonl` in
 /// it; or a directory of runs holding exactly one, as `vm-gate.sh` brings
 /// a gate's evidence home.
 ///
@@ -664,9 +774,12 @@ pub fn at(place: &Path) -> Result<Evidence, Unfound> {
         }
     };
     let text = std::fs::read_to_string(&events).map_err(unread(&events))?;
+    let run = events.parent().unwrap_or(place);
     Ok(Evidence {
-        place: events.parent().unwrap_or(place).display().to_string(),
+        place: run.display().to_string(),
         events: text,
+        entered: atomos_concordance::every_image_entered(&run.join(RUN_DIRECTORY))
+            .map_err(|unread| atomos_error::said(&unread)),
     })
 }
 

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use super::{ENDS, Landing, NARROWING};
-use crate::evidence::{Closing, Evidence, Opening, Verdict, exited_line, said};
+use crate::evidence::{Closing, Evidence, ImageRecord, Opening, Verdict, exited_line, said};
 use crate::machine::Machine;
 use crate::task::{CLASSIFIED, INCOMPLETE};
 
@@ -97,8 +97,9 @@ fn stages(stages: &[&str]) -> Opening {
 }
 
 /// The evidence at `place` of a run that opened with `opening`, ended each
-/// of its jobs as `ending` says -- passed, where it says nothing -- closed
-/// on `closing` and exited `exit`.
+/// of its jobs as `ending` says -- passed, where it says nothing -- named
+/// its record of the images its tests built, none, where it is a part,
+/// closed on `closing` and exited `exit`.
 fn ran(
     place: &str,
     opening: &Opening,
@@ -114,11 +115,15 @@ fn ran(
             ending(job).unwrap_or_else(|| r#""outcome":"passed""#.to_owned())
         ));
     }
+    if opening.parted().is_some() {
+        lines.push(ImageRecord::Named(Vec::new()).line().expect("a line"));
+    }
     lines.push(closing.line().expect("a line"));
     lines.push(exited_line(exit).expect("a line"));
     Evidence {
         place: place.to_owned(),
         events: lines.join("\n") + "\n",
+        entered: Ok(Vec::new()),
     }
 }
 
@@ -502,8 +507,8 @@ fn parts_among_the_runs_are_one_division_of_their_stage() {
         &[
             passed("run", &whole()),
             Evidence {
-                place: "part".to_owned(),
                 events,
+                ..passed("part", &part)
             },
         ],
         TREE,
@@ -706,6 +711,85 @@ fn part_of_two(opening: &Opening, ending: Option<&'static str>, exit: u8) -> Evi
         ),
     );
     run
+}
+
+/// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+///
+/// Runs that are parts of a stage prove the tree only where their images
+/// are one build of what they share and each part's record of them is
+/// whole beside its events, as `parts verdict` holds them: a thing two
+/// parts carry as two builds, and a part whose events name no record, are
+/// each a red of the landing.
+#[test]
+fn the_parts_images_are_one_build_or_the_landing_is_a_red() {
+    let image = |sha256: &str| atomos_concordance::Entered {
+        name: "0".to_owned(),
+        image: atomos_concordance::Carried {
+            image: "gw".to_owned(),
+            things: vec![(
+                atomos_concordance::Identity::Laid {
+                    thing: "atomos-pools".to_owned(),
+                    kind: atomos_concordance::Kind::Program,
+                    path: None,
+                    atomos: "0.1.0".to_owned(),
+                    commit: Some("c1".to_owned()),
+                },
+                atomos_concordance::Build {
+                    sha256: sha256.to_owned(),
+                    origin: None,
+                },
+            )],
+            unverified: Vec::new(),
+        },
+    };
+    let none = ImageRecord::Named(Vec::new()).line().expect("a line");
+    let imaged = |index: usize, sha256: &str| {
+        let mut run = part_of_two(&part_opening(index), None, 0);
+        run.events = run.events.replace(
+            &none,
+            &ImageRecord::Named(vec!["0".to_owned()])
+                .line()
+                .expect("a line"),
+        );
+        run.entered = Ok(vec![image(sha256)]);
+        run
+    };
+    let one = judged(
+        &[passed("run", &whole()), imaged(1, "01"), imaged(2, "01")],
+        TREE,
+    );
+    assert_eq!(reds(&one), Vec::<&str>::new());
+    assert_eq!(one.status(), 0);
+    assert!(
+        one.said.iter().any(|line| line
+            == "the images: 2 image(s) of 2 run(s) carry 1 thing(s), each of one build \
+                (decision 0318)"),
+        "{one:?}"
+    );
+    let two = judged(
+        &[passed("run", &whole()), imaged(1, "01"), imaged(2, "02")],
+        TREE,
+    );
+    assert_eq!(
+        reds(&two),
+        [
+            "the program atomos-pools of atomos 0.1.0 (c1) is more than one build where the parts \
+             share it: 01 in part 1 of 2 on build3 (1 image(s)); 02 in part 2 of 2 on build3 (1 \
+             image(s))"
+        ]
+    );
+    let mut unrecorded = part_of_two(&part_opening(2), None, 0);
+    unrecorded.events = unrecorded.events.replace(&format!("{none}\n"), "");
+    assert_eq!(
+        reds(&judged(
+            &[passed("run", &whole()), imaged(1, "01"), unrecorded],
+            TREE
+        )),
+        [
+            "part2: its events name no record of the images its tests built (decision 0318): a \
+             part without its record is no pass"
+        ]
+    );
 }
 
 // Requirement: decision 0424 point 1 and roadmap M0.306, a part of a stage

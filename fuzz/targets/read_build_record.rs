@@ -40,7 +40,7 @@
 //! `Recorded::read` holds after the version and the commit; the readers of a
 //! finished and a carried record check none.
 
-use atomos_engine::carried::{Carried, Concordance, ProjectKey};
+use atomos_concordance::{Carried, Concordance};
 use atomos_engine::manifest::{Builder, Finished, Toolchain};
 use atomos_engine::recorded::Recorded;
 use atomos_modulekit::migration::Component;
@@ -129,7 +129,7 @@ fn exercise(data: &[u8]) {
             "one record read as the builds of two configurations"
         );
     }
-    let key = ProjectKey::of_certificate(b"the project's db certificate");
+    let key = atomos_engine::carried::project_key(b"the project's db certificate");
     if let Ok(summary) = Carried::read_summary(text) {
         assert_eq!(
             Carried::read_summary(&summary.summary()),
@@ -137,7 +137,7 @@ fn exercise(data: &[u8]) {
             "a summary read back as another image"
         );
     }
-    if let Ok(carried) = Carried::read(text, &key) {
+    if let Ok(carried) = atomos_engine::carried::read(text, &key) {
         assert_eq!(
             Carried::read_summary(&carried.summary()).as_ref(),
             Ok(&carried),

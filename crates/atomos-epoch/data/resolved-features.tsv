@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	1235af51f58441b6
+inputs	b4ee35d729541f1e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -67,6 +67,7 @@ workspace	atomos-compliance 0.1.0	-
 workspace	atomos-composition 0.1.0	-
 workspace	atomos-compositor 0.1.0	-
 workspace	atomos-compositor-interface 0.1.0	-
+workspace	atomos-concordance 0.1.0	-
 workspace	atomos-config 0.1.0	-
 workspace	atomos-confinement 0.1.0	-
 workspace	atomos-conformance 0.1.0	-
@@ -162,7 +163,9 @@ workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-kms 0.1.0	-
 workspace	atomos-kubernetes 0.1.0	-
+workspace	atomos-layer-memory 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
+workspace	atomos-lexical-path 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
 workspace	atomos-login-client 0.1.0	-
@@ -473,7 +476,6 @@ workspace	jiff-core 1.1.1	alloc,std
 workspace	jobserver 0.1.35	-
 workspace	kstring 2.0.5	default,std,unsafe
 workspace	kurbo 0.13.2	std
-workspace	lazy_static 1.5.1	-
 workspace	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace	libc 0.2.192	default,std
@@ -564,7 +566,6 @@ workspace	serde_derive 1.0.228	default
 workspace	serde_json 1.0.157	default,std
 workspace	serde_spanned 1.1.3	alloc,serde,std
 workspace	sha2 0.11.3	alloc,default,oid
-workspace	sharded-slab 0.1.7	-
 workspace	shlex 2.0.1	default,std
 workspace	simd-adler32 0.3.10	const-generics,default,std
 workspace	siphasher 1.0.5	default,std
@@ -593,7 +594,6 @@ workspace	tempfile 3.27.0	default,getrandom
 workspace	tendril 0.5.1	-
 workspace	thiserror 2.0.21	default,std
 workspace	thiserror-impl 2.0.21	-
-workspace	thread_local 1.1.10	-
 workspace	tinyvec 1.13.3	alloc,default
 workspace	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
 workspace	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -607,7 +607,6 @@ workspace	topological-sort 0.2.2	-
 workspace	tracing 0.1.44	attributes,default,std,tracing-attributes
 workspace	tracing-attributes 0.1.32	-
 workspace	tracing-core 0.1.36	once_cell,std
-workspace	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
 workspace	tss-esapi 7.7.0	-
 workspace	tss-esapi-sys 0.6.0	-
 workspace	typenum 1.20.1	const-generics
@@ -705,6 +704,7 @@ workspace-tests	atomos-compliance 0.1.0	-
 workspace-tests	atomos-composition 0.1.0	-
 workspace-tests	atomos-compositor 0.1.0	-
 workspace-tests	atomos-compositor-interface 0.1.0	-
+workspace-tests	atomos-concordance 0.1.0	-
 workspace-tests	atomos-config 0.1.0	recommended
 workspace-tests	atomos-confinement 0.1.0	-
 workspace-tests	atomos-conformance 0.1.0	-
@@ -800,7 +800,9 @@ workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-kubernetes 0.1.0	-
+workspace-tests	atomos-layer-memory 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
+workspace-tests	atomos-lexical-path 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
 workspace-tests	atomos-login-client 0.1.0	-
@@ -1117,7 +1119,6 @@ workspace-tests	jiff-core 1.1.1	alloc,std
 workspace-tests	jobserver 0.1.35	-
 workspace-tests	kstring 2.0.5	default,std,unsafe
 workspace-tests	kurbo 0.13.2	std
-workspace-tests	lazy_static 1.5.1	-
 workspace-tests	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace-tests	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace-tests	libc 0.2.192	default,std
@@ -1209,7 +1210,6 @@ workspace-tests	serde_derive 1.0.228	default
 workspace-tests	serde_json 1.0.157	default,float_roundtrip,std
 workspace-tests	serde_spanned 1.1.3	alloc,serde,std
 workspace-tests	sha2 0.11.3	alloc,default,oid
-workspace-tests	sharded-slab 0.1.7	-
 workspace-tests	shlex 2.0.1	default,std
 workspace-tests	simd-adler32 0.3.10	const-generics,default,std
 workspace-tests	siphasher 1.0.5	default,std
@@ -1238,7 +1238,6 @@ workspace-tests	tempfile 3.27.0	default,getrandom
 workspace-tests	tendril 0.5.1	-
 workspace-tests	thiserror 2.0.21	default,std
 workspace-tests	thiserror-impl 2.0.21	-
-workspace-tests	thread_local 1.1.10	-
 workspace-tests	tinyvec 1.13.3	alloc,default
 workspace-tests	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
 workspace-tests	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -1252,7 +1251,6 @@ workspace-tests	topological-sort 0.2.2	-
 workspace-tests	tracing 0.1.44	attributes,default,std,tracing-attributes
 workspace-tests	tracing-attributes 0.1.32	-
 workspace-tests	tracing-core 0.1.36	once_cell,std
-workspace-tests	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
 workspace-tests	tss-esapi 7.7.0	-
 workspace-tests	tss-esapi-sys 0.6.0	-
 workspace-tests	typenum 1.20.1	const-generics
@@ -1336,6 +1334,7 @@ release	atomos-colour 0.1.0	-
 release	atomos-compliance 0.1.0	-
 release	atomos-composition 0.1.0	-
 release	atomos-compositor-interface 0.1.0	-
+release	atomos-concordance 0.1.0	-
 release	atomos-config 0.1.0	-
 release	atomos-confinement 0.1.0	-
 release	atomos-connection-table 0.1.0	-
@@ -1352,6 +1351,7 @@ release	atomos-desktop-entry 0.1.0	-
 release	atomos-desktop-kit 0.1.0	-
 release	atomos-device-simulator 0.1.0	-
 release	atomos-dhcp 0.1.0	-
+release	atomos-diff 0.1.0	-
 release	atomos-directories 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
@@ -1400,7 +1400,9 @@ release	atomos-jsonpath 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
+release	atomos-layer-memory 0.1.0	-
 release	atomos-ledger 0.1.0	-
+release	atomos-lexical-path 0.1.0	-
 release	atomos-login 0.1.0	-
 release	atomos-login-client 0.1.0	-
 release	atomos-manual-build 0.1.0	-
@@ -1643,7 +1645,6 @@ release	jiff-core 1.1.1	alloc,std
 release	jobserver 0.1.35	-
 release	kstring 2.0.5	default,std,unsafe
 release	kurbo 0.13.2	std
-release	lazy_static 1.5.1	-
 release	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 release	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 release	libc 0.2.192	default,std
@@ -1727,7 +1728,6 @@ release	serde_derive 1.0.228	default
 release	serde_json 1.0.157	default,std
 release	serde_spanned 1.1.3	alloc,serde,std
 release	sha2 0.11.3	alloc,default,oid
-release	sharded-slab 0.1.7	-
 release	shlex 2.0.1	default,std
 release	simd-adler32 0.3.10	const-generics,default,std
 release	siphasher 1.0.5	default,std
@@ -1755,7 +1755,6 @@ release	tempfile 3.27.0	default,getrandom
 release	tendril 0.5.1	-
 release	thiserror 2.0.21	default,std
 release	thiserror-impl 2.0.21	-
-release	thread_local 1.1.10	-
 release	tinyvec 1.13.3	alloc,default
 release	toml 1.2.3+spec-1.1.0	default,display,parse,serde,std
 release	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -1769,7 +1768,6 @@ release	topological-sort 0.2.2	-
 release	tracing 0.1.44	attributes,default,std,tracing-attributes
 release	tracing-attributes 0.1.32	-
 release	tracing-core 0.1.36	once_cell,std
-release	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
 release	tss-esapi 7.7.0	-
 release	tss-esapi-sys 0.6.0	-
 release	typenum 1.20.1	const-generics
@@ -1822,6 +1820,7 @@ atomos-cli	atomos-checksum 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
+atomos-cli	atomos-concordance 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
 atomos-cli	atomos-confinement 0.1.0	-
 atomos-cli	atomos-connection-table 0.1.0	-
@@ -1869,7 +1868,9 @@ atomos-cli	atomos-jsonpath 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
+atomos-cli	atomos-layer-memory 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
+atomos-cli	atomos-lexical-path 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-metrics 0.1.0	-
@@ -1982,7 +1983,6 @@ atomos-cli	itoa 1.0.18	-
 atomos-cli	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-cli	jiff-core 1.1.1	alloc,std
 atomos-cli	jobserver 0.1.35	-
-atomos-cli	lazy_static 1.5.1	-
 atomos-cli	libc 0.2.192	default,std
 atomos-cli	liblzma 0.4.8	bindgen,default
 atomos-cli	liblzma-sys 0.4.9	bindgen
@@ -1996,11 +1996,9 @@ atomos-cli	netlink-packet-route 0.34.0	-
 atomos-cli	num-derive 0.4.2	-
 atomos-cli	num-traits 0.2.19	default,std
 atomos-cli	oid 0.2.1	default,serde,serde_support,std
-atomos-cli	once_cell 1.21.4	alloc,default,race,std
 atomos-cli	picky-asn1 0.10.3	-
 atomos-cli	picky-asn1-der 0.5.9	-
 atomos-cli	picky-asn1-x509 0.15.6	-
-atomos-cli	pin-project-lite 0.2.19	-
 atomos-cli	pkg-config 0.3.34	-
 atomos-cli	proc-macro2 1.0.107	default,proc-macro
 atomos-cli	quote 1.0.47	default,proc-macro
@@ -2014,7 +2012,6 @@ atomos-cli	serde_core 1.0.228	alloc,result,std
 atomos-cli	serde_core 1.0.228	result,std
 atomos-cli	serde_derive 1.0.228	default
 atomos-cli	serde_spanned 1.1.3	alloc,serde,std
-atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	smallvec 1.16.7	const_generics,const_new,union
 atomos-cli	stable_deref_trait 1.2.1	-
@@ -2024,15 +2021,11 @@ atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macr
 atomos-cli	target-lexicon 0.12.16	default
 atomos-cli	thiserror 2.0.21	default,std
 atomos-cli	thiserror-impl 2.0.21	-
-atomos-cli	thread_local 1.1.10	-
 atomos-cli	tinyvec 1.13.3	alloc,default
 atomos-cli	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
 atomos-cli	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
 atomos-cli	toml_parser 1.1.7+spec-1.1.0	alloc,std
 atomos-cli	toml_writer 1.2.0+spec-1.1.0	alloc,std
-atomos-cli	tracing 0.1.44	std
-atomos-cli	tracing-core 0.1.36	once_cell,std
-atomos-cli	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
 atomos-cli	tss-esapi 7.7.0	-
 atomos-cli	tss-esapi-sys 0.6.0	-
 atomos-cli	unicode-ident 1.0.26	-
@@ -2076,6 +2069,7 @@ atomos-manual-build	atomos-code-coverage 0.1.0	-
 atomos-manual-build	atomos-colour 0.1.0	-
 atomos-manual-build	atomos-compliance 0.1.0	-
 atomos-manual-build	atomos-composition 0.1.0	-
+atomos-manual-build	atomos-concordance 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-confinement 0.1.0	-
 atomos-manual-build	atomos-connection-table 0.1.0	-
@@ -2086,6 +2080,7 @@ atomos-manual-build	atomos-database-terms 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-desktop-entry 0.1.0	-
+atomos-manual-build	atomos-diff 0.1.0	-
 atomos-manual-build	atomos-directories 0.1.0	-
 atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
@@ -2124,7 +2119,9 @@ atomos-manual-build	atomos-jsonpath 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
+atomos-manual-build	atomos-layer-memory 0.1.0	-
 atomos-manual-build	atomos-ledger 0.1.0	-
+atomos-manual-build	atomos-lexical-path 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
 atomos-manual-build	atomos-mdns 0.1.0	-
@@ -2276,7 +2273,6 @@ atomos-manual-build	itoa 1.0.18	-
 atomos-manual-build	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-manual-build	jiff-core 1.1.1	alloc,std
 atomos-manual-build	jobserver 0.1.35	-
-atomos-manual-build	lazy_static 1.5.1	-
 atomos-manual-build	libc 0.2.192	default,std
 atomos-manual-build	liblzma 0.4.8	bindgen,default
 atomos-manual-build	liblzma-sys 0.4.9	bindgen
@@ -2346,7 +2342,6 @@ atomos-manual-build	serde_derive 1.0.228	default
 atomos-manual-build	serde_json 1.0.157	default,std
 atomos-manual-build	serde_spanned 1.1.3	alloc,serde,std
 atomos-manual-build	sha2 0.11.3	alloc,default,oid
-atomos-manual-build	sharded-slab 0.1.7	-
 atomos-manual-build	shlex 2.0.1	default,std
 atomos-manual-build	simd-adler32 0.3.10	const-generics,default,std
 atomos-manual-build	siphasher 1.0.5	default,std
@@ -2364,7 +2359,6 @@ atomos-manual-build	tempfile 3.27.0	default,getrandom
 atomos-manual-build	tendril 0.5.1	-
 atomos-manual-build	thiserror 2.0.21	default,std
 atomos-manual-build	thiserror-impl 2.0.21	-
-atomos-manual-build	thread_local 1.1.10	-
 atomos-manual-build	tinyvec 1.13.3	alloc,default
 atomos-manual-build	toml 1.2.3+spec-1.1.0	default,display,parse,serde,std
 atomos-manual-build	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -2375,7 +2369,6 @@ atomos-manual-build	topological-sort 0.2.2	-
 atomos-manual-build	tracing 0.1.44	attributes,default,std,tracing-attributes
 atomos-manual-build	tracing-attributes 0.1.32	-
 atomos-manual-build	tracing-core 0.1.36	once_cell,std
-atomos-manual-build	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
 atomos-manual-build	tss-esapi 7.7.0	-
 atomos-manual-build	tss-esapi-sys 0.6.0	-
 atomos-manual-build	typenum 1.20.1	const-generics

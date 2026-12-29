@@ -304,11 +304,11 @@ fn own(reference: &str, laid: &Laid, record: &Manifest) -> Component {
         ..Component::new(Kind::Library, linked.name.clone())
     });
     // A program whose crates are not known says so.
-    let unknown = (laid.kind == manifest::Kind::Program && laid.crates.is_none())
+    let unknown = (laid.kind == atomos_concordance::Kind::Program && laid.crates.is_none())
         .then(|| Property::new(CRATES, UNKNOWN));
     // A program's or an object's one file is the component; a tree's are
     // within it.
-    let (kind, hashes, placed, files) = if laid.kind == manifest::Kind::Tree {
+    let (kind, hashes, placed, files) = if laid.kind == atomos_concordance::Kind::Tree {
         let files = laid.files.iter().map(|file| Component {
             hashes: sha256(&file.sha256),
             ..Component::new(Kind::File, file.path.clone())

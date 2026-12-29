@@ -15,6 +15,7 @@
 //! back and builds from exactly those inputs ([`crate::recorded`]). It is
 //! plain JSON, which carries no version (§13a).
 
+use atomos_concordance::Kind;
 use atomos_debian::relation::{Operator, Relation};
 use atomos_debian::status;
 use atomos_modulekit::migration::Component;
@@ -581,32 +582,6 @@ impl Scope {
         match self {
             Self::Required => "required",
             Self::Excluded => "excluded",
-        }
-    }
-}
-
-/// What a thing atomos laid is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    /// A program of the workspace's, built from its crate and the crates
-    /// that crate links.
-    Program,
-    /// A program a step of the build compiled from atomos's own source:
-    /// the XDP ingress program's object (decision 0086).
-    Object,
-    /// Data: every file of a directory of atomos's.
-    Tree,
-}
-
-impl Kind {
-    /// The word the record writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Program => "program",
-            Self::Object => "object",
-            Self::Tree => "tree",
         }
     }
 }

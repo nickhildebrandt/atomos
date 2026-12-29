@@ -986,6 +986,12 @@ atomos-pdf-image = { path = "../crates/atomos-pdf-image" }
 # (`decode_jpeg`).
 atomos-jpeg = { path = "../crates/atomos-jpeg" }
 
+# One build in every image (decision 0318): what an image carries, as a
+# summary its run's directory holds, read back and judged with other images
+# (`read_build_record`), and the parts of a stage judged together
+# (`judge_parts_evidence`).
+atomos-concordance = { path = "../crates/atomos-concordance" }
+
 [[bin]]
 name = "check_machine"
 path = "targets/check_machine.rs"
@@ -3523,3 +3529,7 @@ path = "targets/check_printer_raster_page.rs"
 [[bin]]
 name = "read_printer_raster"
 path = "targets/read_printer_raster.rs"
+
+[[bin]]
+name = "judge_parts_evidence"
+path = "targets/judge_parts_evidence.rs"

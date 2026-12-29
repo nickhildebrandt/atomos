@@ -25,7 +25,9 @@
 //! machine and its jobs. The effect stage asks the driver for its part of
 //! each target (`cargo xtask parts select`), which writes the whole
 //! division beside the job, and the run writes it into its events when the
-//! job ends ([`Divided`]).
+//! job ends ([`Divided`]). Once every job ended, the run names its record of
+//! the images its tests entered into its directory
+//! ([`crate::evidence::ImageRecord`], decision 0318).
 //!
 //! **The verdict.** `cargo xtask parts verdict <run>...` reads the events
 //! of every part's run and gives one exit code ([`judged`]), as one run of
@@ -33,9 +35,10 @@
 //! ran and every job of each passed, 2 where each passed but for failures
 //! its run classified, 4 where something was skipped, and 1 for anything
 //! else -- a part missing or twice, runs of different trees, tiers or
-//! divisions, a run cut short, a job that failed. The verdict a landing
-//! moves develop by reads the same evidence and adds the tier's plan
-//! ([`crate::landing`]).
+//! divisions, a run cut short, a job that failed, a part without its whole
+//! record of its images, a thing the parts' images carry as two builds.
+//! The verdict a landing moves develop by reads the same evidence and adds
+//! the tier's plan ([`crate::landing`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

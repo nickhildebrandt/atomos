@@ -21,11 +21,12 @@
 
 use std::collections::BTreeSet;
 
+use atomos_concordance::Kind;
 use atomos_config::schema::desktop::MANUAL;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use crate::desktop::Desktop;
-use crate::manifest::{Kind, Laid, LaidFile, digest};
+use crate::manifest::{Laid, LaidFile, digest};
 use crate::manual::Manual;
 use crate::sbom::crates::Lists;
 
@@ -176,12 +177,13 @@ fn unnamed_programs(rootfs: &Rootfs, laid: &[Laid]) -> Vec<(String, LaidFile)> {
 mod tests {
     //! What atomos laid, named from the tree a build fitted out.
 
+    use atomos_concordance::Kind;
     use atomos_config::schema::desktop::MANUAL;
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::laid;
     use crate::desktop::Desktop;
-    use crate::manifest::{Crate, Kind, Laid, Scope};
+    use crate::manifest::{Crate, Laid, Scope};
     use crate::manual::Manual;
     use crate::sbom::crates::Lists;
 

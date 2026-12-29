@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one verdict over the runs of a stage's parts ([`judged`]): every
-//! part of one division of one tree ran, and every job of each passed.
+//! part of one division of one tree ran, every job of each passed, and
+//! the images of every part are one build of what they share (decision
+//! 0318).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_concordance::{
+    Carried, Concordance, Diverged, Divergence, Entered, Identity, RUN_DIRECTORY,
+};
 use atomos_output::Output;
 
-use crate::evidence::{self, Ends, Evidence, Opening, Read, Verdict};
+use crate::evidence::{self, Ends, Evidence, ImageRecord, Opening, Read, Verdict};
 
 /// The verdict over `runs`, the evidence of a stage's parts, each read
 /// from a run of its own ([`Verdict::status`]):
@@ -50,8 +55,13 @@ pub fn judged(runs: &[Evidence], tree: &str) -> Verdict {
 /// - every run divided the same targets alike, and ran its own part of
 ///   each, its share and nothing beside it: the parts' tests, put
 ///   together, are one division of the tests, each in one part;
-/// - a strict run fails on a skip, as each part would have.
+/// - a strict run fails on a skip, as each part would have;
+/// - every run names its record of the images its tests built, found
+///   beside its events whole, and the images of every run are one build of
+///   each thing they share, as the images of one run of the whole stage
+///   are (decision 0318, [`images_judged`]).
 pub fn parts_judged(opened: &[(&Read, &Opening)], verdict: &mut Verdict) {
+    let images = images_judged(opened, &mut verdict.reds);
     let mut parted: Vec<(&Read, &Opening, (usize, usize))> = Vec::new();
     for (run, opening) in opened {
         match opening.parted() {
@@ -64,6 +74,7 @@ pub fn parts_judged(opened: &[(&Read, &Opening)], verdict: &mut Verdict) {
     }
     let Some(&(first_run, first, (_, count))) = parted.first() else {
         verdict.reds.push("no run names a part".to_owned());
+        verdict.said.push(images);
         return;
     };
     // One tree, one revision, one tier, one count.
@@ -138,6 +149,169 @@ pub fn parts_judged(opened: &[(&Read, &Opening)], verdict: &mut Verdict) {
             .reds
             .push("the parts ran strict, and a strict run fails on what it skipped".to_owned());
     }
+    verdict.said.push(images);
+}
+
+/// The images of the runs `opened` judged as the images of one run of the
+/// whole stage are (decision 0318): each run's record named by its events
+/// and found beside them whole -- a part without its record is no pass --
+/// and every image of every run, each named by its part and its machine
+/// (by its place, where it names no part), one build of each thing it
+/// shares with any other, by the rule [`Concordance::of`] holds, which
+/// tells apart what a machine of its own gives a part (the db keys its
+/// tests sign under) and nothing else. What differs is a finding about
+/// reproducible builds: a red a thing, pushed onto `reds`, naming it, the
+/// first of its files that differs and each build with the parts whose
+/// images carry it. What the judged images carry, said.
+fn images_judged(opened: &[(&Read, &Opening)], reds: &mut Vec<String>) -> String {
+    let mut images: Vec<Carried> = Vec::new();
+    // Each image, as named here, to the part it is of.
+    let mut whose: BTreeMap<String, String> = BTreeMap::new();
+    for (run, opening) in opened {
+        let place = &run.place;
+        record_judged(place, run.carried.as_ref(), &run.entered, reds);
+        let part = opening.parted().map_or_else(
+            || place.clone(),
+            |(part, of)| format!("part {part} of {of} on {}", opening.machine.key),
+        );
+        for entered in run.entered.iter().flatten() {
+            let mut image = entered.image.clone();
+            image.image = format!("{part}: {}", image.image);
+            whose.insert(image.image.clone(), part.clone());
+            images.push(image);
+        }
+    }
+    match Concordance::of(&images) {
+        Ok(concordance) => {
+            let unverified = concordance.unverified().count();
+            format!(
+                "the images: {} image(s) of {} run(s) carry {} thing(s), each of one build \
+                 (decision 0318){}",
+                images.len(),
+                opened.len(),
+                concordance.iter().count(),
+                if unverified == 0 {
+                    String::new()
+                } else {
+                    format!(", and {unverified} package(s) no checksum names")
+                }
+            )
+        }
+        Err(diverged) => {
+            let found = diverged_said(&diverged, &whose);
+            let said = format!(
+                "the images: {} image(s) of {} run(s) carry {} thing(s) as more than one build \
+                 (decision 0318)",
+                images.len(),
+                opened.len(),
+                found.len()
+            );
+            reds.extend(found);
+            said
+        }
+    }
+}
+
+/// A run's record of its images, as its events name it (`carried`), held
+/// to the images found beside them (`entered`): named, and found whole, no
+/// image missing and none beside it -- and said where they do not read,
+/// whatever the events name.
+fn record_judged(
+    place: &str,
+    carried: Option<&ImageRecord>,
+    entered: &Result<Vec<Entered>, String>,
+    reds: &mut Vec<String>,
+) {
+    if let Err(why) = entered {
+        reds.push(format!(
+            "{place}: its record of the images its tests built does not read beside its \
+             events: {why}"
+        ));
+    }
+    let named = match carried {
+        None => {
+            reds.push(format!(
+                "{place}: its events name no record of the images its tests built (decision \
+                 0318): a part without its record is no pass"
+            ));
+            return;
+        }
+        Some(ImageRecord::Unread(why)) => {
+            reds.push(format!(
+                "{place}: its record of the images its tests built could not be read as it \
+                 closed: {why}"
+            ));
+            return;
+        }
+        Some(ImageRecord::Named(named)) => named,
+    };
+    let Ok(entered) = entered else {
+        return;
+    };
+    let named: BTreeSet<&str> = named.iter().map(String::as_str).collect();
+    let found: BTreeSet<&str> = entered.iter().map(|image| image.name.as_str()).collect();
+    if let Some(first) = named.difference(&found).next() {
+        reds.push(format!(
+            "{place}: {} of the {} image(s) its events name are not beside them in \
+             {RUN_DIRECTORY}/, the first {first}: its record is not whole",
+            named.difference(&found).count(),
+            named.len()
+        ));
+    }
+    if let Some(first) = found.difference(&named).next() {
+        reds.push(format!(
+            "{place}: {RUN_DIRECTORY}/ holds {} image(s) its events do not name, the first \
+             {first}",
+            found.difference(&named).count()
+        ));
+    }
+}
+
+/// Each thing `diverged` names, a line each: a tree by the first of its
+/// files that differs and how many do, anything else by itself; each build
+/// of it with the parts whose images carry it, by their names in `whose`,
+/// and how many of each part's.
+fn diverged_said(diverged: &Diverged, whose: &BTreeMap<String, String>) -> Vec<String> {
+    let mut by_thing: BTreeMap<Identity, Vec<&Divergence>> = BTreeMap::new();
+    for divergence in &diverged.divergences {
+        by_thing
+            .entry(divergence.identity.whole())
+            .or_default()
+            .push(divergence);
+    }
+    by_thing
+        .into_iter()
+        .filter_map(|(thing, each)| {
+            let first = each.first()?;
+            let files = match &first.identity {
+                Identity::Laid {
+                    path: Some(path), ..
+                } => format!(", {} of its files, the first {path}", each.len()),
+                _ => String::new(),
+            };
+            let builds: Vec<String> = first
+                .builds
+                .iter()
+                .map(|(build, images)| {
+                    let mut parts: BTreeMap<&str, usize> = BTreeMap::new();
+                    for image in images {
+                        *parts
+                            .entry(whose.get(image).map_or(image.as_str(), String::as_str))
+                            .or_default() += 1;
+                    }
+                    let parts: Vec<String> = parts
+                        .into_iter()
+                        .map(|(part, count)| format!("{part} ({count} image(s))"))
+                        .collect();
+                    format!("{build} in {}", parts.join(", "))
+                })
+                .collect();
+            Some(format!(
+                "{thing} is more than one build where the parts share it{files}: {}",
+                builds.join("; ")
+            ))
+        })
+        .collect()
 }
 
 /// Every run's divisions judged: the same targets divided alike, and the
@@ -297,6 +471,8 @@ pub(super) fn verdict(runs: &[String], output: &Output) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use atomos_concordance::{Build, Carried, Entered, Identity, Kind, Origin, ProjectKey};
+
     use super::{ENDS, judged};
     use crate::evidence::{Evidence, Verdict};
 
@@ -311,10 +487,11 @@ mod tests {
         crate::evidence::said(verdict, &ENDS)
     }
 
-    /// The opening of part `part` of `of` of revision `revision`.
+    /// The opening of part `part` of `of` of revision `revision`, on the
+    /// machine `m<part>`.
     fn opening(part: usize, of: usize, revision: &str) -> String {
         format!(
-            r#"{{"event":"opened","tree":"t1","tier":"commit","whole":false,"part":{part},"of":{of},"revision":"{revision}","machine":{{"cores":2,"memory":17179869184,"key":"builder"}},"strict":false,"jobs":["effect/legacy"],"planned":["effect/legacy"]}}"#
+            r#"{{"event":"opened","tree":"t1","tier":"commit","whole":false,"part":{part},"of":{of},"revision":"{revision}","machine":{{"cores":2,"memory":17179869184,"key":"m{part}"}},"strict":false,"jobs":["effect/legacy"],"planned":["effect/legacy"]}}"#
         )
     }
 
@@ -351,16 +528,26 @@ mod tests {
     /// and its tests are `crate::evidence`'s.
     const EXITED: &str = r#"{"event":"exited","status":0}"#;
 
-    /// The events of a run at `place`: `lines`, closed and ended as every
-    /// run that reached its end is ([`CLOSED`], [`EXITED`]).
+    /// The line that names a part's record of its images, which built none
+    /// ([`EMPTY`]).
+    const CARRIED: &str = r#"{"event":"carried","images":[]}"#;
+
+    /// The events of a run at `place`: `lines`, its record of its images
+    /// named ([`CARRIED`]), closed and ended as every part's run that
+    /// reached its end is ([`CLOSED`], [`EXITED`]).
     fn run(place: &str, lines: &[String]) -> Evidence {
         unclosed(
             place,
-            &[lines, &[CLOSED.to_owned(), EXITED.to_owned()][..]].concat(),
+            &[
+                lines,
+                &[CARRIED.to_owned(), CLOSED.to_owned(), EXITED.to_owned()][..],
+            ]
+            .concat(),
         )
     }
 
-    /// The events of a run at `place`: `lines` alone.
+    /// The events of a run at `place`: `lines` alone, beside a record of no
+    /// image.
     fn unclosed(place: &str, lines: &[String]) -> Evidence {
         Evidence {
             place: place.to_owned(),
@@ -369,8 +556,12 @@ mod tests {
                 events.push('\n');
                 events
             }),
+            entered: Ok(EMPTY.to_vec()),
         }
     }
+
+    /// A run's record of no image.
+    const EMPTY: &[Entered] = &[];
 
     /// A passed run of part `part` of two.
     fn passed(part: usize) -> Evidence {
@@ -402,7 +593,8 @@ mod tests {
             verdict.said,
             [
                 "part 2 of 2: run2 (c1), t/q 2 of 3 tests",
-                "part 1 of 2: run1 (c1), t/q 1 of 3 tests"
+                "part 1 of 2: run1 (c1), t/q 1 of 3 tests",
+                "the images: 0 image(s) of 2 run(s) carry 0 thing(s), each of one build (decision 0318)"
             ]
         );
         assert!(said(&verdict).ends_with("every part passed: the stage passed\n"));
@@ -954,6 +1146,7 @@ mod tests {
                 division(2),
                 ran(2),
                 ended("passed"),
+                CARRIED.to_owned(),
             ];
             match closed {
                 Some(line) => unclosed(
@@ -995,5 +1188,449 @@ mod tests {
             ])),
             ["run2: its tree could not be read again at its end: its closing names no tree"]
         );
+    }
+
+    // The images of the parts (decision 0318): every part's record named
+    // and whole beside its events, and every part's images one build of
+    // each thing they share, as one run's are.
+
+    /// The program `name` of this atomos, of the bytes `sha256`.
+    fn program(name: &str, sha256: &str) -> (Identity, Build) {
+        (
+            Identity::Laid {
+                thing: name.to_owned(),
+                kind: Kind::Program,
+                path: None,
+                atomos: "0.1.0".to_owned(),
+                commit: Some("c1".to_owned()),
+            },
+            Build {
+                sha256: sha256.to_owned(),
+                origin: None,
+            },
+        )
+    }
+
+    /// The file `path` of the tree `atomos-manual`, of the bytes `sha256`.
+    fn page(path: &str, sha256: &str) -> (Identity, Build) {
+        (
+            Identity::Laid {
+                thing: "atomos-manual".to_owned(),
+                kind: Kind::Tree,
+                path: Some(path.to_owned()),
+                atomos: "0.1.0".to_owned(),
+                commit: Some("c1".to_owned()),
+            },
+            Build {
+                sha256: sha256.to_owned(),
+                origin: None,
+            },
+        )
+    }
+
+    /// The OpenZFS package atomos built from its one source, of the bytes
+    /// `sha256`, signed under the db key of the certificate `key`.
+    fn zfs(key: &str, sha256: &str) -> (Identity, Build) {
+        (
+            Identity::Package {
+                name: "atomos-openzfs".to_owned(),
+                version: "2.4.0".to_owned(),
+                architecture: "amd64".to_owned(),
+                signed: Some(ProjectKey::of_certificate_digest(key.to_owned())),
+            },
+            Build {
+                sha256: sha256.to_owned(),
+                origin: Some(Origin::Built(
+                    "https://example.org/zfs-2.4.0.tar.gz".to_owned(),
+                )),
+            },
+        )
+    }
+
+    /// The image `image`, entered by the name `name`, carrying `things`.
+    fn image(name: &str, image: &str, things: Vec<(Identity, Build)>) -> Entered {
+        Entered {
+            name: name.to_owned(),
+            image: Carried {
+                image: image.to_owned(),
+                things,
+                unverified: Vec::new(),
+            },
+        }
+    }
+
+    /// A passed run of part `part` of two whose tests entered `images`, its
+    /// events naming them.
+    fn imaging(part: usize, images: Vec<Entered>) -> Evidence {
+        let names: Vec<&str> = images.iter().map(|image| image.name.as_str()).collect();
+        let mut evidence = unclosed(
+            &format!("run{part}"),
+            &[
+                opening(part, 2, "c1"),
+                STARTED.to_owned(),
+                division(part),
+                ran(part),
+                ended("passed"),
+                format!(r#"{{"event":"carried","images":{names:?}}}"#),
+                CLOSED.to_owned(),
+                EXITED.to_owned(),
+            ],
+        );
+        evidence.entered = Ok(images);
+        evidence
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: decision-table. Oracle: specification.
+    ///
+    /// The parts' images, each of one build where they share it -- an
+    /// OpenZFS package built on each machine and signed under each part's
+    /// own test key among it, held to its one origin -- pass, said; one
+    /// planted difference in a program fails the stage, naming it, its
+    /// builds and the parts and machines whose images carry each.
+    #[test]
+    fn the_parts_images_are_one_build_of_what_they_share_or_a_red_names_each() {
+        let gw = |sha256: &str, key: &str| {
+            vec![
+                program("atomos-pools", sha256),
+                zfs(key, &format!("{key}{sha256}")),
+            ]
+        };
+        let one = verdict_of(&[
+            imaging(1, vec![image("a1", "gw", gw("01", "k1"))]),
+            imaging(
+                2,
+                vec![
+                    image("b1", "hub", gw("01", "k2")),
+                    image("b2", "files", vec![program("atomos-pools", "01")]),
+                ],
+            ),
+        ]);
+        assert_eq!(reds(&one), Vec::<&str>::new());
+        assert_eq!(
+            one.said.last().map(String::as_str),
+            Some(
+                "the images: 3 image(s) of 2 run(s) carry 3 thing(s), each of one build (decision 0318)"
+            )
+        );
+        assert_eq!(one.status(), 0);
+        let planted = verdict_of(&[
+            imaging(1, vec![image("a1", "gw", gw("01", "k1"))]),
+            imaging(
+                2,
+                vec![
+                    image("b1", "hub", gw("02", "k2")),
+                    image("b2", "files", vec![program("atomos-pools", "01")]),
+                ],
+            ),
+        ]);
+        assert_eq!(
+            reds(&planted),
+            [
+                "the program atomos-pools of atomos 0.1.0 (c1) is more than one build where the \
+                 parts share it: 01 in part 1 of 2 on m1 (1 image(s)), part 2 of 2 on m2 (1 \
+                 image(s)); 02 in part 2 of 2 on m2 (1 image(s))"
+            ]
+        );
+        assert_eq!(
+            planted.said.last().map(String::as_str),
+            Some(
+                "the images: 3 image(s) of 2 run(s) carry 1 thing(s) as more than one build \
+                 (decision 0318)"
+            )
+        );
+        assert_eq!(planted.status(), 1);
+        assert!(said(&planted).ends_with("the stage failed\n"));
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+    ///
+    /// A tree whose files differ between the parts is one red: how many of
+    /// its files differ, the first by its place, and its builds by part.
+    #[test]
+    fn a_tree_of_files_that_differ_is_one_red_naming_its_first_file() {
+        let planted = verdict_of(&[
+            imaging(
+                1,
+                vec![image(
+                    "a1",
+                    "gw",
+                    vec![
+                        page("/b.html", "01"),
+                        page("/a.html", "02"),
+                        page("/c.html", "03"),
+                    ],
+                )],
+            ),
+            imaging(
+                2,
+                vec![image(
+                    "b1",
+                    "gw",
+                    vec![
+                        page("/b.html", "11"),
+                        page("/a.html", "12"),
+                        page("/c.html", "03"),
+                    ],
+                )],
+            ),
+        ]);
+        assert_eq!(
+            reds(&planted),
+            [
+                "the tree atomos-manual of atomos 0.1.0 (c1) is more than one build where the \
+                 parts share it, 2 of its files, the first /a.html: 02 in part 1 of 2 on m1 (1 \
+                 image(s)); 12 in part 2 of 2 on m2 (1 image(s))"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+    ///
+    /// A part without its record is no pass: events that name none, a
+    /// record its run could not read as it closed, one that does not read
+    /// beside its events, one that lacks an image its events name or holds
+    /// one they do not, one named twice or out of its form. What images are
+    /// there are judged all the same, each by its part or its place.
+    #[test]
+    fn a_part_without_its_whole_record_is_no_pass() {
+        let first = || {
+            imaging(
+                1,
+                vec![image("a1", "gw", vec![program("atomos-pools", "01")])],
+            )
+        };
+        let lines = |carried: &[&str]| {
+            [
+                &[
+                    opening(2, 2, "c1"),
+                    STARTED.to_owned(),
+                    division(2),
+                    ran(2),
+                    ended("passed"),
+                ][..],
+                &carried
+                    .iter()
+                    .map(|line| (*line).to_owned())
+                    .collect::<Vec<_>>(),
+                &[CLOSED.to_owned(), EXITED.to_owned()][..],
+            ]
+            .concat()
+        };
+        let second = |carried: &[&str], entered: Result<Vec<Entered>, String>| {
+            let mut evidence = unclosed("run2", &lines(carried));
+            evidence.entered = entered;
+            evidence
+        };
+        let elsewhere = || vec![image("b1", "hub", vec![program("atomos-pools", "02")])];
+        let unnamed = verdict_of(&[first(), second(&[], Ok(elsewhere()))]);
+        assert_eq!(
+            reds(&unnamed),
+            [
+                "run2: its events name no record of the images its tests built (decision 0318): \
+                 a part without its record is no pass",
+                "the program atomos-pools of atomos 0.1.0 (c1) is more than one build where the \
+                 parts share it: 01 in part 1 of 2 on m1 (1 image(s)); 02 in part 2 of 2 on m2 (1 \
+                 image(s))"
+            ]
+        );
+        assert_eq!(unnamed.status(), 1);
+        assert_eq!(
+            reds(&verdict_of(&[
+                first(),
+                second(&[r#"{"event":"carried","why":"gone"}"#], Ok(Vec::new()))
+            ])),
+            ["run2: its record of the images its tests built could not be read as it closed: gone"]
+        );
+        assert_eq!(
+            reds(&verdict_of(&[
+                first(),
+                second(
+                    &[r#"{"event":"carried","images":["b1"]}"#],
+                    Err("torn".to_owned())
+                )
+            ])),
+            [
+                "run2: its record of the images its tests built does not read beside its events: torn"
+            ]
+        );
+        assert_eq!(
+            reds(&verdict_of(&[
+                first(),
+                second(
+                    &[r#"{"event":"carried","images":["b0","b1","b9"]}"#],
+                    Ok(vec![
+                        image("b1", "hub", Vec::new()),
+                        image("b5", "files", Vec::new())
+                    ])
+                )
+            ])),
+            [
+                "run2: 2 of the 3 image(s) its events name are not beside them in concordance/, \
+                 the first b0: its record is not whole",
+                "run2: concordance/ holds 1 image(s) its events do not name, the first b5"
+            ]
+        );
+        assert_eq!(
+            reds(&verdict_of(&[
+                first(),
+                second(
+                    &[
+                        r#"{"event":"carried"}"#,
+                        r#"{"event":"carried","images":[],"why":"both"}"#,
+                        CARRIED,
+                        CARRIED
+                    ],
+                    Ok(Vec::new())
+                )
+            ])),
+            [
+                "run2: line 6 names no record of its images",
+                "run2: line 7 names no record of its images",
+                "run2: its events name its images' record twice"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+    ///
+    /// A record that does not read beside the events is said whatever they
+    /// name, beside a red for a record they do not name.
+    #[test]
+    fn a_record_that_does_not_read_is_said_whatever_the_events_name() {
+        let mut torn = run(
+            "run2",
+            &[
+                opening(2, 2, "c1"),
+                STARTED.to_owned(),
+                division(2),
+                ran(2),
+                ended("passed"),
+            ],
+        );
+        torn.events = torn.events.replace(&format!("{CARRIED}\n"), "");
+        torn.entered = Err("torn".to_owned());
+        assert_eq!(
+            reds(&verdict_of(&[passed(1), torn])),
+            [
+                "run2: its record of the images its tests built does not read beside its events: \
+                 torn",
+                "run2: its events name no record of the images its tests built (decision 0318): \
+                 a part without its record is no pass"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+    ///
+    /// The images of a run that names no part are judged all the same, by
+    /// its place; and with no part named at all, what images there are is
+    /// still said.
+    #[test]
+    fn the_images_of_a_run_that_names_no_part_are_judged_by_its_place() {
+        let first = imaging(
+            1,
+            vec![image("a1", "gw", vec![program("atomos-pools", "01")])],
+        );
+        let whole = || {
+            run(
+                "whole",
+                &[
+                    opening(1, 2, "c1").replace(r#""part":1,"of":2,"#, ""),
+                    STARTED.to_owned(),
+                    ended("passed"),
+                ],
+            )
+        };
+        let entered = Evidence {
+            entered: Ok(vec![image(
+                "b1",
+                "hub",
+                vec![program("atomos-pools", "02")],
+            )]),
+            ..whole()
+        };
+        let judged = verdict_of(&[first, entered]);
+        assert!(
+            judged.reds.iter().any(|red| red
+                .ends_with("01 in part 1 of 2 on m1 (1 image(s)); 02 in whole (1 image(s))")),
+            "{:?}",
+            judged.reds
+        );
+        let none = verdict_of(&[whole()]);
+        assert_eq!(
+            none.said,
+            [
+                "the images: 0 image(s) of 1 run(s) carry 0 thing(s), each of one build (decision 0318)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+    ///
+    /// The images a package no checksum names are said apart, proving no
+    /// build.
+    #[test]
+    fn packages_no_checksum_names_are_said_apart() {
+        let mut unverified = image("a1", "gw", Vec::new());
+        unverified.image.unverified = vec![Identity::Package {
+            name: "local".to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+            signed: None,
+        }];
+        let verdict = verdict_of(&[imaging(1, vec![unverified]), imaging(2, Vec::new())]);
+        assert_eq!(reds(&verdict), Vec::<&str>::new());
+        assert_eq!(
+            verdict.said.last().map(String::as_str),
+            Some(
+                "the images: 1 image(s) of 2 run(s) carry 0 thing(s), each of one build \
+                 (decision 0318), and 1 package(s) no checksum names"
+            )
+        );
+    }
+
+    /// The input of the fuzz target `judge_parts_evidence` that is `runs`:
+    /// each run's events and the summary of each image it entered, the
+    /// record separator before each, a NUL between two runs.
+    fn seed(runs: &[Evidence]) -> String {
+        runs.iter()
+            .map(|run| {
+                let mut text = run.events.clone();
+                for entered in run.entered.iter().flatten() {
+                    text.push('\u{1e}');
+                    text.push_str(&entered.image.summary());
+                }
+                text
+            })
+            .collect::<Vec<_>>()
+            .join("\0")
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: syntax. Oracle: specification.
+    ///
+    /// The seeds of the fuzz target `judge_parts_evidence`, held byte for
+    /// byte to the evidence judged here -- `ATOMOS_BLESS=1 cargo test -p
+    /// atomos-ci --lib partition` writes them again: two parts each of one
+    /// image of one build, which pass, and the same with a planted second
+    /// build, which fails. The target names each image by its place among
+    /// its run's, as these runs' events name them.
+    #[test]
+    fn the_fuzz_target_s_seeds_are_the_evidence_judged_here() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fuzz/corpus/judge_parts_evidence");
+        for (name, second, status) in [("two-parts", "01", 0), ("planted", "02", 1)] {
+            let runs = [
+                imaging(
+                    1,
+                    vec![image("0", "gw", vec![program("atomos-pools", "01")])],
+                ),
+                imaging(
+                    2,
+                    vec![image("0", "hub", vec![program("atomos-pools", second)])],
+                ),
+            ];
+            assert_eq!(verdict_of(&runs).status(), status, "{name}");
+            atomos_testkit::golden::held(corpus.join(name), seed(&runs));
+        }
     }
 }
