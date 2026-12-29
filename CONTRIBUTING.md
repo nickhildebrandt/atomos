@@ -2594,7 +2594,7 @@ can test.
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14); and writing atomos's own service images, an ordered list of layers on atomos's own base layer (Q-401, D-20261225-0911). No system image starts from a base image (Q-375, Q-400) |
-| `atomos-image` | squashfs, initramfs and UKI encoders |
+| `atomos-image` | squashfs, initramfs and UKI encoders, and the packs the release publishes (decision 0306) |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and the places of the layers' memory, what an image's slices keep of it and the bounds of decision 0152 filled into the slices' drop-ins |
@@ -2734,7 +2734,7 @@ can test.
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list and the keys and tag objects they name, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-plugin-registries` | The plugin registries of the libraries an image ships, each read by one pure reader for both sides of the workspace: PAM's stacks, the name service switch, glibc's converters, EGL's vendors, Vulkan's drivers and layers, GIO's modules and gdk-pixbuf's loaders as their caches list them, p11-kit's modules, and PipeWire's and WirePlumber's configuration in SPA's JSON -- each entry with the plugin it names and whether the program that reads it bears its absence |
-| `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429) |
+| `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429); the packs the release publishes of its components (decision 0306), and where a release lies, written through the write-once store |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the refusals of every enforcer -- the kernel's audit record with AppArmor's, a system-call filter's and Landlock's in it --, and the long run's resources judged by their slope with the line each judgement is said in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-test-handed` | What a test hands a machine through QEMU's firmware configuration, packed by Zstandard on the host and unpacked in the machine within its bounds: the packed file's name and the bounds both sides read from one place |
@@ -4122,11 +4122,14 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and
   `atomos-ledger`, whose signed note, its one signing and its one trust are
-  every note's of atomos (decision 0307), and `atomos-hexadecimal`, in
-  which a digest is written and read. It knows no recipe and no
-  build: whoever builds a line hands it each recipe's moment, key and
-  digest, the release signer signs through its requests, and a reader
-  holds what it fetched to the release key through it.
+  every note's of atomos (decision 0307) and whose write-once store a
+  release is published through, `index/<line>/<version>` and
+  `packs/<sha256>` (decision 0306), and `atomos-hexadecimal`, in which a
+  digest is written and read. It knows no recipe, no build and no pack's
+  insides: whoever builds a line hands it each recipe's moment, key and
+  digest and each pack's table's digest and length, the release signer
+  signs through its requests, and a reader holds what it fetched to the
+  release key through it.
 - `atomos-recipe` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 pins a release and keys a recipe,
   `atomos-hardware`, whose one baseline every recipe is compiled for
@@ -5268,8 +5271,11 @@ inherited from the workspace, each by the crate it is:
   0251 as amended 2026-12-28), write through it, and the Archive Manager's
   model, which writes compressed archives and decodes none (decision 0114
   as amended 2026-12-20), depends on it and on no compression's crate, so
-  that a compression's decoder is a name it cannot reach. It is a
-  foundation, one encoder per format for every program that writes one.
+  that a compression's decoder is a name it cannot reach; and
+  `atomos-image`'s squashfs writer compresses an image's blocks and a
+  pack's runs through its one frame of a whole block (decision 0306). It
+  is a foundation, one encoder per format for every program that writes
+  one.
   Each method is named once, by its type with its settings --
   `atomos-archive-methods`' types, which the decoder reads by too -- so
   that a program that writes one links that library alone whatever
@@ -12899,6 +12905,7 @@ Why no construction reaches a text a rule reads, by the number the table gives i
 10. a symbol of the C library, declared or called by its name, which the linker resolves by name and no type or lint refuses.
 11. the name of the clippy stage's function in ci/legacy.sh, where the stage's command line is written until it is ported (decision 0200).
 12. a secret's word in a field's name: no type knows what a plain String or bytes hold (the rule's documentation, decision 0156).
+13. a function of tempfile, a crate the tests depend on, read in the syntax tree before any type resolves: a test may make its own directory, so no owners row refuses it.
 
 | Rule | Stated in | Stage | Class | What makes it of its class |
 | --- | --- | --- | --- | --- |
@@ -12912,6 +12919,7 @@ Why no construction reaches a text a rule reads, by the number the table gives i
 | C-BUDGETS-1 | §5d rule 45 | lint | P | reads `wall` (1) |
 | C-BUDGETS-2 | §5d rule 45 | lint, over a change | B | reads `seconds` (1), `steps` (1), `wall` (1) |
 | C-BUDGETS-3 | §5d rule 45 | lint | P | reads `budget` (3), `seconds` (1) |
+| C-CALENDAR-1 | §4 one calendar | lint | P | reads `div_euclid` (4), `rem_euclid` (4), `test` (4) |
 | C-CHECKSUMS-1 | §7 outer layers | lint | T | reads `bin` (2), `recomputed` (1) |
 | C-CODE-44 | C-CODE-44 | lint | P | reads `disallowed_methods` (4) |
 | C-COMMIT-1 | §9 | lint | P | reads `CONFLICT` (5) |
@@ -12922,7 +12930,7 @@ Why no construction reaches a text a rule reads, by the number the table gives i
 | C-CRATES-5 | §5 the driver's closure | deps | P | reads `Links` (1), `workspace` (2) |
 | C-CRYPTO-1 | C-CRYPTO-1 | deps | P | reads `dependencies` (2), `openssl` (2), `package` (2) |
 | C-CRYPTO-2 | C-CRYPTO-2 | deps | S | reads `features` (2), `package` (2), `tls` (2), `workspace` (2) |
-| C-CRYPTO-3 | C-CRYPTO-3 | deps | S | reads `package` (2) |
+| C-CRYPTO-3 | C-CRYPTO-3 | deps | S | reads `network` (2), `package` (2) |
 | C-CRYPTO-4 | C-CRYPTO-4 | deps | S | reads `workspace` (2) |
 | C-DATA-1 | §5d rule 7 | lint | P | reads `run` (1), `tests` (2) |
 | C-DATABASE-1 | §12g | docs | P | reads `DAS` (1), `DDS` (1) |
@@ -12982,10 +12990,11 @@ Why no construction reaches a text a rule reads, by the number the table gives i
 | C-LICENCE-2 | §11 headers | lint | P | reads `workspace` (2) |
 | C-LINTS-1 | §5d rule 23 | lint | P | reads `allow` (4), `cfg_attr` (4), `expect` (4) |
 | C-LISTS-1 | §10 | lint, over a change | P | reads `debt` (1), `M0` (1), `Open` (1) |
-| C-LISTS-2 | §10 | lint, over a change | B | reads `accepted` (1), `Open` (1), `workspace` (2) |
+| C-LISTS-2 | §10 | lint, over a change | B | reads `accepted` (1), `Open` (1), `workspace` (2), `selinuxenforce` (1), `unix` (1) |
 | C-LISTS-3 | §10 | lint | P | reads `valid` (5), `version` (2) |
 | C-LISTS-4 | §10 | lint, over a change | P | reads `rs` (2) |
 | C-MACROS-1 | §5d rule 46 macros | lint | P | reads `proc` (2), `repetition` (1) |
+| C-MANAGER-1 | §3 the system's manager | lint | P | reads `Instance` (3), `System` (3) |
 | C-MANIFEST-1 | §5d.2 | deps | P | reads `workspace` (2) |
 | C-MODELS-1 | §7 formal models | lint | P | reads `reached` (1) |
 | C-MODULES-1 | Q-230 contract | lint | H | a debt until 2027-03-29, converted by M0.155 |
@@ -13002,6 +13011,7 @@ Why no construction reaches a text a rule reads, by the number the table gives i
 | C-OWNERS-1 | §7a rule 17 | lint | C | the lint `clippy::disallowed_methods`; the lint `clippy::disallowed_types`; the lint `clippy::disallowed_macros`; reads `xtask` (1) |
 | C-PANIC-1 | §6 | lint | R | reads `unwrap_used` (a construction reaches it), `expect_used` (a construction reaches it), `restriction` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
 | C-PICTURES-1 | §8a | lint | P | reads `source` (1) |
+| C-PINS-1 | §2 | lint | P | reads `url` (1) |
 | C-PORTS-1 | §5d rule 37 written ports | lint | R | reads `bind` (a construction reaches it), `unshare` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
 | C-PROCESS-2 | §3 starters | lint | S | reads `clone3` (10), `execve` (10), `link_name` (4), `syscall` (10) |
 | C-PROCESS-3 | §3 transient units | lint | R | reads `start_transient_unit` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
@@ -13023,6 +13033,7 @@ Why no construction reaches a text a rule reads, by the number the table gives i
 | C-SECRET-3 | §5d.57 | lint | S | reads `expose_secret` (3), `format` (4), `from_utf8` (4), `lent` (3) |
 | C-SETTINGS-1 | decision 0410 point 1 | lint | C | `atomos_preferences_model::value::Setting::new`; `atomos_preferences_model::value::Preference::new`; reads `Setting` (3), `Preference` (3) |
 | C-SHIPPING-1 | §5 shipping | lint | P | reads `workspace` (2) |
+| C-SOCKETS-1 | §5d rule 31 | lint | C | `atomos_testkit::shallow::directory`; reads `new` (13), `place` (3), `temp_dir` (4), `tempdir` (13), `test` (4), `var_os` (4) |
 | C-SPEC-1 | §7a.1 | lint | P | reads `section` (1), `then` (1), `until` (1) |
 | C-SPEC-2 | §7a.2 | lint | P | reads `superseded` (1) |
 | C-SPEC-3 | §7a.10 | lint | P | reads `minor` (1) |
@@ -13043,13 +13054,14 @@ Why no construction reaches a text a rule reads, by the number the table gives i
 | C-TESTCODE-5 | §5d rule 51 | lint | P | reads `proptest` (8), `with_cases` (3) |
 | C-TESTCODE-6 | §5d rule 34 | lint | H | reads `prop_` (one incident's), `proptest` (one incident's), `f32` (one incident's), `sboxed` (one incident's); a debt until 2027-03-29, converted by M24.9 |
 | C-TESTCODE-7 | §5d rule 27 said | lint | H | reads `harness` (one incident's), `new` (one incident's), `said` (one incident's); a debt until 2027-03-29, converted by M0.155 |
+| C-THREATS-1 | §7a rule 13 | lint | P | reads `withdrawn` (1) |
 | C-UNICODE-1 | §6b | lint | P | reads `xtask` (1), `wide` (5) |
 | C-UNICODE-2 | §6b | deps | P | reads `version` (2) |
 | C-UNSAFE-1 | §3 | unsafe | S | reads `unsafe_code` (4) |
 | C-UNSAFE-2 | §3 | unsafe | T | reads `Verifies` (1) |
 | C-WAITS-1 | §5d rule 44 deadlines | lint | R | reads `harness` (3), `now` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
 | C-WARNINGS-1 | §6a | docs | P | reads `entries` (1) |
-| C-WARNINGS-2 | §6a | lint | P | reads `Message` (3), `id` (3), `name` (3) |
+| C-WARNINGS-2 | §6a | lint | P | reads `id` (3) |
 | C-WARNINGS-3 | §6a | docs | P | reads `word` (1) |
 | C-WORKSPACE-1 | §5 | deps | P | reads `package` (2), `workspace` (2) |
 | R1.8 | R1.8 | lint | P | reads `xmlns` (5) |
