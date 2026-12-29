@@ -30,7 +30,9 @@
 //!   service of its identifier, which the session bus starts for a
 //!   launcher by D-Bus activation (decision 0239) and nothing starts at
 //!   login, and which lays on itself all an unprivileged process may lay on
-//!   itself;
+//!   itself -- written with the app's profile (Q-591), which the app's
+//!   description carries and its unit's name and bus name are read from:
+//!   one ID, said once;
 //! - [`Unit::Infrastructure`]: a service of the session's infrastructure,
 //!   a D-Bus service started with the graphical session and by its name --
 //!   the Clocks' alarm service (decision 0138), the Secret Service
@@ -55,6 +57,7 @@
 //! by a launcher, a file opened in it, or another program's activation --
 //! and an app the person closed stays closed.
 
+use atomos_app_profile::AppProfile;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
@@ -164,7 +167,7 @@ pub enum Unit {
     /// An app of the person's graphical session, `app-<identifier>.service`
     /// in `app.slice`, named by systemd's convention for an app's unit
     /// through the one function every service that tells an app by its
-    /// unit reads the name back with (`atomos_peer::unit::app_unit`): a D-Bus
+    /// unit reads the name back with (`atomos_app_id::app_unit`): a D-Bus
     /// service that owns its identifier on the session bus (`Type=dbus`),
     /// which the bus starts by the unit for a launcher's call (decision
     /// 0239), and nothing else starts. Its program runs as a `GApplication`
@@ -177,10 +180,13 @@ pub enum Unit {
     /// journal's to say, as its service manager says it (decision
     /// D-20261223-0423-2: detect and warn). What follows a crash is the one
     /// restart form of the session's, which the owner has not yet decided.
+    /// Its profile is written beside it, read-only at its place
+    /// (`atomos_app_profile`).
     App {
-        /// The app's identifier: its unit's name's, and its name on the
-        /// session bus.
-        identifier: String,
+        /// The app's profile: its ID -- its unit's name's, and its name on
+        /// the session bus -- and its rights, which the sandbox, the bus's
+        /// launcher and the firewall read (Q-591).
+        profile: AppProfile,
         /// What it is, for whoever lists the units.
         description: String,
         /// Its program, by its row of the table of programs: started by its
@@ -262,7 +268,7 @@ impl Unit {
     #[must_use]
     pub fn file(&self) -> String {
         match self {
-            Self::App { identifier, .. } => atomos_peer::unit::app_unit(identifier),
+            Self::App { profile, .. } => atomos_app_id::app_unit(profile.app.as_str()),
             Self::Infrastructure { name, .. } | Self::HostSpawn { name, .. } => {
                 format!("{name}.service")
             }
@@ -302,14 +308,12 @@ impl Unit {
         let mut service = written::Part::new("Service");
         match self {
             Self::App {
-                identifier,
-                program,
-                ..
+                profile, program, ..
             } => {
                 about.directive("PartOf", GRAPHICAL);
                 service
                     .directive("Type", "dbus")
-                    .directive("BusName", identifier.as_str());
+                    .directive("BusName", profile.app.as_str());
                 started(
                     &mut service,
                     &[program.path.to_owned(), APP_SERVICE_OPTION.to_owned()],
@@ -487,8 +491,8 @@ fn link(target: &str, unit: &Unit) -> String {
     format!("{DIRECTORY}/{target}.wants/{}", unit.file())
 }
 
-/// What [`install`] writes for `unit`: its file, and its link where a
-/// target starts it.
+/// What [`install`] writes for `unit`: its file, its link where a target
+/// starts it, and an app's profile.
 #[must_use]
 pub fn written_by(unit: &Unit) -> Vec<Place> {
     std::iter::once(Place::path(format!("{DIRECTORY}/{}", unit.file())))
@@ -496,7 +500,25 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
             unit.started_with()
                 .map(|target| Place::path(link(target, unit))),
         )
+        .chain(profile(unit).map(|(_, file)| Place::path(file.path)))
         .collect()
+}
+
+/// The profile of `unit` and its file, where it is an app's: written at
+/// the profile's place as it is, with no header of a configuration file's,
+/// as its first line names its format alone (Q-535).
+fn profile(unit: &Unit) -> Option<(&AppProfile, SystemFile)> {
+    match unit {
+        Unit::App { profile, .. } => Some((
+            profile,
+            SystemFile {
+                path: profile.place(),
+                contents: profile.text(),
+                because: format!("the app profile of {} (Q-591)", profile.app),
+            },
+        )),
+        Unit::Infrastructure { .. } | Unit::HostSpawn { .. } | Unit::Session { .. } => None,
+    }
 }
 
 /// Writes `unit` for `person`'s service manager, a program of it told the
@@ -549,7 +571,34 @@ pub fn install(
             Error::tree(super::ID, format!("starting {file} with {target}"), source)
         })?;
     }
+    if let Some((laid, file)) = profile(unit) {
+        lay(rootfs, laid, &file)?;
+    }
     Ok(())
+}
+
+/// Lays `file`, the profile `laid`'s, once the one reader the machine reads
+/// it by (Q-591) reads it back as that app's -- so that no image holds a
+/// profile its readers refuse.
+///
+/// # Errors
+///
+/// Where the reader refuses it, which is the build's error, not the
+/// configuration's; and where it cannot be written in the image.
+fn lay(rootfs: &mut Rootfs, laid: &AppProfile, file: &SystemFile) -> Result<(), Error> {
+    atomos_app_profile::read(&file.contents, &laid.app).map_err(unread(&laid.app))?;
+    crate::systemfile::install_value(rootfs, file)
+}
+
+/// The build's refusal of the profile of `app` its own writer wrote and its
+/// reader refuses: made before the reading, as the one place the refusal
+/// is said.
+fn unread(app: &atomos_app_id::AppId) -> impl FnOnce(atomos_app_profile::Error) -> Error {
+    let problem = format!("the build wrote the app profile of {app}, which its one reader refuses");
+    move |why| Error::Unsupported {
+        module: super::ID,
+        problem: format!("{problem}: {why}"),
+    }
 }
 
 #[cfg(test)]
@@ -557,6 +606,7 @@ mod tests {
     //! Each kind of a person's unit, as written; what an image holds of them
     //! is the desktop module's tests'.
 
+    use atomos_app_profile::AppProfile;
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_program_manifest::SessionEnvironment;
@@ -599,7 +649,7 @@ mod tests {
         // An app: a service of the bus, run as a GApplication service, in
         // no target's wants, and never started again once it ended.
         let app = Unit::App {
-            identifier: "de.ts13.atomos.Clocks".to_owned(),
+            profile: AppProfile::new("de.ts13.atomos.Clocks".parse().expect("an app's ID")),
             description: "Clocks, 100%".to_owned(),
             program: &atomos_programs::CLOCKS,
         };
@@ -620,9 +670,10 @@ mod tests {
         assert_eq!(app.started_with(), None);
         assert_eq!(
             written_by(&app),
-            [Place::path(
-                "/usr/lib/systemd/user/app-de.ts13.atomos.Clocks.service"
-            )]
+            [
+                Place::path("/usr/lib/systemd/user/app-de.ts13.atomos.Clocks.service"),
+                Place::path("/usr/share/atomos/app-profiles/de.ts13.atomos.Clocks.yaml"),
+            ]
         );
         let infrastructure = Unit::Infrastructure {
             name: "alarms".to_owned(),
@@ -737,7 +788,11 @@ mod tests {
     fn a_program_that_opens_beneath_has_restrict_suid_sgid_left_out_of_its_unit_and_says_why() {
         const { assert!(atomos_programs::ARCHIVE_MANAGER.opens_beneath) };
         let archives = Unit::App {
-            identifier: "de.ts13.atomos.ArchiveManager".to_owned(),
+            profile: AppProfile::new(
+                "de.ts13.atomos.ArchiveManager"
+                    .parse()
+                    .expect("an app's ID"),
+            ),
             description: "Archives".to_owned(),
             program: &atomos_programs::ARCHIVE_MANAGER,
         };
@@ -879,7 +934,7 @@ mod tests {
         )
         .expect("written");
         let app = Unit::App {
-            identifier: "de.ts13.atomos.Clocks".to_owned(),
+            profile: AppProfile::new("de.ts13.atomos.Clocks".parse().expect("an app's ID")),
             description: "Clocks".to_owned(),
             program: &atomos_programs::CLOCKS,
         };
@@ -899,7 +954,7 @@ mod tests {
 
         use super::install;
         let app = |path: &str| Unit::App {
-            identifier: "de.ts13.atomos.Test".to_owned(),
+            profile: AppProfile::new("de.ts13.atomos.Test".parse().expect("an app's ID")),
             description: "A test".to_owned(),
             program: Box::leak(Box::new(Program {
                 path: path.to_owned().leak(),
@@ -953,5 +1008,44 @@ mod tests {
                 "{program:?}: {written}"
             );
         }
+    }
+
+    /// Verifies: REQ-PERM-273. Technique: partition. Oracle: specification.
+    ///
+    /// A profile is laid only where the one reader reads it back as its
+    /// app's: the one the build writes is laid at its place; another app's
+    /// is refused, naming the app and the reader's refusal, and nothing is
+    /// laid.
+    #[test]
+    fn a_profile_is_laid_only_where_its_reader_reads_it_back_as_its_app_s() {
+        use atomos_modulekit::rootfs::Rootfs;
+
+        use crate::systemfile::SystemFile;
+
+        let clocks = AppProfile::new("de.ts13.atomos.Clocks".parse().expect("an app's ID"));
+        let place = clocks.place();
+        let file = |contents: String| SystemFile {
+            path: place.clone(),
+            contents,
+            because: "the Clocks' profile".to_owned(),
+        };
+        let mut image = Rootfs::new();
+        super::lay(&mut image, &clocks, &file(clocks.text())).expect("laid");
+        assert!(image.entries().contains_key(&place[1..]), "{place}");
+        let calculator = AppProfile::new("de.ts13.atomos.Calculator".parse().expect("an app's ID"));
+        let mut untouched = Rootfs::new();
+        let refusal =
+            super::lay(&mut untouched, &clocks, &file(calculator.text())).expect_err("refused");
+        assert_eq!(
+            refusal.to_string(),
+            format!(
+                "systemd-unit: the build wrote the app profile of de.ts13.atomos.Clocks, which \
+                 its one reader refuses: {place}: line 2, column 6: the profile is of the app \
+                 de.ts13.atomos.Calculator, and was read for the app de.ts13.atomos.Clocks: a \
+                 profile is its own app's alone, the app its desktop entry, its name on the bus \
+                 and its unit name"
+            )
+        );
+        assert!(!untouched.entries().contains_key(&place[1..]), "{place}");
     }
 }
