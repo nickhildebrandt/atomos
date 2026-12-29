@@ -150,6 +150,10 @@ fn settings_the_observer_would_refuse_are_refused_by_the_build() {
 /// `systemd-analyze security --offline`.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_observer_under_its_ceiling() {
     use atomos_config::expectations::ISOLATION_EXPOSURE;
     let built = common::built_assembled(common::the_router_s_neighbour());
