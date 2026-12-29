@@ -110,6 +110,10 @@ and for the framing all families share.
      with its fuzz target `read_socket_diagnostics` kept; no caller
      outside `atomos-testkit` changes, as the crate's types end at its
      `sockets` module.
+   - *Amended 2026-12-29* (train foldtrainmends14, laying block
+     doubledebts; the owner's release of the foreign crates on 2026-12-27,
+     D-20261227-1953, and his rule on doubles, D-20261226-2249): the crate
+     left. See the amendment of 2026-12-29 below.
 5. **The connection tracker's messages stay atomos's** (`atomos-feeds`,
    `conntrack::Asked` and `Reply`), their attributes walked by
    `netlink-packet-core`'s `NlasIterator`. `netlink-packet-netfilter`
@@ -201,3 +205,21 @@ packet family (`packet_diag`, linux/packet_diag.h), which
 as the leaf's rule lets a family no maintained crate has be its reader's;
 `INET_DIAG_CGROUP_ID` and `UNIX_DIAG_UID`, which the crate hands on as
 attributes it does not know, are read from them. No crate is added.
+
+**Amended 2026-12-29 (train foldtrainmends14, laying block doubledebts;
+D-20261227-1953, D-20261226-2249; roadmap M3.328):** `netlink-packet-sock-diag`
+left both locks. `atomos_netlink::diagnostics` reads and writes every
+family's message itself, as it read the packet family's already:
+`inet_diag_req_v2` and `inet_diag_msg` (`linux/inet_diag.h`) with the
+attributes `INET_DIAG_SKV6ONLY` and `INET_DIAG_CGROUP_ID`, `unix_diag_req`
+and `unix_diag_msg` (`linux/unix_diag.h`) with `UNIX_DIAG_NAME`,
+`UNIX_DIAG_PEER` and `UNIX_DIAG_UID`, their attributes read by the leaf's
+one reader of attributes and written in place, as a message that cannot
+fail is written; an internet socket's two ends are of one family by their
+type, so no request names ends the kernel would read in another. An attribute read here in a size its
+type does not have now refuses the answer, as every family's of the leaf
+does, where the crate's attributes it did not know -- the control group's,
+the Unix user's -- were passed over. The harness's `sockets`, the test
+daemon's inventory and the fuzz target `read_socket_diagnostics` read
+through it unchanged. Doubledebts' own narrower reader (`sock_diag`, the
+internet's family alone) was not laid: one reader of the family stands.
