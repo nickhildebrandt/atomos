@@ -2562,6 +2562,7 @@ entered by the block that adds it.
 | M0.665 | - | in force | REQ-CI-6199, REQ-CI-6200 |
 | M8.65 | - | in force | REQ-DOCS-276, REQ-INSTALL-176 |
 | M22.774 | - | in force | REQ-PERM-292 |
+| M24.46 | amended 2026-12-29 | in force | REQ-JQ-1, REQ-JQ-2, REQ-JQ-3, REQ-JQ-4, REQ-JQ-5, REQ-JQ-6, REQ-JQ-7, REQ-JQ-8, REQ-JQ-9 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
