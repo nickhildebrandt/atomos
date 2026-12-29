@@ -855,7 +855,7 @@ impl super::Sandbox {
                     order: Some(&Ordered::of(realisation, laying)),
                     jobserver: Some(realisation.pool.path()),
                 },
-                &[],
+                (&[], &[]),
                 // A recipe's sandbox: no room held by the build; the upper
                 // layer holds the places mounted on, bound by its tmpfs.
                 (&BTreeMap::new(), None),
