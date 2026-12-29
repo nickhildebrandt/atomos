@@ -31,6 +31,11 @@ atomos-cargo = { workspace = true }
 # a lock a fold merges read with it (decision 0252), and of the members, the
 # release set derived from them: a leaf of the development tools.
 atomos-cargo-workspace = { workspace = true }
+# One build in every image (decision 0318): the images every part of a
+# stage's run entered, read back and held to one concordance by the
+# verdict over the parts -- a leaf beneath the engine, which the driver
+# links in its place (decision 0200).
+atomos-concordance = { workspace = true }
 # The repository's rules, read from the index the run gates (decision
 # 0200).
 atomos-conformance = { workspace = true }

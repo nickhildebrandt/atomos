@@ -1,0 +1,38 @@
+[package]
+name = "atomos-concordance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# An error said whole (§5d rule 39): why a run's directory or a file of it
+# does not read.
+atomos-error = { workspace = true }
+# The one JSON (roadmap M3.104): what an image carries, as its run's
+# directory holds it.
+atomos-json = { workspace = true }
+serde = { features = ["derive"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Releases and the images carrying them, drawn (§7).
+proptest = { workspace = true }
+# A run's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

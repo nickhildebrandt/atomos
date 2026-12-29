@@ -444,6 +444,10 @@ pub struct Opening {
     pub part: usize,
     /// How many parts there are.
     pub of: usize,
+    /// The machine it runs on, by its host name, as its times are kept
+    /// under ([`crate::machine::Machine::key`]): what a finding about the
+    /// parts' builds names each part's images by.
+    pub machine: String,
     /// The revision it builds, as `ci/revision.py` states it (decision
     /// 0068): a commit, `-dirty` after it where the tree is not it.
     pub revision: String,

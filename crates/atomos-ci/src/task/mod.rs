@@ -1520,9 +1520,10 @@ fn held(root: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
 }
 
 /// What the run of `plan` at `root` opens its events with where it runs a
-/// part, which the verdict over the parts reads: the part, the revision
-/// `environment` states, the index Git names and whether the working tree
-/// is it, the tier and the jobs; the part told the jobs in `environment`.
+/// part, which the verdict over the parts reads: the part, the machine
+/// the plan is for, the revision `environment` states, the index Git names
+/// and whether the working tree is it, the tier and the jobs; the part told
+/// the jobs in `environment`.
 /// None where it runs no part.
 fn opened(
     root: &Path,
@@ -1540,6 +1541,7 @@ fn opened(
     Ok(Some(crate::partition::Opening {
         part: part.index(),
         of: part.count(),
+        machine: plan.machine.key.clone(),
         revision: environment
             .iter()
             .find(|(name, _)| name == "ATOMOS_COMMIT")

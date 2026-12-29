@@ -319,7 +319,7 @@ every job's outcome is shown; and in `concordance/` what every image the
 run's acceptance tests built themselves carries (not yet those `atomos
 test` builds of a configuration itself: roadmap M15.130), a file each,
 which every later build of the run is held to, one build of each thing
-they share (decision 0318, `atomos_engine::carried`); every job is given
+they share (decision 0318, `atomos_concordance`); every job is given
 the directory as `ATOMOS_CI_RUN`. The newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
@@ -647,10 +647,17 @@ whether its working tree is that index, its tier, whether it is strict and
 its jobs -- and writes the whole division of each target into it before its
 job's end, with the tests the part ran of each to their end (`cargo xtask
 parts ran`), and each job's end with what it skipped. Once every job ended,
-it closes its events with its tree read again: the index Git names then and
-whether the working tree is still that index. A whole run is never a part: the driver empties `ATOMOS_CI_PART` for every run it starts without
+it names its record of the images its tests built -- each file of its
+`concordance/` by its name, the SHA-256 of what the image carries -- and
+closes its events with its tree read again: the index Git names then and
+whether the working tree is still that index. Its opening names the machine
+too, by its host name, the key its times are kept under. A whole run is never a part: the driver empties `ATOMOS_CI_PART` for every run it starts without
 `--part`. `vm-gate.sh` brings `events.jsonl` home after every run, green or
-red.
+red, and a part's `concordance/` beside it, green or red -- about 4 MB a
+part in the look of 8d0b2706f7: `vm_evidence_fetch` in `vm-lib.sh` takes
+every run's `concordance/*.json` into what a green run brings home too (the
+coordinator, 2026-12-29; roadmap M15.150). A part whose record did not come
+home is red, never a warning.
 
 **The verdict.** `cargo xtask parts verdict <run>...`, asked in the checkout
 that would land, reads every part's events -- a run's directory, or the
@@ -665,7 +672,21 @@ beneath a run (its close names another than its opening), divisions that
 differ or name another part than their run's, a part that ran other tests
 than its share or did not say which it ran, a run cut short or never
 closed, a job that failed or overran, and a skip in a strict run are each a
-red, named with its run. A
+red, named with its run. **The images of the parts** are held as the
+images of one run of the whole stage are (decision 0318): each part's
+record, named by its events, is read beside them in `concordance/`, and
+every image of every part, named by its part and its machine, joins one
+concordance. What a machine of its own gives a part -- the db keys its
+tests sign under -- is told apart by 0318's rule of the project's key, and
+nothing else. Events that name no record, a record its run could not read,
+or one that is not beside them whole (an image they name missing, one they
+do not name beside them) are a red: a part without its record is no pass.
+A thing carried as two builds is a red of its own, a finding about
+reproducible builds -- the thing, for a tree how many of its files differ
+and the first by its place, and each build of it (of a tree, of that first
+file) with the parts and machines whose images carry it and how many each
+-- and the verdict says how many
+images of how many runs carry how many things. A
 landing lands on that exit code, never on a part's own.
 
 **What it gains.** A part's run takes at least its longest test: the

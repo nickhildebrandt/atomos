@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	598084b393272cca
+inputs	162fe2ffd99774ef
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -64,6 +64,7 @@ workspace	atomos-compliance 0.1.0	-
 workspace	atomos-composition 0.1.0	-
 workspace	atomos-compositor 0.1.0	-
 workspace	atomos-compositor-interface 0.1.0	-
+workspace	atomos-concordance 0.1.0	-
 workspace	atomos-config 0.1.0	-
 workspace	atomos-confinement 0.1.0	-
 workspace	atomos-conformance 0.1.0	-
@@ -680,6 +681,7 @@ workspace-tests	atomos-compliance 0.1.0	-
 workspace-tests	atomos-composition 0.1.0	-
 workspace-tests	atomos-compositor 0.1.0	-
 workspace-tests	atomos-compositor-interface 0.1.0	-
+workspace-tests	atomos-concordance 0.1.0	-
 workspace-tests	atomos-config 0.1.0	recommended
 workspace-tests	atomos-confinement 0.1.0	-
 workspace-tests	atomos-conformance 0.1.0	-
@@ -1287,6 +1289,7 @@ release	atomos-code-coverage 0.1.0	-
 release	atomos-colour 0.1.0	-
 release	atomos-compliance 0.1.0	-
 release	atomos-composition 0.1.0	-
+release	atomos-concordance 0.1.0	-
 release	atomos-config 0.1.0	-
 release	atomos-confinement 0.1.0	-
 release	atomos-connection-table 0.1.0	-
@@ -1742,6 +1745,7 @@ atomos-cli	atomos-catalogue 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
+atomos-cli	atomos-concordance 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
 atomos-cli	atomos-confinement 0.1.0	-
 atomos-cli	atomos-connection-table 0.1.0	-
@@ -1966,6 +1970,7 @@ atomos-manual-build	atomos-code-coverage 0.1.0	-
 atomos-manual-build	atomos-colour 0.1.0	-
 atomos-manual-build	atomos-compliance 0.1.0	-
 atomos-manual-build	atomos-composition 0.1.0	-
+atomos-manual-build	atomos-concordance 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-confinement 0.1.0	-
 atomos-manual-build	atomos-connection-table 0.1.0	-

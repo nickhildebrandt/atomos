@@ -25,7 +25,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use atomos_engine::carried::{Carried, Concordance, ProjectKey, RUN_DIRECTORY};
+use atomos_concordance::{Carried, Concordance, RUN_DIRECTORY};
 
 /// The images this process built, where neither a measurement nor a run of
 /// the CI driver names a directory -- a test run by hand: the run is then
@@ -50,14 +50,15 @@ fn its_run() -> Option<PathBuf> {
 /// its test's workspace, which names the test beside it -- never by its
 /// thread, which a test that builds two machines at once starts unnamed.
 pub(crate) fn joined_to_its_run(at: &Path, keys: &Path, record: &str) {
-    let key = ProjectKey::of_certificate(&super::building::db_certificate(keys));
-    let mut image = Carried::read(record, &key)
+    let key = atomos_engine::carried::project_key(&super::building::db_certificate(keys));
+    let mut image = atomos_engine::carried::read(record, &key)
         .unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)));
     let version = atomos_engine::manifest::version(record)
         .unwrap_or_else(|| panic!("the record in {} names no version", at.display()));
     image.image = format!("{} {version}, built in {}", image.image, at.display());
     let joined = if let Some(directory) = its_run() {
-        Concordance::entered(&directory, &image).map_err(|unjoined| atomos_error::said(&unjoined))
+        atomos_engine::carried::entered(&directory, &image)
+            .map_err(|unjoined| atomos_error::said(&unjoined))
     } else {
         let mut built = BUILT_HERE.lock().expect("no build panics holding the list");
         built.push(image.clone());

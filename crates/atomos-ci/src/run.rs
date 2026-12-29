@@ -413,6 +413,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         std::thread::sleep(LOOK);
     }
     if setting.opening.is_some() {
+        carried(&mut events, setting.directory)?;
         closed(&mut events, setting.root)?;
     }
     relay(&mut slots, head, setting.output, true)?;
@@ -1063,6 +1064,38 @@ fn opened(events: &mut File, opening: &crate::partition::Opening) -> Result<(), 
     writeln!(events, "{line}")
 }
 
+/// The line that names a part's record of its images, once every job
+/// ended: `{"event":"carried","images":[...]}`, each image the run's tests
+/// entered into its directory by the name of its file
+/// ([`atomos_concordance::every_image_entered`]), none where they built
+/// none -- or why the directory could not be read. The verdict over the
+/// parts reads the images it names beside the events and holds every
+/// part's to one concordance (decision 0318): a part whose events name no
+/// record is no pass, nor one whose record lacks an image they name.
+fn carried(events: &mut File, directory: &Path) -> Result<(), std::io::Error> {
+    /// The line.
+    #[derive(serde::Serialize)]
+    struct Carried {
+        event: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        images: Option<Vec<String>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
+    }
+    let read =
+        atomos_concordance::every_image_entered(&directory.join(atomos_concordance::RUN_DIRECTORY));
+    let line = atomos_json::to_string(&Carried {
+        event: "carried",
+        images: read
+            .as_ref()
+            .ok()
+            .map(|images| images.iter().map(|image| image.name.clone()).collect()),
+        why: read.as_ref().err().map(|error| atomos_error::said(error)),
+    })
+    .map_err(std::io::Error::other)?;
+    writeln!(events, "{line}")
+}
+
 /// The line a run of a part closes its events with, once every job ended:
 /// `{"event":"closed", "index":..., "staged":...}`, the index of the tree at
 /// `root` read again and whether the working tree is still that index --
@@ -1142,7 +1175,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Done, Outcome, Overrun, Setting, Slot, Supervised, closed, divided, ended, event,
+        Done, Outcome, Overrun, Setting, Slot, Supervised, carried, closed, divided, ended, event,
         outcome_of, program, pruned, relay,
     };
     use crate::allotment::Tokens;
@@ -1714,6 +1747,54 @@ mod tests {
         assert!(
             line["why"].as_str().is_some_and(|why| !why.is_empty()),
             "{written}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+    ///
+    /// A part's record of its images named in its events: each image its
+    /// tests entered by its file's name, none where they built none, and
+    /// why where the run's directory of them does not read.
+    #[test]
+    fn a_part_s_events_name_every_image_its_tests_entered() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let said = |run: &Path| {
+            let path = directory.path().join("events.jsonl");
+            let mut events = std::fs::File::create(&path).expect("created");
+            carried(&mut events, run).expect("said");
+            let written = std::fs::read_to_string(&path).expect("read");
+            atomos_json::from_str::<atomos_json::Value>(written.trim()).expect("JSON")
+        };
+        let run = directory.path().join("run");
+        assert_eq!(
+            said(&run),
+            atomos_json::json!({"event": "carried", "images": []})
+        );
+        let entered = run.join(atomos_concordance::RUN_DIRECTORY);
+        std::fs::create_dir_all(&entered).expect("made");
+        let image = atomos_concordance::Carried {
+            image: "gw".to_owned(),
+            things: Vec::new(),
+            unverified: Vec::new(),
+        };
+        for name in ["b2", "a1"] {
+            std::fs::write(entered.join(format!("{name}.json")), image.summary()).expect("entered");
+        }
+        assert_eq!(
+            said(&run),
+            atomos_json::json!({"event": "carried", "images": ["a1", "b2"]})
+        );
+        std::fs::write(entered.join("stray"), "").expect("a stray file");
+        let unread = said(&run);
+        assert_eq!(unread["event"], "carried");
+        assert!(unread.get("images").is_none(), "{unread}");
+        assert_eq!(
+            unread["why"],
+            format!(
+                "the run's images entered could not be read at {}: it is no image entered, \
+                 whose files end in .json",
+                entered.join("stray").display()
+            )
         );
     }
 

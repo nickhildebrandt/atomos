@@ -837,12 +837,13 @@ fn a_run_s_times_name_the_commit_it_ran_on() {
 }
 
 // Requirement: M0.306, a run of a part opens its events with what it is
-// -- its part, the revision, the index Git names and whether the working
-// tree is it, the tier, its jobs -- and tells the stage its part; a tree
-// whose working files are not its index says so. Technique: state, a run
-// on a staged tree and one with an untracked file. Oracle: the brief's
-// evidence, and `git ls-files --stage -z | git hash-object --stdin` asked
-// of the fixture by the test itself.
+// -- its part, the machine it runs on (REQ-BUILD-757), the revision, the
+// index Git names and whether the working tree is it, the tier, its jobs
+// -- and tells the stage its part; a tree whose working files are not its
+// index says so. Technique: state, a run on a staged tree and one with an
+// untracked file. Oracle: the brief's evidence, the kernel's host name, and
+// `git ls-files --stage -z | git hash-object --stdin` asked of the fixture
+// by the test itself.
 #[test]
 fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     let fixture = Fixture::new(TOOLS);
@@ -866,6 +867,11 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
         .output()
         .expect("git ran");
     let index = String::from_utf8_lossy(&index.stdout).trim().to_owned();
+    // The machine, by the name the kernel gives it.
+    let machine = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .expect("the host name")
+        .trim_end()
+        .to_ascii_lowercase();
     // The newest run's events: runs are named `<seconds>-<process>`,
     // ordered as numbers -- by their names' text, a run of process 100000
     // sorts before one of 99999 of the same second.
@@ -901,6 +907,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
             "event": "part",
             "part": 2,
             "of": 3,
+            "machine": machine,
             "revision": "0123abc-dirty",
             "index": index,
             "staged": true,

@@ -207,8 +207,9 @@ fn run_of(under: &Path, name: &str, lines: &[String]) -> String {
 }
 
 /// The events of a run of part `part` of two of the tree whose index is
-/// `index`, that ended `outcome`: why, where it failed, and what it
-/// skipped, where it skipped.
+/// `index`, on the machine `build<part>`, that ended `outcome`: why, where
+/// it failed, and what it skipped, where it skipped; its tests entered no
+/// image, so its record of them names none.
 fn events(part: usize, index: &str, outcome: &str) -> Vec<String> {
     let said = if outcome == "skipped" {
         r#""skips":["its words"]"#
@@ -217,7 +218,7 @@ fn events(part: usize, index: &str, outcome: &str) -> Vec<String> {
     };
     vec![
         format!(
-            r#"{{"event":"part","part":{part},"of":2,"revision":"c1","index":"{index}","staged":true,"tier":"commit","strict":false,"jobs":["effect/legacy"]}}"#
+            r#"{{"event":"part","part":{part},"of":2,"machine":"build{part}","revision":"c1","index":"{index}","staged":true,"tier":"commit","strict":false,"jobs":["effect/legacy"]}}"#
         ),
         r#"{"event":"started","job":"effect/legacy"}"#.to_owned(),
         format!(
@@ -232,6 +233,7 @@ fn events(part: usize, index: &str, outcome: &str) -> Vec<String> {
             }
         ),
         format!(r#"{{"event":"ended","job":"effect/legacy","outcome":"{outcome}",{said}}}"#),
+        r#"{"event":"carried","images":[]}"#.to_owned(),
         format!(r#"{{"event":"closed","index":"{index}","staged":true}}"#),
     ]
 }
@@ -288,9 +290,10 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.output.starts_with("part 1 of 2: ")
-            && said
-                .output
-                .ends_with("every part passed: the stage passed\n"),
+            && said.output.ends_with(
+                "the images: 0 image(s) of 2 run(s) carry 0 thing(s), each of one build \
+                 (decision 0318)\nevery part passed: the stage passed\n"
+            ),
         "{said:?}"
     );
     let skipped = run_of(home, "skipped", &events(2, &index, "skipped"));
