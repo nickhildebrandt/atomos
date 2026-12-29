@@ -25,7 +25,7 @@ use atomos_files_model::thumbnail::{
 };
 use atomos_files_thumbnailer::{SYSTEM_CALLS, decode, fitted, orientation, serve, system_calls};
 use atomos_metadata::Orientation;
-use atomos_picture::protocol::{Colour, Request as PictureRequest};
+use atomos_picture::protocol::{self, Colour, Request as PictureRequest};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
@@ -913,8 +913,9 @@ fn a_jpeg_is_turned_as_its_exif_orientation_says_in_either_byte_order() {
 }
 
 /// The orientation decision 0233 names for a photo whose first directory
-/// holds `entries`: the first that is one SHORT of 1 to 8, upright where
-/// none is -- the specification, written apart from the reader it judges.
+/// holds `entries` and which has no XMP (`Record::orientation`): the first
+/// that is one SHORT of 1 to 8, upright where none is -- the
+/// specification, written apart from the reader it judges.
 fn named(entries: &[Tagged]) -> u16 {
     entries
         .iter()
@@ -923,18 +924,13 @@ fn named(entries: &[Tagged]) -> u16 {
 }
 
 /// The orientation the Image Viewer is to show `image` in (M22.27): the
-/// decode helper's answer (decision 0247), its metadata block read again
-/// by the client's reader, as `atomos_picture::client` reads it.
+/// decode helper's answer (decision 0247), its metadata block read as
+/// `atomos_picture::client` reads it (`protocol::orientation`).
 fn viewer_orientation(image: &[u8]) -> u16 {
     let answer = atomos_picture_loader::answer(image, PictureRequest::whole(Colour::Native))
         .expect("the decode helper's answer");
-    let block = answer.metadata().expect("a block");
-    if block.is_empty() {
-        return 1;
-    }
-    atomos_metadata::exif::read(&block)
-        .expect("the block reads again")
-        .file_orientation()
+    protocol::orientation(&answer.metadata())
+        .expect("the block reads as the client reads it")
         .exif()
 }
 
@@ -943,9 +939,9 @@ fn a_thumbnail_turns_a_photo_as_the_image_viewer_shows_it() {
     // Combinatorial: one or two orientation tags in the first directory,
     // each a SHORT or a LONG, of one value or two, invalid below, valid
     // upright-sided, valid transposing, invalid above -- in either byte
-    // order, in a JPEG's APP1 and a PNG's eXIf. The oracle is decision
-    // 0233's rule (`named`); the thumbnail and the viewer both hold to it,
-    // so neither shows a photo turned otherwise than the other.
+    // order, in a JPEG's APP1 and a PNG's eXIf. The oracle is the
+    // engine's rule (`named`); the thumbnail and the viewer both hold to
+    // it, so neither shows a photo turned otherwise than the other.
     let tags: Vec<Tagged> = [3_u16, 4]
         .into_iter()
         .flat_map(|kind| {
@@ -1014,6 +1010,34 @@ fn a_png_is_turned_as_its_exif_chunk_says() {
     assert_eq!((made.width, made.height), (16, 32));
     let [red, _, blue, white] = QUARTERS;
     assert_eq!(corners(&made)[..3], [blue, red, white]);
+}
+
+/// Technique: partition -- an orientation in XMP alone, each of EXIF's
+/// eight values, in a JPEG's APP1 and a PNG's `iTXt`; and XMP's beside
+/// EXIF's. Oracle: MWG 2.0's order, EXIF's form read before XMP's
+/// (`Record::orientation`), and EXIF's eight turns of the quarters.
+#[test]
+fn a_photo_is_turned_as_its_xmp_orientation_says_where_exif_names_none() {
+    let (jpeg, png) = (images::jpeg(32, 16), images::png(32, 16));
+    for turned in 1..=8 {
+        let packet = images::xmp(turned);
+        for (image, opaque) in [
+            (images::with_xmp(&jpeg, &packet), true),
+            (images::with_xmp_chunk(&png, &packet), false),
+        ] {
+            let what = format!("XMP's {turned}, opaque {opaque}");
+            assert_eq!(orientation(&image).exif(), turned, "{what}");
+            assert_eq!(viewer_orientation(&image), turned, "the viewer: {what}");
+            assert_shown(&decode(&image, 16).expect("decoded"), turned, opaque, &what);
+        }
+    }
+    // EXIF's form is read first: XMP's turn beside an upright EXIF is not.
+    let both = images::with_xmp(
+        &images::with_exif(&jpeg, &images::exif(true, 1)),
+        &images::xmp(6),
+    );
+    assert_eq!(orientation(&both), Orientation::UPRIGHT);
+    assert_eq!(viewer_orientation(&both), 1);
 }
 
 #[test]

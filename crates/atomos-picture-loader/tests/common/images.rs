@@ -391,6 +391,32 @@ pub(crate) fn with_exif(jpeg: &[u8], exif: &[u8]) -> Vec<u8> {
     with_segment(jpeg, 0xe1, &[b"Exif\0\0".as_slice(), exif].concat())
 }
 
+/// An XMP packet (ISO 16684-1) of one description holding the orientation
+/// `turned` and nothing else: `tiff:Orientation`, the form XMP Part 2's
+/// TIFF namespace gives EXIF's tag, as a program that keeps XMP alone
+/// writes it.
+pub(crate) fn xmp(turned: u16) -> Vec<u8> {
+    format!(
+        "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\
+         <x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\
+         <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+         <rdf:Description rdf:about=\"\" xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\">\
+         <tiff:Orientation>{turned}</tiff:Orientation>\
+         </rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>"
+    )
+    .into_bytes()
+}
+
+/// `jpeg` with the XMP `packet` in an `APP1` segment under XMP's namespace
+/// (XMP Part 3, 1.1.3).
+pub(crate) fn with_xmp(jpeg: &[u8], packet: &[u8]) -> Vec<u8> {
+    with_segment(
+        jpeg,
+        0xe1,
+        &[b"http://ns.adobe.com/xap/1.0/\0".as_slice(), packet].concat(),
+    )
+}
+
 /// `jpeg` with the ICC `profile` in one `APP2` segment, as ICC.1's Annex B
 /// puts one: the signature, its number 1 of 1, then the profile.
 pub(crate) fn with_profile(jpeg: &[u8], profile: &[u8]) -> Vec<u8> {

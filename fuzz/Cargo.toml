@@ -722,10 +722,15 @@ atomos-console-host = { path = "../crates/atomos-console-host" }
 # (`read_image_viewer_draft`, `read_image_viewer_style`).
 atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
 # A photo's metadata read through the allow-list by the one reader of it
-# (`read_picture_metadata`).
+# (`read_picture_metadata`), and its IPTC in Photoshop's image resources
+# (`read_iptc`) and its XMP packet in XMP's data model (`read_xmp`); a
+# JPEG's, a PNG's and a TIFF's read by the engine (`read_metadata_jpeg`,
+# `read_metadata_png`, `read_metadata_tiff`) and changed and written by its
+# operations (`write_metadata`).
 atomos-metadata = { path = "../crates/atomos-metadata" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
-# it (`read_png`).
+# it (`read_png`), and the chunks the metadata targets frame again with
+# their CRC-32 (`read_metadata_png`, `write_metadata`).
 atomos-png = { path = "../crates/atomos-png" }
 # The image editor's project file: an OpenRaster file whole, its layer
 # stack, a layer's PNG framing and a drawing's subset of SVG
@@ -2004,6 +2009,30 @@ path = "targets/read_png.rs"
 [[bin]]
 name = "read_appended"
 path = "targets/read_appended.rs"
+
+[[bin]]
+name = "read_xmp"
+path = "targets/read_xmp.rs"
+
+[[bin]]
+name = "read_metadata_jpeg"
+path = "targets/read_metadata_jpeg.rs"
+
+[[bin]]
+name = "read_metadata_png"
+path = "targets/read_metadata_png.rs"
+
+[[bin]]
+name = "read_metadata_tiff"
+path = "targets/read_metadata_tiff.rs"
+
+[[bin]]
+name = "write_metadata"
+path = "targets/write_metadata.rs"
+
+[[bin]]
+name = "read_iptc"
+path = "targets/read_iptc.rs"
 
 [[bin]]
 name = "describe_camera"

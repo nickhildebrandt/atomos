@@ -13,7 +13,8 @@ use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixDatagram;
 
 use atomos_colour::{Kind, Profile};
-use atomos_metadata::Record;
+use atomos_metadata::container::Part;
+use atomos_metadata::{Orientation, Record};
 use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message,
     REQUEST_LENGTH, Refusal, Request, Size, Space,
@@ -114,35 +115,102 @@ fn the_box_is_turned_where_the_orientation_turns_the_picture_and_the_pixels_are_
     // landscape at 400 by 300.
     let answer = made(&jpeg, fitted(300, 400));
     assert_eq!((answer.header.width, answer.header.height), (400, 300));
-    assert!(answer.record.file_orientation().transposes());
+    assert!(answer.orientation.transposes());
     let upright = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(1, "Camera"));
     let answer = made(&upright, fitted(300, 400));
     assert_eq!((answer.header.width, answer.header.height), (300, 225));
 }
 
 #[test]
-fn the_record_is_the_one_readers_and_travels_as_the_block_its_writer_makes() {
+fn the_orientation_is_the_engines_and_travels_as_the_protocols_block() {
     let jpeg = images::with_exif(&images::photo_jpeg(64, 48), &images::exif(3, "Camera"));
     let answer = made(&jpeg, fitted(32, 32));
-    assert_eq!(answer.record, atomos_metadata::read(&jpeg).expect("read"));
-    let block = answer.metadata().expect("written");
-    let again = atomos_metadata::read(&block).expect("read again");
-    assert_eq!(again.orientation, Some(3));
-    assert_eq!(again.entries, answer.record.entries);
-    // A picture without metadata travels as an empty block.
+    assert_eq!(
+        answer.orientation,
+        Record::read(&jpeg).expect("read").orientation()
+    );
+    assert_eq!(answer.orientation, turn(3));
+    assert_eq!(protocol::orientation(&answer.metadata()), Some(turn(3)));
+    // A picture without metadata travels upright, as an empty block.
     let plain = made(&images::photo_jpeg(64, 48), fitted(32, 32));
-    assert_eq!(plain.record, Record::default());
-    assert_eq!(plain.metadata().expect("written"), Vec::<u8>::new());
-    // Entries without an orientation travel with the upright one.
-    let mut unturned = answer.clone();
-    unturned.record.orientation = None;
-    let again = atomos_metadata::read(&unturned.metadata().expect("written")).expect("read again");
-    assert_eq!(again.orientation, Some(1));
-    assert_eq!(again.entries, answer.record.entries);
-    // A file whose metadata does not read is a picture without it.
+    assert_eq!(plain.orientation, Orientation::UPRIGHT);
+    assert_eq!(plain.metadata(), Vec::<u8>::new());
+    // A file whose metadata does not read is shown as stored: the engine
+    // names its EXIF unreadable and reads no orientation from it.
     let broken = images::with_exif(&images::photo_jpeg(64, 48), b"MM\0*\0\0\0\x08\xff");
-    assert!(atomos_metadata::read(&broken).is_err());
-    assert_eq!(made(&broken, fitted(32, 32)).record, Record::default());
+    let unreadable: Vec<Part> = Record::read(&broken)
+        .expect("its container read")
+        .unreadable()
+        .iter()
+        .map(|block| block.part)
+        .collect();
+    assert_eq!(unreadable, [Part::Exif]);
+    assert_eq!(
+        made(&broken, fitted(32, 32)).orientation,
+        Orientation::UPRIGHT
+    );
+}
+
+/// The orientation of EXIF's value `value`.
+fn turn(value: u16) -> Orientation {
+    Orientation::of_exif(value).expect("a value of EXIF's")
+}
+
+/// Technique: partition -- an orientation in XMP alone, in each of EXIF's
+/// eight values, and one beside EXIF's. Oracle: MWG 2.0's order, EXIF's
+/// form read before XMP's (`Record::orientation`), and the protocol's fit
+/// of the box turned where the orientation transposes.
+#[test]
+fn an_orientation_only_xmp_names_turns_the_frame_as_the_engine_reads_it() {
+    // A portrait box of 300 by 400 fits the stored landscape at 400 by 300
+    // where the picture is shown turned a quarter, at 300 by 225 upright.
+    let photo = images::photo_jpeg(1600, 1200);
+    for value in 1..=8 {
+        let jpeg = images::with_xmp(&photo, &images::xmp(value));
+        let answer = made(&jpeg, fitted(300, 400));
+        assert_eq!(answer.orientation, turn(value), "XMP's {value}");
+        let size = if value >= 5 { (400, 300) } else { (300, 225) };
+        assert_eq!(
+            (answer.header.width, answer.header.height),
+            size,
+            "XMP's {value}"
+        );
+        assert_eq!(
+            protocol::orientation(&answer.metadata()),
+            Some(turn(value)),
+            "XMP's {value}"
+        );
+    }
+    // EXIF's form is read first: XMP's turn beside it is not.
+    let both = images::with_xmp(
+        &images::with_exif(&photo, &images::exif(1, "Camera")),
+        &images::xmp(6),
+    );
+    assert_eq!(
+        made(&both, fitted(300, 400)).orientation,
+        Orientation::UPRIGHT
+    );
+}
+
+/// Technique: partition -- a JPEG of one picture, with a Multi-Picture
+/// index, with data after its end; a PNG still and animated. Oracle: CIPA
+/// DC-007's `MPF` segment, the data after a JPEG's `EOI`, and PNG's
+/// `acTL` (W3C PNG third edition, 11.3.5.1): each a picture no save keeps.
+#[test]
+fn further_pictures_and_an_animation_are_said_as_more_images() {
+    let photo = images::photo_jpeg(64, 48);
+    let more = |bytes: &[u8]| made(bytes, fitted(32, 32)).header.more_images;
+    assert!(!more(&photo));
+    assert!(more(&images::with_segment(&photo, 0xe2, b"MPF\0II*\0")));
+    assert!(more(
+        &[photo.as_slice(), b"a motion photo's video"].concat()
+    ));
+    let still = images::png(4, 4, images::GREY, 8, &[0; 16], &[]);
+    assert!(!more(&still));
+    // One frame, played once: the default picture is the frame.
+    let control = [0, 0, 0, 1, 0, 0, 0, 0].to_vec();
+    let animated = images::png(4, 4, images::GREY, 8, &[0; 16], &[(*b"acTL", control)]);
+    assert!(more(&animated));
 }
 
 /// RGBA samples of `width` by `height`: four quarters, the last half
@@ -863,6 +931,6 @@ proptest! {
         let stored_box = if turned >= 5 { (box_height, box_width) } else { (box_width, box_height) };
         let stored_request = Request::fitted(stored_box.0, stored_box.1, colour).expect("a box");
         holds(&answer, (width, height), stored_request)?;
-        prop_assert_eq!(answer.record.orientation, Some(turned));
+        prop_assert_eq!(answer.orientation, turn(turned));
     }
 }

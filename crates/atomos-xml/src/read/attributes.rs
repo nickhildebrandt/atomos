@@ -71,11 +71,27 @@ pub(crate) fn normalised(written: &str) -> Result<Cow<'_, str>, Invalid> {
     Ok(Cow::Owned(value))
 }
 
+/// The value `normalised` as XML normalises that of an attribute declared
+/// of a type other than CDATA further (XML 1.0, section 3.3.3): its
+/// leading and trailing spaces dropped and each run of spaces made one.
+pub(crate) fn tokenised(normalised: Cow<'_, str>) -> Cow<'_, str> {
+    if !normalised.starts_with(' ') && !normalised.ends_with(' ') && !normalised.contains("  ") {
+        return normalised;
+    }
+    Cow::Owned(
+        normalised
+            .split(' ')
+            .filter(|token| !token.is_empty())
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::borrow::Cow;
 
-    use super::normalised;
+    use super::{normalised, tokenised};
     use crate::error::{Construct, Invalid, Malformed};
 
     #[test]
@@ -100,5 +116,25 @@ mod tests {
             normalised("a&amp"),
             Err(Invalid::Syntax(Malformed::Written(Construct::Reference)))
         ));
+    }
+
+    /// Verifies: XML 1.0 section 3.3.3, the further normalisation of a
+    /// value whose attribute is declared of a type other than CDATA.
+    /// Technique: equivalence classes of where spaces stand. Oracle: the
+    /// specification's rule.
+    #[test]
+    fn a_tokenised_value_loses_its_outer_spaces_and_its_runs_of_them() {
+        assert!(matches!(
+            tokenised(Cow::Borrowed("a b")),
+            Cow::Borrowed("a b")
+        ));
+        for (value, further) in [
+            (" urn:xyzzy ", "urn:xyzzy"),
+            ("a  b   c", "a b c"),
+            ("   ", ""),
+            ("\ta\t", "\ta\t"),
+        ] {
+            assert_eq!(tokenised(Cow::Borrowed(value)), further, "{value:?}");
+        }
     }
 }

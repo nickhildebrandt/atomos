@@ -6,6 +6,7 @@ close
 exit
 fcntl  # the standard library's check, in a build with debug assertions, that a descriptor it closes is open (F_GETFD); the helper built as it ships makes none, and the filter lets it run with F_GETFD alone
 futex
+getrandom
 gettid
 madvise
 mmap

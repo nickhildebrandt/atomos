@@ -6,9 +6,12 @@ accepted 2026-12-25 (the coordinator, on the review of M0.129: built, a
 detail of the implementation); proposed from 2026-12-21 (roadmap M22.112,
 the image editor research's E1; libjpeg-turbo stays out under decision
 0235, ruled 2026-12-22) ·
-**Amended by:** [0421](0421-one-picture-library-of-atomos-s-own.md) (its
-decoders and `moxcms` adopted, the protocol's raster, region and planes,
-the open point carried) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
+**Amended by:**
+[0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md) (§5: the
+engine's record in its own encoding);
+[0421](0421-one-picture-library-of-atomos-s-own.md) (its decoders and
+`moxcms` adopted, the protocol's raster, region and planes, the open
+point carried) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (the confined
 helper), [0233](0233-one-metadata-reader.md) (one metadata reader, run in
 the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md)
@@ -425,6 +428,14 @@ loaders, adopted and started through the confinement helper.
   of the orientation": its reading of the orientation is now this helper's
   (decision 0235 as amended 2026-12-24); its decoding moves onto this helper
   as a request of it in a later block.
+
+### 2026-12-23: the engine's record handed over (decision [0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md))
+
+§5: the metadata the helper hands over is `atomos-metadata`'s record in
+the engine's own encoding (one writer and one reader of it, fuzzed as
+`read_metadata_record`), no longer a fresh EXIF block: the record now
+holds XMP, IPTC and the blocks the engine carries without reading them.
+An unreadable block reaches the client named, never as an empty record.
 
 ### 2026-12-27: accepted, as decision 0421 amends it
 

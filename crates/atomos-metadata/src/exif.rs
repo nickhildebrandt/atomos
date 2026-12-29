@@ -1,675 +1,819 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! EXIF's TIFF structure, read for the allow-listed entries and written
-//! fresh.
+//! EXIF (CIPA DC-008-2023, EXIF 3.0), the native model: every directory
+//! of an EXIF block read and kept -- IFD0, the Exif, GPS and
+//! interoperability directories, and IFD1 with its thumbnail -- every
+//! entry with its kind and its bytes, a maker note at its place, and the
+//! block written again from them.
 //!
-//! A block begins with the byte order (`II` little-endian, `MM`
-//! big-endian), 42, and the offset of the first image file directory
-//! (IFD0). A directory is a count and twelve-byte entries -- tag, kind,
-//! count, and the value itself where it fits four bytes or else its
-//! offset -- in the order of their tags. IFD0's entries 0x8769 and 0x8825
-//! point to the photo's (Exif) and the location's (GPS) directories, and
-//! the photo's entry 0xA005 to the interoperability directory, whose index
-//! says the colour space a DCF camera recorded in. The reader visits those
-//! four and no other, each once, so a block that points in a circle is
-//! read once; IFD1, the thumbnail, is never read.
+//! The model is a TIFF structure ([`crate::tiff`]) and the bytes it was
+//! read from, which its pieces (the thumbnail's JPEG) are copied out of
+//! when it is written. Nothing is dropped for being unknown: an entry no
+//! table here names is carried with its kind and bytes as read. Text is
+//! read from ASCII entries (kind 2) and from EXIF 3.0's UTF-8 (kind 129),
+//! and written as UTF-8 into the kind the entry already had: kind 129
+//! only where the file already used it, so that a reader of EXIF 2.x is
+//! never handed a kind it does not know (REQ-METADATA-10). Windows' own
+//! tags (`XPTitle` and its siblings) hold UTF-16 in bytes and are read and
+//! written as such.
 //!
-//! What the reader keeps is budgeted by the bytes it takes written
-//! ([`written`]), so that any record read fits a JPEG's `APP1` segment
-//! again: a save with the location kept never fails for its size.
+//! The same model reads a TIFF file, whose directories are the file's:
+//! its IFD1 is then the file's second page, never a thumbnail.
 
-use super::{Error, SOFTWARE, jpeg, privacy};
+use crate::tiff::{self, Directory, Entry, KIND_LONG, Order, Pieces, Structure, Written};
 
-/// The tag of IFD0's pointer to the photo's directory.
-const PHOTO_POINTER: u16 = 0x8769;
+/// The tag of IFD0's pointer to the Exif directory.
+pub const EXIF_POINTER: u16 = 0x8769;
 
-/// The tag of IFD0's pointer to the location's directory.
-const LOCATION_POINTER: u16 = 0x8825;
+/// The tag of IFD0's pointer to the GPS directory.
+pub const GPS_POINTER: u16 = 0x8825;
 
-/// The tag of the photo directory's pointer to the interoperability
+/// The tag of the Exif directory's pointer to the interoperability
 /// directory.
-const INTEROPERABILITY_POINTER: u16 = 0xa005;
+pub const INTEROPERABILITY_POINTER: u16 = 0xa005;
 
-/// The pointers the reader follows and the writer writes: the directory
-/// holding one, its tag, and the directory it points to.
-const POINTERS: [(Directory, u16, Directory); 3] = [
-    (Directory::Image, PHOTO_POINTER, Directory::Photo),
-    (Directory::Image, LOCATION_POINTER, Directory::Location),
-    (
-        Directory::Photo,
-        INTEROPERABILITY_POINTER,
-        Directory::Interoperability,
-    ),
-];
+/// Kind 2: ASCII.
+pub const KIND_ASCII: u16 = 2;
 
-/// The tag of the orientation, in IFD0.
-pub const ORIENTATION: u16 = 0x0112;
+/// Kind 3: unsigned 16-bit numbers.
+pub const KIND_SHORT: u16 = 3;
 
-/// The tag of the software, in IFD0.
-const SOFTWARE_TAG: u16 = 0x0131;
+/// Kind 5: fractions of two unsigned 32-bit numbers.
+pub const KIND_RATIONAL: u16 = 5;
 
-/// The most entries a directory may have.
-const MOST_ENTRIES: usize = 1024;
+/// Kind 10: fractions of two signed 32-bit numbers.
+pub const KIND_SIGNED_RATIONAL: u16 = 10;
 
-/// The bytes a value takes in a written block beyond its entry: none where
-/// it fits the entry's four, else itself, begun on a word boundary.
-const fn stored(length: usize) -> usize {
-    if length <= 4 { 0 } else { length + length % 2 }
+/// Kind 1: bytes.
+pub const KIND_BYTE: u16 = 1;
+
+/// Kind 129: UTF-8 (EXIF 3.0).
+pub const KIND_UTF8: u16 = 129;
+
+/// Why an EXIF block could not be read or written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// Its TIFF structure.
+    #[error("the EXIF block's TIFF structure")]
+    Structure(#[source] tiff::Error),
 }
-
-/// What every written block takes besides the kept entries: its header,
-/// the four directories' counts and ends, and IFD0's software,
-/// orientation and three pointers.
-const FRAME: usize = 8 + 4 * (2 + 4) + 12 + stored(SOFTWARE.len() + 1) + 12 + 3 * 12;
-
-/// The bytes a record's kept entries may take written, all together: what
-/// a JPEG's `APP1` segment holds less the frame. Values may overlap in
-/// the block read, so a small block could otherwise name many times its
-/// own size.
-const BUDGET: usize = jpeg::LARGEST_BLOCK - FRAME;
 
 /// A directory of an EXIF block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Directory {
+pub enum Ifd {
     /// IFD0, the image's.
     Image,
-    /// The Exif IFD, the photograph's.
+    /// The Exif directory, the photograph's.
     Photo,
-    /// The interoperability IFD: its index names the colour space, "R03"
-    /// for Adobe RGB, where a camera wrote no ICC profile.
-    Interoperability,
-    /// The GPS IFD, the location's.
+    /// The GPS directory, the place's.
     Location,
+    /// The interoperability directory.
+    Interoperability,
+    /// IFD1: the thumbnail's in an EXIF block.
+    Thumbnail,
 }
 
-/// The kind of an entry's value, as TIFF 6.0 numbers them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Kind {
-    /// 1, unsigned bytes.
-    Byte,
-    /// 2, ASCII text ending in a zero.
-    Ascii,
-    /// 3, unsigned 16-bit numbers.
-    Short,
-    /// 4, unsigned 32-bit numbers.
-    Long,
-    /// 5, fractions of two unsigned 32-bit numbers.
-    Rational,
-    /// 6, signed bytes.
-    SignedByte,
-    /// 7, bytes of a meaning of their own.
-    Undefined,
-    /// 8, signed 16-bit numbers.
-    SignedShort,
-    /// 9, signed 32-bit numbers.
-    SignedLong,
-    /// 10, fractions of two signed 32-bit numbers.
-    SignedRational,
-    /// 11, 32-bit floating-point numbers.
-    Float,
-    /// 12, 64-bit floating-point numbers.
-    Double,
-}
+impl Ifd {
+    /// Every directory, in the order a block is read.
+    pub const ALL: [Self; 5] = [
+        Self::Image,
+        Self::Photo,
+        Self::Location,
+        Self::Interoperability,
+        Self::Thumbnail,
+    ];
 
-impl Kind {
-    /// The kind TIFF numbers `number`.
+    /// Its name, as EXIF 3.0 writes it.
     #[must_use]
-    pub fn of(number: u16) -> Option<Self> {
-        Some(match number {
-            1 => Self::Byte,
-            2 => Self::Ascii,
-            3 => Self::Short,
-            4 => Self::Long,
-            5 => Self::Rational,
-            6 => Self::SignedByte,
-            7 => Self::Undefined,
-            8 => Self::SignedShort,
-            9 => Self::SignedLong,
-            10 => Self::SignedRational,
-            11 => Self::Float,
-            12 => Self::Double,
-            _ => return None,
-        })
-    }
-
-    /// The number TIFF gives the kind.
-    #[must_use]
-    pub fn number(self) -> u16 {
-        self as u16 + 1
-    }
-
-    /// The bytes of one element whose order is swapped together: a
-    /// fraction's two numbers each.
-    #[must_use]
-    pub fn unit(self) -> usize {
+    pub fn word(self) -> &'static str {
         match self {
-            Self::Byte | Self::Ascii | Self::SignedByte | Self::Undefined => 1,
-            Self::Short | Self::SignedShort => 2,
-            Self::Long | Self::SignedLong | Self::Float => 4,
-            Self::Rational | Self::SignedRational | Self::Double => 8,
+            Self::Image => "0th IFD",
+            Self::Photo => "Exif IFD",
+            Self::Location => "GPS Info IFD",
+            Self::Interoperability => "Interoperability IFD",
+            Self::Thumbnail => "1st IFD",
         }
-    }
-
-    /// Whether the kind's elements are two numbers of four bytes each.
-    fn is_fraction(self) -> bool {
-        matches!(self, Self::Rational | Self::SignedRational)
     }
 }
 
-/// An entry kept: where it was, its tag, its kind and count, and its
-/// value's bytes in little-endian order.
+/// An EXIF block: its structure, and the bytes its pieces are in.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry {
-    /// The directory it belongs to.
-    pub directory: Directory,
-    /// The tag.
-    pub tag: u16,
-    /// The kind of its value.
-    pub kind: Kind,
-    /// The number of elements.
-    pub count: u32,
-    /// The value, little-endian.
-    pub value: Vec<u8>,
+pub struct Exif {
+    structure: Structure,
+    source: Vec<u8>,
 }
 
-/// A block being read, and its byte order.
-struct Block<'a> {
-    bytes: &'a [u8],
-    little: bool,
-}
-
-impl Block<'_> {
-    /// The two bytes at `at`, as a number.
-    fn short(&self, at: usize) -> Result<u16, Error> {
-        let bytes: [u8; 2] = self
-            .bytes
-            .get(at..at + 2)
-            .and_then(|bytes| bytes.try_into().ok())
-            .ok_or(Error::Exif(at))?;
-        Ok(if self.little {
-            u16::from_le_bytes(bytes)
-        } else {
-            u16::from_be_bytes(bytes)
+impl Exif {
+    /// The model of the EXIF block `block`: a TIFF structure beginning at
+    /// its first byte.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Structure`] for a structure that does not read.
+    pub fn read(block: &[u8]) -> Result<Self, Error> {
+        Ok(Self {
+            structure: tiff::read(block).map_err(Error::Structure)?,
+            source: block.to_vec(),
         })
     }
 
-    /// The four bytes at `at`, as a number.
-    fn long(&self, at: usize) -> Result<u32, Error> {
-        let bytes: [u8; 4] = self
-            .bytes
-            .get(at..at + 4)
-            .and_then(|bytes| bytes.try_into().ok())
-            .ok_or(Error::Exif(at))?;
-        Ok(if self.little {
-            u32::from_le_bytes(bytes)
-        } else {
-            u32::from_be_bytes(bytes)
+    /// An empty block in `order`: an IFD0 of nothing.
+    #[must_use]
+    pub(crate) fn empty(order: Order) -> Self {
+        Self {
+            structure: Structure {
+                order,
+                chain: vec![Directory::default()],
+            },
+            source: Vec::new(),
+        }
+    }
+
+    /// Its byte order.
+    #[must_use]
+    pub fn order(&self) -> Order {
+        self.structure.order
+    }
+
+    /// Its structure.
+    #[must_use]
+    pub fn structure(&self) -> &Structure {
+        &self.structure
+    }
+
+    /// The directory `ifd`, where the block has it.
+    #[must_use]
+    pub fn directory(&self, ifd: Ifd) -> Option<&Directory> {
+        let image = self.structure.chain.first();
+        match ifd {
+            Ifd::Image => image,
+            Ifd::Photo => image?.pointed(EXIF_POINTER),
+            Ifd::Location => image?.pointed(GPS_POINTER),
+            Ifd::Interoperability => image?
+                .pointed(EXIF_POINTER)?
+                .pointed(INTEROPERABILITY_POINTER),
+            Ifd::Thumbnail => self.structure.chain.get(1),
+        }
+    }
+
+    /// The directory `ifd`, to change: made, with the pointers that lead
+    /// to it, where the block has none -- but IFD1, which a block without
+    /// a thumbnail is never given.
+    pub(crate) fn directory_mut(&mut self, ifd: Ifd) -> Option<&mut Directory> {
+        if ifd == Ifd::Thumbnail {
+            return self.structure.chain.get_mut(1);
+        }
+        if self.structure.chain.is_empty() {
+            self.structure.chain.push(Directory::default());
+        }
+        let image = &mut self.structure.chain[0];
+        Some(match ifd {
+            Ifd::Photo => image.pointed_or_made(EXIF_POINTER),
+            Ifd::Location => image.pointed_or_made(GPS_POINTER),
+            Ifd::Interoperability => image
+                .pointed_or_made(EXIF_POINTER)
+                .pointed_or_made(INTEROPERABILITY_POINTER),
+            Ifd::Image | Ifd::Thumbnail => image,
         })
     }
 
-    /// The entries of the directory at `at`, raw: tag, kind number,
-    /// count, and where the entry begins.
-    fn directory(&self, at: usize) -> Result<Vec<(u16, u16, u32, usize)>, Error> {
-        let count = usize::from(self.short(at)?);
-        if count > MOST_ENTRIES {
-            return Err(Error::Exif(at));
-        }
-        (0..count)
-            .map(|place| {
-                let entry = at + 2 + 12 * place;
-                if self.bytes.len() < entry + 12 {
-                    return Err(Error::Exif(entry));
-                }
-                Ok((
-                    self.short(entry)?,
-                    self.short(entry + 2)?,
-                    self.long(entry + 4)?,
-                    entry,
-                ))
-            })
-            .collect()
+    /// The entry `tag` of `ifd`.
+    #[must_use]
+    pub fn entry(&self, ifd: Ifd, tag: u16) -> Option<&Entry> {
+        self.directory(ifd)?.entry(tag)
     }
 
-    /// The value of the entry beginning at `entry`, little-endian, its
-    /// entry and value written taken from what is `left` of the
-    /// [`BUDGET`].
-    fn value(
-        &self,
-        entry: usize,
-        kind: Kind,
-        count: u32,
-        left: &mut usize,
-    ) -> Result<Vec<u8>, Error> {
-        let length = usize::try_from(count)
-            .ok()
-            .and_then(|count| count.checked_mul(kind.unit()))
-            .filter(|length| 12 + stored(*length) <= *left)
-            .ok_or(Error::Exif(entry))?;
-        *left -= 12 + stored(length);
-        let start = if length <= 4 {
-            entry + 8
-        } else {
-            usize::try_from(self.long(entry + 8)?).map_err(|_| Error::Exif(entry))?
-        };
-        let mut value = self
-            .bytes
-            .get(start..start.checked_add(length).ok_or(Error::Exif(entry))?)
-            .ok_or(Error::Exif(entry))?
-            .to_vec();
-        if !self.little {
-            let swapped = if kind.is_fraction() { 4 } else { kind.unit() };
-            for element in value.chunks_exact_mut(swapped) {
-                element.reverse();
-            }
+    /// The text of the entry `tag` of `ifd`: an ASCII or UTF-8 value up to
+    /// its first zero, read as UTF-8 where it is, else as ISO 8859-1, as
+    /// MWG 2.0 (section 5.2) has a reader take EXIF's text; none for an
+    /// entry of another kind.
+    #[must_use]
+    pub fn text(&self, ifd: Ifd, tag: u16) -> Option<String> {
+        let entry = self.entry(ifd, tag)?;
+        if !matches!(entry.kind, KIND_ASCII | KIND_UTF8) {
+            return None;
         }
-        Ok(value)
-    }
-}
-
-/// The record of the EXIF block `bytes`.
-///
-/// # Errors
-///
-/// [`Error::Exif`] at the first byte that breaks the structure.
-pub fn read(bytes: &[u8]) -> Result<super::Record, Error> {
-    let little = match bytes.get(..2) {
-        Some(b"II") => true,
-        Some(b"MM") => false,
-        _ => return Err(Error::Exif(0)),
-    };
-    let block = Block { bytes, little };
-    if block.short(2)? != 42 {
-        return Err(Error::Exif(2));
-    }
-    let first = usize::try_from(block.long(4)?).map_err(|_| Error::Exif(4))?;
-    let mut record = super::Record::default();
-    let mut left = BUDGET;
-    let mut directories = vec![(Directory::Image, first)];
-    let mut place = 0;
-    while let Some(&(directory, at)) = directories.get(place) {
-        place += 1;
-        for (tag, number, count, entry) in block.directory(at)? {
-            if let Some(&(_, _, target)) = POINTERS
-                .iter()
-                .find(|(holder, pointer, _)| *holder == directory && *pointer == tag)
-            {
-                let offset =
-                    usize::try_from(block.long(entry + 8)?).map_err(|_| Error::Exif(entry))?;
-                if directories.iter().all(|(known, _)| *known != target) {
-                    directories.push((target, offset));
-                }
-                continue;
-            }
-            if directory == Directory::Image && tag == ORIENTATION {
-                // The first valid one counts, as an entry of any other
-                // tag does. The entry's twelve bytes are there: the
-                // directory's reading checked them.
-                record.orientation = record.orientation.or_else(|| {
-                    (number == 3 && count == 1)
-                        .then(|| block.short(entry + 8).ok())
-                        .flatten()
-                        .filter(|value| (1..=8).contains(value))
-                });
-                continue;
-            }
-            let Some(kind) = Kind::of(number) else {
-                continue;
-            };
-            if privacy(directory, tag).is_some() {
-                record.entries.push(Entry {
-                    directory,
-                    tag,
-                    kind,
-                    count,
-                    value: block.value(entry, kind, count, &mut left)?,
-                });
-            }
-        }
-    }
-    record
-        .entries
-        .sort_by_key(|entry| (entry.directory, entry.tag));
-    record
-        .entries
-        .dedup_by_key(|entry| (entry.directory, entry.tag));
-    Ok(record)
-}
-
-/// A fresh little-endian EXIF block of `entries`, with `orientation` and
-/// the editor as the software in IFD0, and the photo's, the
-/// interoperability and the location's directories where they have
-/// entries.
-///
-/// The directories follow one another in that order, each with its long
-/// values after it, so that where each begins is known before any is
-/// written and every pointer is written with its value.
-///
-/// # Errors
-///
-/// [`Error::Size`] where the block would not fit a JPEG's `APP1`
-/// segment -- never for a record read, whose entries are budgeted, but
-/// for entries gathered by other means. Every count and offset of a block
-/// that fits is far inside its field.
-pub fn written(entries: &[&Entry], orientation: u16) -> Result<Vec<u8>, Error> {
-    let software = Entry {
-        directory: Directory::Image,
-        tag: SOFTWARE_TAG,
-        kind: Kind::Ascii,
-        count: u32::try_from(SOFTWARE.len() + 1).unwrap_or(u32::MAX),
-        value: [SOFTWARE.as_bytes(), &[0]].concat(),
-    };
-    let oriented = Entry {
-        directory: Directory::Image,
-        tag: ORIENTATION,
-        kind: Kind::Short,
-        count: 1,
-        value: orientation.to_le_bytes().to_vec(),
-    };
-    // The directories in the order they are written, which is the order
-    // of [`Directory`]: a directory's place is its number.
-    let mut directories: [Vec<&Entry>; 4] = [
-        Directory::Image,
-        Directory::Photo,
-        Directory::Interoperability,
-        Directory::Location,
-    ]
-    .map(|directory| {
-        entries
+        let end = entry
+            .value
             .iter()
-            .copied()
-            .filter(|entry| entry.directory == directory)
-            .collect()
-    });
-    directories[0].extend([&software, &oriented]);
-    // A directory is written where it has entries or points to one that
-    // is written -- the photo's, for the interoperability directory. A
-    // pointer's target comes after its holder, so the last are decided
-    // first.
-    let mut written = [false; 4];
-    for place in (0..4).rev() {
-        written[place] = !directories[place].is_empty()
-            || POINTERS
-                .iter()
-                .any(|(holder, _, target)| *holder as usize == place && written[*target as usize]);
-    }
-    let held = |place: usize| {
-        POINTERS.iter().filter(move |(holder, _, target)| {
-            *holder as usize == place && written[*target as usize]
+            .position(|byte| *byte == 0)
+            .unwrap_or(entry.value.len());
+        let bytes = &entry.value[..end];
+        Some(match std::str::from_utf8(bytes) {
+            Ok(text) => text.to_owned(),
+            Err(_) => bytes.iter().map(|byte| char::from(*byte)).collect(),
         })
-    };
-    // Where each written directory begins: after the header and the
-    // written ones before it.
-    let mut starts = [0_usize; 4];
-    let mut at = 8;
-    for (place, entries) in directories.iter().enumerate() {
-        if written[place] {
-            starts[place] = at;
-            at += 2
-                + 12 * (entries.len() + held(place).count())
-                + 4
-                + entries
+    }
+
+    /// The entry `tag` of `ifd` set to `text`, ending in a zero: of kind
+    /// UTF-8 where the entry already was, else ASCII, whose bytes are
+    /// UTF-8 where the text is not ASCII, as MWG 2.0 (section 5.2) has a
+    /// writer do.
+    pub(crate) fn set_text(&mut self, ifd: Ifd, tag: u16, text: &str) {
+        let kind = match self.entry(ifd, tag) {
+            Some(entry) if entry.kind == KIND_UTF8 => KIND_UTF8,
+            _ => KIND_ASCII,
+        };
+        let value = [text.as_bytes(), &[0]].concat();
+        self.set(ifd, tag, kind, value);
+    }
+
+    /// The text of a Windows tag (`XPTitle` 0x9C9B to `XPSubject` 0x9C9F in
+    /// IFD0): bytes of UTF-16, least significant first, up to a zero
+    /// character; none for an entry of another kind or no UTF-16.
+    #[must_use]
+    pub fn windows_text(&self, tag: u16) -> Option<String> {
+        let entry = self.entry(Ifd::Image, tag)?;
+        if entry.kind != KIND_BYTE {
+            return None;
+        }
+        let units: Vec<u16> = entry
+            .value
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .take_while(|unit| *unit != 0)
+            .collect();
+        String::from_utf16(&units).ok()
+    }
+
+    /// The Windows tag `tag` of IFD0 set to `text`, in UTF-16 ending in a
+    /// zero character.
+    pub(crate) fn set_windows_text(&mut self, tag: u16, text: &str) {
+        let value: Vec<u8> = text
+            .encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        self.set(Ifd::Image, tag, KIND_BYTE, value);
+    }
+
+    /// The numbers of the entry `tag` of `ifd`: its `BYTE`, `SHORT` or
+    /// `LONG` elements; none for an entry of another kind.
+    #[must_use]
+    pub fn numbers(&self, ifd: Ifd, tag: u16) -> Option<Vec<u32>> {
+        let entry = self.entry(ifd, tag)?;
+        let order = self.order();
+        match entry.kind {
+            KIND_BYTE => Some(entry.value.iter().map(|byte| u32::from(*byte)).collect()),
+            KIND_SHORT => Some(
+                entry
+                    .value
+                    .as_chunks::<2>()
+                    .0
                     .iter()
-                    .map(|entry| stored(entry.value.len()))
-                    .sum::<usize>();
+                    .map(|pair| u32::from(order.short(*pair)))
+                    .collect(),
+            ),
+            KIND_LONG => Some(
+                entry
+                    .value
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|four| order.long(*four))
+                    .collect(),
+            ),
+            _ => None,
         }
     }
-    if at > jpeg::LARGEST_BLOCK {
-        return Err(Error::Size(at));
-    }
-    let pointers: Vec<Vec<Entry>> = (0..4)
-        .map(|place| {
-            held(place)
-                .map(|(holder, tag, target)| Entry {
-                    directory: *holder,
-                    tag: *tag,
-                    kind: Kind::Long,
-                    count: 1,
-                    value: offset(starts[*target as usize]).to_le_bytes().to_vec(),
-                })
-                .collect()
-        })
-        .collect();
-    let mut block = b"II*\0\x08\0\0\0".to_vec();
-    for ((entries, pointers), written) in directories.iter_mut().zip(&pointers).zip(written) {
-        if written {
-            entries.extend(pointers);
-            entries.sort_by_key(|entry| entry.tag);
-            written_directory(&mut block, entries);
-        }
-    }
-    Ok(block)
-}
 
-/// `entries` written at the end of `block` as a directory, their long
-/// values after it. The block fits a segment, so its count fits 16 bits.
-fn written_directory(block: &mut Vec<u8>, entries: &[&Entry]) {
-    let at = block.len();
-    let count = u16::try_from(entries.len()).unwrap_or(u16::MAX);
-    block.extend_from_slice(&count.to_le_bytes());
-    let mut data_at = at + 2 + 12 * entries.len() + 4;
-    let mut data = Vec::new();
-    for entry in entries {
-        block.extend_from_slice(&entry.tag.to_le_bytes());
-        block.extend_from_slice(&entry.kind.number().to_le_bytes());
-        block.extend_from_slice(&entry.count.to_le_bytes());
-        if entry.value.len() <= 4 {
-            let mut inline = entry.value.clone();
-            inline.resize(4, 0);
-            block.extend_from_slice(&inline);
-        } else {
-            block.extend_from_slice(&offset(data_at).to_le_bytes());
-            data.extend_from_slice(&entry.value);
-            data_at += entry.value.len();
-            // A value begins on a word boundary, as TIFF asks.
-            if entry.value.len() % 2 == 1 {
-                data.push(0);
-                data_at += 1;
+    /// The fractions of the entry `tag` of `ifd`, each its numerator and
+    /// denominator: `RATIONAL` elements, or `SRATIONAL` ones as signed
+    /// numbers; none for an entry of another kind.
+    #[must_use]
+    pub fn fractions(&self, ifd: Ifd, tag: u16) -> Option<Vec<(i64, i64)>> {
+        let entry = self.entry(ifd, tag)?;
+        let order = self.order();
+        let signed = match entry.kind {
+            KIND_RATIONAL => false,
+            KIND_SIGNED_RATIONAL => true,
+            _ => return None,
+        };
+        let number = |four: [u8; 4]| {
+            let long = order.long(four);
+            if signed {
+                i64::from(i32::from_ne_bytes(long.to_ne_bytes()))
+            } else {
+                i64::from(long)
             }
+        };
+        Some(
+            entry
+                .value
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|eight| {
+                    let (numerator, denominator) = eight.split_at(4);
+                    (
+                        number(numerator.try_into().unwrap_or_default()),
+                        number(denominator.try_into().unwrap_or_default()),
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    /// The entry `tag` of `ifd` set to one `SHORT`.
+    pub(crate) fn set_short(&mut self, ifd: Ifd, tag: u16, number: u16) {
+        let value = self.order().short_bytes(number).to_vec();
+        self.set(ifd, tag, KIND_SHORT, value);
+    }
+
+    /// The entry `tag` of `ifd` set to one `LONG`.
+    pub(crate) fn set_long(&mut self, ifd: Ifd, tag: u16, number: u32) {
+        let value = self.order().long_bytes(number).to_vec();
+        self.set(ifd, tag, KIND_LONG, value);
+    }
+
+    /// The entry `tag` of `ifd` set to `RATIONAL`s, each a numerator and a
+    /// denominator.
+    pub(crate) fn set_fractions(&mut self, ifd: Ifd, tag: u16, fractions: &[(u32, u32)]) {
+        let order = self.order();
+        let value: Vec<u8> = fractions
+            .iter()
+            .flat_map(|(numerator, denominator)| {
+                [order.long_bytes(*numerator), order.long_bytes(*denominator)].concat()
+            })
+            .collect();
+        self.set(ifd, tag, KIND_RATIONAL, value);
+    }
+
+    /// The entry `tag` of `ifd` set to the `BYTE`s `bytes`.
+    pub(crate) fn set_bytes(&mut self, ifd: Ifd, tag: u16, bytes: &[u8]) {
+        self.set(ifd, tag, KIND_BYTE, bytes.to_vec());
+    }
+
+    /// The entry `tag` of `ifd` set to `value`, of `kind`, its count the
+    /// value's elements; a maker note keeps the place it had.
+    fn set(&mut self, ifd: Ifd, tag: u16, kind: u16, value: Vec<u8>) {
+        let unit = tiff::unit(kind).unwrap_or(1);
+        let count = u32::try_from(value.len() / unit).unwrap_or(u32::MAX);
+        let place = self.entry(ifd, tag).and_then(|entry| entry.place);
+        if let Some(directory) = self.directory_mut(ifd) {
+            directory.set(Entry {
+                tag,
+                kind,
+                count,
+                value,
+                place,
+            });
         }
     }
-    // No next directory: IFD1, the thumbnail, is never written.
-    block.extend_from_slice(&0_u32.to_le_bytes());
-    block.extend_from_slice(&data);
-}
 
-/// An offset in a block, which fits a segment's 64 KiB.
-fn offset(at: usize) -> u32 {
-    u32::try_from(at).unwrap_or(u32::MAX)
+    /// The entry `tag` of `ifd` taken out.
+    pub(crate) fn remove(&mut self, ifd: Ifd, tag: u16) -> Option<Entry> {
+        self.directory(ifd)?;
+        self.directory_mut(ifd)?.remove(tag)
+    }
+
+    /// Every value of an image directory -- IFD0, IFD1 and the further
+    /// pages of a TIFF -- whose tag is `taken`, taken out.
+    pub(crate) fn remove_entries(&mut self, taken: fn(u16) -> bool) {
+        for directory in &mut self.structure.chain {
+            directory.entries.retain(|entry| !taken(entry.tag));
+        }
+    }
+
+    /// The tag of the offsets of a piece of the block read -- a strip, a
+    /// tile, a thumbnail -- that lies over its directories' tables or
+    /// values, so that copying the piece copies them: [`crate::tiff::overlaid`].
+    pub(crate) fn overlaid(&self) -> Option<u16> {
+        crate::tiff::overlaid(&self.source)
+    }
+
+    /// The directory `ifd` taken out with everything in it and below it;
+    /// IFD0 is emptied. Whether there was one.
+    pub(crate) fn remove_directory(&mut self, ifd: Ifd) -> bool {
+        if self.directory(ifd).is_none() {
+            return false;
+        }
+        let image = &mut self.structure.chain[0];
+        match ifd {
+            Ifd::Image => *image = Directory::default(),
+            Ifd::Photo => {
+                image.unpoint(EXIF_POINTER);
+            }
+            Ifd::Location => {
+                image.unpoint(GPS_POINTER);
+            }
+            Ifd::Interoperability => {
+                // The Exif directory is there: the interoperability
+                // directory, found above, is below it.
+                image
+                    .pointed_or_made(EXIF_POINTER)
+                    .unpoint(INTEROPERABILITY_POINTER);
+            }
+            Ifd::Thumbnail => self.structure.chain.truncate(1),
+        }
+        true
+    }
+
+    /// The thumbnail's JPEG: IFD1's piece of `JPEGInterchangeFormat`.
+    #[must_use]
+    pub fn thumbnail(&self) -> Option<&[u8]> {
+        let pieces: &Pieces = self
+            .directory(Ifd::Thumbnail)?
+            .pieces
+            .iter()
+            .find(|pieces| pieces.offsets == 0x0201)?;
+        self.source.get(pieces.ranges.first()?.clone())
+    }
+
+    /// The maker note: the Exif directory's entry 0x927C.
+    #[must_use]
+    pub fn maker_note(&self) -> Option<&Entry> {
+        self.entry(Ifd::Photo, tiff::MAKER_NOTE)
+    }
+
+    /// Whether it holds no entry at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.structure.chain.iter().all(Directory::is_empty)
+    }
+
+    /// The block written: its structure laid anew, a maker note at its
+    /// place, its pieces copied from the bytes it was read from.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Structure`] where the structure cannot be written: a maker
+    /// note that cannot keep its place.
+    pub(crate) fn written(&self) -> Result<Written, Error> {
+        self.structure
+            .written(&self.source)
+            .map_err(Error::Structure)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Directory, Entry, Kind, read, written};
-    use crate::Error;
-    use crate::Location;
-    use crate::jpeg::{LARGEST_BLOCK, with_exif};
+    use proptest::prelude::*;
 
-    #[test]
-    fn every_kind_numbers_itself() {
-        for number in 1..=12 {
-            let kind = Kind::of(number).expect("a kind");
-            assert_eq!(kind.number(), number);
-            assert!([1, 2, 4, 8].contains(&kind.unit()));
-        }
-        assert_eq!(Kind::of(13), None);
-    }
+    use super::{Error, Exif, Ifd, KIND_ASCII, KIND_UTF8};
+    use crate::tiff::{self, Entry, KIND_LONG, MAKER_NOTE, Order};
 
-    #[test]
-    fn a_written_block_reads_back() {
-        let make = Entry {
-            directory: Directory::Image,
-            tag: 0x010f,
-            kind: Kind::Ascii,
-            count: 7,
-            value: b"Camera\0".to_vec(),
-        };
-        let exposure = Entry {
-            directory: Directory::Photo,
-            tag: 0x829a,
-            kind: Kind::Rational,
-            count: 1,
-            value: [1_u32.to_le_bytes(), 250_u32.to_le_bytes()].concat(),
-        };
-        let latitude = Entry {
-            directory: Directory::Location,
-            tag: 0x0002,
-            kind: Kind::Rational,
-            count: 3,
-            value: [52_u32, 1, 31, 1, 7, 1]
-                .iter()
-                .flat_map(|number| number.to_le_bytes())
-                .collect(),
-        };
-        let block = written(&[&make, &exposure, &latitude], 6).expect("a block");
-        // A kind TIFF does not number is passed over: IFD0's first entry,
-        // the make, given kind 13.
-        let mut unknown = block.clone();
-        unknown[12..14].copy_from_slice(&13_u16.to_le_bytes());
-        assert_eq!(read(&unknown).map(|record| record.entries.len()), Ok(2));
-        let record = read(&block).expect("a block");
-        assert_eq!(record.orientation, Some(6));
-        assert_eq!(record.entries, vec![make, exposure, latitude]);
-        // A block of nothing but the orientation and the software.
-        let bare = read(&written(&[], 3).expect("a block")).expect("a block");
-        assert_eq!(bare.orientation, Some(3));
-        assert_eq!(bare.entries, Vec::new());
-    }
-
-    #[test]
-    fn a_broken_block_is_refused_where_it_breaks() {
-        assert_eq!(read(b"XX"), Err(Error::Exif(0)));
-        assert_eq!(read(b"II\x2b\0\x08\0\0\0"), Err(Error::Exif(2)));
-        assert_eq!(read(b"II*\0\x08\0\0\0"), Err(Error::Exif(8)));
-        assert_eq!(read(b"II*\0\x08\0"), Err(Error::Exif(4)));
-        let many = [b"II*\0\x08\0\0\0".as_slice(), &[0x01, 0x08]].concat();
-        assert_eq!(read(&many), Err(Error::Exif(8)));
-        let short_entry = [b"II*\0\x08\0\0\0".as_slice(), &[1, 0, 0x0f, 0x01]].concat();
-        assert_eq!(read(&short_entry), Err(Error::Exif(10)));
-    }
-
-    /// A big-endian block whose IFD0 holds `entries`, raw.
-    fn big_endian(entries: &[[u8; 12]]) -> Vec<u8> {
-        let mut block = b"MM\0*\0\0\0\x08".to_vec();
-        block.extend_from_slice(&u16::try_from(entries.len()).expect("few").to_be_bytes());
-        for entry in entries {
-            block.extend_from_slice(entry);
-        }
+    /// A little-endian block of hand-written bytes (EXIF 3.0, 4.6), laid
+    /// in the order the writer lays a block: IFD0 at 8 with Make inline,
+    /// its Exif pointer to 50, its GPS pointer to 106 and IFD1 next at
+    /// 124; the Exif directory with an exposure time of 1/250 at 80 and its
+    /// interoperability pointer to 88; the interoperability directory with
+    /// its index; GPS with its latitude's reference; IFD1 with a thumbnail
+    /// of four bytes at 154.
+    fn camera_whole() -> Vec<u8> {
+        let mut block = b"II*\0\x08\0\0\0".to_vec();
+        block.extend_from_slice(&[3, 0]);
+        block.extend_from_slice(&[0x0f, 0x01, 2, 0, 4, 0, 0, 0, b'C', b'a', b'm', 0]);
+        block.extend_from_slice(&[0x69, 0x87, 4, 0, 1, 0, 0, 0, 50, 0, 0, 0]);
+        block.extend_from_slice(&[0x25, 0x88, 4, 0, 1, 0, 0, 0, 106, 0, 0, 0]);
+        block.extend_from_slice(&[124, 0, 0, 0]);
+        assert_eq!(block.len(), 50);
+        block.extend_from_slice(&[2, 0]);
+        block.extend_from_slice(&[0x9a, 0x82, 5, 0, 1, 0, 0, 0, 80, 0, 0, 0]);
+        block.extend_from_slice(&[0x05, 0xa0, 4, 0, 1, 0, 0, 0, 88, 0, 0, 0]);
         block.extend_from_slice(&[0; 4]);
+        block.extend_from_slice(&[1, 0, 0, 0, 250, 0, 0, 0]);
+        assert_eq!(block.len(), 88);
+        block.extend_from_slice(&[1, 0]);
+        block.extend_from_slice(&[0x01, 0x00, 2, 0, 4, 0, 0, 0, b'R', b'9', b'8', 0]);
+        block.extend_from_slice(&[0; 4]);
+        assert_eq!(block.len(), 106);
+        block.extend_from_slice(&[1, 0]);
+        block.extend_from_slice(&[0x01, 0x00, 2, 0, 2, 0, 0, 0, b'N', 0, 0, 0]);
+        block.extend_from_slice(&[0; 4]);
+        assert_eq!(block.len(), 124);
+        block.extend_from_slice(&[2, 0]);
+        block.extend_from_slice(&[0x01, 0x02, 4, 0, 1, 0, 0, 0, 154, 0, 0, 0]);
+        block.extend_from_slice(&[0x02, 0x02, 4, 0, 1, 0, 0, 0, 4, 0, 0, 0]);
+        block.extend_from_slice(&[0; 4]);
+        assert_eq!(block.len(), 154);
+        block.extend_from_slice(&[0xff, 0xd8, 0xff, 0xd9]);
         block
     }
 
+    /// Verifies: REQ-METADATA-9. Technique: partition. Oracle: specification.
     #[test]
-    fn the_first_orientation_is_the_one_read() {
-        let turned = [0x01, 0x12, 0x00, 0x03, 0, 0, 0, 1, 0x00, 0x06, 0, 0];
-        let mirrored = [0x01, 0x12, 0x00, 0x03, 0, 0, 0, 1, 0x00, 0x02, 0, 0];
-        let record = read(&big_endian(&[turned, mirrored])).expect("a block");
-        assert_eq!(record.orientation, Some(6));
-        let wrong = [0x01, 0x12, 0x00, 0x04, 0, 0, 0, 1, 0, 0, 0, 9];
-        let record = read(&big_endian(&[wrong, mirrored])).expect("a block");
-        assert_eq!(record.orientation, Some(2));
+    fn every_directory_of_a_camera_s_block_is_read() {
+        let exif = Exif::read(&camera_whole()).expect("a block");
+        assert_eq!(exif.order(), Order::Little);
+        assert_eq!(exif.text(Ifd::Image, 0x010f).as_deref(), Some("Cam"));
+        assert_eq!(exif.fractions(Ifd::Photo, 0x829a), Some(vec![(1, 250)]));
+        assert_eq!(exif.text(Ifd::Location, 0x0001).as_deref(), Some("N"));
+        assert_eq!(
+            exif.text(Ifd::Interoperability, 0x0001).as_deref(),
+            Some("R98")
+        );
+        assert_eq!(exif.thumbnail(), Some(&[0xff, 0xd8, 0xff, 0xd9][..]));
+        assert_eq!(
+            exif.directory(Ifd::Thumbnail)
+                .map(|thumbnail| thumbnail.entries.len()),
+            Some(0)
+        );
+        let words: Vec<&str> = Ifd::ALL.iter().map(|ifd| ifd.word()).collect();
+        assert_eq!(
+            words,
+            [
+                "0th IFD",
+                "Exif IFD",
+                "GPS Info IFD",
+                "Interoperability IFD",
+                "1st IFD"
+            ]
+        );
+        assert!(!exif.is_empty());
+        assert_eq!(exif.maker_note(), None);
     }
 
-    /// A big-endian block whose IFD0 points to a location directory of
-    /// `count` entries, each 60 bytes at the same place.
-    fn many_locations(count: u16) -> Vec<u8> {
-        let at = |offset: usize| u32::try_from(offset).expect("small").to_be_bytes();
-        let data = 26 + 2 + 12 * usize::from(count) + 4;
-        let mut block = b"MM\0*\0\0\0\x08\0\x01".to_vec();
-        block.extend_from_slice(&[0x88, 0x25, 0, 4, 0, 0, 0, 1]);
-        block.extend_from_slice(&at(26));
-        block.extend_from_slice(&[0; 4]);
-        block.extend_from_slice(&count.to_be_bytes());
-        for tag in 0..count {
-            block.extend_from_slice(&tag.to_be_bytes());
-            block.extend_from_slice(&[0, 7, 0, 0, 0, 60]);
-            block.extend_from_slice(&at(data));
+    /// Verifies: REQ-METADATA-9. Technique: partition. Oracle: relation.
+    #[test]
+    fn a_block_written_reads_back_equal_and_its_thumbnail_follows_it() {
+        let exif = Exif::read(&camera_whole()).expect("a block");
+        let written = exif.written().expect("written");
+        let again = Exif::read(&written.bytes).expect("read back");
+        for ifd in Ifd::ALL {
+            let entries = |exif: &Exif| {
+                exif.directory(ifd)
+                    .map(|directory| directory.entries.clone())
+            };
+            assert_eq!(entries(&again), entries(&exif), "{}", ifd.word());
         }
-        block.extend_from_slice(&[0; 4]);
-        block.extend_from_slice(&[b'L'; 60]);
-        block
+        assert_eq!(again.thumbnail(), exif.thumbnail());
+        // Laid as the writer lays: the same places as the camera's, whose
+        // order is the writer's, so the same bytes.
+        assert_eq!(written.bytes, camera_whole());
     }
 
+    /// Verifies: REQ-METADATA-20. Technique: partition. Oracle: specification.
     #[test]
-    fn a_record_read_always_fits_its_segment_written() {
-        // 908 entries of 60 bytes take 65,376 written, inside the budget;
-        // 909 would not fit an APP1 segment with the frame, and are
-        // refused as they are read rather than when the photo is saved.
-        let record = read(&many_locations(908)).expect("a block");
-        assert_eq!(record.entries.len(), 908);
-        let block = record.exif(Location::Kept, 1).expect("a block");
-        assert!(block.len() <= LARGEST_BLOCK, "{}", block.len());
-        let jpeg = [0xff, 0xd8, 0xff, 0xda, 0x00, 0x02, 0x12, 0xff, 0xd9];
-        assert!(with_exif(&jpeg, &block).is_ok());
+    fn a_block_that_does_not_read_is_refused_with_its_structure_s_reason() {
         assert_eq!(
-            read(&many_locations(909)).map(|record| record.entries.len()),
-            Err(Error::Exif(26 + 2 + 12 * 908))
+            Exif::read(b"XX"),
+            Err(Error::Structure(tiff::Error::Header))
         );
     }
 
+    /// Verifies: REQ-METADATA-10. Technique: partition. Oracle: specification.
     #[test]
-    fn entries_gathered_past_a_segment_are_refused_not_clamped() {
-        // The header, IFD0 with the software, the orientation and the
-        // pointer, the location's directory and 5,455 short entries, held
-        // by no record read, take 76 + 12 * 5,455 = 65,536 bytes: nine
-        // more than a segment holds, and 65,536 entries would not count.
-        let latitude = Entry {
-            directory: Directory::Location,
-            tag: 0x0001,
-            kind: Kind::Ascii,
-            count: 2,
-            value: b"N\0".to_vec(),
-        };
-        let fits = vec![&latitude; 5_454];
-        let block = written(&fits, 1).expect("a block");
-        assert_eq!(block.len(), LARGEST_BLOCK - 3);
-        let over = vec![&latitude; 5_455];
-        assert_eq!(written(&over, 1), Err(Error::Size(LARGEST_BLOCK + 9)));
-    }
-
-    #[test]
-    fn the_interoperability_index_is_kept() {
-        // Adobe RGB as a DCF camera names it, without an ICC profile.
-        let index = Entry {
-            directory: Directory::Interoperability,
-            tag: 0x0001,
-            kind: Kind::Ascii,
-            count: 4,
-            value: b"R03\0".to_vec(),
-        };
-        let block = written(&[&index], 1).expect("a block");
-        let record = read(&block).expect("a block");
-        assert_eq!(record.entries, vec![index.clone()]);
-        let exposure = Entry {
-            directory: Directory::Photo,
-            tag: 0x829a,
-            kind: Kind::Rational,
-            count: 1,
-            value: [1_u32.to_le_bytes(), 60_u32.to_le_bytes()].concat(),
-        };
-        let both = read(&written(&[&exposure, &index], 6).expect("a block")).expect("a block");
-        assert_eq!(both.entries, vec![exposure, index]);
-        assert_eq!(both.orientation, Some(6));
-    }
-
-    #[test]
-    fn a_duplicate_pointer_is_read_once() {
-        let pointer = [0x87, 0x69, 0x00, 0x04, 0, 0, 0, 1, 0, 0, 0, 8];
-        let record = read(&big_endian(&[pointer, pointer])).expect("a block");
-        assert_eq!(record.entries, Vec::new());
-    }
-
-    #[test]
-    fn a_big_endian_value_is_turned_little_endian() {
-        let exposure = [0x82, 0x9a, 0x00, 0x05, 0, 0, 0, 1, 0, 0, 0, 44];
-        let mut photo = b"MM\0*\0\0\0\x08\0\x01\x87\x69\0\x04\0\0\0\x01\0\0\0\x1a\0\0\0\0".to_vec();
-        photo.extend_from_slice(&[0, 1]);
-        photo.extend_from_slice(&exposure);
-        photo.extend_from_slice(&[0; 4]);
-        photo.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 250]);
-        let record = read(&photo).expect("a block");
+    fn text_is_written_as_utf8_only_where_the_file_already_used_it() {
+        let mut exif = Exif::empty(Order::Big);
+        assert!(exif.is_empty());
+        exif.set_text(Ifd::Image, 0x013b, "Ren\u{e9}e");
+        let artist = exif.entry(Ifd::Image, 0x013b).expect("set");
         assert_eq!(
-            record.entries[0].value,
-            [1_u32.to_le_bytes(), 250_u32.to_le_bytes()].concat()
+            (artist.kind, artist.value.as_slice()),
+            (KIND_ASCII, "Ren\u{e9}e\0".as_bytes())
         );
+        assert_eq!(exif.text(Ifd::Image, 0x013b).as_deref(), Some("Ren\u{e9}e"));
+        // An entry of kind 129 stays of it.
+        exif.set(Ifd::Image, 0x010e, KIND_UTF8, b"old\0".to_vec());
+        exif.set_text(Ifd::Image, 0x010e, "\u{65e5}\u{672c}");
+        let description = exif.entry(Ifd::Image, 0x010e).expect("set");
+        assert_eq!((description.kind, description.count), (KIND_UTF8, 7));
+        assert_eq!(
+            exif.text(Ifd::Image, 0x010e).as_deref(),
+            Some("\u{65e5}\u{672c}")
+        );
+        // ISO 8859-1 bytes read as their characters; another kind reads no
+        // text.
+        exif.set(Ifd::Image, 0x8298, KIND_ASCII, b"\xa9 2026\0".to_vec());
+        assert_eq!(
+            exif.text(Ifd::Image, 0x8298).as_deref(),
+            Some("\u{a9} 2026")
+        );
+        exif.set_short(Ifd::Image, 0x0112, 6);
+        assert_eq!(exif.text(Ifd::Image, 0x0112), None);
+        assert_eq!(exif.numbers(Ifd::Image, 0x0112), Some(vec![6]));
+        // A value without its zero reads to its end.
+        exif.set(Ifd::Image, 0x0131, KIND_ASCII, b"tool".to_vec());
+        assert_eq!(exif.text(Ifd::Image, 0x0131).as_deref(), Some("tool"));
+    }
+
+    /// Verifies: REQ-METADATA-9. Technique: partition. Oracle: specification.
+    #[test]
+    fn numbers_and_fractions_are_read_in_the_block_s_order() {
+        let mut exif = Exif::empty(Order::Big);
+        exif.set_long(Ifd::Photo, 0xa002, 4000);
+        exif.set_short(Ifd::Photo, 0x8827, 400);
+        exif.set(Ifd::Photo, 0xa404, 1, vec![7, 8]);
+        exif.set_fractions(Ifd::Location, 0x0002, &[(52, 1), (31, 1), (1234, 100)]);
+        exif.set(
+            Ifd::Photo,
+            0x9204,
+            10,
+            [0xff_u8, 0xff, 0xff, 0xfd, 0, 0, 0, 3].to_vec(),
+        );
+        assert_eq!(exif.numbers(Ifd::Photo, 0xa002), Some(vec![4000]));
+        assert_eq!(
+            exif.entry(Ifd::Photo, 0xa002)
+                .map(|entry| (entry.kind, entry.value.clone())),
+            Some((KIND_LONG, vec![0, 0, 0x0f, 0xa0]))
+        );
+        assert_eq!(exif.numbers(Ifd::Photo, 0x8827), Some(vec![400]));
+        assert_eq!(exif.numbers(Ifd::Photo, 0xa404), Some(vec![7, 8]));
+        assert_eq!(
+            exif.fractions(Ifd::Location, 0x0002),
+            Some(vec![(52, 1), (31, 1), (1234, 100)])
+        );
+        assert_eq!(exif.fractions(Ifd::Photo, 0x9204), Some(vec![(-3, 3)]));
+        assert_eq!(exif.fractions(Ifd::Photo, 0x8827), None);
+        assert_eq!(exif.numbers(Ifd::Location, 0x0002), None);
+        assert_eq!(exif.numbers(Ifd::Photo, 0x0001), None);
+    }
+
+    /// Verifies: REQ-METADATA-9. Technique: partition. Oracle: specification.
+    #[test]
+    fn windows_tags_hold_utf16() {
+        let mut exif = Exif::empty(Order::Little);
+        exif.set_windows_text(0x9c9b, "T\u{ed}tulo \u{1f600}");
+        assert_eq!(
+            exif.windows_text(0x9c9b).as_deref(),
+            Some("T\u{ed}tulo \u{1f600}")
+        );
+        assert_eq!(
+            &exif.entry(Ifd::Image, 0x9c9b).expect("set").value[..4],
+            &[b'T', 0, 0xed, 0]
+        );
+        exif.set_text(Ifd::Image, 0x9c9c, "ascii");
+        assert_eq!(exif.windows_text(0x9c9c), None);
+        // A lone surrogate is no UTF-16.
+        exif.set(Ifd::Image, 0x9c9d, 1, vec![0x00, 0xd8, 0, 0]);
+        assert_eq!(exif.windows_text(0x9c9d), None);
+    }
+
+    /// Verifies: REQ-METADATA-17. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn entries_and_directories_are_taken_out() {
+        let mut exif = Exif::read(&camera_whole()).expect("a block");
+        assert_eq!(
+            exif.remove(Ifd::Image, 0x010f).map(|entry| entry.tag),
+            Some(0x010f)
+        );
+        assert_eq!(exif.remove(Ifd::Image, 0x010f), None);
+        assert!(exif.remove_directory(Ifd::Interoperability));
+        assert!(exif.directory(Ifd::Interoperability).is_none());
+        assert!(exif.directory(Ifd::Photo).is_some());
+        assert!(exif.remove_directory(Ifd::Location));
+        assert!(!exif.remove_directory(Ifd::Location));
+        assert_eq!(exif.remove(Ifd::Location, 0x0001), None);
+        assert!(exif.directory(Ifd::Location).is_none());
+        assert!(exif.remove_directory(Ifd::Thumbnail));
+        assert_eq!(exif.thumbnail(), None);
+        assert!(exif.directory_mut(Ifd::Thumbnail).is_none());
+        assert!(exif.remove_directory(Ifd::Photo));
+        assert!(exif.remove_directory(Ifd::Image));
+        assert!(exif.is_empty());
+        // An interoperability directory asked for is made with its way.
+        exif.set_text(Ifd::Interoperability, 0x0001, "R03");
+        assert_eq!(
+            exif.text(Ifd::Interoperability, 0x0001).as_deref(),
+            Some("R03")
+        );
+        let written = exif.written().expect("written");
+        assert_eq!(
+            Exif::read(&written.bytes)
+                .expect("read")
+                .text(Ifd::Interoperability, 0x0001)
+                .as_deref(),
+            Some("R03")
+        );
+        // A structure without IFD0 is given one when written to.
+        let mut bare = Exif::empty(Order::Little);
+        bare.structure.chain.clear();
+        assert!(bare.directory(Ifd::Photo).is_none());
+        assert!(!bare.remove_directory(Ifd::Photo));
+        bare.set_short(Ifd::Image, 0x0112, 1);
+        assert_eq!(bare.numbers(Ifd::Image, 0x0112), Some(vec![1]));
+    }
+
+    /// Verifies: REQ-METADATA-9. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_thumbnail_s_value_is_set_only_in_a_block_that_has_a_thumbnail() {
+        // IFD1's Compression, 6 for a compressed thumbnail's JPEG (EXIF
+        // 3.0): a block without IFD1 is not given one by it.
+        let mut bare = Exif::empty(Order::Little);
+        bare.set_short(Ifd::Thumbnail, 0x0103, 6);
+        assert_eq!(bare, Exif::empty(Order::Little));
+        let mut camera = Exif::read(&camera_whole()).expect("a block");
+        camera.set_short(Ifd::Thumbnail, 0x0103, 6);
+        assert_eq!(camera.numbers(Ifd::Thumbnail, 0x0103), Some(vec![6]));
+    }
+
+    /// Verifies: REQ-METADATA-8. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_maker_note_changed_keeps_its_place_and_one_that_cannot_is_named() {
+        let mut exif = Exif::empty(Order::Little);
+        exif.set(Ifd::Photo, MAKER_NOTE, 7, b"Canon.......".to_vec());
+        exif.directory_mut(Ifd::Photo)
+            .and_then(|photo| photo.entry_mut(MAKER_NOTE))
+            .expect("set")
+            .place = Some(200);
+        exif.set(Ifd::Photo, MAKER_NOTE, 7, b"Canon!!!!!!!".to_vec());
+        assert_eq!(exif.maker_note().and_then(|note| note.place), Some(200));
+        let written = exif.written().expect("written");
+        assert_eq!(&written.bytes[200..212], b"Canon!!!!!!!");
+        exif.directory_mut(Ifd::Photo)
+            .and_then(|photo| photo.entry_mut(MAKER_NOTE))
+            .expect("set")
+            .place = Some(2);
+        assert_eq!(
+            exif.written(),
+            Err(Error::Structure(tiff::Error::Unplaceable(MAKER_NOTE)))
+        );
+    }
+
+    /// A strategy of entries of every kind a value may have, with values of
+    /// their kind's unit.
+    fn entries() -> impl Strategy<Value = Vec<(u16, u16, Vec<u8>)>> {
+        proptest::collection::vec(
+            (
+                (1_u16..0x8000).prop_filter(
+                    "a value's tag, no pointer's, piece's or free space's",
+                    |tag| {
+                        !tiff::POINTERS.contains(tag)
+                            && !tiff::FREE.contains(tag)
+                            && !tiff::UNMOVABLE.contains(tag)
+                            && tiff::PAIRS
+                                .iter()
+                                .all(|(offsets, counts)| tag != offsets && tag != counts)
+                    },
+                ),
+                prop_oneof![
+                    Just(1_u16),
+                    Just(2),
+                    Just(3),
+                    Just(4),
+                    Just(5),
+                    Just(7),
+                    Just(129)
+                ],
+                1_usize..12,
+            ),
+            0..10,
+        )
+        .prop_map(|chosen| {
+            chosen
+                .into_iter()
+                .map(|(tag, kind, count)| {
+                    let unit = tiff::unit(kind).expect("a kind");
+                    let value: Vec<u8> = (0..unit * count)
+                        .map(|at| u8::try_from(at % 200).expect("small"))
+                        .collect();
+                    (tag, kind, value)
+                })
+                .collect()
+        })
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-METADATA-9. Technique: property. Oracle: relation.
+        #[test]
+        fn every_entry_set_in_every_directory_reads_back_equal(
+            big in any::<bool>(),
+            image in entries(),
+            photo in entries(),
+            location in entries(),
+            interoperability in entries(),
+        ) {
+            let order = if big { Order::Big } else { Order::Little };
+            let mut exif = Exif::empty(order);
+            for (ifd, chosen) in [
+                (Ifd::Image, image),
+                (Ifd::Photo, photo),
+                (Ifd::Location, location),
+                (Ifd::Interoperability, interoperability),
+            ] {
+                for (tag, kind, value) in chosen {
+                    exif.set(ifd, tag, kind, value);
+                }
+            }
+            let written = exif.written().expect("written");
+            let again = Exif::read(&written.bytes).expect("read back");
+            for ifd in [Ifd::Image, Ifd::Photo, Ifd::Location, Ifd::Interoperability] {
+                let wanted: Vec<&Entry> = exif.directory(ifd).map_or_else(Vec::new, |directory| directory.entries.iter().collect());
+                let found: Vec<&Entry> = again.directory(ifd).map_or_else(Vec::new, |directory| directory.entries.iter().collect());
+                prop_assert_eq!(found, wanted);
+            }
+        }
+
+        /// Verifies: REQ-METADATA-20. Technique: property. Oracle: invariant.
+        #[test]
+        fn any_bytes_read_as_a_block_or_are_refused_and_what_reads_is_written(
+            bytes in proptest::collection::vec(any::<u8>(), 0..400),
+        ) {
+            for input in [[&b"II*\0\x08\0\0\0"[..], &bytes].concat(), [&b"MM\0*\0\0\0\x08"[..], &bytes].concat()] {
+                if let Ok(exif) = Exif::read(&input) {
+                    // A structure that read is written, unless a maker note
+                    // it holds cannot keep its place.
+                    match exif.written() {
+                        Ok(written) => prop_assert!(Exif::read(&written.bytes).is_ok()),
+                        Err(error) => prop_assert!(matches!(error, Error::Structure(tiff::Error::Unplaceable(MAKER_NOTE)))),
+                    }
+                }
+            }
+        }
     }
 }
