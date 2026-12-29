@@ -184,7 +184,7 @@ impl Repository {
         }
         repository.lock(".");
         repository.lock("fuzz");
-        repository.git(&["init", "-q"]);
+        atomos_testkit::repository::made(&repository.root(), &[]);
         repository.git(&["add", "."]);
         repository
     }

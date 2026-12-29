@@ -39,7 +39,7 @@
 
 use crate::arrangement::{Alignment, Arrangement, Attachment, Side, Unarranged};
 use crate::file::{self, Line, Unread};
-use crate::set::{Key, Set, correspondence};
+use crate::set::{Key, Set, correspondence, natural};
 use crate::{Candidate, choose_mode, edid};
 
 /// The most sets the machine's layouts remember; the least recently used
@@ -471,24 +471,46 @@ pub struct Remembered {
 
 impl Remembered {
     /// Its layout with only the monitors of `smaller` -- a set of fewer
-    /// monitors, all of them this one's -- each where it stood, at scale 1,
-    /// arranged again; none where `smaller` is no such set, none of its
-    /// monitors was shown, or what is left is not one piece. A closed lid
-    /// takes the panel out of the set of the desk (`KWin`'s lid-closed
-    /// configuration, made the same way), and a monitor unplugged of three
-    /// leaves the other two where they stood.
+    /// monitors, all of them this one's, on these connectors or others --
+    /// each where it stood, at scale 1, arranged again; none where `smaller`
+    /// is no such set, none of its monitors was shown, or what is left is
+    /// not one piece. A closed lid takes the panel out of the set of the
+    /// desk (`KWin`'s lid-closed configuration, made the same way), a
+    /// monitor unplugged of three leaves the other two where they stood,
+    /// and either of them with the dock on another port is the same desk
+    /// (decision 0341 point 2).
     fn reduced_to(&self, smaller: &Set, facts: &[Facts]) -> Option<Layout> {
         if smaller.len() >= self.set.len() {
             return None;
         }
-        // Where each monitor of this set is in `smaller`: the same key, or
+        // Where each monitor of this set is in `smaller`: where `smaller`
+        // holds as many monitors of its make as this set, the one at the
+        // same place in their connectors' natural order -- itself on the
+        // same connectors, its twin's renumbering on others, as
+        // `correspondence` matches a whole set --; else the same key, or
         // the twin left on the same connector, which no longer needs it to
         // be told apart.
+        let alike = |set: &Set, monitor: &Key| -> Vec<usize> {
+            let mut places: Vec<usize> = (0..set.len())
+                .filter(|&place| set.keys()[place].monitor() == *monitor)
+                .collect();
+            places.sort_by_key(|&place| natural(set.keys()[place].connector()));
+            places
+        };
         let places: Vec<Option<usize>> = self
             .set
             .keys()
             .iter()
-            .map(|key| {
+            .enumerate()
+            .map(|(place, key)| {
+                let monitor = key.monitor();
+                let (was, now) = (alike(&self.set, &monitor), alike(smaller, &monitor));
+                if was.len() == now.len() {
+                    return was
+                        .iter()
+                        .position(|&at| at == place)
+                        .and_then(|rank| now.get(rank).copied());
+                }
                 smaller.position(key).or_else(|| {
                     smaller.keys().iter().enumerate().position(|(place, now)| {
                         now.connector().is_none()

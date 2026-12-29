@@ -795,8 +795,11 @@ pub(crate) fn watch_segments(
 }
 
 /// Each packet `socket` is handed, given to `each` until it says it was the
-/// last wanted -- or until `until`, once nothing more has come: whether one
-/// was. Every wait is `poll`'s, with what is left until `until`.
+/// last wanted -- or until `until`, once nothing more has come, or until the
+/// socket is shut for reading and what was queued is read: whether one was.
+/// Every wait is `poll`'s, with what is left until `until`. A packet is
+/// never empty: a read of nothing is the socket's end (shutdown(2)), which
+/// `poll` says ready at every ask after, so the wait ends there.
 pub(super) fn handed_until(
     socket: impl AsFd,
     until: Instant,
@@ -811,6 +814,9 @@ pub(super) fn handed_until(
         if woke > 0 {
             let (_, length) =
                 atomos_syscall::net::recv(&socket, &mut packet[..], RecvFlags::empty())?;
+            if length == 0 {
+                return Ok(false);
+            }
             if each(&packet[..length]) {
                 return Ok(true);
             }

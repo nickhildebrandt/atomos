@@ -1440,7 +1440,7 @@ mod tests {
     fn a_commit_s_paths_are_read_as_written_and_an_index_of_one_s_own_is_read() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         for path in ["plain.md", "docs/caf\u{e9}.md", "docs/a b.md"] {
             std::fs::create_dir_all(root.join(path).parent().expect("in a directory"))
                 .expect("made");
@@ -1531,7 +1531,7 @@ mod tests {
             std::fs::create_dir_all(root.join(path).parent().expect("a parent")).expect("made");
             std::fs::write(root.join(path), text).expect("written");
         }
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         git(root, &["add", "-A"]);
         git(
             root,
@@ -1581,7 +1581,7 @@ mod tests {
         std::fs::create_dir_all(root.join("crates")).expect("made");
         std::fs::write(root.join("crates/kept.rs"), "kept").expect("written");
         std::fs::write(root.join("crates/edited.rs"), "committed").expect("written");
-        git(&root, &["init", "-q"]);
+        atomos_testkit::repository::made(&root, &[]);
         git(&root, &["add", "-A"]);
         git(
             &root,
@@ -1668,7 +1668,7 @@ mod tests {
         std::fs::write(root.join("crates/Cargo.toml"), "staged").expect("written");
         std::fs::write(root.join("README"), "not asked").expect("written");
         std::os::unix::fs::symlink("Cargo.toml", root.join("crates/linked")).expect("linked");
-        git(&root, &["init", "-q"]);
+        atomos_testkit::repository::made(&root, &[]);
         git(&root, &["add", "."]);
         std::fs::write(root.join("crates/Cargo.toml"), "changed after").expect("written");
         std::fs::write(root.join("crates/untracked.rs"), "").expect("written");
@@ -1941,7 +1941,7 @@ mod tests {
         ));
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         std::fs::write(root.join("bound"), "1\n").expect("written");
         std::fs::write(root.join("other"), "1\n").expect("written");
         git(root, &["add", "other"]);
@@ -2091,7 +2091,7 @@ mod tests {
             super::asked(root, arguments, None)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         };
-        git(&["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         std::fs::create_dir_all(root.join("crates/x/src")).expect("made");
         std::fs::write(root.join("crates/x/src/lib.rs"), "staged").expect("written");
         std::fs::write(root.join("other.rs"), "elsewhere").expect("written");
@@ -2188,7 +2188,7 @@ mod tests {
                 .expect("asked");
             assert!(said.status.success(), "git {arguments:?}: {said:?}");
         };
-        git(&["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         std::fs::create_dir_all(root.join("crates/x/src")).expect("made");
         std::fs::write(root.join("crates/x/src/lib.rs"), "committed").expect("written");
         std::fs::write(root.join("other.rs"), "elsewhere").expect("written");
@@ -2257,7 +2257,7 @@ mod tests {
         ] {
             std::os::unix::fs::symlink(target, root.join(link)).expect("linked");
         }
-        git(&root, &["init", "-q"]);
+        atomos_testkit::repository::made(&root, &[]);
         git(&root, &["add", "."]);
         git(
             &root,
@@ -2357,7 +2357,7 @@ mod tests {
                     .collect::<Vec<_>>()
             })
         };
-        git(&["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         std::fs::create_dir_all(root.join("ci")).expect("made");
         staged("first");
         // No commit yet: HEAD names none, which Git refuses to list, and
@@ -2480,7 +2480,7 @@ mod tests {
         std::fs::write(root.join("crates/a/src/x.rs"), "a\nb\nc\n").expect("written");
         std::fs::write(root.join("crates/a/src/moved.rs"), &moved).expect("written");
         std::fs::write(root.join("README"), "outside the crates\n").expect("written");
-        git(&["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         git(&["add", "--all"]);
         git(&["commit", "-q", "-m", "base"]);
         let base = git(&["rev-parse", "HEAD"]);
@@ -2587,7 +2587,7 @@ mod tests {
         ] {
             std::fs::write(root.join(path), text).expect("written");
         }
-        git(&["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         git(&["add", "--all"]);
         std::fs::write(root.join("crates/a/src/edited.rs"), "after\n").expect("written");
         std::fs::remove_file(root.join("crates/a/src/gone.rs")).expect("removed");
@@ -2617,14 +2617,7 @@ mod tests {
         let root = &directory.path().join("repository");
         let within = &directory.path().join("scratch");
         std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
-        let git = |at: &std::path::Path, arguments: &[&str]| {
-            crate::process::Program::new("git")
-                .args(arguments)
-                .current_dir(at)
-                .output(super::WITHIN)
-                .expect("git ran")
-        };
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         let base = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
         // A file not tracked that cannot be read: refused, by its name.
         let unreadable = root.join("crates/a/src/unreadable.rs");
@@ -2645,7 +2638,7 @@ mod tests {
         std::fs::remove_file(&unreadable).expect("removed");
         // A repository within that Git cannot add: no name, and Git's word.
         std::fs::create_dir(root.join("within")).expect("made");
-        git(&root.join("within"), &["init", "-q"]);
+        atomos_testkit::repository::made(&root.join("within"), &[]);
         assert!(matches!(
             super::tree_name(root, within),
             Err(super::Error::Refused { .. })
@@ -2653,7 +2646,7 @@ mod tests {
         // An index that is no file cannot be copied: no name.
         let other = directory.path().join("other");
         std::fs::create_dir(&other).expect("made");
-        git(&other, &["init", "-q"]);
+        atomos_testkit::repository::made(&other, &[]);
         std::fs::create_dir(other.join(".git/index")).expect("made");
         assert!(matches!(
             super::tree_name(&other, within),

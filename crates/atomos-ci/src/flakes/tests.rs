@@ -1360,7 +1360,7 @@ fn a_change_s_scope_is_the_tests_it_adds_or_edits() {
         "mod fresh;\n/// Old.\n#[test]\nfn documented() {}\n#[test]\nfn edited() { assert!(true); }\n",
     );
     write("crates/atomos-b/src/lib.rs", "#[test]\nfn untouched() {}\n");
-    git(&["init", "-q", "-b", "work"]);
+    atomos_testkit::repository::made(root, &["-b", "work"]);
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "the base"]);
     write(
