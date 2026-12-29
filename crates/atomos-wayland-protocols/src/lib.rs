@@ -24,7 +24,9 @@
 //! of both selections, `atomos_clipboard_history` for atomos's own
 //! `atomos_clipboard_history_v1`, by which the history keeps what was copied
 //! after its program closed, `pointer_gestures`, a touchpad's swipe, pinch
-//! and hold, `xdg_toplevel_tag` and `xdg_session_management` -- which
+//! and hold, `pointer_constraints` and `relative_pointer`, the pointer
+//! locked or confined to a surface and its motion told unaccelerated,
+//! `xdg_toplevel_tag` and `xdg_session_management` -- which
 //! window of its application a window is, and its client's session of
 //! windows, by which each is given back its layout -- and the three that
 //! pace a client's frames: `fifo`, `commit_timing` and `tearing_control`:

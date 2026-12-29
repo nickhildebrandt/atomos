@@ -163,6 +163,8 @@ mod tests {
                 time_us: 92,
                 dx: 1.0,
                 dy: 0.0,
+                dx_unaccelerated: 1.0,
+                dy_unaccelerated: 0.0,
             },
             Event::Position {
                 time_us: 93,

@@ -293,6 +293,19 @@ where
     }
 }
 
+/// What `surface` holds of its client's counted again, as [`recount`]
+/// counts it, where it is one of this crate's -- none where it is not:
+/// what a request of another protocol that adds to its double-buffered
+/// state -- a pointer constraint's region -- calls.
+pub(crate) fn recount_surface<D: RetainedHandler>(
+    state: &D,
+    client: &Client,
+    handle: &DisplayHandle,
+    surface: &WlSurface,
+) -> Option<()> {
+    data_of(surface).map(|data| recount(state, client, handle, data))
+}
+
 /// What `data`'s surface holds of its client's counted again
 /// ([`Inner::retained_bytes`]): past [`quota::RETAINED_BYTES`], the client
 /// is ended with `wl_display.no_memory`. The count is taken with the

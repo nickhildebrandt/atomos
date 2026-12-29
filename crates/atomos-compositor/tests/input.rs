@@ -7,6 +7,8 @@
 //! touchpad's gestures, and the session leaving the front of its seat.
 
 mod common;
+#[path = "input/constraints.rs"]
+mod constraints;
 #[path = "input/gestures.rs"]
 mod gestures;
 #[path = "input/taken.rs"]
@@ -355,6 +357,8 @@ fn a_pressed_button_keeps_the_pointer_on_its_surface_until_let_go() {
         time_us: world.now_us(),
         dx: 2.5,
         dy: -1.0,
+        dx_unaccelerated: 2.5,
+        dy_unaccelerated: -1.0,
     });
     assert_eq!(pointer(&mut world), ["motion 12.5 9", "frame"]);
 }

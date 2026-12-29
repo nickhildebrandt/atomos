@@ -17,6 +17,7 @@ pub mod idle;
 pub mod latency;
 pub mod lid;
 pub mod memory;
+pub mod motions;
 pub mod power;
 pub mod renderer;
 pub mod resize;
@@ -54,6 +55,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
             latency::run(crate::injection::Device::Touchpad, machine, settings)
         }
         Claim::Gestures => gestures::run(machine, settings),
+        Claim::PointerMotions => motions::run(machine, settings),
         Claim::Overview => animation::run(animation::Animation::Overview, machine, settings),
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
@@ -96,6 +98,7 @@ mod tests {
             (Claim::PointerLatency, include_str!("latency.rs")),
             (Claim::TouchpadLatency, include_str!("latency.rs")),
             (Claim::Gestures, include_str!("gestures.rs")),
+            (Claim::PointerMotions, include_str!("motions.rs")),
             (Claim::Overview, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::FilesResize, include_str!("resize.rs")),

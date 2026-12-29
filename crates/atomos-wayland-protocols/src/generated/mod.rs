@@ -75,8 +75,14 @@ pub mod xdg_toplevel_tag;
 /// The protocol `xdg_session_management_v1`.
 pub mod xdg_session_management;
 
+/// The protocol `pointer_constraints_unstable_v1`.
+pub mod pointer_constraints;
+
+/// The protocol `relative_pointer_unstable_v1`.
+pub mod relative_pointer;
+
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 103] = [
+pub static ERRORS: [(&str, u32, &str); 104] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -180,6 +186,7 @@ pub static ERRORS: [(&str, u32, &str); 103] = [
     ("xdg_session_v1", 2, "already_mapped"),
     ("xdg_session_v1", 3, "invalid_name"),
     ("xdg_session_v1", 4, "already_added"),
+    ("zwp_pointer_constraints_v1", 1, "already_constrained"),
 ];
 
 /// The name the XML gives the error `code` of `interface`: `role` for `xdg_wm_base`'s 0; none where the interface defines no such error.
