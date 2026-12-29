@@ -620,6 +620,28 @@ fn a_world_its_test_dates_ahead_reads_back_with_its_offset_and_a_malformed_one_i
     );
 }
 
+/// Verifies: REQ-TEST-885. Technique: partition. Oracle: specification.
+#[test]
+fn a_time_server_s_requests_the_world_leaves_unanswered_are_read_back() {
+    assert_eq!(
+        super::world_read("clock\tptbtime1.ptb.de\n").map(|read| read.unanswered),
+        Ok(Vec::new())
+    );
+    assert_eq!(
+        super::world_read("clock\tsth1.nts.netnod.se\nunanswered\tsth1.nts.netnod.se\t1\n")
+            .map(|read| read.unanswered),
+        Ok(vec![("sth1.nts.netnod.se".to_owned(), 1)])
+    );
+    assert_eq!(
+        super::world_read("unanswered\tsth1.nts.netnod.se\t0\n"),
+        Err(super::Error::Unnumbered {
+            line: 1,
+            field: "0".to_owned(),
+            what: "count of requests, one or more",
+        })
+    );
+}
+
 #[test]
 fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
     // Q-186: the world has it, at the test's address or at its own.
@@ -985,6 +1007,7 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
                 .collect(),
             // A test's own line, which the build never writes.
             offset: 0,
+            unanswered: Vec::new(),
             keeper: None,
             tunnels: Vec::new(),
             names: Vec::new(),

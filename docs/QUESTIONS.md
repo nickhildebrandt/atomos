@@ -191,6 +191,33 @@ Recommended: (b), written once for every program. It is the standard tool, it sc
 it is what 0256's open item already points to. Until it is answered,
 the detail is a test image's alone.
 
+## Q-724 -- May atomos preset TimeNL's servers without TimeNL's leave?
+
+The owner's, open (block timeburst, 2026-12-29; the coordinator's ruling
+4 on its review; roadmap M5.190). atomos recommends six NTS servers by
+default, two of each of three operators
+(`atomos_config::choices::TIME_SERVERS`), among them `ntppool3.time.nl`
+and `ntppool4.time.nl`. TimeNL's page (`time.nl`, "How can I use TimeNL
+as a hardware vendor?", read by the coordinator on 2026-12-29) asks a
+product that presets its name to ask the operator first and gives it a
+name of its own. The default predates the question; meanwhile it stands,
+and its first source is granted the initial burst TimeNL's own examples
+give (`iburst`; [decision 0153](decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md)
+item 9). Nobody but the owner writes to TimeNL.
+
+- **(a) Ask TimeNL for a name of atomos's own.** The default keeps three
+  operators, and TimeNL knows the traffic it carries. Costs the owner a
+  letter and a wait; the name changes once granted.
+- **(b) Drop TimeNL from the default.** Two operators remain, which meets
+  no quorum of three: a third operator of legal time would have to be
+  found and read first.
+- **(c) Keep the preset as it is.** Against TimeNL's stated wish.
+
+Recommended: (a), the default unchanged until TimeNL answers. Taken up
+as the owner's by the coordinator's ruling of 2026-12-29 11:15: the owner
+asks TimeNL, and the burst stays meanwhile; the question stands open
+until TimeNL answers.
+
 ## Settled
 
 | | Decision, and where it now lives |
@@ -886,5 +913,6 @@ the detail is a test image's alone.
 | Q-716 | **The print service and the machine's OpenSSL policy may stand in `ci/legacy-modules.tsv`, in the former module form, until 2027-02-28.** Settled 2026-12-27 by the owner (dictated in the chat, 15:55; D-20261227-1555-2): what stands in between on the way to 1.0 is the coordinator's to order, as long as nothing is forgotten and the quality at 1.0 does not suffer. Both leave the list with the other modules' conversion. Owner, 2026-12-27 |
 | Q-719 | **A backup of a machine its TPM opens opens on that machine alone until the escrow of its keys is built, said by the warning `unbuilt-key-escrow`, whose part stands in `ci/configuration-unbuilt.tsv` until 2027-03-22 (roadmap M10.16).** The owner, 2026-12-27, 22:53 (dictated in the chat; D-20261227-2253-13), answer (a): train S may land with that warning -- yes, "if it really follows and quality does not suffer": the escrow follows by 2027-03-22 (block 05-keyescrow, roadmap M10.16), and integrating comes first now. The part's grant in the register (`atomos_config::unbuilt::KEY_ESCROW`) is this question. The way back: the escrow built ends the part and its row. Owner, 2026-12-27 |
 | Q-720 | **Tools that are not shipped may use regex: its row in `ci/dependencies.tsv` is decided by [decision 0437](decisions/0437-tools-that-are-not-shipped-may-use-what-large-projects-use.md), and its debt there is dropped.** Settled 2026-12-27 by the owner (dictated in the chat, 19:53; D-20261227-1953-7): "Tools that are not shipped may use what large projects use: mdbook and its followers, regex, toml, syn, quote, proc-macro2, afl stay; proptest stays in tests." Recorded 2026-12-28 (doubledebts2; the coordinator's ruling of 2026-12-28): regex's debt of M3.272 in `ci/dependencies.tsv`, kept beside decision 0200, which names regex without deciding it, is the owner's to drop, and these words drop it; regex is decided by 0437 for the tools that are not shipped, nothing wider. Owner, 2026-12-27 |
+| Q-724 | **Open -- may atomos preset TimeNL's servers without TimeNL's leave?** (for the owner; block timeburst, 2026-12-29, roadmap M5.190, [decision 0153](decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) item 9). TimeNL asks a product that presets its name to ask first and gives it a name of its own; `atomos_config::choices::TIME_SERVERS` presets `ntppool3.time.nl` and `ntppool4.time.nl`. The owner asks TimeNL (the coordinator's ruling of 2026-12-29 11:15), the default and its burst unchanged meanwhile. |
 | Q-725 | **`netlink-packet-core` and `netlink-packet-route` stay in `ci/dependencies.tsv` without a last day: their debts of M3.272 are dropped.** Settled 2026-12-29 by the owner (dictated in the chat, 13:36-13:45; D-20261229-1348-7): "Sonst sind sie aber freigegeben" -- the two crates are released without a last day; whether they are taken in as atomos's own is the coordinator's to say. Recorded 2026-12-29 (foldtrainmends; the coordinator's word of 13:4x): both are kept beneath atomos-netlink (decisions 0121 and 0312, in force since 2026-12-25) and read again when their 1.0 is out. The grant is for these two rows of `ci/dependencies.tsv` alone. Owner, 2026-12-29 |
 | Q-726 | **The TPM context's five lines Q-662 excepts from line coverage keep their exception at their new places, 109, 171-173 and 180 of `crates/atomos-cryptography/src/tpm/context.rs`, in `ci/coverage-exceptions.tsv`.** Settled 2026-12-29, 19:40, by the coordinator, as Q-662 leaves further cases of its kind to it after an independent confirmation, continuing Q-662 as Q-695 did: the block tpmemulatorout (roadmap M4.302) put the tests' TPM emulator behind the feature `tpm-emulator`, nine lines above them, and the coordinator found the five lines byte for byte those at 100, 162-164 and 171 of the base (the same checksum). Q-662's exception goes on for these five lines alone under their new numbers, not one line more, and it ends with `tss-esapi` (10-tssbinding, roadmap M3.309, 2027-02-28). |

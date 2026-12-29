@@ -240,6 +240,33 @@ still the writable layer in memory and no pool is imported
   The second set a loaded virtual machine's clock some 100 s late in one
   start of four.
 
+- **A lost first answer costs two seconds.** A server's first source of
+  the boot, while the clock is not set, asks in an initial burst: again
+  2 s after each request no answer was taken to, until its first answer
+  is taken, then at 16 s and up as before -- RFC 5905 section 13's burst,
+  as ntpd's and chrony's `iburst`
+  ([decision 0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md),
+  item 9; REQ-TIME-256). Without it, one first answer lost on its way set
+  the clock a poll, 16 s, late (1 of 69 captured runs of the clocked test,
+  2026-12-24 to 12-27). It is at most three requests, the three a source
+  asks a server that never answers before it agrees keys again, so it
+  moves requests forward and adds none where answers come within 2 s --
+  a later one measures nothing the selection takes: where nothing is lost
+  it is the one request a source sends anyway. A step and a `RATE` kiss end it. Only
+  while the clock is not set; never for a source started anew -- after a
+  server that did not answer, or keys agreed again once the clock is set
+  -- nor in a process started again in the same boot (the marker
+  `/run/atomos-time/burst`); and only for an operator whose own published
+  rules allow it -- one whose rules say nothing of it is listed in
+  `NO_BURST` in `atomos-time`'s `configuration` and asked without one. Of
+  the default operators, Netnod's and TimeNL's own examples give `iburst`
+  (read on 2026-12-29); PTB's data sheet, read on 2026-12-24 -- its page
+  answered 404 on 2026-12-29 -- says nothing of bursts, so PTB's servers
+  are asked without one.
+  The journal says which source had one: `keys agreed with <server>, ...
+  asking the time at <address>, in a burst of up to three requests until it
+  answers`.
+
 A saved time rolled back raises the clock less; one in the future is
 bounded by the image's horizon and stepped back by the first authenticated
 time; and the raise gives the synchroniser nothing it did not have, as it

@@ -28,7 +28,7 @@
 //! (decision 0207's price).
 //!
 //! And the certificates' rule (decision 0207, narrowed 2026-12-22), with
-//! the hypervisor's clock off: [`SKEWED_CONFIGURATION`], a machine whose
+//! the hypervisor's clock off: [`world::SKEWED_CONFIGURATION`], a machine whose
 //! one source is the world's time servers over NTS, which the prober
 //! serves, started as a bench -- the hypervisor hidden from it, and with
 //! it its clock -- with its real-time clock past the end of the servers'
@@ -57,14 +57,13 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atomos_config::expectations::{derive, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
     CLOCK_RAISED, CLOCK_STEP_REFUSED, CLOCK_STEPPED, JOURNAL_FILE_NOT_REMOVED,
     JOURNAL_FILE_REMOVED, RUNNING_BOOT_CLOCK_SET,
 };
-use atomos_qemu::machine::{self, Handed, Moment};
+use atomos_qemu::machine::{self, Moment};
 use atomos_testkit::qemu::{
     Machine, Said, asked, bench, booted_from, card, credential, described, enclosing, plain,
     workspace,
@@ -73,7 +72,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
-    build_from, built, built_answering, enrolled_firmware, installed_count, installed_with,
+    build_from, built_answering, enrolled_firmware, installed_count, installed_with,
     on_what_it_needs, setup_credential, signing_keys, started_from, wire,
 };
 use crate::acceptance::entries;
@@ -84,12 +83,15 @@ use crate::acceptance::prober::{standing, the_prober_built};
 use crate::acceptance::reproducible::record_of;
 use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
-use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
+use crate::acceptance::vm::{changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
 use journal::{JournalEntry, entries_read_by_root, kept_on_the_stream};
 use said::{
     Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
     the_time_service_s,
+};
+use world::{
+    Hidden, ONE_OPERATOR, PAST_ITS_END, TWO_OPERATORS, handed_to_its_prober, kept_by_the_world,
 };
 
 /// The words of the steerer's entry of each step it makes, as a console
@@ -109,9 +111,27 @@ const KEYS_AGREED: &str = "]: keys agreed with ";
 /// each source order among them, on atomos-build18 and -21 under the lane's
 /// load: 0.1 to 0.3 s; before the correction 7 starts of 70 took some
 /// 116 s and 2 a poll later, 16 s. Ten times the most measured, and short
-/// of one poll's 16 s, so that a round lost fails -- a first answer lost on
-/// the virtual link fails it as well, by design.
+/// of one poll's 16 s, so that a round lost fails. A first answer lost is
+/// asked again 2.02 to 2.1 s on, in the server's initial burst
+/// (REQ-TIME-256): the step then came 2.04, 2.01 and 2.03 s after the
+/// last keys in 3 runs with the burst on atomos-build17 (2026-12-29),
+/// within the bound by some 0.9 s, where before the burst it failed it (1
+/// of 69 captured runs; 16.47 and 50.15 s in 2 runs without it on the same
+/// VM). Two operators whose first answers lie further apart than the
+/// closer server's interval still fail it a poll late: the selection's
+/// centre rule refuses them (found 2026-12-29 on atomos-build17, in 1 of
+/// those 5 runs of each test; roadmap M5.250, a matter of 0207's, not of
+/// this bound).
 const SET_AFTER_THE_KEYS: Duration = Duration::from_secs(3);
+
+/// What the world's relay of time requests says of each it leaves
+/// unanswered, as the world was told to (`unanswered`), on the prober's
+/// console.
+const LEFT_UNANSWERED: &str = "left unanswered, as the world asks";
+
+/// What the synchronising process adds to its words of keys agreed with a
+/// server whose first requests are a burst.
+const IN_A_BURST: &str = ", in a burst of up to three requests until it answers";
 
 /// The words of an entry of a step refused, as a console shows them.
 const REFUSED_A_STEP: &str = "refused a step of ";
@@ -1376,7 +1396,7 @@ fn started_again_with_its_battery_dead(saved: Off) {
     let ahead = world_ahead(behind, the_image_s_date(&at), SystemTime::now());
     eprintln!("the world's time, {ahead:?} ahead of the host's");
     let prober_at = workspace.directory("prober");
-    let prober = started_as_the_world(&prober_at, &configuration, ahead);
+    let prober = started_as_the_world(&prober_at, &configuration, ahead, &[]);
 
     let (moved_to, moved, epoch) = saved_and_moved((&at, &prober_at), saved, ahead);
     let again = at.join("again");
@@ -1444,9 +1464,15 @@ fn started_again_with_its_battery_dead(saved: Off) {
 }
 
 /// The prober, built in `prober_at`, started as the world of the machine of
-/// `configuration` -- its time `ahead` of the host's -- and standing on its
-/// wire.
-fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration) -> Machine {
+/// `configuration` -- its time `ahead` of the host's, the first requests to
+/// each time server of `unanswered` left so, as many as it says -- and
+/// standing on its wire.
+fn started_as_the_world(
+    prober_at: &Path,
+    configuration: &Path,
+    ahead: Duration,
+    unanswered: &[(&str, u32)],
+) -> Machine {
     the_prober_built(prober_at);
     standing(
         prober_at,
@@ -1454,7 +1480,7 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             memory: atomos_qemu::machine::mebibytes(1536),
             disks: vec![booted_from(&started_from(prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(prober_at, 0, true))],
-            handed: handed_to_its_prober(prober_at, configuration, ahead),
+            handed: handed_to_its_prober(prober_at, configuration, ahead, unanswered),
             // It stands for the world, and nothing shows on its screen.
             display: machine::Display::None,
             ..described(prober_at)
@@ -1854,7 +1880,7 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     installed_with(&at, &configuration, &installed);
     let ahead = world_ahead(Duration::ZERO, the_image_s_date(&at), SystemTime::now());
     let prober_at = workspace.directory("prober");
-    let prober = started_as_the_world(&prober_at, &configuration, ahead);
+    let prober = started_as_the_world(&prober_at, &configuration, ahead, &[]);
     let (machine, port) = saved_machine(
         (&at, &prober_at, &at),
         &as_the_clock_starts(SystemTime::now() + ahead),
@@ -2534,140 +2560,12 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     );
 }
 
-/// The machine whose clock the world's time servers alone set: on one
-/// network the internet is behind, two operators' servers in its project.
-const SKEWED_CONFIGURATION: &str = "data/machines/skewed/skewed.atomos.yaml";
-
-/// The servers its project names: PTB's and Netnod's, one each.
-const TWO_OPERATORS: &str = "[ptbtime1.ptb.de, sth1.nts.netnod.se]";
-
-/// One operator's in their place: PTB's two.
-const ONE_OPERATOR: &str = "[ptbtime1.ptb.de, ptbtime4.ptb.de]";
-
 /// The machine's card on the prober's one wire, and the slot its socket
 /// names.
 const ITS_CARD: (&str, u8) = ("52:54:00:00:3a:01", 0x10);
 
 /// The prober's card on that wire.
 const THE_PROBER_S_CARD: &str = "52:54:00:00:3b:01";
-
-/// How far ahead the machine's clock starts: past the end of the world's
-/// clock's certificate, which `atomos_engine::world` makes for thirty days
-/// from the run, so that the machine reads it as ended -- after the image's
-/// date, as the run is.
-const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
-
-/// [`SKEWED_CONFIGURATION`] with `servers` in its project's place, built in
-/// a directory of the test's workspace and started as a bench with its
-/// clock `off`, the prober -- built in a directory of its own -- the network and the world
-/// beyond it: what the machine said until its claims' summary -- its
-/// console in its words, beside its daemon's transcript -- the moment its
-/// clock started at, and the test's readings around its start.
-fn kept_by_the_world(servers: &str, off: Off) -> (Said, SystemTime, (SystemTime, SystemTime)) {
-    let workspace = workspace();
-    let at = workspace.directory("machine");
-    let configuration = changed_in_its_project(&at, SKEWED_CONFIGURATION, |fixture| fixture);
-    let project = at.join(atomos_config::project::FILE);
-    let declared = std::fs::read_to_string(&project).expect("the project");
-    assert!(
-        declared.contains(TWO_OPERATORS),
-        "the fixture names {TWO_OPERATORS}"
-    );
-    std::fs::write(&project, declared.replacen(TWO_OPERATORS, servers, 1))
-        .expect("the project, with its servers");
-    signing_keys(&at.join("keys"));
-    built(&at, &configuration.display().to_string(), true, None);
-
-    let prober_at = workspace.directory("prober");
-    let prober = started_as_the_world(&prober_at, &configuration, Duration::ZERO);
-
-    let earliest = SystemTime::now();
-    let starts_at = off.of_now();
-    let skewed = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            // A bench: the processor's flag that says a hypervisor runs it
-            // off, and with it KVM's clock and the hypervisor's clock
-            // (`ptp_kvm`), which a Linux guest looks for only behind it.
-            identity: bench(&at),
-            clock: Some(as_the_clock_starts(starts_at)),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![card(
-                ITS_CARD.0,
-                Some(ITS_CARD.1),
-                wire(&prober_at, 0, false),
-            )],
-            // On the prober's wire: started where both directories are.
-            directory: enclosing(&[&prober_at, &at]),
-            ..described(&at)
-        },
-    );
-    let latest = SystemTime::now();
-    let said = skewed
-        .until(&["TESTD summary"], Timeout::Scenario.duration())
-        .plain();
-    drop(skewed);
-    // The world's time servers are atomos-time serve itself, its sockets
-    // bound in the world's namespace -- at addresses only that namespace
-    // has, which a socket of the prober's own could not bind.
-    let serving = plain(&prober.said());
-    drop(prober);
-    let served = the_time_service_s(&serving);
-    eprintln!("the world's time servers on the prober's console:\n{served}");
-    for serves in ["answering NTP at ", "agreeing NTS keys at "] {
-        assert!(
-            served.contains(serves),
-            "the world's time servers said nothing of {serves:?}:\n{}",
-            tail(&serving)
-        );
-    }
-    eprintln!(
-        "the time service's lines on the console:\n{}",
-        the_time_service_s(&said)
-    );
-    (said, starts_at, (earliest, latest))
-}
-
-/// What the prober is handed for the machine of `configuration`, written
-/// into `at`: the claims it asks, the machine's networks and the world it
-/// expects -- its time servers among it -- the one wire, and the world's
-/// names and clock signed for the run, as `atomos test` hands them; and,
-/// where the world's time is `ahead` of the host's, how far, in its
-/// `offset` line, the world's certificates dated by that time.
-fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec<Handed> {
-    let config = assembled(configuration);
-    let mut world = wired::world(&config);
-    let read = wired::world_read(&world).expect("the machine's world");
-    if !ahead.is_zero() {
-        let nanoseconds = ahead.as_nanos().to_string();
-        world.push_str(&atomos_test_world::written(
-            atomos_test_world::Kind::Offset,
-            &[&nanoseconds],
-        ));
-    }
-    let signed =
-        atomos_engine::world::signed_naming(SystemTime::now() + ahead, &read.clocks, &[], &[])
-            .expect("the world, signed");
-    [
-        ("claims", wired::write(&derive(&config))),
-        (
-            "networks",
-            wired::networks(&config).expect("the networks written"),
-        ),
-        ("world", world),
-        ("wires", format!("uplink\t{THE_PROBER_S_CARD}\tuntagged\n")),
-        ("zone", signed.zone),
-        ("clock", signed.clock),
-    ]
-    .into_iter()
-    .map(|(name, text)| Handed {
-        name: name.to_owned(),
-        file: atomos_test_image::handed::written(at, name, &text).expect("handed"),
-    })
-    .collect()
-}
 
 #[test]
 fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_agree() {
@@ -2679,7 +2577,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
     // agree, so the clock is stepped back once, and each server is asked
     // for keys again, its certificate now judged by the clock.
     let off = Off::Ahead(PAST_ITS_END);
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off, (Hidden::Bench, &[]));
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "sth1.nts.netnod.se"] {
         for line in [
@@ -2708,13 +2606,66 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
     crate::never_said_outstanding(&said);
 }
 
+/// Verifies: REQ-TIME-256, REQ-TEST-885. Technique: scenario, fault-injection. Oracle: observation.
+#[test]
+fn a_clock_ahead_past_its_servers_certificates_is_set_back_within_seconds_where_one_answer_is_lost()
+{
+    // REQ-TIME-256 end to end, by fault injection: the clock ahead as
+    // above, and the world leaves the first time request to Netnod's server
+    // unanswered, as a request lost on the way is -- the red of 1 run in 69
+    // before the burst (2026-12-27). Netnod's first source asks in a burst,
+    // so it is asked again two seconds on, and the clock is stepped within
+    // the same bound after the keys as where nothing is lost; the silence
+    // is said once. PTB, listed in `NO_BURST`, is asked without one.
+    let off = Off::Ahead(PAST_ITS_END);
+    let (said, starts_at, around) = kept_by_the_world(
+        TWO_OPERATORS,
+        off,
+        (Hidden::Bench, &[("sth1.nts.netnod.se", 1)]),
+    );
+    let told = the_time_service_s(&said);
+    for (server, bursts) in [("ptbtime1.ptb.de", 0), ("sth1.nts.netnod.se", 1)] {
+        let bursting = told
+            .lines()
+            .filter(|line| {
+                line.contains(&format!("{KEYS_AGREED}{server},")) && line.ends_with(IN_A_BURST)
+            })
+            .count();
+        assert_eq!(
+            bursting, bursts,
+            "{server}'s first sources in a burst:\n{told}"
+        );
+    }
+    let silent =
+        "no answer of sth1.nts.netnod.se's to its last request was taken: it is asked again";
+    assert_eq!(told.matches(silent).count(), 1, "{told}");
+    let (step, _) = stepped_once_on_the_console(&told);
+    stepped_soon_after_the_keys(&told);
+    stepped_by_what_it_was_off(step, off, starts_at, around);
+    assert!(
+        !told.contains(REFUSED_A_STEP),
+        "a second step was asked for:\n{told}"
+    );
+    each_held(
+        &said,
+        &[
+            "time:kept",
+            "time:synchronised",
+            "time:sync_target",
+            "time:synchronised_target",
+        ],
+    );
+    crate::never_said_outstanding(&said);
+}
+
 #[test]
 fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_answers() {
     // The same clock, the same certificates, and one operator's servers
     // alone: a lapsed certificate counts only beside a second operator, so
     // nothing sets the clock -- the price decision 0207 states -- and the
     // claim that it is synchronised fails.
-    let (said, ..) = kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END));
+    let (said, ..) =
+        kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END), (Hidden::Bench, &[]));
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "ptbtime4.ptb.de"] {
         assert!(
@@ -2742,7 +2693,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     // A certificate not valid yet is taken while the clock is not set, none
     // is lapsed, and the servers step the clock forward once.
     let off = Off::Behind(Duration::from_hours(8760));
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off, (Hidden::Bench, &[]));
     let told = the_time_service_s(&said);
     assert!(
         !told.contains(LAPSED),
@@ -2762,6 +2713,16 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     );
     crate::never_said_outstanding(&said);
 }
+
+// The machine whose clock the world's time servers alone set, and the
+// world the prober serves it.
+#[path = "clocked_world.rs"]
+mod world;
+
+// The hypervisor's clock kept from a machine as it starts: its driver
+// withheld, or its name given late (M5.250).
+#[path = "clocked_hypervisor.rs"]
+mod hypervisor;
 
 // A version on trial and the networks it starts on (roadmap M9.98).
 #[path = "clocked_networks.rs"]

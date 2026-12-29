@@ -247,6 +247,34 @@ pub fn operator(name: &str, suffixes: &SuffixList) -> Option<String> {
         .filter(|domain| domain.rsplit('.').next() != Some("arpa"))
 }
 
+/// The operators, by registrable domain ([`operator`]), that are not
+/// asked with a client's initial burst: their servers are asked from the
+/// first request at the shortest poll interval, as ntp-proto asks them. A
+/// burst asks a server at most three times in four seconds, once a boot
+/// ([`atomos_ntp::source::BURST_REQUESTS`]), and only an operator whose own
+/// published rules allow it is asked so -- one whose rules say nothing of
+/// it is listed here. Of the operators the project recommends
+/// (`atomos_config::choices::TIME_SERVERS`), read on 2026-12-29: Netnod's
+/// "How to use NTS" (`netnod.se/netnod-time/how-to-use-nts`) gives
+/// `iburst` for its NTS servers in its own examples, and states no poll
+/// minimum, burst rule or limit; `time.nl`'s own examples give `iburst`,
+/// for NTS too, under a fair-use policy the usual programs' defaults keep
+/// within. PTB's page answered 404 that day: its data sheet v1.0 of
+/// 2026-02-12 (`Zeitserver_der_PTB_v1.0.pdf`), read on 2026-12-24 (M5.190)
+/// and not again, says "Rate Limiting: ausgeschaltet" and nothing of
+/// bursts, so `ptb.de` is listed. RFC 8633 says nothing of bursts (5.4: a
+/// kiss-of-death is respected and the poll interval raised).
+pub const NO_BURST: &[&str] = &["ptb.de"];
+
+/// Whether a server of `operator` may be asked with an initial burst
+/// ([`atomos_ntp::source::BURST_INTERVAL`]): unless its operator is one of
+/// `forbidding`. A server of no known operator -- a network's own clock, an
+/// address -- may.
+#[must_use]
+pub fn bursts(operator: Option<&str>, forbidding: &[&str]) -> bool {
+    operator.is_none_or(|operator| !forbidding.contains(&operator))
+}
+
 /// Whether `name` is a host name a server could have, or an IPv4 address:
 /// as the configuration's `time.servers` takes them (Q-150), by the rule a
 /// key exchange's answer is read by ([`key_exchange::host_name`]).
@@ -259,7 +287,7 @@ mod tests {
     use atomos_publicsuffix::SuffixList;
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{Configuration, Error, Hypervisor, Server, operator};
+    use super::{Configuration, Error, Hypervisor, NO_BURST, Server, bursts, operator};
 
     /// The rules the tests' names end in, as the Public Suffix List writes
     /// them: `se` and `nl` with nothing under them, and suffixes deeper.
@@ -476,6 +504,34 @@ mod tests {
             of(&["ptbtime1.ptb.de", "10.0.0.1", "ntp1.lan"]).operators(&list),
             ["ptb.de"]
         );
+    }
+
+    /// Verifies: REQ-TIME-256. Technique: decision-table. Oracle: specification.
+    ///
+    /// The operator's published rule: a server of a listed operator gets
+    /// no burst, one of any other known operator and one of none known gets
+    /// one; of the operators the project recommends, PTB alone is listed --
+    /// its data sheet says nothing of bursts -- and Netnod and `time.nl`, whose
+    /// own examples give `iburst`, are not.
+    #[test]
+    fn a_server_bursts_unless_its_operator_forbids_it() {
+        let forbidding = ["forbids.example"];
+        assert!(!bursts(Some("forbids.example"), &forbidding));
+        assert!(bursts(Some("ptb.de"), &forbidding));
+        assert!(bursts(None, &forbidding));
+        let list = suffixes();
+        // The operators of `atomos_config::choices::TIME_SERVERS`, which
+        // this crate does not depend on.
+        for (server, burst) in [
+            ("ptbtime1.ptb.de", false),
+            ("ptbtime4.ptb.de", false),
+            ("sth1.nts.netnod.se", true),
+            ("ntppool3.time.nl", true),
+        ] {
+            let operator = operator(server, &list);
+            assert!(operator.is_some(), "{server}");
+            assert_eq!(bursts(operator.as_deref(), NO_BURST), burst, "{server}");
+        }
     }
 
     /// Verifies: REQ-TIME-35, REQ-TIME-184. Technique: partition. Oracle: specification.
