@@ -134,6 +134,8 @@ struct Whole {
     _services: IgnoredAny,
     #[serde(rename = "hardware_configuration")]
     _hardware_configuration: IgnoredAny,
+    #[serde(rename = "conflicts")]
+    _conflicts: IgnoredAny,
 }
 
 impl From<Whole> for Recorded {

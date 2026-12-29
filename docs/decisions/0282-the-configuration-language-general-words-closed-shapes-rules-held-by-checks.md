@@ -196,7 +196,9 @@ What stays, with the reason:
 - `unbuilt-*` acknowledgements in the examples (0154, the owner's ruling);
   their reasons are written without milestone numbers.
 - `files[].replaces_atomos` waits for conflictdetect and decision 0275,
-  where touching an object atomos owns becomes a conflict finding.
+  where touching an object atomos owns becomes a conflict finding (so
+  built 2026-12-29, roadmap M3.169: the build holds it as
+  `conflict-displacement` until acknowledged; the field keeps its name).
 
 ### 4. Substitution, never templating (T1-T5, roadmap M3.1)
 

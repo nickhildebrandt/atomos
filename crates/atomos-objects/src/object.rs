@@ -579,8 +579,9 @@ impl Core {
     /// - `path:/etc/nftables.conf` and `aggregate:firewall`, the firewall's
     ///   ruleset and its aggregate: a part of the base replaced would leave
     ///   rules atomos composes beside rules it does not know (item 4; the
-    ///   base replaced whole is the one displacement the core allows, by the
-    ///   stand-down declaration roadmap M3.169 builds);
+    ///   base replaced whole is the one displacement the core allows, by a
+    ///   declaration of its own, which waits -- roadmap M3.169 built the
+    ///   stand-down of atomos's files alone);
     /// - `path:/efi/`, the EFI system partition: the boot chain and Secure
     ///   Boot, the host's sealed keys and the pools' record beside them (the
     ///   core's first item);

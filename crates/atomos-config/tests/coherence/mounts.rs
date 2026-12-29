@@ -76,7 +76,9 @@ fn a_file_copied_where_a_mount_covers_it_is_refused() {
             uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
     "});
     assert!(
-        refused.problem.contains("covered by a mount"),
+        refused
+            .problem
+            .starts_with("the mount at /srv/cache takes effect over the copy to /srv/cache/motd"),
         "{}",
         refused.problem
     );

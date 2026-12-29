@@ -972,9 +972,12 @@ fn an_access_on_a_member_is_refused_on_the_port_the_pods_tunnel_answers_on() {
         panic!("an access on the pods' tunnel's port is not refused");
     };
     assert!(
-        shared.problem.starts_with(
-            "the access to \"lab\" answers on udp/51820, which the pods' tunnel of the cluster "
-        ),
+        shared
+            .problem
+            .starts_with("the WireGuard access of lab and the pods' tunnel of the cluster ")
+            && shared
+                .problem
+                .contains(" both claim listen:inet:host:udp/51820:[::]"),
         "{shared:?}"
     );
     assert_eq!(shared.related.len(), 0, "{shared:?}");
