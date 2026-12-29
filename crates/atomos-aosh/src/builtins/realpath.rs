@@ -4,7 +4,7 @@
 
 use super::prelude::*;
 use crate::env::Environment as _;
-use crate::err_fmt;
+use crate::error_format;
 use crate::{
     path::path_apply_working_directory,
     wutil::{normalize_path, wrealpath},
@@ -83,7 +83,7 @@ pub fn realpath(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]
                     streams.out.append(L!("\n"));
                 }
                 Err(error) => {
-                    err_fmt!("%s: %s", arg, error.to_string())
+                    error_format!("%s: %s", arg, error.to_string())
                         .cmd(cmd)
                         .finish(streams);
                     had_error = true;
@@ -102,7 +102,7 @@ pub fn realpath(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]
                     streams.out.appendln(&normalize_path(&absolute_arg, false));
                 }
                 Err(error) => {
-                    err_fmt!("%s failed: %s", "realpath", error.to_string())
+                    error_format!("%s failed: %s", "realpath", error.to_string())
                         .cmd(cmd)
                         .finish(streams);
                     had_error = true;
