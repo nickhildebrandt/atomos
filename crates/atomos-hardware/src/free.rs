@@ -7,7 +7,8 @@
 //! of 2026-12-26 asks for, which the CI's driver reads it by too:
 //! `/proc/meminfo` by `atomos_syscall_process::meminfo`, the process's
 //! group, the bounds along its path and what each bounded group holds by
-//! `atomos_syscall_process::control_group`. The processors' ticks of
+//! `atomos_syscall_process::control_group` (`control_group::tightest`,
+//! which the build engine reads it by too). The processors' ticks of
 //! `/proc/stat` are read here.
 //!
 //! | What | Where the kernel says it | Why that and not another |
@@ -76,27 +77,8 @@ pub fn memory(root: &Path) -> Result<u64, Error> {
         .ok_or_else(|| malformed(&path, &said))?;
     // No such file: no hierarchy, so no group's bound.
     let own = text(&root.join(OWN_GROUPS)).unwrap_or_default();
-    let Some(group) = control_group::listed_group(&own) else {
-        return Ok(machine);
-    };
-    let groups = root.join(GROUPS);
-    // A group the file system does not show -- a process in a container
-    // without cgroupfs -- bounds nothing.
-    if !groups.join(group.trim_start_matches('/')).is_dir() {
-        return Ok(machine);
-    }
-    let bounded = match control_group::bounded(&groups, group) {
-        Ok(bounded) => bounded,
-        // A group outside the process's control-group namespace, which no
-        // file beneath the mount is of.
-        Err(control_group::Error::Climbs { .. }) => return Ok(machine),
-        Err(error) => return Err(error.into()),
-    };
-    let mut least = machine;
-    for (group, bound) in bounded {
-        least = least.min(bound.saturating_sub(group.memory_held()?));
-    }
-    Ok(least)
+    let tightest = control_group::tightest(&root.join(GROUPS), &own)?;
+    Ok(tightest.map_or(machine, |group| group.left.min(machine)))
 }
 
 /// The ticks the processors spent, as `/proc/stat` counts them since the

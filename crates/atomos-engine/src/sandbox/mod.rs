@@ -1126,7 +1126,7 @@ impl Sandbox {
     /// [`Error::Unready`] before anything is written out, where this process
     /// cannot map the sandbox's subordinate ids; [`Error::Unavailable`]
     /// before it too, for a room more than the machine has free as the run
-    /// starts ([`room::Free`]).
+    /// starts, or where what it has free cannot be read ([`room::Free`]).
     pub fn run(
         &self,
         image: &mut Rootfs,
@@ -1162,11 +1162,7 @@ impl Sandbox {
         // Nor where the machine has not free what the programs may write: a
         // tmpfs larger than the memory and swap free, or than its control
         // group lets this process take, is no bound.
-        self::room::Free::now()
-            .holds(bound)
-            .map_err(|crowded| Error::Unavailable {
-                why: said(&crowded),
-            })?;
+        held_to_what_is_free(bound)?;
         // Nor where the guard of the layer below the programs could not see
         // what they changed of it (M15.6): the change times of the file
         // system the layers are on, measured before every run.
@@ -1264,8 +1260,8 @@ impl Sandbox {
     /// [`Error::DeclaredSetId`]), and a run that failed says what its
     /// programs held of their room ([`Error::Held`]); before anything is
     /// laid, a build machine below the floor ([`Error::BelowTheFloor`]) and
-    /// a room more than it has free as the build starts
-    /// ([`Error::Unavailable`], [`room::Free`]).
+    /// a room more than it has free as the build starts, or what it has
+    /// free unread ([`Error::Unavailable`], [`room::Free`]).
     pub fn build(
         &self,
         recipe: &atomos_modulekit::facility::Recipe<'_>,
@@ -1294,11 +1290,7 @@ impl Sandbox {
         // Nor where the machine has not free what the programs may write:
         // the places a build writes are a tmpfs held to its step's room, as
         // a run's upper layer is ([`Self::run`]).
-        self::room::Free::now()
-            .holds(bound)
-            .map_err(|crowded| Error::Unavailable {
-                why: said(&crowded),
-            })?;
+        held_to_what_is_free(bound)?;
         // Warded before anything is laid, so that a build killed from here
         // on leaves nothing behind -- under `no_new_privs` too, where the
         // warden has the builder's own id, all a recipe's tree holds.
@@ -1405,6 +1397,24 @@ impl Sandbox {
     fn unreadable(&self, error: &dyn std::error::Error) -> Error {
         unreadable_in(&self.work, error)
     }
+}
+
+/// Whether a run held to `bound` fits what this machine has free now
+/// ([`room::Free`]): [`Error::Unavailable`] where it does not, or where
+/// what is free could not be read -- a control group's bound or holding
+/// unread is never taken for room.
+fn held_to_what_is_free(bound: Room) -> Result<(), Error> {
+    self::room::Free::now()
+        .map_err(|unread| Error::Unavailable {
+            why: format!(
+                "what this machine has free for a run's room could not be read: {}",
+                said(&unread)
+            ),
+        })?
+        .holds(bound)
+        .map_err(|crowded| Error::Unavailable {
+            why: said(&crowded),
+        })
 }
 
 /// What a sandbox in `work` handed back, refused as unreadable for `error`.
