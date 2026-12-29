@@ -115,6 +115,10 @@ fn entry(exercise: impl FnMut(&[u8]) + RefUnwindSafe) {
 /// It also means every target is compiled by an ordinary build, so that
 /// none rots into something that no longer builds while no fuzzer runs.
 #[cfg(not(fuzzing))]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn entry(mut exercise: impl FnMut(&[u8]) + RefUnwindSafe) {
     use std::io::Read as _;
     let mut data = Vec::new();
