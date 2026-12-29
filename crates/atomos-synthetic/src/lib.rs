@@ -140,7 +140,6 @@ fn project_file(machines: &[Machine]) -> String {
          title: A synthetic heavy user's machines, their size measured\n\
          language: en\n\
          networks:\n  - name: lan\n    internet: outbound\n\
-         proprietary: true\n\
          time:\n  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]\n\
          retention:\n  security_evidence: 90d\n\
          plane: services-000\n\
@@ -358,7 +357,7 @@ mod tests {
     fn the_tree_at_scale_one_is_the_golden_one() {
         assert_eq!(
             format!("{:016x}", fingerprint(&project(1))),
-            "d6e1668892d2d736"
+            "45a769666f50f08f"
         );
     }
 

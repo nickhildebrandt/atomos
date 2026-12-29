@@ -1353,13 +1353,6 @@ keys:
     not: [all, global]
     departure: Under `brake` the word means every administrator together, not the project; M3.178 makes it `together`.
 
-  - word: proprietary
-    sense: Whether the project's images take what is not free (processor microcode, non-free firmware, codecs under patent pools) as one consent for all of it.
-    form: adjective
-    shape: value
-    source: english
-    not: [non_free, unfree, third_party, codecs, firmware]
-
   - word: publications
     sense: The brake's limits on versions published for machines, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together.
     form: plural

@@ -590,7 +590,6 @@ fn catalogue() -> Catalogue {
             digest(DEB)
         ),
         "debian",
-        Some(crate::index::Component::Main),
     )
     .expect("a kept table")
 }

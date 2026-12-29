@@ -243,7 +243,7 @@ undone; none is taken before the one before it has been read back.
    names the speaker and the headphone jack as UCM's devices, not a plain
    ALSA PCM), a tone played to the speakers heard, and one recorded from
    the built-in microphone read back above the silence; and **hardware
-   video decoding through VA-API** (`proprietary: true`, `intel_graphics`)
+   video decoding through VA-API** (`intel_graphics`)
    -- `vainfo` lists the iHD driver's decode profiles (H.264, HEVC, VP9,
    AV1 where the GPU has them), and GStreamer's registry holds `vah264dec`,
    `vah265dec`, `vavp9dec` and `vaav1dec` for each, read with

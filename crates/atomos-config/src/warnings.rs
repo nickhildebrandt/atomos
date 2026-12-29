@@ -424,12 +424,6 @@ entries! {
     /// Q-518, decision 0100).
     THREAT_FEED_LEFT_OUT = "threat-feed-left-out", Security, Held(Low), Configuration, None,
         "A free threat feed is left out of the project's threats";
-    /// `proprietary: false`: the project takes nothing proprietary, so a
-    /// machine of it goes without its processor's microcode, the firmware
-    /// its hardware needs and hardware video decoding (Q-521), raised where
-    /// the machine would take any of it.
-    PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, Held(Medium), Configuration, None,
-        "The project takes no microcode, non-free firmware or patent-pool codecs";
     /// What the machine's services keep that protects somebody -- Kea's
     /// leases, the DNS threat feeds' zones -- in memory, on a machine with
     /// no pool, and lost at every start (decision 0094).
@@ -1344,6 +1338,12 @@ pub const REMOVED: &[(&str, &str)] = &[
         "databases-in-memory",
         "no machine runs a PostgreSQL of its own any more: PostgreSQL runs only through \
          CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16)",
+    ),
+    (
+        "proprietary-left-out",
+        "no project leaves out what is proprietary any more: every image carries the \
+         microcode, firmware and codecs its hardware needs (the owner, 2026-12-29, \
+         D-20261229-1147-10; decision 0118 as amended)",
     ),
 ];
 
