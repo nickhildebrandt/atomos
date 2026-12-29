@@ -12,6 +12,7 @@
 
 mod choices;
 mod contract;
+mod disruption;
 mod fields;
 mod findings;
 mod names;

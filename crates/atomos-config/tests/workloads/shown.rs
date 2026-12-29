@@ -358,11 +358,13 @@ fn a_workload_whose_load_decides_its_copies_is_said_to_run_between_its_bounds() 
         line_of(&fixed, "minimum_replicas: 2")
     );
     assert!(lines.contains(&runs), "{runs}\n{lines:#?}");
-    // Its objects the namespace, the Deployment and the autoscaler.
+    // Its objects the namespace, the Deployment, the autoscaler and the
+    // disruption budget.
     assert!(
         lines.iter().any(|line| line.starts_with(
             "workload mailer  objects  Namespace workload-mailer, Deployment \
-             workload-mailer/mailer, HorizontalPodAutoscaler workload-mailer/mailer; its image"
+             workload-mailer/mailer, HorizontalPodAutoscaler workload-mailer/mailer, \
+             PodDisruptionBudget workload-mailer/mailer; its image"
         )),
         "{lines:#?}"
     );

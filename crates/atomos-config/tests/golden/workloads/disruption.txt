@@ -1,0 +1,519 @@
+# a container workload of three copies, in a cluster of three
+---
+{
+  "apiVersion": "v1",
+  "kind": "Namespace",
+  "metadata": {
+    "name": "workload-shop",
+    "labels": {
+      "app.kubernetes.io/name": "shop",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "shop",
+    "namespace": "workload-shop",
+    "labels": {
+      "app.kubernetes.io/name": "shop",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "shop"
+      }
+    },
+    "strategy": {
+      "type": "RollingUpdate",
+      "rollingUpdate": {
+        "maxUnavailable": 0,
+        "maxSurge": 1
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "shop",
+          "app.kubernetes.io/managed-by": "atomos"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "topologySpreadConstraints": [
+          {
+            "maxSkew": 1,
+            "topologyKey": "kubernetes.io/hostname",
+            "whenUnsatisfiable": "ScheduleAnyway",
+            "labelSelector": {
+              "matchLabels": {
+                "app.kubernetes.io/name": "shop"
+              }
+            }
+          }
+        ],
+        "tolerations": [
+          {
+            "key": "node.kubernetes.io/not-ready",
+            "operator": "Exists",
+            "effect": "NoExecute",
+            "tolerationSeconds": 30
+          },
+          {
+            "key": "node.kubernetes.io/unreachable",
+            "operator": "Exists",
+            "effect": "NoExecute",
+            "tolerationSeconds": 30
+          }
+        ],
+        "securityContext": {
+          "runAsNonRoot": true,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "shop",
+            "image": "registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011",
+            "imagePullPolicy": "Never",
+            "resources": {
+              "requests": {
+                "memory": "536870912"
+              },
+              "limits": {
+                "memory": "536870912"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "autoscaling/v2",
+  "kind": "HorizontalPodAutoscaler",
+  "metadata": {
+    "name": "shop",
+    "namespace": "workload-shop",
+    "labels": {
+      "app.kubernetes.io/name": "shop",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "scaleTargetRef": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "name": "shop"
+    },
+    "minReplicas": 3,
+    "maxReplicas": 3,
+    "metrics": [
+      {
+        "type": "Resource",
+        "resource": {
+          "name": "cpu",
+          "target": {
+            "type": "AverageValue",
+            "averageValue": "600m"
+          }
+        }
+      },
+      {
+        "type": "Resource",
+        "resource": {
+          "name": "memory",
+          "target": {
+            "type": "Utilization",
+            "averageUtilization": 80
+          }
+        }
+      }
+    ],
+    "behavior": {
+      "scaleUp": {
+        "stabilizationWindowSeconds": 60,
+        "selectPolicy": "Max",
+        "policies": [
+          {
+            "type": "Percent",
+            "value": 100,
+            "periodSeconds": 15
+          },
+          {
+            "type": "Pods",
+            "value": 4,
+            "periodSeconds": 15
+          }
+        ]
+      },
+      "scaleDown": {
+        "stabilizationWindowSeconds": 300,
+        "selectPolicy": "Max",
+        "policies": [
+          {
+            "type": "Percent",
+            "value": 50,
+            "periodSeconds": 60
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "policy/v1",
+  "kind": "PodDisruptionBudget",
+  "metadata": {
+    "name": "shop",
+    "namespace": "workload-shop",
+    "labels": {
+      "app.kubernetes.io/name": "shop",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "shop"
+      }
+    },
+    "maxUnavailable": 1,
+    "unhealthyPodEvictionPolicy": "AlwaysAllow"
+  }
+}
+# ordinal containers, a StatefulSet, two on several machines: its template's half, then its budget
+---
+{
+  "affinity": {
+    "podAntiAffinity": {
+      "requiredDuringSchedulingIgnoredDuringExecution": [
+        {
+          "labelSelector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "members"
+            }
+          },
+          "topologyKey": "kubernetes.io/hostname"
+        }
+      ]
+    }
+  }
+}
+---
+{
+  "apiVersion": "policy/v1",
+  "kind": "PodDisruptionBudget",
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/managed-by": "atomos",
+      "app.kubernetes.io/name": "members"
+    },
+    "name": "members",
+    "namespace": "workload-members"
+  },
+  "spec": {
+    "maxUnavailable": 1,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "members"
+      }
+    },
+    "unhealthyPodEvictionPolicy": "AlwaysAllow"
+  }
+}
+# ordinal virtual machines, a VirtualMachine for each member, two on several machines: its template's half, then its budget
+---
+{
+  "affinity": {
+    "podAntiAffinity": {
+      "requiredDuringSchedulingIgnoredDuringExecution": [
+        {
+          "labelSelector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "members"
+            }
+          },
+          "topologyKey": "kubernetes.io/hostname"
+        }
+      ]
+    }
+  }
+}
+---
+{
+  "apiVersion": "policy/v1",
+  "kind": "PodDisruptionBudget",
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/managed-by": "atomos",
+      "app.kubernetes.io/name": "members"
+    },
+    "name": "members",
+    "namespace": "workload-members"
+  },
+  "spec": {
+    "minAvailable": 1,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "members"
+      }
+    },
+    "unhealthyPodEvictionPolicy": "AlwaysAllow"
+  }
+}
+# interchangeable virtual machines, a VirtualMachineInstanceReplicaSet, two on several machines: its template's half, then its budget
+---
+{
+  "tolerations": [
+    {
+      "effect": "NoExecute",
+      "key": "node.kubernetes.io/not-ready",
+      "operator": "Exists",
+      "tolerationSeconds": 30
+    },
+    {
+      "effect": "NoExecute",
+      "key": "node.kubernetes.io/unreachable",
+      "operator": "Exists",
+      "tolerationSeconds": 30
+    }
+  ],
+  "topologySpreadConstraints": [
+    {
+      "labelSelector": {
+        "matchLabels": {
+          "app.kubernetes.io/name": "members"
+        }
+      },
+      "maxSkew": 1,
+      "topologyKey": "kubernetes.io/hostname",
+      "whenUnsatisfiable": "ScheduleAnyway"
+    }
+  ]
+}
+---
+{
+  "apiVersion": "policy/v1",
+  "kind": "PodDisruptionBudget",
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/managed-by": "atomos",
+      "app.kubernetes.io/name": "members"
+    },
+    "name": "members",
+    "namespace": "workload-members"
+  },
+  "spec": {
+    "minAvailable": 1,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "members"
+      }
+    },
+    "unhealthyPodEvictionPolicy": "AlwaysAllow"
+  }
+}
+# a plane service of two, on the plane's one machine
+---
+{
+  "apiVersion": "v1",
+  "kind": "Namespace",
+  "metadata": {
+    "name": "plane-directory",
+    "labels": {
+      "app.kubernetes.io/name": "directory",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "directory",
+    "namespace": "plane-directory",
+    "labels": {
+      "app.kubernetes.io/name": "directory",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "directory"
+      }
+    },
+    "strategy": {
+      "type": "RollingUpdate",
+      "rollingUpdate": {
+        "maxUnavailable": 0,
+        "maxSurge": 1
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "directory",
+          "app.kubernetes.io/managed-by": "atomos"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "affinity": {
+          "nodeAffinity": {
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "nodeSelectorTerms": [
+                {
+                  "matchExpressions": [
+                    {
+                      "key": "kubernetes.io/hostname",
+                      "operator": "In",
+                      "values": [
+                        "beta"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "topologySpreadConstraints": [
+          {
+            "maxSkew": 1,
+            "topologyKey": "kubernetes.io/hostname",
+            "whenUnsatisfiable": "ScheduleAnyway",
+            "labelSelector": {
+              "matchLabels": {
+                "app.kubernetes.io/name": "directory"
+              }
+            }
+          }
+        ],
+        "securityContext": {
+          "runAsNonRoot": true,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "directory",
+            "image": "registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011",
+            "imagePullPolicy": "Never",
+            "resources": {
+              "requests": {
+                "memory": "268435456"
+              },
+              "limits": {
+                "memory": "268435456"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "autoscaling/v2",
+  "kind": "HorizontalPodAutoscaler",
+  "metadata": {
+    "name": "directory",
+    "namespace": "plane-directory",
+    "labels": {
+      "app.kubernetes.io/name": "directory",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "scaleTargetRef": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "name": "directory"
+    },
+    "minReplicas": 2,
+    "maxReplicas": 2,
+    "metrics": [
+      {
+        "type": "Resource",
+        "resource": {
+          "name": "cpu",
+          "target": {
+            "type": "AverageValue",
+            "averageValue": "600m"
+          }
+        }
+      },
+      {
+        "type": "Resource",
+        "resource": {
+          "name": "memory",
+          "target": {
+            "type": "Utilization",
+            "averageUtilization": 80
+          }
+        }
+      }
+    ],
+    "behavior": {
+      "scaleUp": {
+        "stabilizationWindowSeconds": 60,
+        "selectPolicy": "Max",
+        "policies": [
+          {
+            "type": "Percent",
+            "value": 100,
+            "periodSeconds": 15
+          },
+          {
+            "type": "Pods",
+            "value": 4,
+            "periodSeconds": 15
+          }
+        ]
+      },
+      "scaleDown": {
+        "stabilizationWindowSeconds": 300,
+        "selectPolicy": "Max",
+        "policies": [
+          {
+            "type": "Percent",
+            "value": 50,
+            "periodSeconds": 60
+          }
+        ]
+      }
+    }
+  }
+}
