@@ -161,7 +161,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             completion(*shell);
             Ok(())
         }
-        Command::Manual { directory } => manual(directory),
+        Command::Manual { directory } => manual(directory, atomos_version::DAY),
         Command::Vault { what } => secrets(what, (yes, cli.yes_to()), output),
         Command::Admin { what } => administrators(what, yes, output),
         Command::Key { what } => key::command(what, yes, output),
@@ -660,9 +660,10 @@ fn tested_as_asked(
 /// made from the parser itself, as the completion scripts are, footed with
 /// this program's version and dated by the day of the commit it was built
 /// from, so that the pages of one build are the same bytes wherever and
-/// whenever they are written (decision 0071).
-fn manual(directory: &Path) -> Result<(), Error> {
-    let date = atomos_version::DAY.context(
+/// whenever they are written (decision 0071): `day`, where this program
+/// knows it.
+fn manual(directory: &Path, day: Option<&str>) -> Result<(), Error> {
+    let date = day.context(
         "this program does not know the commit it was built from, and its manual pages are \
          dated by that commit's day: build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated, \
          as ci/revision.py computes them (decision 0068)",
@@ -1002,7 +1003,7 @@ mod tests {
 
     use atomos_directories::{Base, Directories, Variable};
 
-    use super::{built, cache_root, cache_under, pages_into, said_refused};
+    use super::{built, cache_root, cache_under, manual, pages_into, said_refused};
     use crate::command_line::arguments::a_cache_size;
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
@@ -1072,6 +1073,39 @@ mod tests {
                 .to_string(),
             format!("writing the manual page {}", taken.join(first).display())
         );
+    }
+
+    /// `atomos manual` dates its pages by the day of the commit the
+    /// program was built from, and refuses to write any where the program
+    /// does not know it (decisions 0068, 0071). Technique: partition -- the
+    /// day known, or not. Oracle: `man::pages` for that day, byte for
+    /// byte; the refusal names what to state.
+    #[test]
+    fn the_manual_pages_are_dated_by_the_commit_s_day_or_not_written() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-manual-dated-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = directory.path();
+        let refused = format!("{:#}", manual(at, None).expect_err("no day"));
+        assert!(
+            refused.contains("build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated"),
+            "{refused}"
+        );
+        assert_eq!(std::fs::read_dir(at).expect("listed").count(), 0);
+        manual(at, Some("2026-12-24")).expect("written");
+        let pages = crate::man::pages(
+            &crate::command_line::command(),
+            env!("CARGO_PKG_VERSION"),
+            "2026-12-24",
+        );
+        for (name, page) in &pages {
+            assert_eq!(
+                &std::fs::read(at.join(name)).expect("written"),
+                page,
+                "{name}"
+            );
+        }
     }
 
     #[test]
