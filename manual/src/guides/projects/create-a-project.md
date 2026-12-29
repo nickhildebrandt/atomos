@@ -24,7 +24,7 @@ server, `intranet`, on the networks the router runs.
 A project is a directory. Make one, named as the project is to be, and let
 `atomos init` write its first files there:
 
-<!-- stage 3: atomos init asks whether the project takes what is proprietary and for a passphrase at the terminal, and shows a recovery key of its own whose words are typed back; stage 3 follows the page and types them -->
+<!-- stage 3: atomos init asks for a passphrase at the terminal, and shows a recovery key of its own whose words are typed back; stage 3 follows the page and types them -->
 ```console,ignore
 $ mkdir office
 $ cd office

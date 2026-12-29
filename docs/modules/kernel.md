@@ -14,8 +14,8 @@ The module makes **one build step, always**, and installs through [apt](apt.md):
 | --- | --- |
 | `linux-image-amd64` | The metapackage that tracks Debian's current kernel ABI |
 | `systemd-boot-efi` | The stub the UKI is built around. Nothing about it is a boot loader, and nothing installs one |
-| `intel-microcode`, `amd64-microcode` | Both vendors' processor microcode, on a real machine of a project that writes `proprietary: true` ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md), Q-521). Nearly every update is a published processor vulnerability; the image does not know the processor, and the wrong vendor's is inert. None on a virtual machine: the kernel loads no microcode under a hypervisor |
-| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The general firmware, on a real machine of a project that consents: a network card, storage controller or graphics card that needs a blob to come up is not a [driver category](drivers.md) anybody thinks to name. None on a virtual machine, whose hardware needs none |
+| `intel-microcode`, `amd64-microcode` | Both vendors' processor microcode, on every real machine ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md) as amended; the owner, 2026-12-29). Nearly every update is a published processor vulnerability; the image does not know the processor, and the wrong vendor's is inert. None on a virtual machine: the kernel loads no microcode under a hypervisor |
+| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The general firmware, on every real machine: a network card, storage controller or graphics card that needs a blob to come up is not a [driver category](drivers.md) anybody thinks to name. None on a virtual machine, whose hardware needs none |
 
 All of it comes **from the image being built**, not from the machine running
 the build. Taking `/boot/vmlinuz` and the stub off the builder would make the
@@ -86,14 +86,13 @@ same.
 
 ## Parameters
 
-No field of its own. Two fields reach it:
+No field of its own. One field reaches it:
 
 | Field | Type | Default | Required | What it changes here |
 | --- | --- | --- | --- | --- |
 | `target` | `installation` or `vm` | none: a choice | yes | `vm` leaves out the microcode and the general firmware |
-| the project's `proprietary` | `true` or `false` | none: a choice | yes | `false` leaves out the microcode and the general firmware; the build then refuses any package of Debian's `non-free` components, of a codec under a patent pool, or of no provenance it can tell ([the warning](../warnings/proprietary-left-out.md)) |
 
-The step carries `proprietary: taken` or `proprietary: left out` as an input,
+The step carries `machine: real` or `machine: virtual` as an input,
 so that one kind of kernel step is never served the other's from the cache,
 and says which in its summary: `Install Linux kernel, microcode and firmware`
 or `Install Linux kernel`.
@@ -141,10 +140,11 @@ What this module holds to:
   own: the modules every image blocks are never unpacked, and the kernel's
   `postinst` lists the rest. A squashfs decompresses on demand, so a module
   nobody loads never reaches memory.
-- **Microcode on every real machine of a consenting project**, loaded early
-  from the UKI — the only way an update applies before the kernel has done
-  anything with the processor. A project that takes nothing proprietary is
-  told what that costs, and acknowledges it.
+- **Microcode on every real machine**, loaded early from the UKI — the only
+  way an update applies before the kernel has done anything with the
+  processor. Whoever builds the image agrees to its terms, and the build
+  says so ([What is not free in an
+  image](../../manual/src/concepts/what-is-not-free.md)).
 - **No distribution initramfs**, so there is one initramfs in the image and it is
   the one this project wrote.
 
@@ -165,9 +165,8 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `no_package_builds_an_initramfs_in_this_image` | L1 | `INITRD=No` is in the install's environment |
 | `an_initramfs_that_appeared_anyway_does_not_ship` | L1 | The initramfs is gone and the kernel beside it is still there |
 | `the_step_is_there_whatever_the_configuration_says` | L1 | One step, `Install Linux kernel, microcode and firmware`, with or without other packages |
-| `a_real_machine_of_a_project_that_consents_gets_both_vendors_microcode_and_the_firmware` | L1 | All four of microcode and firmware on a real machine under `proprietary: true` |
-| `a_virtual_machine_gets_no_microcode_and_no_firmware_blobs` | L1 | `target: vm` drops all four, whatever the project consents to |
-| `a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_alone` | L1 | `proprietary: false` drops all four; the step says `Install Linux kernel` and carries `proprietary: left out` |
+| `a_real_machine_gets_both_vendors_microcode_and_the_firmware` | L1 | All four of microcode and firmware on a real machine; the step carries `machine: real` |
+| `a_virtual_machine_gets_no_microcode_and_no_firmware_blobs` | L1 | `target: vm` drops all four; the step says `Install Linux kernel` and carries `machine: virtual` |
 | `a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it` | L1 | Needs met by a module compressed or not, or built in; `-` and `_` one character |
 | `a_module_that_needs_a_blocked_one_refuses_the_image_naming_both` | L1 | The step stops, naming the module, what it needs, the release and the blocklist |
 | `a_blocked_module_the_filter_did_not_keep_out_refuses_the_image` | L1 | A blocked module's file, spelt either way, stops the step |
@@ -182,8 +181,7 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `every_module_of_the_running_kernel_is_read_as_modinfo_reads_it` | L2 oracle | Every module of the build machine's kernel read as kmod's `modinfo` reads it |
 
 The claims made about this, answered on the booted machine -- the
-revision on every machine, the packages where the machine takes them, said
-at the project's consent:
+revision on every machine, the packages on every real machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
@@ -212,9 +210,6 @@ installed packages.
 - **A `vm` image carries no microcode and no general firmware.** Right for
   virtual hardware, whose processor runs what its host loads; an image meant
   for a real machine is built with another target.
-- **`proprietary: false` takes the microcode away too.** The processor then
-  runs whatever revision its own firmware brought; the warning
-  `proprietary-left-out` says so until the project acknowledges it.
 - **`/boot` has no kernel in it.** The kernel lives in the UKI and only its
   configuration stays beside it, so a tool looking for `/boot/vmlinuz-*` on the
   running machine finds nothing.
@@ -231,9 +226,8 @@ There is nothing to write. Every image gets a kernel:
 
 ### Realistic
 
-A machine installed onto real hardware, of a project that writes
-`proprietary: true` -- as the documentation's does -- gets the kernel, the
-stub, both vendors' microcode and the general firmware:
+A machine installed onto real hardware gets the kernel, the stub, both
+vendors' microcode and the general firmware:
 
 ```yaml
 # gw01.atomos.yaml
