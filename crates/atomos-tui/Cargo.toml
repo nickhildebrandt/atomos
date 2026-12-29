@@ -25,5 +25,10 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+# Each part of the job a test makes of its own binary started, and waited
+# for, as every test starts a program (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+
 [lints]
 workspace = true

@@ -431,6 +431,148 @@ mod tests {
         }
     }
 
+    /// Which part of the job
+    /// [`a_background_asker_of_an_orphaned_group_is_refused_the_echo_off`]
+    /// makes this run of the test binary plays: `leader`, `between` or
+    /// `asker`.
+    const PART: &str = "ATOMOS_TUI_TEST_PART";
+
+    /// The terminal side of that test's pseudo-terminal, for each part.
+    const TERMINAL: &str = "ATOMOS_TUI_TEST_TERMINAL";
+
+    /// The part between's process ID, for the asker it starts.
+    const BETWEEN: &str = "ATOMOS_TUI_TEST_BETWEEN";
+
+    /// That test's full name, which each part runs again alone.
+    const ORPHANED: &str = "tests::a_background_asker_of_an_orphaned_group_is_refused_the_echo_off";
+
+    /// This test binary, to play `part` of the job on `terminal`.
+    fn again(part: &str, terminal: &std::ffi::OsStr) -> atomos_testkit::run::Command {
+        let mut command =
+            atomos_testkit::run::command(std::env::current_exe().expect("the test binary"));
+        command
+            .args(["--exact", ORPHANED, "--test-threads=1", "--nocapture"])
+            .env(PART, part)
+            .env(TERMINAL, terminal);
+        command
+    }
+
+    /// The job's leader: a session of its own, the terminal its
+    /// controlling one and its group the terminal's foreground, and in a
+    /// group of its own the part between it and the asker -- what the asker
+    /// said, read to its end and said again.
+    fn leading(terminal: &std::ffi::OsStr) {
+        use std::io::Read as _;
+        atomos_syscall::process::setsid().expect("a session of its own");
+        // The controlling terminal: the first a session's leader opens.
+        let _controlling = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(terminal)
+            .expect("the terminal side");
+        let (mut reader, writer) = std::io::pipe().expect("a pipe");
+        let mut between = again("between", terminal);
+        between.stdout(writer).process_group(0);
+        let mut started = between.spawn().expect("the part between started");
+        drop(between);
+        atomos_testkit::run::reaped(&mut started, atomos_testkit::timeout::Timeout::Answer)
+            .expect("the part between ended");
+        let mut said = String::new();
+        reader.read_to_string(&mut said).expect("the asker's word");
+        print!("{said}");
+    }
+
+    /// The part between: the asker started in its group, and left -- its
+    /// group then orphaned, no member's parent in the session outside it.
+    fn between(terminal: &std::ffi::OsStr) -> std::process::Child {
+        again("asker", terminal)
+            .env(BETWEEN, std::process::id().to_string())
+            .spawn()
+            .expect("the asker started")
+    }
+
+    /// The asker: once the part between has ended and its group is
+    /// orphaned, a secret asked on the terminal, a process of the
+    /// background -- what came of it said.
+    fn asking(terminal: &std::ffi::OsStr) {
+        use atomos_syscall::process::{PidfdFlags, pidfd_ended_by, pidfd_open};
+        use atomos_syscall_process::Errno;
+        use atomos_syscall_process::process::Pid;
+        // The part between by the number it said, never by this process's
+        // parent: once it has ended, that is whoever took this one up.
+        let between = std::env::var(BETWEEN)
+            .ok()
+            .and_then(|number| number.parse().ok())
+            .and_then(Pid::from_raw)
+            .expect("the part between");
+        match pidfd_open(between, PidfdFlags::empty()) {
+            // Ended already, this one taken up before: no process by the
+            // number (`ESRCH`), or a number whose process has gone
+            // (`EINVAL`, which pidfd_open(2) answers a number with no
+            // process leading a thread group by it).
+            Err(Errno::SRCH | Errno::INVAL) => {}
+            opened => {
+                let parent = opened.expect("its pidfd");
+                let ended = pidfd_ended_by(
+                    &parent,
+                    std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration(),
+                );
+                assert_eq!(ended, Ok(true), "the part between ended");
+            }
+        }
+        let side = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(terminal)
+            .expect("the terminal side");
+        match secret_from("the passphrase", side.as_fd(), &mut Vec::new()) {
+            Err(Error::Terminal { what, source }) => {
+                println!("refused: {what}: {:?}", source.raw_os_error());
+            }
+            Err(other) => println!("refused otherwise: {other:?}"),
+            Ok(_) => println!("read"),
+        }
+    }
+
+    #[test]
+    fn a_background_asker_of_an_orphaned_group_is_refused_the_echo_off() {
+        // Requirement: a terminal whose echo cannot be turned off is said,
+        // and nothing is read (§6b, decision 0028). Technique: fault
+        // injection by the kernel's own rule -- a process of an orphaned
+        // background group reads its terminal's settings but may not set
+        // them (`EIO`, termios(3) and the kernel's job control), the job
+        // made of this test binary run again. Oracle: the refusal the
+        // asker said, `EIO`.
+        if let Some(terminal) = std::env::var_os(TERMINAL) {
+            match std::env::var(PART).as_deref() {
+                Ok("leader") => leading(&terminal),
+                Ok("between") => drop(between(&terminal)),
+                Ok("asker") => asking(&terminal),
+                other => panic!("no part {other:?}"),
+            }
+            return;
+        }
+        let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+        // Started, not run to its end: a run to its end leads a group of
+        // its own, and a group's leader cannot lead a session too.
+        let mut leader = again("leader", terminal.path().as_os_str());
+        leader.stdout(std::process::Stdio::piped());
+        let started = leader.spawn().expect("the job's leader started");
+        let output =
+            atomos_testkit::run::finished(started, atomos_testkit::timeout::Timeout::Answer)
+                .expect("the job ran");
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            said.contains(&format!("refused: turning the echo off: Some({EIO})")),
+            "{said}"
+        );
+        drop(terminal);
+    }
+
+    /// `EIO`, the kernel's answer to a process of an orphaned background
+    /// group that sets its terminal.
+    const EIO: i32 = 5;
+
     #[test]
     fn a_secret_on_a_terminal_is_typed_unseen_and_the_terminal_put_back() {
         // What the module docs say ("A secret"): typed with the echo off,
