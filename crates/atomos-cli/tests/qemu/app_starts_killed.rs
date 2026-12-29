@@ -5,7 +5,8 @@
 //! is left in tracefs that keeps the next claim from measuring (decision
 //! 0263).
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -22,6 +23,7 @@ fn a_killed_app_starts_run_s_tracing_is_taken_away_and_the_next_claims_measure()
     // it opening every app by the dock and counting its starts; and
     // app-searches opening an app by its name through the search
     // (acceptance::app_starts_killed says how it is read).
+    let _machines = qemu::declared(Machines::of(1, acceptance::desktop::MEMORY, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         mut machine,

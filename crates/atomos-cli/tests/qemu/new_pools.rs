@@ -17,10 +17,12 @@ use std::time::Instant;
 
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{MODELLED_OPENZFS, POOL_PROPERTIES, ROOT_PROPERTIES};
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::login::logged_in_as;
-use crate::acceptance::pooled::{as_root, started_on_its_pool};
+use crate::acceptance::pooled::{ORDINARY, as_root, started_on_its_pool};
 
 /// What OpenZFS said, checked in, from this crate's directory.
 const SAID: &str = "../atomos-config/data/openzfs/new-pools.txt";
@@ -165,6 +167,11 @@ fn created(partition: u64, devices: u64) -> String {
 /// (`MODELLED_OPENZFS`), named in it.
 #[test]
 fn what_openzfs_says_of_a_new_pool_on_each_partition_is_what_was_kept() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let (machine, port, root, _) = started_on_its_pool(&at, None);
     let release = as_root(
