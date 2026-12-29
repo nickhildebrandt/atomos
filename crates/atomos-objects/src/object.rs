@@ -193,6 +193,9 @@ pub enum Aggregate {
     Nsswitch,
     /// Unbound's configuration fragments.
     UnboundFragments,
+    /// The system bus's policy, which its broker compiles from every file
+    /// of its directories (roadmap M22.37).
+    BusPolicy,
 }
 
 impl Aggregate {
@@ -211,6 +214,7 @@ impl Aggregate {
             "pam" => Self::Pam,
             "nsswitch" => Self::Nsswitch,
             "unbound-fragments" => Self::UnboundFragments,
+            "bus-policy" => Self::BusPolicy,
             _ => match text.strip_prefix("drop-ins:") {
                 Some(target) => Self::DropIns(DropInTarget::read(target)?),
                 None => {
@@ -263,6 +267,7 @@ impl fmt::Display for Aggregate {
             Self::Pam => "pam",
             Self::Nsswitch => "nsswitch",
             Self::UnboundFragments => "unbound-fragments",
+            Self::BusPolicy => "bus-policy",
         })
     }
 }

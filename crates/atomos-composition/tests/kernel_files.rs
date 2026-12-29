@@ -13,6 +13,8 @@
 mod instance;
 #[path = "common/kernel_settings.rs"]
 mod kernel_settings;
+#[path = "common/valid.rs"]
+mod valid;
 
 use std::collections::BTreeSet;
 
@@ -26,14 +28,10 @@ use proptest::test_runner::TestCaseError;
 
 use instance::instance;
 use kernel_settings::{module, parameter};
+use valid::valid;
 
 /// The kinds of the kernel's settings, each realised a set at a time.
 const KERNEL: [ResourceKind; 2] = [ResourceKind::Sysctl, ResourceKind::KernelModule];
-
-/// A text a validated type takes, or a panic naming why not.
-fn valid<T, E: std::error::Error>(read: impl Fn(&str) -> Result<T, E>, text: &str) -> T {
-    read(text).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
-}
 
 /// The options `options`.
 fn options(options: &str) -> Setting {

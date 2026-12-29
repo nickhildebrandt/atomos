@@ -546,6 +546,7 @@ space of the identifiers here.
 | [`install-scripts-off`](install-scripts-off.md) | the run | Packages of the project's lock have install scripts, which stay off | information | -- |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the run | The record was built by an atomos whose tree was not its commit | operational | -- |
 | [`package-unit-disabled`](package-unit-disabled.md) | the run | A package's unit is left disabled: a service runs only through a module | information | -- |
+| [`blocked-module-asked-for`](blocked-module-asked-for.md) | the run | A component asks for a kernel module the machine blocks, which stays blocked | information | -- |
 | [`command-left-a-process`](command-left-a-process.md) | the run | A program the build ran left a process running, which ended with it | operational | -- |
 | [`directory-made-for-a-link`](directory-made-for-a-link.md) | the run | A directory was made where a package's link names nothing | operational | -- |
 | [`write-finished`](write-finished.md) | the run | A write of several files that a crash cut short was finished | information | -- |
