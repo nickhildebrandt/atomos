@@ -10,6 +10,9 @@
 //!   by a seed.
 //! - [`store`]: the files on a machine, each fetched from its origin and
 //!   kept only where it is the manifest's.
+//! - [`gate`]: the corpus gates' reading of the store the stage laid,
+//!   offline: each file chosen handed to a gate's own reading, and those
+//!   not laid or not the manifest's failing it naming the lay.
 //! - [`survey`]: the corpus table written from the sources table, each
 //!   source listed at its pinned version and each file's digest taken
 //!   from its bytes.
@@ -48,6 +51,7 @@
 
 pub mod agreement;
 pub mod consensus;
+pub mod gate;
 pub mod hostile;
 pub mod manifest;
 pub mod raster;

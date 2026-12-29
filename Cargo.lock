@@ -3468,8 +3468,6 @@ dependencies = [
  "atomos-budget",
  "atomos-checksum",
  "atomos-error",
- "atomos-oci",
- "atomos-output",
  "atomos-paint",
  "atomos-pdf-font",
  "atomos-pdf-image",
@@ -3492,6 +3490,7 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "atomos-oci",
+ "atomos-output",
  "atomos-picture",
  "atomos-picture-loader",
  "atomos-syscall-process",
@@ -3511,8 +3510,7 @@ name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
- "atomos-oci",
- "atomos-output",
+ "atomos-error",
  "atomos-pdf-lab",
  "atomos-testkit",
  "brotli-decompressor",

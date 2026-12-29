@@ -849,3 +849,158 @@ fn the_acceptance_scope_is_asked_for_in_the_slice_its_shell_runs_in() {
         assert!(words.ends_with(" CPUWeight t 300 0"), "{words}");
     }
 }
+
+/// `ci/legacy.sh`'s functions `names`, as they stand, for a shell of a
+/// test's own to define.
+fn defined(names: &[&str]) -> String {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let mut defined = String::new();
+    for name in names {
+        let _ = writeln!(defined, "{name}() {{\n{}\n}}", bodies[*name].join("\n"));
+    }
+    defined
+}
+
+/// `body` run by bash with `place` first on its path and `environment`
+/// set: what it said on its standard output, its errors among it.
+fn bashed(body: &str, place: &std::path::Path, environment: &[(&str, String)]) -> String {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut run = atomos_testkit::run::Run::new("/bin/bash")
+        .args(["-c", &format!("{body} 2>&1")])
+        .env("PATH", format!("{}:{path}", place.display()))
+        .env("LC_ALL", "C");
+    for (name, value) in environment {
+        run = run.env(name, value);
+    }
+    let ran = run
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    String::from_utf8_lossy(&ran.stdout).into_owned()
+}
+
+/// Verifies: REQ-PDF-247. Technique: scenario, on `network_steps` and
+/// `pdf_corpus_laid` as they stand, beside a driver of the test's own: its
+/// network suite one target of a crate that reads the PDF corpus and one
+/// of a crate that does not, its readers said or refused, its lay
+/// answering a store. Oracle: the suite's definition (CONTRIBUTING §5d
+/// rule 33; review corpuslaid 6) -- where the driver cannot say the
+/// corpus's readers the suite fails, saying so, and runs nothing, never a
+/// reader on the machine's network without its corpus; where it can, the
+/// corpus is laid once by the driver's job, told the history, the tier it
+/// is kept under and the run's tier, and only the reader's step is handed
+/// its place, in a network of its own.
+#[test]
+fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_unsaid() {
+    let place = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let driver = place.path().join("driver");
+    let store = place.path().join("store");
+    std::fs::create_dir(&store).expect("made");
+    atomos_testkit::executable::write(
+        &driver,
+        format!(
+            "#!/bin/sh\n\
+             case \"$1 $2\" in\n\
+             'suites network') printf 'reads\\tnetwork\\tcorpus\\nplain\\tnetwork\\twire\\n' ;;\n\
+             'pdf-corpus readers') [ -e '{refuse}' ] && exit 1; echo reads ;;\n\
+             'pdf-corpus lay') printf '%s\\n' \"$*\" >>'{asked}'; echo '{store}' ;;\n\
+             esac\n",
+            refuse = place.path().join("refuse").display(),
+            asked = place.path().join("asked").display(),
+            store = store.display(),
+        ),
+        0o755,
+    );
+    let body = format!(
+        "fail() {{ echo \"FAIL $1\"; }}\naction() {{ :; }}\nskip() {{ echo \"SKIP $1\"; }}\n\
+         timeout() {{ return 0; }}\ntest_step_record() {{ echo \"STEP $*\"; }}\n\
+         PDF_CORPUS=\"\"\n{}network_steps; echo \"returned $?\"",
+        defined(&["in_list", "network_steps", "pdf_corpus_laid"])
+    );
+    let environment = [
+        ("ATOMOS_CI_DRIVER", driver.display().to_string()),
+        ("REPO_ROOT", place.path().display().to_string()),
+        ("TIMES", "/history".to_owned()),
+        ("KEPT", "release".to_owned()),
+        ("TIER", "release".to_owned()),
+    ];
+    let said = bashed(&body, place.path(), &environment);
+    let steps: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("STEP "))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            format!(
+                "STEP 1 reads's tests over the network they ran no test env ATOMOS_PDF_CORPUS={} \
+                 cargo test -p reads --features network --test corpus",
+                store.display()
+            ),
+            "STEP --machine-network 1 plain's tests over the network they ran no test cargo \
+             test -p plain --features network --test wire"
+                .to_owned(),
+        ],
+        "{said}"
+    );
+    assert!(said.ends_with("returned 0\n"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(place.path().join("asked")).expect("laid"),
+        "pdf-corpus lay /history/pdf-corpus.tsv release release\n"
+    );
+    std::fs::write(place.path().join("refuse"), "").expect("written");
+    let said = bashed(&body, place.path(), &environment);
+    assert_eq!(
+        said,
+        "FAIL the crates whose tests read the PDF corpus could not be read; the driver said why \
+         above\nreturned 1\n"
+    );
+}
+
+/// Verifies: REQ-PDF-247. Technique: scenario, on `target_directory` as it
+/// stands beside a Cargo of the test's own, and inspection of the script.
+/// Oracle: review corpuslaid 7 -- the target directory is read in one
+/// place, which says Cargo's and fails where Cargo cannot say it, and every
+/// function that hands it to a task reads it there.
+#[test]
+fn the_target_directory_is_read_in_one_place_that_fails_where_cargo_cannot_say_it() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    assert_eq!(script.matches("[\"target_directory\"]").count(), 1);
+    let bodies = bodies(&script);
+    for user in ["check_manual", "oracle_environment"] {
+        assert!(
+            bodies[user]
+                .iter()
+                .any(|line| line.contains("target=\"$(target_directory)\"")),
+            "{user} reads the target directory itself"
+        );
+    }
+    let place = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let answer = place.path().join("answer");
+    atomos_testkit::executable::write(
+        place.path().join("cargo"),
+        format!("#!/bin/sh\ncat '{}'\n", answer.display()),
+        0o755,
+    );
+    let body = format!(
+        "{}target_directory; echo \"returned $?\"",
+        defined(&["target_directory"])
+    );
+    let environment = [("REPO_ROOT", place.path().display().to_string())];
+    std::fs::write(
+        &answer,
+        r#"{"packages": [], "target_directory": "/built/here"}"#,
+    )
+    .expect("written");
+    assert_eq!(
+        bashed(&body, place.path(), &environment),
+        "/built/here\nreturned 0\n"
+    );
+    std::fs::write(&answer, "").expect("emptied");
+    let said = bashed(&body, place.path(), &environment);
+    assert!(said.ends_with("returned 1\n"), "{said}");
+}

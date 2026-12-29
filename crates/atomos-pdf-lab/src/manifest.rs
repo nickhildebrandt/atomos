@@ -767,6 +767,16 @@ impl Manifest {
             .and_then(|source| self.terms(source))
     }
 
+    /// Whether `entry` lies on a third party's server, which a `.link`
+    /// names ([`Listing::Links`]): a server that may be gone, so that what
+    /// it does not give is said and read without, where every other file
+    /// lies on its source's own host and is had or a failure.
+    #[must_use]
+    pub fn linked(&self, entry: &Entry) -> bool {
+        self.source(entry.source())
+            .is_some_and(|source| matches!(source.listing, Listing::Links(_)))
+    }
+
     /// Every file `gate` uses.
     pub fn used_by(&self, gate: Gate) -> impl Iterator<Item = &Entry> {
         self.entries
@@ -791,5 +801,68 @@ impl Manifest {
             .take(count)
             .map(|(_, entry)| entry)
             .collect()
+    }
+
+    /// The files the parse-level gate reads at `reach`: in the release
+    /// tier's every file the gate uses; in stage 2's the sample of
+    /// [`PARSE_SAMPLE`] that [`PARSE_SEED`] chooses, drawn from the files a
+    /// source's repository holds at its pinned commit -- fetched by
+    /// themselves from the repository's host, never from an archive of
+    /// gibibytes or a third party's server a `.link` names, which would
+    /// make a stage's verdict another host's. The files the preparation
+    /// lays (`cargo xtask pdf-lab lay`) and the files the corpus gates read
+    /// -- the parse-level gate and the interpretation gate, by
+    /// [`crate::gate::read_laid`] -- are these, chosen here alone.
+    #[must_use]
+    pub fn parse_gate(&self, reach: Reach) -> Vec<&Entry> {
+        match reach {
+            Reach::Whole => self.used_by(Gate::Parse).collect(),
+            Reach::Sample => self
+                .sample(Gate::Parse, PARSE_SEED, usize::MAX)
+                .into_iter()
+                .filter(|entry| {
+                    self.source(entry.source())
+                        .is_some_and(|source| matches!(source.listing, Listing::Tree(_)))
+                })
+                .take(PARSE_SAMPLE)
+                .collect(),
+        }
+    }
+}
+
+/// The seed the parse-level gate's sample is chosen by: the day the gate
+/// was made, 2026-12-24, written as a number.
+pub const PARSE_SEED: u64 = 20_261_224;
+
+/// How many files the parse-level gate's sample holds.
+pub const PARSE_SAMPLE: usize = 300;
+
+/// The variable the CI's driver names a run's tier in (`commit`,
+/// `feature` or `release`), which its jobs and the tests they run are
+/// handed -- never a task `cargo xtask` hands on, which is told the tier
+/// by its arguments.
+pub const TIER: &str = "ATOMOS_CI_TIER";
+
+/// How much of the corpus the parse-level gate reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Stage 2's: the sample ([`Manifest::parse_gate`]).
+    Sample,
+    /// The release tier's: every file the gate uses.
+    Whole,
+}
+
+impl Reach {
+    /// The reach of the tier `tier` names, as [`TIER`] gives it to the
+    /// gate and `--tier` to the lay: the release tier's whole corpus, and
+    /// the sample in every other tier and where none is named -- a
+    /// person's run by hand.
+    #[must_use]
+    pub fn of_tier(tier: Option<&std::ffi::OsStr>) -> Self {
+        if tier.is_some_and(|tier| tier == "release") {
+            Self::Whole
+        } else {
+            Self::Sample
+        }
     }
 }

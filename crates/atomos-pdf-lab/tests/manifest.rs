@@ -2,12 +2,14 @@
 
 //! The corpus manifest read: the tables the crate carries, and the reader
 //! by the partitions of its input -- a valid manifest, and each way a line
-//! fails, refused at its line -- and a gate's sample by its seed.
+//! fails, refused at its line -- and a gate's sample by its seed, and the
+//! files the parse-level gate reads in each tier.
 
 use std::collections::BTreeSet;
 
 use atomos_pdf_lab::manifest::{
-    Digest, Entry, Error, Gate, Listing, Manifest, Packing, SEED_CORPUS, SEED_PREFIX, Table, Why,
+    Digest, Entry, Error, Gate, Listing, Manifest, PARSE_SAMPLE, Packing, Reach, SEED_CORPUS,
+    SEED_PREFIX, Table, Why,
 };
 
 /// A terms table of one redistributed and one other set of terms.
@@ -450,6 +452,45 @@ fn a_sample_is_reproducible_from_its_seed() {
     let all = paths(7, 1000);
     assert_eq!(all.len(), 40);
     assert!(all.iter().all(|path| path.starts_with("one/")));
+}
+
+/// Verifies: REQ-PDF-34, REQ-PDF-247. Technique: equivalence
+/// partitioning. Oracle: the gate's definition -- in the release tier
+/// every file the gate uses; in every other tier, and where none is named,
+/// the sample of its size, drawn from the files of a repository's tree
+/// alone; a file a `.link` names said to lie on a third party's server.
+#[test]
+fn the_parse_gate_reads_every_file_in_the_release_tier_and_a_tree_sample_else() {
+    let sources = format!(
+        "{SOURCES}three\topen\tv1\thttps://example.org/three\tlinks test/pdfs\tparse\tthe third\n"
+    );
+    let corpus: String = (0..PARSE_SAMPLE + 20)
+        .map(|i| row(&format!("one/{i:04}.pdf"), "parse"))
+        .collect::<String>()
+        + &row("three/l.pdf", "parse")
+        + &row("two/r.pdf", "render")
+        + &row("two/x.pdf", "parse");
+    let manifest = Manifest::read(TERMS, &sources, &corpus).expect("a manifest");
+    let whole = manifest.parse_gate(Reach::Whole);
+    assert_eq!(whole.len(), PARSE_SAMPLE + 22);
+    assert!(whole.iter().all(|entry| entry.gates.contains(&Gate::Parse)));
+    let sample = manifest.parse_gate(Reach::Sample);
+    assert_eq!(sample.len(), PARSE_SAMPLE);
+    assert!(sample.iter().all(|entry| entry.path.starts_with("one/")));
+    let linked: Vec<&str> = whole
+        .iter()
+        .filter(|entry| manifest.linked(entry))
+        .map(|entry| entry.path.as_str())
+        .collect();
+    assert_eq!(linked, ["three/l.pdf"]);
+    for (tier, reach) in [
+        (Some("release"), Reach::Whole),
+        (Some("feature"), Reach::Sample),
+        (Some("commit"), Reach::Sample),
+        (None, Reach::Sample),
+    ] {
+        assert_eq!(Reach::of_tier(tier.map(std::ffi::OsStr::new)), reach);
+    }
 }
 
 /// Verifies: REQ-PDF-26. Technique: equivalence partitioning.
