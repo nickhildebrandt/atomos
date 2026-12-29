@@ -165,8 +165,8 @@ print("ATOMOS_FIXTURE_DIRTY=0")
 
 /// A list of the host's tools every machine has: `/dev/null`, declared as
 /// every list of `ci/` is (CONTRIBUTING §10, C-LISTS-1).
-const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
-                     device\t/dev/null\t-\tall\tthe tests' one need\n";
+const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+                     device\t/dev/null\t-\tall\tci/host-setup.sh\tthe tests' one need\n";
 
 /// The pin of a repository the contract stage passes: a concrete stable
 /// release, which the deps stage's one reader of it takes.
@@ -2676,6 +2676,43 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
             .contains("/nonexistent/results/fuzzing.tsv could not be written"),
         "{said:?}"
     );
+}
+
+/// Verifies: REQ-CI-6185. Technique: scenario through the program, end to
+/// end -- `cargo xtask continuous strike` in a checkout with no results
+/// directory: the table written with its header, a row of a file the
+/// checkout has not struck off it and said, and a table out of its form
+/// refused with 1. Oracle: the table's own rule in its header.
+#[test]
+fn the_survivors_of_code_that_is_gone_are_struck_without_the_results() {
+    let fixture = Fixture::new(TOOLS);
+    // The checkout's targets, which the import reads as it reads the tree.
+    fixture.write("fuzz/targets/edit.rs", "");
+    fixture.write("fuzz/corpus/edit/a", "seed");
+    let survivors = fixture.root().join("ci/mutants-survived.tsv");
+    let said = fixture.xtask(&["continuous", "strike"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let header = std::fs::read_to_string(&survivors).expect("written, its header alone");
+    assert!(
+        header.contains("# subjects:\tpath: path\tmutation: mutation in path\n"),
+        "{header}"
+    );
+    std::fs::write(
+        &survivors,
+        format!("{header}crates/gone/src/lib.rs\tdelete ! in f\t1\t1:1\t2026-12-09\td3e45266\n"),
+    )
+    .expect("written");
+    let said = fixture.xtask(&["continuous", "strike"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let gone = "crates/gone/src/lib.rs: 1 survivor(s) of code that is gone";
+    assert!(
+        said.errors.contains(gone) || said.output.contains(gone),
+        "{said:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&survivors).expect("struck"), header);
+    std::fs::write(&survivors, "crates/a/src/lib.rs\tdelete ! in f\n").expect("written");
+    let said = fixture.xtask(&["continuous", "strike"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
 }
 
 /// Verifies: REQ-CI-652, C-CONTINUOUS-1. Technique: scenario through the program, end to

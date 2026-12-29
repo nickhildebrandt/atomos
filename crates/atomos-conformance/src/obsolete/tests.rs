@@ -55,7 +55,8 @@ fn tests(tests: &[(&str, &[&str])]) -> Tests {
 /// The base's programs: crate `a`'s library, whose tests verify an
 /// ordinary requirement, one of security, a critical one, none, a
 /// standard's, two whose names hold one another, one named as a trial of
-/// `e` is, and an oracle's, `#[ignore]`d; crate `c`'s test
+/// `e` is, an oracle's, `#[ignore]`d, and one the quarantine's ledger
+/// holds; crate `c`'s test
 /// program `whole` of two ordinary tests; crate `e`'s program of none
 /// the source names, `harness = false`, whose trial is `mimicked` as one of
 /// `a`'s tests is;
@@ -71,6 +72,7 @@ fn base() -> Inventory {
         ("old::short_and_long", &["REQ-A-1"]),
         ("old::mimicked", &["REQ-A-1"]),
         ("old::consulted", &["REQ-A-1"]),
+        ("old::wobbly", &["REQ-A-1"]),
     ]);
     library
         .get_mut("old::consulted")
@@ -170,16 +172,29 @@ fn requirements() -> BTreeMap<String, Requirement> {
 }
 
 /// The base's records: a settled question, an open one, a registered
-/// decision, and roadmap rows open, built and without a share.
+/// decision, roadmap rows open, built and without a share, and the
+/// quarantine's ledger of one test.
 fn records() -> Records {
     Records {
         questions: BTreeMap::from([("Q-1".to_owned(), false), ("Q-2".to_owned(), true)]),
         registered: BTreeSet::from(["D-20261224-0210".to_owned()]),
+        said: BTreeMap::from([
+            (
+                "Q-1".to_owned(),
+                " **Decided.** The old paths go with M0.1, M0.2, M0.3 and M0.9. |".to_owned(),
+            ),
+            ("Q-2".to_owned(), " **Open.** |".to_owned()),
+            (
+                "D-20261224-0210".to_owned(),
+                " the owner: what M0.1 removes |\n".to_owned(),
+            ),
+        ]),
         roadmap: BTreeMap::from([
             ("M0.1".to_owned(), Some("0".to_owned())),
             ("M0.2".to_owned(), Some("90".to_owned())),
             ("M0.3".to_owned(), None),
         ]),
+        flaky: Some(BTreeSet::from(["a/lib/a/old::wobbly".to_owned()])),
     }
 }
 
@@ -192,7 +207,7 @@ fn entry(line: usize, kind: &str, name: &str, decision: &str, until: &str, row: 
         debt: Debt {
             until: day(until),
             row: row.to_owned(),
-            granted: Some("Q-1".to_owned()),
+            granted: None,
         },
         why: "why".to_owned(),
     }
@@ -230,14 +245,16 @@ fn alone(kind: &str, name: &str, decision: &str, until: &str, row: &str) -> Vec<
 
 /// Verifies: REQ-CI-616. Technique: decision table, one condition of the
 /// rule's broken in each row, the others held, and the passers. Oracle:
-/// specification -- the owner's rule (D-20261224-0210) points 1 to 4 and
-/// the brief's refusals: a day passed or past 14 days from the first
-/// commit, a name of no test, a decision or a row not on paper, a class
-/// that may never be left out or is not known.
+/// specification -- the owner's rule (D-20261224-0210) points 1 to 4,
+/// which grants each row that meets it (D-20261224-1413-4, Q-657), and the
+/// brief's refusals: a day passed or past 14 days from the first commit, a
+/// name of no test, a decision or a row not on paper, a class that may
+/// never be left out or is not known, a test once proven flaky. Every row
+/// is judged without a grant of its own.
 #[test]
 fn each_refusal_of_the_rule_is_one_row_of_its_decision_table() {
     let table: Vec<Case> = [days_and_records(), names(), classes()].concat();
-    assert_eq!(table.len(), 26);
+    assert_eq!(table.len(), 27);
     for (case, found, expected) in table {
         assert_eq!(found, expected, "{case}");
         // Each refusal says what to do, by its own words.
@@ -374,6 +391,11 @@ fn names() -> Vec<Case> {
                 name: "a/lib/a/old::short".to_owned(),
                 others: "a/lib/a/old::short_and_long".to_owned(),
             }],
+        ),
+        (
+            "point 4: a test once proven flaky, a defect (Q-643)",
+            test("a/lib/a/old::wobbly"),
+            vec![Refusal::Flaky("a/lib/a/old::wobbly".to_owned())],
         ),
         (
             "a test run only by the steps that must run one",
@@ -529,14 +551,15 @@ const HEADER: &str = "# The tests of what is on its way out.\n# kind: exceptions
 
 /// Verifies: REQ-CI-615. Technique: equivalence partitioning over a row's
 /// columns, each malformed in turn. Oracle: specification -- the list's
-/// one row form: kind, exact name, decision, debt, the owner's own grant.
+/// one row form: kind, exact name, decision and debt, no grant of its own,
+/// since the owner's rule grants each row (Q-657, D-20261224-1413-4).
 #[test]
 fn the_reader_types_every_row_and_refuses_each_malformed_column() {
     let text = format!(
-        "{HEADER}test\ta/lib/a/old::kept\tD-20261224-0210\tuntil: 2027-01-07\trow: M0.1\tgranted: \
-         Q-1\tthe owner took the old path away\n\
-         program\tc/test/whole\tQ-1\tuntil: 2027-01-07\trow: M0.1\tgranted: Q-1\tall of it\n\
-         claim\tsystem:hostname/live\tQ-1\tuntil: 2027-01-07\trow: M0.1\tgranted: Q-1\ta claim\n"
+        "{HEADER}test\ta/lib/a/old::kept\tD-20261224-0210\tuntil: 2027-01-07\trow: M0.1\tthe \
+         owner took the old path away\n\
+         program\tc/test/whole\tQ-1\tuntil: 2027-01-07\trow: M0.1\tall of it\n\
+         claim\tsystem:hostname/live\tQ-1\tuntil: 2027-01-07\trow: M0.1\ta claim\n"
     );
     let entries = read(&text).expect("the rows read");
     assert_eq!(entries.len(), 3);
@@ -546,14 +569,14 @@ fn the_reader_types_every_row_and_refuses_each_malformed_column() {
     assert_eq!(entries[0].decision.id(), "D-20261224-0210");
     assert_eq!(entries[0].debt.until, day("2027-01-07"));
     assert_eq!(entries[0].debt.row, "M0.1");
-    assert_eq!(entries[0].debt.granted.as_deref(), Some("Q-1"));
+    assert_eq!(entries[0].debt.granted, None);
     assert_eq!(entries[0].why, "the owner took the old path away");
     assert_eq!(entries[1].subject.kind(), "program");
     assert_eq!(entries[1].subject.to_string(), "c/test/whole");
     assert_eq!(entries[2].subject.kind(), "claim");
     assert_eq!(entries[2].subject.to_string(), "system:hostname/live");
     assert_eq!(read(HEADER), Ok(Vec::new()), "the list starts empty");
-    let debt = "until: 2027-01-07\trow: M0.1\tgranted: Q-1";
+    let debt = "until: 2027-01-07\trow: M0.1";
     for (row, expected) in [
         (
             format!("case\ta/lib/a/x\tQ-1\t{debt}\twhy"),
@@ -575,8 +598,9 @@ fn the_reader_types_every_row_and_refuses_each_malformed_column() {
             Unread::Debtless,
         ),
         (
-            "test\ta/lib/a/old::kept\tQ-1\tuntil: 2027-01-07\trow: M0.1\twhy".to_owned(),
-            Unread::Ungranted,
+            "test\ta/lib/a/old::kept\tQ-1\tuntil: 2027-01-07\trow: M0.1\tgranted: Q-1\twhy"
+                .to_owned(),
+            Unread::Granted,
         ),
     ] {
         let found = read(&format!("{HEADER}{row}\n")).expect_err("refused");
@@ -704,7 +728,10 @@ fn a_decision_is_registered_only_by_its_own_entry_in_the_base_s_register() {
              the owner, D-20261224-0211, in prose\n\
              | xD-20261224-0212 | not an id |\n| D-day | not an id |\n"
         ),
-        ["D-20261223-0809-8", "D-20261223-0824"]
+        [
+            ("D-20261223-0809-8".to_owned(), " an entry |".to_owned()),
+            ("D-20261223-0824".to_owned(), String::new())
+        ]
     );
     let mut base = Tree::new();
     base.insert(
@@ -731,11 +758,68 @@ fn a_decision_is_registered_only_by_its_own_entry_in_the_base_s_register() {
         records.questions,
         BTreeMap::from([("Q-1".to_owned(), false), ("Q-2".to_owned(), true)])
     );
+    // What each says: a question's row, a registered decision's entries.
+    assert_eq!(
+        records.said.get("Q-1").map(String::as_str),
+        Some(" **A.** settled, D-20261224-0204 |")
+    );
+    assert_eq!(
+        records.said.get("D-20261224-0200").map(String::as_str),
+        Some(" the owner's rule |\n")
+    );
+    assert_eq!(records.said.get("D-20261224-0159"), None);
     assert_eq!(
         records.roadmap.get("M0.1").cloned().flatten().as_deref(),
         Some("0")
     );
-    assert_eq!(Records::read(&Tree::new()), Records::default());
+    // The quarantine's ledger: its tests, none where the base has none, and
+    // no set where it does not read.
+    assert_eq!(records.flaky, Some(BTreeSet::new()));
+    base.insert(
+        "ci/quarantine-entries.tsv",
+        "# kind: data\n# columns:\ttest\tsignature\tentered\twhy\n\
+         a/lib/a/old::wobbly\tboom\t2026-12-20\tit raced\n",
+    );
+    assert_eq!(
+        Records::read(&base).flaky,
+        Some(BTreeSet::from(["a/lib/a/old::wobbly".to_owned()]))
+    );
+    base.insert("ci/quarantine-entries.tsv", "# columns:\ttest\twhy\n");
+    assert_eq!(Records::read(&base).flaky, None);
+    assert_eq!(
+        Records::read(&Tree::new()),
+        Records {
+            flaky: Some(BTreeSet::new()),
+            ..Records::default()
+        }
+    );
+}
+
+/// Verifies: REQ-CI-616. Technique: error guessing, the ledger that does
+/// not read. Oracle: specification -- a flaky test is never obsolete
+/// (Q-643), so where the base's ledger cannot say which tests were proven
+/// flaky, every test row is refused (fail closed), and a claim's as ever.
+#[test]
+fn a_ledger_that_does_not_read_leaves_no_test_out() {
+    let (tree, base, requirements) = (tree(), base(), requirements());
+    let records = Records {
+        flaky: None,
+        ..records()
+    };
+    let entered = BTreeMap::new();
+    let found = judged(
+        &[entry(3, "test", ORDINARY, "Q-1", FOURTEEN, "M0.1")],
+        &Facts {
+            today: today(),
+            entered: &entered,
+            tree: &tree,
+            base: &base,
+            requirements: &requirements,
+            records: &records,
+        },
+    );
+    assert_eq!(found, [(3, Refusal::Unledgered(ORDINARY.to_owned()))]);
+    assert!(found[0].1.to_string().contains("ci/quarantine-entries.tsv"));
 }
 
 /// Verifies: REQ-CI-617. Technique: equivalence partitioning over rows
@@ -940,4 +1024,79 @@ proptest! {
         prop_assert_eq!(ran, expected);
         prop_assert_eq!(run_by_libtest(&names, &handed), names.clone());
     }
+}
+
+/// Verifies: REQ-CI-616. Technique: decision table over what a row's
+/// decision's record names -- the row that removes the thing, the thing by
+/// its whole name or its function's, neither, or only a longer row's id or
+/// a longer function's name -- for a settled question and a registered
+/// decision; the breaker the reviewer's own: a live test left out under
+/// Q-555, the PDF engine's question, by a row of M22.26 its record does not
+/// name. Oracle: specification -- the coordinator's ruling on archreview
+/// finding 4: obsolete is a fact on paper, the owner's recorded decision
+/// and the roadmap row that removes the thing, both named, so the
+/// question's answer or the register's entry names the row or the thing.
+#[test]
+fn a_decision_stands_for_a_row_only_where_its_record_names_the_row_or_the_thing() {
+    let (tree, base, requirements) = (tree(), base(), requirements());
+    let judged_under = |said: &str, decision: &str| {
+        let mut records = records();
+        records.questions.insert("Q-555".to_owned(), false);
+        records.registered.insert("D-20261229-1500".to_owned());
+        records.said.insert(decision.to_owned(), said.to_owned());
+        records
+            .roadmap
+            .insert("M22.26".to_owned(), Some("0".to_owned()));
+        let entered = BTreeMap::new();
+        judged(
+            &[entry(3, "test", ORDINARY, decision, FOURTEEN, "M22.26")],
+            &Facts {
+                today: today(),
+                entered: &entered,
+                tree: &tree,
+                base: &base,
+                requirements: &requirements,
+                records: &records,
+            },
+        )
+    };
+    let unrelated = |decision: &str| {
+        vec![(
+            3,
+            Refusal::Unrelated {
+                decision: decision.to_owned(),
+                row: "M22.26".to_owned(),
+                thing: ORDINARY.to_owned(),
+            },
+        )]
+    };
+    for decision in ["Q-555", "D-20261229-1500"] {
+        for said in [
+            " **Decided.** The PDF engine's old renderer goes with M22.26. |",
+            " **Decided.** a/lib/a/old::kept goes. |",
+            " **Decided.** The test kept goes with the old path. |",
+        ] {
+            assert_eq!(judged_under(said, decision), [], "{decision}: {said}");
+        }
+        for said in [
+            " **Decided.** The PDF engine draws with its own rasteriser. |",
+            " **Decided.** It goes with M22.2 and M22.260. |",
+            " **Decided.** kept_too goes. |",
+            "",
+        ] {
+            assert_eq!(
+                judged_under(said, decision),
+                unrelated(decision),
+                "{decision}: {said}"
+            );
+        }
+    }
+    let refusal = &unrelated("Q-555")[0].1;
+    assert_eq!(
+        refusal.to_string(),
+        "cites Q-555, whose record names neither M22.26 nor a/lib/a/old::kept: obsolete is a fact \
+         on paper -- the owner's recorded decision and the roadmap row that removes the thing, \
+         both named (Q-657) --, so the question's answer or the register's entry names the row or \
+         what it removes"
+    );
 }

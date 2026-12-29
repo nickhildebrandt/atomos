@@ -17,3 +17,4 @@
 # or its code absent -- which the driver checks, not a breach.
 # kind: data
 # columns:	advisory	crate	read	kind	upstream	commit	why
+# subjects:	crate: crate

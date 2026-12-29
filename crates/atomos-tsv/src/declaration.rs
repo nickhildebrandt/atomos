@@ -20,6 +20,11 @@
 //! scope: one of its `[key:]` columns, or the word `whole` after its
 //! subject.
 //!
+//! A fourth line, `# subjects:`, may say what a named column's every cell
+//! names in the tree -- `<column>: <kind>`, a tab before each -- so that a
+//! row whose subject is gone is found (C-LISTS-3): the kinds are the
+//! lists' rule's to read, the line only that each names a column declared.
+//!
 //! The columns of a debt or a grant -- `until:`, `row:` and `granted:` --
 //! are the rule's own, never declared: they stand before `why`, or at a
 //! row's end in a list that has none.
@@ -54,6 +59,18 @@ pub struct Declaration {
     pub columns: Vec<Column>,
     /// The unit whose whole a row without a keyed column excepts.
     pub whole: Option<String>,
+    /// What a named column's cells name in the tree, each said as
+    /// `# subjects:` writes it: the column, and the kind as written.
+    pub subjects: Vec<Subject>,
+}
+
+/// What every cell of a named column names, as `# subjects:` says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subject {
+    /// The column, by its name.
+    pub column: String,
+    /// The kind of thing its cells name, as written after `: `.
+    pub kind: String,
 }
 
 /// What is wrong with a list's declaration, each condition a variant.
@@ -129,6 +146,24 @@ pub enum Malformed {
     /// A unit a row excepts whole not written as a figure's.
     #[error("declares `{0}` excepted whole: write `# whole: #<unit>`, lower-case letters")]
     WholeUnit(String),
+    /// Two lines say what the columns name.
+    #[error("declares twice what its columns name: keep one `# subjects:` line")]
+    SubjectsTwice,
+    /// A subject not written `<column>: <kind>`.
+    #[error(
+        "declares the subject `{0}`: write each as `<column>: <kind>`, a tab before each, as \
+         `# subjects:<TAB>path: path`"
+    )]
+    SubjectUnwritten(String),
+    /// A subject of a column the list does not declare by its name.
+    #[error(
+        "declares what `{0}` names, which is no named column of `# columns:`: name a column it \
+         declares, never `why`, a figure or a key"
+    )]
+    SubjectOfNoColumn(String),
+    /// Two subjects of one column.
+    #[error("declares what `{0}` names twice: one kind a column")]
+    SubjectTwice(String),
 }
 
 /// The keys of a debt's and a grant's columns, in the order they stand.
@@ -160,6 +195,7 @@ pub fn declared(text: &str, reasonless: bool) -> Result<Declaration, Vec<(usize,
     let mut kinds = Vec::new();
     let mut columns = Vec::new();
     let mut wholes = Vec::new();
+    let mut subjects = Vec::new();
     for (number, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
@@ -174,6 +210,8 @@ pub fn declared(text: &str, reasonless: bool) -> Result<Declaration, Vec<(usize,
             columns.push((number + 1, said));
         } else if let Some(said) = comment.strip_prefix("whole:") {
             wholes.push((number + 1, said.trim()));
+        } else if let Some(said) = comment.strip_prefix("subjects:") {
+            subjects.push((number + 1, said));
         }
     }
     let mut wrong = Vec::new();
@@ -226,14 +264,54 @@ pub fn declared(text: &str, reasonless: bool) -> Result<Declaration, Vec<(usize,
             None
         }
     };
+    let subjects = match (subjects.as_slice(), &declared_columns) {
+        ([], _) | (_, None) => Vec::new(),
+        ([(number, said)], Some(columns)) => read_subjects(said, columns).unwrap_or_else(|why| {
+            wrong.push((*number, why));
+            Vec::new()
+        }),
+        ([_, (number, _), ..], Some(_)) => {
+            wrong.push((*number, Malformed::SubjectsTwice));
+            Vec::new()
+        }
+    };
     match (kind, declared_columns) {
         (Some(kind), Some(columns)) if wrong.is_empty() => Ok(Declaration {
             kind,
             columns,
             whole,
+            subjects,
         }),
         _ => Err(wrong),
     }
+}
+
+/// The subjects `said` declares, a tab before each, of `columns`.
+fn read_subjects(said: &str, columns: &[Column]) -> Result<Vec<Subject>, Malformed> {
+    let mut subjects: Vec<Subject> = Vec::new();
+    for token in said.split('\t').map(str::trim) {
+        if token.is_empty() {
+            continue;
+        }
+        let Some((column, kind)) = token
+            .split_once(": ")
+            .map(|(column, kind)| (column.trim(), kind.trim()))
+            .filter(|(column, kind)| !column.is_empty() && !kind.is_empty())
+        else {
+            return Err(Malformed::SubjectUnwritten(token.to_owned()));
+        };
+        if column == WHY || !columns.contains(&Column::Named(column.to_owned())) {
+            return Err(Malformed::SubjectOfNoColumn(column.to_owned()));
+        }
+        if subjects.iter().any(|subject| subject.column == column) {
+            return Err(Malformed::SubjectTwice(column.to_owned()));
+        }
+        subjects.push(Subject {
+            column: column.to_owned(),
+            kind: kind.to_owned(),
+        });
+    }
+    Ok(subjects)
 }
 
 /// The columns `said` declares, a tab before each.
@@ -294,7 +372,7 @@ fn read_columns(said: &str, reasonless: bool) -> Result<Vec<Column>, Malformed> 
 
 #[cfg(test)]
 mod tests {
-    use super::{Column, Declaration, Kind, declared};
+    use super::{Column, Declaration, Kind, Subject, declared};
 
     fn named(name: &str) -> Column {
         Column::Named(name.to_owned())
@@ -321,6 +399,7 @@ mod tests {
                     named("why"),
                 ],
                 whole: Some("lines".to_owned()),
+                subjects: Vec::new(),
             })
         );
         let wrong = |text: &str| match declared(text, false) {
@@ -389,6 +468,81 @@ mod tests {
         assert!(wrong("row\n# kind: data\n# columns:\tpath\twhy\n").contains("no kind"));
         // A list whose reason is another's question declares none.
         assert!(declared("# kind: exceptions\n# columns:\tpath\t#lines\n", true).is_ok());
+    }
+
+    /// Decision table over `# subjects:`: each named column's kind read in
+    /// order; a subject not written `<column>: <kind>`, of a column not
+    /// declared by its name -- `why`, a figure, a key, a misspelt one -- a
+    /// column given twice, and the line twice, each refused with its line.
+    /// Oracle: the grammar of CONTRIBUTING §10.
+    /// Verifies: C-LISTS-1, REQ-CI-6182
+    #[test]
+    fn a_header_says_what_its_named_columns_name_once_each() {
+        let columns = "# kind: data\n# columns:\tpath\tfunction\t#lines\t[open:]\twhy\n";
+        assert_eq!(
+            declared(
+                &format!("{columns}# subjects:\tpath: path\tfunction: item in path\n"),
+                false
+            )
+            .map(|declaration| declaration.subjects),
+            Ok(vec![
+                Subject {
+                    column: "path".to_owned(),
+                    kind: "path".to_owned(),
+                },
+                Subject {
+                    column: "function".to_owned(),
+                    kind: "item in path".to_owned(),
+                },
+            ])
+        );
+        for (said, why) in [
+            (
+                "path",
+                "3: declares the subject `path`: write each as `<column>: <kind>`",
+            ),
+            ("path: ", "3: declares the subject `path:`"),
+            (": path", "3: declares the subject `: path`"),
+            (
+                "why: path",
+                "3: declares what `why` names, which is no named column",
+            ),
+            ("lines: path", "3: declares what `lines` names"),
+            ("open: path", "3: declares what `open` names"),
+            ("paths: path", "3: declares what `paths` names"),
+            (
+                "path: path\tpath: crate",
+                "3: declares what `path` names twice",
+            ),
+        ] {
+            let refused = declared(&format!("{columns}# subjects:\t{said}\n"), false)
+                .expect_err(said)
+                .into_iter()
+                .map(|(line, why)| format!("{line}: {why}"))
+                .collect::<Vec<_>>()
+                .join("; ");
+            assert!(refused.starts_with(why), "{said}: {refused}");
+        }
+        let twice = declared(
+            &format!("{columns}# subjects:\tpath: path\n# subjects:\tpath: path\n"),
+            false,
+        )
+        .expect_err("twice");
+        assert_eq!(twice.len(), 1);
+        assert_eq!(twice[0].0, 4);
+        assert!(
+            twice[0]
+                .1
+                .to_string()
+                .contains("twice what its columns name")
+        );
+        // Where the columns do not read, the subjects are not judged.
+        assert_eq!(
+            declared("# kind: data\n# subjects:\tpath: path\n", false)
+                .expect_err("no columns")
+                .len(),
+            1
+        );
     }
 
     /// Example: the keys a row may carry are the declared `[key:]` columns,

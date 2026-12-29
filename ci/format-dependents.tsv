@@ -9,6 +9,7 @@
 # Exceptions: each row is a breach of one owner per format.
 # kind: exceptions
 # columns:	library	dependent	why
+# subjects:	library: crate	dependent: crate
 png	atomos-files-thumbnailer	until: 2027-03-15	row: M22.112	Files' thumbnailer decodes PNG in its own confined helper (decision 0235); it retires into the one picture helper (M22.112, picturehelper2)
 zune-jpeg	atomos-files-thumbnailer	until: 2027-03-15	row: M22.112	Files' thumbnailer decodes JPEG in its own confined helper (decision 0235); it retires into the one picture helper (M22.112, picturehelper2)
 png	atomos-document-scanner-model	until: 2027-03-15	row: M0.317	the Document Scanner decodes a scanner's pages in its own process (decision 0246) and exports them as PNG with png's encoder; its decoding moves into the confined helper (M22.140, picturehelper2), its PNG onto the one picture writer (picturewrite, then picturewriteusers)

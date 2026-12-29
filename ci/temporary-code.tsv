@@ -12,4 +12,5 @@
 # last day and row.
 # kind: exceptions
 # columns:	path	why
+# subjects:	path: path
 crates/atomos-ci/src/restructure	until: 2027-01-16	row: M3.251	the move's program, `cargo xtask restructure` (roadmap M3.82, M3.83): kept after the move so that branches begun before it are carried by the same transform (movecarry), and removed fourteen days after the move's window closes on 2027-01-02, with its command in atomos-ci's task, its test in atomos-xtask, and its rows of docs/ci.md and docs/specification/ci.md
