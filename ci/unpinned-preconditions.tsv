@@ -8,5 +8,6 @@
 # out.
 # kind: exceptions
 # columns:	crate	id	decision or question	why
+# subjects:	crate: crate
 atomos-graphics	GR-10	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer outlives its target and goes back to its surface: held by tests/gbm.rs's a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13, which needs a render node at /dev/dri/renderD128 that no build machine has, and so is ignored
 atomos-graphics	GR-13	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer's GEM handle read while the buffer lives: held by the same ignored render-node test of tests/gbm.rs, for the same reason

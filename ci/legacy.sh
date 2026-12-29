@@ -5980,9 +5980,6 @@ machine_host_ready() {
         # And what manufactures it as a PC's TPM is: its endorsement keys,
         # their certificates and its PCR banks.
         "/usr/bin/swtpm_setup:swtpm-tools' swtpm_setup, to manufacture a virtual machine's TPM"
-        # The relay QEMU starts for each connection a machine opens to the
-        # address it takes its updates from (decision 0067).
-        "/usr/bin/socat:socat, to carry a machine's connection to the test's update server"
         # And what the caller asks for besides.
         "$@"
     )

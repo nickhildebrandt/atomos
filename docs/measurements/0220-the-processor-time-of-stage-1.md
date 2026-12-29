@@ -706,7 +706,7 @@ in the three runs; every run found nothing.
 | C-ORACLES-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-PROCESSOR-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-REFUSALS-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 10 | 0 | 0 |
-| C-TEMPORARY-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| the temporary code's rule (since 2026-12-29 part of C-LISTS-3) | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 
 The rows C-BUDGETS-3 and C-BUDGETS-2 carry the ids the one table of
 budgets gave the rules of processor time and of accepted slowdowns; they

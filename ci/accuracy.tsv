@@ -20,6 +20,7 @@
 # stage.
 # kind: data
 # columns:	crate	types	why
+# subjects:	crate: path
 # The debt: every other crate whose public functions return a number that may
 # be rounded, each to be listed, its types named, by roadmap M12.95, which
 # states their contracts (found by their `pub fn ... -> f64/f32`, 2026-12-23).

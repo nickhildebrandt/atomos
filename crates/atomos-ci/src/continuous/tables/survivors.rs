@@ -37,6 +37,7 @@ pub const HEADER: &str = "\
 # run at their own revisions and the code moves among them.
 # kind: exceptions
 # columns:\tpath\tmutation\tmutants\tat\tseen\trevision
+# subjects:\tpath: path\tmutation: mutation in path
 ";
 
 /// A row: the survivors of one mutation of one file.

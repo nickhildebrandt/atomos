@@ -19,6 +19,7 @@
 # Data: each row a group of oracle tests.
 # kind: data
 # columns:	crate	programs	[filter:]	why
+# subjects:	crate: crate
 atomos-image	pinned unsquashfs mksquashfs mdir mtype minfo /usr/sbin/fsck.fat /usr/sbin/sfdisk unshare	squashfs-tools and mtools read back the squashfs and FAT images the image crate writes: FAT's and the partition table's readers Debian's pinned (decision 0077, the owner on 2026-12-23), squashfs-tools, which stand for the replaced writer, the machine's.
 atomos-fat	pinned mdir mtype minfo /usr/sbin/fsck.fat unshare	mtools and fsck.fat read back the FAT volumes the one FAT implementation writes and judge the ones its check judges: FAT's readers and checker written by others, Debian's pinned (decision 0077, the owner on 2026-12-23; D-20261223-0355 keeps dosfstools only as a test oracle).
 atomos-gettext	msgfmt	GNU gettext's compiler, whose MO file atomos-gettext's is held to byte for byte (decision 0105); and GLib's schema compiler, whose output the committed fixture the kit's settings are opened from is held to (decision 0104).

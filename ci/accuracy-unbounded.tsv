@@ -11,6 +11,7 @@
 # `<Type>::<function>`, a tab, then why.
 # kind: data
 # columns:	crate	function	why
+# subjects:	crate: path
 crates/atomos-calculator-model	Number::nor	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
 crates/atomos-calculator-model	Number::xnor	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
 crates/atomos-calculator-model	Number::logarithm	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound

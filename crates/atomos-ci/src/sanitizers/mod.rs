@@ -265,6 +265,9 @@ pub struct Setting {
     /// The cargo every build and run is started with: the one that runs
     /// the driver ([`Program::cargo`]).
     pub cargo: Program,
+    /// The symboliser the runtimes start to name a report's frames, found
+    /// along `PATH` ([`symboliser`]); none where it is not there.
+    pub symboliser: Option<PathBuf>,
     /// Set once the job is asked to end.
     pub stop: Arc<AtomicBool>,
 }
@@ -280,6 +283,8 @@ impl Setting {
             target: sanitizer.target().to_owned(),
             results: results.unwrap_or_else(|| root.join(RESULTS)),
             cargo: Program::cargo(),
+            symboliser: std::env::var_os("PATH")
+                .and_then(|path| symboliser(&std::env::split_paths(&path).collect::<Vec<_>>())),
             stop: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -305,20 +310,47 @@ impl Setting {
     }
 }
 
+/// The program both runtimes start to name a report's frames: without it
+/// a frame is a module and an offset, no function, and the planted
+/// breakers go unseen (measurement 0390) -- the package `llvm` of
+/// `ci/tools.tsv` brings it.
+pub const SYMBOLISER: &str = "llvm-symbolizer";
+
+/// The [`SYMBOLISER`] of the first directory of `path`, the `PATH`'s
+/// directories in order, that holds it as a file: the one the runtimes
+/// would find there themselves, named to them so that a report's frames
+/// are named by the one the machine's list brought; none where no
+/// directory holds it.
+#[must_use]
+pub fn symboliser(path: &[PathBuf]) -> Option<PathBuf> {
+    path.iter()
+        .map(|directory| directory.join(SYMBOLISER))
+        .find(|program| program.is_file())
+}
+
 /// The runtime's options for a unit whose reports go to `directory`: an
 /// allocation the runtime cannot serve answered as the C library answers
-/// it, but for the planted unit, `planted`, whose breaker is that report.
+/// it, but for the planted unit, `planted`, whose breaker is that report;
+/// and the symboliser it starts, `symboliser`, where the job found one.
 #[must_use]
-pub fn options(sanitizer: Sanitizer, directory: &Path, planted: bool) -> String {
+pub fn options(
+    sanitizer: Sanitizer,
+    directory: &Path,
+    planted: bool,
+    symboliser: Option<&Path>,
+) -> String {
     let path = directory.join("report");
     let null = u8::from(!planted);
+    let named = symboliser.map_or_else(String::new, |program| {
+        format!(":external_symbolizer_path={}", program.display())
+    });
     match sanitizer {
         Sanitizer::Address => format!(
-            "log_path={}:detect_leaks=0:allocator_may_return_null={null}",
+            "log_path={}:detect_leaks=0:allocator_may_return_null={null}{named}",
             path.display()
         ),
         Sanitizer::Thread => format!(
-            "log_path={}:allocator_may_return_null={null}",
+            "log_path={}:allocator_may_return_null={null}{named}",
             path.display()
         ),
     }
@@ -686,7 +718,10 @@ fn units(
                 &["test", "--locked", "--no-fail-fast", "-p", name],
                 &build,
             )
-            .env(sanitizer.options(), options(sanitizer, &unit, false));
+            .env(
+                sanitizer.options(),
+                options(sanitizer, &unit, false, setting.symboliser.as_deref()),
+            );
         units.push(Unit {
             name: name.clone(),
             passed: ended(&program, setting, log, bounds.tests, &unit)? == Some(true),
@@ -725,7 +760,10 @@ fn planted(
     let program = setting
         .cargo(&crate_, &["test", "--locked"], &crate_.join("target"))
         .args(["--", Breaker::of(sanitizer).test, "--exact"])
-        .env(sanitizer.options(), options(sanitizer, &unit, true));
+        .env(
+            sanitizer.options(),
+            options(sanitizer, &unit, true, setting.symboliser.as_deref()),
+        );
     Ok(Unit {
         name: "planted".to_owned(),
         passed: ended(&program, setting, log, bounds.build, &unit)? == Some(true),
@@ -784,7 +822,10 @@ fn fuzzed(
                 crate::replay::bounded(&program, bounds.processor, None),
                 &setting.root,
             )
-            .env(sanitizer.options(), options(sanitizer, &unit, false))
+            .env(
+                sanitizer.options(),
+                options(sanitizer, &unit, false, setting.symboliser.as_deref()),
+            )
             .input(bytes.to_vec());
             if let Some(ran) = ended(&input, setting, log, bounds.clock, &unit)? {
                 passed &= ran;
@@ -1017,8 +1058,8 @@ mod tests {
 
     use super::report::{Report, Runtime};
     use super::{
-        BOUNDS, Bounds, Judged, RECORD, Sanitizer, Setting, Unit, fresh, judged, logged, options,
-        run, run_name, said,
+        BOUNDS, Bounds, Judged, RECORD, SYMBOLISER, Sanitizer, Setting, Unit, fresh, judged,
+        logged, options, run, run_name, said, symboliser,
     };
     use crate::continuous::tables::sanitizers::{self as finds, Code};
     use crate::process::Program;
@@ -1655,20 +1696,58 @@ fn main() {
     }
 
     /// Verifies: REQ-CI-436. Technique: equivalence partitioning of the
+    /// `PATH`'s directories: none holding the symboliser, one holding it,
+    /// two holding it -- the first's found, as the runtimes' own search finds
+    /// it -- and one holding a directory of its name, which is no program.
+    /// Oracle: the runtimes' search of the `PATH` for `llvm-symbolizer`
+    /// (measurement 0390), and `ci/tools.tsv`'s row `llvm`, which brings it.
+    #[test]
+    fn the_symboliser_is_the_first_the_path_holds() {
+        let place = tempfile::tempdir().expect("a directory of the test's own");
+        let [empty, first, second, named] =
+            ["empty", "first", "second", "named"].map(|name| place.path().join(name));
+        for directory in [&empty, &first, &second, &named] {
+            std::fs::create_dir(directory).expect("made");
+        }
+        std::fs::write(first.join(SYMBOLISER), "").expect("written");
+        std::fs::write(second.join(SYMBOLISER), "").expect("written");
+        std::fs::create_dir(named.join(SYMBOLISER)).expect("made");
+        assert_eq!(symboliser(&[]), None);
+        assert_eq!(symboliser(&[empty.clone(), named.clone()]), None);
+        assert_eq!(
+            symboliser(&[empty.clone(), named, second.clone(), first.clone()]),
+            Some(second.join(SYMBOLISER))
+        );
+        assert_eq!(
+            symboliser(&[first.clone(), second]),
+            Some(first.join(SYMBOLISER))
+        );
+    }
+
+    /// Verifies: REQ-CI-436. Technique: equivalence partitioning of the
     /// options, the names and the record's lines. Oracle: the runtimes'
     /// documented flags (`log_path`, `detect_leaks`,
-    /// `allocator_may_return_null`) and the results' layout the module
-    /// states.
+    /// `allocator_may_return_null`, `external_symbolizer_path`) and the
+    /// results' layout the module states.
     #[test]
     fn the_runtime_s_options_and_the_run_s_names_are_as_the_layout_states() {
         let unit = Path::new("/results/sanitizers/run/atomos-syscall");
         assert_eq!(
-            options(Sanitizer::Address, unit, false),
+            options(Sanitizer::Address, unit, false, None),
             "log_path=/results/sanitizers/run/atomos-syscall/report:detect_leaks=0:allocator_may_return_null=1"
         );
         assert_eq!(
-            options(Sanitizer::Thread, unit, true),
+            options(Sanitizer::Thread, unit, true, None),
             "log_path=/results/sanitizers/run/atomos-syscall/report:allocator_may_return_null=0"
+        );
+        let found = Some(Path::new("/usr/bin/llvm-symbolizer"));
+        assert_eq!(
+            options(Sanitizer::Address, unit, false, found),
+            "log_path=/results/sanitizers/run/atomos-syscall/report:detect_leaks=0:allocator_may_return_null=1:external_symbolizer_path=/usr/bin/llvm-symbolizer"
+        );
+        assert_eq!(
+            options(Sanitizer::Thread, unit, true, found),
+            "log_path=/results/sanitizers/run/atomos-syscall/report:allocator_may_return_null=0:external_symbolizer_path=/usr/bin/llvm-symbolizer"
         );
         let began: Timestamp = "2026-12-25T12:00:30Z".parse().expect("a time");
         assert_eq!(
